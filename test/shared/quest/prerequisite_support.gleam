@@ -529,6 +529,7 @@ fn held(item item: #(Int, Int), index index: Int) -> HeldItem {
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }

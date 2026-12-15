@@ -125,6 +125,7 @@ fn held(
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
@@ -152,6 +153,7 @@ type Scene {
     vendors: vendor.Vendors,
     logged: set.Set(String),
     tables: table_store.Tables,
+    now_unix_ms: Int,
   )
 }
 
@@ -175,6 +177,7 @@ fn selling(
     vendors: vendor_support.stocking(creature_ids: [74_812]),
     logged: set.new(),
     tables: character_tables.shared(),
+    now_unix_ms: 0,
   )
 }
 
@@ -212,6 +215,7 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
     facts: facts_support.at(picture: scene.picture, now_ms: 0),
     tables: scene.tables,
     vendors: scene.vendors,
+    now_unix_ms: scene.now_unix_ms,
     logged: scene.logged,
   )
 }
@@ -374,6 +378,7 @@ pub fn a_buyback_entry_sends_multipliers_of_one_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ))
   // `opcode.0xba.random_stats`: the client builds the properties with 5 multipliers read
@@ -432,6 +437,7 @@ pub fn selling_a_whole_stack_removes_it_pays_the_shown_price_and_adds_a_buyback_
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -451,6 +457,7 @@ pub fn selling_a_whole_stack_removes_it_pays_the_shown_price_and_adds_a_buyback_
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ])
@@ -504,6 +511,7 @@ pub fn selling_part_of_a_stack_lowers_its_count_and_pays_for_the_part_sold_test(
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -524,6 +532,7 @@ pub fn selling_part_of_a_stack_lowers_its_count_and_pays_for_the_part_sold_test(
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]
@@ -835,6 +844,7 @@ pub fn a_sale_at_the_credit_cap_still_sells_and_its_entry_keeps_the_full_price_t
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -861,6 +871,7 @@ pub fn a_sale_at_the_credit_cap_still_sells_and_its_entry_keeps_the_full_price_t
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]
@@ -923,6 +934,7 @@ pub fn sell_junk_sells_every_sellable_category_94_stack_in_the_bags_test() -> Ni
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         store.SoldWord(
@@ -932,6 +944,7 @@ pub fn sell_junk_sells_every_sellable_category_94_stack_in_the_bags_test() -> Ni
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         store.SoldWord(
@@ -941,6 +954,7 @@ pub fn sell_junk_sells_every_sellable_category_94_stack_in_the_bags_test() -> Ni
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1135,6 +1149,7 @@ pub fn selling_a_worn_item_removes_it_with_0x148_reason_vendor_and_adds_a_buybac
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1165,6 +1180,7 @@ pub fn selling_a_worn_item_removes_it_with_0x148_reason_vendor_and_adds_a_buybac
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]
@@ -1223,6 +1239,7 @@ pub fn selling_an_item_priced_in_glory_pays_its_row_amount_in_glory_and_its_entr
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1261,6 +1278,7 @@ pub fn selling_an_item_priced_in_glory_pays_its_row_amount_in_glory_and_its_entr
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]
@@ -1305,6 +1323,7 @@ pub fn a_sale_past_a_currency_cap_stops_that_currency_at_its_cap_and_its_entry_k
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1348,6 +1367,7 @@ pub fn a_buyback_entry_carries_the_sold_items_word_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
   ]
@@ -1367,6 +1387,7 @@ pub fn a_buyback_entry_carries_the_sold_items_word_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1422,6 +1443,7 @@ pub fn a_sale_sends_the_gain_after_the_total_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1461,6 +1483,7 @@ pub fn a_sold_stack_keeps_its_charges_on_the_buyback_entry_test() -> Nil {
           charges:,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]
@@ -1480,6 +1503,7 @@ pub fn a_sold_stack_keeps_its_charges_on_the_buyback_entry_test() -> Nil {
               charges:,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ]),
@@ -1514,6 +1538,7 @@ pub fn a_sold_item_keeps_its_flags_on_the_buyback_entry_test() -> Nil {
           charges: 0,
           item_flags:,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]
@@ -1533,6 +1558,7 @@ pub fn a_sold_item_keeps_its_flags_on_the_buyback_entry_test() -> Nil {
               charges: 0,
               item_flags:,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ]),
@@ -1709,4 +1735,248 @@ pub fn the_buyback_cap_is_the_most_entries_one_0xbc_carries_test() -> Nil {
   assert result.is_ok(wraps(cap)) as "the largest list the cap allows wraps"
   assert result.is_error(wraps(cap + 1))
     as "one entry more does not fit the wrapper, so the cap is the most that does"
+}
+
+// The refund of a stack bought from a vendor (`opcode.0x111.shared_item_fields`,
+// `0x14041bcc0.formula`): while it is open the client's sell tab shows the item's refund
+// price in place of the Item2 row's, and the server pays that price.
+
+/// The time of the sales below, the Unix milliseconds the rule reads as `now`.
+const sold_at = 1_700_000_000_000
+
+/// Words of a stack bought with a refund that ends at `until` and costs `unit_price` credits
+/// for each item.
+fn refund_words(
+  until until: Int,
+  unit_price unit_price: Int,
+) -> store.ItemWords {
+  store.ItemWords(
+    ..store.plain_words,
+    refund: Some(store.Refund(
+      until_unix_ms: until,
+      unit_price:,
+      currency_type_id: currency.credits_type,
+    )),
+  )
+}
+
+/// A stack of Item2 `item2_id` in inventory slot `index` with the words given.
+fn in_bag_with(
+  guid guid: Int,
+  item2_id item2_id: Int,
+  index index: Int,
+  count count: Int,
+  words words: store.ItemWords,
+) -> HeldItem {
+  HeldItem(..in_bag(guid:, item2_id:, index:, count:), words:)
+}
+
+/// The sale of `quantity` of the stack at slot 0, which `item` is, at `sold_at`.
+fn sell_at_time(
+  item item: HeldItem,
+  quantity quantity: Int,
+  multiplier multiplier: Float,
+) -> Scene {
+  Scene(
+    ..sell(items: [item], index: 0, quantity:),
+    vendors: paying(multiplier:),
+    now_unix_ms: sold_at,
+  )
+}
+
+pub fn a_stack_inside_its_window_pays_the_refund_price_times_the_sell_multiplier_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The refund price of each item is 67 credits (the buy price of Item2 14838); the vendor
+  // pays trunc(67 x multiplier) for each, in 32-bit floats, as it does a plain price
+  // (`0x14041bcc0.formula`, `item_price.shown`). A durability of 1.0 takes no repair off.
+  // #(multiplier, quantity, paid for the sale)
+  [#(1.0, 3, 201), #(0.5, 3, 99), #(1.55, 2, 206), #(1.0, 1, 67)]
+  |> list.each(fn(row) {
+    let #(multiplier, quantity, paid) = row
+    let item =
+      in_bag_with(
+        guid: 11,
+        item2_id: 14_838,
+        index: 0,
+        count: 3,
+        words: refund_words(until: sold_at + 1, unit_price: 67),
+      )
+    let sale = asked(scene: sell_at_time(item:, quantity:, multiplier:))
+    assert sale.first.paid == paid
+      as "0x14041bcc0: an open refund's entry replaces the row's price, then the multiplier cuts it to a whole credit"
+    assert sale.currency_type_id == currency.credits_type
+    assert sale.after == 100 + paid
+  })
+}
+
+pub fn a_stack_after_its_window_pays_the_plain_sell_price_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Item2 14838 sells for 10 (`item_price_test`). The window is open while its end is after
+  // the time of the sale (`0x1403d8bc0`), so an end at the time itself is closed. The
+  // client's tab keeps the refund price until the server sends 0x567 (gap), the server
+  // pays its own rule.
+  // #(the end of the window, paid for 2 items)
+  [#(sold_at - 1, 20), #(sold_at, 20), #(sold_at + 1, 134)]
+  |> list.each(fn(row) {
+    let #(until, paid) = row
+    let item =
+      in_bag_with(
+        guid: 11,
+        item2_id: 14_838,
+        index: 0,
+        count: 2,
+        words: refund_words(until:, unit_price: 67),
+      )
+    let sale = asked(scene: sell_at_time(item:, quantity: 2, multiplier: 1.0))
+    assert sale.first.paid == paid
+      as "a closed window pays the Item2 row's price"
+  })
+}
+
+pub fn a_stack_with_bit_3_set_pays_the_plain_sell_price_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `0x14041bcc0`: the item's own price is read only while bit 3 of its flags is clear.
+  let words =
+    store.ItemWords(
+      ..refund_words(until: sold_at + 60_000, unit_price: 67),
+      item_flags: 8,
+    )
+  let item = in_bag_with(guid: 11, item2_id: 14_838, index: 0, count: 1, words:)
+  let sale = asked(scene: sell_at_time(item:, quantity: 1, multiplier: 1.0))
+  assert sale.first.paid == 10
+    as "bit 3 closes the refund although its end is a minute away"
+}
+
+pub fn an_unsellable_item_inside_its_window_is_still_sold_back_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Item2 12078 has every SellToVendor column 0 and flags 16384 (`table_rows Item2 12078`):
+  // the row has no price, so CheckItemSellable 0x1403d6a10 refuses it with 23 only when the
+  // item holds no open refund; with one it returns 0 before it reads the row's price.
+  let held = fn(words) {
+    in_bag_with(guid: 11, item2_id: 12_078, index: 0, count: 1, words:)
+  }
+  let open = held(refund_words(until: sold_at + 1, unit_price: 40))
+  let sale =
+    asked(scene: sell_at_time(item: open, quantity: 1, multiplier: 1.0))
+  assert sale.first.paid == 40
+    as "0x1403d6a10: an open refund is sold back at its own price"
+  let closed = held(refund_words(until: sold_at, unit_price: 40))
+  assert vendor_support.codes(
+      effects: refused(scene: sell_at_time(
+        item: closed,
+        quantity: 1,
+        multiplier: 1.0,
+      )),
+    )
+    == [23]
+    as "without an open refund the row's missing price answers 23"
+}
+
+pub fn a_junk_stack_inside_its_window_pays_the_refund_price_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Item2 175 is junk (category 94) and sells for 1; Sell Junk takes every junk stack, and
+  // one with an open refund is paid its refund price (`0x14041bcc0`), a plain one its row.
+  let items = [
+    in_bag_with(
+      guid: 1,
+      item2_id: 175,
+      index: 0,
+      count: 4,
+      words: refund_words(until: sold_at + 1, unit_price: 9),
+    ),
+    in_bag(guid: 2, item2_id: 176, index: 1, count: 1),
+  ]
+  let scene = Scene(..selling_junk(items:), now_unix_ms: sold_at)
+  let sale = asked(scene:)
+  assert [sale.first, ..sale.rest]
+    == [
+      SoldItem(
+        item_guid: 1,
+        item2_id: Item2Id(175),
+        location: 1,
+        held_count: 4,
+        sold_count: 4,
+        paid: 36,
+      ),
+      SoldItem(
+        item_guid: 2,
+        item2_id: Item2Id(176),
+        location: 1,
+        held_count: 1,
+        sold_count: 1,
+        paid: 1,
+      ),
+    ]
+    as "the refunded junk pays 4 x 9, the plain junk its 1"
+}
+
+pub fn a_partial_sale_of_a_refundable_stack_pays_per_item_and_keeps_the_rest_refundable_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The refund price is the cost of one item (`opcode.0x111.shared_item_fields`: the
+  // entries are per item), so 2 of 5 pay 2 x 67 and the 3 left keep their window.
+  let words = refund_words(until: sold_at + 5000, unit_price: 67)
+  let items = [
+    in_bag_with(guid: 12, item2_id: 14_838, index: 0, count: 5, words:),
+  ]
+  let scene =
+    Scene(
+      ..sell(items:, index: 0, quantity: 2),
+      now_unix_ms: sold_at,
+      credits: vendor_support.credits(total: 100),
+    )
+  let sale = asked(scene:)
+  assert sale.first.paid == 134 as "2 of the 5 pay the refund price each"
+  let #(left, _, _, _) =
+    vendor_sale.answered(
+      sale:,
+      items:,
+      currencies: scene.credits,
+      buyback: Buyback(next_id: 1, entries: []),
+      answer: store.Sold(amount: 234, words: [
+        store.SoldWord(item_guid: 12, words:),
+      ]),
+    )
+  assert left
+    == [in_bag_with(guid: 12, item2_id: 14_838, index: 0, count: 3, words:)]
+    as "the 3 left keep the stack's refund"
+}
+
+pub fn the_sold_stack_goes_to_the_buyback_with_its_words_and_the_price_paid_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The entry holds the credits paid, the refund price, and the stack's words with the
+  // refund: a bought-back item keeps its refund (Jim's answer, 2026-12-13).
+  let words = refund_words(until: sold_at + 5000, unit_price: 67)
+  let items = [
+    in_bag_with(guid: 12, item2_id: 14_838, index: 0, count: 2, words:),
+  ]
+  let scene = Scene(..sell(items:, index: 0, quantity: 2), now_unix_ms: sold_at)
+  let sale = asked(scene:)
+  let #(_, _, buyback, effects) =
+    vendor_sale.answered(
+      sale:,
+      items:,
+      currencies: scene.credits,
+      buyback: Buyback(next_id: 3, entries: []),
+      answer: store.Sold(amount: 100 + sale.first.paid, words: [
+        store.SoldWord(item_guid: 12, words:),
+      ]),
+    )
+  assert buyback.entries
+    == [
+      BuybackEntry(
+        buyback_id: 3,
+        item2_id: Item2Id(14_838),
+        quantity: 2,
+        currency_type_id: currency.credits_type,
+        amount: 134,
+        words:,
+      ),
+    ]
+    as "the entry's amount is the 2 x 67 paid and its words keep the refund"
+  let assert [_, _, _, added] = vendor_support.frames(effects:)
+    as "a 0x919, a 0xDD, a 0x148 and a 0xBA"
+  assert_entry(
+    frame: added,
+    entry: entry(buyback_id: 3, item_id: 14_838, quantity: 2, paid: 134),
+  )
 }

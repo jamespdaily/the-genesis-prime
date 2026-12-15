@@ -229,6 +229,7 @@ import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
@@ -1372,6 +1373,11 @@ pub fn joined(
       entry:,
       hidden:,
     ) -> {
+      let items =
+        item_refund.marked_at_load(
+          items:,
+          now_unix_ms: step.unix_milliseconds(now:),
+        )
       case answer {
         map_message.Joined(
           unit:,

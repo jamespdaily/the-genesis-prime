@@ -602,6 +602,7 @@ pub fn held_for(
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
   })

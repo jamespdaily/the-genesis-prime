@@ -162,6 +162,7 @@ pub fn held_ability(
     charges: 0,
     item_flags: 0,
     time_left_ms: 0,
+    refund: None,
     reason: held_from_the_start,
   )
 }

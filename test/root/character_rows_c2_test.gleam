@@ -392,6 +392,7 @@ pub fn inventory_rows_2_test() -> Nil {
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     )
   let selling =
     character_ask.Selling(
@@ -888,6 +889,7 @@ pub fn inventory_rows_5_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
   let #(held, _, _) = an_engineer_with_unit_on(tables:)
@@ -1559,6 +1561,7 @@ fn stack_of_14838(slot slot: Int, count count: Int) -> store.HeldItem {
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }

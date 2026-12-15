@@ -80,6 +80,7 @@ fn held_at(set set: Set, location location: Int) -> List(HeldItem) {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
   })
@@ -327,6 +328,7 @@ pub fn a_worn_item_with_an_unread_branch_warns_with_the_reason_and_no_issue_test
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ])
@@ -373,6 +375,7 @@ pub fn a_worn_item_with_an_unread_branch_warns_with_the_reason_and_no_issue_test
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ])
@@ -484,6 +487,7 @@ pub fn an_item_whose_display_row_is_missing_is_not_drawn_and_gives_one_warning_t
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ])
@@ -516,6 +520,7 @@ pub fn an_item_whose_display_row_is_missing_is_not_drawn_and_gives_one_warning_t
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ])
@@ -607,6 +612,7 @@ fn one_rolled(random_stats random_stats: Int) -> List(HeldItem) {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
   ]
