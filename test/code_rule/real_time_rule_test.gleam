@@ -1896,8 +1896,9 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         "world-data",
         True,
       ),
+      #("every_bind_place_names_a_world_row_test", "world-data", True),
     ]
-    as "the eight tests over the runner's limit are listed, each in its part, with a CI time over it"
+    as "the nine tests over the runner's limit are listed, each in its part, with a CI time over it"
   assert list.all(real, fn(row) { row.reason != "" })
     as "each listed test states its reason"
   let limits = real_time_rule.part_limits(check_text: source.read("check"))

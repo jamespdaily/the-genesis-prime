@@ -1041,6 +1041,13 @@ pub fn long_tests() -> List(LongTest) {
       61_500,
       "loads the world content on a cold run: 61.4 s on CI (run 49659349226); it moves to a pure test with the other world-data files",
     ),
+    LongTest(
+      "test/data/table/world_data_counts_test.gleam",
+      "every_bind_place_names_a_world_row_test",
+      "world-data",
+      61_500,
+      "imports the world database's spawns and builds the content tables on a cold run: 61.4 s on CI (run 49663773325); it moves to a pure test with the other world-data files",
+    ),
   ]
 }
 
