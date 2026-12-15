@@ -660,7 +660,7 @@ class BudgetTest(unittest.TestCase):
     # The slowest of 3 full checks on the idle development Mac, with the parts beside
     # each other and 2 test workers, was 125 s, times 1.25, rounded up; the fast
     # check's budget, 35 s, was set when glinter was its longest part; with 2 test
-    # workers in each tag part it took 27 and 28 s on 2026-12-15.
+    # workers in each tag part, three warm runs on 2026-12-15 took 36, 38 and 26 s.
     FULL_BUDGET = 157
     FAST_BUDGET = 35
 

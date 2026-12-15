@@ -335,8 +335,9 @@ esac
 budget=${GENESIS_CHECK_BUDGET_SECONDS:-157}
 
 # The same for ./check fast, with a warm build: 35 s, set on 2026-11-22 when glinter, 32
-# to 33 s, was its longest part. With the two tag parts at 2 test workers each, glinter,
-# 23 s, is the longest again, and two runs on 2026-12-15 took 27 and 28 s.
+# to 33 s, was its longest part. With the two tag parts at 2 test workers each, three warm
+# runs on 2026-12-15, begun at load under 6 that other work raised to 9, took 36, 38 and 26 s
+# (glinter 21 to 27 s, each tag part 23 to 34 s); before, one run took 49 s.
 fast_budget=${GENESIS_CHECK_FAST_BUDGET_SECONDS:-35}
 
 # The idle window: the check, past three times its budget, is hung when the CPU time of
