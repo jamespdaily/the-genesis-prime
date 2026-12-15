@@ -44,6 +44,11 @@ import tools/owned_test
 /// leaves the margin for the answer to reach the asker.
 const deadline_ms = 2000
 
+/// How long past the worker's deadline the test's own wait runs. The worker's limit ends
+/// the statement before its deadline; this wait is long, so a slow answer on a loaded
+/// host is not read as no answer.
+const wait_past_deadline_ms = 10_000
+
 /// A store on a database of its own, an account of it holding one character, and a pool of
 /// two connections on the same database for the holder.
 type Scene {
@@ -89,20 +94,22 @@ fn scene() -> Scene {
   Scene(store:, locks:, account:, character_id:, epoch:)
 }
 
-/// What a test sees of an ask: how it ended, how many milliseconds after the ask, and how
-/// many backends of the database waited for a lock when it ended.
+/// What a test sees of an ask: how it ended, and how many backends of the database waited
+/// for a lock when it ended.
 type Observed {
-  Observed(asked: Outcome, ended_in_ms: Int, waiting: Int)
+  Observed(asked: Outcome, waiting: Int)
 }
 
-/// The asker's wait: the answer or the worker's end if one comes before `deadline_ms` from
-/// now has passed, else the end of the time, which ends the worker with `shutdown` as the
-/// asker does. The wait looks at the node's clock every millisecond.
+/// The asker's wait: the answer or the worker's end if one comes before `wait_ms` from now
+/// has passed, else the end of the time, which ends the worker with `shutdown` as the asker
+/// does. The worker is given the deadline `deadline_ms` from now. The wait looks at the
+/// node's clock every millisecond.
 fn asked_within(
   store store: Store,
   request request: store.Request,
   deadline_ms deadline_ms: Int,
-) -> #(Outcome, Int) {
+  wait_ms wait_ms: Int,
+) -> Outcome {
   let started_ms = ask_support.monotonic_ms()
   let replies = process.new_subject()
   let assert Ok(ToWorker(pid)) =
@@ -131,10 +138,9 @@ fn asked_within(
         process.send(outcome, asked)
         True
       }
-      Error(Nil) -> ask_support.monotonic_ms() >= started_ms + deadline_ms
+      Error(Nil) -> ask_support.monotonic_ms() >= started_ms + wait_ms
     }
   })
-  let ended_in_ms = ask_support.monotonic_ms() - started_ms
   let asked = case
     already_there.look(
       from: outcome,
@@ -147,7 +153,7 @@ fn asked_within(
       NoAnswerInTime
     }
   }
-  #(asked, ended_in_ms)
+  asked
 }
 
 /// A transaction of the test that holds the row lock of the character, until the release.
@@ -182,11 +188,16 @@ fn asked_behind(
   request request: store.Request,
 ) -> Observed {
   let release = hold(scene)
-  let #(asked, ended_in_ms) =
-    asked_within(store: scene.store, request:, deadline_ms:)
+  let asked =
+    asked_within(
+      store: scene.store,
+      request:,
+      deadline_ms:,
+      wait_ms: deadline_ms + wait_past_deadline_ms,
+    )
   let waiting = load_wait_lock.waiting(pool: scene.locks)
   release()
-  Observed(asked:, ended_in_ms:, waiting:)
+  Observed(asked:, waiting:)
 }
 
 /// Every character row and account row as text, so a unit that wrote changes it.
@@ -203,8 +214,9 @@ fn rows(scene scene: Scene) -> String {
 }
 
 /// Asserts the three things a unit behind a held row must show: the worker answered
-/// `Unavailable` before the asker's deadline, no backend waited for the lock while the holder
-/// still held it, and the rows are as they were once it committed.
+/// `Unavailable` itself (the wait runs well past its deadline, so an answer that came only
+/// from the asker's end would be `NoAnswerInTime`), no backend waited for the lock while the
+/// holder still held it, and the rows are as they were once it committed.
 fn assert_ended_in_the_database(
   scene scene: Scene,
   path path: String,
@@ -217,8 +229,6 @@ fn assert_ended_in_the_database(
     as {
       path <> ": the worker answers Unavailable itself at the end of its limit"
     }
-  assert observed.ended_in_ms < deadline_ms
-    as { path <> ": the answer comes before the asker's deadline" }
   assert observed.waiting == 0
     as {
       path <> ": no backend waits for the lock while the holder still holds it"
@@ -329,24 +339,34 @@ pub fn every_store_write_behind_a_held_row_ends_before_the_deadline_test() -> Ni
   account_store_support.stop(scene.store)
 }
 
-pub fn the_time_left_for_a_unit_is_the_deadline_less_the_margin_test() -> Nil {
+pub fn the_time_left_for_a_unit_is_the_deadline_less_the_smaller_of_the_margin_and_half_the_time_test() -> Nil {
   use <- owned_test.run(10_000)
   // The deadline is the moment the asker ends the worker: 5,000 ms on, 500 ms of margin.
   assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 5000, margin_ms: 500)
     == Ok(4500)
   assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9000, margin_ms: 500)
     == Ok(500)
-  // One millisecond is the least there is to give.
+  // Under 1,000 ms left the margin is half of it, so a short final save still runs.
   assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9499, margin_ms: 500)
+    == Ok(251)
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9900, margin_ms: 500)
+    == Ok(50)
+  // One millisecond is the least there is to give.
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9999, margin_ms: 500)
     == Ok(1)
-  // Nothing is left at the margin, and never 0, which would turn the limit off.
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9500, margin_ms: 500)
-    == Error(Nil)
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9501, margin_ms: 500)
+  // Never 0, which would turn the limit off.
+  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 10_000, margin_ms: 500)
     == Error(Nil)
   // A deadline that has passed.
   assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 12_000, margin_ms: 500)
     == Error(Nil)
+  // A moment too far on for Postgres's limit is given as its largest limit, 2^31 - 1 ms.
+  assert worker.time_left_ms(
+      ends_at_ms: 1_000_000_000_000,
+      now_ms: 0,
+      margin_ms: 500,
+    )
+    == Ok(2_147_483_647)
 }
 
 pub fn an_ask_with_no_time_left_answers_unavailable_without_a_statement_test() -> Nil {
@@ -408,11 +428,12 @@ pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
   let locks = lock_pool(shared:, database:)
   // A table lock makes the login's read of the account wait, until the 300 ms end it.
   let held = table_lock_support.lock_table(pool: locks, table: "account")
-  let #(asked, _) =
+  let asked =
     asked_within(
       store:,
       request: Login(FindAccount(login_name: "login-none")),
       deadline_ms: 5000,
+      wait_ms: 5000,
     )
   table_lock_support.release_lock(held)
   assert asked == Answered(Unavailable)

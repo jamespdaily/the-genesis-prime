@@ -22,12 +22,17 @@
 ////   `start_child`'s noproc and shutdown exits, as `Error(Nil)`.
 //// - **A unit ends in the database before the asker's deadline.** The job carries
 ////   the moment the asker ends the worker; each transaction (`in_unit`) sets
-////   `statement_timeout` to the time left less `margin_ms`, so a statement behind a row
+////   `statement_timeout` to the time left less a margin, so a statement behind a row
 ////   lock held elsewhere is ended by Postgres (57014), where an ended worker would leave
 ////   its backend waiting. With no time left the unit takes no connection. Reads wait for
-////   no row lock and run as they are.
+////   no row lock and run as they are. Two gaps: the limit applies to each statement, not
+////   to the whole unit, so a unit with two waits (a create's account lock, then its insert
+////   behind another transaction's uncommitted insert of the same name) can run up to twice
+////   the time left; and a server stop shortens the asker's bound after the ask was made,
+////   which the worker does not learn, so a worker behind a held row can be ended by the stop
+////   before its limit, and its backend waits as before, on a node that is stopping.
 //// - **Failures.** `attempt` maps pog's `ConnectionUnavailable`,
-////   `QueryTimeout`, Postgres's 57014 (statement timeout) and a pool not running to
+////   `QueryTimeout`, Postgres's 57014 (a cancelled statement, as the unit's limit does) and a pool not running to
 ////   `Unavailable`; a refused
 ////   constraint is mapped by the name the schema gave it
 ////   (`mapped_constraints`); any other error crashes the worker: `EndedBeforeAnswer`.
@@ -348,24 +353,35 @@ pub fn ask(
 }
 
 /// The time a unit of work may run in the database: what is left of the time to the
-/// moment its asker ends the worker, less `margin_ms`, which is for the answer to
-/// reach the asker. `Error(Nil)` when less than 1 ms is left, since 0 would turn
-/// Postgres's limit off.
+/// moment its asker ends the worker, less a margin for the answer to reach the asker. The
+/// margin is `margin_ms` or half the time left, whichever is smaller, so a short ask (a
+/// final save on a server stop) still runs and still ends before the asker ends the worker.
+/// `Error(Nil)` when less than 1 ms is left, since 0 would turn Postgres's limit off. The
+/// most is Postgres's own largest `statement_timeout`.
 pub fn time_left_ms(
   ends_at_ms ends_at_ms: Int,
   now_ms now_ms: Int,
   margin_ms margin_ms: Int,
 ) -> Result(Int, Nil) {
-  case ends_at_ms - now_ms - margin_ms {
-    left_ms if left_ms >= 1 -> Ok(left_ms)
-    _ -> Error(Nil)
+  let remaining_ms = ends_at_ms - now_ms
+  case remaining_ms >= 1 {
+    False -> Error(Nil)
+    True ->
+      Ok(int.min(
+        remaining_ms - int.min(margin_ms, remaining_ms / 2),
+        longest_limit_ms,
+      ))
   }
 }
 
-/// The part of a deadline kept for the answer to reach the asker: a unit's limit ends this
-/// many milliseconds before the asker ends the worker. A server guess: nothing in the
-/// client or a recording says how long an answer takes, and 500 ms is far above the
-/// measured time of a statement.
+/// Postgres's largest `statement_timeout`, 2^31 - 1 ms, which a longer limit would be
+/// refused above (error 22023).
+const longest_limit_ms = 2_147_483_647
+
+/// The most of a deadline kept for the answer to reach the asker: a unit's limit ends this
+/// many milliseconds before the asker ends the worker, or half the time left if that is
+/// less. A server guess: nothing in the client or a recording says how long an answer takes,
+/// and 500 ms is far above the measured time of a statement.
 pub const margin_ms = 500
 
 /// What a worker runs its units on: the pool, and the moment (the node's monotonic
@@ -3188,7 +3204,8 @@ type Unit(error) {
 }
 
 /// Runs the work in a transaction whose first statement limits every statement after it
-/// to the time left to the ask's deadline less `margin_ms` (`set local statement_timeout`),
+/// to the time left to the ask's deadline less its margin (`set local statement_timeout`),
+/// read after the connection is taken, so the wait for it counts,
 /// so a statement that waits for a row lock another transaction holds is ended by Postgres
 /// (error 57014, which `attempt` makes `Unreachable`) before the asker ends the worker.
 /// Without it Postgres leaves the backend waiting after the worker is gone, as it does not
@@ -3201,11 +3218,16 @@ fn in_unit(
 ) -> Result(value, pog.TransactionError(error)) {
   case time_left_ms(pool.ends_at_ms, runtime.monotonic_ms(), margin_ms) {
     Error(Nil) -> Error(pog.TransactionQueryError(pog.QueryTimeout))
-    Ok(left_ms) ->
+    Ok(_) ->
       pog.transaction(pool.connection, fn(connection) {
-        case limit_statements(connection, left_ms) {
-          Ok(Nil) -> result.map_error(work(connection), WorkFailed)
-          Error(error) -> Error(LimitNotSet(error:))
+        // The time left is read again here, as the wait for a connection took some.
+        case time_left_ms(pool.ends_at_ms, runtime.monotonic_ms(), margin_ms) {
+          Error(Nil) -> Error(LimitNotSet(error: pog.QueryTimeout))
+          Ok(left_ms) ->
+            case limit_statements(connection, left_ms) {
+              Ok(Nil) -> result.map_error(work(connection), WorkFailed)
+              Error(error) -> Error(LimitNotSet(error:))
+            }
         }
       })
       |> result.map_error(fn(error) {
