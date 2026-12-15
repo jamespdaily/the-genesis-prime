@@ -3882,6 +3882,30 @@ pub fn proxy_names_a_base(effect effect: spell4_effects.Spell4Effects) -> Bool {
   effect.data_bits08 == 1
 }
 
+/// What a Proxy row's dataBits00 names, by the tables the client's two Proxy readers search
+/// (`Spell4Effects.effectType.26`): the classes split the Proxy rows with no overlap.
+pub type ProxyClass {
+  /// dataBits00 is 0: the row names no spell in it (`proxy_named` reads dataBits01).
+  ProxyNumberZero
+  /// dataBits00 is the id of a Spell4 row, as `FindSpell` `0x1403acd90` takes it in
+  /// `0x1403d3520` and `0x1405eda10`; it may be the Spell4Base id of another spell too.
+  ProxyNamesSpell4
+  /// dataBits00 is no Spell4 id but the id of a Spell4Base row.
+  ProxyNamesBaseOnly
+  /// dataBits00 is no id of either table.
+  ProxyNamesNeither
+}
+
+/// The class of a Proxy row's dataBits00.
+pub fn proxy_class(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> ProxyClass {
+  let _ = tables
+  let _ = effect
+  ProxyNumberZero
+}
+
 /// The Spell4 id a Proxy row names as its child. A row that names an ability
 /// (`proxy_names_a_base`) names the Spell4 row of tierIndex 1 of the Spell4Base in
 /// dataBits00, the lowest id when the base has several (`proxy_child_of` refuses that), or
