@@ -2863,6 +2863,7 @@ fn pressed_at(
         spell: resolution.ability,
         ability: resolution.ability,
         refusal:,
+        release_at: release_at(resolution:, now_ms:),
       )
   }
 }
@@ -2995,7 +2996,14 @@ fn key_down_at(
   {
     Ok(target) -> cast_press.key_down(cast:, ability:, target:)
     Error(refusal) ->
-      refused_press(cast:, origin: HeldKey, spell: swapped, ability:, refusal:)
+      refused_press(
+        cast:,
+        origin: HeldKey,
+        spell: swapped,
+        ability:,
+        refusal:,
+        release_at: None,
+      )
   }
 }
 
@@ -3181,6 +3189,7 @@ fn press_resolved(
   let spell = resolution.spell
   let is_release = cast_press.is_release(resolution:)
   let held = option.is_some(cast.held)
+  let closes_at = release_at(resolution:, now_ms:)
   let refusal = fn(result) {
     cast_frame.refused(
       client_cast_id: cast_state.refusal_cast_id(origin:),
@@ -3290,6 +3299,7 @@ fn press_resolved(
         spell:,
         ability: resolution.ability,
         refusal: PressRefused(result:),
+        release_at: closes_at,
       )
     NotBuilt(result:, why:) ->
       refused_press(
@@ -3298,6 +3308,7 @@ fn press_resolved(
         spell:,
         ability: resolution.ability,
         refusal: PressNotBuilt(result:, why:),
+        release_at: closes_at,
       )
     Hold(..) | HoldForCast if is_release && held -> #(cast, [
       refusal(cast_result.SpellAlreadyCasting),
@@ -3331,18 +3342,34 @@ fn press_resolved(
   }
 }
 
+/// The time a refused press closes its charge at: that of a release of a charge, else none.
+fn release_at(
+  resolution resolution: Resolution,
+  now_ms now_ms: Int,
+) -> Option(Int) {
+  case cast_press.is_release(resolution:) {
+    True -> Some(now_ms)
+    False -> None
+  }
+}
+
 /// A press refused before it starts a cast, written as the client's 0x7fc for the client's
 /// cast id (0 for a held key's or the auto attack's) and, for a press the server does not
-/// build, logged once for the spell. A refused repeat of a held key ends the hold.
+/// build, logged once for the spell. A refused repeat of a held key ends the hold. A refused
+/// release of a charge (`release_at` is its time) closes the charge's threshold after the
+/// refusal, unless another release of the charge is held, which closes it itself. The
+/// client sends nothing for a refused release, so ending the charge with the server's
+/// 0x814 and 0x7fe is this project's own choice.
 fn refused_press(
   cast cast: State,
   origin origin: PressOrigin,
   spell spell: Spell,
   ability ability: Spell,
   refusal refusal: PressRefusal,
+  release_at release_at: Option(Int),
 ) -> #(State, List(Effect)) {
   let client_cast_id = cast_state.refusal_cast_id(origin:)
-  case refusal {
+  let #(cast, refused) = case refusal {
     PressRefused(result:) ->
       cast_press.refused_hold(cast:, origin:, ability:, effects: [
         cast_frame.refused(
@@ -3364,6 +3391,28 @@ fn refused_press(
         )
       cast_press.refused_hold(cast:, origin:, ability:, effects:)
     }
+  }
+  case release_at {
+    Some(now_ms) ->
+      case waiting_release_of(cast:, ability:) {
+        True -> #(cast, refused)
+        False -> {
+          let #(cast, closed) = close_threshold(cast:, ability:, now_ms:)
+          #(cast, list.append(refused, closed))
+        }
+      }
+    None -> #(cast, refused)
+  }
+}
+
+/// Whether a release of the ability's charge is held for a cooldown or a cast: it closes
+/// the charge when it fires or is refused, so another release's refusal leaves it open.
+fn waiting_release_of(cast cast: State, ability ability: Spell) -> Bool {
+  case cast.held {
+    Some(Held(resolution:, ..)) ->
+      cast_press.is_release(resolution:)
+      && resolution.ability.spell4_id == ability.spell4_id
+    None -> False
   }
 }
 

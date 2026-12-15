@@ -35,6 +35,7 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/script.{type Scripts, Issued, Script}
 import genesis_prime/platform/socket/shell
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store
@@ -91,15 +92,15 @@ pub fn an_answer_before_the_deadline_comes_back_after_the_steps_effects_and_the_
   let server =
     ask_support.start_driven(
       rule: asking_rule.rule(),
-      directory: fn(request, deadline_ms, reply) {
+      directory: fn(request, due, reply) {
         let acknowledged = process.new_subject()
-        process.send(calls, #(acknowledged, deadline_ms))
+        process.send(calls, #(acknowledged, deadline.ends_at_ms(due)))
         let Nil =
           open_wait.received(
             from: acknowledged,
             what: "the test to read the step's write before the directory goes on",
           )
-        reaching_the_gate(request, deadline_ms, reply)
+        reaching_the_gate(request, due, reply)
       },
       wire_recorder: None,
       scripts: on_one_time(ask_support.driven_scripts(time)),
@@ -168,8 +169,8 @@ pub fn the_directory_is_given_the_ask_counted_from_the_nodes_time_the_script_gav
   let server =
     ask_support.start_driven(
       rule: asking_rule.rule(),
-      directory: fn(_request, deadline_ms, _reply) {
-        process.send(given, deadline_ms)
+      directory: fn(_request, due, _reply) {
+        process.send(given, deadline.ends_at_ms(due))
         Error(Nil)
       },
       wire_recorder: None,
@@ -617,9 +618,9 @@ fn a_stop_taken_in_a_wait(row: StopRow) -> Nil {
 /// with the reply the directory was given.
 fn worker_directory(
   told: process.Subject(Reported),
-) -> fn(asking_rule.Request, Int, fn(asking_rule.Answer) -> Nil) ->
+) -> fn(asking_rule.Request, Deadline, fn(asking_rule.Answer) -> Nil) ->
   Result(service.Sent, Nil) {
-  fn(request, _deadline_ms, reply) {
+  fn(request, _deadline, reply) {
     let assert asking_rule.OfStore(_) = request
       as "the rule asks the store only"
     let go = process.new_subject()
@@ -913,7 +914,7 @@ pub fn a_directory_that_got_no_reply_in_time_gives_no_answer_in_time_at_once_and
   let server =
     ask_support.start_driven(
       rule: asking_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) {
+      directory: fn(_request, _deadline, _reply) {
         Ok(service.NoReplyInTime)
       },
       wire_recorder: None,

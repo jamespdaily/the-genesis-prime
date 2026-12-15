@@ -508,7 +508,7 @@ fn ask_within(
   within_ms within_ms: Int,
 ) -> exchange.Handled(Session) {
   let #(link, made) =
-    client_connection.ask(session.link, now:, deadline_ms: within_ms, request:)
+    client_connection.ask(session.link, now:, within_ms:, request:)
   Asking(Session(..session, link:), before, made)
 }
 

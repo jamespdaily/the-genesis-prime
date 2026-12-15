@@ -17,7 +17,9 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character_ask.{
   type Outcome, Answered, EndedBeforeAnswer, NoAnswerInTime,
 }
-import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/service/service.{type Sent, ToWorker}
+import genesis_prime/platform/socket/exchange
+import genesis_prime/platform/step/deadline
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type SessionEpoch, AccountId,
   CharacterCreated, CreateCharacter, DeleteCharacter, FindAccount, ForLogin,
@@ -25,8 +27,10 @@ import genesis_prime/platform/store/store.{
   Schematics, Select, Unavailable, World,
 }
 import genesis_prime/platform/store/worker
+import genesis_prime/root/server
 import gleam/dynamic/decode
-import gleam/erlang/process
+import gleam/erlang/process.{type Name, type Pid}
+import gleam/list
 import load/load_wait_lock
 import platform/readiness_support
 import platform/store/account_store_support.{type Store}
@@ -36,13 +40,15 @@ import support/already_there
 import support/character_support
 import support/content_support
 import support/database_support
+import support/driven_time
 import support/event_wait
+import support/login_support
 import support/table_lock_support
 import tools/owned_test
 
-/// The deadline a held ask is given: the worker's limit is this less the margin, which
+/// The time a held ask is given: the worker's limit is this less the margin, which
 /// leaves the margin for the answer to reach the asker.
-const deadline_ms = 2000
+const within_ms = 2000
 
 /// How long past the worker's deadline the test's own wait runs. The worker's limit ends
 /// the statement before its deadline; this wait is long, so a slow answer on a loaded
@@ -50,35 +56,42 @@ const deadline_ms = 2000
 const wait_past_deadline_ms = 10_000
 
 /// A store on a database of its own, an account of it holding one character, and a pool of
-/// two connections on the same database for the holder.
+/// two connections on the same database for the holder, with the pool's process and name, so
+/// `stop_scene` ends it.
 type Scene {
   Scene(
     store: Store,
     locks: pog.Connection,
+    locks_pid: Pid,
+    locks_name: Name(pog.Message),
     account: AccountId,
     character_id: CharacterId,
     epoch: SessionEpoch,
   )
 }
 
-/// A pool of two connections on the database for a holder, apart from the store's pool.
+/// A pool of two connections on the database for a holder, apart from the store's pool: its
+/// process, its name and the connection.
 fn lock_pool(
   shared shared: database_support.Shared,
   database database: String,
-) -> pog.Connection {
-  content_support.connect_with(config: database_support.config(
-    for: shared.settings,
-    database:,
-    pool_name: process.new_name("lock_pool"),
-    pool_size: 2,
-  ))
+) -> #(Pid, Name(pog.Message), pog.Connection) {
+  let name = process.new_name("lock_pool")
+  let #(pid, connection) =
+    content_support.start_pool(config: database_support.config(
+      for: shared.settings,
+      database:,
+      pool_name: name,
+      pool_size: 2,
+    ))
+  #(pid, name, connection)
 }
 
 fn scene() -> Scene {
   let shared = database_support.shared()
   let database = database_support.new_database(on: shared)
   let store = account_store_support.start_store_in(database:, pool_size: 3)
-  let locks = lock_pool(shared:, database:)
+  let #(locks_pid, locks_name, locks) = lock_pool(shared:, database:)
   let account =
     account_store_support.insert_account(store:, login_name: "login-1")
   let assert CharacterCreated(character_id:) =
@@ -91,7 +104,32 @@ fn scene() -> Scene {
     )
     as "the character was created"
   let epoch = account_store_support.login_epoch(store:, account:, character_id:)
-  Scene(store:, locks:, account:, character_id:, epoch:)
+  Scene(
+    store:,
+    locks:,
+    locks_pid:,
+    locks_name:,
+    account:,
+    character_id:,
+    epoch:,
+  )
+}
+
+/// Ends the scene: the locks in `held` (each releaser of a lock a test still holds) are
+/// released first, so no holder commits on a closed socket, then the lock pool stops, then
+/// the store.
+fn stop_scene(scene scene: Scene, held held: List(fn() -> Nil)) -> Nil {
+  list.each(held, fn(release) { release() })
+  stop_lock_pool(scene.locks_pid)
+  account_store_support.stop(scene.store)
+}
+
+/// Stops a lock pool that `lock_pool` started, unlinked first so the test does not die of
+/// it. A pool already dead is not an error: the stop of a dead process finds no process.
+fn stop_lock_pool(pool: Pid) -> Nil {
+  process.unlink(pool)
+  let _reason = ask_support.stop_tree(pool)
+  Nil
 }
 
 /// What a test sees of an ask: how it ended, and how many backends of the database waited
@@ -100,25 +138,18 @@ type Observed {
   Observed(asked: Outcome, waiting: Int)
 }
 
-/// The asker's wait: the answer or the worker's end if one comes before `wait_ms` from now
-/// has passed, else the end of the time, which ends the worker with `shutdown` as the asker
-/// does. The worker is given the deadline `deadline_ms` from now. The wait looks at the
-/// node's clock every millisecond.
-fn asked_within(
-  store store: Store,
-  request request: store.Request,
-  deadline_ms deadline_ms: Int,
+/// The asker's wait for an ask that `send` makes, handing it the reply: the answer or the
+/// worker's end if one comes before `wait_ms` from now has passed, else the end of the time,
+/// which ends the worker with `shutdown` as the asker does. The wait looks at the node's clock
+/// every millisecond.
+fn asked_by(
+  send send: fn(fn(store.Answer) -> Nil) -> Result(Sent, Nil),
   wait_ms wait_ms: Int,
 ) -> Outcome {
   let started_ms = ask_support.monotonic_ms()
   let replies = process.new_subject()
   let assert Ok(ToWorker(pid)) =
-    worker.ask(
-      store.name,
-      request,
-      account_store_support.ends_in(deadline_ms),
-      fn(answer) { process.send(replies, answer) },
-    )
+    send(fn(answer) { process.send(replies, answer) })
     as "the store started a worker"
   let selector =
     process.new_selector()
@@ -153,6 +184,27 @@ fn asked_within(
       NoAnswerInTime
     }
   }
+}
+
+/// The asker's wait for the store's answer to `request`, given the deadline `within_ms` from
+/// now.
+fn asked_within(
+  store store: Store,
+  request request: store.Request,
+  within_ms within_ms: Int,
+  wait_ms wait_ms: Int,
+) -> Outcome {
+  asked_by(
+    send: fn(reply) {
+      worker.ask(
+        store.name,
+        request,
+        account_store_support.ends_in(within_ms:),
+        reply,
+      )
+    },
+    wait_ms:,
+  )
 }
 
 /// A transaction of the test that holds the row lock of the character, until the release.
@@ -191,8 +243,8 @@ fn asked_behind(
     asked_within(
       store: scene.store,
       request:,
-      deadline_ms:,
-      wait_ms: deadline_ms + wait_past_deadline_ms,
+      within_ms:,
+      wait_ms: within_ms + wait_past_deadline_ms,
     )
   let waiting = load_wait_lock.waiting(pool: scene.locks)
   release()
@@ -267,7 +319,7 @@ pub fn a_save_behind_a_held_character_ends_in_the_database_before_the_deadline_t
     hold: hold_character,
     request: save_a_place(scene:),
   )
-  account_store_support.stop(scene.store)
+  stop_scene(scene:, held: [])
 }
 
 pub fn every_store_write_behind_a_held_row_ends_before_the_deadline_test() -> Nil {
@@ -335,7 +387,7 @@ pub fn every_store_write_behind_a_held_row_ends_before_the_deadline_test() -> Ni
     hold: hold_character,
     request: Select(DeleteCharacter(scene.account, scene.character_id)),
   )
-  account_store_support.stop(scene.store)
+  stop_scene(scene:, held: [])
 }
 
 pub fn the_time_left_for_a_unit_is_the_deadline_less_the_smaller_of_the_margin_and_half_the_time_test() -> Nil {
@@ -378,13 +430,13 @@ pub fn an_ask_with_no_time_left_answers_unavailable_without_a_statement_test() -
     account_store_support.ask_within(
       store: scene.store,
       request: save_a_place(scene:),
-      deadline_ms: -1000,
+      within_ms: -1000,
     )
   assert answer == Unavailable
     as "an ask whose time has passed is answered Unavailable"
   assert rows(scene:) == before
     as "no statement of the save ran: the rows are as they were"
-  account_store_support.stop(scene.store)
+  stop_scene(scene:, held: [])
 }
 
 pub fn an_ask_given_the_deadline_as_the_directory_gives_it_is_answered_by_the_store_test() -> Nil {
@@ -392,21 +444,21 @@ pub fn an_ask_given_the_deadline_as_the_directory_gives_it_is_answered_by_the_st
   let scene = scene()
   // The directory (`root/server.gleam` `directory`, called by `step/asking.gleam` `start`)
   // gives the worker the ask's deadline as a moment on the node's monotonic clock, 5 s from
-  // now here, which is the time `real_deadline_ms` gives a connection's ask. The row is not
+  // now here, which is the time `real_deadline` gives a connection's ask. The row is not
   // held, so the save is stored and answered.
   let #(sent, answer) =
     ask_support.ask_and_wait(send: fn(reply) {
       worker.ask(
         scene.store.name,
         save_a_place(scene:),
-        account_store_support.ends_in(5000),
+        account_store_support.ends_in(within_ms: 5000),
         reply,
       )
     })
   let assert ToWorker(_) = sent as "the store started a worker"
   assert answer == ForMove(PlaceSaved)
     as "an ask whose deadline is 5 s ahead on the node's clock has time left and is stored"
-  account_store_support.stop(scene.store)
+  stop_scene(scene:, held: [])
 }
 
 pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
@@ -424,17 +476,18 @@ pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
     |> pog.connection_parameter("statement_timeout", "300")
   let store = account_store_support.start_store_on(config)
   readiness_support.await(tree: store.tree, store: store.name)
-  let locks = lock_pool(shared:, database:)
+  let #(locks_pid, _locks_name, locks) = lock_pool(shared:, database:)
   // A table lock makes the login's read of the account wait, until the 300 ms end it.
   let held = table_lock_support.lock_table(pool: locks, table: "account")
   let asked =
     asked_within(
       store:,
       request: Login(FindAccount(login_name: "login-none")),
-      deadline_ms: 5000,
+      within_ms: 5000,
       wait_ms: 5000,
     )
   table_lock_support.release_lock(held)
+  stop_lock_pool(locks_pid)
   assert asked == Answered(Unavailable)
     as "Postgres's statement timeout (57014) is answered Unavailable, and the worker does not crash"
   assert account_store_support.ask(
@@ -444,4 +497,62 @@ pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
     == ForLogin(NoSuchAccount)
     as "the store goes on answering after it"
   account_store_support.stop(store)
+}
+
+pub fn the_deadline_tests_leave_no_lock_pool_running_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = scene()
+  assert process.named(scene.locks_name) != Error(Nil)
+    as "the scene's lock pool runs while the scene does"
+  stop_scene(scene:, held: [])
+  assert process.named(scene.locks_name) == Error(Nil)
+    as "no process is registered as the scene's lock pool once the scene is stopped"
+}
+
+pub fn a_scene_stopped_with_its_lock_held_does_not_crash_the_store_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = scene()
+  let release = hold_character(scene:)
+  stop_scene(scene:, held: [release])
+  assert process.named(scene.locks_name) == Error(Nil)
+    as "no process is registered as the scene's lock pool once the scene is stopped, and the stop with the lock held did not end the test"
+}
+
+pub fn the_directory_hands_the_store_a_deadline_the_store_accepts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = scene()
+  // The directory of the server's own code (`server.directory`), over the settings the
+  // server starts with and the scene's store, as `asking.start` calls it. Behind a held row,
+  // given a deadline made from a duration of 2000 ms, the store's worker ends its limit at
+  // that deadline and answers Unavailable. A duration taken as a moment would be a moment
+  // far ahead (the node's monotonic clock reads far below zero here), so the worker would
+  // run with Postgres's largest limit, wait for the lock past the asker's time, and give
+  // no answer in time.
+  let directory =
+    server.directory(
+      server.Settings(
+        ..login_support.servers_settings_on(time: driven_time.new()),
+        store: scene.store.name,
+      ),
+    )
+  let within_ms = 2000
+  let release = hold_character(scene:)
+  let asked =
+    asked_by(
+      send: fn(reply) {
+        directory(
+          exchange.AskStore(request: save_a_place(scene:)),
+          deadline.ending_within(within_ms:, now_ms: ask_support.monotonic_ms()),
+          fn(answer) {
+            let assert exchange.FromStore(answer) = answer
+              as "the store's answer is wrapped as the store's"
+            reply(answer)
+          },
+        )
+      },
+      wait_ms: within_ms + wait_past_deadline_ms,
+    )
+  assert asked == Answered(Unavailable)
+    as "the worker ended its limit at the deadline, not NoAnswerInTime"
+  stop_scene(scene:, held: [release])
 }

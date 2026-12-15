@@ -91,6 +91,18 @@ pub fn focus_scene(
   resources_scene(spell:, resources: support.holding_focus(class_id:, focus:))
 }
 
+/// The same scene with the abilities of `cast_support.abilities` after the spell in the
+/// caster's bag: one of them is at its bag index there plus 1, and the spell stays at 0.
+pub fn with_the_other_abilities(scene scene: Scene) -> Scene {
+  Scene(
+    ..scene,
+    caster: cast_state.Caster(
+      ..scene.caster,
+      abilities: list.append(scene.caster.abilities, support.abilities()),
+    ),
+  )
+}
+
 /// The spell as the caster's only ability, held by a caster with these resources.
 pub fn resources_scene(
   spell spell: Spell,

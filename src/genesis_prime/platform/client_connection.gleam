@@ -272,11 +272,11 @@ pub fn sub_seed(link link: Link, label label: BitArray) -> BitArray {
 }
 
 /// The next ask of the connection: its id, the request and a deadline
-/// `deadline_ms` after the time of the input.
+/// `within_ms` after the time of the input.
 pub fn ask(
   link link: Link,
   now now: Now,
-  deadline_ms deadline_ms: Int,
+  within_ms within_ms: Int,
   request request: Request(ask),
 ) -> #(Link, step.Ask(Request(ask))) {
   let asks = link.asks + 1
@@ -285,7 +285,7 @@ pub fn ask(
     step.Ask(
       ask: AskId(asks),
       request:,
-      deadline_ms: now.monotonic_ms + deadline_ms,
+      deadline_ms: now.monotonic_ms + within_ms,
     ),
   )
 }

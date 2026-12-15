@@ -17,10 +17,14 @@ import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/spell/spell_plan.{type Plans, Spell}
 import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import gleam/dict
 import gleam/list
 import gleam/option.{None}
+import support/channel_support
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 
@@ -518,6 +522,55 @@ pub fn charged_shot_is_charged_by_the_press_and_fired_at_its_stage_by_the_releas
       "finished k2",
     ]
     as "Spell4Thresholds 125: held 0 before 1000 ms of charge fires the stage 34720 as a 0x9a release does, then 0x814 closes the threshold and the base cast ends with its 0x7fe"
+}
+
+pub fn a_key_release_the_rule_refuses_closes_the_threshold_and_ends_the_base_cast_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let scene =
+    channel_support.focus_scene(
+      spell: spell_tables.client_spell(spell4_id: 43_398),
+      class_id: 7,
+      focus: 100.0,
+    )
+  let #(state, down) =
+    support.key_raw_in(
+      plans: scene.plans,
+      state: cast_state.new(),
+      caster: scene.caster,
+      bag_index: 0,
+      held: 1,
+      at: 1000,
+    )
+  assert lines(steps: [#(1000, down)])
+    == ["started k1 43398 root 43398 parent 0", "opened 43398 k1"]
+    as "cast.hold_by_method: held 1 starts the charge, opening the threshold with the cast's id"
+  let caster = cast_cost.after_payments(caster: scene.caster, effects: down)
+  let assert [#(level, _), ..] = support.started_timers(effects: down)
+  let #(state, levelled) = support.fired(state:, timer: level, at: 1900)
+  let #(state, up) =
+    support.key_raw_in(
+      plans: scene.plans,
+      state:,
+      caster:,
+      bag_index: 0,
+      held: 0,
+      at: 2500,
+    )
+  assert lines(steps: [#(1000, down), #(1900, levelled), #(2500, up)])
+    |> list.reverse
+    |> list.take(3)
+    |> list.reverse
+    == ["refused 43401 167", "closed 43398 0", "finished k1"]
+    as "Spell4Thresholds 418: the release is refused 167 for the Focus on its row, then 0x814 closes the threshold and 0x7fe ends the base cast, as a refused 0x9a release does; the end is this project's own choice (the client sends nothing on a refusal)"
+  let assert [frame, ..] = support.writes(effects: up)
+  let assert Ok(refused) = spell_cast_refused.decode(frame.body)
+  assert refused.client_cast_id == 0
+    as "cast.hold_answer: a held key's refusal names client cast id 0"
+  assert state.holding == None as "the refusal ends the hold"
+  assert dict.size(state.casts) == 0
+    && dict.is_empty(state.thresholds)
+    && state.current == None
+    as "the state is empty: no cast, no threshold, no current cast"
 }
 
 pub fn a_held_pulse_blast_goes_in_its_two_phases_and_a_held_discharge_pulses_three_times_test() -> Nil {

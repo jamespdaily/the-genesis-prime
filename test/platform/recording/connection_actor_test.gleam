@@ -135,7 +135,7 @@ fn settings(
 ) -> shell.Settings(Nil, Nil, Nil, Nil, Nil) {
   ask_support.driven_settings(
     rule: quiet_rule(),
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     wire_recorder:,
     scripts: ask_support.driven_scripts(driven_time.new()),
     send_deadline_ms: ask_support.beyond_the_test_ms,
@@ -148,7 +148,7 @@ fn settings(
 fn start(wire_recorder: Option(Records)) -> ask_support.Server {
   ask_support.start_driven(
     rule: quiet_rule(),
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     wire_recorder:,
     scripts: ask_support.driven_scripts(driven_time.new()),
     registry: None,

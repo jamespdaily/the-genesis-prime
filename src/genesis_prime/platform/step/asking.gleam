@@ -8,12 +8,12 @@
 ////
 //// ```
 //// step ends in EffectsThenAsk ─▶ the shell carries out the effects, in order
-////   deadline_ms = real_deadline_ms(taken_ms, input's Now, ask)
+////   deadline = real_deadline(taken_ms, input's Now, ask)
 ////   start     ─▶ Decided(NotRunning)      directory said no process is there   at once
 ////             ─▶ Decided(NoAnswerInTime)  lookup got no reply by the deadline  at once
 ////             ─▶ Waiting(tag, target)    the request was sent
 ////   wait      ─▶ monitor pid, then a selective receive on the answers subject,
-////                the monitor and the trapped exits, until deadline_ms:
+////                the monitor and the trapped exits, until the deadline:
 ////                Replied(answer)  the tag's answer         monitor dropped
 ////                TargetEnded      the monitor's DOWN        nothing kept
 ////                ParentStopping   the parent's exit         tag and monitor kept
@@ -26,7 +26,7 @@
 //// - **The wait is selective.** Only the answers subject, the target's monitor and the
 ////   trapped exits are received; every other message stays in the mailbox in arrival
 ////   order and is taken after the outcome. Another process's exit is skipped.
-//// - **The deadline is the node's**: `real_deadline_ms` counts the time the ask allows
+//// - **The deadline is the node's**: `real_deadline` counts the time the ask allows
 ////   from the node's time for the input, so a replay's recorded clock only carries the
 ////   time allowed; no stream of other messages puts it off (`receive_until`).
 //// - **Kept.** An ask that ended at its deadline or at the parent's stop keeps its tag and
@@ -44,6 +44,7 @@
 ////   with no call to the directory.
 
 import genesis_prime/platform/service/service.{type Sent}
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{
   type Ask, type Now, type Outcome, Answer, EndedBeforeAnswer, NoAnswerInTime,
@@ -117,16 +118,16 @@ pub type Finished(answer) {
 /// (`taken_ms`). In the server the two clocks are one reading and this is the
 /// ask's own deadline; in a replay the input's `Now` comes from the recording, so
 /// only the time allowed carries over.
-pub fn real_deadline_ms(
+pub fn real_deadline(
   taken_ms taken_ms: Int,
   at at: Now,
   ask ask: Ask(request),
-) -> Int {
-  taken_ms + ask.deadline_ms - at.monotonic_ms
+) -> Deadline {
+  deadline.ending_at(ends_at_ms: taken_ms + ask.deadline_ms - at.monotonic_ms)
 }
 
 /// A time on the node's own clock as the clock of the input `at` reads it, given the
-/// node's time for that input (`taken_ms`): the inverse of `real_deadline_ms`. In the
+/// node's time for that input (`taken_ms`): the inverse of `real_deadline`. In the
 /// server the two clocks are one reading and the time is its own.
 pub fn input_time_ms(
   node_ms node_ms: Int,
@@ -140,14 +141,15 @@ pub fn input_time_ms(
 /// `answers` tagged with a new reference, given the ask's deadline on the node's
 /// clock so a lookup on the way ends by it.
 pub fn start(
-  directory directory: fn(request, Int, fn(answer) -> Nil) -> Result(Sent, Nil),
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
+    Result(Sent, Nil),
   request request: request,
-  deadline_ms deadline_ms: Int,
+  deadline due: Deadline,
   answers answers: Subject(#(Reference, answer)),
 ) -> Start(answer) {
   let tag = reference.new()
   let reply = fn(answer) { process.send(answers, #(tag, answer)) }
-  case directory(request, deadline_ms, reply) {
+  case directory(request, due, reply) {
     Error(Nil) -> Decided(outcome: NotRunning)
     Ok(service.NoReplyInTime) -> Decided(outcome: NoAnswerInTime)
     Ok(service.ToService(pid:)) -> Waiting(tag:, target: Service(pid:))
@@ -164,7 +166,7 @@ type Heard(answer) {
 }
 
 /// Monitors the target and waits for the ask's outcome by a selective receive of the
-/// answers subject, the target's monitor and the exits, until `deadline_ms` on the node's
+/// answers subject, the target's monitor and the exits, until the `deadline` on the node's
 /// clock, so every other message stays in the mailbox in arrival order. An answer to the
 /// ask drops its monitor; the answer of a kept ask is dropped with its monitor, that of no
 /// kept ask as it is. An ask that ends at its deadline or at the parent's exit is kept by its
@@ -172,7 +174,7 @@ type Heard(answer) {
 ///
 /// `stop_allowance_ms` is how long after the parent's first exit a worker's answer is
 /// waited for; an allowance of 0 or less acts as 0. The bound of a wait that took that exit
-/// is `stop`, the time it took the exit plus the allowance, or `deadline_ms` when that is
+/// is `stop`, the time it took the exit plus the allowance, or the deadline when that is
 /// sooner. What the wait does:
 /// - **The parent's first exit**: noted as `stop`. On a worker with an allowance above 0 the
 ///   wait goes on to the answer, the worker's end or the bound; on a service, or with an
@@ -193,9 +195,10 @@ pub fn wait(
   target target: Target,
   parent parent: Pid,
   kept kept: Kept,
-  deadline_ms deadline_ms: Int,
+  deadline due: Deadline,
   stop_allowance_ms stop_allowance_ms: Int,
 ) -> Finished(answer) {
+  let deadline_ms = deadline.ends_at_ms(due)
   let stop_allowance_ms = int.max(stop_allowance_ms, 0)
   let monitor = process.monitor(pid_of(target))
   let selector =
