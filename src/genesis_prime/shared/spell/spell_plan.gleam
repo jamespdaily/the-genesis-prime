@@ -3882,6 +3882,43 @@ pub fn proxy_names_a_base(effect effect: spell4_effects.Spell4Effects) -> Bool {
   effect.data_bits08 == 1
 }
 
+/// What a Proxy row's dataBits00 names, by the tables the client's two Proxy readers search
+/// (`Spell4Effects.effectType.26`): the classes split the Proxy rows with no overlap. The
+/// client has no class for a number that is both a Spell4 id and a Spell4Base id: both readers,
+/// `0x1403d3520` and `0x1405eda10`, take dataBits00 as a Spell4 id through `FindSpell`
+/// `0x1403acd90` and read no dataBits08. The plan reads a row with dataBits08 1 as the tier 1
+/// of a Spell4Base instead (`proxy_names_a_base`, a marked guess), whatever class it is in.
+pub type ProxyClass {
+  /// dataBits00 is 0: the row names no spell in it (`proxy_named` reads dataBits01).
+  ProxyNumberZero
+  /// dataBits00 is the id of a Spell4 row, as `FindSpell` `0x1403acd90` takes it in
+  /// `0x1403d3520` and `0x1405eda10`; it may be the Spell4Base id of another spell too.
+  ProxyNamesSpell4
+  /// dataBits00 is no Spell4 id but the id of a Spell4Base row.
+  ProxyNamesBaseOnly
+  /// dataBits00 is no id of either table.
+  ProxyNamesNeither
+}
+
+/// The class of a Proxy row's dataBits00.
+pub fn proxy_class(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> ProxyClass {
+  case effect.data_bits00 {
+    0 -> ProxyNumberZero
+    number ->
+      case spell4.get(tables:, id: Spell4Id(number)) {
+        Ok(_) -> ProxyNamesSpell4
+        Error(Nil) ->
+          case spell4_base.get(tables:, id: Spell4BaseId(number)) {
+            Ok(_) -> ProxyNamesBaseOnly
+            Error(Nil) -> ProxyNamesNeither
+          }
+      }
+  }
+}
+
 /// The Spell4 id a Proxy row names as its child. A row that names an ability
 /// (`proxy_names_a_base`) names the Spell4 row of tierIndex 1 of the Spell4Base in
 /// dataBits00, the lowest id when the base has several (`proxy_child_of` refuses that), or
@@ -8925,7 +8962,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Proxy children",
-      missing: "a Proxy row with dataBits08 0 is read as naming the Spell4 id in its dataBits00, though 6,767 such rows (a table test counts them) name a number that is the id of a Spell4 row of another spell and also a Spell4Base id; only a row with dataBits08 1 is read as a Spell4Base id, and no client code reads a Proxy's dataBits08, so what the client does with the other rows is not known",
+      missing: "a Proxy row's dataBits00 is read as a Spell4 id, as the client's two readers do (`0x1403d3520` and `0x1405eda10`, through FindSpell), though a number may be the id of a Spell4 row and the Spell4Base id of another spell too, which the client has no class for; the server's own marked guess is a row with dataBits08 1, which no client code reads: it plans the tier 1 Spell4 of the Spell4Base its number names; a row with dataBits08 0 whose number names no Spell4 row is refused with NoRow, since the client's readers find no spell and keep the press's own, and what retail does for it is not known; the coverage run counts the rows of each class and lists the refused rows",
     ),
     gap.Entry(
       area: "Resource gains",
