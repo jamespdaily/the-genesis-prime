@@ -53,7 +53,6 @@ import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/server
 import genesis_prime/shared/unit/unit_fields
-import genesis_prime/unit/process as unit_process
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/erlang/process
@@ -285,7 +284,8 @@ pub fn map_crash_whole_server_test() -> Nil {
   // The player's map crashes: the connection stays open and the client is sent the world-entry
   // burst again (the in-world 0xAD, which the client takes as a new load: its handler
   // 0x1403b6de0 removes the units, loads the world and shows the loading screen), at the place
-  // the unit last reported, in the map Maps started again.
+  // the unit last reported, in the map Maps started again. The player first moves off the place
+  // it entered at, so the place of the burst tells the unit's last report from the entry place.
   let time = driven_time.new()
   let #(started, port, account) = start(time:)
   let pool = pog.named_connection(started.settings.pool.pool_name)
@@ -302,6 +302,11 @@ pub fn map_crash_whole_server_test() -> Nil {
   send_play(game:, character_id: character)
   let first = game_client.read_entry(game:)
   assert list.length(first) == burst_length() as "the player entered the world"
+  let moved_to = #(100.5, -20.25, 300.125)
+  send_move(game:, position: moved_to, rotation: #(1.5, -0.25, 0.5))
+  game_client.send_ping(game:, number: 1)
+  assert game_client.read_pong(game:) == 1
+    as "the connection answers after it took the move, which came first on its one socket"
   // The player's map is the run the real Maps holds for the character's world.
   let assert Ok(found) =
     open_wait.named("Maps to answer the find", fn() {
@@ -313,17 +318,6 @@ pub fn map_crash_whole_server_test() -> Nil {
     })
     as "the map is running, started by the play"
   process.kill(found.pid)
-  // The unit waits out its grace for the world's stop before it tells the character the map
-  // was lost, on the driven clock.
-  event_wait.until("the unit to start its map-loss grace", fn() {
-    list.any(driven_time.participants(time:), fn(pid) {
-      list.contains(
-        driven_time.pending_of(time:, owner: pid),
-        unit_process.map_loss_timer,
-      )
-    })
-  })
-  driven_time.advance(time:, ms: unit_process.map_loss_grace_ms)
   let again = game_client.read_entry(game:)
   assert list.map(again, fn(frame) { frame.message_id })
     == game_client.holocrypt_entry_ids()
@@ -332,10 +326,21 @@ pub fn map_crash_whole_server_test() -> Nil {
   let assert [Frame(body: world_again, ..), ..] = again
   let assert Ok(entered) = enter_world.decode(world)
   let assert Ok(entered_again) = enter_world.decode(world_again)
-  assert entered_again == entered
-    as "0xAD names the place the character stood at before the crash"
-  assert game_client.unit_create_player_in(frames: again).tail.movement_commands
-    == game_client.unit_create_player_in(frames: first).tail.movement_commands
+  assert entered_again.position_x == float32.to_bits(moved_to.0)
+    && entered_again.position_y == float32.to_bits(moved_to.1)
+    && entered_again.position_z == float32.to_bits(moved_to.2)
+    as "0xAD names the place the unit last reported before the crash"
+  assert entered_again.position_x != entered.position_x
+    as "and not the place the character entered at"
+  assert list.contains(
+    game_client.unit_create_player_in(frames: again).tail.movement_commands,
+    start_movement.Position(UnitPositionCommand(
+      x: float32.to_bits(moved_to.0),
+      y: float32.to_bits(moved_to.1),
+      z: float32.to_bits(moved_to.2),
+      blends: 0,
+    )),
+  )
     as "0x262 stands the player where the unit last reported"
   game_client.nothing_more(game:)
   game_client.close(game:)

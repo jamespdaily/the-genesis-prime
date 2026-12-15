@@ -212,7 +212,7 @@ fn connected(
       settled(handled: unit_told(session:, now:, from:, message:), now:)
     OwnEvent(Woken(message: SentByChat(tell:))) ->
       settled(handled: connection_character.told(session:, now:, tell:), now:)
-    WatchEnded(watch:) ->
+    WatchEnded(watch:, ..) ->
       settled(handled: watch_ended(session:, now:, watch:), now:)
     OwnEvent(TimerFired(timer:)) ->
       settled(handled: timer_fired(session:, now:, timer:), now:)
@@ -666,6 +666,7 @@ fn character_intent(
         input: game_link.IntentTaken(intent:),
       )
     intent_character.Inventory(..)
+    | intent_character.SatchelMove(..)
     | intent_character.Purchase(..)
     | intent_character.BuyBack(..)
     | intent_character.Sale(..)

@@ -466,7 +466,7 @@ pub fn a_log_line_in_the_world_is_about_the_players_map_and_character_and_one_in
   let #(_, taken) =
     game_connection_support.feed(
       game_connection_support.in_world(),
-      WatchEnded(WatchId(2)),
+      WatchEnded(WatchId(2), step.Crashed),
     )
   let assert [line] = support.logs_of(step: taken, level: LogWarning)
   assert line.about.map == Some(game_connection_support.camp_map())
@@ -500,7 +500,7 @@ pub fn a_watch_the_rule_did_not_open_ending_in_the_world_is_a_bug_with_an_error_
   let #(state, taken) =
     game_connection_support.feed(
       game_connection_support.in_world(),
-      WatchEnded(WatchId(9)),
+      WatchEnded(WatchId(9), step.Crashed),
     )
   assert list.length(support.logs_of(step: taken, level: LogError)) == 1
   let #(_, taken) =
@@ -514,7 +514,7 @@ pub fn a_watch_the_rule_did_not_open_ending_in_the_world_is_a_bug_with_an_error_
   let #(_, taken) =
     game_connection_support.feed(
       game_connection_support.in_select_with_a_list(),
-      WatchEnded(WatchId(2)),
+      WatchEnded(WatchId(2), step.Crashed),
     )
   assert support.stops(taken)
     as "the map's watch is open only while the player is in the world"
@@ -527,7 +527,7 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
   let #(state, taken) =
     game_connection_support.feed(
       game_connection_support.in_world(),
-      WatchEnded(WatchId(1)),
+      WatchEnded(WatchId(1), step.Crashed),
     )
   assert support.effects_of(taken)
     == [
@@ -559,7 +559,7 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
   assert support.unhandled_ids(taken) == [Some(#("unhandled", 0x082D))]
     as "the claim kept where the client is, the player in the world"
   let #(state, taken) =
-    game_connection_support.feed(state, WatchEnded(WatchId(2)))
+    game_connection_support.feed(state, WatchEnded(WatchId(2), step.Crashed))
   let #(_, taken) =
     game_connection_support.answer(
       state:,
@@ -580,10 +580,10 @@ pub fn the_end_of_the_map_while_the_claim_waits_ends_the_connection_with_reason_
   let #(state, _) =
     game_connection_support.feed(
       game_connection_support.in_world(),
-      WatchEnded(WatchId(1)),
+      WatchEnded(WatchId(1), step.Crashed),
     )
   let #(map_ended, taken) =
-    game_connection_support.feed(state, WatchEnded(WatchId(2)))
+    game_connection_support.feed(state, WatchEnded(WatchId(2), step.Crashed))
   let #(_, taken) =
     game_connection_support.answer(
       state: map_ended,

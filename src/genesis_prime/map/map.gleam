@@ -1250,7 +1250,7 @@ pub fn step(
     | OwnEvent(Told(message: Summon(..)))
     | OwnEvent(Told(message: Look)) ->
       panic as "a map is asked Join, Leave, Summon and Look and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
-    WatchEnded(watch:) ->
+    WatchEnded(watch:, ..) ->
       case dict.get(state.creature_watches, watch) {
         Ok(spawn) -> creature_ended(state:, spawn:, watch:)
         Error(Nil) -> ended(state:, watch:, now_ms: input.now.monotonic_ms)

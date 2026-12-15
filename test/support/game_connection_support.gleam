@@ -1725,7 +1725,8 @@ pub fn in_select_with_a_list() -> game_connection.State {
 pub fn claiming_again(
   held: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let #(state, _) = feed(state: held, event: WatchEnded(WatchId(1)))
+  let #(state, _) =
+    feed(state: held, event: WatchEnded(WatchId(1), step.Crashed))
   let #(state, taken) = feed(state:, event: OwnEvent(TimerFired(TimerId(1))))
   assert ask_request(taken) == claim_ask()
   #(state, taken)

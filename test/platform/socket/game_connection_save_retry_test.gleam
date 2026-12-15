@@ -573,7 +573,8 @@ pub fn a_pause_during_a_periodic_retry_wait_clears_the_retry_and_cancels_its_tim
   let waiting =
     answered_at(from: after_a_tick(), ms: 1000, outcome: unavailable())
   // The claim made again: Sessions ends its watch, the character is paused.
-  let paused = at(state: waiting.0, ms: 1500, event: WatchEnded(WatchId(1)))
+  let paused =
+    at(state: waiting.0, ms: 1500, event: WatchEnded(WatchId(1), step.Crashed))
   assert list.contains(
     support.timers_cancelled(paused.1),
     connection_state.save_retry_timer,

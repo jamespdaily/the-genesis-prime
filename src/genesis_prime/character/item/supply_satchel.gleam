@@ -57,6 +57,18 @@ pub fn material_of(
   dict.get(table_store.derived(tables:, key: materials_key), item2_id.value)
 }
 
+/// The item of a material id, which is the item the satchel gives back for it; no item names the
+/// id when the result is an error. (A scan with no sort: a move out asks for one id.)
+pub fn item_of(
+  tables tables: table_store.Tables,
+  material_id material_id: Int,
+) -> Result(Item2Id, Nil) {
+  table_store.derived(tables:, key: materials_key)
+  |> dict.to_list
+  |> list.find(fn(entry) { entry.1 == material_id })
+  |> result.map(fn(entry) { Item2Id(entry.0) })
+}
+
 /// Every material the satchel takes: its id and its item, in id order.
 pub fn materials(tables tables: table_store.Tables) -> List(#(Int, Item2Id)) {
   table_store.derived(tables:, key: materials_key)
@@ -105,7 +117,10 @@ pub type Routed {
 }
 
 /// The count of a material the character holds, 0 for no row.
-fn held_of(held: List(HeldMaterial), material_id: Int) -> Int {
+pub fn held_of(
+  held held: List(HeldMaterial),
+  material_id material_id: Int,
+) -> Int {
   case list.find(held, fn(material) { material.material_id == material_id }) {
     Ok(material) -> material.count
     Error(Nil) -> 0
@@ -124,7 +139,7 @@ pub fn route(
   case material_of(tables:, item2_id:) {
     Error(Nil) -> Routed(changes: [], returned: count)
     Ok(material_id) -> {
-      let before = held_of(held, material_id)
+      let before = held_of(held:, material_id:)
       let added = add(held: before, count:, limit: limit(tables:))
       let changes = case added.stored == before {
         True -> []
@@ -165,7 +180,7 @@ pub fn counted(
 ) -> Int {
   use <- bool.guard(when: int.bitwise_and(mask, 0x42) == 0, return: 0)
   case material_of(tables:, item2_id:) {
-    Ok(material_id) -> held_of(held, material_id)
+    Ok(material_id) -> held_of(held:, material_id:)
     Error(Nil) -> 0
   }
 }

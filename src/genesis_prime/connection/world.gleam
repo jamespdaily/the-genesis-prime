@@ -149,6 +149,7 @@ fn outside_the_world(
         option.Some(character_ask.SavingPlace(then: Playing))
         | option.Some(character_ask.TurningIn(..))
         | option.Some(character_ask.MovingItem(..))
+        | option.Some(character_ask.MovingSatchel(..))
         | option.Some(character_ask.Buying(..))
         | option.Some(character_ask.Selling(..))
         | option.Some(character_ask.Granting(..))

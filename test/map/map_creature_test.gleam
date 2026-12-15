@@ -242,7 +242,11 @@ pub fn a_spawn_stopped_and_seen_again_keeps_its_unit_id_under_a_new_life_test() 
   let #(state, taken) = spawns.sweep(state:, at_ms: 75_000)
   assert spawns.creature_sends(taken) == [#(first.unit_id, "Retire")]
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 75_100, event: WatchEnded(first_watch))
+    spawns.feed(
+      state:,
+      at_ms: 75_100,
+      event: WatchEnded(first_watch, step.Crashed),
+    )
   assert spawns.player_sends(taken) == []
     as "a clean stop sends no Gone: the 0x355 went with the last viewer"
   assert spawns.starts(taken) == [] && spawns.timers(taken) == []
@@ -271,7 +275,11 @@ pub fn a_spawn_seen_while_its_creature_retires_restarts_only_after_the_creatures
   assert spawns.starts(taken) == [] && spawns.creature_sends(taken) == []
     as "the creature has been told to stop: nothing starts and it is told nothing"
   let #(_, taken) =
-    spawns.feed(state:, at_ms: 75_100, event: WatchEnded(first_watch))
+    spawns.feed(
+      state:,
+      at_ms: 75_100,
+      event: WatchEnded(first_watch, step.Crashed),
+    )
   let #(second_watch, second) = the_start(taken)
   assert second.unit_id == first.unit_id && second_watch != first_watch
     as "at its end a creature starts under the same unit id and a new life"
@@ -291,7 +299,7 @@ pub fn a_player_who_saw_a_retiring_spawn_and_went_away_before_its_end_leaves_it_
   let #(state, _) =
     spawns.move(state:, at_ms: 75_060, connection: 1, x: spawns.far)
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 75_100, event: WatchEnded(watch))
+    spawns.feed(state:, at_ms: 75_100, event: WatchEnded(watch, step.Crashed))
   assert spawns.starts(taken) == [] && dormant(state:, spawn: 1)
     as "the player who was held has gone: the creature's end leaves the spawn dormant"
   let #(state, _) = spawns.move(state:, at_ms: 75_200, connection: 1, x: 0.0)
@@ -312,7 +320,11 @@ pub fn a_spawn_that_crashed_and_restarted_keeps_its_new_unit_id_after_a_clean_st
   let #(state, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
   let #(first_watch, first) = the_start(taken)
   let #(state, _) =
-    spawns.feed(state:, at_ms: 7000, event: WatchEnded(first_watch))
+    spawns.feed(
+      state:,
+      at_ms: 7000,
+      event: WatchEnded(first_watch, step.Crashed),
+    )
   let #(state, taken) =
     spawns.feed(
       state:,
@@ -325,7 +337,11 @@ pub fn a_spawn_that_crashed_and_restarted_keeps_its_new_unit_id_after_a_clean_st
     spawns.move(state:, at_ms: 68_000, connection: 1, x: spawns.far)
   let #(state, _) = spawns.sweep(state:, at_ms: 135_000)
   let #(state, _) =
-    spawns.feed(state:, at_ms: 135_100, event: WatchEnded(second_watch))
+    spawns.feed(
+      state:,
+      at_ms: 135_100,
+      event: WatchEnded(second_watch, step.Crashed),
+    )
   let #(_, taken) = spawns.move(state:, at_ms: 140_000, connection: 1, x: 0.0)
   let #(_, third) = the_start(taken)
   assert third.unit_id == second.unit_id
@@ -341,7 +357,7 @@ pub fn a_creature_that_crashes_while_retiring_is_taken_as_retired_test() -> Nil 
     spawns.move(state:, at_ms: 7000, connection: 1, x: spawns.far)
   let #(state, _) = spawns.sweep(state:, at_ms: 75_000)
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 75_010, event: WatchEnded(watch))
+    spawns.feed(state:, at_ms: 75_010, event: WatchEnded(watch, step.Crashed))
   assert spawns.player_sends(taken) == [] && spawns.timers(taken) == []
     as "no client shows the unit: no Gone and no restart timer"
   assert dormant(state:, spawn: 1)
@@ -379,7 +395,8 @@ pub fn a_spawn_whose_creature_crashes_waits_the_respawn_time_of_its_creatures_ki
     )
   let #(state, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
   let #(watch, _) = the_start(taken)
-  let #(_, taken) = spawns.feed(state:, at_ms: 7000, event: WatchEnded(watch))
+  let #(_, taken) =
+    spawns.feed(state:, at_ms: 7000, event: WatchEnded(watch, step.Crashed))
   assert spawns.timers(taken) == [#(1, 5000)]
     as "the Virtual Battle Beast (Creature2 73464) has a kind of its own, 5 s, which the crash restart waits instead of the default's 60 s: one number serves the corpse and the restart"
 }
@@ -392,7 +409,7 @@ pub fn a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_un
   let #(state, _) =
     spawns.join(state:, at_ms: 6100, connection: 2, x: spawns.far)
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 7000, event: WatchEnded(watch))
+    spawns.feed(state:, at_ms: 7000, event: WatchEnded(watch, step.Crashed))
   let crashed = taken
   assert spawns.player_sends(taken)
     == [
@@ -438,7 +455,7 @@ pub fn a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_un
     == Ok(map.Respawning(unit_id: first.unit_id, life: first.life))
     as "the creature expired: its spawn is respawning"
   let #(state, taken) =
-    spawns.feed(state:, at_ms: 6600, event: WatchEnded(watch))
+    spawns.feed(state:, at_ms: 6600, event: WatchEnded(watch, step.Crashed))
   let #(next_watch, next) = the_start(taken)
   assert next.unit_id == first.unit_id
     && map.spawn_state(state:, spawn: SpawnId(1))
@@ -457,7 +474,11 @@ pub fn a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_un
     ))
     as "the next life's spawn is live with its viewer awaiting its first snapshot"
   let #(ended, taken) =
-    spawns.feed(state:, at_ms: 6700, event: WatchEnded(next_watch))
+    spawns.feed(
+      state:,
+      at_ms: 6700,
+      event: WatchEnded(next_watch, step.Crashed),
+    )
   assert spawns.player_sends(taken)
     == [
       #(1, "Gone " <> int.to_string(next.unit_id)),
@@ -470,7 +491,11 @@ pub fn a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_un
     as "and the creature that ended is told no Unseen"
   // The same watch ended a second time: the map no longer holds it for a creature.
   let #(again, taken) =
-    spawns.feed(state: ended, at_ms: 6800, event: WatchEnded(next_watch))
+    spawns.feed(
+      state: ended,
+      at_ms: 6800,
+      event: WatchEnded(next_watch, step.Crashed),
+    )
   assert again == ended
     as "a second end of the same creature watch changes nothing"
   assert spawns.player_sends(taken) == []
@@ -491,7 +516,8 @@ pub fn a_restart_timer_that_fires_with_no_one_in_sight_leaves_the_spawn_dormant_
   let #(state, _) = spawns.started(at: [0.0])
   let #(state, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
   let #(watch, _) = the_start(taken)
-  let #(state, _) = spawns.feed(state:, at_ms: 7000, event: WatchEnded(watch))
+  let #(state, _) =
+    spawns.feed(state:, at_ms: 7000, event: WatchEnded(watch, step.Crashed))
   let #(state, _) =
     spawns.move(state:, at_ms: 8000, connection: 1, x: spawns.far)
   let #(state, taken) =

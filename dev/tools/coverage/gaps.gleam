@@ -27,6 +27,7 @@ import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
+import genesis_prime/character/item/satchel_move
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -110,6 +111,7 @@ import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/movement/dash
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
+import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
@@ -135,6 +137,7 @@ pub fn registry() -> List(Entry) {
     item_use.gaps(),
     class_attack.gaps(),
     random_stat.gaps(),
+    satchel_move.gaps(),
     target_group.gaps(),
     combatant.gaps(),
     interaction.gaps(),
@@ -214,6 +217,7 @@ pub fn registry() -> List(Entry) {
     look_record.gaps(),
     looker.gaps(),
     socket_shell.gaps(),
+    unit_process.gaps(),
     creature_book.gaps(),
     tutorial_bot.gaps(),
     seat_rule.gaps(),

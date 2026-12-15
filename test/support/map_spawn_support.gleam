@@ -826,7 +826,7 @@ pub fn creature_ended(
   at_ms at_ms: Int,
   watch watch: step.WatchId,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  feed(state:, at_ms:, event: step.WatchEnded(watch:))
+  feed(state:, at_ms:, event: step.WatchEnded(watch:, end: step.Crashed))
 }
 
 /// The start of a creature the shell could not carry out, as it gives the rule

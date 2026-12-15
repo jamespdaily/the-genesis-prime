@@ -33,6 +33,7 @@ import genesis_prime/platform/service/shell.{type ServiceTime} as service_shell
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/registry.{type Registry}
 import genesis_prime/platform/socket/script
+import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{
   type Address, Connection, ConnectionId, Input, Now, OwnEvent,
 }
@@ -44,6 +45,7 @@ import genesis_prime/unit/mail.{type Outgoing}
 import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
+import gleam/erlang/atom
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/function
 import gleam/list
@@ -63,6 +65,7 @@ import support/game_connection_support
 import support/join_support
 import support/mailbox_support
 import support/place_support
+import support/supervisor_children
 import tools/open_wait
 import tools/owned_test
 
@@ -648,8 +651,8 @@ pub fn a_unit_registry_restart_ends_the_units_and_the_maps_after_it_test() -> Ni
       not: unit_supervisor_pid,
     )
   let _new_maps = ask_support.await_new_pid(name: world.maps, not: maps_pid)
-  // The map supervisor is the last child the world's restart starts: a find that reaches Maps
-  // before it is up cannot start a run.
+  // The map supervisor is the last child but one the world's restart starts: a find that
+  // reaches Maps before it is up cannot start a run.
   let _new_map_supervisor =
     ask_support.await_new_pid(
       name: world.map_supervisor,
@@ -744,7 +747,8 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
 pub fn a_unit_supervisor_or_maps_or_unit_registry_restart_gives_each_host_reason_8_test() -> Nil {
   use <- owned_test.run(60_000)
   // Row 12: the world subtree restarts after the process that ended (the unit registry, Maps or
-  // the unit supervisor): the units and the maps end with it, the connections outlive it, and
+  // the unit supervisor): the units end with it (the maps too, but for the unit supervisor's
+  // end, which leaves them), the connections outlive it, and
   // each host takes the end of its watch on its unit as the unit's loss: it saves the last report
   // it holds and the client is told reason 8. The host is the real rule: the unit is started at
   // the address its step watches, the host's connection is in the world's registry and outlives
@@ -791,7 +795,7 @@ pub fn a_unit_supervisor_or_maps_or_unit_registry_restart_gives_each_host_reason
     let #(state, taken) =
       game_connection_support.feed(
         host,
-        step.WatchEnded(connection_state.unit_watch),
+        step.WatchEnded(connection_state.unit_watch, step.Crashed),
       )
     let assert Some(_) = support.asked(taken)
       as { name <> ": the host saves the last report it holds" }
@@ -831,8 +835,8 @@ pub fn a_recovery_join_never_targets_the_dead_map_test() -> Nil {
         ),
       )
     })
-    event_wait.until("Maps to be sent the ask", fn() {
-      mailbox_support.queued(maps_pid) >= 1
+    event_wait.until("the ask to be in Maps' mailbox", fn() {
+      mailbox_support.sent_by_name(maps_pid, world.maps) == 1
     })
     process.kill(first.pid)
     let _reason =
@@ -840,8 +844,8 @@ pub fn a_recovery_join_never_targets_the_dead_map_test() -> Nil {
         watched: first_ended,
         what: "the first map run to end when killed",
       )
-    event_wait.until("the end of the run to be sent to Maps", fn() {
-      mailbox_support.queued(maps_pid) >= 2
+    event_wait.until("the DOWN of the run to be in Maps' mailbox", fn() {
+      mailbox_support.tagged(maps_pid, atom.create("DOWN")) == 1
     })
   })
   let assert Ok(again) =
@@ -908,50 +912,91 @@ fn a_begun_unit_in_a_world_that_reports() -> #(
   #(world, run, sink, unit)
 }
 
-pub fn maps_restart_still_ends_every_map_and_unit_test() -> Nil {
+pub fn a_map_killed_by_its_shutdown_timeout_ends_its_unit_with_map_ended_test() -> Nil {
   use <- owned_test.run(30_000)
-  // The restart of Maps stops the maps and then the units, so a unit sees its map end before its
-  // supervisor's stop. It is the world's end, not a map's crash: its last message is the end of
-  // the map's run, never the loss of the map, and nothing asks to join again.
+  // The map run does not answer its supervisor's shutdown, so the supervisor kills it after its
+  // budget and the run's end is `killed`, the same as an outside kill. The unit supervisor stops
+  // first, so the unit ends, with the end of its map, before the run does: no loss of the map is
+  // reported and nothing asks to join again.
   let #(world, run, sink, unit) = a_begun_unit_in_a_world_that_reports()
   let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
+  let assert True = ask_support.suspend_process(run.pid)
+    as "the map run was suspended"
   let map_ended = process.monitor(run.pid)
   let unit_ended = process.monitor(unit)
   process.kill(maps_pid)
-  let _reason =
-    ask_support.ended(watched: map_ended, what: "the map run to end with Maps")
-  let _reason =
-    ask_support.ended(watched: unit_ended, what: "the unit to end with Maps")
+  // The test's mailbox keeps the two DOWNs in the order they were sent, so the first one taken
+  // from it is the end that came first, whenever the test reads it: the supervisor kills the run
+  // only after its budget, and only once the unit supervisor has ended the unit.
+  let first_end =
+    open_wait.named("the first end of the unit or the map's run", fn() {
+      process.new_selector()
+      |> process.select_specific_monitor(unit_ended, fn(_down) { "the unit" })
+      |> process.select_specific_monitor(map_ended, fn(_down) {
+        "the map's run"
+      })
+      |> process.selector_receive_forever
+    })
+  assert first_end == "the unit"
+    as "the unit ended with the world's stop before its map's run, which does not answer its stop"
   let assert mail.ToCharacter(message: character_message.MapEnded(..), ..) =
     unit_take_support.last_message_in(sink:)
-    as "the unit's last message is the end of the map's run"
-  Nil
+    as "the unit's last message is the end of the map, not its loss"
+  assert ask_support.ended(
+      watched: map_ended,
+      what: "the run to be killed after its shutdown budget",
+    )
+    == process.Killed
+    as "the supervisor killed the run that missed its budget"
 }
 
-pub fn a_map_down_during_a_world_subtree_restart_starts_no_recovery_test() -> Nil {
-  use <- owned_test.run(30_000)
-  // Each of the three restarts of the world subtree gives the unit the end of its map's run and
-  // then its supervisor's stop; no unit reports its map lost, which the host would join again.
+pub fn a_world_stop_ends_every_responsive_entered_unit_with_map_ended_and_no_rejoin_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each process of the world that ends and restarts the units gives a unit that answers its
+  // stop the end of its map as its last message, never the loss of the map (which the host
+  // would join again). A unit-supervisor end leaves the map's run standing. A map
+  // supervisor's end ends the run, and the unit still sends the end of the map.
   let rows = [
-    #("the unit registry", fn(world: World) {
-      let assert Ok(pid) =
-        group_registry.process(unit_registry.scope(world.units))
-        as "the unit registry's scope is running"
-      pid
-    }),
-    #("Maps", fn(world: World) {
-      let assert Ok(pid) = process.named(world.maps) as "Maps is registered"
-      pid
-    }),
-    #("the unit supervisor", fn(world: World) {
-      let assert Ok(pid) = process.named(world.unit_supervisor)
-        as "the unit supervisor is registered"
-      pid
-    }),
+    #(
+      "the unit registry",
+      fn(world: World) {
+        let assert Ok(pid) =
+          group_registry.process(unit_registry.scope(world.units))
+          as "the unit registry's scope is running"
+        pid
+      },
+      False,
+    ),
+    #(
+      "Maps",
+      fn(world: World) {
+        let assert Ok(pid) = process.named(world.maps) as "Maps is registered"
+        pid
+      },
+      False,
+    ),
+    #(
+      "the unit supervisor",
+      fn(world: World) {
+        let assert Ok(pid) = process.named(world.unit_supervisor)
+          as "the unit supervisor is registered"
+        pid
+      },
+      True,
+    ),
+    #(
+      "the map supervisor",
+      fn(world: World) {
+        let assert Ok(pid) = process.named(world.map_supervisor)
+          as "the map supervisor is registered"
+        pid
+      },
+      False,
+    ),
   ]
   list.each(rows, fn(row) {
-    let #(name, process_of) = row
-    let #(world, _run, sink, unit) = a_begun_unit_in_a_world_that_reports()
+    let #(name, process_of, run_stays) = row
+    let #(world, run, sink, unit) = a_begun_unit_in_a_world_that_reports()
     let unit_ended = process.monitor(unit)
     process.kill(process_of(world))
     let _reason =
@@ -959,14 +1004,210 @@ pub fn a_map_down_during_a_world_subtree_restart_starts_no_recovery_test() -> Ni
         watched: unit_ended,
         what: "the unit to end with " <> name,
       )
-    case unit_take_support.last_message_in(sink:) {
-      mail.ToCharacter(message: character_message.MapLost(..), ..) ->
-        panic as {
-          name <> ": the world's restart was taken as the loss of one map"
-        }
-      _ -> Nil
+    case run_stays {
+      True -> {
+        assert process.is_alive(run.pid)
+          as { name <> ": the map's run stands when only the units end" }
+        Nil
+      }
+      False -> Nil
     }
+    let assert mail.ToCharacter(message: character_message.MapEnded(..), ..) =
+      unit_take_support.last_message_in(sink:)
+      as { name <> ": the unit's last message is the end of the map" }
+    Nil
   })
+}
+
+/// The players a `Look` of the running map lists.
+fn players_looked_at(run: MapProcess) -> List(map_message.PlayerLook) {
+  let #(_, answer) =
+    ask_support.ask_and_wait(send: fn(reply) {
+      service.call_subject(run.subject, map_message.Look, reply)
+    })
+  let assert map_message.Looked(look:) = answer as "the map answered the look"
+  look.players
+}
+
+pub fn a_unit_supervisor_killed_alone_leaves_the_maps_and_removes_its_players_from_them_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The unit supervisor starts after the map supervisor, so its end restarts nothing but itself:
+  // every unit ends, the map's run stands as the same run, and the map drops each player whose
+  // unit ended. (The units are all its children, so no unit of another player is left.)
+  let world =
+    start_world_sending(
+      time: service_shell.real_time(),
+      maps_call_ms: 1000,
+      sink: Some(process.new_subject()),
+    )
+  let run = started(world, ship)
+  let _first_connection = connection(world, 1)
+  let _second_connection = connection(world, 2)
+  let assert map_message.Joined(address: first_address, ..) =
+    joined_as(
+      found: run,
+      id: 1,
+      character: character_support.character(number: 101),
+    )
+    as "the map took the first player"
+  let assert map_message.Joined(address: second_address, ..) =
+    joined_as(
+      found: run,
+      id: 2,
+      character: character_support.character(number: 102),
+    )
+    as "the map took the second player"
+  let assert Ok(first_unit) = unit_registry.find(world.units, first_address)
+    as "the first player has a unit"
+  let assert Ok(second_unit) = unit_registry.find(world.units, second_address)
+    as "the second player has a unit"
+  assert list.length(players_looked_at(run)) == 2
+    as "the map lists both players before the unit supervisor ends"
+  let first_ended = process.monitor(first_unit)
+  let second_ended = process.monitor(second_unit)
+  let assert Ok(supervisor_pid) = process.named(world.unit_supervisor)
+    as "the unit supervisor is registered"
+  process.kill(supervisor_pid)
+  let _reason =
+    ask_support.ended(watched: first_ended, what: "the first unit to end")
+  let _reason =
+    ask_support.ended(watched: second_ended, what: "the second unit to end")
+  let _new_supervisor =
+    ask_support.await_new_pid(name: world.unit_supervisor, not: supervisor_pid)
+  assert process.is_alive(run.pid)
+    as "the map's run stood through the unit supervisor's restart"
+  event_wait.until("the map to list no player whose unit ended", fn() {
+    players_looked_at(run) == []
+  })
+  assert started(world, ship) == run
+    as "the map is the same run, with the same incarnation"
+}
+
+pub fn the_world_starts_the_map_supervisor_before_the_unit_supervisor_and_a_map_supervisor_restart_restarts_units_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(world, _run, sink, unit) = a_begun_unit_in_a_world_that_reports()
+  let assert Ok(map_supervisor_pid) = process.named(world.map_supervisor)
+    as "the map supervisor is registered"
+  let assert Ok(unit_supervisor_pid) = process.named(world.unit_supervisor)
+    as "the unit supervisor is registered"
+  let started_in_order = supervisor_children.in_start_order(world.tree)
+  assert list.drop(started_in_order, list.length(started_in_order) - 2)
+    == [map_supervisor_pid, unit_supervisor_pid]
+    as "the world starts the map supervisor, then the unit supervisor, so the unit supervisor stops first"
+  let unit_ended = process.monitor(unit)
+  process.kill(map_supervisor_pid)
+  let _reason =
+    ask_support.ended(
+      watched: unit_ended,
+      what: "the unit to end with the map supervisor's restart",
+    )
+  let assert mail.ToCharacter(message: character_message.MapEnded(..), ..) =
+    unit_take_support.last_message_in(sink:)
+    as "the unit's last message is the end of its map"
+  let new_unit_supervisor =
+    ask_support.await_new_pid(
+      name: world.unit_supervisor,
+      not: unit_supervisor_pid,
+    )
+  assert new_unit_supervisor != unit_supervisor_pid
+    as "the restart of the map supervisor restarted the unit supervisor behind it"
+}
+
+pub fn a_unit_past_its_own_shutdown_budget_is_lost_and_its_host_ends_with_reason_eight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A unit that does not answer its stop within its budget is killed by its supervisor: its end
+  // is `killed`, the host takes it as a crash of its unit, saves the last report it holds, and
+  // the client is told reason 8.
+  let world = start_world()
+  let #(host, launch, watched) = a_host_that_joined()
+  let assert step.Unit(address:) = watched as "the host watches a unit"
+  let _run = started(world, launch.placement.map)
+  let ConnectionId(link) = launch.link
+  let connection = connection(world, link)
+  let assert Ok(Nil) =
+    unit_supervisor.start_unit(supervisor: world.unit_supervisor, launch:)
+  let assert Ok(unit) = unit_registry.find(world.units, address)
+    as "the unit joined the address the host watches"
+  let assert True = ask_support.suspend_process(unit)
+    as "the unit was suspended"
+  let unit_ended = process.monitor(unit)
+  let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
+  process.kill(maps_pid)
+  let reason =
+    ask_support.ended(
+      watched: unit_ended,
+      what: "the unit to be killed after its shutdown budget",
+    )
+  assert reason == process.Killed
+    as "the supervisor killed the unit that did not answer its stop"
+  assert process.is_alive(connection)
+    as "the host's connection outlives the restart"
+  let #(state, taken) =
+    game_connection_support.feed(
+      host,
+      step.WatchEnded(connection_state.unit_watch, runtime.end_kind(reason)),
+    )
+  let assert Some(_) = support.asked(taken)
+    as "the host saves the last report it holds"
+  let #(_, ended) =
+    game_connection_support.answer(
+      state:,
+      taken:,
+      outcome: game_connection_support.place_saved(),
+    )
+  assert game_connection_support.disconnect(
+      ended,
+      game_connection_support.keyed(),
+    )
+    == LostUserServer
+    as "the client is told reason 8"
+}
+
+pub fn a_join_whose_reach_cannot_start_units_is_answered_unit_failed_to_start_and_the_map_stays_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The window of a world restart in which the map supervisor runs and the unit supervisor does
+  // not: the world's tree is held while the unit supervisor is killed, so the window stays open
+  // until the test lets the tree go on. A join in it is answered that the unit failed to start,
+  // the map stays, and the next join, once the unit supervisor runs, is taken.
+  let world =
+    start_world_sending(
+      time: service_shell.real_time(),
+      maps_call_ms: 1000,
+      sink: Some(process.new_subject()),
+    )
+  let run = started(world, ship)
+  let _connection = connection(world, 1)
+  let assert Ok(unit_supervisor_pid) = process.named(world.unit_supervisor)
+    as "the unit supervisor is registered"
+  let in_the_window =
+    ask_support.while_suspended(process: world.tree, body: fn() {
+      process.kill(unit_supervisor_pid)
+      event_wait.until("the unit supervisor to be gone", fn() {
+        process.named(world.unit_supervisor) == Error(Nil)
+      })
+      joined_as(
+        found: run,
+        id: 1,
+        character: character_support.character(number: 101),
+      )
+    })
+  let assert map_message.UnitFailedToStart(..) = in_the_window
+    as "a join that no unit supervisor can serve is answered that the unit failed to start"
+  let _new_supervisor =
+    ask_support.await_new_pid(
+      name: world.unit_supervisor,
+      not: unit_supervisor_pid,
+    )
+  let _settled = mailbox_support.settled(world.tree)
+  assert process.is_alive(run.pid) as "the map's run stood through the window"
+  let assert map_message.Joined(..) =
+    joined_as(
+      found: run,
+      id: 1,
+      character: character_support.character(number: 101),
+    )
+    as "the next join, with the unit supervisor running, is taken"
+  Nil
 }
 
 // ---- the typed find and the ask of a run ----

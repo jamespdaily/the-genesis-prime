@@ -4,7 +4,7 @@
 -module(genesis_prime_step_runtime_ffi).
 
 -export([unique_id/0, monotonic_ms/0, filetime/0, unix_milliseconds/1, log/3, set_about/1, term_text/1,
-         log_stray/2, show_info_lines/0, keep_mailboxes_out_of_crash_reports/0]).
+         log_stray/2, show_info_lines/0, keep_mailboxes_out_of_crash_reports/0, is_shutdown/1]).
 
 %% FILETIME counts 100-nanosecond intervals from 1601-01-01; the Unix epoch is
 %% this many of them after it.
@@ -46,6 +46,11 @@ empty_mailbox(Info) when is_list(Info) ->
     lists:keystore(messages, 1, Info, {messages, []});
 empty_mailbox(Other) ->
     Other.
+
+%% Whether a DOWN reason is one a supervisor asks for: `shutdown` or `{shutdown, _}`.
+is_shutdown(shutdown) -> true;
+is_shutdown({shutdown, _}) -> true;
+is_shutdown(_) -> false.
 
 %% A term as Erlang writes it on one line.
 term_text(Term) ->

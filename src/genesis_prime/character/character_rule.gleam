@@ -24,8 +24,8 @@
 ////           the progress, state and button frames, the quest deadline's move,
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
-////   Forwarded(seq, Inventory | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | Buying | Selling | Granting);
+////   Forwarded(seq, Inventory | SatchelMove | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -126,6 +126,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
+import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/wearer
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
@@ -969,6 +970,16 @@ fn read_store(
       turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
     character_ask.ReadMovingItem(moving:, facts:, seq:, answer:) ->
       move_answered(state:, rules:, now:, moving:, facts:, seq:, answer:)
+    character_ask.ReadMovingSatchel(moving:, facts:, seq:, answer:) ->
+      satchel_move_answered(
+        state:,
+        rules:,
+        now:,
+        moving:,
+        facts:,
+        seq:,
+        answer:,
+      )
     character_ask.ReadBuying(purchase:, facts:, seq:, answer:) ->
       buy_answered(state:, rules:, now:, purchase:, facts:, seq:, answer:)
     character_ask.ReadSelling(sale:, facts:, seq:, answer:) ->
@@ -1295,6 +1306,7 @@ fn read_map(
     character_ask.TurningIn(..)
     | character_ask.SavingPlace(..)
     | character_ask.MovingItem(..)
+    | character_ask.MovingSatchel(..)
     | character_ask.Buying(..)
     | character_ask.Selling(..)
     | character_ask.Granting(..)
@@ -1744,6 +1756,8 @@ fn forwarded(
       turn_in_asked(state:, rules:, now:, seq:, facts:, message: turn_in)
     intent_character.Inventory(asked:) ->
       moved(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.SatchelMove(asked:) ->
+      satchel_moved(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Purchase(buy:) ->
       bought(state:, rules:, now:, seq:, facts:, buy:)
     intent_character.LootTake(take:) ->
@@ -3962,6 +3976,51 @@ fn moved(
   }
 }
 
+/// The client's 0x012A or 0x0184: a refusal is answered at once, an accepted move asks the store,
+/// and the intent stays unsettled until the answer.
+fn satchel_moved(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: satchel_move.Asked,
+) -> #(State, List(Out)) {
+  case
+    satchel_move.take(
+      items: state.items,
+      materials: state.materials,
+      tables: rules.tables,
+      now_unix_ms: step.unix_milliseconds(now:),
+      asked:,
+    )
+  {
+    Ok(satchel_move.Refused(effects:)) -> {
+      let #(logs, frames) = inventory_effects(effects:)
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    Ok(satchel_move.Asks(moving:)) ->
+      asks_store(
+        state:,
+        request: satchel_move.request(
+          moving:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.MovingSatchel(moving:, facts:, seq:),
+      )
+    Error(refusal) -> #(state, [Breaks(text: inventory.describe(refusal:))])
+  }
+}
+
 /// The client's 0x00BE.
 fn bought(
   state state: State,
@@ -6000,6 +6059,45 @@ fn move_answered(
       buyback: state.buyback,
       spend_answered: None,
       timer:,
+    ),
+  )
+}
+
+/// The store answered a move of crafting material: the items and the satchel's counts it left
+/// are held, and the client is told.
+fn satchel_move_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  moving moving: satchel_move.Moving,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let #(items, materials, effects) =
+    satchel_move.answered(
+      items: state.items,
+      materials: state.materials,
+      moving:,
+      answer:,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  let #(logs, frames) = inventory_effects(effects:)
+  items_left(
+    state: State(..state, materials:),
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs:,
+      frames:,
+      items:,
+      currencies: state.currencies,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
     ),
   )
 }

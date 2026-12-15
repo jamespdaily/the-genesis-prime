@@ -309,7 +309,7 @@ pub fn a_regeneration_firing_while_the_session_is_claimed_again_runs_once_the_cl
   // Sessions ends (watch 1 is the rule's watch on it) and the claim timer (timer 1)
   // fires: the connection claims its account again with the player in the world.
   let #(state, _) =
-    connection_support.feed(state:, event: WatchEnded(WatchId(1)))
+    connection_support.feed(state:, event: WatchEnded(WatchId(1), step.Crashed))
   let #(state, claim) =
     connection_support.fired_at(state:, timer: TimerId(1), ms: 5100)
   let #(_, claimed) =
@@ -344,7 +344,7 @@ pub fn a_move_held_while_the_claim_waits_stays_held_when_a_unit_timer_fires_and_
   // Sessions ends (watch 1): the link waits to claim, so it holds each client frame. The
   // player's move arrives in the wait.
   let #(state, _) =
-    connection_support.feed(state:, event: WatchEnded(WatchId(1)))
+    connection_support.feed(state:, event: WatchEnded(WatchId(1), step.Crashed))
   let #(state, held) =
     connection_support.read(state:, bytes: connection_support.a_move(1.5))
   assert stays_open(taken: held)
@@ -599,7 +599,7 @@ pub fn a_quest_completion_owed_while_the_session_is_paused_waits_for_the_claim_t
   assert support.asked(running) != None
     as "control: with no pause the kill's quest completion asks the store at once"
   let #(paused, _) =
-    connection_support.feed(state:, event: WatchEnded(WatchId(1)))
+    connection_support.feed(state:, event: WatchEnded(WatchId(1), step.Crashed))
   let #(paused, killed) = connection_support.feed(state: paused, event: kill)
   assert support.asked(killed) == None
     as "a completion owed while the session is paused asks nothing: the player is held out of the world's asks until the claim"
@@ -628,7 +628,7 @@ pub fn a_departure_due_while_the_session_is_paused_starts_its_timer_again_and_as
     )
   let #(state, _) = departures_support.yes(state:, spell4_base_id: 20_650)
   let #(state, _) =
-    connection_support.feed(state:, event: WatchEnded(WatchId(1)))
+    connection_support.feed(state:, event: WatchEnded(WatchId(1), step.Crashed))
   let #(_, fired) =
     connection_support.fired_at(state:, timer: departures.timer, ms: 2000)
   assert stays_open(taken: fired)

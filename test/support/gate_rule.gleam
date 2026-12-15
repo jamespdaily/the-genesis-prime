@@ -114,7 +114,7 @@ pub fn step(
       opened(state:, key: unit_key_base + watch)
     OwnEvent(step.UnitNotStarted(watch: WatchId(watch), ..)) ->
       opened(state:, key: -watch)
-    WatchEnded(watch: WatchId(key)) -> opened(state:, key:)
+    WatchEnded(watch: WatchId(key), ..) -> opened(state:, key:)
   }
 }
 
