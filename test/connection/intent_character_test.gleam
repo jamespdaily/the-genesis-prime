@@ -57,6 +57,7 @@ import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/take_loot.{TakeLoot}
+import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
@@ -333,6 +334,13 @@ fn rows() -> List(Row) {
       "0x078F, the claim of the daily login rewards: the body is empty",
     ),
     Row(
+      0x078E,
+      bit_stream.must(TitleShowRequest(title_id: 3), title_show_request.encode),
+      character.TitleShowRequest(title_id: 3),
+      Refused,
+      "0x078E, the request to show title 3",
+    ),
+    Row(
       0x0167,
       bit_stream.must(VendorSellJunk, vendor_sell_junk.encode),
       character.Sale(vendor_sale.JunkAsked(VendorSellJunk)),
@@ -483,6 +491,52 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
   assert owned
     == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
     as "the character's rows of the routing table are the rows of this test"
+}
+
+pub fn a_title_show_request_is_routed_to_the_character_in_world_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client's reader takes 14 bits, so every title of 0 to 16383 can arrive (opcode.0x78e).
+  list.each([0, 3, 16_383], fn(title_id) {
+    assert intent.for_character(
+        message_id: 0x078E,
+        body: bit_stream.must(
+          TitleShowRequest(title_id:),
+          title_show_request.encode,
+        ),
+      )
+      == Ok(character.TitleShowRequest(title_id:))
+      as "0x078E decodes to the show intent with its title"
+  })
+  assert routing.route(
+      stage: AtWorld,
+      arrival: InsideWorldMessage,
+      message_id: 0x078E,
+    )
+    == Ok(routing.TitleShow)
+    as "0x078E is taken in the world, inside 0x038C"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x078E)
+    as "0x078E has a row inside the carrier"
+  assert routed.owner == routing.Character
+    as "the character saves the title, so it decides"
+  assert routed.reads == [] as "the choice reads no unit fact"
+  assert routing.route(
+      stage: routing.AtCharacterSelect,
+      arrival: InsideWorldMessage,
+      message_id: 0x078E,
+    )
+    == Error(Nil)
+    as "0x078E is not taken in character select"
+  assert routing.route(
+      stage: AtWorld,
+      arrival: routing.OnItsOwn,
+      message_id: 0x078E,
+    )
+    == Error(Nil)
+    as "0x078E is not taken outside 0x038C"
+  assert intent.for_character(message_id: 0x078E, body: <<>>)
+    |> result.is_error
+    as "an empty body is refused: the client's reader reads 14 bits"
 }
 
 pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {

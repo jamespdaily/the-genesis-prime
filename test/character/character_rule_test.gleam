@@ -68,6 +68,7 @@ import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
   LevelChanged, LevelKind, PathChanged, PathKind, QuestsKind, Revisions,
+  TitleKind,
 }
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_facts
@@ -596,7 +597,15 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
   assert #(items_revision, gear_revision, next_items_revision) == #(1, 1, 2)
     as "each kind's revision is counted from its own"
   assert sent.sent
-    == Revisions(bars: 0, level: 0, quests: 0, items: 2, gear: 1, path: 0, title: 0)
+    == Revisions(
+      bars: 0,
+      level: 0,
+      quests: 0,
+      items: 2,
+      gear: 1,
+      path: 0,
+      title: 0,
+    )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
     as "an item or gear copy holds none of the character's frames"
@@ -607,7 +616,15 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
   let #(sent, path_revision) = barrier.sent(barrier: fresh(), kind: PathKind)
   assert path_revision == 1 as "the first path copy is revision 1"
   assert sent.sent
-    == Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 1, title: 0)
+    == Revisions(
+      bars: 0,
+      level: 0,
+      quests: 0,
+      items: 0,
+      gear: 0,
+      path: 1,
+      title: 0,
+    )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
     as "a path copy sets no level wait: only a level does, and the path copy holds its own intent"
@@ -658,6 +675,34 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
     )
   assert outs == [ToLink(link_message.Settled(seq: 1, frames: []))]
     as "the attached unit's Applied settles intent 1 (the answer went in the copy)"
+  // The title's copy follows the same guard: no intent waits on it, so the attached unit's
+  // Applied changes nothing and one from another address is dropped with a log line.
+  let #(after_title, title_outs) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Applied(
+        from: old,
+        kind: TitleKind,
+        revision: 1,
+      ),
+    )
+  assert after_title == state && title_outs == []
+    as "the attached unit's Applied of a title copy releases nothing"
+  let #(title_dropped, title_dropped_outs) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Applied(
+        from: other,
+        kind: TitleKind,
+        revision: 1,
+      ),
+    )
+  assert title_dropped == state && list.all(title_dropped_outs, is_log)
+    as "an Applied of a title copy from another unit is only logged"
   // Order 1: the unit leaves before it applies, the new unit is attached: the wait ends.
   let new = map_support.address(number: 100)
   let #(attached, outs) =
@@ -1013,10 +1058,7 @@ pub fn a_rise_after_the_told_period_ended_sends_no_rotation_because_the_reset_ti
   let at_entry = world_entry_support.now()
   // Two days on: the told reset's period has ended, and the reset timer has not yet told the next.
   let later =
-    step.Now(
-      ..at_entry,
-      filetime: at_entry.filetime + 2 * 86_400 * 10_000_000,
-    )
+    step.Now(..at_entry, filetime: at_entry.filetime + 2 * 86_400 * 10_000_000)
   let #(_, outs) =
     character_rule.step(
       state: entered.character,

@@ -18,9 +18,13 @@
 ////   is the client's level-1 creature Base Health (0x1404585c0), which
 ////   `unit_support.bare_health` stands in for here. What a Novice set's gear adds
 ////   (ratings, armor, shield) is `world_entry_loadout_test`'s and `step_b_unit_test`'s.
+//// - The title: the unit's title is the character's saved shown title, 0 for none
+////   (`opcode.0x262.player_fields`: the client shows the title of a created unit as the 0x262
+////   gives it), and a viewer that sees the unit later is created with the title the unit holds.
 //// - The level: stat 10 of the unit's stats is its level, and a unit created
 ////   without it is level 1 (0x140458140, 0x1404543c1).
 
+import character/world_entry_support
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_visual.{ItemVisual}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
@@ -34,8 +38,11 @@ import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/store/store.{Character, NameStands}
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
+import genesis_prime/unit/sight/frames
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
+import root/unit_take_support
 import support/message_support
 import support/place_support
 import support/unit_support
@@ -344,4 +351,39 @@ pub fn a_gear_property_at_its_default_is_left_out_and_a_taken_off_value_is_resto
   assert list.map(taken_off.tail.properties, fn(held) { held.property_id })
     == [7]
     as "34 is back at its default 0.0, so the record lists no entry that would hold 64.125"
+}
+
+pub fn a_unit_is_created_with_the_saved_title_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let create_for = fn(shown_title_id) {
+    player_unit.create(
+      unit: unit_support.bare_unit(
+        character: Character(..roxo(), shown_title_id:),
+        place: place_support.live_character_place(),
+        unit_id: 1,
+        body: [],
+      ),
+      realm_id: 1,
+    )
+  }
+  assert create_for(7).title_id == 7
+    as "the unit carries the character's saved title"
+  assert create_for(16_383).title_id == 16_383
+    as "the largest title of the client's 14 bits is carried whole"
+  assert create_for(0).title_id == 0 as "a character with no title shows none"
+  // A viewer that first sees the unit after a title was taken is created with it.
+  let entered = unit_take_support.entered()
+  let titled =
+    unit_state.State(
+      ..entered,
+      unit: unit_create_player.UnitCreatePlayer(..entered.unit, title_id: 5),
+    )
+  let place = place_support.live_character_place()
+  assert frames.appearance_at(
+      entered: titled,
+      place:,
+      now: world_entry_support.now(),
+    ).title_id
+    == 5
+    as "the record a later viewer's 0x262 is made from holds the unit's title"
 }

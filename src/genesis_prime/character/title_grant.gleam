@@ -69,6 +69,17 @@ pub fn decide(
   }
 }
 
+/// Whether the player may show the title `title_id` (0x078E): 0 shows none, and any other id is
+/// shown only when it is owned, not revoked, and a CharacterTitle row with no lifetime
+/// (`IsOwnedTitleHeld` 0x1403d6d10, which the owned titles of 0x18B follow).
+pub fn can_show(
+  tables _tables: table_store.Tables,
+  owned _owned: List(HeldTitle),
+  title_id _title_id: Int,
+) -> Bool {
+  False
+}
+
 fn holds(owned owned: List(HeldTitle), title_id title_id: Int) -> Bool {
   list.any(owned, fn(held) { held.title_id == title_id })
 }

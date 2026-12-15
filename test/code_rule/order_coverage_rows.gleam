@@ -239,6 +239,14 @@ fn news_rows() -> List(Row) {
     Row(
       module: news,
       type_name: "News",
+      variants: ["TitleChanged"],
+      cover: Owner(
+        "root/game_connection_title_test.a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test",
+      ),
+    ),
+    Row(
+      module: news,
+      type_name: "News",
       variants: ["Died", "CameBack", "DeathLogged", "CameBackLogged"],
       cover: Owner(
         "root/game_connection_death_test.a_viewer_writes_a_players_death_and_coming_back_as_the_clients_frames_test",
