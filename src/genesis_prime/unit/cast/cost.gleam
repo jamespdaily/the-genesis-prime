@@ -208,7 +208,7 @@ fn cost_taken(
       case
         whole_points(resources:, slot: class_resource.focus_slot) < required
       {
-        True -> Error(Unpaid(result: 167))
+        True -> Error(Unpaid(result: class_resource.focus_refusal))
         False ->
           Ok(adding(
             paid:,
@@ -518,7 +518,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Focus",
-      missing: "A Focus cost on a stage's threshold row is refused as a vital the server does not hold, and a Focus cost on a per-tick effect row is not read.",
+      missing: "A Focus cost on a per-tick effect row is not read.",
     ),
     gap.Entry(
       area: "Focus",

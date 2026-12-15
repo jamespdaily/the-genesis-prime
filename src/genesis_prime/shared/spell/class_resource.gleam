@@ -524,6 +524,13 @@ pub type Effect {
 /// client is (the slots 0 to 7 are stats 2 to 9).
 pub const focus_slot = -1
 
+/// The vital type a cost names Focus by (`UnitVitalValue` 0x140466520 case 0xf).
+pub const focus_vital = 15
+
+/// The result a Focus cost the caster cannot meet is refused with
+/// (`Spell4CastResult.vital_cost`, `CasterVitalCostFocus`).
+pub const focus_refusal = 167
+
 /// The timer of the refill over time; the connection's own timers are below the
 /// cast rule's (genesis_prime/unit/cast/state `owns`), and the save, claim and strike
 /// timers take 1 to 3.
@@ -862,13 +869,22 @@ pub fn class_cost(
 /// else the cost must be at most the whole points of the vital's slot, with no
 /// maximum test. The slot is the first naming the vital that holds above 0
 /// (`ClassVitalSlot` 0x1405e78c0); a refusal is that slot's result, or 175 when
-/// there is none (`VitalCostResult`).
+/// there is none (`VitalCostResult`). Vital 15 is Focus: the whole points of the unit's own
+/// Focus, raw (the cost modifier is not read, `UnitVitalValue` 0x140466520 case 0xf),
+/// refused 167 whether it holds none or too little (`VitalCostResult` case 0xf), and the
+/// cost is paid from it.
 pub fn row_class_cost(
   resources resources: Resources,
   vital vital: Int,
   amount amount: Int,
 ) -> Result(Option(Int), Int) {
   use <- bool.guard(when: amount == 0, return: Ok(None))
+  use <- bool.guard(when: vital == focus_vital, return: {
+    case float.truncate(value(resources:, slot: focus_slot)) >= amount {
+      True -> Ok(Some(focus_slot))
+      False -> Error(focus_refusal)
+    }
+  })
   let held =
     list.find(slots_of(resources:, vital:), fn(slot) {
       value(resources:, slot:) >. 0.0
