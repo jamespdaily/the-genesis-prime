@@ -1563,7 +1563,11 @@ fn sell_to_vendor(
             charges: row.charges,
             item_flags: row.item_flags,
             expires_at_unix_ms: minus_one_as_never(row.expires_at_unix_ms),
-            refund: None,
+            refund: refund_of(
+              until_unix_ms: minus_one_as_never(row.refund_until_unix_ms),
+              unit_price: minus_one_as_never(row.refund_unit_price),
+              currency_type_id: minus_one_as_never(row.refund_currency_type_id),
+            ),
           ),
         )
       }),
@@ -1849,6 +1853,9 @@ fn buy_from_vendor(
       made_words.charges,
       made_words.item_flags,
       made_words.expires_at_unix_ms,
+      made_words.refund_until_unix_ms,
+      made_words.refund_unit_price,
+      made_words.refund_currency_type_id,
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -1884,7 +1891,11 @@ fn buy_from_vendor(
                 charges:,
                 item_flags:,
                 expires_at_unix_ms: row.expires_at_unix_ms,
-                refund: None,
+                refund: refund_of(
+                  until_unix_ms: row.refund_until_unix_ms,
+                  unit_price: row.refund_unit_price,
+                  currency_type_id: row.refund_currency_type_id,
+                ),
               ),
             ))
           _, _, _, _, _, _, _ -> Error(Nil)
@@ -2872,7 +2883,11 @@ fn held_items(
               charges:,
               item_flags: row.item_flags,
               expires_at_unix_ms: row.expires_at_unix_ms,
-              refund: None,
+              refund: refund_of(
+                until_unix_ms: row.refund_until_unix_ms,
+                unit_price: row.refund_unit_price,
+                currency_type_id: row.refund_currency_type_id,
+              ),
             ),
           ),
           ..set
@@ -2889,7 +2904,11 @@ fn held_items(
           random_stats: row.random_stats,
           item_flags: row.item_flags,
           expires_at_unix_ms: row.expires_at_unix_ms,
-          refund: None,
+          refund: refund_of(
+            until_unix_ms: row.refund_until_unix_ms,
+            unit_price: row.refund_unit_price,
+            currency_type_id: row.refund_currency_type_id,
+          ),
         ),
         ..unset
       ])
@@ -2977,16 +2996,52 @@ fn word_lists(words: List(ItemWords)) -> WordLists {
     expires_at_unix_ms: list.map(words, fn(word) {
       option.unwrap(word.expires_at_unix_ms, -1)
     }),
+    refund_until_unix_ms: list.map(words, fn(word) {
+      case word.refund {
+        Some(refund) -> refund.until_unix_ms
+        None -> -1
+      }
+    }),
+    refund_unit_price: list.map(words, fn(word) {
+      case word.refund {
+        Some(refund) -> refund.unit_price
+        None -> -1
+      }
+    }),
+    refund_currency_type_id: list.map(words, fn(word) {
+      case word.refund {
+        Some(refund) -> refund.currency_type_id
+        None -> -1
+      }
+    }),
   )
 }
 
-/// One list for each of the four words of the stacks a statement makes.
+/// The refund a row holds: the three columns are all set or all empty (the table's
+/// `character_item_refund_is_whole`), and a stack with none has no refund.
+fn refund_of(
+  until_unix_ms until_unix_ms: Option(Int),
+  unit_price unit_price: Option(Int),
+  currency_type_id currency_type_id: Option(Int),
+) -> Option(store.Refund) {
+  case until_unix_ms, unit_price, currency_type_id {
+    Some(until_unix_ms), Some(unit_price), Some(currency_type_id) ->
+      Some(store.Refund(until_unix_ms:, unit_price:, currency_type_id:))
+    _, _, _ -> None
+  }
+}
+
+/// One list for each of the words of the stacks a statement makes (the refund's three
+/// columns each, -1 for a stack with none).
 type WordLists {
   WordLists(
     random_stats: List(Int),
     charges: List(Int),
     item_flags: List(Int),
     expires_at_unix_ms: List(Int),
+    refund_until_unix_ms: List(Int),
+    refund_unit_price: List(Int),
+    refund_currency_type_id: List(Int),
   )
 }
 

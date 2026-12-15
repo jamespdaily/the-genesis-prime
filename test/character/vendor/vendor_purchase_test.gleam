@@ -298,7 +298,11 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
             charges: 1,
             item_flags: 0,
             expires_at_unix_ms: None,
-            refund: None,
+            refund: Some(store.Refund(
+              until_unix_ms: two_hours_ms,
+              unit_price: 67,
+              currency_type_id: 1,
+            )),
           ),
         ),
       ],
@@ -328,7 +332,11 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
             charges: 1,
             item_flags: 0,
             expires_at_unix_ms: None,
-            refund: None,
+            refund: Some(store.Refund(
+              until_unix_ms: two_hours_ms,
+              unit_price: 67,
+              currency_type_id: 1,
+            )),
           ),
         ),
       ],
@@ -356,7 +364,11 @@ pub fn a_buy_of_several_lots_gives_stack_count_times_quantity_items_test() -> Ni
           charges: 1,
           item_flags: 0,
           expires_at_unix_ms: None,
-          refund: None,
+          refund: Some(store.Refund(
+            until_unix_ms: two_hours_ms,
+            unit_price: 13,
+            currency_type_id: 1,
+          )),
         ),
       ),
     ]
@@ -619,7 +631,7 @@ pub fn a_buy_with_a_unit_price_of_zero_stamps_no_refund_test() -> Nil {
   let purchase =
     asked(
       scene: Scene(
-        ..scene(unique_id: 1, quantity: 2),
+        ..scene(unique_id: 1, quantity: 1),
         opened: Some(vendor.Opened(
           unit_id: vendor_support.walker_unit,
           vendor: walker,
@@ -629,16 +641,21 @@ pub fn a_buy_with_a_unit_price_of_zero_stamps_no_refund_test() -> Nil {
       ),
     )
   let priced =
-    asked(scene: Scene(..scene(unique_id: 1, quantity: 2), now_unix_ms: now))
+    asked(
+      scene: Scene(
+        ..scene(unique_id: position_14838, quantity: 1),
+        now_unix_ms: now,
+      ),
+    )
   assert priced.make
-    == [new_stack(index: 0, count: 2, words: bought_words(at: now, price: 67))]
+    == [new_stack(index: 0, count: 1, words: bought_words(at: now, price: 67))]
     as "the same buy at the shown price of 67 is stamped"
   assert purchase.cost == 0 as "the stock is priced 0"
   assert purchase.make
     == [
       new_stack(
         index: 0,
-        count: 2,
+        count: 1,
         words: store.ItemWords(..store.plain_words, charges: 1),
       ),
     ]
@@ -705,20 +722,39 @@ pub fn a_buy_that_does_not_fit_the_inventory_is_refused_with_inventory_full_test
     ))
     == [27]
     as "enum 27, Item_InventoryFull: no slot has room, so the store is not asked"
-  // One slot with room for 1 more takes one item but not two.
+  // A buy never joins a held stack, so a stack with room for 1 more is no place for the item.
   let room = [
     vendor_support.in_bag(guid: 99, item2_id: 14_838, index: 15, count: 49),
     ..list.take(full, 15)
   ]
-  assert asked(
-      scene: Scene(..scene(unique_id: position_14838, quantity: 1), items: room),
-    ).grow
-    == [StackGrowth(item_guid: 99, held_count: 49, new_count: 50)]
   assert vendor_support.codes(effects: refused(
-      scene: Scene(..scene(unique_id: position_14838, quantity: 2), items: room),
+      scene: Scene(..scene(unique_id: position_14838, quantity: 1), items: room),
     ))
     == [27]
-    as "the second item has no place"
+    as "a stack with room is not filled, so with no empty slot the store is not asked"
+  // One empty slot takes one item, as a stack of its own.
+  let empty = list.take(full, 15)
+  let one =
+    asked(
+      scene: Scene(
+        ..scene(unique_id: position_14838, quantity: 1),
+        items: empty,
+        now_unix_ms: now,
+      ),
+    )
+  assert #(one.grow, one.make)
+    == #([], [
+      new_stack(index: 15, count: 1, words: bought_words(at: now, price: 67)),
+    ])
+    as "the item takes the empty slot"
+  assert vendor_support.codes(effects: refused(
+      scene: Scene(
+        ..scene(unique_id: position_14838, quantity: 51),
+        items: empty,
+      ),
+    ))
+    == [27]
+    as "51 items are two stacks of the 50 limit, and the one empty slot holds one"
 }
 
 pub fn a_buy_with_no_vendor_open_is_refused_with_not_a_vendor_test() -> Nil {
@@ -760,9 +796,12 @@ pub fn a_buy_from_a_vendor_now_out_of_reach_is_refused_with_too_far_test() -> Ni
     as "enum 17, Vendor_TooFar"
 }
 
-/// The purchase of 5 items of 14838 into a stack of 48 and an empty slot, which the
-/// answer tests answer.
-fn two_places() -> #(vendor_purchase.Purchase, List(HeldItem)) {
+/// The purchase of 5 items of 14838 with a stack of 48 held, which a buy does not join, so the
+/// items make a stack of their own in the empty slot; the answer tests answer it.
+fn a_full_stack_and_an_empty_slot() -> #(
+  vendor_purchase.Purchase,
+  List(HeldItem),
+) {
   let items = [
     vendor_support.in_bag(guid: 12, item2_id: 14_838, index: 3, count: 48),
   ]
@@ -780,7 +819,7 @@ fn two_places() -> #(vendor_purchase.Purchase, List(HeldItem)) {
 
 pub fn a_saved_buy_sends_the_new_total_then_the_items_with_reason_vendor_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(purchase, items) = two_places()
+  let #(purchase, items) = a_full_stack_and_an_empty_slot()
   let bag =
     vendor_support.in_bag(guid: 500, item2_id: 14_838, index: 0, count: 3)
   let made = HeldItem(..bag, words: store.ItemWords(..bag.words, charges: 7))
@@ -800,10 +839,10 @@ pub fn a_saved_buy_sends_the_new_total_then_the_items_with_reason_vendor_test() 
     as "the credits the store left: 1000 less 5 x 67"
   assert list.sort(held, fn(a, b) { int.compare(a.item_guid, b.item_guid) })
     == [
-      vendor_support.in_bag(guid: 12, item2_id: 14_838, index: 3, count: 50),
+      vendor_support.in_bag(guid: 12, item2_id: 14_838, index: 3, count: 48),
       made,
     ]
-    as "the grown stack holds 50 and the new stack is held with the guid the store gave"
+    as "the held stack of 48 is as it was and the new stack is held with the guid the store gave"
   let sent =
     list.filter_map(effects, fn(effect) {
       case effect {
@@ -811,16 +850,12 @@ pub fn a_saved_buy_sends_the_new_total_then_the_items_with_reason_vendor_test() 
         Log(..) | Refuse(..) -> Error(Nil)
       }
     })
-  let assert [total, grown, added] = sent
-    as "a 0x919, then a 0x17F for the grown stack and a 0x111 for the new one"
+  let assert [total, added] = sent
+    as "a 0x919 and a 0x111 for the new stack, with no 0x17F since no stack grew"
   assert total.message_id == currency_changed.message_id
   let assert Ok(CurrencyChanged(kind: 0, total: 665, field_3: 0, field_4: 0)) =
     currency_changed.decode(total.body)
     as "opcode.0x919: kind 0 sets credits to the new total, and the two 32-bit values are 0"
-  assert grown.message_id == item_count_changed.message_id
-  assert item_count_changed.decode(grown.body)
-    == Ok(ItemCountChanged(item_guid: 12, count: 50, reason: 7))
-    as "Item.CodeEnumItemUpdateReason: Vendor is 7"
   assert added.message_id == item_added.message_id
   let assert Ok(item_added.ItemAdded(held_item:)) =
     item_added.decode(added.body)
@@ -837,7 +872,7 @@ pub fn a_saved_buy_sends_the_new_total_then_the_items_with_reason_vendor_test() 
 
 pub fn a_buy_the_store_did_not_save_sends_db_failure_and_keeps_credits_and_items_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(purchase, items) = two_places()
+  let #(purchase, items) = a_full_stack_and_an_empty_slot()
   // A buy the store did not save leaves the items and credits as they were and answers
   // enum 5 (Vendor.lua tPurchaseFailEvent); a refusal by a constraint is a bug of the
   // server's, so it is an error line where a changed login is a warning.
@@ -1133,7 +1168,7 @@ pub fn a_bought_item_is_made_with_its_rows_charges_test() -> Nil {
       grown: 0,
     ),
     ChargeCase(
-      why: "a lot into an existing stack that was given its row's charges: only its count changes",
+      why: "a lot with a stack held: a buy never joins it, so the lot is a stack of its own with its row's charges",
       item2_id: 20_791,
       quantity: 1,
       max_charges: 1,
@@ -1141,8 +1176,8 @@ pub fn a_bought_item_is_made_with_its_rows_charges_test() -> Nil {
       held: [
         vendor_support.in_bag(guid: 30, item2_id: 20_791, index: 0, count: 5),
       ],
-      made: [],
-      grown: 1,
+      made: [1],
+      grown: 0,
     ),
     ChargeCase(
       why: "a row with no charges",
@@ -1227,17 +1262,18 @@ pub fn a_bought_back_item_returns_with_the_charges_it_was_sold_with_test() -> Ni
 }
 
 /// An item a purchase makes is unbound (`character_item.item_flags` is made 0): a bind-on-equip
-/// row bought binds only when it is worn (`0x1403c17d0.equip_confirm`), and a lot bought into an
-/// existing stack changes only its count. The stock is Dorian Walker's, as for the charges.
+/// row bought binds only when it is worn (`0x1403c17d0.equip_confirm`), and a lot bought with a
+/// stack held is a stack of its own, since a buy never joins one. The stock is Dorian Walker's,
+/// as for the charges.
 pub fn items_a_purchase_makes_are_unbound_test() -> Nil {
   use <- owned_test.run(10_000)
   let cases = [
     #("one of a bind-on-equip row", [], [0], 0),
     #(
-      "a lot of a bind-on-equip row into an existing stack",
+      "a lot of a bind-on-equip row with a stack held",
       [vendor_support.in_bag(guid: 30, item2_id: 14_838, index: 0, count: 5)],
-      [],
-      1,
+      [0],
+      0,
     ),
   ]
   list.each(cases, fn(case_) {
@@ -1744,7 +1780,11 @@ pub fn buying_a_random_stat_item_rolls_it_and_sends_the_word_test() -> Nil {
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
-          refund: None,
+          refund: Some(store.Refund(
+            until_unix_ms: two_hours_ms,
+            unit_price: 45_000,
+            currency_type_id: 1,
+          )),
         ),
       ),
     ]
@@ -1830,7 +1870,7 @@ pub fn buying_an_item_without_random_stats_draws_nothing_test() -> Nil {
 /// less).
 pub fn a_buy_sends_no_gain_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(purchase, items) = two_places()
+  let #(purchase, items) = a_full_stack_and_an_empty_slot()
   let made =
     vendor_support.in_bag(guid: 500, item2_id: 14_838, index: 0, count: 3)
   let #(_, _, _, bought) =

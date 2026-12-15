@@ -6,13 +6,16 @@
 import bots/fight_bot
 import bots/game_client
 import bots/item_bot
+import character/item/equip_requirement_support
+import genesis_prime/character/character_state
+import genesis_prime/character/item/equip_requirement.{Wearable, Wearer}
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_place
 import genesis_prime/data/message/player_character_state
-import genesis_prime/data/table/id.{XpPerLevelId}
+import genesis_prime/data/table/id.{ClassId, Item2Id, XpPerLevelId}
 import genesis_prime/data/table/xp_per_level
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/root/server
@@ -232,8 +235,9 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
     })
     == [#(single.item_guid, in_bags(bag_index: 7))]
     as "opcode.0x569: the item is at the new slot"
-  // 4: sells the stack of 2: the vendor pays 10 for each, and the sale is the Buyback
-  // list's first.
+  // 4: sells the stack of 2, bought minutes ago and so inside its refund window: the vendor
+  // pays the 67 each cost, not the 10 the row sells for, and the sale is the Buyback list's
+  // first.
   let #(sold, have) =
     item_bot.sell(
       game:,
@@ -245,11 +249,11 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
       quantity: 2,
     )
   let credits_after_the_sale =
-    credits_before_the_buy - 3 * stimpack_cost + 2 * stimpack_sells_for
+    credits_before_the_buy - 3 * stimpack_cost + 2 * stimpack_cost
   assert sold.refused == [] as "the sale is allowed"
   assert list.map(sold.currencies, fn(told) { #(told.kind, told.total) })
     == [#(0, credits_after_the_sale)]
-    as "opcode.0x919: the credits plus the 10 the vendor pays for each of 2"
+    as "opcode.0x919: the credits plus the 67 each of the 2 cost, since the stack is inside its refund window"
   assert list.map(sold.removed, fn(removed) {
       #(removed.item_guid, removed.reason)
     })
@@ -263,7 +267,7 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
       listed.amount_1,
       listed.currency_type_1,
     )
-    == #(stimpack, 2, 2 * stimpack_sells_for, 1)
+    == #(stimpack, 2, 2 * stimpack_cost, 1)
     as "opcode.0xba.price: the entry holds the item, its count, the credits paid and the currency type 1"
   // 5: buys it back for what the entry holds: the vendor_purchase rule fills a stack
   // below the stack limit first, so the held stack of 1 grows to 3.
@@ -467,14 +471,34 @@ pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test(
   use tables <- on_rows_without_paralytic_surges_recharge()
   // Supplier Ingavak sells the stimpack, which the client shows for 67 credits at his
   // multiplier 1.0, and the first of his items the client's own check lets a player wear
-  // (`item_property.is_equippable`). The player is an Exile of level 5, the level the
-  // armor asks for, holding 100,000 credits.
+  // (`item_property.is_equippable`) that this Medic of level 5 passes the equip checks for
+  // (`equip_requirement.check`: race, class, faction, proficiency and level). The player is an
+  // Exile, holding 100,000 credits.
+  let medic =
+    equip_requirement_support.engineer()
+    |> equip_requirement_support.of_class(class_id: 4)
+    |> equip_requirement_support.at_level(level: 5)
+  let medic =
+    Wearer(
+      ..medic,
+      faction_id: 167,
+      item_proficiencies: character_state.item_proficiencies(
+        tables:,
+        class_id: ClassId(4),
+      ),
+    )
   let assert Ok(wearable) =
     list.find(vendor_support.ingavaks_items, fn(item2_id) {
       item2_id != stimpack
       && item_property.is_equippable(tables:, item2_id:) == Ok(True)
+      && equip_requirement.check(
+        tables:,
+        item2_id: Item2Id(item2_id),
+        wearer: medic,
+      )
+      == Ok(Wearable)
     })
-    as "Ingavak sells an item a player may wear"
+    as "Ingavak sells an item this player may wear"
   let assert Ok(slot_flags) =
     item_property.equipped_slot_flags(tables:, item2_id: wearable)
     as "the wearable has a row"

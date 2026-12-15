@@ -18,7 +18,10 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_refund
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
+
+/// The kind of a refund entry that is an amount a in the currency type b (`0x140569d30.refund`).
+const refund_amount_kind = 2
 
 /// The reason of the frames that tell a spent charge, a lowered stack or the removal of
 /// the last of either: 1 ConsumeCharge (`Item.CodeEnumItemUpdateReason`).
@@ -69,7 +72,15 @@ pub fn item_added_frame(
   refund refund: Option(item_refund.Offer),
   reason reason: Int,
 ) -> Frame {
-  let _ = refund
+  let #(window_ms, kind, amount, currency_type_id) = case refund {
+    Some(item_refund.Offer(window_ms:, unit_price:, currency_type_id:)) -> #(
+      window_ms,
+      refund_amount_kind,
+      unit_price,
+      currency_type_id,
+    )
+    None -> #(0, 0, 0, 0)
+  }
   let body =
     bit_stream.must(
       ItemAdded(held_item: held_item.HeldItem(
@@ -87,12 +98,12 @@ pub fn item_added_frame(
           durability: float32.to_bits(1.0),
           dye_channels: 0,
           item_flags:,
-          refund_window_ms: 0,
+          refund_window_ms: window_ms,
           time_left_ms:,
           soulbound_trade_window_ms: 0,
-          refund_cost_0_kind: 0,
-          refund_cost_0_value_a: 0,
-          refund_cost_0_value_b: 0,
+          refund_cost_0_kind: kind,
+          refund_cost_0_value_a: amount,
+          refund_cost_0_value_b: currency_type_id,
           refund_cost_1_kind: 0,
           refund_cost_1_value_a: 0,
           refund_cost_1_value_b: 0,
