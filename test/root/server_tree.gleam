@@ -56,6 +56,10 @@ pub fn pool_members(pool pool: Pid) -> List(Member) {
   walked_pool(pool) |> list.map(member_of)
 }
 
+/// The process registered under `name` on this node, when there is one.
+@external(erlang, "server_tree_ffi", "registered_pid")
+pub fn registered(name: String) -> Result(Pid, Nil)
+
 fn member_of(row: #(Pid, Pid, String, String, String)) -> Member {
   Member(
     pid: row.0,

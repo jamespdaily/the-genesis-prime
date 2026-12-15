@@ -1,5 +1,5 @@
 -module(server_tree_ffi).
--export([processes/1, pool_processes/1]).
+-export([processes/1, pool_processes/1, registered_pid/1]).
 
 %% Every process under the supervisor `Root` (not `Root`): the supervisors and
 %% the workers they run, found by reading `supervisor:which_children/1` of each
@@ -41,6 +41,17 @@ pool_processes(Pool) ->
       end,
       [],
       Links).
+
+%% The process registered under the name `Name` (text), as the Gleam `Result`; a name that is no
+%% atom of this node is registered by no process.
+-spec registered_pid(binary()) -> {ok, pid()} | {error, nil}.
+registered_pid(Name) ->
+    try whereis(binary_to_existing_atom(Name)) of
+        Pid when is_pid(Pid) -> {ok, Pid};
+        undefined -> {error, nil}
+    catch
+        error:badarg -> {error, nil}
+    end.
 
 parent(Pid) ->
     case process_info(Pid, dictionary) of

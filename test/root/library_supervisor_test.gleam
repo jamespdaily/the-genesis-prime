@@ -5,16 +5,25 @@
 ////   are `one_for_one` with `intensity => 1 + ceil(math:log2(N))` for the N acceptors or
 ////   connection supervisors (`ranch_conns_sup_sup.erl:43`), so the table holds the one acceptor
 ////   and one connection supervisor the server starts (`listener.gleam`, `genesis_prime_
-////   connection_shell_ffi:start_listener`). No Ranch option sets an intensity or a period.
-//// - pgo 0.20's sources: `pgo_pool_sup.erl` `rest_for_one` 5 in 10 s; `pgo_connection_sup.erl`
-////   `simple_one_for_one` 5 in 10 s. pog's `start` calls `pgo_pool:start_link`, which starts
-////   `pgo_pool_sup` from its own init, so the pool's supervisors are the processes the pool
-////   process started and is linked to.
+////   connection_shell_ffi:start_listener`). No listener option sets an intensity or a period.
+////   Ranch's application supervisor `ranch_sup` (`ranch_sup.erl:27-39`) reads them from the
+////   application settings `ranch_sup_intensity` and `ranch_sup_period`, which the server sets
+////   to nothing, so it holds OTP's 1 in 5 s.
+//// - pgo 0.20.0, the copy in `vendor/pgo` (`gleam.toml`), whose pinned files keep pgo's own
+////   values (only `pgo_pool.erl` and `pgo_connection.erl` carry our changes):
+////   `vendor/pgo/src/pgo_pool_sup.erl:35` `rest_for_one` 5 in 10 s;
+////   `vendor/pgo/src/pgo_connection_sup.erl:19-21` `simple_one_for_one` 5 in 10 s;
+////   `vendor/pgo/src/pgo_sup.erl` (the application's supervisor) `simple_one_for_one` 5 in 10 s.
+////   pog's `start` calls `pgo_pool:start_link`, which starts `pgo_pool_sup` from its own init,
+////   so the pool's supervisors are the processes the pool process started and is linked to.
 //// - The values were also measured by starting each library and reading `sys:get_state` of its
 ////   supervisors.
 //// - The Gleam-source check (`test/code_rule/supervision_setting.gleam`) sees only our own
 ////   supervisors; these tests pin the library ones the running tree holds, so a library
-////   upgrade or a changed flag is a visible decision.
+////   upgrade or a changed flag is a visible decision. Only our own `static_supervisor` and
+////   `factory_supervisor` modules are told apart from a library's by the callback module
+////   (`our_modules`): a library that used either would count as ours, and the Gleam-source
+////   check, which reads `src/` only, would not read it.
 
 import gleam/erlang/process
 import gleam/int
@@ -57,7 +66,7 @@ fn ranch_pins() -> List(Pin) {
     Pin(
       module: "ranch_listener_sup",
       limit: Static(Flags(static_supervisor.RestForOne, 1, 5)),
-      reason: "OTP's defaults, since `ranch_listener_sup.erl` init gives only a strategy: rest for one, so a restarted connection supervisor restarts the acceptors after it",
+      reason: "OTP's defaults, since `ranch_listener_sup.erl` init gives only a strategy: rest for one, so a restarted `ranch_conns_sup_sup` (the supervisor of the connection supervisors) restarts the acceptors after it",
     ),
     Pin(
       module: "ranch_conns_sup_sup",
@@ -72,7 +81,7 @@ fn ranch_pins() -> List(Pin) {
     Pin(
       module: "ranch_conns_sup",
       limit: NoRestarts,
-      reason: "it is no OTP supervisor: it runs each connection as a process of its own and never restarts one (`ranch_conns_sup.erl` has no restart setting), so it has no limit",
+      reason: "it is no OTP supervisor: it runs each connection as a process of its own and never restarts one (`ranch_conns_sup.erl:199-232` erases a connection that exits, reports it and goes on with its loop), so it has no limit; only its presence is checked, so a Ranch upgrade that made it restart connections would not fail here",
     ),
   ]
 }
@@ -83,14 +92,33 @@ fn pgo_pins() -> List(Pin) {
     Pin(
       module: "pgo_pool_sup",
       limit: Static(Flags(static_supervisor.RestForOne, 5, 10)),
-      reason: "pgo's own choice in `pgo_pool_sup.erl` init: rest for one, so a restarted connection supervisor restarts the connection starter and the type server after it; 5 restarts in 10 seconds, and a pool whose connections cannot open does not crash, since each connection backs off from 1,000 to 10,000 ms",
+      reason: "pgo's own choice in `vendor/pgo/src/pgo_pool_sup.erl:35`, which our copy keeps: rest for one, so a restarted connection supervisor restarts the connection starter and the type server after it; 5 restarts in 10 seconds, and a pool whose connections cannot open does not crash, since each connection backs off from 1,000 to 10,000 ms (`vendor/pgo/src/pgo_connection.erl:71`)",
     ),
     Pin(
       module: "pgo_connection_sup",
       limit: Factory(5, 10),
-      reason: "pgo's own choice in `pgo_connection_sup.erl:19-21`: a simple one for one supervisor of the connections, 5 restarts in 10 seconds, each connection given 100 ms to stop",
+      reason: "pgo's own choice in `vendor/pgo/src/pgo_connection_sup.erl:19-21`, which our copy keeps: a simple one for one supervisor of the connections, 5 restarts in 10 seconds, each connection given 100 ms to stop",
     ),
   ]
+}
+
+/// The supervisors the Ranch and pgo applications run beside the listeners and the pool, each
+/// registered under the name of its module. `ranch_sup` runs wherever a listener is started;
+/// `pgo_sup` only where the pgo application runs, so it is read only when it is registered.
+fn ranch_application_pin() -> Pin {
+  Pin(
+    module: "ranch_sup",
+    limit: Static(Flags(static_supervisor.OneForOne, 1, 5)),
+    reason: "`ranch_sup.erl:27-39` reads the limit from the application settings `ranch_sup_intensity` and `ranch_sup_period`, which the server sets to nothing, so it is OTP's 1 restart in 5 seconds for its one child `ranch_server`; a second fault of that child within 5 s ends the Ranch application",
+  )
+}
+
+fn pgo_application_pin() -> Pin {
+  Pin(
+    module: "pgo_sup",
+    limit: Factory(5, 10),
+    reason: "pgo's own choice in `vendor/pgo/src/pgo_sup.erl`, which our copy keeps: a simple one for one supervisor of the pools, 5 restarts in 10 seconds, each pool given 1,000 ms to stop",
+  )
 }
 
 /// Every supervisor among the members, as the module that runs it and its pid: a process run by
@@ -215,14 +243,17 @@ pub fn the_ranch_supervisors_of_each_listener_keep_the_pinned_flags_test() -> Ni
 
 pub fn every_supervisor_under_a_listener_is_in_the_pinned_table_test() -> Nil {
   use <- owned_test.run(30_000)
-  let server = ask_support.started_listener(time: driven_time.new())
-  let found = supervisors_of(server_tree.members(root: server.supervisor))
-  assert unlisted(found, ranch_pins()) == []
-  let without_acceptors =
-    list.filter(ranch_pins(), fn(pin) { pin.module != "ranch_acceptors_sup" })
-  assert unlisted(found, without_acceptors) == ["ranch_acceptors_sup"]
-    as "a supervisor outside the table fails with its name"
-  ask_support.stop(server)
+  let here = process.self()
+  let found = [
+    #("ranch_embedded_sup", here),
+    #("ranch_listener_sup", here),
+    #("ranch_conns_sup_sup", here),
+    #("ranch_acceptors_sup", here),
+    #("ranch_conns_sup", here),
+    #("ranch_new_sup", here),
+  ]
+  assert unlisted(found, ranch_pins()) == ["ranch_new_sup"]
+    as "a supervisor outside the table fails with its name, and the five Ranch ones are in it"
 }
 
 pub fn the_pgo_pool_supervisors_keep_the_pinned_flags_test() -> Nil {
@@ -250,21 +281,36 @@ pub fn every_supervisor_in_the_started_server_has_a_stated_restart_limit_test() 
   let started = login_support.start(time: driven_time.new())
   let assert Ok(pool) = process.named(started.settings.pool.pool_name)
     as "the pool is registered"
-  let found =
+  let tree =
     supervisors_of(list.append(
       server_tree.members(root: started.tree),
       server_tree.pool_members(pool:),
     ))
   let #(ours, libraries) =
-    list.partition(found, fn(one) { list.contains(our_modules, one.0) })
+    list.partition(tree, fn(one) { list.contains(our_modules, one.0) })
   assert ours != []
     as "the tree holds supervisors of ours, which the Gleam-source check reads"
-  let table = list.append(ranch_pins(), pgo_pins())
-  assert missing(libraries, table) == []
-    as "every pin is held by a supervisor of the started tree"
-  assert unlisted(libraries, table) == []
-  assert changed(libraries, table) == []
+  let applications = registered_supervisors(["ranch_sup", "pgo_sup"])
+  let found = list.append(libraries, applications)
+  let required = [
+    ranch_application_pin(),
+    ..list.append(ranch_pins(), pgo_pins())
+  ]
+  let table = [pgo_application_pin(), ..required]
+  assert missing(found, required) == []
+    as "every pin is held by a supervisor of the started server"
+  assert unlisted(found, table) == []
+  // The flags of the listeners' and the pool's supervisors are read by tests 1 and 3; the
+  // applications' supervisors are outside both, so this test reads theirs.
+  assert changed(applications, table) == []
   login_support.stop(started)
+}
+
+/// The supervisors among `names` that are registered now, each under its name.
+fn registered_supervisors(names: List(String)) -> List(#(String, process.Pid)) {
+  list.filter_map(names, fn(name) {
+    server_tree.registered(name) |> result.map(fn(pid) { #(name, pid) })
+  })
 }
 
 fn started_pool() -> process.Pid {
