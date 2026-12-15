@@ -28,8 +28,10 @@ import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/item/buyback
+import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 import pog
 import shared/creature/spawn_support
 import support/character_tables
@@ -144,8 +146,29 @@ fn spawn_of(
 }
 
 /// One vendor swept by a character of this faction holding these credits, on a server and a
-/// database of their own.
+/// database of their own, made once for the run: the tests that name the same vendor, faction
+/// and credits share one sweep.
 pub fn run_vendor(
+  creature_id creature_id: Int,
+  player_faction player_faction: Int,
+  credits credits: Int,
+) -> VendorRun {
+  let key =
+    string.join(
+      [
+        "vendor_sweep_run",
+        int.to_string(creature_id),
+        int.to_string(player_faction),
+        int.to_string(credits),
+      ],
+      "_",
+    )
+  database_support.once(key, fn() {
+    sweep_vendor(creature_id:, player_faction:, credits:)
+  })
+}
+
+fn sweep_vendor(
   creature_id creature_id: Int,
   player_faction player_faction: Int,
   credits credits: Int,
@@ -258,18 +281,16 @@ pub fn run_vendor(
 }
 
 /// The seven vendors, each swept by a character of the faction it is friendly to with ample
-/// credits, made once for the run.
+/// credits.
 pub fn run_of_all() -> List(VendorRun) {
-  database_support.once("vendor_sweep_run_of_all", fn() {
-    list.map(vendor_creatures, fn(creature_id) {
-      run_vendor(
-        creature_id:,
-        player_faction: friendly_faction(
-          vendor_faction: creature_row(creature_id:).faction_id,
-        ),
-        credits: ample_credits,
-      )
-    })
+  list.map(vendor_creatures, fn(creature_id) {
+    run_vendor(
+      creature_id:,
+      player_faction: friendly_faction(
+        vendor_faction: creature_row(creature_id:).faction_id,
+      ),
+      credits: ample_credits,
+    )
   })
 }
 
