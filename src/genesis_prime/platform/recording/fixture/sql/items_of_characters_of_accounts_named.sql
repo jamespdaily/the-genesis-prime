@@ -3,7 +3,8 @@
 -- keeps (genesis_prime/platform/recording/fixture): the guid, the character that
 -- holds it, the item's id, its place, its stack count, its random-stat word and its
 -- charges (null for a row saved before the column existed), its flags byte and the Unix
--- milliseconds it runs out (null for an item that does not).
+-- milliseconds it runs out (null for an item that does not), and the three columns of its
+-- refund (all null for a stack with no refund).
 select
   item_guid,
   character_id,
@@ -14,7 +15,10 @@ select
   random_stats,
   charges,
   item_flags::int as item_flags,
-  expires_at_unix_ms
+  expires_at_unix_ms,
+  refund_until_unix_ms,
+  refund_unit_price,
+  refund_currency_type_id
 from character_item
 where character_id in (
   select character_id

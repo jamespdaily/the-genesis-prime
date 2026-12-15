@@ -543,6 +543,9 @@ pub type ItemsOfCharactersOfAccountsNamedRow {
     charges: Option(Int),
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
+    refund_until_unix_ms: Option(Int),
+    refund_unit_price: Option(Int),
+    refund_currency_type_id: Option(Int),
   )
 }
 
@@ -551,7 +554,8 @@ pub type ItemsOfCharactersOfAccountsNamedRow {
 /// keeps (genesis_prime/platform/recording/fixture): the guid, the character that
 /// holds it, the item's id, its place, its stack count, its random-stat word and its
 /// charges (null for a row saved before the column existed), its flags byte and the Unix
-/// milliseconds it runs out (null for an item that does not).
+/// milliseconds it runs out (null for an item that does not), and the three columns of its
+/// refund (all null for a stack with no refund).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -571,6 +575,9 @@ pub fn items_of_characters_of_accounts_named(
     use charges <- decode.field(7, decode.optional(decode.int))
     use item_flags <- decode.field(8, decode.int)
     use expires_at_unix_ms <- decode.field(9, decode.optional(decode.int))
+    use refund_until_unix_ms <- decode.field(10, decode.optional(decode.int))
+    use refund_unit_price <- decode.field(11, decode.optional(decode.int))
+    use refund_currency_type_id <- decode.field(12, decode.optional(decode.int))
     decode.success(ItemsOfCharactersOfAccountsNamedRow(
       item_guid:,
       character_id:,
@@ -582,6 +589,9 @@ pub fn items_of_characters_of_accounts_named(
       charges:,
       item_flags:,
       expires_at_unix_ms:,
+      refund_until_unix_ms:,
+      refund_unit_price:,
+      refund_currency_type_id:,
     ))
   }
 
@@ -590,7 +600,8 @@ pub fn items_of_characters_of_accounts_named(
 -- keeps (genesis_prime/platform/recording/fixture): the guid, the character that
 -- holds it, the item's id, its place, its stack count, its random-stat word and its
 -- charges (null for a row saved before the column existed), its flags byte and the Unix
--- milliseconds it runs out (null for an item that does not).
+-- milliseconds it runs out (null for an item that does not), and the three columns of its
+-- refund (all null for a stack with no refund).
 select
   item_guid,
   character_id,
@@ -601,7 +612,10 @@ select
   random_stats,
   charges,
   item_flags::int as item_flags,
-  expires_at_unix_ms
+  expires_at_unix_ms,
+  refund_until_unix_ms,
+  refund_unit_price,
+  refund_currency_type_id
 from character_item
 where character_id in (
   select character_id
