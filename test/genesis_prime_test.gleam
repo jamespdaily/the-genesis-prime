@@ -138,19 +138,34 @@ pub fn main() -> Nil {
       ..unitest.default_options(),
       test_directory:,
       ignored_tags: list.append(
-        skipped_when_set("GENESIS_TEST_SKIP_SERIAL", tag: "serial"),
-        list.flatten([
-          skipped_when_set("GENESIS_TEST_SKIP_WORLD_DATA", tag: "world_data"),
-          skipped_when_set("GENESIS_TEST_SKIP_REAL_START", tag: "real_start"),
-          skipped_when_set("GENESIS_TEST_SKIP_BOT_MEASURE", tag: "bot_measure"),
-          skipped_when_set("GENESIS_TEST_SKIP_CLIENT_ROWS", tag: "client_rows"),
-          skipped_when_set("GENESIS_TEST_SKIP_REAL_TABLES", tag: "real_tables"),
-          skipped_when_set("GENESIS_TEST_SKIP_SPELL_SWEEP", tag: "spell_sweep"),
-          skipped_when_set(
-            "GENESIS_TEST_SKIP_VENDOR_SWEEP",
-            tag: "vendor_sweep",
-          ),
-        ]),
+        ["planted_hang"],
+        list.append(
+          skipped_when_set("GENESIS_TEST_SKIP_SERIAL", tag: "serial"),
+          list.flatten([
+            skipped_when_set("GENESIS_TEST_SKIP_WORLD_DATA", tag: "world_data"),
+            skipped_when_set("GENESIS_TEST_SKIP_REAL_START", tag: "real_start"),
+            skipped_when_set(
+              "GENESIS_TEST_SKIP_BOT_MEASURE",
+              tag: "bot_measure",
+            ),
+            skipped_when_set(
+              "GENESIS_TEST_SKIP_CLIENT_ROWS",
+              tag: "client_rows",
+            ),
+            skipped_when_set(
+              "GENESIS_TEST_SKIP_REAL_TABLES",
+              tag: "real_tables",
+            ),
+            skipped_when_set(
+              "GENESIS_TEST_SKIP_SPELL_SWEEP",
+              tag: "spell_sweep",
+            ),
+            skipped_when_set(
+              "GENESIS_TEST_SKIP_VENDOR_SWEEP",
+              tag: "vendor_sweep",
+            ),
+          ]),
+        ),
       ),
     ),
   )
@@ -242,4 +257,56 @@ fn skipped_when_set(variable: String, tag tag: String) -> List(String) {
     Ok("1") -> [tag]
     _ -> []
   }
+}
+
+/// The tags the first run skips: the tag of each skip setting that is set to 1, and
+/// `planted_hang` always (the fixture of the test that a hung test is ended runs only
+/// when that tag is asked for). A run that asks for a tag or a test by name skips none.
+pub fn skipped_tags(
+  get _get: fn(String) -> Result(String, Nil),
+  arguments _arguments: List(String),
+) -> List(String) {
+  []
+}
+
+pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {
+  use <- owned_test.run(5000)
+  let every_setting = [
+    #("GENESIS_TEST_SKIP_SERIAL", "serial"),
+    #("GENESIS_TEST_SKIP_WORLD_DATA", "world_data"),
+    #("GENESIS_TEST_SKIP_REAL_START", "real_start"),
+    #("GENESIS_TEST_SKIP_BOT_MEASURE", "bot_measure"),
+    #("GENESIS_TEST_SKIP_CLIENT_ROWS", "client_rows"),
+    #("GENESIS_TEST_SKIP_REAL_TABLES", "real_tables"),
+    #("GENESIS_TEST_SKIP_SPELL_SWEEP", "spell_sweep"),
+    #("GENESIS_TEST_SKIP_VENDOR_SWEEP", "vendor_sweep"),
+  ]
+  let all_set = fn(_variable) { Ok("1") }
+  let none_set = fn(_variable) { Error(Nil) }
+  assert skipped_tags(get: all_set, arguments: [])
+    == list.append(list.map(every_setting, fn(row) { row.1 }), ["planted_hang"])
+    as "each setting set to 1 skips its tag in the first run, and the planted hang is always skipped"
+  assert skipped_tags(get: none_set, arguments: []) == ["planted_hang"]
+    as "no setting skips only the planted hang"
+  list.each(every_setting, fn(row) {
+    let only_this = fn(variable) {
+      case variable == row.0 {
+        True -> Ok("1")
+        False -> Error(Nil)
+      }
+    }
+    assert skipped_tags(get: only_this, arguments: [])
+      == [row.1, "planted_hang"]
+      as { row.0 <> " set to 1 skips " <> row.1 }
+    let zero = fn(_variable) { Ok("0") }
+    assert skipped_tags(get: zero, arguments: []) == ["planted_hang"]
+      as "a setting that is not 1 skips nothing"
+  })
+  assert skipped_tags(get: all_set, arguments: ["--tag", "serial"]) == []
+    as "a run of a tag runs it whatever its setting, which is how each part of ./check runs its tag"
+  assert skipped_tags(get: all_set, arguments: ["--tag", "planted_hang"]) == []
+    as "the planted hang runs when its tag is asked for"
+  assert skipped_tags(get: all_set, arguments: ["--test", "a/b_test.c_test"])
+    == []
+    as "a run of a test by name skips no tag"
 }

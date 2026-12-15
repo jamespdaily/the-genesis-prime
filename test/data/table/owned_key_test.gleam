@@ -5,6 +5,7 @@
 import genesis_prime/data/table/loader/store
 import gleam/erlang/process.{type Pid}
 import root/ask_support
+import support/event_wait
 import support/owned_key
 import tools/open_wait
 import tools/owned_test
@@ -115,4 +116,31 @@ pub fn a_body_that_crashes_after_putting_terms_under_a_key_has_them_erased_test(
   let key = open_wait.received(from: reply, what: "the key the body made")
   assert owned_key.terms_under(key) == 0
     as "the body died before its terms were counted, and they were erased all the same"
+}
+
+pub fn a_timed_out_body_does_not_leave_its_terms_for_the_next_test_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The runner ends a test that passed its limit by killing the process the test
+  // function runs in. The body runs in a process of its own (`owned_test.run`), which
+  // that kill does not reach: it must end with the test, and its terms be erased.
+  let reply = process.new_subject()
+  let test_process =
+    process.spawn_unlinked(fn() {
+      owned_test.run(60_000, fn() {
+        let key = owned_key.new_key()
+        store.put_content(key:, table: "Planted", id: 1, value: "a value")
+        process.send(reply, #(process.self(), key))
+        process.sleep_forever()
+      })
+    })
+  let #(body, key) =
+    open_wait.received(from: reply, what: "the body's process and its key")
+  process.kill(test_process)
+  event_wait.until("the body's process has ended", fn() {
+    !process.is_alive(body)
+  })
+  event_wait.until("the body's terms are erased", fn() {
+    owned_key.terms_under(key) == 0
+  })
+  owned_key.erase(key)
 }

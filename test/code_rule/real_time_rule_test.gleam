@@ -1791,3 +1791,44 @@ pub fn the_real_time_exception_covers_only_the_wait_tests_file_test() -> Nil {
   assert bot_files == ["test/bots/tutorial_bot_wait_test.gleam"]
     as "only the file of the two tests that plant a read bound is exempt; the file of the bot's other tests is read as every test file is"
 }
+
+pub fn the_limit_is_60_seconds_and_no_owned_test_deadline_is_over_it_test() -> Nil {
+  // Deadline: the planted files are parsed in memory and the test folder is read once, as
+  // the other rows do; under 2 s in three runs alone.
+  use <- owned_test.run(20_000)
+  use <- unitest.tag("code_rule")
+  assert owned_test.runner_limit_ms == 60_000
+    as "the runner ends a test at 60 s (unitest's own default limit), and the rule below reads the same constant"
+  let limit = real_time_rule.DeadlineLimit(limit_ms: 60_000)
+  let planted_file =
+    planted.file("test/planted_test.gleam", [
+      "import tools/owned_test", "", "pub fn at_the_limit_test() {",
+      "  use <- owned_test.run(60_000)", "  assert 1 == 1", "}", "",
+      "pub fn over_the_limit_test() {", "  use <- owned_test.run(60_001)",
+      "  assert 1 == 1", "}", "", "pub fn far_over_test() {",
+      "  use <- owned_test.run(120_000)", "  assert 1 == 1", "}", "",
+      "pub fn plain_digits_test() {", "  use <- owned_test.run(61000)",
+      "  assert 1 == 1", "}", "", "pub fn short_test() {",
+      "  use <- owned_test.run(5000)", "  assert 1 == 1", "}", "",
+      "pub fn a_call_test() {", "  owned_test.run(90_000, fn() { 1 })", "}", "",
+      "pub fn by_name_test() {", "  let wait = 90_000",
+      "  use <- owned_test.run(wait)", "  assert 1 == 1", "}",
+    ])
+  assert planted.lines(
+      real_time_rule.breaches(rule: limit, files: [planted_file]),
+    )
+    == [9, 14, 19, 29]
+    as "a literal deadline over 60 s is a breach at its call, written with or without underscores or as a plain call; one at the limit, under it or given by a name is not"
+  assert real_time_rule.real_breaches(rule: limit) == []
+    as "no `owned_test.run` under test/ asks for more than the runner's limit"
+}
+
+pub fn every_test_function_calls_owned_test_run_test() -> Nil {
+  // The shard rule skips a test inside `owned_test.run`, so a test that never calls it
+  // would run in every shard. The `TestBody` rule already refuses such a test; this row
+  // holds that the real tree has none, and is the reason the shard rule may depend on it.
+  use <- owned_test.run(20_000)
+  use <- unitest.tag("code_rule")
+  assert real_time_rule.real_breaches(rule: real_time_rule.TestBody) == []
+    as "every public test function under test/ calls `owned_test.run`"
+}

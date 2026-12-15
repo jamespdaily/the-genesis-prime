@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the named test files, each once, with the project's environment loaded:
+#
+#   scripts/workflow/run_tests test/a_test.gleam test/b_test.gleam
+#
+# Not built yet.
+echo "run_tests is not built" >&2
+exit 2

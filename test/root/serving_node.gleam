@@ -116,6 +116,15 @@ fn exit_status(node: Node) -> Int
 @external(erlang, "serving_node_ffi", "start")
 pub fn start_node(module: String, environment: List(#(String, String))) -> Node
 
+/// `start_node` with `arguments` given to the module's program, as `gleam run -- ARGS` gives
+/// them.
+@external(erlang, "serving_node_ffi", "start")
+pub fn start_node_with(
+  module: String,
+  environment: List(#(String, String)),
+  arguments: List(String),
+) -> Node
+
 fn mode_name(mode: Mode) -> String {
   case mode {
     Serving -> "serving"

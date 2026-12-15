@@ -114,6 +114,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/string
+import tools/owned_test
 
 /// A file the rule does not read, and why.
 pub type Exception {
@@ -578,6 +579,10 @@ pub fn genuine_real_time() -> List(Exception) {
       "starts the release's own node, whose processes cannot take the test's clock",
     ),
     Exception(
+      "test/root/runner_timeout_test.gleam",
+      "starts the test program in a VM of its own to see the runner end a test that hangs at its limit, which only a real wait of the runner can show",
+    ),
+    Exception(
       "test/root/table_loader/server_table_test.gleam",
       "starts a node of its own, whose processes cannot take the test's clock",
     ),
@@ -681,6 +686,10 @@ pub type Rule {
   EventualProbe
   /// A public test function that does not start with `use <- owned_test.run(`.
   TestBody
+  /// A call of `owned_test.run` whose deadline is a literal over `limit_ms`, the runner's
+  /// limit on one test: the runner ends such a test at the limit, so a longer deadline
+  /// would never be reached.
+  DeadlineLimit(limit_ms: Int)
   /// A pong read (`game_client.read_until_pong`, `read_through_pong`) in a function not on
   /// the list `listed`, a listed function that reads none, and a list that is not exactly
   /// `most_rows` long, in order, once each.
@@ -718,6 +727,7 @@ pub fn rules() -> List(Rule) {
     RealClock(exceptions: exceptions()),
     EventualProbe,
     TestBody,
+    DeadlineLimit(limit_ms: owned_test.runner_limit_ms),
     PongBarrier(listed: parse_list(text: source.read(list_path)), most_rows:),
     ReceiveBound(exceptions: receive_exceptions()),
   ]
@@ -729,6 +739,7 @@ pub fn name(rule rule: Rule) -> String {
     RealClock(..) -> "real clock"
     EventualProbe -> "eventual probe"
     TestBody -> "test body"
+    DeadlineLimit(..) -> "deadline limit"
     PongBarrier(..) -> "pong barrier"
     ReceiveBound(..) -> "receive bound"
   }
@@ -748,6 +759,8 @@ pub fn breaches(
     }
     EventualProbe -> list.flat_map(files, probe_breaches)
     TestBody -> list.flat_map(files, test_body_breaches)
+    DeadlineLimit(limit_ms:) ->
+      list.flat_map(files, deadline_breaches(_, limit_ms))
     PongBarrier(listed:, most_rows:) ->
       pong_breaches(files:, listed:, most_rows:)
     ReceiveBound(exceptions:) ->
@@ -763,7 +776,8 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
         repository.sources(["test"]),
         repository.erlang_sources(["test"]),
       )
-    EventualProbe | TestBody | PongBarrier(..) -> repository.sources(["test"])
+    EventualProbe | TestBody | DeadlineLimit(..) | PongBarrier(..) ->
+      repository.sources(["test"])
   }
 }
 
@@ -945,6 +959,13 @@ fn starts_inside_the_helper(body: List(glance.Statement)) -> Bool {
     | [glance.Expression(_), ..]
     | [] -> False
   }
+}
+
+// ── The deadline limit ──────────────────────────────────────────────────────
+
+/// Each call of `owned_test.run` whose deadline is a literal over the limit.
+fn deadline_breaches(_file: SourceFile, _limit_ms: Int) -> List(Breach) {
+  []
 }
 
 // ── The pong barrier ────────────────────────────────────────────────────────

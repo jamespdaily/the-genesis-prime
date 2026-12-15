@@ -40,6 +40,9 @@ type Event(a) {
 /// for another test's build of the same key, before the test prints a warning.
 const build_limit_ms = 120_000
 
+/// The runner's limit on one test, in milliseconds (`genesis_prime_test` sets it).
+pub const runner_limit_ms = 0
+
 /// Runs a test body in its own process, with a deadline that warns. When the
 /// body returns or crashes, that process is killed, so every process linked to
 /// it stops too. A body that skips through `unitest.guard` is skipped in the
@@ -83,6 +86,16 @@ pub fn run(timeout_ms: Int, body: fn() -> a) -> a {
     timeout_ms:,
     body:,
   )
+}
+
+/// `run` for the shard given (`GENESIS_TEST_SHARD`, K of N), or none: a test of
+/// another shard is skipped before its body starts.
+pub fn run_in_shard(
+  shard _shard: Option(#(Int, Int)),
+  timeout_ms timeout_ms: Int,
+  body body: fn() -> a,
+) -> a {
+  run_listed_in(progress_file: None, timeout_ms:, body:)
 }
 
 /// `run` with the file that lists the running tests given, or none.

@@ -23,6 +23,9 @@ IN_USE" (default a roomy server) or "fail", which prints psql's own refusal and 
   starts them together, not a time bound);
 - PLANT_FAILS_ON_START=N: the Nth stub to start fails the way a run with one
   failing test does;
+- PLANT_TIMES_OUT_ON_START=N: the Nth stub ends as unitest 2.0.0 ends a run in which a test hung, with
+  the test named in the "Failures:" section and the message `Test timed out after 60000ms`; every
+  stub logs the value of its `--timeout` argument in PLANT_REPEAT/timeouts.log;
 - PLANT_KILLED_ON_START=N: the Nth stub is killed (signal 9) after printing its seed,
   so its output has no "Failures:" section;
 - PLANT_HANGS_ON_START=N: the Nth stub never ends (the script's per-run limit kills it, and
@@ -85,12 +88,15 @@ done
 file=$1
 shift
 seed=
+timeout=none
 while [ $# -gt 0 ]; do
   case "$1" in
     --seed) seed=$2; shift 2 ;;
+    --timeout) timeout=$2; shift 2 ;;
     *) shift ;;
   esac
 done
+echo "timeout $timeout" >>"$dir/timeouts.log"
 ticket=1
 # A ticket is claimed by creating its file with noclobber (O_EXCL), which the shell does itself:
 # the `mkdir` of Ubuntu 26.04's uutils coreutils lets two racing stubs both claim one ticket.
@@ -134,6 +140,17 @@ if [ "$ticket" = "$PLANT_FAILS_ON_START" ]; then
   echo "Failures:"
   echo "1) planted_test.the_planted_rule_test (1ms)"
   echo "   $file:12"
+  exit 1
+fi
+if [ "$ticket" = "$PLANT_TIMES_OUT_ON_START" ]; then
+  echo "0 passed, 1 failures"
+  echo "Finished in 60 seconds"
+  echo "Seed: $seed"
+  echo
+  echo "Failures:"
+  echo "1) planted_test.the_hung_planted_test (60.0s)"
+  echo "   $file:15"
+  echo "     Test timed out after 60000ms"
   exit 1
 fi
 if [ "$ticket" = "$PLANT_KILLED_ON_START" ]; then
@@ -383,7 +400,7 @@ class RepeatTestsTest(PlantedRepeatCase):
         self.assertEqual(len(set(salts)), 6, "every run has a salt of its own, so each rolls other dice")
         failing = next(row for row in rows if row["start"] == "4")
         self.assertIn(
-            "repeat it: . scripts/setup/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s"
+            "repeat it: . scripts/setup/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s --timeout 60000"
             % (failing["salt"], failing["seed"]),
             output,
             "the failing run's command names the salt its VM was given",
@@ -421,6 +438,24 @@ class RepeatTestsTest(PlantedRepeatCase):
                 self.assertNotIn(row["seed"], output, "a passing run's seed is not named")
         self.assertIn("3 of 40 runs failed", output, "a killed run counts as failed")
 
+    def test_repeat_tests_reports_a_timeout_as_a_failure_with_the_repeat_command(self):
+        self.commit("change a test file", change=["test/changed_test.gleam"])
+        done = self.run_script(GENESIS_REPEAT_RUNS="4", GENESIS_REPEAT_AT_ONCE="2", PLANT_TIMES_OUT_ON_START="3")
+        output = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 1, output)
+        rows = self.starts()
+        timed_out = next(row for row in rows if row["start"] == "3")
+        self.assertIn(
+            "FAILED test/changed_test.gleam with seed %s (a test timed out after 60000ms)" % timed_out["seed"], output,
+            "the run is named by its file and seed, and its reason is the timeout, not a bare exit status")
+        self.assertIn("failing tests: planted_test.the_hung_planted_test", output)
+        self.assertIn(
+            "repeat it: . scripts/setup/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s --timeout 60000"
+            % (timed_out["salt"], timed_out["seed"]),
+            output, "the command keeps the seed and the limit of the run that timed out")
+        self.assertEqual((self.state / "timeouts.log").read_text().split("\n")[:-1], ["timeout 60000"] * 4, "every run is given the limit")
+        self.assertIn("1 of 4 runs failed", output)
+
     def test_a_failing_run_prints_the_warnings_logged_before_its_failures_section(self):
         self.commit("change a test file", change=["test/changed_test.gleam"])
         done = self.run_script(GENESIS_REPEAT_RUNS="6", GENESIS_REPEAT_AT_ONCE="3", PLANT_FAILS_ON_START="4")
@@ -446,7 +481,7 @@ class RepeatTestsTest(PlantedRepeatCase):
         self.assertIn("FAILED test/changed_test.gleam with seed %s" % hung["seed"], output)
         self.assertIn("still going after 1 seconds and was killed", output)
         self.assertIn(
-            "repeat it: . scripts/setup/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s"
+            "repeat it: . scripts/setup/environment.sh && GENESIS_TEST_SEED_SALT=%s gleam test -- test/changed_test.gleam --seed %s --timeout 60000"
             % (hung["salt"], hung["seed"]),
             output,
             "a killed run's command names its salt too",
