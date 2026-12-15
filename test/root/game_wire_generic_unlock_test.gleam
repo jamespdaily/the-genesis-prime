@@ -2,7 +2,7 @@
 //// store play a character holding Item2 29004, which sends 0x0400 for it, gets its set's entry and
 //// the result, and finds the entry listed after a relog. Expected values come from these places.
 //// - `0x1404528b0` (the client's sender) and the registration `0x14006c290`: 0x0400 is an item
-////   place, a 9-bit location then a 32-bit bag index (8 bytes). The expected bytes are laid out
+////   place, a 9-bit location then a 32-bit bag index (6 bytes). The expected bytes are laid out
 ////   by `message_support.packed` from those widths.
 //// - Item2 29004 holds GenericUnlockSet 101, whose one entry is GenericUnlockEntry 101, one in a
 ////   stack and one charge (`table_rows -- Item2 29004`).

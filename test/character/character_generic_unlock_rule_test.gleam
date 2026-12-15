@@ -303,19 +303,29 @@ pub fn unlock_request_for_item_without_a_set_is_refused_test() -> Nil {
     as "the item's row holds no set (offset 0x1d8 of the client's item)"
   let plain = dye(guid: 9003, item2: item_without_set, count: 1, bag_index: 42)
   let #(state, rules) = player_holding(items: [plain], held: [])
-  // An item with no set, and a place of a listed location that holds no item.
-  list.each([#("an item with set 0", 42), #("an empty place", 77)], fn(case_) {
-    let #(name, bag_index) = case_
-    let #(after, outs) =
-      requesting(state:, rules:, location: in_bags, bag_index:)
-    assert results_of(outs:) == [result_invalid] as { name <> ": result 2" }
-    assert path_unlock_support.asked(outs:) == []
-      as { name <> ": no store request" }
-    assert after == state as { name <> ": nothing changes" }
-    assert character_rule_driver_support.written_ids(outs:)
-      == [opcode_unlock_result]
-      as { name <> ": only the result is sent" }
-  })
+  // An item with no set, and places of a listed location that hold no item. The client's own
+  // lookup `0x1403ac780` refuses a bag index past its count before it sends, so the server's
+  // answer of result 2 for the largest 32-bit index is its own choice for a request the client
+  // never sends.
+  list.each(
+    [
+      #("an item with set 0", 42),
+      #("an empty place", 77),
+      #("the largest 32-bit bag index", 4_294_967_295),
+    ],
+    fn(case_) {
+      let #(name, bag_index) = case_
+      let #(after, outs) =
+        requesting(state:, rules:, location: in_bags, bag_index:)
+      assert results_of(outs:) == [result_invalid] as { name <> ": result 2" }
+      assert path_unlock_support.asked(outs:) == []
+        as { name <> ": no store request" }
+      assert after == state as { name <> ": nothing changes" }
+      assert character_rule_driver_support.written_ids(outs:)
+        == [opcode_unlock_result]
+        as { name <> ": only the result is sent" }
+    },
+  )
 }
 
 pub fn unlock_request_beyond_the_clients_item_place_is_refused_test() -> Nil {
