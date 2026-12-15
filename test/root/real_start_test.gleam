@@ -24,6 +24,7 @@
 
 import data/world/terrain_support
 import genesis_prime
+import genesis_prime/data/ascii
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -261,6 +262,18 @@ pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
   let dead_units = numbers_after(output: printed, prefix: "dead_units ")
   assert dead_units != [] && list.all(dead_units, is_above_zero)
     as "opcode.0x88c: the kill marks a unit dead"
+  let seeds =
+    numbers_after(
+      output: printed,
+      prefix: "seed connection 1 of the game listener: ",
+    )
+  assert case seeds {
+    [digits, ..] ->
+      string.length(digits) == 64
+      && list.all(string.to_graphemes(digits), ascii.is_uppercase_hex_digit)
+    [] -> False
+  }
+    as "the node prints the seed of its game connection, 64 upper-case hex digits, for a failure report to repeat the run"
   serving_node.terminate(node)
   assert serving_node.await_exit(node) == 0
     as "SIGTERM ends the node with status 0, the bot still connected"
