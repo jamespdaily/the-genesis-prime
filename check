@@ -933,8 +933,10 @@ wait_for_status() {
 # The tests tagged serial share a machine-wide resource (a child node's epmd and
 # ports), so they run one at a time, in a second run; the first run skips them
 # (GENESIS_TEST_SKIP_SERIAL, read by test/genesis_prime_test.gleam). The test tagged
-# world_data, which takes about a minute alone, is the world-data part's: the first
-# run skips it too (GENESIS_TEST_SKIP_WORLD_DATA); so are the tests tagged spell_sweep, the
+# world_data is the world-data part's: the first
+# run skips it too (GENESIS_TEST_SKIP_WORLD_DATA); the part's whole-data sweeps (each reads
+# a whole file of the world database or the ground) also skip unless the whole-data switch
+# (test/support/whole_data) is set, which only the nightly workflow does. So are the tests tagged spell_sweep, the
 # spell-sweep part's (GENESIS_TEST_SKIP_SPELL_SWEEP), so are the tests tagged vendor_sweep, the
 # vendor-sweep part's (GENESIS_TEST_SKIP_VENDOR_SWEEP), and so is the test tagged bot_measure, the
 # bot-measure part's (GENESIS_TEST_SKIP_BOT_MEASURE), and the test tagged real_start,

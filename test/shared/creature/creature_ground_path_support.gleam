@@ -4,7 +4,7 @@
 
 import data/world/terrain_support
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/data/world/terrain.{type NoGround}
+import genesis_prime/data/world/terrain.{type Ground, type NoGround}
 import genesis_prime/shared/creature/creature_ground_path.{type Height}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/spawn_ground
@@ -27,6 +27,23 @@ pub fn started(height height: Height, place place: Place) -> Place {
     place:,
     world_object_id: 0,
   )
+}
+
+/// An 8 by 8 grid of 32-unit chunks (x and z from 0 to 256, the area holding the origin), the chunk at column c and row r
+/// the one of index r * 8 + c, of one height each: the flat chunk's raw value plus that chunk's `rises` entry. The chunk of
+/// the index `hole` is left out, so there is no ground there; an index outside 0 to 63 leaves none out.
+pub fn hills(rises rises: List(Int), hole hole: Int) -> Ground {
+  list.index_map(rises, fn(rise, index) { #(index, rise) })
+  |> list.filter(fn(chunk) { chunk.0 != hole })
+  |> list.map(fn(chunk) {
+    let #(index, rise) = chunk
+    #(
+      int.to_float(index % 8 * 32 + 16),
+      int.to_float(index / 8 * 32 + 16),
+      terrain_support.flat_raw + rise,
+    )
+  })
+  |> terrain_support.ground_with_chunks
 }
 
 /// A height that depends on x alone and is linear between the points (x, y) given, in

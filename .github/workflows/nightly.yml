@@ -1,0 +1,125 @@
+name: nightly
+
+# The whole-data sweeps of the world-data part: each reads a whole file of the world
+# database or the ground (every spawn, every route, every quest objective) and needs
+# several GiB of literals in one VM. A pull request's world-data leg skips them
+# (GENESIS_WHOLE_DATA unset); this run starts them. It is red when one fails, and the
+# run is the report: nothing writes an issue. Run it by hand from the Actions tab.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  world-data:
+    runs-on: ubuntu-24.04
+    # The check stops a part at its wall cap of 1500 s (below), so 30 minutes covers the
+    # cold setup, that cap and the steps after it.
+    timeout-minutes: 30
+    env:
+      GENESIS_CHECK_BUDGET_SECONDS: "1200"
+      GENESIS_CHECK_WALL_CAP_SECONDS: "1500"
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+    steps:
+      # A run without the secret would find no client and skip every sweep, then pass:
+      # it fails instead.
+      - name: Fail without the client's data key
+        env:
+          CLIENT_DATA_KEY: ${{ secrets.CLIENT_DATA_KEY }}
+        run: |
+          if [ -z "$CLIENT_DATA_KEY" ]; then
+            echo "CLIENT_DATA_KEY is not set: the nightly has no client data to sweep"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - id: toolchain
+        uses: ./.github/actions/toolchain
+      # The database the part reads, on the runner's Docker; pulled again once when the
+      # registry fails.
+      - name: Start Postgres
+        id: postgres
+        continue-on-error: true
+        run: |
+          docker rm -f postgres 2> /dev/null || true
+          docker run -d --name postgres -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
+            --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15 \
+            postgres:18
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && exit 0
+            sleep 1
+          done
+          exit 1
+      - name: Start Postgres again
+        if: ${{ steps.postgres.outcome == 'failure' }}
+        run: |
+          docker rm -f postgres 2> /dev/null || true
+          docker run -d --name postgres -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
+            --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15 \
+            postgres:18
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && exit 0
+            sleep 1
+          done
+          exit 1
+      # The client's data is never cached.
+      - name: Fetch the client's data
+        id: client_data
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/genesis-client-data
+          ssh-key: ${{ secrets.CLIENT_DATA_KEY }}
+          path: client-data
+          persist-credentials: false
+      - name: Fetch the client's data again
+        if: ${{ steps.client_data.outcome == 'failure' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/genesis-client-data
+          ssh-key: ${{ secrets.CLIENT_DATA_KEY }}
+          path: client-data
+          persist-credentials: false
+      # As check.yml does: the variables name the client's exe, the world data and the
+      # ground; there is no Ghidra here, so the check of its oracle is marked to skip.
+      - name: Unpack the client's data
+        run: |
+          scripts/data/client_data.sh unpack client-data
+          rm -rf client-data
+          {
+            echo "WILDSTAR_CLIENT_EXE=$HOME/.genesis-prime/client/Client64/WildStar64.exe"
+            echo "GENESIS_WORLD_DATA=$HOME/.genesis-prime/world-data"
+            echo "GENESIS_TERRAIN_DIR=$HOME/.genesis-prime/terrain"
+            echo "GENESIS_NO_QUERY_PROCESS=1"
+            echo "GENESIS_NO_ORACLE=1"
+          } >> "$GITHUB_ENV"
+      - name: Install llvm-objdump
+        id: llvm
+        continue-on-error: true
+        run: |
+          # llvm-18 comes from Ubuntu's own repositories; the runner's Microsoft one
+          # can answer 403 and stop apt-get update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends llvm-18
+          echo "GENESIS_LLVM_OBJDUMP=/usr/lib/llvm-18/bin/llvm-objdump" >> "$GITHUB_ENV"
+      - name: Install llvm-objdump again
+        if: ${{ steps.llvm.outcome == 'failure' }}
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends llvm-18
+          echo "GENESIS_LLVM_OBJDUMP=/usr/lib/llvm-18/bin/llvm-objdump" >> "$GITHUB_ENV"
+      - name: Check the part
+        env:
+          GENESIS_WHOLE_DATA: "1"
+        run: ./check part world-data
