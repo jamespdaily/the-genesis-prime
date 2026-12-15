@@ -8,6 +8,7 @@
 
 import bots/game_client
 import bots/item_bot
+import bots/item_sweep/agree
 import bots/item_sweep/answer.{type Answer, NotGranted, NotSent}
 import bots/item_sweep/expect.{type Expected}
 import bots/item_sweep/gate
@@ -393,7 +394,31 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item sweep",
-      missing: "the server answers 285 to a use whose spell it does not build or whose prerequisite it cannot read; no client row gives that result, so the baseline holds it as the server's own answer",
+      missing: "the server answers 285 to "
+        <> int.to_string(agree.gap_count(gap: agree.NotBuilt))
+        <> " items whose rows name no refusal: the use of a spell it does not build (cast.gleam's not-built cast path); no client row gives that result, so the baseline holds it as the server's own answer",
+    ),
+    gap.Entry(
+      area: "Item sweep",
+      missing: "the server answers 285 to "
+        <> int.to_string(agree.gap_count(gap: agree.NotBuiltBehind(first: 17)))
+        <> " items whose rows allow 17, "
+        <> int.to_string(agree.gap_count(gap: agree.NotBuiltBehind(first: 151)))
+        <> " whose first refusal is 151 and "
+        <> int.to_string(agree.gap_count(gap: agree.NotBuiltBehind(first: 281)))
+        <> " whose first is 281: the prerequisite is not evaluated for the bot, and the server's not-built answer comes before the client's refusal would, so the sweep cannot say whether the client would refuse first",
+    ),
+    gap.Entry(
+      area: "Item sweep",
+      missing: "the server refuses 28 to "
+        <> int.to_string(
+        agree.gap_count(gap: agree.LaterRefusal(server: 28, first: 151)),
+      )
+        <> " items whose rows put 151 first and "
+        <> int.to_string(
+        agree.gap_count(gap: agree.LaterRefusal(server: 28, first: 281)),
+      )
+        <> " whose rows put 281 first: the client tests the spell's prerequisites before the quest, the server's use rule tests the quest first, and the prerequisites are not evaluated for the bot, so whether the client's first refusal is 28 or the prerequisite is not settled",
     ),
     gap.Entry(
       area: "Item sweep",

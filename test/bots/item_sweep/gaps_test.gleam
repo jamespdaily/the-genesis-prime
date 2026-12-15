@@ -27,6 +27,12 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap names the rows whose spell has no Spell4 row, for which the client sends no use"
   assert says(["285", "not build"])
     as "a gap names the 285 the server answers for a spell it does not build"
+  assert says(["285", "1400", "name no refusal"])
+    as "a gap counts the 285 where the rows name no refusal"
+  assert says(["285", "72", "272", "15", "prerequisite is not evaluated"])
+    as "a gap counts the 285 behind each prerequisite the rows allow"
+  assert says(["refuses 28", "5 items", "7 whose rows put 281 first"])
+    as "a gap counts the 28 the server gives before a prerequisite of the client's"
   assert says(["ground", "position"])
     as "a gap names the position a ground spell's use carries"
   assert gaps.breaches(entries:) == []

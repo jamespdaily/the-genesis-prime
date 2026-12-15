@@ -1,8 +1,14 @@
 //// How the server's answer to the use of an item stands to what the client's rows allow.
 
-import bots/item_sweep/answer.{type Answer}
+import bots/item_sweep/answer.{type Answer, NotGranted, NotSent, Used}
 import bots/item_sweep/expect.{type Expected}
-import gleam/option.{type Option, None}
+import bots/spell_sweep/answer as spell_answer
+import bots/spell_sweep/expect as spell_expect
+import genesis_prime/data/message/cast_result
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// A class of answers the sweep cannot hold to the client's rows, each stated and counted.
 pub type Gap {
@@ -18,6 +24,8 @@ pub type Gap {
   OtherTargetGroup
   /// 180: an item earlier in the run taught the same schematic.
   SchematicTaught
+  /// The item is not in the bot's bag: the supply satchel took it, so there was nothing to use.
+  NotInBag
 }
 
 /// What the sweep says of one answer.
@@ -35,22 +43,175 @@ pub type Hidden {
   OtherEffects
 }
 
-/// The number of answers of each class of gap.
-pub const gap_counts: List(#(Gap, Int)) = []
+/// The number of answers of each class of gap in the run.
+pub const gap_counts: List(#(Gap, Int)) = [
+  #(NotBuilt, 1400),
+  #(NotBuiltBehind(first: 17), 72),
+  #(NotBuiltBehind(first: 151), 272),
+  #(NotBuiltBehind(first: 281), 15),
+  #(LaterRefusal(server: 28, first: 151), 5),
+  #(LaterRefusal(server: 28, first: 281), 7),
+  #(OutOfRange, 6),
+  #(OtherTargetGroup, 2),
+  #(SchematicTaught, 1),
+  #(NotInBag, 1),
+]
 
-/// The number of "no target" answers of each class.
-pub const hidden_counts: List(#(Hidden, Int)) = []
+/// The number of "no target" answers of each class in the run.
+pub const hidden_counts: List(#(Hidden, Int)) = [
+  #(LostBuff, 316),
+  #(LostSchematic, 245),
+  #(NoEffectRows, 119),
+  #(OtherEffects, 4),
+]
 
+/// The count of a class of gap in the run (0 for a class not counted).
+pub fn gap_count(gap gap: Gap) -> Int {
+  list.key_find(gap_counts, gap) |> result.unwrap(0)
+}
+
+/// The count of a class of "no target" answers in the run (0 for a class not counted).
+pub fn hidden_count(hidden hidden: Hidden) -> Int {
+  list.key_find(hidden_counts, hidden) |> result.unwrap(0)
+}
+
+/// The refusals the bot is certain to meet whatever its state: the level check (26) when the
+/// item asks for more than the bot's level, and the quest check (28) when the item asks for a
+/// quest the bot does not hold. The charges (25) never refuse: the bot is granted the item with
+/// all of its charges. The prerequisites (17, 151, 281) depend on the bot's state, which the
+/// sweep does not evaluate.
+fn certain(refusals refusals: List(Int)) -> List(Int) {
+  list.filter(refusals, fn(result) {
+    result == cast_result.to_value(cast_result.ItemTooHighLevel) || result == 28
+  })
+}
+
+fn is_prerequisite(result result: Int) -> Bool {
+  list.contains(
+    [
+      cast_result.to_value(cast_result.SpellPreRequisites),
+      cast_result.to_value(cast_result.PrereqCasterCast),
+      cast_result.to_value(cast_result.PrereqTargetCast),
+    ],
+    result,
+  )
+}
+
+/// Where the server's answer stands to the client's rows: the first refusal the rows name
+/// agrees; a cast agrees unless a refusal is certain for the bot; and each other answer is a
+/// class of gap the sweep states, or it differs. Item2.maxCharges decides nothing here (the
+/// bot holds every charge, so a 25 matches no row and differs) and neither does
+/// Item2.questObjectiveActivationRequired (the bot holds no quest, so the result is 28).
 pub fn agreement(
   row row: Expected,
   answer answer: Answer,
   level level: Int,
 ) -> Agreement {
-  let _ = #(row, answer, level)
-  Differs(why: "not read yet")
+  let refusals = expect.refusals(row:, level:)
+  case answer {
+    NotSent ->
+      case expect.casts(row:) {
+        True ->
+          Differs(
+            why: "the server sent no use of an item whose spell has a row",
+          )
+        False -> Agrees
+      }
+    NotGranted -> Gap(gap: NotInBag)
+    Used(cast: spell_answer.Refused(result:), ..) ->
+      refused(row:, refusals:, result:)
+    Used(cast: spell_answer.NoAnswer, ..) ->
+      Differs(why: "no answer came to the use")
+    Used(cast: spell_answer.NotPressable, ..) ->
+      Differs(why: "the use was not sent")
+    Used(..) ->
+      case certain(refusals:) {
+        [] -> Agrees
+        [first, ..] ->
+          Differs(
+            why: "the client refuses "
+            <> int.to_string(first)
+            <> " and the server answered "
+            <> answer.word(answer:),
+          )
+      }
+  }
 }
 
+fn refused(
+  row row: Expected,
+  refusals refusals: List(Int),
+  result result: Int,
+) -> Agreement {
+  let not_named =
+    Differs(
+      why: "the server refused "
+      <> int.to_string(result)
+      <> " and the client's rows name no such refusal",
+    )
+  let not_built = cast_result.to_value(cast_result.IllegalSpellCast)
+  let explained =
+    row.resource_gated && list.contains(spell_expect.resource_refusals, result)
+  case refusals, result {
+    [first, ..], _ if first == result -> Agrees
+    _, _ if explained -> Agrees
+    [], _ if result == not_built -> Gap(gap: NotBuilt)
+    [first, ..], _ if result == not_built ->
+      case is_prerequisite(result: first) {
+        True -> Gap(gap: NotBuiltBehind(first:))
+        False -> not_named
+      }
+    [first, ..], _ ->
+      case is_prerequisite(result: first) && list.contains(refusals, result) {
+        True -> Gap(gap: LaterRefusal(server: result, first:))
+        False -> other(row:, result:, not_named:)
+      }
+    [], _ -> other(row:, result:, not_named:)
+  }
+}
+
+/// A refusal the rows do not name that the sweep's own setup explains.
+fn other(
+  row row: Expected,
+  result result: Int,
+  not_named not_named: Agreement,
+) -> Agreement {
+  let teaches = list.contains(row.effect_types, schematic_effect)
+  case result {
+    105 if row.target_max_range <. distance -> Gap(gap: OutOfRange)
+    89 if row.cast_group_id != 0 -> Gap(gap: OtherTargetGroup)
+    180 if teaches -> Gap(gap: SchematicTaught)
+    _ -> not_named
+  }
+}
+
+/// How far the bot's character stands from the creature it casts at, in yards
+/// (`support.slot` offsets it 12 yards in x).
+pub const distance = 12.0
+
+/// The effectType of a Proxy effect: it gives a buff the use's answer does not show.
+const proxy_effect = 26
+
+/// The effectType of a GiveSchematic effect.
+const schematic_effect = 38
+
+/// What a "no target" answer hides: the effects of the spell the sweep does not see. A Proxy
+/// buff first, then a schematic; a spell with no effect row hides nothing the rows can name.
 pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
-  let _ = #(row, answer)
-  None
+  case answer {
+    Used(cast: spell_answer.NoTargetInReach, ..) ->
+      Some(case row.effect_types {
+        [] -> NoEffectRows
+        types ->
+          case
+            list.contains(types, proxy_effect),
+            list.contains(types, schematic_effect)
+          {
+            True, _ -> LostBuff
+            False, True -> LostSchematic
+            False, False -> OtherEffects
+          }
+      })
+    _ -> None
+  }
 }

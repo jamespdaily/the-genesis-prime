@@ -186,7 +186,10 @@ pub fn every_answer_agrees_with_the_clients_rows_or_is_in_a_counted_gap_test() -
       as { "the count of " <> string.inspect(counted.0) }
   })
   assert list.length(gaps) == sum(list.map(agree.gap_counts, fn(c) { c.1 }))
-    as "every gap is of a counted class"
+    as {
+      "every gap is of a counted class; the run holds "
+      <> string.inspect(counts_of(gaps))
+    }
   let hidden =
     list.filter_map(run.sweep.rows, fn(row) {
       case agree.hidden(row: row.expected, answer: row.answer) {
@@ -200,9 +203,18 @@ pub fn every_answer_agrees_with_the_clients_rows_or_is_in_a_counted_gap_test() -
   })
   assert list.length(hidden)
     == sum(list.map(agree.hidden_counts, fn(c) { c.1 }))
-    as "every \"no target\" answer is of a counted class"
+    as {
+      "every \"no target\" answer is of a counted class; the run holds "
+      <> string.inspect(counts_of(hidden))
+    }
 }
 
 fn sum(numbers numbers: List(Int)) -> Int {
   list.fold(numbers, 0, int.add)
+}
+
+/// How many times each distinct value comes in the list, the first seen first.
+fn counts_of(values values: List(a)) -> List(#(a, Int)) {
+  list.unique(values)
+  |> list.map(fn(value) { #(value, list.count(values, fn(v) { v == value })) })
 }
