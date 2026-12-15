@@ -176,6 +176,9 @@ pub type Recoveries {
   Recoveries(count: Int, began_ms: Int)
 }
 
+/// A connection that has made no recovery.
+pub const no_recoveries = Recoveries(count: 0, began_ms: 0)
+
 /// The most recoveries from a map's loss a connection makes before it ends with reason 8: this
 /// project's guess.
 pub const max_recoveries = 3

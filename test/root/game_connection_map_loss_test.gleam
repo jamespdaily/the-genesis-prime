@@ -80,6 +80,23 @@ fn answered_at(
   )
 }
 
+/// The loss of the map of the unit at `address` at `ms`, and the answer to the save of its report:
+/// the state and the step that follows.
+fn saved_loss(
+  state state: game_connection.State,
+  address address: UnitAddress,
+  ms ms: Int,
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
+  let #(state, saving) =
+    map_lost_at(state:, address:, ms:, report: report_with(health: None))
+  answered_at(
+    state:,
+    taken: saving,
+    ms:,
+    outcome: game_connection_support.place_saved(),
+  )
+}
+
 /// How a loss of the map went: the player joined the map again as the unit at `address`, or the
 /// step ended in what `taken` holds.
 type Recovery {
@@ -94,17 +111,7 @@ fn recovered(
   address address: UnitAddress,
   ms ms: Int,
 ) -> Recovery {
-  let #(state, saving) =
-    map_lost_at(state:, address:, ms:, report: report_with(health: None))
-  let assert Some(_) = support.asked(saving)
-    as "the loss is saved before anything else"
-  let #(state, after) =
-    answered_at(
-      state:,
-      taken: saving,
-      ms:,
-      outcome: game_connection_support.place_saved(),
-    )
+  let #(state, after) = saved_loss(state:, address:, ms:)
   case support.asked(after) {
     None -> Ended(taken: after)
     Some(_) -> {
@@ -212,15 +219,7 @@ pub fn unit_ends_when_the_rejoin_is_refused_test() -> Nil {
   list.each(outcomes, fn(outcome) {
     let state = game_connection_support.in_world()
     let address = game_connection_support.own_address()
-    let #(state, saving) =
-      map_lost_at(state:, address:, ms: 1000, report: report_with(health: None))
-    let #(state, joining) =
-      answered_at(
-        state:,
-        taken: saving,
-        ms: 1000,
-        outcome: game_connection_support.place_saved(),
-      )
+    let #(state, joining) = saved_loss(state:, address:, ms: 1000)
     let assert Some(_) = support.asked(joining)
       as "the saved loss is joined again"
     let #(_, ended) = answered_at(state:, taken: joining, ms: 1000, outcome:)
@@ -237,15 +236,7 @@ pub fn a_map_killed_during_a_rejoin_ends_the_connection_with_reason_8_test() -> 
   use <- owned_test.run(20_000)
   let state = game_connection_support.in_world()
   let address = game_connection_support.own_address()
-  let #(state, saving) =
-    map_lost_at(state:, address:, ms: 1000, report: report_with(health: None))
-  let #(state, joining) =
-    answered_at(
-      state:,
-      taken: saving,
-      ms: 1000,
-      outcome: game_connection_support.place_saved(),
-    )
+  let #(state, joining) = saved_loss(state:, address:, ms: 1000)
   let assert Some(_) = support.asked(joining)
     as "the saved loss is joined again"
   let #(_, ended) =

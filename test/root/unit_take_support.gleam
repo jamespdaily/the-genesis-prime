@@ -2,7 +2,7 @@
 //// level 1 started, begun and taken inputs by the committed rows.
 
 import character/world_entry_support
-import genesis_prime/character/message as character_message
+import genesis_prime/character/last_message
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/platform/step/step.{type Address, Now}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
@@ -217,15 +217,17 @@ pub fn begin_mail() -> Mail {
   )
 }
 
-/// The first message a unit sends its character that ends it: the loss of its map, the end of its
-/// map's run or the end of its stay, taken from `sink` in the order the unit sent them.
+/// The first message a unit sends its character that is a unit's last (`last_message.from_unit`),
+/// taken from `sink` in the order the unit sent them.
 pub fn last_message_in(sink sink: Subject(#(Address, Outgoing))) -> Outgoing {
   let #(_, sent) =
     open_wait.received(from: sink, what: "the unit's last message")
   case sent {
-    mail.ToCharacter(message: character_message.MapLost(..), ..)
-    | mail.ToCharacter(message: character_message.MapEnded(..), ..)
-    | mail.ToCharacter(message: character_message.UnitEnded(..), ..) -> sent
+    mail.ToCharacter(message:, ..) ->
+      case last_message.from_unit(message:) {
+        Ok(_) -> sent
+        Error(Nil) -> last_message_in(sink:)
+      }
     _ -> last_message_in(sink:)
   }
 }

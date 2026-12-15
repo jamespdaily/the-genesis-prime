@@ -241,25 +241,24 @@ fn timer_fired(
   now now: Now,
   timer timer: step.TimerId,
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
-  case
-    timer == map_loss_timer,
-    timer == entry_deadline_timer,
-    state.unit.stage
-  {
-    True, _, Entered -> taking(state:, now:, input: unit_input.MapLost)
-    True, _, Entering(..) | True, _, stage.Ended | True, _, stage.Stopped ->
-      taking(state:, now:, input: unit_input.MapEnded)
-    False, True, Entering(..) ->
-      failing(
-        state:,
-        now:,
-        text: "the unit was not begun within its entry deadline",
-      )
-    False, True, Entered
-    | False, True, stage.Ended
-    | False, True, stage.Stopped
-    -> #(state, [])
-    False, False, _ ->
+  case timer {
+    _ if timer == map_loss_timer ->
+      case state.unit.stage {
+        Entered -> taking(state:, now:, input: unit_input.MapLost)
+        Entering(..) | stage.Ended | stage.Stopped ->
+          taking(state:, now:, input: unit_input.MapEnded)
+      }
+    _ if timer == entry_deadline_timer ->
+      case state.unit.stage {
+        Entering(..) ->
+          failing(
+            state:,
+            now:,
+            text: "the unit was not begun within its entry deadline",
+          )
+        Entered | stage.Ended | stage.Stopped -> #(state, [])
+      }
+    _ ->
       case unit_timer.of(timer:) {
         Ok(family) ->
           taking(state:, now:, input: unit_input.TimerFired(timer: family))

@@ -171,7 +171,7 @@ pub fn step(
               plays: 0,
               paused: False,
               ending_by_ms: None,
-              recoveries: connection_state.Recoveries(count: 0, began_ms: 0),
+              recoveries: connection_state.no_recoveries,
               status: NotPlaying,
             )
           settled(
