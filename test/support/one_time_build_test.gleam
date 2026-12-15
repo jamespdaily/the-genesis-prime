@@ -7,8 +7,13 @@
 //// prints no time, so a row of 999 stands for "under 1 s"). A build must take under half
 //// the limit when measured so: on CI the builds share the processors with the tests of
 //// the run, and the same fixture build, 3.4 s alone, took 28.7 s there.
+////
+//// A family whose tests run in a part with a limit of its own (a row of `part_limits` in
+//// `check`) is compared with that part's limit, not the shards' 60 s.
 
+import code_rule/real_time_rule
 import code_rule/repository
+import code_rule/source
 import code_rule/syntax
 import glance
 import gleam/bit_array
@@ -19,9 +24,10 @@ import gleam/result
 import gleam/string
 import tools/owned_test
 
-/// One family of builds and its measured milliseconds.
+/// One family of builds, its measured milliseconds, and the part whose tests call it when
+/// that part has a limit of its own in `check` ("" for the shards, which keep the runner's).
 type Build {
-  Build(family: String, milliseconds: Int)
+  Build(family: String, milliseconds: Int, part: String)
 }
 
 /// Each family with the longest its build took, measured alone on this machine at load
@@ -29,44 +35,67 @@ type Build {
 /// family that printed none is 999).
 fn builds() -> List(Build) {
   [
-    Build(family: "\"character_content_tables\"", milliseconds: 999),
-    Build(family: "\"client_other_tables\"", milliseconds: 2554),
-    Build(family: "\"client_tables\"", milliseconds: 6184),
-    Build(family: "\"coverage_left_out\"", milliseconds: 1700),
-    Build(family: "\"coverage_measured_\" <> engine_name", milliseconds: 999),
-    Build(family: "\"creature_ground_path_real\"", milliseconds: 999),
-    Build(family: "\"equip_sweep_records\"", milliseconds: 999),
-    Build(family: "\"equip_sweep_requirement\"", milliseconds: 999),
-    Build(family: "\"equip_sweep_slot\"", milliseconds: 999),
-    Build(family: "\"fixture_table_\" <> table", milliseconds: 999),
-    Build(family: "\"fixture_tables\"", milliseconds: 4276),
-    Build(family: "\"fixture_tables_reach\"", milliseconds: 999),
-    Build(family: "\"join_support_start\"", milliseconds: 999),
-    Build(family: "\"parsed:\" <> file.path", milliseconds: 999),
-    Build(family: "\"prerequisite_refusals\"", milliseconds: 999),
-    Build(family: "\"quest_plan_scripts\"", milliseconds: 9376),
-    Build(family: "\"retail_giver_real\"", milliseconds: 999),
-    Build(family: "\"shipment\"", milliseconds: 999),
-    Build(family: "\"source_tree\"", milliseconds: 1135),
-    Build(family: "\"spawn_support_key_without_spawns\"", milliseconds: 999),
-    Build(family: "\"spawn_support_loaded_beast\"", milliseconds: 999),
+    Build(family: "\"character_content_tables\"", milliseconds: 999, part: ""),
+    Build(family: "\"client_other_tables\"", milliseconds: 2554, part: ""),
+    Build(family: "\"client_tables\"", milliseconds: 6184, part: ""),
+    Build(family: "\"coverage_left_out\"", milliseconds: 1700, part: ""),
+    Build(
+      family: "\"coverage_measured_\" <> engine_name",
+      milliseconds: 999,
+      part: "",
+    ),
+    Build(family: "\"creature_ground_path_real\"", milliseconds: 999, part: ""),
+    Build(family: "\"equip_sweep_records\"", milliseconds: 999, part: ""),
+    Build(family: "\"equip_sweep_requirement\"", milliseconds: 999, part: ""),
+    Build(family: "\"equip_sweep_slot\"", milliseconds: 999, part: ""),
+    Build(family: "\"fixture_table_\" <> table", milliseconds: 999, part: ""),
+    Build(family: "\"fixture_tables\"", milliseconds: 4276, part: ""),
+    Build(family: "\"fixture_tables_reach\"", milliseconds: 999, part: ""),
+    Build(
+      family: "\"item_sweep_run\"",
+      milliseconds: 56_309,
+      part: "item-sweep",
+    ),
+    Build(family: "\"join_support_start\"", milliseconds: 999, part: ""),
+    Build(family: "\"parsed:\" <> file.path", milliseconds: 999, part: ""),
+    Build(family: "\"prerequisite_refusals\"", milliseconds: 999, part: ""),
+    Build(family: "\"quest_plan_scripts\"", milliseconds: 9376, part: ""),
+    Build(family: "\"retail_giver_real\"", milliseconds: 999, part: ""),
+    Build(family: "\"shipment\"", milliseconds: 999, part: ""),
+    Build(family: "\"source_tree\"", milliseconds: 1135, part: ""),
+    Build(
+      family: "\"spawn_support_key_without_spawns\"",
+      milliseconds: 999,
+      part: "",
+    ),
+    Build(family: "\"spawn_support_loaded_beast\"", milliseconds: 999, part: ""),
     Build(
       family: "\"spell_sweep_run_\" <> int.to_string(faction_id)",
       milliseconds: 999,
+      part: "",
     ),
-    Build(family: "\"spell_tables_fixture_areas\"", milliseconds: 999),
-    Build(family: "\"spell_tables_fixture_plans\"", milliseconds: 4289),
+    Build(family: "\"spell_tables_fixture_areas\"", milliseconds: 999, part: ""),
+    Build(
+      family: "\"spell_tables_fixture_plans\"",
+      milliseconds: 4289,
+      part: "",
+    ),
     Build(
       family: "\"spell_tables_plans_with_server_proxies\"",
       milliseconds: 999,
+      part: "",
     ),
-    Build(family: "\"spell_tables_server_proxies\"", milliseconds: 999),
-    Build(family: "\"vendor_sweep_expectations\"", milliseconds: 999),
-    Build(family: "\"vendor_sweep_stored_rows\"", milliseconds: 999),
-    Build(family: "\"world_content\"", milliseconds: 999),
-    Build(family: "\"world_content_selection\"", milliseconds: 999),
-    Build(family: "\"world_content_stored_rows\"", milliseconds: 999),
-    Build(family: "key", milliseconds: 999),
+    Build(
+      family: "\"spell_tables_server_proxies\"",
+      milliseconds: 999,
+      part: "",
+    ),
+    Build(family: "\"vendor_sweep_expectations\"", milliseconds: 999, part: ""),
+    Build(family: "\"vendor_sweep_stored_rows\"", milliseconds: 999, part: ""),
+    Build(family: "\"world_content\"", milliseconds: 999, part: ""),
+    Build(family: "\"world_content_selection\"", milliseconds: 999, part: ""),
+    Build(family: "\"world_content_stored_rows\"", milliseconds: 999, part: ""),
+    Build(family: "key", milliseconds: 999, part: ""),
   ]
 }
 
@@ -121,15 +150,34 @@ pub fn the_runner_limit_counts_a_one_time_build_so_each_build_is_under_the_limit
   assert list.filter(families, fn(family) { !list.contains(called, family) })
     == []
     as "every row is a family some call builds"
+  let part_limits = real_time_rule.part_limits(check_text: source.read("check"))
   list.each(rows, fn(row) {
-    assert row.milliseconds * 2 < owned_test.runner_limit_ms
+    let limit = case row.part {
+      "" -> owned_test.runner_limit_ms
+      part -> {
+        let assert Ok(#(_, limit)) =
+          list.find(part_limits, fn(entry) { entry.0 == part })
+          as {
+            row.family
+            <> " names the part "
+            <> part
+            <> ", which has no row in check's part_limits"
+          }
+        limit
+      }
+    }
+    assert row.milliseconds * 2 < limit
       as {
         row.family
         <> " took "
         <> int.to_string(row.milliseconds)
-        <> " ms alone, which is not under half the runner's "
-        <> int.to_string(owned_test.runner_limit_ms)
-        <> " ms limit"
+        <> " ms alone, which is not under half the "
+        <> int.to_string(limit)
+        <> " ms limit of "
+        <> case row.part {
+          "" -> "the runner"
+          part -> "the part " <> part
+        }
       }
   })
 }

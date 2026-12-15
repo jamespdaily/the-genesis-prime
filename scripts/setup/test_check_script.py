@@ -2633,7 +2633,7 @@ class PartLimitTest(unittest.TestCase):
 
     def test_a_part_that_runs_a_whole_measure_ends_its_tests_at_its_own_named_limit(self):
         rows = part_limits()
-        self.assertEqual([part for part, _, _ in rows], ["bot-measure", "vendor-sweep", "client-suite", "world-data"])
+        self.assertEqual([part for part, _, _ in rows], ["bot-measure", "vendor-sweep", "item-sweep", "real-tables", "client-suite", "world-data"])
         for part, limit, reason in rows:
             self.assertGreater(limit, 60000, part)
             self.assertGreater(len(reason), 20, "%s names its reason" % part)

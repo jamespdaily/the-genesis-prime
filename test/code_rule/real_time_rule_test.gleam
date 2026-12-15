@@ -1869,6 +1869,11 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       ),
       #("gate_part_runs_on_fresh_databases_test", "vendor-sweep", True),
       #(
+        "every_creature2_row_summons_the_same_after_the_drop_test",
+        "real-tables",
+        True,
+      ),
+      #(
         "the_committed_files_are_what_the_generator_makes_from_the_client_test",
         "client-suite",
         True,
@@ -1880,14 +1885,32 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         True,
       ),
     ]
-    as "the five tests that ran a whole measure are listed, each in its part, with a CI time over the runner's limit"
+    as "the six tests over the runner's limit are listed, each in its part, with a CI time over it"
   assert list.all(real, fn(row) { row.reason != "" })
     as "each listed test states its reason"
-  let limits =
-    real_time_rule.part_limits(check_text: source.read("check"))
-    |> list.map(fn(row) { row.0 })
-  assert limits == ["bot-measure", "vendor-sweep", "client-suite", "world-data"]
-    as "the parts `check` gives a limit of its own are the parts the list names"
+  let limits = real_time_rule.part_limits(check_text: source.read("check"))
+  assert list.map(limits, fn(row) { row.0 })
+    == [
+      "bot-measure",
+      "vendor-sweep",
+      "item-sweep",
+      "real-tables",
+      "client-suite",
+      "world-data",
+    ]
+    as "the parts `check` gives a limit of its own: the parts of the listed tests, and item-sweep, whose one-time build (a row of one_time_build_test) is over the runner's limit"
+  list.each(real, fn(row) {
+    let assert Ok(#(_, limit)) =
+      list.find(limits, fn(entry) { entry.0 == row.part })
+      as { row.function <> " is in a part with no limit of its own" }
+    assert limit <= row.ci_ms * 3
+      as {
+        row.part
+        <> "'s limit is not over three times its listed test's time on CI"
+      }
+    assert limit > row.ci_ms
+      as { row.part <> "'s limit is not over its listed test's time on CI" }
+  })
 }
 
 pub fn every_test_function_calls_owned_test_run_test() -> Nil {
