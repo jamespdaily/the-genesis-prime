@@ -6,7 +6,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/dict.{type Dict}
-import gleam/erlang/process.{type Subject}
+import gleam/erlang/process.{type Monitor, type Subject}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -57,6 +57,10 @@ pub fn describe(failure failure: Failure) -> String {
   }
 }
 
+/// How long the name read may take before it is ended. The server's own guess: the client
+/// holds no such limit, and a read of the file takes well under a second when it is cached.
+pub const reader_deadline_ms = 60_000
+
 /// The names of the creatures the plan reaches, by Creature2 id, from the language file at
 /// `file`. The file is read inside a process of its own that ends with the lookups, so the 52 MB
 /// binary is not kept past them; only the few names come back. A read with no answer by
@@ -72,10 +76,6 @@ pub fn read(
     names_in(file:, ids:)
   })
 }
-
-/// How long the name read may take before it is ended. The server's own guess: the client
-/// holds no such limit, and a read of the file takes well under a second when it is cached.
-pub const reader_deadline_ms = 60_000
 
 /// What a wait for the reader saw.
 type Event {
@@ -119,7 +119,7 @@ pub fn read_within(
 /// Waits for the killed reader's end, so the binary it holds is gone when the read returns, and
 /// empties `answers` of what it sent before it ended.
 fn end_of(
-  watched watched: process.Monitor,
+  watched watched: Monitor,
   answers answers: Subject(Result(Names, Failure)),
 ) -> Nil {
   process.new_selector()
