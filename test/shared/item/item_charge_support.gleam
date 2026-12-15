@@ -472,6 +472,8 @@ pub fn applied(
     | store.SplitItem(..)
     | store.MergeItems(..)
     | store.BuyFromVendor(..)
+    | store.MoveToSatchel(..)
+    | store.MoveFromSatchel(..)
     | store.SellToVendor(..)
     | store.SetCurrency(..)
     | store.SetAccountCurrency(..)

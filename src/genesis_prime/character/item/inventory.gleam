@@ -185,14 +185,14 @@ const inventory_slots = 96
 
 /// The client's GenericError codes of a refused move (`opcode.0x56a`,
 /// `GameLib.CodeEnumGenericError`): 1 Params.
-const params = 1
+pub const params = 1
 
 /// 2 PlayerBusy: the client's answer for a move sent while another waits for its own, and for a
 /// bank move with the bank closed (`opcode.0x182`).
 pub const player_busy = 2
 
 /// 5 DbFailure.
-const db_failure = 5
+pub const db_failure = 5
 
 /// 30 Item_Unique.
 const item_unique = 30
@@ -423,7 +423,7 @@ fn take_delete(
 }
 
 /// The items with the stack of the guid holding `count`.
-fn restacked(
+pub fn restacked(
   items items: List(HeldItem),
   guid guid: Int,
   count count: Int,
@@ -448,7 +448,7 @@ fn changed(
 }
 
 /// The items but the one of the guid.
-fn without(items items: List(HeldItem), guid guid: Int) -> List(HeldItem) {
+pub fn without(items items: List(HeldItem), guid guid: Int) -> List(HeldItem) {
   list.filter(items, fn(item) { item.item_guid != guid })
 }
 
@@ -1131,7 +1131,7 @@ fn frame_of_swap(
 }
 
 /// A 0x56A with the code.
-fn failed(guid guid: Int, code code: Int) -> Frame {
+pub fn failed(guid guid: Int, code code: Int) -> Frame {
   let body =
     bit_stream.must(
       ItemActionFailed(unread_1: guid, code:),

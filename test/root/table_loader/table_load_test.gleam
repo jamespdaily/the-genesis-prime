@@ -361,6 +361,47 @@ pub fn a_content_table_key_written_twice_stops_the_load_test() -> Nil {
   assert kept == 10 as "the first value stays under the key"
 }
 
+/// A content table value of `None` holds its key like any other value: Gleam's
+/// `None` is the atom `none`, which a read of an empty key must not take for
+/// "no value". Each row writes a first value, then a second, under a key of its
+/// own, and the second write stops the caller with the key held.
+pub fn a_stored_none_holds_its_key_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows = [
+    #("None then None", option.None, option.None),
+    #("None then Some", option.None, Some(20)),
+    #("Some then None", Some(10), option.None),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, first, second) = row
+    let key = owned_key.new_fixture_key()
+    store.put_content(key:, table: "T", id: 1, value: first)
+    let ended =
+      ask_support.ended_running(fn() {
+        store.put_content(key:, table: "T", id: 1, value: second)
+      })
+    let held_term =
+      dynamic.array([
+        atom.to_dynamic(atom.create("content_term")),
+        dynamic.string("T"),
+        dynamic.int(1),
+      ])
+    let decoder = {
+      use name <- decode.field(0, decode.dynamic)
+      use term <- decode.subfield([1, 1], decode.dynamic)
+      decode.success(#(name, term))
+    }
+    assert decode.run(ask_support.raised(ended), decoder)
+      == Ok(#(atom.to_dynamic(atom.create("load_key_held")), held_term))
+      as {
+        name
+        <> ": a second write of a content table's key stops its caller with the key held"
+      }
+    let kept: option.Option(Int) = store.content(key:, table: "T", id: 1)
+    assert kept == first as { name <> ": the first value stays under the key" }
+  })
+}
+
 /// What the test below runs in a fresh node: the tables of the committed
 /// fixture and the tables of a folder with one small table, each loaded under a
 /// key of its own, and the words each takes copied whole.
