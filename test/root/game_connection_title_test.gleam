@@ -101,7 +101,7 @@ pub fn a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test() ->
   assert after == viewer as "a news changes none of the viewer's own state"
   assert list.map(out.frames(outs:), fn(frame) { frame.message_id }) == [0x0189]
     as "the news addressed to the current address is taken: one 0x189"
-  let earlier =
+  let next_stay =
     unit_address.issue(
       map: viewer.map,
       incarnation: viewer.incarnation,
@@ -112,11 +112,11 @@ pub fn a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test() ->
       entered: viewer,
       unit_settings:,
       now:,
-      address: earlier,
+      address: next_stay,
       sent:,
     )
     == #(viewer, [])
-    as "a news addressed to the viewer's earlier stay is dropped, though it names a unit the viewer shows"
+    as "a news addressed to the next unit number, another stay's address, is dropped, though it names a unit the viewer shows"
   // A viewer that has ended writes nothing.
   let ended = unit_entry.ended(state: viewer)
   let #(_, ended_outs) =
@@ -124,6 +124,5 @@ pub fn a_viewer_writes_0x189_only_for_a_shown_unit_in_its_current_stay_test() ->
       state: ended,
       input: unit_input.Sent(address: ended.address, sent:),
     )
-  assert out.frames(outs: ended_outs) == []
-    as "a stopped viewer writes no frame"
+  assert out.frames(outs: ended_outs) == [] as "an ended viewer writes no frame"
 }
