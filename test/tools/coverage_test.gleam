@@ -56,6 +56,7 @@ import support/client_tables
 import support/content_support
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/whole_data
 import support/world_content_support
 import tools/coverage
 import tools/coverage/checklist
@@ -1206,8 +1207,9 @@ pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_fou
 
 pub fn over_the_clients_tables_twenty_creatures_fight_on_sight_and_four_are_left_out_by_the_activate_spell_guess_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tags(["coverage", "real_tables"])
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tags(["coverage"])
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let class =
     combatant.class_of(
       tables: client_tables.shared(),

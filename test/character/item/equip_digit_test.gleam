@@ -33,6 +33,7 @@ import gleam/list
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/whole_data
 import tools/equip_digit
 import tools/equip_string.{Profile}
 import tools/owned_test
@@ -97,9 +98,20 @@ fn first_row(
 
 pub fn the_server_digit_of_a_slotted_row_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  digits_of_slotted_rows(tables: client_tables.shared())
+}
+
+/// One case per refusal of the client's check, over the fixture rows that have the property: the
+/// level, the class and the proficiency, and the faction (row 50770, edited).
+pub fn a_slotted_item_row_is_refused_for_each_requirement_the_wearer_lacks_test() -> Nil {
+  use <- owned_test.run(60_000)
+  digits_of_slotted_rows(tables: fixture_tables.shared())
+  the_faction_row()
+}
+
+fn digits_of_slotted_rows(tables tables: table_store.Tables) -> Nil {
   // A row with no requirement: 3 at any level.
   let plain =
     first_row(tables:, because: "needs only level 1", where: fn(row) {
@@ -171,7 +183,6 @@ pub fn the_server_digit_of_a_slotted_row_test() -> Nil {
     )
     == "3"
     as "a wearer with every proficiency bit meets the row, so 3"
-  the_faction_row()
 }
 
 fn the_faction_row() -> Nil {
@@ -239,9 +250,7 @@ pub fn a_slotted_row_with_no_slot_flags_has_digit_0_test() -> Nil {
 
 pub fn an_id_with_no_row_has_digit_x_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   let wearer = engineer_at(level: 100)
   let last = equip_string.last_id(tables)
   let without_row =
@@ -258,9 +267,7 @@ pub fn an_id_with_no_row_has_digit_x_test() -> Nil {
 
 pub fn a_prerequisite_row_has_digit_unread_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   // Item 74914 requires class 3 (class mask 4) and level 1, then prerequisite 39260.
   let esper =
     equip_requirement_support.of_class(engineer_at(level: 100), class_id: 3)
@@ -270,9 +277,7 @@ pub fn a_prerequisite_row_has_digit_unread_test() -> Nil {
 
 pub fn a_profile_defines_its_character_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   let assert Ok(engineer) =
     equip_string.wearer_of(
       tables:,

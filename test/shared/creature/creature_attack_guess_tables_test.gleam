@@ -46,6 +46,7 @@ import gleam/set
 import gleam/string
 import support/client_tables
 import support/content_support
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -299,8 +300,8 @@ pub fn no_creature_of_the_no_strike_class_fights_on_sight_over_the_clients_table
 
 pub fn the_named_creatures_set_matches_the_client_tables_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   // The kill objectives of types 2, 8 and 16 name 2,945 Creature2 ids; the kill table (the
   // type 5 objectives of the migrated database's kill_objective set) and the click table add
@@ -764,8 +765,8 @@ pub fn the_11_attackable_species_word_creatures_are_guessed_their_family_spells_
 
 pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_267_creature_is_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let derived = planned_named(tables:)
   let by_race =

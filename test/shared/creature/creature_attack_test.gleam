@@ -31,6 +31,7 @@ import gleam/set
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Float, Integer}
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -167,8 +168,8 @@ pub fn the_derived_damage_effects_of_every_spell_are_its_type_8_rows_in_order_te
 
 pub fn every_spell_whose_target_row_masks_no_state_passes_the_target_check_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.with_content_tables()
   // The masks as the table holds them, read apart from the check under test.
   let masks =

@@ -1453,13 +1453,11 @@ pub fn each_client_proc_row_reads_its_filter_in_the_id_space_its_kind_names_test
 
 pub fn real_rows_of_the_landing_kinds_read_with_their_filter_gate_aim_and_life_test() -> Nil {
   use <- owned_test.run(10_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
   // Spell4Effects.effectType.14.dataBits00.229_230_231 and .27: each row below is the
   // client's, with the filter and the gate its columns hold (`.dataBits07`, `.prerequisites`),
   // the aim of its dataBits03 (bit 4 at the other unit) and the life of its durationTime.
   let read =
-    spell_tables.rows_read(tables: client_tables.shared(), effect_type: 14)
+    spell_tables.rows_read(tables: fixture_tables.shared(), effect_type: 14)
   let rows = [
     #(
       98_744,
@@ -1556,6 +1554,14 @@ pub fn real_rows_of_the_landing_kinds_read_with_their_filter_gate_aim_and_life_t
         <> " lasts as its durationTime says"
       }
   })
+}
+
+pub fn every_landing_kind_row_of_the_clients_tables_is_read_or_left_out_for_a_named_reason_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let read =
+    spell_tables.rows_read(tables: client_tables.shared(), effect_type: 14)
   // Kinds 27, 229, 230 and 231: every client row is read but the two the plan leaves out,
   // each for its reason (`Spell4Effects.effectType.14.dataBits00.27`: 59894 is held by the
   // primary target, which an ally's event does not tell for kind 27; 198593 has dataBits03 36).

@@ -35,6 +35,7 @@ import gleam/string
 import support/client_tables
 import support/creature_set_support
 import support/route_world_data
+import support/whole_data
 import tools/owned_test
 import tools/table_generator/naming
 import tools/table_generator/reference
@@ -123,9 +124,8 @@ fn objectives_of(
 pub fn every_seeded_creature_counts_for_its_objective_and_for_no_other_of_its_quest_test() -> Nil {
   // deadline: the client's whole tables and a migrated database are read once
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
   use <- unitest.tag("world_data")
-  use <- unitest.guard(route_world_data.world_data_present())
+  use <- whole_data.sweep(needs: [whole_data.route_data()])
   let tables = client_tables.shared()
   let rows = creature_set_support.migrated_rows()
   let sets = creature_set.taken_of(rows:, tables:)
@@ -280,8 +280,8 @@ fn reaches() -> List(Reach) {
 pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test() -> Nil {
   // deadline: the client's whole tables and every consumer's file are read once
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let rows = creature_set_support.migrated_rows()
   let sets = creature_set.taken_of(rows:, tables:)

@@ -211,7 +211,7 @@ fn describe(
 
 /// The names in `from` and every function that calls one of them, directly or
 /// through other functions of the module.
-fn reaching(
+pub fn reaching(
   calls calls: dict.Dict(String, List(String)),
   from names: List(String),
 ) -> Set(String) {

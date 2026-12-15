@@ -41,6 +41,7 @@ import support/content_support
 import support/database_support
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -767,8 +768,8 @@ fn lifted_over(
 
 pub fn the_target_row_lift_loads_the_named_specials_and_the_three_it_held_back_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   // The twenty specials the order, shape and placement lifts make loadable, each with the anchor
   // its rows give (`spell_area.area_of_spell`); 63569 has no telegraph row.
   let tables = client_tables.with_content_tables()
@@ -833,8 +834,8 @@ pub fn the_target_row_lift_loads_the_named_specials_and_the_three_it_held_back_t
 
 pub fn the_multi_hit_lift_loads_the_named_specials_and_leaves_the_rest_refused_by_name_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   // The 63 retail-listed specials that strike at several gos, or before their last go, a
   // creature the retail record pairs each with (the lowest Creature2 id of the Jabbithole
   // pairing the import reads) and the number of gos the measure counts as strike gos (the
@@ -934,8 +935,8 @@ pub fn the_multi_hit_lift_loads_the_named_specials_and_leaves_the_rest_refused_b
 
 pub fn the_cast_time_0_lift_loads_the_named_specials_on_the_real_tables_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   // The 50 spells of the retail-listed specials with a castTime of 0 that the lift loads, each
   // with the lowest Creature2 id of the Jabbithole pairing the import reads, the number of gos
   // its plan gives and the number of gos its damage rows name at which a hit row is drawn

@@ -81,6 +81,7 @@ import support/fixture_tables
 import support/place_support
 import support/planted_table.{Float, Integer}
 import support/vendor_support
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -3139,8 +3140,8 @@ pub fn a_creature_with_ui_flags_0x4000_keeps_its_area_pick_and_attackable_answer
 
 pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let kill_named =
     combatant.kill_named(
@@ -3166,6 +3167,85 @@ pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Ni
       "Creature2 rows with uiFlags bit 0x4000 that the server arms to fight: "
       <> string.join(list.map(armed, int.to_string), ", ")
     }
+}
+
+/// Whether `combatant.fights` lets the row in when a kill objective names it (`named`) or does not,
+/// and when its creature has an attack row of its own (`armed`) or has none; the row's own quest
+/// columns are read.
+fn fights_in_combat_as(
+  row row: creature2.Creature2,
+  named named: Bool,
+  armed armed: Bool,
+) -> Bool {
+  combatant.fights(
+    kill_named: case named {
+      True -> set.from_list([row.id])
+      False -> set.new()
+    },
+    has_attack_row: armed,
+    no_strike: False,
+    gives_or_receives_quest: creature_quest.gives_or_receives_quest(row),
+    creature: row,
+  )
+}
+
+/// What a fixture row of Creature2 does in `combatant.fights` as the table holds it, with its
+/// uiFlags bit 0x4000 set, and with it cleared where the row has it.
+pub fn a_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_over_the_fixture_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client's SetPlayerTarget (0x14055b0e0, line 69 of its saved C) stops at a unit whose word at
+  // 0x28 has 0x4000, the Creature2 uiFlags bit; `combatant.fights` reads that bit first, so the
+  // inputs that arm a fight (an attack row of its own, a kill objective naming the creature, the
+  // row's own quest columns) change nothing for a row that has it. `fights` is pure over the row
+  // and these inputs, so a few rows of each kind decide it, where the sweep over every row of the
+  // table (nightly) checks the table's own rows.
+  let tables = fixture_tables.shared()
+  let row_of = fn(id) {
+    let assert Ok(row) =
+      creature2.get(tables, Creature2Id(fixture_tables.root("Creature2", id)))
+      as "the creature is a fixture row"
+    row
+  }
+  let with_bit = fn(row: creature2.Creature2) {
+    creature2.Creature2(..row, ui_flags: int.bitwise_or(row.ui_flags, 0x4000))
+  }
+  let without_bit = fn(row: creature2.Creature2) {
+    creature2.Creature2(
+      ..row,
+      ui_flags: int.bitwise_and(row.ui_flags, int.bitwise_not(0x4000)),
+    )
+  }
+  // Creature2 1939: flags bit 0 clear, no 0x4000, no quest column: with an attack row it fights.
+  let plain = row_of(1939)
+  assert fights_in_combat_as(row: plain, named: False, armed: True)
+    as "a row with no uiFlags bit 0x4000 and an attack row fights"
+  assert !fights_in_combat_as(row: with_bit(plain), named: False, armed: True)
+    as "the bit is the only difference, so the row with it set never fights, attack row or not"
+  // Creature2 4989: flags bit 0 set and no quest column, so only a kill objective keeps it in.
+  let bystander = row_of(4989)
+  assert !fights_in_combat_as(row: bystander, named: False, armed: False)
+    as "a flags bit 0 row with no attack row and no kill objective stays out"
+  assert fights_in_combat_as(row: bystander, named: True, armed: False)
+    as "a kill objective that names it lets it in"
+  assert !fights_in_combat_as(
+    row: with_bit(bystander),
+    named: True,
+    armed: False,
+  )
+    as "the kill objective does not let in a row with uiFlags bit 0x4000"
+  // Rows of the table that have the bit: 26326 (flags bit 0 clear), 4064 (flags bit 0 set) and
+  // 19712 (flags bit 0 set, and it gives or receives a quest).
+  list.each([26_326, 4064, 19_712], fn(id) {
+    let row = row_of(id)
+    assert int.bitwise_and(row.ui_flags, 0x4000) != 0
+      as "the row has uiFlags bit 0x4000"
+    assert !fights_in_combat_as(row:, named: True, armed: True)
+      as "a row with uiFlags bit 0x4000 never fights, whatever names it or gives it an attack row"
+    assert fights_in_combat_as(row: without_bit(row), named: True, armed: True)
+      as "the same row with the bit cleared fights when a kill objective names it and it has an attack row"
+  })
+  assert creature_quest.gives_or_receives_quest(row_of(19_712))
+    as "row 19712 gives or receives a quest, the arming input the sweep passes"
 }
 
 pub fn the_ui_flags_0x4000_sweep_covers_4221_creature2_rows_test() -> Nil {

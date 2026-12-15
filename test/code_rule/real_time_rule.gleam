@@ -1027,6 +1027,13 @@ pub fn long_tests() -> List(LongTest) {
       150_000,
       "loads the world content on a cold run: passed under 150 s (run 49608692889)",
     ),
+    LongTest(
+      "test/data/table/collect_source_tables_test.gleam",
+      "the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test",
+      "world-data",
+      74_000,
+      "loads the world content on a cold run: 73.9 s on CI (run 49650860675); it moves to a pure test with the other world-data files",
+    ),
   ]
 }
 
