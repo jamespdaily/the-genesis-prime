@@ -45,10 +45,11 @@ import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/player/place_save
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{type Report}
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 
 /// What a character holds in a stay: the character as the store loaded it (which a join
@@ -305,10 +306,17 @@ pub fn quests_copy(
 }
 
 /// The epoch the login was told, which every store request of this login that
-/// writes the character is fenced by, and the number of the last save it asked: 0
-/// for a login that asked none.
+/// writes the character is fenced by, the number of the last save it asked (0
+/// for a login that asked none), the place save asked and not answered yet, and the last
+/// place save the store answered as saved, as long as no other write of the place came
+/// after it: `None` when there is none.
 pub type Saves {
-  Saves(session_epoch: SessionEpoch, save_sequence: Int)
+  Saves(
+    session_epoch: SessionEpoch,
+    save_sequence: Int,
+    asked: Option(MoveRequest),
+    acknowledged: Option(MoveRequest),
+  )
 }
 
 /// The saves after the next one, one above the last this login asked, and that
@@ -316,6 +324,43 @@ pub type Saves {
 pub fn next_save(saves saves: Saves) -> #(Saves, Int) {
   let save_sequence = saves.save_sequence + 1
   #(Saves(..saves, save_sequence:), save_sequence)
+}
+
+/// The saves once the place save `request` is asked.
+pub fn asking_save(saves saves: Saves, request request: MoveRequest) -> Saves {
+  Saves(..saves, asked: Some(request))
+}
+
+/// The saves once the store answered the place save it was asked as saved.
+pub fn acknowledge_asked(saves saves: Saves) -> Saves {
+  Saves(..saves, asked: None, acknowledged: saves.asked)
+}
+
+/// The saves once the store was asked a write of the place that is not a place save: what
+/// it holds is no longer what the last acknowledged place save wrote.
+pub fn forget_acknowledged(saves saves: Saves) -> Saves {
+  Saves(..saves, acknowledged: None)
+}
+
+/// Whether `request` repeats the last acknowledged save: it differs from it in nothing but its
+/// number and its time, and its time is under `place_save.repeat_age_ms` after the
+/// acknowledged one's. A repeat writes the store nothing new.
+pub fn repeats_acknowledged(
+  saves saves: Saves,
+  request request: MoveRequest,
+) -> Bool {
+  case saves.acknowledged {
+    Some(held) ->
+      request.saved_at_unix_ms - held.saved_at_unix_ms
+      < place_save.repeat_age_ms
+      && SavePlace(
+        ..held,
+        save_sequence: request.save_sequence,
+        saved_at_unix_ms: request.saved_at_unix_ms,
+      )
+      == request
+    None -> False
+  }
 }
 
 /// The save of where the player stands now at `place`, named by the login's epoch and
