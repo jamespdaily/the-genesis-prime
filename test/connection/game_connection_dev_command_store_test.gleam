@@ -22,6 +22,7 @@ import genesis_prime/platform/store/store.{
   CharacterLoaded, ForItems, ForMove, ForWorld, LoadCharacter, Move, PlaceSaved,
   SavePlace, World,
 }
+import genesis_prime/shared/player/save_retry
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -553,6 +554,36 @@ pub fn a_completed_cross_world_go_is_saved_by_the_next_stays_timer_and_the_next_
   account_store_support.stop(stored.store)
 }
 
+/// The periodic save asked again at each retry timer until an answer of the store's being
+/// unavailable ends it: the step of that last answer, `save_retry.periodic_tries` asks in all.
+fn asked_again_until_given_up(
+  state state: game_connection.State,
+  failed failed: ConnectionStep(Request),
+  asks asks: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  assert asks <= save_retry.periodic_tries
+    as "the save is given up by its fifth ask"
+  case rule_support.logs_of(step: failed, level: step.LogWarning) {
+    [] -> {
+      let #(state, asking) =
+        support.feed(
+          state:,
+          event: step.OwnEvent(step.TimerFired(
+            connection_state.save_retry_timer,
+          )),
+        )
+      let #(state, answered) =
+        support.answer(
+          state:,
+          taken: asking,
+          outcome: step.Answer(FromStore(store.Unavailable)),
+        )
+      asked_again_until_given_up(state:, failed: answered, asks: asks + 1)
+    }
+    [_, ..] -> #(state, failed)
+  }
+}
+
 pub fn a_failed_save_leaves_the_previous_save_and_the_next_save_stores_the_commanded_state_test() -> Nil {
   use <- owned_test.run(120_000)
   // A periodic save that is not committed, and a save at an end that is not answered.
@@ -568,9 +599,22 @@ pub fn a_failed_save_leaves_the_previous_save_and_the_next_save_stores_the_comma
     )
   assert !rule_support.stops(failed)
     as "a save that fails in the world: the player goes on"
-  assert list.length(rule_support.logs_of(step: failed, level: step.LogWarning))
+  assert list.contains(
+    rule_support.timers_started(failed),
+    connection_state.save_retry_timer,
+  )
+    as "the periodic save is asked again after a wait"
+  assert rule_support.logs_of(step: failed, level: step.LogWarning) == []
+    as "no warning while the save is still asked again"
+  let #(state, given_up) = asked_again_until_given_up(state:, failed:, asks: 1)
+  assert !rule_support.stops(given_up)
+    as "a periodic save that is given up: the player goes on"
+  assert list.length(rule_support.logs_of(
+      step: given_up,
+      level: step.LogWarning,
+    ))
     == 1
-    as "a warning is logged"
+    as "a warning is logged when the fifth ask fails"
   assert found(stored:) == before as "a load finds the earlier place"
   let #(state, save) = dev_support.save_timer_fires(state:)
   let #(_, _) =
@@ -590,10 +634,17 @@ pub fn a_failed_save_leaves_the_previous_save_and_the_next_save_stores_the_comma
     support.feed(state:, event: step.OwnEvent(step.PeerClosed))
   let assert AskStore(Move(SavePlace(..))) = support.ask_request(ending)
     as "a connection that ends in the world saves the place"
-  let #(_, ended) =
+  let #(state, waiting) =
     support.answer(state:, taken: ending, outcome: step.NoAnswerInTime)
+  assert !rule_support.stops(waiting) && rule_support.asked(waiting) == None
+    as "a save that is not answered at an end is asked again after a wait, within the end's time"
+  let #(_, ended) =
+    support.feed(
+      state:,
+      event: step.OwnEvent(step.TimerFired(connection_state.end_deadline_timer)),
+    )
   assert rule_support.stops(ended)
-    as "a save that is not answered at an end ends the connection"
+    as "a save that is not answered by the end's deadline ends the connection"
   assert found(stored:) == before as "a load finds the earlier place"
   account_store_support.stop(stored.store)
 }
