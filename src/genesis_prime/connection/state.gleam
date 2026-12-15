@@ -344,6 +344,12 @@ pub const daily_login_timer = TimerId(18)
 /// after `daily_login_timer`.
 pub const save_retry_timer = TimerId(19)
 
+/// The timer that fires when the end in progress has spent its time (`Session.ending`), while the
+/// connection holds a player whose end saves: it gives the end up with the notice of the first
+/// cause, so no lost timer or failed ask leaves the character in the world. Its number is the next
+/// free one after `save_retry_timer`.
+pub const end_deadline_timer = TimerId(20)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).

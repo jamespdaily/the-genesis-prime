@@ -595,3 +595,57 @@ pub fn a_pause_during_a_periodic_retry_wait_clears_the_retry_and_cancels_its_tim
   assert support.asked(late.1) == None
     as "a firing of the cancelled timer asks nothing"
 }
+
+pub fn a_pause_during_the_end_retry_wait_keeps_the_retry_timer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A bug-class end leaves the link at Playing, so Sessions' end of watch still pauses the
+  // character while the end's save waits to be asked again.
+  let waiting =
+    answered_at(
+      from: begun(OwnEvent(step.Read(first_refused_message()))),
+      ms: 1000,
+      outcome: unavailable(),
+    )
+  assert waits_to_ask_again(waiting.1)
+  let paused =
+    at(state: waiting.0, ms: 1500, event: WatchEnded(WatchId(1), step.Crashed))
+  assert !list.contains(
+    support.timers_cancelled(paused.1),
+    connection_state.save_retry_timer,
+  )
+    as "the pause leaves the timer of an end's wait running: the end's notice waits for it"
+  let again = retry_timer_at(from: paused, ms: 2000)
+  assert game.ask_request(again.1) == first_save()
+    as "the timer fires and the end's request is asked again"
+}
+
+pub fn an_end_whose_retry_timer_is_lost_still_ends_by_its_deadline_with_the_first_notice_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let first = begun(game.taken_over())
+  assert list.contains(
+    support.timers_started(first.1),
+    connection_state.end_deadline_timer,
+  )
+    as "an end's save starts the timer of the end's deadline"
+  let waiting = answered_at(from: first, ms: 1000, outcome: unavailable())
+  assert waits_to_ask_again(waiting.1)
+  // The retry timer never fires: the deadline's timer ends the end.
+  let spent =
+    at(
+      state: waiting.0,
+      ms: ends_by_ms,
+      event: OwnEvent(TimerFired(connection_state.end_deadline_timer)),
+    )
+  ended_with_notice(spent.1, True)
+  assert warned(spent.1, "was not saved")
+    as "the end that ran out of time says its place was not saved"
+}
+
+pub fn a_second_cause_with_an_earlier_deadline_while_the_end_save_is_out_writes_the_first_notice_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A takeover's end has its save out; the server's stop gives the end an earlier deadline.
+  let first = begun(game.taken_over())
+  let stopped =
+    at(state: first.0, ms: 1500, event: step.Stopping(deadline_ms: 3000))
+  ended_with_notice(stopped.1, True)
+}

@@ -22,6 +22,7 @@ import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import gleam/string
 import support/character_rule_driver_support as driver
 import support/quest_support
 import tools/owned_test
@@ -209,6 +210,15 @@ pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_st
     })
       as { name <> ": the end's save is not ended or replaced" }
     assert !cancels_the_wait(outs:) as { name <> ": the end's wait is kept" }
+    assert !list.contains(outs, character_rule.CancelsStayTimers)
+      as { name <> ": the stay's timers are not given up: the end's wait goes on" }
+    assert !list.any(outs, fn(out) {
+      case out {
+        character_rule.Log(text:, ..) -> string.contains(text, "is saved")
+        _ -> False
+      }
+    })
+      as { name <> ": no line says a report is saved, for the end's save is held" }
     // The wait's request is still the one that is asked when its timer fires.
     let #(_, fired) =
       driver.steps_at(state: after, rules:, ms: 2000, messages: [
@@ -274,5 +284,86 @@ pub fn a_new_save_of_any_kind_cancels_the_pending_periodic_retry_and_takes_a_hig
       as {
         name <> ": its save takes a higher number than the request that waited"
       }
+  })
+}
+
+/// A state in which an end's retry waits and another ask, of a kind no frame of the client
+/// started, is out: the cash of a loot taken.
+fn with_another_ask_out(state state: State) -> State {
+  character.State(
+    ..state,
+    asking: Some(character_ask.TakingCash(
+      loot_id: 1,
+      currency_type_id: 1,
+      held: 0,
+      looter_unit_id: 1,
+    )),
+  )
+}
+
+pub fn an_end_retry_that_fires_while_another_ask_is_out_starts_its_wait_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let #(waiting, rules, request) = end_wait(player:, rules:)
+  let #(busy, outs) =
+    driver.steps_at(
+      state: with_another_ask_out(state: waiting),
+      rules:,
+      ms: 2000,
+      messages: [character_message.SaveRetry],
+    )
+  assert asks(outs:) == [] as "the retry asks nothing while another ask is out"
+  assert starts_a_wait(outs:)
+    as "and its wait starts again, for the end's notice waits for the save and no timer is left"
+  assert busy.retry == waiting.retry as "the end's request is kept"
+  // The other ask ends and the wait's next firing asks the same request.
+  let #(free, _) =
+    driver.steps_at(state: busy, rules:, ms: 2500, messages: [
+      character_message.Answered(outcome: character_ask.NoAnswerInTime),
+    ])
+  let #(_, fired) =
+    driver.steps_at(state: free, rules:, ms: 3000, messages: [
+      character_message.SaveRetry,
+    ])
+  assert asked_request(outs: fired) == request
+    as "the next firing asks the end's request again"
+}
+
+pub fn an_ask_of_another_kind_that_fails_in_the_end_retry_wait_ends_nothing_and_the_wait_goes_on_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let #(waiting, rules, request) = end_wait(player:, rules:)
+  let rows = [
+    #("no answer in time", character_ask.NoAnswerInTime),
+    #("ended before it answered", character_ask.EndedBeforeAnswer),
+    #("not running", character_ask.NotRunning),
+    #("the shell stopped waiting", character_ask.StoppedWaiting),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, outcome) = row
+    let #(after, outs) =
+      driver.steps_at(
+        state: with_another_ask_out(state: waiting),
+        rules:,
+        ms: 1500,
+        messages: [character_message.Answered(outcome:)],
+      )
+    assert !list.any(outs, fn(out) {
+      case out {
+        character_rule.Ends(..)
+        | character_rule.StopsWaiting
+        | character_rule.SaveDone(..) -> True
+        _ -> False
+      }
+    })
+      as { name <> ": the failed ask does not end the connection or the save" }
+    assert after.asking == None && after.retry == waiting.retry
+      as { name <> ": no ask is out and the end's request waits" }
+    let #(_, fired) =
+      driver.steps_at(state: after, rules:, ms: 2000, messages: [
+        character_message.SaveRetry,
+      ])
+    assert asked_request(outs: fired) == request
+      as { name <> ": the retry asks the end's request again" }
   })
 }
