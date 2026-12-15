@@ -9,6 +9,7 @@
 import envoy
 import genesis_prime/platform/step/runtime
 import gleam/bool
+import gleam/dynamic/decode
 import gleam/erlang/process.{type Name}
 import gleam/int
 import gleam/list
@@ -376,6 +377,19 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
     ])
     as "the list of databases was not read"
   string.trim(output) == "1"
+}
+
+/// The Postgres backends open on `database`, in order.
+pub fn backends(on shared: Shared, database database: String) -> List(Int) {
+  let assert Ok(pog.Returned(rows:, ..)) =
+    pog.query(
+      "select pid from pg_stat_activity where datname = $1 order by pid",
+    )
+    |> pog.parameter(pog.text(database))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(shared.admin)
+    as "Postgres lists the backends"
+  rows
 }
 
 /// Runs `work` in a process that lives as long as the VM and is linked to
