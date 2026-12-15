@@ -58,6 +58,7 @@ import genesis_prime/data/message/friendship_remove_by_name.{
   FriendshipRemoveByName,
 }
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/graphics_report.{GraphicsReport}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
@@ -599,6 +600,15 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       0x0149,
       client_message.ItemDelete(
         message: ItemDelete(place: ItemPlace(location: 1, bag_index: 4)),
+      ),
+    ),
+    #(
+      0x0400,
+      client_message.GenericUnlockRequest(
+        message: GenericUnlockRequest(place: ItemPlace(
+          location: 1,
+          bag_index: 4,
+        )),
       ),
     ),
     #(

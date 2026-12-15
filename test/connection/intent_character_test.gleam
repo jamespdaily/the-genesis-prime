@@ -37,6 +37,7 @@ import genesis_prime/data/message/friendship_remove_by_identity.{
 import genesis_prime/data/message/friendship_remove_by_name.{
   FriendshipRemoveByName,
 }
+import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
@@ -403,6 +404,16 @@ fn rows() -> List(Row) {
       character.RewardRotationAsked(content_type: 2),
       Refused,
       "0x07CC, the request for the rotation of content type 2",
+    ),
+    Row(
+      0x0400,
+      bit_stream.must(
+        GenericUnlockRequest(place:),
+        generic_unlock_request.encode,
+      ),
+      character.GenericUnlock(request: GenericUnlockRequest(place:)),
+      Refused,
+      "0x0400, the unlock request of the item at the first bag's fifth slot",
     ),
   ]
 }

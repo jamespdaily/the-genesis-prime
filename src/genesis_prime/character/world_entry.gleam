@@ -181,6 +181,7 @@ import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/generic_unlock
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/path_window
@@ -1490,6 +1491,7 @@ pub fn joined(
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
               titles_sent(entry:, entries: title_entries.sent),
+              generic_unlocks_sent(entry:, entries: generic_unlocks),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -2047,6 +2049,20 @@ fn titles_sent(
   case entries {
     [] -> []
     _ -> [Send(character_frame.owned_titles_frame(entries:))]
+  }
+}
+
+/// 0x0981 for a play, the entries of the account's generic unlocks (`opcode.0x981`): the client
+/// marks each as held, and an empty list changes nothing, so an account with none is sent none. A
+/// join from inside the world sends none.
+fn generic_unlocks_sent(
+  entry entry: Entry,
+  entries entries: List(Int),
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  case entries {
+    [] -> []
+    _ -> [Send(generic_unlock.list_frame(entries:))]
   }
 }
 
