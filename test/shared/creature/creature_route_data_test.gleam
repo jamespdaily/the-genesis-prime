@@ -138,9 +138,10 @@ pub fn the_bound_of_a_curved_route_contains_every_sampled_walk_place_test() -> N
       ],
       fn(row) { #(row.0, zigzag(curve: row.1, offset: row.2)) },
     )
-  let routes = list.append(hand_made, fixture_routes())
-  assert list.length(routes) > 3
-    as "the fixture's splines make routes beside the hand-made ones"
+  let fixture = fixture_routes()
+  assert list.length(fixture) == 11
+    as "each of the fixture's 11 Spline2 rows makes a route: none is dropped"
+  let routes = list.append(hand_made, fixture)
   list.each(routes, fn(named) {
     let #(name, route) = named
     let bound = creature_route.bound(route:)
@@ -299,8 +300,7 @@ pub fn the_offset_is_the_decoders_formula_on_hand_made_routes_test() -> Nil {
 pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(route_world_data.world_data_present())
+  use <- whole_data.sweep(needs: [whole_data.route_data()])
   let spawns = route_world_data.spawns()
   let routes = route_world_data.spawn_routes(spawns:)
   let tables = route_world_data.tables()
@@ -377,8 +377,7 @@ pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_tes
 pub fn the_bound_contains_the_sampled_walk_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(route_world_data.world_data_present())
+  use <- whole_data.sweep(needs: [whole_data.route_data()])
   let spawns = route_world_data.spawns()
   let routes = route_world_data.spawn_routes(spawns:)
   let book =
@@ -452,8 +451,7 @@ fn is_open(route route: Route) -> Bool {
 pub fn no_one_way_spawn_route_jumps_and_the_open_loops_are_counted_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(route_world_data.world_data_present())
+  use <- whole_data.sweep(needs: [whole_data.route_data()])
   let spawns = route_world_data.spawns()
   let routes = route_world_data.spawn_routes(spawns:)
   let book =

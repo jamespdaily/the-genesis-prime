@@ -176,90 +176,14 @@ jobs:
       - id: toolchain
         if: ${{ matrix.fast || needs.scope.outputs.light != 'true' }}
         uses: ./.github/actions/toolchain
-      # The database every part reads, on the runner's Docker; pulled again once when the
-      # registry fails.
-      - name: Start Postgres
-        id: postgres
+      # The database every part reads, the client's data and llvm-objdump (.github/actions/data-setup).
+      - name: Set up the database and the client's data
         if: ${{ matrix.fast || needs.scope.outputs.light != 'true' }}
-        continue-on-error: true
-        run: |
-          docker rm -f postgres 2> /dev/null || true
-          docker run -d --name postgres -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
-            --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15 \
-            postgres:18
-          for _ in $(seq 60); do
-            [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && exit 0
-            sleep 1
-          done
-          exit 1
-      - name: Start Postgres again
-        if: ${{ steps.postgres.outcome == 'failure' }}
-        run: |
-          docker rm -f postgres 2> /dev/null || true
-          docker run -d --name postgres -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
-            --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15 \
-            postgres:18
-          for _ in $(seq 60); do
-            [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && exit 0
-            sleep 1
-          done
-          exit 1
-      # The client's data is never cached: a fork's pull request can restore caches.
-      - name: Fetch the client's data
-        id: client_data
-        if: ${{ env.GENESIS_NO_CLIENT != '1' && (matrix.fast || needs.scope.outputs.light != 'true') }}
-        continue-on-error: true
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: ./.github/actions/data-setup
         with:
-          repository: ${{ github.repository_owner }}/genesis-client-data
-          ssh-key: ${{ secrets.CLIENT_DATA_KEY }}
-          path: client-data
-          persist-credentials: false
-      - name: Fetch the client's data again
-        if: ${{ steps.client_data.outcome == 'failure' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ github.repository_owner }}/genesis-client-data
-          ssh-key: ${{ secrets.CLIENT_DATA_KEY }}
-          path: client-data
-          persist-credentials: false
-      # Fails, naming the publishing command, when the data was packed from other versions
-      # of the files it is made with. Variables name the client's exe, the world data and the ground, as
-      # env.sh does on a development machine; there is no Ghidra here, and only client-suite builds the
-      # oracle's venv (below), so the other legs are marked to skip its check.
-      - name: Unpack the client's data
-        if: ${{ env.GENESIS_NO_CLIENT != '1' && (matrix.fast || needs.scope.outputs.light != 'true') }}
-        run: |
-          scripts/data/client_data.sh unpack client-data
-          rm -rf client-data
-          {
-            echo "WILDSTAR_CLIENT_EXE=$HOME/.genesis-prime/client/Client64/WildStar64.exe"
-            echo "GENESIS_WORLD_DATA=$HOME/.genesis-prime/world-data"
-            echo "GENESIS_TERRAIN_DIR=$HOME/.genesis-prime/terrain"
-            echo "GENESIS_NO_QUERY_PROCESS=1"
-            [ "${{ matrix.name }}" = client-suite ] || echo "GENESIS_NO_ORACLE=1"
-          } >> "$GITHUB_ENV"
-      # The client scripts' tests and the fact checker's name rule disassemble WildStar64.exe.
-      - name: Install llvm-objdump
-        id: llvm
-        if: ${{ env.GENESIS_NO_CLIENT != '1' && (matrix.fast || needs.scope.outputs.light != 'true') }}
-        continue-on-error: true
-        run: |
-          # llvm-18 comes from Ubuntu's own repositories; the runner's Microsoft one
-          # can answer 403 and stop apt-get update.
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends llvm-18
-          echo "GENESIS_LLVM_OBJDUMP=/usr/lib/llvm-18/bin/llvm-objdump" >> "$GITHUB_ENV"
-      - name: Install llvm-objdump again
-        if: ${{ steps.llvm.outcome == 'failure' }}
-        run: |
-          # llvm-18 comes from Ubuntu's own repositories; the runner's Microsoft one
-          # can answer 403 and stop apt-get update.
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends llvm-18
-          echo "GENESIS_LLVM_OBJDUMP=/usr/lib/llvm-18/bin/llvm-objdump" >> "$GITHUB_ENV"
+          client: ${{ env.GENESIS_NO_CLIENT != '1' }}
+          client-data-key: ${{ secrets.CLIENT_DATA_KEY }}
+          oracle: ${{ matrix.name == 'client-suite' }}
       # The client oracle's python, from the hash file; environment.sh names its python.
       - name: Build the oracle's Python venv
         id: oracle_venv

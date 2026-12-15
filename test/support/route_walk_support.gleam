@@ -3,6 +3,7 @@
 //// (`genesis_prime/shared/creature/creature_route_book`).
 
 import character/world_entry_support
+import data/world/terrain_support
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_float_vector.{
   type MovementFloatVector,
@@ -207,8 +208,8 @@ pub fn sampled_walk(
   route route: creature_route.Route,
 ) -> List(creature_route.Vector) {
   let legs = list.length(creature_route.travelled(route:)) - 1
-  list.flat_map(whole_numbers(from: 1, to: legs), fn(node) {
-    list.map(whole_numbers(from: 0, to: 64), fn(step) {
+  list.flat_map(terrain_support.span(from: 1, to: legs), fn(node) {
+    list.map(terrain_support.span(from: 0, to: 64), fn(step) {
       creature_route.drawn(
         route:,
         located: creature_route.Located(
@@ -219,14 +220,6 @@ pub fn sampled_walk(
       )
     })
   })
-}
-
-/// The whole numbers from `first` to `last`, both included.
-fn whole_numbers(from first: Int, to last: Int) -> List(Int) {
-  int.range(from: first, to: last + 1, with: [], run: fn(all, number) {
-    [number, ..all]
-  })
-  |> list.reverse
 }
 
 /// The biggest step of the route's own continuous motion and of the creature's place over two periods of the route

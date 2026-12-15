@@ -1,0 +1,85 @@
+name: data-setup
+description: >-
+  What the parts of ./check read besides the checkout: the Postgres on the runner's Docker, the client's data
+  (fetched, unpacked, and named by variables for the later steps) and llvm-objdump. Used by the part legs of
+  check.yml and by the nightly.
+
+inputs:
+  client:
+    description: "false: there is no client data (a fork's pull request has no secret), so only Postgres is started"
+    default: "true"
+  client-data-key:
+    description: "The ssh key that reads the private repository the client's data is published to"
+    default: ""
+  oracle:
+    description: "true: the leg builds the client oracle's venv, so its check is not marked to skip"
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # Pulled again once when the registry fails.
+    - name: Start Postgres
+      shell: bash
+      run: |
+        start_postgres() {
+          docker rm -f postgres 2> /dev/null || true
+          docker run -d --name postgres -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
+            --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15 \
+            postgres:18 || return 1
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' postgres)" = healthy ] && return 0
+            sleep 1
+          done
+          return 1
+        }
+        start_postgres || start_postgres
+    # The client's data is never cached: a fork's pull request can restore caches.
+    - name: Fetch the client's data
+      id: client_data
+      if: ${{ inputs.client == 'true' }}
+      continue-on-error: true
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ github.repository_owner }}/genesis-client-data
+        ssh-key: ${{ inputs.client-data-key }}
+        path: client-data
+        persist-credentials: false
+    - name: Fetch the client's data again
+      if: ${{ steps.client_data.outcome == 'failure' }}
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ github.repository_owner }}/genesis-client-data
+        ssh-key: ${{ inputs.client-data-key }}
+        path: client-data
+        persist-credentials: false
+    # Fails, naming the publishing command, when the data was packed from other versions
+    # of the files it is made with. Variables name the client's exe, the world data and the ground, as
+    # env.sh does on a development machine; there is no Ghidra here, and only the leg that builds the
+    # oracle's venv leaves its check on.
+    - name: Unpack the client's data
+      if: ${{ inputs.client == 'true' }}
+      shell: bash
+      run: |
+        scripts/data/client_data.sh unpack client-data
+        rm -rf client-data
+        {
+          echo "WILDSTAR_CLIENT_EXE=$HOME/.genesis-prime/client/Client64/WildStar64.exe"
+          echo "GENESIS_WORLD_DATA=$HOME/.genesis-prime/world-data"
+          echo "GENESIS_TERRAIN_DIR=$HOME/.genesis-prime/terrain"
+          echo "GENESIS_NO_QUERY_PROCESS=1"
+          [ "${{ inputs.oracle }}" = true ] || echo "GENESIS_NO_ORACLE=1"
+        } >> "$GITHUB_ENV"
+    # The client scripts' tests and the fact checker's name rule disassemble WildStar64.exe.
+    # llvm-18 comes from Ubuntu's own repositories; the runner's Microsoft one can answer 403
+    # and stop apt-get update. Installed again once when apt fails.
+    - name: Install llvm-objdump
+      if: ${{ inputs.client == 'true' }}
+      shell: bash
+      run: |
+        install_llvm() {
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends llvm-18
+        }
+        install_llvm || install_llvm
+        echo "GENESIS_LLVM_OBJDUMP=/usr/lib/llvm-18/bin/llvm-objdump" >> "$GITHUB_ENV"

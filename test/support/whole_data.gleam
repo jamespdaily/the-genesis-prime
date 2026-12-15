@@ -5,6 +5,8 @@
 
 import data/world/terrain_support
 import envoy
+import gleam/bool
+import gleam/list
 import support/client_tables
 import support/route_world_data
 import support/world_content_support
@@ -30,17 +32,16 @@ pub fn wanted(variable variable: Result(String, Nil)) -> Bool {
   variable == Ok("1")
 }
 
-/// Whether this run asks for the whole-data sweeps (`GENESIS_WHOLE_DATA`).
-pub fn requested() -> Bool {
-  wanted(variable: envoy.get("GENESIS_WHOLE_DATA"))
-}
-
 /// What a sweep does for the variable's value and its needs; a need is asked only when the sweep is asked for.
 pub fn decide(
-  variable _variable: Result(String, Nil),
-  needs _needs: List(Need),
+  variable variable: Result(String, Nil),
+  needs needs: List(Need),
 ) -> Decision {
-  panic as "the stub of the decision"
+  use <- bool.guard(when: !wanted(variable:), return: Skip)
+  case list.find(needs, fn(need) { !need.present() }) {
+    Ok(need) -> Missing(need: need.name)
+    Error(Nil) -> Run
+  }
 }
 
 /// The body of a whole-data sweep: skipped where `GENESIS_WHOLE_DATA` is not `1`, a failure naming the need where
