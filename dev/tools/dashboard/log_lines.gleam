@@ -298,7 +298,10 @@ fn grow_report(
 /// to the report cap again when the mask made it longer.
 fn shown_report(report: Report) -> #(String, Bool) {
   let masked = redaction.hide_passwords(otp_report.text(report))
-  case string.byte_size(masked) > otp_report.report_cap_bytes {
+  case
+    bit_array.byte_size(bit_array.from_string(masked))
+    > otp_report.report_cap_bytes
+  {
     True -> #(
       otp_report.cut_to_bytes(
         text: masked,
