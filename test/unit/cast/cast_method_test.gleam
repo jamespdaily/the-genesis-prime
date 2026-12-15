@@ -1221,13 +1221,9 @@ pub fn a_multiphase_cast_cancelled_after_its_0x200_phase_starts_its_cooldown_at_
 // ------------------------------------------- a refused release of a charge
 
 /// Spell Surge Sustain (Spell4 43398, a ChargeRelease spell of the client's tables that
-/// costs 55 Focus) pressed by an Esper of class 7 who holds 100 Focus, with the abilities of
-/// `cast_support.abilities` after it in the bag (each at its index there plus 1).
-fn surge_scene() -> channel_support.Scene {
-  surge_scene_holding(focus: 100.0)
-}
-
-/// The same scene with the caster holding this much Focus.
+/// costs 55 Focus) pressed by an Esper of class 7 who holds this much Focus, with the
+/// abilities of `cast_support.abilities` after it in the bag (each at its index there plus
+/// 1). Its plan is the client's rows as they are, with no row cost lifted to the press.
 fn surge_scene_holding(focus focus: Float) -> channel_support.Scene {
   surge_scene_of(spell: spell_tables.client_spell(spell4_id: 43_398), focus:)
 }
@@ -1250,14 +1246,6 @@ fn surge_scene_of(
 ) -> channel_support.Scene {
   channel_support.focus_scene(spell:, class_id: 7, focus:)
   |> channel_support.with_the_other_abilities
-}
-
-/// The Focus a caster holds.
-fn focus_held(caster caster: cast_state.Caster) -> Float {
-  class_resource.value(
-    resources: caster.resources,
-    slot: class_resource.focus_slot,
-  )
 }
 
 /// A charge opened at 1000 by this caster's press at the target, and its first level
@@ -1392,11 +1380,10 @@ pub fn surge_sustain_charged_900_ms_releases_and_pays_34_focus_test() -> Nil {
   assert support.payments(effects: release)
     == [class_resource.Payment(slot: class_resource.focus_slot, amount: 34)]
     as "the row's 34 Focus is paid raw at the release (the project's marked guess: the client only checks it)"
-  assert focus_held(caster: cast_cost.after_payments(
-      caster: paid,
-      effects: release,
-    ))
-    == 11.0
+  assert class_resource.focus_held(
+      resources: cast_cost.after_payments(caster: paid, effects: release).resources,
+    )
+    == Some(11.0)
     as "100 - 55 - 34"
 }
 
@@ -1412,18 +1399,18 @@ pub fn a_release_before_the_first_level_pays_no_focus_on_the_row_test() -> Nil {
     as "the first stage is cast"
   assert support.payments(effects: release) == []
     as "row 417 costs no Focus, and its Spell Power was paid by the press"
-  assert focus_held(caster: cast_cost.after_payments(
-      caster: paid,
-      effects: release,
-    ))
-    == 45.0
+  assert class_resource.focus_held(
+      resources: cast_cost.after_payments(caster: paid, effects: release).resources,
+    )
+    == Some(45.0)
     as "100 - 55: no 34 is taken, the row is paid by the stage it names"
 }
 
 pub fn a_release_short_of_the_rows_focus_is_refused_167_and_ends_the_charge_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(_, _, caster, steps, release) = surge_release_refused()
-  assert focus_held(caster:) == 25.0 as "80 - 55 held after the press"
+  assert class_resource.focus_held(resources: caster.resources) == Some(25.0)
+    as "80 - 55 held after the press"
   assert support.refusal_results(effects: release) == [167]
     as "Spell4Thresholds 418: 25 is short of 34 and VitalCostResult 0x1403d3650 case 0xf gives 167"
   assert support.payments(effects: release) == []
@@ -1573,7 +1560,7 @@ fn silenced(state state: cast_state.State) -> cast_state.State {
 
 pub fn a_release_refused_for_any_reason_closes_the_threshold_and_ends_the_base_cast_test() -> Nil {
   use <- owned_test.run(60_000)
-  let surge = surge_scene()
+  let surge = surge_scene_holding(focus: 100.0)
   let surge_short = surge_scene_holding(focus: 80.0)
   let silence_bit =
     int.bitwise_shift_left(1, crowd_control_state.to_value(Silence))
@@ -1595,7 +1582,7 @@ pub fn a_release_refused_for_any_reason_closes_the_threshold_and_ends_the_base_c
     ),
     Release(
       ..fixture_release(
-        reason: "table row: a vital short on a threshold row (Spell4Thresholds 417 of Spell4 43398 costs 25 of class vital 19), by a caster left with 10 of it",
+        reason: "table row: a vital short on a threshold row (Spell4Thresholds 417 of Spell4 43398 costs 25 of class vital 19), by a caster left with 10 of it; the plan is the unlifted rows, as the server's own plan pays this row at the press",
         plans: surge.plans,
         refusal: "7fc 43400 54",
       ),

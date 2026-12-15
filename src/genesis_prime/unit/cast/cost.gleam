@@ -208,7 +208,7 @@ fn cost_taken(
       case
         whole_points(resources:, slot: class_resource.focus_slot) < required
       {
-        True -> Error(Unpaid(result: 167))
+        True -> Error(Unpaid(result: class_resource.focus_refusal))
         False ->
           Ok(adding(
             paid:,
