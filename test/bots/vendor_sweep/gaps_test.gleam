@@ -18,7 +18,7 @@ pub fn the_registry_lists_what_the_vendor_sweep_does_not_read_test() -> Nil {
     [
       "60", "61", "prerequisite", "15", "Item_Unique", "30", "sold out", "13",
       "0x167", "cash", "not read", "22 start-zone items", "window length",
-      "the client holds none",
+      "the client holds none", "worked out by hand", "fairly sure",
     ],
     fn(words) {
       assert string.contains(text, words)

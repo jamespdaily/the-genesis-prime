@@ -182,4 +182,17 @@ pub fn an_item_refusal_0x56a_is_a_refusal_of_the_buy_and_of_the_sale_test() -> N
   assert answer.sale(answer: reply(frames:), credits_before: before)
     == Refused(code: 31)
     as "the sale answered by a 0x56A of code 31 is refused 31"
+  let nothing = [support.item_refused_frame(code: 0)]
+  assert answer.buy(
+      answer: reply(frames: nothing),
+      credits_before: before,
+      due: 67,
+    )
+    == NoAnswer
+    as "a 0x56A of code 0 refuses nothing, as the client raises no error for it"
+  assert answer.sale(answer: reply(frames: nothing), credits_before: before)
+    == NoAnswer
+    as "a sale answered by a 0x56A of code 0 is no answer"
+  assert answer.window_refusal(answer: reply(frames: nothing)) == NoAnswer
+    as "a window answered by a 0x56A of code 0 is no answer"
 }

@@ -12,7 +12,7 @@
 
 import bots/game_client.{type Game}
 import bots/item_bot
-import bots/vendor_sweep/answer.{type Answer, NotOffered, NotTried}
+import bots/vendor_sweep/answer.{type Answer, NoStack, NotOffered, NotTried}
 import bots/vendor_sweep/expect.{type Expected}
 import bots/vendor_sweep/gate
 import genesis_prime/data/gap
@@ -83,15 +83,11 @@ fn row_faults(row row: Row) -> List(String) {
   let buy_word = expect.buy_word(expected:)
   let sale_word = expect.sale_word(expected:)
   let buy_faults = word_fault(what: "buy", word: buy_word, answer: row.buy)
-  case buy_word {
-    "bought" ->
+  case buy_word, buy_faults {
+    // `answer.buy` says bought only for the credits due, so the buy's credits are held by its word.
+    // A buy that was not the client's leaves no stack and no sale, and they say nothing more.
+    "bought", [] ->
       list.flatten([
-        buy_faults,
-        credits_fault(
-          what: "buy",
-          due: expected.buy_due,
-          got: answer.spent(answer: row.buy),
-        ),
         stack_faults(row:),
         sale_faults(
           what: "refund sale",
@@ -106,7 +102,8 @@ fn row_faults(row row: Row) -> List(String) {
           due: expected.sell_due,
         ),
       ])
-    _ ->
+    "bought", faults -> faults
+    _, _ ->
       list.flatten([
         buy_faults,
         word_fault(what: "refund sale", word: "not offered", answer: row.refund),
@@ -273,8 +270,9 @@ fn row_of(
   }
 }
 
-/// Sells the stack the first buy added inside its refund window, and when that sale is a
-/// sale, goes on to the sale after the window.
+/// Sells the stack the first buy added inside its refund window, then goes on to the sale after
+/// the window whatever the refund sale answered: an item the vendor does not buy back is refused
+/// in both, and the stack a refused sale leaves is deleted.
 fn refund_then_sell(
   seat seat: Seat,
   listed listed: VendorItem,
@@ -286,11 +284,7 @@ fn refund_then_sell(
 ) -> #(Row, BitArray, Int) {
   let #(refund, have, credits) = sell_stack(seat:, added:, have:, credits:)
   let row = Row(..row, stacked: added.stack_count, refund:)
-  case refund {
-    answer.Sold(..) ->
-      sell_after_window(seat:, listed:, expected:, row:, have:, credits:)
-    _ -> #(row, have, credits)
-  }
+  sell_after_window(seat:, listed:, expected:, row:, have:, credits:)
 }
 
 /// Buys one lot of the listed row, held to the client's price. Its answer, the item the buy
@@ -319,7 +313,8 @@ fn buy_lot(
 }
 
 /// Buys a second lot, waits out its refund window, and sells the stack it brought. The second
-/// buy's failure is the row's sale, with no sale tried.
+/// buy's failure is the row's sale, with no sale tried; a buy that took its credits and brought
+/// no stack is `NoStack`.
 fn sell_after_window(
   seat seat: Seat,
   listed listed: VendorItem,
@@ -336,6 +331,7 @@ fn sell_after_window(
       let #(sell, have, credits) = sell_stack(seat:, added:, have:, credits:)
       #(Row(..row, sell:), have, credits)
     }
+    answer.Bought(..), Error(Nil) -> #(Row(..row, sell: NoStack), have, credits)
     _, _ -> #(Row(..row, sell: second), have, credits)
   }
 }
@@ -399,7 +395,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Vendor sweep",
-      missing: "the client's price table reaches the 22 start-zone items the seven vendors stock, at multiplier 1.0, so a vendor outside them fails the load; the refund window length is the server's choice, since the client holds none, and the sweep waits one second past the window the item carries",
+      missing: "the sweep holds each price to the prices of the 22 start-zone items that the fact worked out by hand (graded fairly sure, and not run on the client live), and it does not compute the client's price build itself; a stock row of any other item (`NoPrice`), a vendor at another multiplier (`Multiplier`) or a row missing from the vendor, Item2 or Item2Type table (`NoRow`) fails the load; the refund window length is the server's choice, since the client holds none, and the sweep waits one second past the window the item carries",
     ),
     gap.Entry(
       area: "Vendor sweep",

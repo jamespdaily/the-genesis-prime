@@ -24,6 +24,8 @@ pub type Answer {
   WindowRefused(code: Int)
   /// Nothing came before the pong.
   NoAnswer
+  /// The buy took its credits but no item came: no stack was added to sell.
+  NoStack
   /// The item is not in the window's list.
   NotOffered
   /// The bot did not try: no stack was bought to sell.
@@ -40,9 +42,12 @@ pub fn window_refusal(answer answer: item_bot.Answer) -> Answer {
 }
 
 /// The code of the first message that refused: a generic error (0x106), or an item action the
-/// server refused (0x56A), whose code is a generic error code too.
+/// server refused (0x56A), whose code is a generic error code too. The client raises a generic
+/// error for a 0x56A only when its code is not 0 (`opcode.0x56a`), so a 0x56A of code 0 refuses
+/// nothing.
 fn refusal(answer answer: item_bot.Answer) -> Result(Int, Nil) {
-  case answer.generic_errors, answer.refused {
+  let failures = list.filter(answer.refused, fn(failed) { failed.code != 0 })
+  case answer.generic_errors, failures {
     [error, ..], _ -> Ok(error.code)
     [], [failed, ..] -> Ok(failed.code)
     [], [] -> Error(Nil)
@@ -54,7 +59,7 @@ fn refusal(answer answer: item_bot.Answer) -> Result(Int, Nil) {
 const credits_kind = 0
 
 /// The answer a buy's messages make: `credits_before` held, and `due` credits due for the
-/// lots bought. A generic error refuses; credits that fell by the shown price with the item
+/// lots bought. A generic error or a 0x56A refuses; credits that fell by `due` with the item
 /// added (a 0x111, or a 0x17F when a stack grew) is bought; any other move is a mismatch; no
 /// message at all is no answer.
 pub fn buy(
@@ -148,6 +153,7 @@ pub fn word(answer answer: Answer) -> String {
     Refused(code:) -> "refused " <> int.to_string(code)
     WindowRefused(code:) -> "window refused " <> int.to_string(code)
     NoAnswer -> "no answer"
+    NoStack -> "no stack came"
     NotOffered -> "not offered"
     NotTried -> "not tried"
   }

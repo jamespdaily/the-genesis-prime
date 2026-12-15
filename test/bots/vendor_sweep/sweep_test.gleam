@@ -6,7 +6,7 @@
 
 import bots/vendor_sweep.{type Row, Row}
 import bots/vendor_sweep/answer.{
-  Bought, Mismatch, NotOffered, NotTried, Refused, Sold,
+  Bought, Mismatch, NoStack, NotOffered, NotTried, Refused, Sold,
 }
 import bots/vendor_sweep/expect.{type Expected, Expected}
 import gleam/list
@@ -157,6 +157,15 @@ pub fn a_row_not_a_credit_buy_is_expected_not_to_be_bought_test() -> Nil {
     )
   assert has(failure, "not a credit buy") && has(failure, "bought")
     as "the failure names the client's word and the answer"
+}
+
+/// A second buy that took its credits but brought no stack is named for what happened, not as
+/// the sale that the client says was sold.
+pub fn a_second_buy_that_brought_no_stack_is_named_no_stack_came_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let failure = named(row: Row(..clean(), sell: NoStack))
+  assert has(failure, "sale") && has(failure, "no stack came")
+    as "the failure names the sale and that no stack came"
 }
 
 /// A second buy the server refused (code 20) leaves the sale of its stack untried; the row is

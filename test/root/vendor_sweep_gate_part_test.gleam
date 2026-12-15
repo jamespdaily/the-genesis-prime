@@ -1,9 +1,8 @@
 //// The check part of the vendor sweep: the part runs the sweep for the seven vendors, each on a
 //// fresh database, holds every row to the client's words and prices, then the run to the
-//// committed baseline, and prints the table of the
-//// server's answers, the notes and the wall time it took, each line after `vendor_sweep ` for
-//// the check's summary to show. The part is skipped when GENESIS_NO_CLIENT=1, as `real-start`
-//// is (the `check` header).
+//// committed baseline, and prints the table of the server's answers, the notes and the wall time
+//// it took, each line after `vendor_sweep ` for the check's summary to show. The part is skipped
+//// when GENESIS_NO_CLIENT=1, as `real-start` is (the `check` header).
 
 import bots/spell_sweep
 import bots/vendor_sweep
@@ -30,11 +29,10 @@ const baseline_file = "test/fixture/vendor_sweep/baseline.tsv"
 /// buy, the refund inside the window and the plain sale after it, which the driven clock's
 /// advance past the window's end reaches. A Dominion character stands at each Dominion vendor
 /// and an Exile one at each Exile vendor; each vendor's Buyback list holds the last sale for the
-/// credits it gave. It prints the table of each
-/// stock row's answer and each note (the line to put in the baseline); a failure prints each
-/// line the gate names. The run holds one line for each of the 150 `vendor_item` rows, and its
-/// wall time is printed as `vendor_sweep time` and `N ms`, N a measured number, so a run over
-/// the part's 60 s allowance shows.
+/// credits it gave. It prints the table of each stock row's answer and each note (the line to
+/// put in the baseline); a failure prints each line the gate names. The run holds one line for
+/// each of the 150 `vendor_item` rows, and its wall time is printed as `vendor_sweep time` and
+/// `N ms`, N a measured number, so a run over the part's 60 s allowance shows.
 pub fn gate_part_runs_on_fresh_databases_test() -> Nil {
   use <- owned_test.run(1_800_000)
   use <- unitest.tag("vendor_sweep")
