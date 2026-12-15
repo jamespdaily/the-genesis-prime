@@ -459,15 +459,18 @@ fn armor_viewers() -> Nil {
 /// The viewers decide what they are written: a viewer that saw the caster at the go is
 /// written the caster's frames, and one that came into its sight after the go and holds the
 /// cast from the ally is written the ally's start once and its end, and none of the caster's
-/// restriction news for a state it was never written. Phantasmal Armor runs over the fixture; Savage
-/// Strike's go and end of a state run over the client's whole tables, in the nightly run only
-/// (`a_savage_strike_press_by_a_level_9_warrior_gives_the_viewers_the_frames_the_caster_wrote_test` holds
-/// the same over the fixture's rows).
+/// restriction news for a state it was never written. Phantasmal Armor, over the fixture.
 pub fn the_viewers_decisions_give_the_frames_the_caster_wrote_for_a_go_a_restriction_and_an_ally_start_test() -> Nil {
   use <- owned_test.run(120_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.tag("world_data")
   armor_viewers()
+}
+
+/// Savage Strike's go and end of a state over the client's whole tables, in the nightly run only
+/// (`a_savage_strike_press_by_a_level_9_warrior_gives_the_viewers_the_frames_the_caster_wrote_test` holds
+/// the same over the fixture's rows).
+pub fn the_viewers_decisions_give_savage_strikes_frames_over_the_whole_tables_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let #(early, late) =
     savage_strike_restrictions(tables: client_tables.shared())
