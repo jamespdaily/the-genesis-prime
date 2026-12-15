@@ -230,6 +230,10 @@ pub type Message {
   /// The connection asks the character to save the player's place now, then `then`: an end,
   /// the quest deadline's botch, the unit's camp.
   Save(then: AfterSave)
+  /// The connection's save retry timer fired: the place save that got no answer is asked again,
+  /// when it is still the one the character waits to ask again and, for an end, time is left
+  /// (genesis_prime/shared/player/save_retry).
+  SaveRetry
   /// The unit `from` applied the copy of `kind` at `revision`.
   Applied(from: UnitAddress, kind: copy.Kind, revision: Int)
   /// The client's chat line (0x01C3) or whisper (0x01D4), read: the character answers it,

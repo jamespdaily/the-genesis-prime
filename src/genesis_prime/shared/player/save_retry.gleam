@@ -1,0 +1,94 @@
+//// Whether a save of the player's place that got no answer is asked again, and when. A pure
+//// rule: the connection's character gives the outcome of an ask and the time left, and carries
+//// out what comes back (genesis_prime/character/character_rule `retried`, `retry_due`).
+////
+//// The same request is asked again, with the same `session_epoch` and `save_sequence`: the
+//// save's SQL writes only when the stored sequence is below the request's, so a request that
+//// committed answers `NothingSaved` the second time and one that did not commits now. A save of
+//// any other kind takes a higher number and supersedes the request waiting to be asked again.
+////
+//// ```
+//// answer of the ask ─▶ outcome ─▶ decide(why, outcome, time_left_ms, tries)
+////   Retry(after_ms) ─▶ the character keeps `retry`, the connection starts `save_retry_timer`
+////                      the timer fires ─▶ `SaveRetry` ─▶ the same request is asked again
+////   Done            ─▶ the save is over (a note when nothing was saved)
+////   GiveUp(reason)  ─▶ a warning naming the outcome; an end writes its notice and stops, a
+////                      periodic save goes on and the next save timer's tick stands
+//// ```
+////
+//// | Outcome | End | Periodic |
+//// |---|---|---|
+//// | `Saved`, `NothingSaved` | `Done` | `Done` |
+//// | the five refusals | `GiveUp`, never asked again | `GiveUp` |
+//// | `Unavailable`, `NotRunning`, `EndedBeforeAnswer`, `NoAnswerInTime` | `Retry` while more than `retry_wait_ms` is left | `Retry` while `tries` is below `periodic_tries` |
+//// | `StoppedWaiting` | `Retry` while more than `retry_wait_ms` is left | `Done`: the stop follows and saves fresh |
+////
+//// A passed deadline: an end's budget spent (in an ask or in the wait) is a `GiveUp`, and a
+//// retry timer that fires with no time left asks nothing. A dead process: the connection's
+//// crash saves nothing and nothing restarts it; what changed since the last landed save is lost,
+//// at most one save period plus the retry window.
+
+/// What the save is for: an end of the connection (`after_save.Leaving`) or the periodic save
+/// (`after_save.Playing`). A camp's and a rejoin's saves are not retried.
+pub type Why {
+  End
+  Periodic
+}
+
+/// What an ask of the place save came back with.
+pub type Outcome {
+  /// The store connection or its pool was unavailable.
+  Unavailable
+  /// The store's process was not running.
+  NotRunning
+  /// The process that was asked ended before it answered.
+  EndedBeforeAnswer
+  /// The ask's deadline passed with no answer.
+  NoAnswerInTime
+  /// The shell had noted the server's stop and made no store call.
+  StoppedWaiting
+  /// The place was written.
+  Saved
+  /// Nothing was written: a save of this number or a newer one is stored, the epoch moved or
+  /// the row is gone.
+  NothingSaved
+  /// The store refused the place.
+  PlaceRefused
+  /// The store refused the quest log.
+  QuestLogRefused
+  /// The store refused the action set.
+  ActionSetRefused
+  /// The store refused the health.
+  HealthRefused
+  /// The store refused the experience.
+  ExperienceRefused
+}
+
+/// What the rule decides.
+pub type Decision {
+  /// Ask the same request again after `after_ms` milliseconds.
+  Retry(after_ms: Int)
+  /// The save is over, saved or not.
+  Done
+  /// The save is given up, for `reason`, which names the outcome.
+  GiveUp(reason: String)
+}
+
+/// A guess: the wait before a save is asked again, in milliseconds.
+pub const retry_wait_ms = 1000
+
+/// A guess: the asks of a periodic save's request in all, the first included.
+pub const periodic_tries = 5
+
+/// Whether a save of `why` that got `outcome` is asked again: `time_left_ms` is what an end has
+/// before its budget is spent, `tries` the asks of this request so far, the one just answered
+/// included.
+pub fn decide(
+  why why: Why,
+  outcome outcome: Outcome,
+  time_left_ms time_left_ms: Int,
+  tries tries: Int,
+) -> Decision {
+  let _ = #(why, outcome, time_left_ms, tries)
+  Done
+}

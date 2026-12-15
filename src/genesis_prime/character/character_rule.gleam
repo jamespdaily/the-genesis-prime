@@ -257,6 +257,10 @@ pub type Rules {
     /// of that bind point (genesis_prime/shared/creature/bind_creature `landings`).
     bind_places: Dict(Int, Place),
     quests: QuestRules,
+    /// The time, on the monotonic clock, by which the end in progress gives up its save
+    /// (genesis_prime/connection/state `end_with`); none while no end is in progress. What an
+    /// end's retry may wait is what is left of it.
+    ending_by_ms: Option(Int),
   )
 }
 
@@ -327,6 +331,12 @@ pub type Out {
   CancelsStayTimers
   /// Start the timer that saves the player's place.
   StartsSaveTimer
+  /// Start the timer that fires in `after_ms` milliseconds, when the place save that got no
+  /// answer is asked again (`SaveRetry`). Always after a `CancelsSaveRetry`, since a timer id
+  /// that is already running ends the connection.
+  StartsSaveRetry(after_ms: Int)
+  /// Cancel the save retry timer.
+  CancelsSaveRetry
   /// Start the timer that fires at the next quest reset, in `after_ms`.
   StartsQuestResetTimer(after_ms: Int)
   /// The daily login timer starts, to fire in `after_ms` milliseconds: the next UTC midnight.
@@ -431,6 +441,7 @@ fn sent_by(
     | character_message.Answered(..)
     | character_message.ReportLate(..)
     | character_message.Save(..)
+    | character_message.SaveRetry
     | character_message.Chatted(..)
     | character_message.Told(..)
     | character_message.Informed(..)
@@ -508,6 +519,7 @@ fn taken(
     character_message.Answered(outcome:) ->
       answered(state:, rules:, now:, outcome:)
     character_message.Save(then:) -> pull(state:, rules:, now:, then:)
+    character_message.SaveRetry -> retry_due(state:, rules:, now:)
     character_message.Reported(from:, request:, report:) ->
       reported(state:, rules:, now:, from:, request:, report:)
     character_message.ReportLate(request:) ->
@@ -6587,6 +6599,19 @@ fn saved_or_skipped(
         ),
       ])
   }
+}
+
+/// The save retry timer fired: when `state.retry` still holds the request, and an end has time
+/// left, the same request is asked again (`Ask` with the same epoch and save sequence); an end
+/// with no time left gives up (`save_retry.decide`); a firing after the retry was cancelled or
+/// superseded asks nothing.
+fn retry_due(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+) -> #(State, List(Out)) {
+  let _ = #(rules, now)
+  dropped(state:, what: "a save retry")
 }
 
 /// One statement saves the report's place and health with the character's own columns, the

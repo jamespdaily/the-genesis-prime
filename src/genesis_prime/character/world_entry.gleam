@@ -1615,6 +1615,7 @@ pub fn joined(
                 )),
               )),
               pulling: None,
+              retry: None,
               pull_counter: 0,
               probe_counter: 0,
               probing: [],

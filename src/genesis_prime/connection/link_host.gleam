@@ -177,6 +177,7 @@ fn to_character(
     | character_message.Fired(..)
     | character_message.MapChange(..)
     | character_message.Save(..)
+    | character_message.SaveRetry
     | character_message.Applied(..)
     | character_message.Chatted(..)
     | character_message.Told(..)

@@ -15,6 +15,7 @@ import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/unit/unit_facts
 import gleam/dict
 import gleam/list
+import gleam/option
 import shared/creature/spawn_support
 import support/character_intent_support
 import support/character_rule_driver_support.{type Player, Player} as driver
@@ -53,6 +54,7 @@ pub fn a_player_at_dorian(
       connection: ConnectionId(1),
       dev_commands: False,
       bind_places: dict.new(),
+      ending_by_ms: option.None,
     )
   let facts =
     facts_support.at(

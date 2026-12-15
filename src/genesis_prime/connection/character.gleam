@@ -34,8 +34,9 @@
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  Ask, Draw, Ends, Log, MovesDeadline, SaveDone, StartsQuestResetTimer,
-  StartsSaveTimer, StopsWaiting, ToLink, ToUnit, WaitsForTheStop,
+  Ask, CancelsSaveRetry, Draw, Ends, Log, MovesDeadline, SaveDone,
+  StartsQuestResetTimer, StartsSaveRetry, StartsSaveTimer, StopsWaiting, ToLink,
+  ToUnit, WaitsForTheStop,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/last_message
@@ -50,7 +51,7 @@ import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{Continue, Done} as connection_exchange
 import genesis_prime/platform/step/step.{
-  type Now, type WatchId, OwnEffect, StartTimer,
+  type Now, type WatchId, CancelTimer, OwnEffect, StartTimer,
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
@@ -616,6 +617,29 @@ fn carried_out(
             timer: connection_state.save_timer,
             after_ms: place_save.save_period_ms,
           )),
+        ]),
+      )
+    [StartsSaveRetry(after_ms:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(StartTimer(
+            timer: connection_state.save_retry_timer,
+            after_ms:,
+          )),
+        ]),
+      )
+    [CancelsSaveRetry, ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(CancelTimer(timer: connection_state.save_retry_timer)),
         ]),
       )
     [StartsQuestResetTimer(after_ms:), ..rest] ->

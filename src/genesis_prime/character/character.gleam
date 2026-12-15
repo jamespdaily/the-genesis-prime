@@ -172,6 +172,10 @@ pub type State {
     /// carry) and what follows the save. None unless a step is between its `ReportNow` and the
     /// answer.
     pulling: Option(Pulling),
+    /// The place save that got no answer and is asked again when the connection's save retry
+    /// timer fires (genesis_prime/shared/player/save_retry). None unless one waits; every other
+    /// save cancels it first and takes a higher number.
+    retry: Option(Retry),
     /// The number of the last pull the character sent (0 before the first): each pull takes the
     /// next, so a late report or deadline of a pull that was superseded is told by its number
     /// (the save sequence numbers the saves, not the pulls).
@@ -252,6 +256,13 @@ pub type Leaving {
 /// save will carry, and what follows the save.
 pub type Pulling {
   Pulling(request: Int, then: after_save.AfterSave)
+}
+
+/// A place save to ask again: the request as it was asked (the same epoch and save sequence, so
+/// a request that committed answers `NothingSaved`), what follows it, and the asks made of it
+/// so far.
+pub type Retry {
+  Retry(request: store.Request, then: after_save.AfterSave, tries: Int)
 }
 
 /// A probe the character sent the unit for `trigger`, numbered `probe`.

@@ -855,6 +855,12 @@ fn timer_due(
   case timer {
     _ if timer == connection_state.save_timer ->
       connection_world.save_due(session:, now:)
+    _ if timer == connection_state.save_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.SaveRetry,
+      )
     _ if timer == connection_state.quest_reset_timer ->
       connection_world.quest_reset_due(session:, now:)
     _ if timer == connection_state.daily_login_timer ->

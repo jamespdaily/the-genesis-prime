@@ -114,6 +114,7 @@ pub fn character_rules(
     connection: ConnectionId(1),
     dev_commands: False,
     bind_places: dict.new(),
+    ending_by_ms: None,
   )
 }
 

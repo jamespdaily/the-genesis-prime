@@ -338,6 +338,11 @@ pub const loot_holder_timer = TimerId(17)
 /// number is the next free one after `loot_holder_timer`.
 pub const daily_login_timer = TimerId(18)
 
+/// The timer that fires when the place save that got no answer is asked again, while the player
+/// is in the world (genesis_prime/shared/player/save_retry). Its number is the next free one
+/// after `daily_login_timer`.
+pub const save_retry_timer = TimerId(19)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -366,6 +371,7 @@ const stay_timers = [
   item_expiry_timer,
   loot_holder_timer,
   daily_login_timer,
+  save_retry_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -639,6 +645,7 @@ pub fn character_rules(
     dev_commands: session.settings.game.dev_commands,
     drops: session.settings.drops,
     bind_places: session.settings.bind_places,
+    ending_by_ms: session.ending_by_ms,
     quests: character_rule.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,
       held_objectives: session.settings.held_objectives,
@@ -855,6 +862,8 @@ fn carried_save(
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer
+        | character_rule.StartsSaveRetry(..)
+        | character_rule.CancelsSaveRetry
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)
         | character_rule.MovesDeadline(..)
