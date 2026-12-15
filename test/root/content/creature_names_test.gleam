@@ -17,6 +17,7 @@ import gleam/dict
 import gleam/erlang/process
 import gleam/set
 import shared/creature/spawn_support
+import support/already_there
 import support/fixture_tables
 import support/language_file_support
 import tools/owned_test
@@ -255,10 +256,14 @@ pub fn a_timed_out_reader_is_killed_test() -> Nil {
     )
   assert result
     == Error(creature_names.TimedOut(file: "/folder/en-US.bin", within_ms: 1000))
-  // The reader sends its pid as its first act, so it is in the mailbox once the deadline has
-  // passed; a reader that never ran in the whole deadline fails here and does not hang the test.
-  let assert Ok(reader) = process.receive(pids, within: 5000)
-    as "the reader started within the deadline"
+  // The reader sends its pid as its first act and `read_within` has waited its whole deadline,
+  // so the pid is in the mailbox; a reader that never ran in the deadline fails here by name and
+  // does not hang the test.
+  let reader =
+    already_there.message(
+      from: pids,
+      because: "the reader sent its pid before it blocked and read_within waited its whole deadline",
+    )
   assert !process.is_alive(reader)
     as "the reader is dead when read_within returns"
 }
