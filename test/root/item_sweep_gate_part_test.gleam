@@ -26,7 +26,7 @@ const baseline_file = "test/fixture/item_sweep/baseline.tsv"
 /// (`item_sweep time`, then `N ms`, N a measured number, so a run over the part's allowance
 /// shows).
 pub fn the_run_lists_one_line_per_item_and_equals_the_baseline_test() -> Nil {
-  use <- owned_test.run(1_800_000)
+  use <- owned_test.run(300_000)
   use <- unitest.tag("item_sweep")
   use <- unitest.guard(client_tables.present())
   let assert Ok(text) = simplifile.read(baseline_file)

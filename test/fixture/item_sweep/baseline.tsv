@@ -34,7 +34,7 @@
 2005	626	refused 285	kept	-
 2038	646	refused 285	kept	-
 2172	790	refused 285	kept	-
-2277	1272	effect	removed	-
+2277	1272	effect	removed	sample
 2278	890	refused 285	kept	-
 2306	933	effect	kept	-
 2377	28	refused 285	kept	-
@@ -57,7 +57,7 @@
 3595	2536	refused 285	kept	-
 3630	2551	effect	removed	-
 3702	2684	effect	kept	-
-3949	5157	no target	removed	-
+3949	5157	no target	removed	sample
 3953	2964	no target	removed	-
 3955	2965	no target	removed	-
 3956	2966	no target	removed	-
@@ -1320,7 +1320,7 @@
 41453	64955	refused 285	kept	-
 41454	64957	refused 285	kept	-
 41455	64959	refused 285	kept	-
-41456	64961	cast	kept	-
+41456	64961	cast	kept	sample
 41457	64962	refused 285	kept	-
 41484	69425	refused 285	kept	-
 41485	69426	refused 285	kept	-
@@ -1440,7 +1440,7 @@
 49047	83749	no target	removed	-
 49049	52225	effect	removed	-
 49050	52225	effect	removed	-
-49143	79313	confirmed	removed	-
+49143	79313	confirmed	removed	sample
 49144	79315	confirmed	removed	-
 49145	79316	confirmed	removed	-
 49146	75896	effect	removed	-

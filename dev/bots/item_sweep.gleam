@@ -365,10 +365,13 @@ pub fn lines(rows rows: List(Row)) -> List(gate.Line) {
   })
 }
 
-/// Whether the row is the first of its answer word.
+/// Whether the row is the first of its answer word and what became of the item: the real
+/// client checks one item of each pair by sight, so a refusal that left the item and a cast
+/// that consumed it are each looked at.
 fn is_sample(rows rows: List(Row), row row: Row) -> Bool {
   list.find(rows, fn(other) {
     answer.word(answer: other.answer) == answer.word(answer: row.answer)
+    && answer.detail(answer: other.answer) == answer.detail(answer: row.answer)
   })
   == Ok(row)
 }

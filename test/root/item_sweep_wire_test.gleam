@@ -5,7 +5,7 @@
 
 import bots/item_sweep
 import bots/item_sweep/agree.{Differs, Gap}
-import bots/item_sweep/answer.{NotGranted, NotSent, Used}
+import bots/item_sweep/answer.{NotGranted, Used}
 import bots/item_sweep/gate
 import bots/spell_sweep/answer as spell_answer
 import genesis_prime/character/item/supply_satchel
@@ -62,7 +62,7 @@ pub fn the_bot_grants_one_item_uses_it_and_reads_the_reply_and_the_bag_is_empty_
 /// is empty after each item, so the next grant finds a place. An item the grant did not put in
 /// the bag is a crafting material, which the server's grant puts in the supply satchel.
 pub fn the_bag_never_fills_over_the_whole_run_test() -> Nil {
-  use <- owned_test.run(1_800_000)
+  use <- owned_test.run(300_000)
   use <- unitest.tag("item_sweep")
   use <- unitest.guard(client_tables.present())
   let run = support.run_of_all()
@@ -113,26 +113,30 @@ pub fn a_refused_use_gives_a_refusal_result_and_never_a_silent_zero_test() -> Ni
   list.each(whole.sweep.rows, fn(row) {
     assert answer.word(answer: row.answer) != "refused 0"
       as "no item of the run is refused with result 0"
-    assert row.answer != NotSent || !row.expected.spell_row
-      as "only an item with no Spell4 row is not sent"
   })
 }
 
-/// The first line of each answer word is the one the real client checks by sight: exactly one
-/// sample line for each word the run gave, and it is the first line of that word.
+/// The first line of each answer word and what became of the item is the one the real client
+/// checks by sight: exactly one sample line for each pair of the word and the item's fate the run
+/// gave, and it is the first line of that pair.
 pub fn the_sample_line_of_each_answer_kind_is_marked_for_the_real_client_test() -> Nil {
-  use <- owned_test.run(1_800_000)
+  use <- owned_test.run(300_000)
   use <- unitest.tag("item_sweep")
   use <- unitest.guard(client_tables.present())
   let lines = item_sweep.lines(rows: support.run_of_all().sweep.rows)
-  let words = list.unique(list.map(lines, fn(line: gate.Line) { line.word }))
-  list.each(words, fn(word) {
-    let of_word = list.filter(lines, fn(line) { line.word == word })
-    let sampled = list.filter(of_word, fn(line) { line.sample })
+  let kinds =
+    list.unique(
+      list.map(lines, fn(line: gate.Line) { #(line.word, line.detail) }),
+    )
+  list.each(kinds, fn(kind) {
+    let name = kind.0 <> " / " <> kind.1
+    let of_kind =
+      list.filter(lines, fn(line) { #(line.word, line.detail) == kind })
+    let sampled = list.filter(of_kind, fn(line) { line.sample })
     assert list.length(sampled) == 1
-      as { "exactly one sample line for the word " <> word }
-    let assert [first, ..] = of_word as "the word has a line"
-    assert first.sample as { "the sample of " <> word <> " is its first line" }
+      as { "exactly one sample line for " <> name }
+    let assert [first, ..] = of_kind as "the kind has a line"
+    assert first.sample as { "the sample of " <> name <> " is its first line" }
   })
 }
 

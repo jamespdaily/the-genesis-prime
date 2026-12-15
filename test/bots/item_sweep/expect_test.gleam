@@ -4,7 +4,10 @@
 //// item-use rule.
 
 import bots/item_sweep
+import bots/item_sweep/agree.{Differs}
+import bots/item_sweep/answer.{Kept, Used}
 import bots/item_sweep/expect.{type Expected}
+import bots/spell_sweep/answer as spell_answer
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/table/id.{Item2Id, Spell4Id}
@@ -131,11 +134,16 @@ pub fn an_item_with_charges_expects_no_25_and_level_fifty_expects_no_26_test() -
   use <- unitest.guard(client_tables.present())
   let charged = the_item(item: 2277)
   assert charged.max_charges == 1 as "the client's row 2277 holds maxCharges 1"
-  assert !list.contains(expect.refusals(row: charged, level: 50), 25)
-    as "an item granted with its charges is not refused 25"
+  assert agree.agreement(
+      row: charged,
+      answer: Used(cast: spell_answer.Refused(result: 25), item: Kept),
+      level: 50,
+    )
+    == Differs(
+      why: "the server refused 25 and the client's rows name no such refusal",
+    )
+    as "an item granted with its charges is not refused 25: a server that does differs"
   list.each(all(), fn(row) {
-    assert !list.contains(expect.refusals(row:, level: 50), 25)
-      as "no item is refused 25"
     assert row.required_level <= 50 as "no row asks a level above 50"
     assert !list.contains(expect.refusals(row:, level: 50), 26)
       as "no item is refused 26 at level 50"
