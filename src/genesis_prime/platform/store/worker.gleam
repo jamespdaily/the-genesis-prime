@@ -79,6 +79,7 @@ import genesis_prime/platform/migration.{
   type Recorded, Migration, NoRecord, Recorded, Unreadable,
 }
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
@@ -278,6 +279,11 @@ const character_supply_satchel_count_fits_16_bits =
 const character_supply_satchel_material_below_512 =
   "character_supply_satchel_material_below_512"
 
+/// The check of the character table (migration 0085) that the shown title's id fits the 14 bits
+/// of the client's title id, which a shown title save refused answers `TitleRefused` with.
+const character_shown_title_id_fits_14_bits =
+  "character_shown_title_id_fits_14_bits"
+
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
 pub fn mapped_constraints() -> List(String) {
@@ -306,6 +312,7 @@ pub fn mapped_constraints() -> List(String) {
     character_title_id_fits_14_bits,
     character_supply_satchel_count_fits_16_bits,
     character_supply_satchel_material_below_512,
+    character_shown_title_id_fits_14_bits,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -348,17 +355,17 @@ pub fn supervised(
 
 /// Starts a worker for one ask, for an asker's directory: `Error(Nil)` when
 /// the store's supervisor is not running or will not start the worker, else
-/// `ToWorker` with the worker the asker monitors and ends at `ends_at_ms`, the ask's deadline
+/// `ToWorker` with the worker the asker monitors and ends at `deadline`, the ask's deadline
 /// as the directory is given it: a moment on the node's monotonic clock, not a time from now.
 pub fn ask(
   store store: Name(factory_supervisor.Message(Job, Nil)),
   request request: Request,
-  ends_at_ms ends_at_ms: Int,
+  deadline due: Deadline,
   reply reply: fn(Answer) -> Nil,
 ) -> Result(Sent, Nil) {
   service.start_child(
     supervisor: store,
-    argument: Job(request:, ends_at_ms:, reply:),
+    argument: Job(request:, ends_at_ms: deadline.ends_at_ms(due), reply:),
   )
   |> service.sent_to_worker
 }
@@ -668,13 +675,33 @@ fn achievements(
 /// the character, the epoch and the title. A title stored is `TitleSaved`, one the character
 /// owns already `TitleAlreadyStored`, a character another login holds `TitleNotHeld`, and a
 /// refusal of a check `TitleRefused` (the transaction rolled back); `Error(Nil)` when the
-/// database is away.
+/// database is away. A save of the shown title is the same transaction with its own statement
+/// (`shown_title_saved`).
 fn titles(
   pool: Pool,
   request: store.TitlesRequest,
 ) -> Result(store.TitlesAnswer, Nil) {
-  let store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) =
-    request
+  case request {
+    store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) ->
+      title_saved(pool:, account_id:, character_id:, session_epoch:, title_id:)
+    store.SaveShownTitle(account_id:, character_id:, session_epoch:, title_id:) ->
+      shown_title_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        title_id:,
+      )
+  }
+}
+
+fn title_saved(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  title_id title_id: Int,
+) -> Result(store.TitlesAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let attempted =
@@ -695,6 +722,41 @@ fn titles(
         sql.SaveCharacterTitlesRow(held: _, stored: 0) ->
           store.TitleAlreadyStored
         sql.SaveCharacterTitlesRow(held: _, stored: _) -> store.TitleSaved
+      }
+    },
+    refused: fn(constraint) { store.TitleRefused(constraint:) },
+  )
+}
+
+/// The save of the title the character shows: one transaction, the character's row lock and then
+/// save_shown_title.sql. A character the login still holds is `TitleSaved` (the same title saved
+/// again too), one another login holds `TitleNotHeld`, and a refusal of the check
+/// `TitleRefused`; the store never answers `TitleAlreadyStored` here.
+fn shown_title_saved(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  title_id title_id: Int,
+) -> Result(store.TitlesAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_shown_title(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        title_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveShownTitleRow(held: 0) -> store.TitleNotHeld
+        sql.SaveShownTitleRow(held: _) -> store.TitleSaved
       }
     },
     refused: fn(constraint) { store.TitleRefused(constraint:) },
@@ -2674,6 +2736,7 @@ fn load_character(
           look: store.look(labels: row.look_labels, values: row.look_values),
           bones: row.bones,
           naming: naming(row.needs_rename),
+          shown_title_id: row.shown_title_id,
         ),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
@@ -3193,6 +3256,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     look: store.look(labels: row.look_labels, values: row.look_values),
     bones: row.bones,
     naming: naming(row.needs_rename),
+    shown_title_id: row.shown_title_id,
   )
 }
 

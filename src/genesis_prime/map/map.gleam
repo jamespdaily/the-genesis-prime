@@ -17,8 +17,9 @@
 //// This is the rule of a map's service shell (genesis_prime/platform/service/shell),
 //// started without a name by the map supervisor when Maps is first asked for
 //// it (genesis_prime/map/registry). Its players and their units live only
-//// in the process: a restart loses them, and each player's connection, which
-//// watches its map, ends (genesis_prime/connection/connection).
+//// in the process: a restart loses them, and each player's unit, which watches its
+//// map, ends with `MapLost`; its connection stays and joins the map Maps starts
+//// again (genesis_prime/connection/world).
 ////
 //// Join, from the map's side, and what the players in sight are told:
 ////
@@ -290,8 +291,9 @@
 ////   gate. `Failed` never restarts. The creature's own distance rule picks whom it aggroes.
 //// - **A stale life**: `tell_creature` addresses the life the spawn holds, so an `Approached` for a creature
 ////   that died before it arrives is dropped (as for a point spawn, below) and never reaches the next life.
-//// - **A map that crashes** loses `inside` with its players: it restarts from storage and every connection in
-////   it ends. A player that joins again has no `inside`, so its first event is an entry.
+//// - **A map that crashes** loses `inside` with its players: it restarts from storage and every unit in it
+////   ends with `MapLost`, and each player's connection joins the rebuilt map. A player that joins again has
+////   no `inside`, so its first event is an entry.
 //// - **A passed deadline**: the map adds no timer. The creature's route timer and its `HomeArrival` are its
 ////   own, and a gate `Approached` that starts a fight cancels the route timer in the same effects as its news,
 ////   after it (genesis_prime/unit/creature/creature `fought_breaking`).

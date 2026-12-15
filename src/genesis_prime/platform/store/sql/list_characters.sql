@@ -22,6 +22,7 @@ select
   look_values,
   bones,
   needs_rename,
+  shown_title_id,
   array(
     select item2_id
     from character_item

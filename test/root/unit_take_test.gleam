@@ -1531,6 +1531,83 @@ pub fn a_message_from_an_unattached_character_is_dropped_by_the_unit_for_each_ki
   })
 }
 
+/// A copy of the shown title is taken as the other copies are (`unit_take`'s sender guard): one
+/// from the attached character is applied and answered `Applied` for the title's kind and
+/// revision, its frame held with the burst while the unit is entering, and taken after a leave as
+/// the character's other messages are; one from a character the unit is not attached to is dropped in every stage. The
+/// character's side of the guard is the `Applied` row of `character_rule_test`.
+pub fn a_title_copy_is_taken_only_from_the_attached_character_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let copy_from = fn(from) {
+    unit_message.Copy(
+      from:,
+      revision: 1,
+      change: copy.TitleChanged(title_id: 3),
+      before: [],
+    )
+  }
+  // From the attached character, while entered: the 0x189 and the tell, then Applied.
+  let entered = unit_take_support.entered()
+  let #(titled, outs) =
+    unit_take_support.take(
+      state: entered,
+      input: from_character(copy_from(unit_take_support.the_character())),
+    )
+  assert ids(outs) == [0x0189] as "opcode.0x189 is written once"
+  assert list.contains(
+    outs,
+    out.ToCharacter(message: character_message.Applied(
+      from: entered.address,
+      kind: copy.TitleKind,
+      revision: 1,
+    )),
+  )
+    as "and the character is answered Applied(from the unit's address, TitleKind, revision 1)"
+  assert titled.unit.title_id == 3 as "and the unit holds the title"
+  // From the attached character, while entering: the frame is held with the burst, the rest goes.
+  let entering = unit_take_support.entering()
+  let #(held, entering_outs) =
+    unit_take_support.take(
+      state: entering,
+      input: from_character(copy_from(unit_take_support.the_character())),
+    )
+  assert ids(entering_outs) == [] as "an entering unit writes nothing at once"
+  let assert stage.Entering(held: [frame], ..) = held.stage
+    as "the 0x189 waits for the burst"
+  assert frame.message_id == 0x0189
+  // From the attached character, once ended: taken as the character's other messages are after
+  // a leave (`an_input_held_while_entering_...`), so the character is answered `Applied`.
+  let ended = unit_entry.ended(state: unit_take_support.entered())
+  let #(still_ended, ended_outs) =
+    unit_take_support.take(
+      state: ended,
+      input: from_character(copy_from(unit_take_support.the_character())),
+    )
+  assert still_ended.stage == stage.Ended && still_ended.unit.title_id == 3
+    as "an ended unit takes the title copy and stays ended"
+  assert list.contains(
+    ended_outs,
+    out.ToCharacter(message: character_message.Applied(
+      from: ended.address,
+      kind: copy.TitleKind,
+      revision: 1,
+    )),
+  )
+    as "and answers the character Applied for the title's kind and revision"
+  // From a character the unit is not attached to: dropped in every stage.
+  list.each(stages, fn(name) {
+    let unit = in_stage(stage: name)
+    let #(after, outs) =
+      unit_take_support.take(
+        state: unit,
+        input: from_character(copy_from(another_character())),
+      )
+    assert only_a_debug_line(outs:)
+      as { "a foreign title copy while " <> name <> " is a debug line" }
+    assert after == unit as { "and changes nothing while " <> name }
+  })
+}
+
 /// A report is answered in every stage, the camp's pull sends the leave and then the pull
 /// (`character_rule` `pull`), and the camp saves the report it gets; one from an unattached
 /// character changes no report counter and is not answered (Design 4.4, 4.2a).

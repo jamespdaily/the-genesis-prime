@@ -383,6 +383,7 @@ pub fn the_list_gives_the_accounts_characters_in_creation_order_and_no_other_acc
               look: [],
               bones: [],
               naming: NameStands,
+              shown_title_id: 0,
             ),
           ),
           store.ListedCharacter(
@@ -406,6 +407,7 @@ pub fn the_list_gives_the_accounts_characters_in_creation_order_and_no_other_acc
               look: [],
               bones: [],
               naming: NameStands,
+              shown_title_id: 0,
             ),
           ),
         ],
@@ -747,6 +749,7 @@ pub fn a_character_the_developer_tool_adds_is_listed_with_the_values_it_was_give
             look: [],
             bones: [],
             naming: NameStands,
+            shown_title_id: 0,
           ),
         ]),
         [],
@@ -1044,6 +1047,7 @@ pub fn a_create_stores_the_character_at_the_level_it_was_given_with_the_values_i
             ],
             bones: [0xBF800000, 0x3F800000, 0],
             naming: NameStands,
+            shown_title_id: 0,
           ),
         ]),
         [],
@@ -1081,6 +1085,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       look: [],
       bones: [],
       naming: NameStands,
+      shown_title_id: 0,
     )
   assert account_store_support.ask(
       store:,
@@ -1223,6 +1228,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
         look: [],
         bones: [],
         naming: NameStands,
+        shown_title_id: 0,
       ),
       character_support.epoch(1),
       None,

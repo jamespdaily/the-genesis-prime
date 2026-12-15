@@ -106,6 +106,10 @@ pub type Message {
   /// (genesis_prime/character/title_grant `decide`), the store saves it, and the client is sent
   /// the title as one owned title once the store has answered.
   TitleGranted(title_id: Int)
+  /// The player picked the title `title_id` (0 for none) in the character window, 0x078E
+  /// (genesis_prime/character/title_grant `can_show`). The character saves a title it may show and
+  /// copies it to the unit at the store's answer.
+  TitleShowRequested(title_id: Int)
   /// The unit `from` used the item `item_guid` and has already shown the cast and the item's
   /// new count (the prediction `ref` numbered, genesis_prime/unit/player/copies), against the unit's
   /// `facts`. The character spends the charge of the item it holds under that guid with the same rule
@@ -189,6 +193,10 @@ pub type Message {
   Camped(from: UnitAddress, report: Report)
   /// The unit `from` saw its map end: its last report.
   MapEnded(from: UnitAddress, report: Report)
+  /// The unit `from` saw its map end alone, with the world standing: its last report, and what the
+  /// next stay goes on from (`carried`). The character recovers: it saves the report and the
+  /// connection joins the rebuilt map (`after_save.Rejoining`), unless a leave is out.
+  MapLost(from: UnitAddress, carried: Carried, report: Report)
   /// The unit `from` ended, the last message of a unit that had begun: after the map's `Left`
   /// this is the end the leave waits for (the camp goes on to character select, a map change to
   /// its join); with no leave out it is an end with no camp and no map end. `carried` is what

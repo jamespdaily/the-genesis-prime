@@ -209,7 +209,6 @@ import genesis_prime/data/message/housing_plots.{HousingPlots}
 import genesis_prime/data/message/housing_residence.{HousingResidence}
 import genesis_prime/data/message/housing_residences.{HousingResidences}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
-import genesis_prime/data/message/owned_title_entry.{type OwnedTitleEntry}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/reward_properties
 import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
@@ -1487,7 +1486,6 @@ pub fn joined(
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
           // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the friendship lists
           // and 0x856 at a play, the quest log, the items, the loadout and the path.
-          let title_entries = title_grant.entries(tables:, held: titles)
           let block =
             list.flatten([
               [
@@ -1513,7 +1511,7 @@ pub fn joined(
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
-              titles_sent(entry:, entries: title_entries.sent),
+              titles_sent(entry:, tables:, held: titles),
               generic_unlocks_sent(entry:, entries: generic_unlocks),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
@@ -1642,7 +1640,8 @@ pub fn joined(
                 titles_left_out_warned(
                   entry:,
                   character:,
-                  left_out: title_entries.left_out,
+                  tables:,
+                  held: titles,
                 ),
               ]),
             ),
@@ -2069,12 +2068,13 @@ fn achievements_sent(
 /// lifetime) is logged by `titles_left_out_warned`.
 fn titles_sent(
   entry entry: Entry,
-  entries entries: List(OwnedTitleEntry),
+  tables tables: table_store.Tables,
+  held held: List(store.HeldTitle),
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  case entries {
+  case title_grant.entries(tables:, held:).sent {
     [] -> []
-    _ -> [Send(character_frame.owned_titles_frame(entries:))]
+    entries -> [Send(character_frame.owned_titles_frame(entries:))]
   }
 }
 
@@ -2097,17 +2097,18 @@ fn generic_unlocks_sent(
 fn titles_left_out_warned(
   entry entry: Entry,
   character character: Character,
-  left_out left_out: List(#(Int, String)),
+  tables tables: table_store.Tables,
+  held held: List(store.HeldTitle),
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  list.map(left_out, fn(title) {
+  list.map(title_grant.entries(tables:, held:).left_out, fn(title) {
     Warn(
       text: "a play of character "
       <> int.to_string(character_number(character))
       <> " leaves out title "
       <> int.to_string(title.0)
       <> " because "
-      <> title.1,
+      <> title_grant.refusal_text(refusal: title.1),
     )
   })
 }
@@ -2612,6 +2613,7 @@ fn attachment(
         items: 0,
         gear: 0,
         path: 0,
+        title: 0,
       )),
     )
   }

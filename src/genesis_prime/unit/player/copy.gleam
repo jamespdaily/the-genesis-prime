@@ -17,6 +17,8 @@
 ////      newly read as giving nothing, then the standing spells the worn items start or end (`standing`)
 //// Copy(revision, PathChanged(path), before)
 ////   ─▶ `before` only (the path's own frames are the character's): `copies` holds the path
+//// Copy(revision, TitleChanged(id), before)
+////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
 //// ```
 ////
 //// - **The standing spells follow the unit's frames**: a copy that changes them says so
@@ -32,6 +34,7 @@
 ////   new level, and a change of the worn items is a copy of its own, written as the look, the
 ////   properties, the warnings and the standing spells, in that order.
 
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/item/gear
@@ -39,7 +42,7 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, BarsChanged, GearChanged, ItemsChanged, LevelChanged,
-  PathChanged, QuestsChanged,
+  PathChanged, QuestsChanged, TitleChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -107,6 +110,9 @@ pub fn applied(
         // the copy.
         QuestsChanged(..) | PathChanged(..) ->
           Ok(Copied(state: held, outs: written, standing: False))
+        // The title is the unit's record's own: the player's client is told 0x189, each viewer
+        // is told by the news, and a viewer or ghost made later reads the record.
+        TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
         ItemsChanged(..) ->
@@ -132,6 +138,34 @@ pub fn applied(
       }
     }
   }
+}
+
+/// A copy of the title applied: the unit's record holds it, the player's own client is told
+/// (0x189 names the unit's own id, which a body shows too), then the map relays it to each viewer.
+fn titled(
+  held held: unit_state.State,
+  title_id title_id: Int,
+  written written: List(Out),
+) -> Copied {
+  let state =
+    unit_state.State(..held, unit: UnitCreatePlayer(..held.unit, title_id:))
+  Copied(
+    state:,
+    outs: list.flatten([
+      written,
+      [
+        out.Write(connection_frames.unit_title_frame(
+          unit_id: held.unit_id,
+          title_id:,
+        )),
+        out.TellMap(unit_tell.broadcast(
+          entered: state,
+          news: unit_news.TitleChanged(title_id:),
+        )),
+      ],
+    ]),
+    standing: False,
+  )
 }
 
 /// A copy of the bars applied: the held AMPs decide the standing spells, which start after

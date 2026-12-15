@@ -1,6 +1,6 @@
 //// Which messages to the character are a unit's last: the one
 //// answer the host's port, the link's telling and the tests share. A unit ends with exactly one
-//// of them: `UnitEnded`, `MapEnded` or `UnitFailed`, or `UnitLost` when the host saw it stop with
+//// of them: `UnitEnded`, `MapEnded`, `MapLost` or `UnitFailed`, or `UnitLost` when the host saw it stop with
 //// none.
 
 import genesis_prime/character/message.{type Message}
@@ -12,6 +12,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
   case message {
     message.UnitEnded(from:, ..)
     | message.MapEnded(from:, ..)
+    | message.MapLost(from:, ..)
     | message.UnitFailed(from:, ..)
     | message.UnitLost(from:) -> Ok(from)
     message.Start(..)
@@ -30,6 +31,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.GenericUnlockRequested(..)
     | message.PathExperienceAdd(..)
     | message.TitleGranted(..)
+    | message.TitleShowRequested(..)
     | message.Credited(..)
     | message.HeldChanged(..)
     | message.QuestDone(..)
@@ -62,7 +64,8 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
 /// (`UnitEnded`); `Error(Nil)` for any other message.
 pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
   case message {
-    message.UnitEnded(carried:, ..) -> Ok(carried)
+    message.UnitEnded(carried:, ..) | message.MapLost(carried:, ..) ->
+      Ok(carried)
     message.MapEnded(..)
     | message.UnitFailed(..)
     | message.UnitLost(..)
@@ -82,6 +85,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.GenericUnlockRequested(..)
     | message.PathExperienceAdd(..)
     | message.TitleGranted(..)
+    | message.TitleShowRequested(..)
     | message.Credited(..)
     | message.HeldChanged(..)
     | message.QuestDone(..)

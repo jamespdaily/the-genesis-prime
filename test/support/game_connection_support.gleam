@@ -555,6 +555,7 @@ pub fn character(
     look: [],
     bones: [],
     naming: NameStands,
+    shown_title_id: 0,
   )
 }
 
@@ -638,6 +639,7 @@ pub fn world_character() -> store.Character {
     look: character_tables.row_10_look(),
     bones: character_support.bones(48),
     naming: NameStands,
+    shown_title_id: 0,
   )
 }
 
@@ -4540,6 +4542,7 @@ pub fn session_in(
     plays: 0,
     paused: False,
     ending_by_ms: None,
+    recoveries: connection_state.no_recoveries,
     status:,
   )
 }

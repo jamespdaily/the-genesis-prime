@@ -1622,6 +1622,7 @@ pub fn character(
     look: [],
     bones: [],
     naming: NameStands,
+    shown_title_id: 0,
   )
 }
 

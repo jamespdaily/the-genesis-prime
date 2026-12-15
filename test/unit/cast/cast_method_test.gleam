@@ -17,6 +17,7 @@ import genesis_prime/data/message/cast_result.{
   type CastResult, CasterVitalCostResource1, CasterVitalCostResource3,
   CasterVitalCostResource5, Other, SpellCancelled,
 }
+import genesis_prime/data/message/crowd_control_state.{Silence}
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/spell_go
@@ -25,18 +26,30 @@ import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/message/spell_threshold_closed
 import genesis_prime/data/message/spell_threshold_index
 import genesis_prime/data/message/spell_threshold_opened
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug}
+import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/spell/spell_plan.{AtFirstGo, Spell}
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/spell_plan.{
+  type Plans, type Spell, AtFirstGo, CastGate, Spell, Stage,
+}
+import genesis_prime/shared/spell/target_mechanic.{Targeted, Targeting}
 import genesis_prime/shared/unit/unit_news.{CastFinished}
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/strike
+import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import shared/combat/rating_support
+import support/channel_support
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/cast/class_resource_support
@@ -1201,4 +1214,544 @@ pub fn a_multiphase_cast_cancelled_after_its_0x200_phase_starts_its_cooldown_at_
   let #(_, before) = press_in(cancel_after(0, 1100), 2500)
   assert is_accepted(effects: before)
     as "a cancel before the phase with the flag starts none"
+}
+
+// ------------------------------------------- a refused release of a charge
+
+/// Spell Surge Sustain (Spell4 43398, a ChargeRelease spell of the client's tables that
+/// costs 55 Focus) pressed by an Esper of class 7 who holds 100 Focus, with the abilities of
+/// `cast_support.abilities` after it in the bag (each at its index there plus 1).
+fn surge_scene() -> channel_support.Scene {
+  channel_support.focus_scene(
+    spell: spell_tables.client_spell(spell4_id: 43_398),
+    class_id: 7,
+    focus: 100.0,
+  )
+  |> channel_support.with_the_other_abilities
+}
+
+/// A charge opened at 1000 by this caster's press at the target, and its first level
+/// reached when the first timer fires at `level_at`: the state, the caster after paying
+/// the press and the steps so far.
+fn charged(
+  plans plans: Plans,
+  caster caster: cast_state.Caster,
+  bag_index bag_index: Int,
+  target target: Int,
+  level_at level_at: Option(Int),
+) -> #(cast_state.State, cast_state.Caster, List(Step)) {
+  let #(state, pressed) =
+    support.pressed_in(
+      plans:,
+      state: cast_state.new(),
+      caster:,
+      bag_index:,
+      target:,
+      at: 1000,
+    )
+  let paid = cast_cost.after_payments(caster:, effects: pressed)
+  case level_at, support.started_timers(effects: pressed) {
+    Some(at), [#(level, _), ..] -> {
+      let #(state, levelled) = support.fired(state:, timer: level, at:)
+      #(state, paid, [#(1000, pressed), #(at, levelled)])
+    }
+    Some(_), [] | None, _ -> #(state, paid, [#(1000, pressed)])
+  }
+}
+
+/// What a refused release leaves, in the order the client reads it: the refusal, then the
+/// 0x814 that closes the threshold and the 0x7fe that ends the base cast `base`, last of
+/// the steps; no cast live, no threshold open and no current cast.
+fn assert_charge_closed(
+  steps steps: List(Step),
+  state state: cast_state.State,
+  refusal refusal: String,
+  base base: Int,
+  why why: String,
+) -> Nil {
+  let closing =
+    why
+    <> ": opcode.0x814 and opcode.0x7fe: the client closes the threshold and ends the base cast only when the server says so, and sends nothing on a refused release (0x1405a5010 only reports it), so the refusal ends the charge at once; that choice is this project's own (the client is silent)"
+  assert lines(trace: trace(steps:))
+    |> list.reverse
+    |> list.take(3)
+    |> list.reverse
+    == [refusal, "814 " <> int.to_string(base) <> " 0", "7fe k1"]
+    as closing
+  assert dict.size(state.casts) == 0 && dict.is_empty(state.thresholds) as why
+  assert state.current == None as why
+}
+
+/// Surge Sustain charged by `surge_scene`'s press at 1000 with its first level reached at
+/// 1900, then released at 2500 and refused 167: the scene, the state and the caster after the
+/// release, the steps so far and the release's effects.
+fn surge_release_refused() -> #(
+  channel_support.Scene,
+  cast_state.State,
+  cast_state.Caster,
+  List(Step),
+  List(cast_state.Effect),
+) {
+  let scene = surge_scene()
+  let #(state, caster, steps) =
+    charged(
+      plans: scene.plans,
+      caster: scene.caster,
+      bag_index: 0,
+      target: 0,
+      level_at: Some(1900),
+    )
+  let #(state, release) =
+    support.pressed_in(
+      plans: scene.plans,
+      state:,
+      caster:,
+      bag_index: 0,
+      target: 0,
+      at: 2500,
+    )
+  #(scene, state, caster, list.append(steps, [#(2500, release)]), release)
+}
+
+pub fn a_release_the_rule_refuses_closes_the_threshold_and_ends_the_base_cast_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(scene, state, caster, steps, release) = surge_release_refused()
+  assert support.refusal_results(effects: release) == [167]
+    as "Spell4Thresholds 418 of Spell4 43398 (stage 43401, 900 ms) costs Focus on its row, which the server holds no cost for: the refusal is 167, and its cost is another issue's"
+  assert_charge_closed(
+    steps:,
+    state:,
+    refusal: "7fc 43401 167",
+    base: 43_398,
+    why: "a release refused 167",
+  )
+  let #(_, quick_draw) =
+    support.pressed_in(
+      plans: scene.plans,
+      state:,
+      caster:,
+      bag_index: support.quick_draw + 1,
+      target: 0,
+      at: 4000,
+    )
+  assert is_accepted(effects: quick_draw)
+    as "the base cast no longer counts as casting, so Quick Draw is not refused 13"
+}
+
+/// A release that a rule refuses: the plans and the caster that open the charge, what
+/// changes before the release (the caster it meets, the target it names, the state), and
+/// the closing trace expected after it.
+type Release {
+  Release(
+    reason: String,
+    plans: Plans,
+    bag_index: Int,
+    caster: cast_state.Caster,
+    at_release: fn(cast_state.Caster) -> cast_state.Caster,
+    target: Int,
+    release_target: Int,
+    level_at: Option(Int),
+    release_ms: Int,
+    plant: fn(cast_state.State) -> cast_state.State,
+    base: Int,
+    refusal: String,
+  )
+}
+
+/// A release of the fixture Charged Shot (base ability 34718, its first stage 34720 for a
+/// release before 1000 ms of charge, Spell4Thresholds 125) refused with `refusal`, changed
+/// by the fields a row sets.
+fn fixture_release(
+  reason reason: String,
+  plans plans: Plans,
+  refusal refusal: String,
+) -> Release {
+  Release(
+    reason:,
+    plans:,
+    bag_index: support.charged_shot,
+    caster: support.caster(),
+    at_release: fn(paid) { paid },
+    target: 0,
+    release_target: 0,
+    level_at: None,
+    release_ms: 1500,
+    plant: fn(state) { state },
+    base: 34_718,
+    refusal:,
+  )
+}
+
+/// The fixture Charged Shot with `change` made to its first stage.
+fn charged_shot_whose_first_stage(change change: fn(Spell) -> Spell) -> Plans {
+  let shot = support.ability(base: 20_684)
+  let assert [first, ..rest] = shot.stages as "Charged Shot's charge has stages"
+  support.plans_with(
+    spell: Spell(..shot, stages: [
+      Stage(..first, spell: change(first.spell)),
+      ..rest
+    ]),
+  )
+}
+
+/// The stage a release of the fixture Charged Shot before 1000 ms of charge casts.
+fn first_stage_of(plans plans: Plans) -> Spell {
+  let assert [first, ..] = support.ability_in(plans:, base: 20_684).stages
+    as "Charged Shot's charge has stages"
+  first.spell
+}
+
+/// A Warrior at its start: 0 Kinetic Energy in slot 1, so no cost of that slot is met.
+fn empty_handed() -> cast_state.Caster {
+  support.caster_holding(
+    resources: class_resource_support.new(
+      resource: class_resource_support.resource_of(1),
+    ),
+  )
+}
+
+/// The state with a cooldown of `cooldown_ms` started at `from_ms` on the spell's own
+/// Spell4 id.
+fn cooling(
+  state state: cast_state.State,
+  spell spell: Spell,
+  cooldown_ms cooldown_ms: Int,
+  from_ms from_ms: Int,
+) -> cast_state.State {
+  cast_state.State(
+    ..state,
+    cooldowns: cooldown.start(
+      book: state.cooldowns,
+      keys: cooldown.keys(
+        spell4_id: spell.spell4_id,
+        spell4_base_id: spell.spell4_base_id,
+        spell_groups: [],
+        cooldown_groups: [],
+      ),
+      cooldown_ms:,
+      now_ms: from_ms,
+    ),
+  )
+}
+
+/// The state with the caster holding Silence, as a restriction row of a cast of its own
+/// would put it there.
+fn silenced(state state: cast_state.State) -> cast_state.State {
+  cast_state.State(
+    ..state,
+    restrictions: dict.insert(
+      state.restrictions,
+      unit_properties.Source(cast_id: 5, effect_id: Spell4EffectsId(1)),
+      cast_state.HeldRestriction(state: Silence, instance_id: 1),
+    ),
+  )
+}
+
+pub fn a_release_refused_for_any_reason_closes_the_threshold_and_ends_the_base_cast_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let surge = surge_scene()
+  let silence_bit =
+    int.bitwise_shift_left(1, crowd_control_state.to_value(Silence))
+  let silence_result =
+    int.to_string(crowd_control.caster_result(state: Silence))
+  let rows = [
+    // Rows of the client's tables.
+    Release(
+      ..fixture_release(
+        reason: "table row: the unheld Focus cost of a threshold row (Spell4Thresholds 418 of Spell4 43398)",
+        plans: surge.plans,
+        refusal: "7fc 43401 167",
+      ),
+      bag_index: 0,
+      caster: surge.caster,
+      level_at: Some(1900),
+      release_ms: 2500,
+      base: 43_398,
+    ),
+    Release(
+      ..fixture_release(
+        reason: "table row: a vital short on a threshold row (Spell4Thresholds 417 of Spell4 43398 costs 25 of class vital 19), by a caster left with 10 of it",
+        plans: surge.plans,
+        refusal: "7fc 43400 54",
+      ),
+      bag_index: 0,
+      caster: surge.caster,
+      at_release: fn(paid) {
+        cast_state.Caster(
+          ..paid,
+          resources: support.holding(class_id: 7, value: 10.0),
+        )
+      },
+      base: 43_398,
+    ),
+    // Planted rows on the fixture Charged Shot. A scan of the 231 stage rows of the 309
+    // Spell4Thresholds parents in the fixture tables found: no ChargeRelease stage has a
+    // CastGate (151) and no caster mask holds the Silence bit; the other reasons below
+    // are reached by a table row, named in each reason, but the fixture shot is planted
+    // so a cause can be changed alone.
+    Release(
+      ..fixture_release(
+        reason: "planted: an innate slot cost the caster cannot pay (table rows: Spell4 41759 and 41760 of parent 42026)",
+        plans: charged_shot_whose_first_stage(change: fn(stage) {
+          Spell(..stage, costs: [
+            spell_plan.SlotCost(slot: 1, amount: 3, result: 51),
+          ])
+        }),
+        refusal: "7fc 34720 51",
+      ),
+      at_release: fn(_) { empty_handed() },
+    ),
+    Release(
+      ..fixture_release(
+        reason: "planted: Silence held while the stage masks it (no table row masks Silence)",
+        plans: charged_shot_whose_first_stage(change: fn(stage) {
+          Spell(..stage, caster_cc_mask: silence_bit)
+        }),
+        refusal: "7fc 34720 " <> silence_result,
+      ),
+      plant: silenced,
+    ),
+    Release(
+      ..fixture_release(
+        reason: "planted: a caster who died while charging (a state of the caster, not of a row)",
+        plans: support.plans(),
+        refusal: "7fc 34720 57",
+      ),
+      at_release: fn(_) { support.dead_caster() },
+    ),
+    fixture_release(
+      reason: "planted: a cast condition the caster fails (no ChargeRelease stage has one)",
+      plans: charged_shot_whose_first_stage(change: fn(stage) {
+        Spell(..stage, caster_cast: CastGate(prerequisite: support.in_combat()))
+      }),
+      refusal: "7fc 34720 151",
+    ),
+    Release(
+      ..fixture_release(
+        reason: "planted: a release that names no unit for a Targeted ability (table row: base 32825 is Targeted)",
+        plans: support.plans_with(
+          spell: Spell(
+            ..support.ability(base: 20_684),
+            targeting: Targeting(
+              kind: Targeted,
+              mechanics_flags: 0,
+              valid_targets: 0,
+            ),
+          ),
+        ),
+        refusal: "7fc 34718 91",
+      ),
+      target: support.creature_in_sight_unit_id,
+    ),
+    Release(
+      ..fixture_release(
+        reason: "planted: a stage cooldown with 4700 ms left, past the 500 ms queue window (table row: Spell4 41926 has 15000 ms)",
+        plans: support.plans(),
+        refusal: "7fc 34720 15",
+      ),
+      plant: fn(state) {
+        cooling(
+          state:,
+          spell: first_stage_of(plans: support.plans()),
+          cooldown_ms: 5000,
+          from_ms: 1200,
+        )
+      },
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(state, paid, steps) =
+      charged(
+        plans: row.plans,
+        caster: row.caster,
+        bag_index: row.bag_index,
+        target: row.target,
+        level_at: row.level_at,
+      )
+    let #(state, release) =
+      support.pressed_in(
+        plans: row.plans,
+        state: row.plant(state),
+        caster: row.at_release(paid),
+        bag_index: row.bag_index,
+        target: row.release_target,
+        at: row.release_ms,
+      )
+    assert_charge_closed(
+      steps: list.append(steps, [#(row.release_ms, release)]),
+      state:,
+      refusal: row.refusal,
+      base: row.base,
+      why: row.reason,
+    )
+  })
+}
+
+pub fn a_press_after_a_refused_release_is_not_refused_13_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(scene, state, caster, steps, release) = surge_release_refused()
+  assert support.refusal_results(effects: release) == [167]
+    as "the release is refused, as in the failing case of the refusal test"
+  let #(_, quick_draw) =
+    support.pressed_in(
+      plans: scene.plans,
+      state:,
+      caster:,
+      bag_index: support.quick_draw + 1,
+      target: 0,
+      at: 4000,
+    )
+  assert is_accepted(effects: quick_draw)
+    as "a press of another ability is accepted after the refusal, not refused 13 (Quick Draw is refused 13 while the charge's base cast is live)"
+  let #(_, again) =
+    support.pressed_in(
+      plans: scene.plans,
+      state:,
+      caster: scene.caster,
+      bag_index: 0,
+      target: 0,
+      at: 4000,
+    )
+  assert list.take(lines(trace: trace(steps: [#(4000, again)])), 2)
+    == ["7fd k1", "816 43398 43398 0 k1"]
+    as "the same ability opens a new charge, as a first press does"
+  let assert [first_steps, ..] = steps
+  assert support.payments(effects: again) != []
+    && support.payments(effects: again)
+    == support.payments(effects: first_steps.1)
+    as "and pays its base cost again, as the first press did"
+}
+
+pub fn a_release_that_waits_for_a_cooldown_keeps_the_charge_open_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let plans = support.plans()
+  let #(state, _, _) =
+    charged(
+      plans:,
+      caster: support.caster(),
+      bag_index: support.charged_shot,
+      target: 0,
+      level_at: None,
+    )
+  let state =
+    cooling(
+      state:,
+      spell: first_stage_of(plans:),
+      cooldown_ms: 700,
+      from_ms: 1000,
+    )
+  let #(state, release) =
+    press(state:, bag_index: support.charged_shot, at: 1500)
+  assert is_held(effects: release)
+    as "the stage's own cooldown has 200 ms left, within the 500 ms queue window: the release waits"
+  assert dict.size(state.thresholds) == 1
+    as "a release that only waits leaves the charge open: no 0x814, no 0x7fe"
+  let assert [#(waiting, _)] = support.started_timers(effects: release)
+  let #(state, again) = press(state:, bag_index: support.charged_shot, at: 1600)
+  assert support.written_ids(effects: again) == [0x07FC]
+    && support.refusal_results(effects: again) == [13]
+    as "a second release while the first waits is refused 13 and leaves the charge open too"
+  assert dict.size(state.thresholds) == 1
+  let #(state, fired) = support.fired(state:, timer: waiting, at: 1700)
+  assert list.contains(support.written_ids(effects: fired), 0x0814)
+    as "the waiting release is cast when its cooldown ends, and the charge closes then"
+  assert dict.is_empty(state.thresholds)
+}
+
+pub fn a_second_release_the_rule_refuses_while_a_first_release_waits_keeps_the_charge_open_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let plans = support.plans()
+  let #(state, _, steps) =
+    charged(
+      plans:,
+      caster: support.caster(),
+      bag_index: support.charged_shot,
+      target: 0,
+      level_at: None,
+    )
+  let state =
+    cooling(
+      state:,
+      spell: first_stage_of(plans:),
+      cooldown_ms: 700,
+      from_ms: 1000,
+    )
+  let #(state, first) = press(state:, bag_index: support.charged_shot, at: 1500)
+  assert is_held(effects: first)
+    as "the stage's cooldown ends at 1700, within the 500 ms queue window: the first release waits"
+  let assert [#(waiting, _)] = support.started_timers(effects: first)
+  let #(state, second) =
+    support.pressed_in(
+      plans:,
+      state:,
+      caster: support.dead_caster(),
+      bag_index: support.charged_shot,
+      target: 0,
+      at: 1600,
+    )
+  assert support.refusal_results(effects: second) == [57]
+    as "a second release by a caster who died is refused 57, a refusal other than the 13 of a held release"
+  assert support.written_ids(effects: second) == [0x07FC]
+    as "the refusal writes no 0x814 and no 0x7fe: the waiting release still holds the charge open"
+  assert dict.size(state.thresholds) == 1
+  let #(state, fired) = support.fired(state:, timer: waiting, at: 1700)
+  assert lines(trace: trace(steps: list.append(steps, [#(1700, fired)])))
+    == [
+      "7fd k1",
+      "816 34718 34718 0 k1",
+      "7fd k2",
+      "7f4 k2 p0",
+      "7fe k2",
+      "814 34718 0",
+      "7fe k1",
+    ]
+    as "the waiting release is cast as a release of the open charge, and the charge closes after its stage"
+  assert dict.is_empty(state.thresholds)
+}
+
+pub fn a_refused_rapid_tap_press_leaves_its_window_to_its_timer_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let shred = support.ability(base: 23_148)
+  let assert [first, ..rest] = shred.stages as "Shred's taps have stages"
+  let plans =
+    support.plans_with(
+      spell: Spell(..shred, stages: [
+        Stage(
+          ..first,
+          spell: Spell(..first.spell, costs: [
+            spell_plan.SlotCost(slot: 1, amount: 3, result: 51),
+          ]),
+        ),
+        ..rest
+      ]),
+    )
+  let #(state, opened) =
+    support.pressed_in(
+      plans:,
+      state: cast_state.new(),
+      caster: empty_handed(),
+      bag_index: support.shred,
+      target: 0,
+      at: 1000,
+    )
+  let assert [#(window, 4000), ..] = support.started_timers(effects: opened)
+    as "the first tap opens a window of 4000 ms"
+  let #(state, tap) =
+    support.pressed_in(
+      plans:,
+      state:,
+      caster: empty_handed(),
+      bag_index: support.shred,
+      target: 0,
+      at: 3000,
+    )
+  assert refusal_line(effects: tap)
+    == "7fc " <> int.to_string(first.spell.spell4_id.value) <> " 51"
+    as "a tap whose stage the caster cannot pay is refused and writes nothing else: no 0x814"
+  assert dict.size(state.thresholds) == 1
+    as "only a ChargeRelease release closes its threshold on a refusal: the tap's window stays open"
+  let #(state, ended) = support.fired(state:, timer: window, at: 5000)
+  assert ended == []
+    as "the window ends by its own timer, which writes nothing (opcode.0x816)"
+  assert dict.is_empty(state.thresholds)
 }

@@ -64,6 +64,8 @@ pub type Intent {
   Friendship(asked: friendship.Asked)
   /// 0x078F, the claim of the daily login rewards (its body is empty).
   DailyLogin
+  /// 0x078E, the choice of the title the player shows (0 shows none).
+  TitleShowRequest(title_id: Int)
   /// 0x0400, the use of the generic unlock of the held item at a place.
   GenericUnlock(request: GenericUnlockRequest)
   /// 0x06BD, the unlock of a path in the path window (the path is the message's 3 bits).

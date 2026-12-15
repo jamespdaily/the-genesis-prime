@@ -26,6 +26,7 @@ import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/socket/script.{type Scripts}
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/root/server
 import genesis_prime/shared/player/zone_welcome
@@ -199,7 +200,7 @@ pub fn run_logged(
   run_planned(
     folder:,
     rule:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     with: fn(builder) { builder },
     actions: wire_replay.plan,
   )
@@ -252,7 +253,7 @@ pub fn run_actions(
   run_planned(
     folder:,
     rule:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     with: fn(builder) { builder },
     actions:,
   )
@@ -264,7 +265,7 @@ pub fn run_actions(
 pub fn run_with(
   folder folder: String,
   rule rule: step.ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   with with: fn(supervisor.Builder) -> supervisor.Builder,
 ) -> Result(Nil, Failure) {
@@ -281,7 +282,7 @@ pub fn run_giving_up(
   run_giving_up_with(
     folder:,
     rule:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     with: fn(builder) { builder },
   )
 }
@@ -291,7 +292,7 @@ pub fn run_giving_up(
 pub fn run_giving_up_with(
   folder folder: String,
   rule rule: step.ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   with with: fn(supervisor.Builder) -> supervisor.Builder,
 ) -> Result(Nil, Failure) {
@@ -310,7 +311,7 @@ pub fn run_giving_up_with(
 fn run_planned(
   folder folder: String,
   rule rule: step.ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   with with: fn(supervisor.Builder) -> supervisor.Builder,
   actions actions: fn(Session) -> List(Action),
@@ -333,7 +334,7 @@ fn run_planned(
 pub fn run_scripted(
   folder folder: String,
   rule rule: step.ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   with with: fn(supervisor.Builder) -> supervisor.Builder,
   actions actions: fn(Session) -> List(Action),
@@ -357,7 +358,7 @@ pub fn run_scripted(
 pub fn run_scripted_giving_up(
   folder folder: String,
   rule rule: step.ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   scripts scripts: fn(wire_replay.Replay) -> Scripts,
   after_start after_start: fn(ask_support.Server, wire_replay.Replay) -> Nil,
@@ -378,7 +379,7 @@ pub fn run_scripted_giving_up(
 fn run_waiting(
   folder folder: String,
   rule rule: step.ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   with with: fn(supervisor.Builder) -> supervisor.Builder,
   actions actions: fn(Session) -> List(Action),

@@ -9,7 +9,9 @@
 import character/ability/limited_action_set_support
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/character
 import genesis_prime/character/world_entry
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/gear
@@ -92,7 +94,15 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
     as "the gear is what the worn items give"
   assert start.path == character.path as "the path is the character row's"
   assert start.revisions
-    == copy.Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 0)
+    == copy.Revisions(
+      bars: 0,
+      level: 0,
+      quests: 0,
+      items: 0,
+      gear: 0,
+      path: 0,
+      title: 0,
+    )
     as "a play starts every revision at 0"
   assert #(
       start.move_seq,
@@ -262,4 +272,68 @@ pub fn the_entry_builds_the_start_at_the_join_and_the_block_at_the_answer_test()
   assert first_block != [] && second_block != []
     as "the character's block is built at the answer, whose frames the unit writes between its 0x19B and its 0x636"
   Nil
+}
+
+pub fn a_map_rejoin_keeps_the_saved_title_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = character_tables.shared()
+  // The character saved title 6 in its earlier stay (`loaded.shown_title_id` holds it once the
+  // store answered), and a move to another map asks the new map to join the same character.
+  let played = world_entry_support.a_character()
+  let titled =
+    character.State(
+      ..played,
+      loaded: store.Character(..played.loaded, shown_title_id: 6),
+    )
+  let there =
+    place_support.at(
+      world_id: 426,
+      world_zone_id: 648,
+      x: 4098.0,
+      y: -665.0,
+      z: -5165.0,
+    )
+  let assert Ok(#(_, effects)) =
+    world_entry.rejoining(
+      character: titled,
+      moving: False,
+      place: there,
+      health: None,
+      told: None,
+      connection: ConnectionId(1),
+      tables:,
+      visibility: dict.new(),
+      origin: origin(),
+    )
+    as "the character entered this world once, so the tables hold the rows its unit starts from"
+  let joins =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        world_entry.AskMap(message: map_message.Join(character:, ..), ..) ->
+          Ok(character.shown_title_id)
+        _ -> Error(Nil)
+      }
+    })
+  assert joins == [6]
+    as "the map is asked to create the unit of the character with its saved title, so the new map's 0x262 carries it"
+  let assert Ok(#(_, effects)) =
+    world_entry.rejoining(
+      character: played,
+      moving: False,
+      place: there,
+      health: None,
+      told: None,
+      connection: ConnectionId(1),
+      tables:,
+      visibility: dict.new(),
+      origin: origin(),
+    )
+  assert list.any(effects, fn(effect) {
+    case effect {
+      world_entry.AskMap(message: map_message.Join(character:, ..), ..) ->
+        character.shown_title_id == 0
+      _ -> False
+    }
+  })
+    as "a character that saved no title joins with none"
 }

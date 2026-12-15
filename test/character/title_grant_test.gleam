@@ -96,6 +96,10 @@ pub fn the_title_gaps_are_listed_with_their_reason_test() -> Nil {
       "nothing sets a saved title's revoked flag, and a grant always sends revoked 0",
     ),
     #(
+      "a shown title that is later revoked or expires",
+      "nothing takes it off the unit, so it stays shown until the player chooses again",
+    ),
+    #(
       "a grant of a title the character owns",
       "the server sends nothing and tells the player the title is held",
     ),
@@ -114,8 +118,8 @@ pub fn the_title_gaps_are_listed_with_their_reason_test() -> Nil {
     assert list.contains(printed, entry.missing)
       as { subject <> ": the coverage measure prints it" }
   })
-  assert list.length(entered) == 3
-    as "the titles' gaps are these three: nothing else is left out"
+  assert list.length(entered) == 4
+    as "the titles' gaps are these four: nothing else is left out"
   let assert Ok(checker) =
     list.find(printed, fn(line) {
       string.contains(line, "a player's owned titles (type 288)")

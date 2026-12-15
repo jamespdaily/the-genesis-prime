@@ -179,7 +179,7 @@ pub fn create(
     bone_values: character.bones,
     pvp_flags: 0,
     premium_tier: 0,
-    title_id: 0,
+    title_id: character.shown_title_id,
     tail: unit_fields.tail(
       stats: [
         unit_fields.integer_stat(

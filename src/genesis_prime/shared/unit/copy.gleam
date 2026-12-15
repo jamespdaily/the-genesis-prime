@@ -15,6 +15,9 @@
 ////   `Copies.path`, because the path changes in a play (the path window) while `Identity` is
 ////   constant, and the unit writes no frame for it: the client was told in the character's own
 ////   frames.
+//// - **`TitleKind` carries the title the player shows** (the character window's pick, 0x78E):
+////   the unit holds it as `state.unit.title_id`, writes 0x189 for its own unit and tells its
+////   viewers, and a viewer that comes later is created with it in the 0x262.
 //// - **`QuestsKind` carries the quest view and the spell buttons the client holds** (7a2): what
 ////   the unit reads of the log (`state.quests_of`, the departures a use opens) and the spells a
 ////   press may cast for an open objective (`cast.shortcut`).
@@ -44,6 +47,7 @@ pub type Kind {
   ItemsKind
   GearKind
   PathKind
+  TitleKind
 }
 
 /// What one copy holds.
@@ -64,6 +68,11 @@ pub type Change {
   /// path window, whole: the unit holds it and writes nothing; the character has written the
   /// client's frames of the change.
   PathChanged(path: Int)
+  /// The title the player shows (a CharacterTitle id, 0 for none) after a pick in the
+  /// character window, whole: the unit writes 0x189 for its own unit to the player's client,
+  /// holds the title as `state.unit.title_id`, which its 0x262 for a later viewer carries, and
+  /// tells its viewers `unit_news.TitleChanged`.
+  TitleChanged(title_id: Int)
   /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
   /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
   /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
@@ -109,6 +118,7 @@ pub type Revisions {
     items: Int,
     gear: Int,
     path: Int,
+    title: Int,
   )
 }
 
@@ -121,6 +131,7 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     ItemsKind -> revisions.items
     GearKind -> revisions.gear
     PathKind -> revisions.path
+    TitleKind -> revisions.title
   }
 }
 
@@ -137,6 +148,7 @@ pub fn with_revision(
     ItemsKind -> Revisions(..revisions, items: revision)
     GearKind -> Revisions(..revisions, gear: revision)
     PathKind -> Revisions(..revisions, path: revision)
+    TitleKind -> Revisions(..revisions, title: revision)
   }
 }
 
@@ -149,5 +161,6 @@ pub fn kind_of(change change: Change) -> Kind {
     ItemsChanged(..) -> ItemsKind
     GearChanged(..) -> GearKind
     PathChanged(..) -> PathKind
+    TitleChanged(..) -> TitleKind
   }
 }

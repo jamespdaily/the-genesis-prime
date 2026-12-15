@@ -1040,13 +1040,18 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
         ),
       ),
     )
-  let #(_, ended) = taken(begun, WatchEnded(unit_process.map_watch))
+  let #(waiting, _) = taken(begun, WatchEnded(unit_process.map_watch))
+  let #(_, ended) =
+    taken(
+      waiting,
+      OwnEvent(step.ServiceTimerFired(unit_process.map_loss_timer)),
+    )
   let assert [last] =
     list.filter_map(ended, fn(effect) {
       case effect {
         OwnEffect(step.Send(
           message: mail.ToCharacter(
-            message: character_message.MapEnded(report:, ..),
+            message: character_message.MapLost(report:, ..),
             ..,
           ),
           ..,
@@ -1054,7 +1059,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
         _ -> Error(Nil)
       }
     })
-    as "the unit's map ending gives one last report"
+    as "the unit's map lost, after its grace, gives one last report"
   assert last.place == saved_place
     as "the saved place is the place of the unit's last report"
   assert last.health == saved_health

@@ -1,7 +1,8 @@
 //// The player's stay in the world on the game connection
 //// (genesis_prime/connection/connection): world entry's answers, the camp, the saves
 //// of the player's place and their answers, leaving the map, and joining again
-//// at another place (the Holocrypt, a departures landing, a `!go`).
+//// at another place (the Holocrypt, a departures landing, a `!go`) or at the same one
+//// after the map's crash.
 ////
 //// - **Entering the world** is world entry's own feature
 ////   (genesis_prime/character/world_entry), as character select is: it asks the
@@ -10,11 +11,32 @@
 ////   the map when it is not running (genesis_prime/map/registry); a map
 ////   that cannot be reached, ends before its answer or gives none in time
 ////   ends the connection with reason 8, as the store does.
-//// - **In the world** the connection watches its map (watch 2): the map's
-////   end, a crash or a restart of Maps, ends the connection with 0x036A
-////   reason 8, since the player is gone from the world. The map watches the
-////   connection, so a connection that ends leaves its map. A takeover ends
-////   it with reason 19, as in character select.
+//// - **In the world** the unit watches its map, and the connection watches its unit. The
+////   map's crash reaches the connection as the unit's last message `MapLost` (with the unit's
+////   last report, as `UnitEnded` has), and the connection stays. The character takes the
+////   unit's end as `unit_end_wanted` and `last_report_taken` do, leaves the stay as a map change
+////   does (chat groups, loot, its timers) without a leave to the unit, and saves the report's
+////   place and health with `after_save.Rejoining`. The answer of that save, whatever it is
+////   (a warning when there is none), goes to `rejoin` with that place and health and no
+////   `told`, which is a move to the place the player already holds: world entry's `rejoining`
+////   builds the in-world burst, Maps starts the map again empty and its Join answers with a new
+////   unit. The client is sent a new 0xAD, which makes it remove every unit and load the world
+////   again (0x1403b6de0), then the burst of any entry. A map that cannot be reached, that
+////   ends before its answer, gives none in time, or whose unit does not start ends the
+////   connection with reason 8, as every other join does; the place is saved already. A unit that
+////   ended with no last message (`UnitLost`) and the world's own end (`MapEnded`) end the
+////   connection with reason 8. The map watches the connection, so a connection that ends leaves
+////   its map. A takeover ends it with reason 19, as in character select.
+//// - **A leave that has started wins over `MapLost`**, in either order of the two messages: a
+////   character with a leave out (`State.leaving`) takes `MapLost` as the old unit's end
+////   (`leave_progressed`) and keeps the destination or the exit it asked for, and one with a pull
+////   out for a camp or an end answers it with the report `MapLost` carries and goes on to that camp
+////   or end, so no recovery starts and no logout continuation is lost. Only a character that
+////   still means to play, or whose pull is a periodic save, recovers.
+//// - **A recovery is bounded**: the connection's session, which lives in the connection process and so
+////   outlives each map and each character state, counts the recoveries: at most 3, and the count restarts when 60 s have
+////   passed since the last recovery began (both numbers this project's guesses). A `MapLost` past
+////   the budget ends the connection with reason 8, as a world's end does, the report saved.
 //// - **A 0xC0 leaves the world in this order** (the character's rule, `character_rule` `pull`
 ////   and `after_save`): its chat groups left, its timers cancelled and its unit's casts and
 ////   strikes left (the 0x355 of its unit is sent to each viewer), the watch on the map dropped,
@@ -95,7 +117,9 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/item_expiry
-import genesis_prime/shared/player/after_save.{Camped, Leaving, Playing}
+import genesis_prime/shared/player/after_save.{
+  Camped, Leaving, Playing, Rejoining,
+}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
@@ -120,6 +144,7 @@ fn outside_the_world(
       case character.asking {
         option.Some(character_ask.SavingPlace(then: Leaving(..)))
         | option.Some(character_ask.SavingPlace(then: Camped))
+        | option.Some(character_ask.SavingPlace(then: Rejoining(..)))
         | option.Some(character_ask.LeavingMap(..)) -> Continue(session, [])
         option.Some(character_ask.SavingPlace(then: Playing))
         | option.Some(character_ask.TurningIn(..))
@@ -137,6 +162,7 @@ fn outside_the_world(
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.SavingTitle(..))
+        | option.Some(character_ask.SavingShownTitle(..))
         | option.Some(character_ask.Binding(..))
         | option.Some(character_ask.Informing(..))
         | option.Some(character_ask.Finding(..))
@@ -585,8 +611,54 @@ pub fn save_answered(
         Leaving(notice:) -> connection_state.left(session:, lines:, notice:)
         Camped ->
           panic as "a camp's save goes on to the map's leave inside the character"
+        Rejoining(place:, health:) ->
+          recovered(session:, now:, holder:, lines:, place:, health:)
       }
     connection_exchange.Asking(..) as ended | Done(..) as ended -> ended
+  }
+}
+
+/// The save of a map's loss is answered: the player joins `place` again in a new map, unless
+/// the connection has made all the recoveries its budget allows (`recovery_begun`), when it ends
+/// with reason 8 as a world's end does, the place saved already.
+fn recovered(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  lines lines: List(Effect(ConnectionEffect(Request))),
+  place place: Place,
+  health health: Option(Int),
+) -> exchange.Handled(Session) {
+  case connection_state.recovery_begun(recoveries: session.recoveries, now:) {
+    Error(Nil) ->
+      connection_state.left(
+        session:,
+        lines: list.append(lines, [
+          connection_state.log(
+            session:,
+            level: LogWarning,
+            text: "the map was lost again after the recoveries the connection's budget allows, so the connection ends",
+          ),
+        ]),
+        notice: option.Some(LostUserServer),
+      )
+    Ok(recoveries) ->
+      case connection_state.character_of(session.status) {
+        option.Some(character) ->
+          rejoin(
+            session: Session(..session, recoveries:),
+            now:,
+            holder:,
+            character:,
+            carried: session.carried,
+            place:,
+            health:,
+            told: option.None,
+            written: lines,
+          )
+        option.None ->
+          panic as "the player is in the world while its ask is answered"
+      }
   }
 }
 

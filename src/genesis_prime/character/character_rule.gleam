@@ -218,7 +218,7 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
-  PathChanged, QuestsChanged,
+  PathChanged, QuestsChanged, TitleChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -402,6 +402,7 @@ fn sent_by(
     | character_message.Faced(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
+    | character_message.MapLost(..)
     | character_message.UnitFailed(..)
     | character_message.UnitLost(..)
     | character_message.Fired(..)
@@ -420,6 +421,7 @@ fn sent_by(
     | character_message.GenericUnlockRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
+    | character_message.TitleShowRequested(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -465,6 +467,8 @@ fn taken(
       path_gain_chosen(state:, rules:, amount:)
     character_message.TitleGranted(title_id:) ->
       title_chosen(state:, rules:, title_id:)
+    character_message.TitleShowRequested(title_id:) ->
+      title_show_requested(state:, rules:, title_id:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -537,6 +541,20 @@ fn taken(
               )
             },
           )
+      }
+    character_message.MapLost(from:, report:, ..) ->
+      case unit_end_wanted(state:, from:) {
+        False -> dropped(state:, what: "a map's loss")
+        True -> {
+          let pulling = state.pulling
+          last_report_taken(
+            state: State(..state, unit_ended: True),
+            report: Some(report),
+            then: fn(state) {
+              map_lost(state:, rules:, now:, from:, report:, pulling:)
+            },
+          )
+        }
       }
     character_message.UnitEnded(from:, report:, ..) ->
       case unit_end_wanted(state:, from:) {
@@ -780,7 +798,7 @@ fn map_change_taken(
   health health: Option(Int),
   told told: Option(String),
 ) -> #(State, List(Out)) {
-  let #(state, left_behind) = left_behind(state:)
+  let #(state, left_behind) = left_behind(state:, unit_told: True)
   let #(state, asked) =
     leave_asked(state:, then: character_ask.JoinAt(place:, health:, told:))
   #(state, list.append(left_behind, asked))
@@ -788,16 +806,23 @@ fn map_change_taken(
 
 /// What the character gives up as the stay ends, in the order main's `world_left` gave it: its
 /// chat groups, whispers and zone channel (`chat.left`), the drops in its holder, its five timers,
-/// and the unit's own leave (its viewers, casts, strikes and regeneration, the host's `ToUnit(Leave)`).
-fn left_behind(state state: State) -> #(State, List(Out)) {
+/// and the unit's own leave (its viewers, casts, strikes and regeneration, the host's
+/// `ToUnit(Leave)`), which a unit that has ended is not told (`unit_told`).
+fn left_behind(
+  state state: State,
+  unit_told unit_told: Bool,
+) -> #(State, List(Out)) {
   let #(state, chat_outs) =
     chat_decided(state:, chat: state.chat, effects: chat.left(state.chat))
   #(
     State(..state, loot_holder: loot_holder.cleared(holder: state.loot_holder)),
-    list.append(chat_outs, [
-      ToUnit(unit_message.Leave(from: state.address)),
-      CancelsStayTimers,
-    ]),
+    list.append(chat_outs, case unit_told {
+      True -> [
+        ToUnit(unit_message.Leave(from: state.address)),
+        CancelsStayTimers,
+      ]
+      False -> [CancelsStayTimers]
+    }),
   )
 }
 
@@ -816,7 +841,7 @@ fn leave_asked(
         unit: state.unit,
         then:,
         left: False,
-        ended: False,
+        ended: state.unit_ended,
       )),
     ),
     [AskMap(message: map_message.Leave(unit: state.unit), kind:)],
@@ -983,6 +1008,8 @@ fn read_store(
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
     character_ask.ReadSavingTitle(title_id:, answer:) ->
       titles_answered(state:, title_id:, answer:)
+    character_ask.ReadSavingShownTitle(title_id:, answer:) ->
+      title_show_answered(state:, title_id:, answer:)
   }
 }
 
@@ -1259,6 +1286,7 @@ fn read_map(
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
+    | character_ask.SavingShownTitle(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
     | character_ask.Finding(..)
@@ -1283,7 +1311,7 @@ fn after_save(
         leave_asked(state:, then: character_ask.ToCharacterSelect)
       #(state, list.append(lines, asked))
     }
-    after_save.Playing | after_save.Leaving(..) -> #(
+    after_save.Playing | after_save.Leaving(..) | after_save.Rejoining(..) -> #(
       state,
       list.append(lines, [SaveDone(then:)]),
     )
@@ -1328,7 +1356,7 @@ fn ended_without_a_save(
         Some(then) ->
           case then {
             // The stop that follows saves; the player goes on in the world until it comes.
-            after_save.Playing -> [WaitsForTheStop]
+            after_save.Playing | after_save.Rejoining(..) -> [WaitsForTheStop]
             after_save.Camped -> [StopsWaiting]
             after_save.Leaving(..) -> [SaveDone(then:)]
           }
@@ -1344,7 +1372,7 @@ fn ended_without_a_save(
               Log(level: LogError, text:),
               SaveDone(then:),
             ]
-            after_save.Playing | after_save.Camped -> [
+            after_save.Playing | after_save.Camped | after_save.Rejoining(..) -> [
               Ends(level: LogError, text:),
             ]
           }
@@ -1539,6 +1567,8 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
+    intent_character.TitleShowRequest(..) ->
+      panic as "the title show request is the character's own and is not forwarded by the unit"
     intent_character.GenericUnlock(..) ->
       panic as "the generic unlock request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
@@ -5066,6 +5096,91 @@ fn titles_answered(
   }
 }
 
+/// The player picked the title `title_id` in the character window (0x078E): a title the character
+/// may show and does not show already is asked of the store, with the epoch of the login as the
+/// fence, and is shown only at the answer (`title_show_answered`).
+fn title_show_requested(
+  state state: State,
+  rules rules: Rules,
+  title_id title_id: Int,
+) -> #(State, List(Out)) {
+  let named = "title " <> int.to_string(title_id)
+  case
+    title_grant.can_show(tables: rules.tables, owned: state.titles, title_id:)
+  {
+    False -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the client chose the shown "
+          <> named
+          <> ", which the character may not show; nothing is saved",
+      ),
+    ])
+    // Marked guess: the title shown already is not saved again and no copy goes.
+    True if title_id == state.loaded.shown_title_id -> #(state, [])
+    True ->
+      asks_store(
+        state:,
+        request: store.Titles(store.SaveShownTitle(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          title_id:,
+        )),
+        kind: character_ask.SavingShownTitle(title_id:),
+      )
+  }
+}
+
+/// The store's answer to the save of a title the player picked: the title is the character's
+/// shown title and the unit is copied it, or nothing changes and the answer is logged. The
+/// character sends no frame: the unit writes 0x189 when it applies the copy.
+fn title_show_answered(
+  state state: State,
+  title_id title_id: Int,
+  answer answer: store.TitlesAnswer,
+) -> #(State, List(Out)) {
+  let named = "the shown title " <> int.to_string(title_id)
+  let nothing = fn(level, text) { #(state, [Log(level:, text:)]) }
+  case answer {
+    store.TitleSaved -> {
+      let #(state, out, _) =
+        copy_sent(
+          state: State(
+            ..state,
+            loaded: store.Character(..state.loaded, shown_title_id: title_id),
+          ),
+          change: TitleChanged(title_id:),
+          before: [],
+        )
+      #(state, [out])
+    }
+    store.TitleNotHeld ->
+      nothing(
+        LogWarning,
+        "the save of "
+          <> named
+          <> " saved nothing: a later login or a newer save holds the character",
+      )
+    store.TitleRefused(constraint:) ->
+      nothing(
+        LogError,
+        "the save of "
+          <> named
+          <> " was refused by the constraint "
+          <> constraint
+          <> "; nothing was saved",
+      )
+    store.TitleAlreadyStored ->
+      nothing(
+        LogError,
+        "the store answered the save of "
+          <> named
+          <> " as stored already, which it never answers here; nothing changes",
+      )
+  }
+}
+
 /// A development command's `!pathxp`: the gain on the active path (`path_gain.add`). A gain that
 /// adds nothing leaves the state as it was and says why on one system line; one that adds is
 /// held as the character's totals, which the next place save and quest turn-in carry to the
@@ -5224,7 +5339,9 @@ fn refunds_closed(state state: State, now now: Now) -> #(State, List(Out)) {
     closed -> {
       let items =
         list.map(state.items, fn(item) {
-          case list.find(closed, fn(each) { each.item_guid == item.item_guid }) {
+          case
+            list.find(closed, fn(each) { each.item_guid == item.item_guid })
+          {
             Ok(each) -> each
             Error(Nil) -> item
           }
@@ -6077,6 +6194,8 @@ fn pull(
     )
   })
   case then, state.pulling {
+    after_save.Rejoining(..), _ ->
+      panic as "a recovery is made by the unit's last message, never asked of the unit"
     after_save.Playing, Some(_) -> #(state, [])
     after_save.Playing, None
     | after_save.Camped, _
@@ -6086,7 +6205,7 @@ fn pull(
       // A camp gives up the stay before it saves, as main's `LeavesWorld` did: the report is the
       // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
       let #(state, before) = case then {
-        after_save.Camped -> left_behind(state:)
+        after_save.Camped -> left_behind(state:, unit_told: True)
         // A logout ends the connection, and the drops in the holder end with it.
         after_save.Leaving(..) -> #(
           State(
@@ -6095,7 +6214,7 @@ fn pull(
           ),
           [],
         )
-        after_save.Playing -> #(state, [])
+        after_save.Playing | after_save.Rejoining(..) -> #(state, [])
       }
       let superseded = case state.pulling {
         Some(character.Pulling(request: out, ..)) -> [
@@ -6130,6 +6249,60 @@ fn unit_end_wanted(
   from from: unit_address.UnitAddress,
 ) -> Bool {
   from == state.unit && !state.unit_ended
+}
+
+/// The unit's map crashed while the world stands, and the unit's last message `MapLost` is taken
+/// (its report held). The unit has ended, so it is told nothing, and what the character was doing
+/// goes on from there:
+/// - a leave already started is the old unit's end, and goes on to where it was going;
+/// - a camp's or a logout's pull that is out is answered by the report, and its continuation is
+///   kept;
+/// - any other stay gives up its timers, chat groups and drops as a map change does, saves the
+///   report's place, and then asks the host to join the same place again (`Rejoining`).
+fn map_lost(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  from from: unit_address.UnitAddress,
+  report report: unit_report.Report,
+  pulling pulling: Option(character.Pulling),
+) -> #(State, List(Out)) {
+  case state.leaving, pulling {
+    Some(leaving), _ if leaving.unit == from ->
+      leave_progressed(
+        state:,
+        leaving: character.Leaving(..leaving, ended: True),
+      )
+    _, Some(character.Pulling(then: after_save.Camped as then, ..))
+    | _, Some(character.Pulling(then: after_save.Leaving(..) as then, ..))
+    ->
+      final(
+        state:,
+        rules:,
+        now:,
+        from:,
+        report: state.report,
+        then:,
+        warning: None,
+      )
+    _, Some(character.Pulling(then: after_save.Playing, ..))
+    | _, Some(character.Pulling(then: after_save.Rejoining(..), ..))
+    | _, None
+    -> {
+      let #(state, behind) = left_behind(state:, unit_told: False)
+      let held = option.unwrap(state.report, report)
+      let #(state, saved) =
+        saved_or_skipped(
+          state:,
+          rules:,
+          now:,
+          report: Some(held),
+          then: after_save.Rejoining(place: held.place, health: held.health),
+          warning: "the unit's map was lost",
+        )
+      #(state, list.append(behind, saved))
+    }
+  }
 }
 
 /// The unit's last message is taken with its `report`: an outstanding pull is answered by it (its

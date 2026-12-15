@@ -179,7 +179,7 @@ fn ask_buy(
           satchel: [],
         ),
       ),
-      account_store_support.ask_ends_at_ms(),
+      account_store_support.ask_deadline(),
       fn(answer) { process.send(reply, answer) },
     )
     as "the store started a worker"

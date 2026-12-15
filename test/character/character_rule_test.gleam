@@ -68,6 +68,7 @@ import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
   LevelChanged, LevelKind, PathChanged, PathKind, QuestsKind, Revisions,
+  TitleKind,
 }
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_facts
@@ -132,7 +133,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
   // The held revisions of the six kinds, the copy's revision and change, then what the unit
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
   let held_at = fn(bars, level, quests, items, gear) {
-    Revisions(bars:, level:, quests:, items:, gear:, path: 0)
+    Revisions(bars:, level:, quests:, items:, gear:, path: 0, title: 0)
   }
   let path_at = fn(path) { Revisions(..held_at(0, 0, 0, 0, 0), path:) }
   let rows = [
@@ -300,6 +301,7 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
         items: 0,
         gear: 0,
         path: 0,
+        title: 0,
       )),
       unconfirmed: [spend],
     )
@@ -383,6 +385,7 @@ fn fresh() -> Barrier {
     items: 0,
     gear: 0,
     path: 0,
+    title: 0,
   ))
 }
 
@@ -476,6 +479,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           items: 0,
           gear: 0,
           path: 0,
+          title: 0,
         )),
       ],
       [
@@ -493,6 +497,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           items: 0,
           gear: 0,
           path: 0,
+          title: 0,
         )),
         Apply(BarsKind, 1),
       ],
@@ -529,6 +534,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           items: 0,
           gear: 0,
           path: 1,
+          title: 0,
         )),
       ],
       [nothing, settled(1, [frame(0x1)])],
@@ -569,6 +575,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           items: 1,
           gear: 1,
           path: 0,
+          title: 0,
         )),
       ],
       [
@@ -590,7 +597,15 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
   assert #(items_revision, gear_revision, next_items_revision) == #(1, 1, 2)
     as "each kind's revision is counted from its own"
   assert sent.sent
-    == Revisions(bars: 0, level: 0, quests: 0, items: 2, gear: 1, path: 0)
+    == Revisions(
+      bars: 0,
+      level: 0,
+      quests: 0,
+      items: 2,
+      gear: 1,
+      path: 0,
+      title: 0,
+    )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
     as "an item or gear copy holds none of the character's frames"
@@ -601,7 +616,15 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
   let #(sent, path_revision) = barrier.sent(barrier: fresh(), kind: PathKind)
   assert path_revision == 1 as "the first path copy is revision 1"
   assert sent.sent
-    == Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 1)
+    == Revisions(
+      bars: 0,
+      level: 0,
+      quests: 0,
+      items: 0,
+      gear: 0,
+      path: 1,
+      title: 0,
+    )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
     as "a path copy sets no level wait: only a level does, and the path copy holds its own intent"
@@ -652,6 +675,34 @@ pub fn the_rule_takes_an_applied_only_from_the_attached_unit_and_attached_releas
     )
   assert outs == [ToLink(link_message.Settled(seq: 1, frames: []))]
     as "the attached unit's Applied settles intent 1 (the answer went in the copy)"
+  // The title's copy follows the same guard: no intent waits on it, so the attached unit's
+  // Applied changes nothing and one from another address is dropped with a log line.
+  let #(after_title, title_outs) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Applied(
+        from: old,
+        kind: TitleKind,
+        revision: 1,
+      ),
+    )
+  assert after_title == state && title_outs == []
+    as "the attached unit's Applied of a title copy releases nothing"
+  let #(title_dropped, title_dropped_outs) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Applied(
+        from: other,
+        kind: TitleKind,
+        revision: 1,
+      ),
+    )
+  assert title_dropped == state && list.all(title_dropped_outs, is_log)
+    as "an Applied of a title copy from another unit is only logged"
   // Order 1: the unit leaves before it applies, the new unit is attached: the wait ends.
   let new = map_support.address(number: 100)
   let #(attached, outs) =
@@ -1352,7 +1403,10 @@ pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
         ),
         Some(leave),
       )
-      after_save.Playing | after_save.Leaving(..) -> #(SaveDone(then:), None)
+      after_save.Playing | after_save.Leaving(..) | after_save.Rejoining(..) -> #(
+        SaveDone(then:),
+        None,
+      )
     }
   }
   // The answer, and the lines it says: none for a save, a note for nothing changed, a fault for
@@ -1409,7 +1463,9 @@ pub fn a_save_answered_after_a_stop_ends_each_kind_cleanly_test() -> Nil {
           assert outs == [character_rule.StopsWaiting]
             as { name <> ": the stopped leave ends the host" }
         }
-        after_save.Playing | after_save.Leaving(..) -> Nil
+        after_save.Playing
+        | after_save.Leaving(..)
+        | after_save.Rejoining(..) -> Nil
       }
     })
   })
@@ -4702,4 +4758,167 @@ pub fn grant_refuses_stand_in_test() -> Nil {
   assert after.items == entered.character.items as "the bags are as they were"
   assert !list.any(driver.logs(outs:), fn(log) { log.0 == LogInfo })
     as "no 'gave' log line is written for a grant that was refused"
+}
+
+// ---- a map that ended while the world stands (`MapLost`) ----
+
+fn a_map_lost(
+  from from: unit_address.UnitAddress,
+  report report: unit_report.Report,
+) -> character_message.Message {
+  character_message.MapLost(
+    from:,
+    carried: unit_carried.Carried(
+      move_seq: 0,
+      report_seq: 5,
+      unrelayed_logged: set.new(),
+      sprint_setting: sprint_rule.sprint_setting,
+      moving: False,
+    ),
+    report:,
+  )
+}
+
+pub fn a_map_lost_saves_the_last_report_gives_up_the_stay_and_asks_the_host_to_rejoin_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 100.0)
+  let last = the_unit_reports(revision: 5, at: there, health: 70)
+  let rejoining = after_save.Rejoining(place: last.place, health: last.health)
+  // A pull is out when the map's run ends: the last message answers it, the stay's timers and
+  // chat groups end as a map change's do, and the report's place is saved before the rejoin.
+  let #(pulling, _) =
+    driver.steps(state: entered.character, rules:, messages: [periodic_save])
+  let #(after, outs) =
+    driver.steps(state: pulling, rules:, messages: [
+      a_map_lost(from: unit, report: last),
+    ])
+  assert deadlines_cancelled(outs:) == [1]
+    as "the pull is answered: its deadline is cancelled"
+  assert list.contains(outs, character_rule.CancelsStayTimers)
+    as "the stay's timers end, as the next entry starts them again"
+  assert !list.any(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Leave(..)) -> True
+      _ -> False
+    }
+  })
+    as "the unit has ended: it is told nothing"
+  assert after.report == Some(last)
+    && after.pulling == None
+    && after.unit_ended
+    && after.asking == Some(character_ask.SavingPlace(then: rejoining))
+    as "it is saved with the last message's report, and the host rejoins after the save"
+  let #(_, outs) =
+    driver.steps(state: after, rules:, messages: [the_answer_to_a_save()])
+  let assert [SaveDone(then:)] = outs
+  assert then == rejoining as "the save's answer hands the rejoin to the host"
+  // The message of a unit the character is not attached to is dropped.
+  let other = map_support.address(number: 99)
+  let #(same, outs) =
+    driver.steps(state: entered.character, rules:, messages: [
+      a_map_lost(from: other, report: last),
+    ])
+  assert is_debug_line(outs) && same == entered.character
+    as "another unit's map loss is dropped"
+}
+
+pub fn a_leave_already_started_wins_over_a_map_lost_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let unit = entered.unit.address
+  let there = moved_to(place: entered.unit.entered_at, x: 100.0)
+  let last = the_unit_reports(revision: 5, at: there, health: 70)
+  let lost = a_map_lost(from: unit, report: last)
+  let to_select = character_ask.ToCharacterSelect
+  let join_at =
+    character_ask.JoinAt(place: there, health: Some(40), told: Some("moved"))
+  let answered = fn(outcome) { character_message.Answered(outcome:) }
+  let leaving = fn(then: character_ask.AfterLeave, left: Bool) {
+    State(
+      ..entered.character,
+      asking: case left {
+        True -> None
+        False -> Some(character_ask.LeavingMap(then:))
+      },
+      leaving: Some(character.Leaving(unit:, then:, left:, ended: False)),
+    )
+  }
+  // Order 1: the leave started, then the map's loss arrives. The loss is the old unit's end, so
+  // the leave goes on to where it was going; nothing is saved and no rejoin is made.
+  let rows = [
+    #("a camp whose map answered", leaving(to_select, True), [lost], [
+      "to select",
+    ]),
+    #("a move whose map answered", leaving(join_at, True), [lost], ["joins"]),
+    #(
+      "a camp whose map has not answered",
+      leaving(to_select, False),
+      [lost, answered(character_ask.NotRunning)],
+      ["to select"],
+    ),
+    #(
+      "a move whose map has not answered",
+      leaving(join_at, False),
+      [lost, answered(character_ask.NotRunning)],
+      ["joins"],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, state, messages, expected) = row
+    let #(after, outs) = driver.steps(state:, rules:, messages:)
+    assert leave_words(outs) == expected as name
+    assert after.leaving == None && after.report == Some(last) as name
+    assert !list.any(outs, fn(out) {
+      case out {
+        Ask(..) -> True
+        _ -> False
+      }
+    })
+      as { name <> ": no save and no rejoin" }
+  })
+  let #(half, quiet) =
+    driver.steps(state: leaving(to_select, False), rules:, messages: [lost])
+  assert quiet == []
+    && half.leaving
+    == Some(character.Leaving(unit:, then: to_select, left: False, ended: True))
+    as "the loss waits for the map's answer, as the unit's end does"
+  // Order 2: the loss arrives with a pull for a logout or a camp out. The pull's continuation is
+  // kept: the report saves as the pull's would, and the logout or camp goes on after it.
+  let #(logging_out, _) =
+    driver.steps(state: entered.character, rules:, messages: [
+      character_message.Save(then: after_save.Leaving(notice: None)),
+    ])
+  let #(after, outs) =
+    driver.steps(state: logging_out, rules:, messages: [lost])
+  assert after.asking
+    == Some(character_ask.SavingPlace(then: after_save.Leaving(notice: None)))
+    as "a logout's pull answered by the loss saves for the logout"
+  assert !list.any(outs, fn(out) {
+    case out {
+      SaveDone(..) -> True
+      _ -> False
+    }
+  })
+  let #(camping, _) =
+    driver.steps(state: entered.character, rules:, messages: [
+      character_message.Save(then: after_save.Camped),
+    ])
+  let #(saving, _) = driver.steps(state: camping, rules:, messages: [lost])
+  assert saving.asking
+    == Some(character_ask.SavingPlace(then: after_save.Camped))
+    as "a camp's pull answered by the loss saves for the camp"
+  let #(camped, outs) =
+    driver.steps(state: saving, rules:, messages: [the_answer_to_a_save()])
+  assert leave_words(outs) == ["asks the camp's leave"]
+  assert camped.leaving
+    == Some(character.Leaving(unit:, then: to_select, left: False, ended: True))
+    as "the camp's leave is held with the old unit's end already come, so the map's answer ends it"
+  let #(done, outs) =
+    driver.steps(state: camped, rules:, messages: [
+      answered(character_ask.NotRunning),
+    ])
+  assert leave_words(outs) == ["to select"] && done.leaving == None
+    as "the camp ends at the map's answer"
 }

@@ -625,7 +625,8 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       )
     let assert Ok(out.ToCharacter(last)) = list.last(outs) as name
     let #(from, report) = case last {
-      character_message.MapEnded(from:, report:) -> #(from, Some(report))
+      character_message.MapEnded(from:, report:)
+      | character_message.MapLost(from:, report:, ..) -> #(from, Some(report))
       character_message.UnitEnded(from:, report:, ..) -> #(from, report)
       character_message.UnitFailed(..)
       | character_message.Fired(..)
@@ -669,6 +670,7 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.Informed(..)
       | character_message.Friended(..)
       | character_message.RotationAsked(..)
+      | character_message.TitleShowRequested(..)
       | character_message.Presence(..) -> panic as "the last out is an end"
     }
     assert from == unit.address as name

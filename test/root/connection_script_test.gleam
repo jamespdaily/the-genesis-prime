@@ -132,7 +132,7 @@ pub fn the_servers_script_gives_the_recorder_readings_between_the_tests_own_test
   let server =
     ask_support.start_driven(
       rule: script_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: Some(recording_support.records(folder)),
       scripts: script.operating_system,
       registry: None,
@@ -214,7 +214,7 @@ fn counting_seed() -> seed.Seed {
 fn start_script_rule(scripts: Scripts) -> ask_support.Server {
   ask_support.start_driven(
     rule: script_rule.rule(),
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     wire_recorder: None,
     scripts:,
     registry: None,
@@ -332,7 +332,7 @@ pub fn a_timer_starts_through_the_scripts_scheduler_and_fires_when_the_script_sa
   let server =
     ask_support.start_driven(
       rule: signalling_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: None,
       scripts:,
       registry: None,
@@ -463,7 +463,7 @@ fn start_signalling(
 ) -> ask_support.Server {
   ask_support.start_driven(
     rule: signalling_rule.rule(),
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     wire_recorder: None,
     scripts:,
     registry: Some(scope),
@@ -540,7 +540,7 @@ pub fn a_recorded_read_the_socket_delivers_in_parts_reaches_the_rule_as_one_inpu
   let server =
     ask_support.start_driven(
       rule: script_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: Some(recording_support.records(folder)),
       scripts: reading(time:, wanted: 3, looked:),
       registry: None,
@@ -586,7 +586,7 @@ pub fn a_stop_while_the_shell_holds_part_of_a_read_reaches_the_rule_as_stopping_
   let server =
     ask_support.start_driven(
       rule: script_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: Some(recording_support.records(folder)),
       scripts: reading(time:, wanted: 3, looked:),
       registry: None,

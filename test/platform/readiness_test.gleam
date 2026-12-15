@@ -429,7 +429,7 @@ pub fn a_database_that_does_not_answer_gets_a_warning_no_ready_line_and_a_login_
       worker.ask(
         settings.store,
         Login(request: FindAccount(login_name: "jim")),
-        account_store_support.ask_ends_at_ms(),
+        account_store_support.ask_deadline(),
         reply,
       )
     })

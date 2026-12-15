@@ -19,6 +19,7 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/script.{
   type Elapsed, type Players, type Script,
 }
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/step.{type Now}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
@@ -220,8 +221,8 @@ pub fn link_script(
 /// answers it when its work says so (`send`).
 pub fn directory(
   stand_in stand_in: StandIn,
-) -> fn(Nil, Int, fn(Nil) -> Nil) -> Result(service.Sent, Nil) {
-  fn(_request, _deadline_ms, reply) {
+) -> fn(Nil, Deadline, fn(Nil) -> Nil) -> Result(service.Sent, Nil) {
+  fn(_request, _deadline, reply) {
     process.send(stand_in.inbox, Asked(reply:))
     Ok(service.ToService(stand_in.pid))
   }
