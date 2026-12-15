@@ -12,11 +12,9 @@
 ////   the 0x189 names the body's id, never `ghost_unit_id` of it, and nothing is addressed to
 ////   the ghost.
 
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news
-import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/player/copies.{Applied, Stale}
 import genesis_prime/unit/sight/frames as connection_frames
@@ -33,25 +31,12 @@ fn told_title(
   revision revision: Int,
   title_id title_id: Int,
 ) -> #(unit_state.State, List(unit_out.Out)) {
-  path_support.copy_taken(
+  path_support.told_copy(
     unit:,
     unit_settings: unit_take_support.the_unit_settings(),
-    message: unit_message.Copy(
-      from: unit.character,
-      revision:,
-      change: copy.TitleChanged(title_id:),
-      before: [],
-    ),
+    revision:,
+    change: copy.TitleChanged(title_id:),
   )
-}
-
-fn written(outs outs: List(unit_out.Out)) -> List(Frame) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      unit_out.Write(frame) -> Ok(frame)
-      _ -> Error(Nil)
-    }
-  })
 }
 
 pub fn a_title_copy_at_or_below_the_held_revision_is_stale_test() -> Nil {
@@ -110,7 +95,7 @@ pub fn a_title_copy_writes_0x189_and_tells_the_map_test() -> Nil {
   assert titled.copies.revisions.title == 1
   // (3) A clear of a nonzero title writes and tells id 0.
   let #(cleared, outs) = told_title(unit: titled, revision: 2, title_id: 0)
-  assert written(outs)
+  assert path_support.written(outs)
     == [
       connection_frames.unit_title_frame(unit_id: unit.unit_id, title_id: 0),
     ]
@@ -126,7 +111,8 @@ pub fn a_title_copy_writes_0x189_and_tells_the_map_test() -> Nil {
     as "and told to the map as id 0"
   // (4) A repeated clear and successive different choices in revision order: the last stands.
   let #(again, outs) = told_title(unit: cleared, revision: 3, title_id: 0)
-  assert again.unit.title_id == 0 && list.length(written(outs)) == 1
+  assert again.unit.title_id == 0
+    && list.length(path_support.written(outs)) == 1
     as "a clear of none is written like any other copy: the character decides what to send"
   let #(five, _) = told_title(unit: again, revision: 4, title_id: 5)
   let #(seven, outs) = told_title(unit: five, revision: 5, title_id: 7)
@@ -135,10 +121,10 @@ pub fn a_title_copy_writes_0x189_and_tells_the_map_test() -> Nil {
   // (5) A dead player: the same outs, naming the body's id; nothing is addressed to the ghost.
   let dead = unit_state.State(..unit, life: player_life_support.dead())
   let #(dead_titled, outs) = told_title(unit: dead, revision: 1, title_id: 3)
-  assert written(outs)
+  assert path_support.written(outs)
     == [connection_frames.unit_title_frame(unit_id: unit.unit_id, title_id: 3)]
     as "marked guess 2: the 0x189 names the body unit's id"
-  assert written(outs)
+  assert path_support.written(outs)
     != [
       connection_frames.unit_title_frame(
         unit_id: unit_id_range.ghost_unit_id(unit.unit_id),

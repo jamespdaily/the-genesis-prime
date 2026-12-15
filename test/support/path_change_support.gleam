@@ -203,12 +203,12 @@ pub fn copy_taken(
   )
 }
 
-/// The unit told `path` as the copy of `revision`, by the character it is attached to.
-pub fn told_path(
+/// The unit told `change` as the copy of `revision`, by the character it is attached to.
+pub fn told_copy(
   unit unit: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   revision revision: Int,
-  path path: Int,
+  change change: copy.Change,
 ) -> #(unit_state.State, List(unit_out.Out)) {
   copy_taken(
     unit:,
@@ -216,10 +216,30 @@ pub fn told_path(
     message: unit_message.Copy(
       from: unit.character,
       revision:,
-      change: copy.PathChanged(path:),
+      change:,
       before: [],
     ),
   )
+}
+
+/// The unit told `path` as the copy of `revision`, by the character it is attached to.
+pub fn told_path(
+  unit unit: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  revision revision: Int,
+  path path: Int,
+) -> #(unit_state.State, List(unit_out.Out)) {
+  told_copy(unit:, unit_settings:, revision:, change: copy.PathChanged(path:))
+}
+
+/// The frames the unit's outs write, in order.
+pub fn written(outs outs: List(unit_out.Out)) -> List(Frame) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      unit_out.Write(frame:) -> Ok(frame)
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The kind and revision of each `Applied` the unit's outs answer the character with.
