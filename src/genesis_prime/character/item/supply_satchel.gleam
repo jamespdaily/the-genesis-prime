@@ -10,6 +10,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/item/reward_property
 import gleam/bit_array
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -93,10 +94,8 @@ pub fn add(held held: Int, count count: Int, limit limit: Int) -> Added {
 /// than is held is refused (`0x14041a050`, `0x140419fb0`: the client sends a move out only of a
 /// count it holds).
 pub fn take(held held: Int, count count: Int) -> Result(Int, Nil) {
-  case count >= 1 && count <= held {
-    True -> Ok(held - count)
-    False -> Error(Nil)
-  }
+  use <- bool.guard(when: count < 1 || count > held, return: Error(Nil))
+  Ok(held - count)
 }
 
 /// Where a drop of `count` of an item goes in the satchel: the changes to save and the part that
@@ -167,13 +166,10 @@ pub fn counted(
   item2_id item2_id: Item2Id,
   mask mask: Int,
 ) -> Int {
-  case int.bitwise_and(mask, 0x42) != 0 {
-    False -> 0
-    True ->
-      case material_of(tables:, item2_id:) {
-        Ok(material_id) -> held_of(held, material_id)
-        Error(Nil) -> 0
-      }
+  use <- bool.guard(when: int.bitwise_and(mask, 0x42) == 0, return: 0)
+  case material_of(tables:, item2_id:) {
+    Ok(material_id) -> held_of(held, material_id)
+    Error(Nil) -> 0
   }
 }
 
