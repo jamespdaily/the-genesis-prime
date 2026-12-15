@@ -130,12 +130,7 @@ pub fn marked_at_load(
   items items: List(HeldItem),
   now_unix_ms now_unix_ms: Int,
 ) -> List(HeldItem) {
-  list.map(items, fn(item) {
-    case ends_at(words: item.words) {
-      Some(moment) if moment <= now_unix_ms -> forfeit(item:)
-      _ -> item
-    }
-  })
+  closed_at(items:, now_unix_ms:).0
 }
 
 /// The item with bit 3 of its flags set.
@@ -178,7 +173,22 @@ pub fn joined(
 /// the end moment.
 pub fn closed_at(
   items items: List(HeldItem),
-  now_unix_ms _now_unix_ms: Int,
+  now_unix_ms now_unix_ms: Int,
 ) -> #(List(HeldItem), List(HeldItem)) {
-  #(items, [])
+  let #(closed, updated) =
+    list.map_fold(items, [], fn(closed, item) {
+      case ends_at(words: item.words) {
+        Some(moment) if moment <= now_unix_ms -> {
+          let each = forfeit(item:)
+          #([each, ..closed], each)
+        }
+        _ -> #(closed, item)
+      }
+    })
+  #(
+    updated,
+    list.sort(closed, fn(first, second) {
+      int.compare(first.item_guid, second.item_guid)
+    }),
+  )
 }
