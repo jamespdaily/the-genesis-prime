@@ -16,11 +16,8 @@ pub fn ending_at(ends_at_ms ends_at_ms: Int) -> Deadline {
 }
 
 /// The deadline `within_ms` after the moment `now_ms` of the node's monotonic clock.
-pub fn ending_within(
-  within_ms _within_ms: Int,
-  now_ms _now_ms: Int,
-) -> Deadline {
-  todo as "the stub: a duration from a moment"
+pub fn ending_within(within_ms within_ms: Int, now_ms now_ms: Int) -> Deadline {
+  ending_at(ends_at_ms: now_ms + within_ms)
 }
 
 /// The moment of the deadline on the node's monotonic clock.

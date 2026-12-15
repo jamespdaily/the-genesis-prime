@@ -220,7 +220,7 @@ pub fn ask_deadline() -> Deadline {
 
 /// The deadline `within_ms` from now on the node's monotonic clock.
 pub fn ends_in(within_ms within_ms: Int) -> Deadline {
-  deadline.ending_at(ends_at_ms: ask_support.monotonic_ms() + within_ms)
+  deadline.ending_within(within_ms:, now_ms: ask_support.monotonic_ms())
 }
 
 /// Asks the store and waits for the answer.

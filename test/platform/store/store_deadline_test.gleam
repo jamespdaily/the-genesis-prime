@@ -41,6 +41,7 @@ import support/already_there
 import support/character_support
 import support/content_support
 import support/database_support
+import support/driven_time
 import support/event_wait
 import support/login_support
 import support/table_lock_support
@@ -119,8 +120,18 @@ fn scene() -> Scene {
 /// Ends the scene: the locks in `held` (each releaser of a lock a test still holds) are
 /// released first, so no holder commits on a closed socket, then the lock pool stops, then
 /// the store.
-fn stop_scene(scene scene: Scene, held _held: List(fn() -> Nil)) -> Nil {
+fn stop_scene(scene scene: Scene, held held: List(fn() -> Nil)) -> Nil {
+  list.each(held, fn(release) { release() })
+  stop_lock_pool(scene.locks_pid)
   account_store_support.stop(scene.store)
+}
+
+/// Stops a lock pool that `lock_pool` started, unlinked first so the test does not die of
+/// it. A pool already dead is not an error: the stop of a dead process finds no process.
+fn stop_lock_pool(pool: Pid) -> Nil {
+  process.unlink(pool)
+  let _reason = ask_support.stop_tree(pool)
+  Nil
 }
 
 /// What a test sees of an ask: how it ended, and how many backends of the database waited
@@ -467,7 +478,7 @@ pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
     |> pog.connection_parameter("statement_timeout", "300")
   let store = account_store_support.start_store_on(config)
   readiness_support.await(tree: store.tree, store: store.name)
-  let #(_locks_pid, _locks_name, locks) = lock_pool(shared:, database:)
+  let #(locks_pid, _locks_name, locks) = lock_pool(shared:, database:)
   // A table lock makes the login's read of the account wait, until the 300 ms end it.
   let held = table_lock_support.lock_table(pool: locks, table: "account")
   let asked =
@@ -478,6 +489,7 @@ pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
       wait_ms: 5000,
     )
   table_lock_support.release_lock(held)
+  stop_lock_pool(locks_pid)
   assert asked == Answered(Unavailable)
     as "Postgres's statement timeout (57014) is answered Unavailable, and the worker does not crash"
   assert account_store_support.ask(
@@ -551,7 +563,7 @@ pub fn the_directory_hands_the_store_a_deadline_the_store_accepts_test() -> Nil 
   let directory =
     server.directory(
       server.Settings(
-        ..login_support.servers_settings(),
+        ..login_support.servers_settings_on(time: driven_time.new()),
         store: scene.store.name,
       ),
     )
