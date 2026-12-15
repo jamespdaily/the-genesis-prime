@@ -21,6 +21,7 @@ import genesis_prime/data/message/item_moved.{type ItemMoved}
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_removed.{type ItemRemoved}
 import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/items_swapped.{type ItemsSwapped}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
@@ -255,6 +256,13 @@ pub fn delete(
   let assert Ok(body) = item_delete.encode(ItemDelete(place:))
     as "0x149 encodes"
   acted(game:, have:, message_id: item_delete.message_id, body:)
+}
+
+/// Sends the use of an item (0x943) and reads nothing, for a client that goes on reading its
+/// socket while the server answers.
+pub fn use_item(game game: Game, message message: ItemUse) -> Nil {
+  let _ = #(game, message)
+  todo as "the item use"
 }
 
 fn acted(

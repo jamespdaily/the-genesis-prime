@@ -1,0 +1,121 @@
+//// The item sweep on a whole server: a level 50 character on a server whose development chat
+//// commands are on grants itself an item with `!item`, uses it (0x943), reads the cast frames
+//// and the item frames the server answers with, and deletes what is left. What each item
+//// should answer is the client's, read from its raw rows (`bots/item_sweep/expect`).
+
+import bots/item_sweep
+import bots/item_sweep/answer.{NotGranted, NotSent, Used}
+import bots/item_sweep/gate
+import bots/spell_sweep/answer as spell_answer
+import gleam/int
+import gleam/list
+import gleam/string
+import support/client_tables
+import support/item_sweep_support as support
+import tools/owned_test
+import unitest
+
+/// The slots of the character's bag the client's inventory gives it (the pack of 0x182's
+/// moves): the bag never holds more than this at once.
+const bag_slots = 16
+
+/// Item 446 (Spell4 365, Targeted, no refusal in the client's rows), item 4268 (a quest
+/// requirement the bot does not meet, Caster) and item 12631 (Item2 prerequisite 40040).
+const some_items = [446, 4268, 12_631]
+
+/// The sweep of the three items above, made once for the run.
+fn some() -> support.Run {
+  support.run_of_items(items: support.items_of(ids: some_items))
+}
+
+/// The row of the item in the sweep.
+fn row_of(run run: support.Run, item item: Int) -> item_sweep.Row {
+  let assert Ok(row) =
+    list.find(run.sweep.rows, fn(row) { row.expected.item2_id == item })
+    as "the sweep has a row for the item"
+  row
+}
+
+/// Item 446 is granted with `!item`, used with a 0x943 that names its place, and the server
+/// answers: the row holds a use whose reply was read inside the window and the bag held the
+/// item while it was used. The bot then deletes what the use left, so the bag is empty after.
+pub fn the_bot_grants_one_item_uses_it_and_reads_the_reply_and_the_bag_is_empty_after_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("item_sweep")
+  use <- unitest.guard(client_tables.present())
+  let run = support.run_of_items(items: support.items_of(ids: [446]))
+  let row = row_of(run:, item: 446)
+  let assert Used(cast:, item: _) = row.answer
+    as "the item was granted and a use was sent"
+  assert cast != spell_answer.NoAnswer
+    as "the server answered the use inside the reply window"
+  assert answer.complete(answer: row.answer) as "the answer was read whole"
+  assert row.held_peak >= 1 as "the bag held the granted item while it was used"
+  assert row.held_after == 0 as "the bot deleted what the use left"
+}
+
+/// No row of a run of every item holds more than the 16 slots of the bag at once, and the bag
+/// is empty after each item, so the next grant finds a place.
+pub fn the_bag_never_fills_over_the_whole_run_test() -> Nil {
+  use <- owned_test.run(1_800_000)
+  use <- unitest.tag("item_sweep")
+  use <- unitest.guard(client_tables.present())
+  let run = support.run_of_all()
+  assert run.sweep.rows != [] as "the run listed items"
+  list.each(run.sweep.rows, fn(row) {
+    let id = int.to_string(row.expected.item2_id)
+    assert row.held_peak <= bag_slots
+      as { "item " <> id <> " filled the bag over its 16 slots" }
+    assert row.held_after == 0
+      as { "item " <> id <> " left something in the bag after its deletion" }
+    case row.answer {
+      NotGranted ->
+        panic as { "item " <> id <> " was refused by the grant (bag full?)" }
+      _ -> Nil
+    }
+  })
+}
+
+/// An item the bot does not meet the requirements of (item 12631's Item2 prerequisite, item
+/// 4268's quest) is answered with a refusal that names a result: the word is `refused N` with N
+/// above 0, never a silent 0, and the item is kept.
+pub fn a_refused_use_gives_a_refusal_result_and_never_a_silent_zero_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("item_sweep")
+  use <- unitest.guard(client_tables.present())
+  let run = some()
+  list.each([12_631, 4268], fn(item) {
+    let row = row_of(run:, item:)
+    let word = answer.word(answer: row.answer)
+    assert string.starts_with(word, "refused ")
+      as { "item " <> int.to_string(item) <> " answered " <> word }
+    assert word != "refused 0" as "a refusal with result 0 is a silent zero"
+    let assert Used(cast: _, item: kept) = row.answer as "the use was sent"
+    assert kept == answer.Kept as "a refused use leaves the item in the bag"
+  })
+  let whole = support.run_of_all()
+  list.each(whole.sweep.rows, fn(row) {
+    assert answer.word(answer: row.answer) != "refused 0"
+      as "no item of the run is refused with result 0"
+    assert row.answer != NotSent || !row.expected.spell_row
+      as "only an item with no Spell4 row is not sent"
+  })
+}
+
+/// The first line of each answer word is the one the real client checks by sight: exactly one
+/// sample line for each word the run gave, and it is the first line of that word.
+pub fn the_sample_line_of_each_answer_kind_is_marked_for_the_real_client_test() -> Nil {
+  use <- owned_test.run(1_800_000)
+  use <- unitest.tag("item_sweep")
+  use <- unitest.guard(client_tables.present())
+  let lines = item_sweep.lines(rows: support.run_of_all().sweep.rows)
+  let words = list.unique(list.map(lines, fn(line: gate.Line) { line.word }))
+  list.each(words, fn(word) {
+    let of_word = list.filter(lines, fn(line) { line.word == word })
+    let sampled = list.filter(of_word, fn(line) { line.sample })
+    assert list.length(sampled) == 1
+      as { "exactly one sample line for the word " <> word }
+    let assert [first, ..] = of_word as "the word has a line"
+    assert first.sample as { "the sample of " <> word <> " is its first line" }
+  })
+}

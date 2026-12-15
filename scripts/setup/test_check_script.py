@@ -2174,6 +2174,20 @@ class TaggedPartTest(unittest.TestCase):
                 no_client = part_run_of((part,), False)
                 self.assertNotIn(f"{prefix} table", no_client.output, "a part that did not run shows no line")
 
+    def test_the_item_sweep_part_runs_with_its_skip_variable_and_log_block(self):
+        run = part_run_of(("item-sweep",), True)
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertIn("\nitem_sweep table\tplanted row\n", run.output, "the summary shows the table the sweep's test printed")
+        part_runs = [line for line in run.environment.splitlines() if line.startswith("built test -- --tag item_sweep")]
+        self.assertEqual(len(part_runs), 1, run.environment)
+        self.assertIn("GENESIS_TEST_SKIP_ITEM_SWEEP= ", part_runs[0] + " ", "the part's own run does not skip its tag")
+        first = part_run_of(("gleam-test", "1/3"), False)
+        first_runs = [line for line in first.environment.splitlines() if line.startswith("built test") and "GENESIS_TEST_SKIP_SERIAL=1" in line]
+        self.assertTrue(first_runs, first.environment)
+        self.assertIn("GENESIS_TEST_SKIP_ITEM_SWEEP=1", first_runs[0], "the first run of the gleam-test part skips the item sweep's tests")
+        no_client = part_run_of(("item-sweep",), False)
+        self.assertNotIn("item_sweep table", no_client.output, "a part that did not run shows no line")
+
     def test_every_tagged_part_is_a_part_of_the_full_check(self):
         for part, _ in tagged_parts():
             self.assertIn(part, EVERY_PART)
