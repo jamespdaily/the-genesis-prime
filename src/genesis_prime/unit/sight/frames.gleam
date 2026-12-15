@@ -61,6 +61,7 @@ import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
 import genesis_prime/data/message/unit_stat_sheathed.{UnitStatSheathed}
 import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/data/message/unit_stealth.{UnitStealth}
+import genesis_prime/data/message/unit_title.{UnitTitle}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
@@ -359,6 +360,14 @@ pub fn item_visuals_frame(
       unit_item_visuals_changed.encode,
     )
   Frame(message_id: unit_item_visuals_changed.message_id, body:)
+}
+
+/// 0x189 {unit, title}: the title shown on the unit, 0 for none (`opcode.0x189`): the client
+/// sets the unit's title, a unit it does not know is ignored.
+pub fn unit_title_frame(unit_id unit_id: Int, title_id title_id: Int) -> Frame {
+  let body =
+    bit_stream.must(UnitTitle(unit_id:, title_id:), unit_title.encode)
+  Frame(message_id: unit_title.message_id, body:)
 }
 
 /// 0x247 of type 24 for the unit: it entered stealth, or is leaving it

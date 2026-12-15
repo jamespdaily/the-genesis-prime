@@ -218,7 +218,7 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
-  PathChanged, QuestsChanged,
+  PathChanged, QuestsChanged, TitleChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -421,6 +421,7 @@ fn sent_by(
     | character_message.GenericUnlockRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
+    | character_message.TitleShowRequested(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -466,6 +467,8 @@ fn taken(
       path_gain_chosen(state:, rules:, amount:)
     character_message.TitleGranted(title_id:) ->
       title_chosen(state:, rules:, title_id:)
+    character_message.TitleShowRequested(title_id:) ->
+      title_show_requested(state:, rules:, title_id:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -1005,6 +1008,8 @@ fn read_store(
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
     character_ask.ReadSavingTitle(title_id:, answer:) ->
       titles_answered(state:, title_id:, answer:)
+    character_ask.ReadSavingShownTitle(title_id:, answer:) ->
+      title_show_answered(state:, title_id:, answer:)
   }
 }
 
@@ -1281,6 +1286,7 @@ fn read_map(
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
+    | character_ask.SavingShownTitle(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
     | character_ask.Finding(..)
@@ -1561,6 +1567,8 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
+    intent_character.TitleShowRequest(..) ->
+      panic as "the title show request is the character's own and is not forwarded by the unit"
     intent_character.GenericUnlock(..) ->
       panic as "the generic unlock request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
@@ -5080,6 +5088,91 @@ fn titles_answered(
   }
 }
 
+/// The player picked the title `title_id` in the character window (0x078E): a title the character
+/// may show and does not show already is asked of the store, with the epoch of the login as the
+/// fence, and is shown only at the answer (`title_show_answered`).
+fn title_show_requested(
+  state state: State,
+  rules rules: Rules,
+  title_id title_id: Int,
+) -> #(State, List(Out)) {
+  let named = "title " <> int.to_string(title_id)
+  case
+    title_grant.can_show(tables: rules.tables, owned: state.titles, title_id:)
+  {
+    False -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the client chose the shown "
+          <> named
+          <> ", which the character may not show; nothing is saved",
+      ),
+    ])
+    // Marked guess: the title shown already is not saved again and no copy goes.
+    True if title_id == state.loaded.shown_title_id -> #(state, [])
+    True ->
+      asks_store(
+        state:,
+        request: store.Titles(store.SaveShownTitle(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          title_id:,
+        )),
+        kind: character_ask.SavingShownTitle(title_id:),
+      )
+  }
+}
+
+/// The store's answer to the save of a title the player picked: the title is the character's
+/// shown title and the unit is copied it, or nothing changes and the answer is logged. The
+/// character sends no frame: the unit writes 0x189 when it applies the copy.
+fn title_show_answered(
+  state state: State,
+  title_id title_id: Int,
+  answer answer: store.TitlesAnswer,
+) -> #(State, List(Out)) {
+  let named = "the shown title " <> int.to_string(title_id)
+  let nothing = fn(level, text) { #(state, [Log(level:, text:)]) }
+  case answer {
+    store.TitleSaved -> {
+      let #(state, out, _) =
+        copy_sent(
+          state: State(
+            ..state,
+            loaded: store.Character(..state.loaded, shown_title_id: title_id),
+          ),
+          change: TitleChanged(title_id:),
+          before: [],
+        )
+      #(state, [out])
+    }
+    store.TitleNotHeld ->
+      nothing(
+        LogWarning,
+        "the save of "
+          <> named
+          <> " saved nothing: a later login or a newer save holds the character",
+      )
+    store.TitleRefused(constraint:) ->
+      nothing(
+        LogError,
+        "the save of "
+          <> named
+          <> " was refused by the constraint "
+          <> constraint
+          <> "; nothing was saved",
+      )
+    store.TitleAlreadyStored ->
+      nothing(
+        LogError,
+        "the store answered the save of "
+          <> named
+          <> " as stored already, which it never answers here; nothing changes",
+      )
+  }
+}
+
 /// A development command's `!pathxp`: the gain on the active path (`path_gain.add`). A gain that
 /// adds nothing leaves the state as it was and says why on one system line; one that adds is
 /// held as the character's totals, which the next place save and quest turn-in carry to the
@@ -5238,7 +5331,9 @@ fn refunds_closed(state state: State, now now: Now) -> #(State, List(Out)) {
     closed -> {
       let items =
         list.map(state.items, fn(item) {
-          case list.find(closed, fn(each) { each.item_guid == item.item_guid }) {
+          case
+            list.find(closed, fn(each) { each.item_guid == item.item_guid })
+          {
             Ok(each) -> each
             Error(Nil) -> item
           }

@@ -38,7 +38,7 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
-  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, Revisions,
+  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, Revisions, TitleChanged,
 }
 import gleam/int
 import gleam/list
@@ -192,6 +192,7 @@ pub fn take(
           applied(copies: Copies(..copies, quests:, revisions:), change:)
         PathChanged(path:) ->
           applied(copies: Copies(..copies, path:, revisions:), change:)
+        TitleChanged(..) -> applied(copies: Copies(..copies, revisions:), change:)
       }
     }
   }

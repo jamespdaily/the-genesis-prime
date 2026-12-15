@@ -156,8 +156,19 @@ pub fn through_the_store(
         ),
       )
     }
+    store.Titles(store.SaveShownTitle(..) as shown) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Titles(
+        store.SaveShownTitle(
+          ..shown,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     store.Login(..) | store.Select(..) | store.World(..) ->
-      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a title save, a bind, a settle, an add, retype or removal of a friendship and a place save the stored character's"
+      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a title save, a shown title save, a bind, a settle, an add, retype or removal of a friendship and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
 }

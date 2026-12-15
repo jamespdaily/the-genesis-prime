@@ -1054,6 +1054,7 @@ fn sign_of(news: unit_news.News) -> Result(load_round.Sign, Nil) {
     | unit_news.PropertiesChanged(..)
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
+    | unit_news.TitleChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> Error(Nil)
   }
@@ -1248,6 +1249,7 @@ fn character(id: Int) -> store.Character {
     look: [],
     bones: [],
     naming: NameStands,
+    shown_title_id: 0,
   )
 }
 

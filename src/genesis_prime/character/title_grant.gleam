@@ -6,6 +6,10 @@
 //// plus the remaining time. A title with no lifetime is always held. The store keeps no
 //// remaining time, so a row with a lifetime is neither granted nor sent: a remaining time of 0
 //// would mark it expired, and the right one is not stored.
+////
+//// Open: the client's check also needs `scheduleId` 0 or the entry's scheduled word above 0; `entries`
+//// sends `scheduled: 0` and no CharacterTitle row has a scheduleId today (0 of 427 rows), so a row
+//// with one would be offered and then held as not owned by the client.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/owned_title_entry.{
@@ -32,7 +36,7 @@ pub type Decision {
 }
 
 /// Why the table does not allow a title to be granted or sent.
-type Refusal {
+pub type Refusal {
   NoRow
   Lifetime(seconds: Int)
 }
@@ -69,6 +73,21 @@ pub fn decide(
   }
 }
 
+/// Whether the player may show the title `title_id` (0x078E): 0 shows none, and any other id is
+/// shown only when it is owned, not revoked, and a CharacterTitle row with no lifetime
+/// (`IsOwnedTitleHeld` 0x1403d6d10, which the owned titles of 0x18B follow). Only the choice is
+/// judged: a title shown and later revoked stays shown (see `gaps`).
+/// Open: the scheduleId clause of the client's check is not judged (see the module doc; 0 of 427 rows have one).
+pub fn can_show(
+  tables tables: table_store.Tables,
+  owned owned: List(HeldTitle),
+  title_id title_id: Int,
+) -> Bool {
+  use <- bool.guard(when: title_id == 0, return: True)
+  list.any(owned, fn(held) { held.title_id == title_id && !held.revoked })
+  && allowed(tables:, title_id:) == Ok(Nil)
+}
+
 fn holds(owned owned: List(HeldTitle), title_id title_id: Int) -> Bool {
   list.any(owned, fn(held) { held.title_id == title_id })
 }
@@ -85,10 +104,20 @@ pub fn with_title(
   })
 }
 
-/// The entries of 0x18B for the owned set, and the ids it leaves out, each with the reason in
-/// words.
+/// The entries of 0x18B for the owned set, and the ids it leaves out, each with its reason.
 pub type Entries {
-  Entries(sent: List(OwnedTitleEntry), left_out: List(#(Int, String)))
+  Entries(sent: List(OwnedTitleEntry), left_out: List(#(Int, Refusal)))
+}
+
+/// The reason a title is left out, in words.
+pub fn refusal_text(refusal refusal: Refusal) -> String {
+  case refusal {
+    NoRow -> "it has no CharacterTitle row"
+    Lifetime(seconds:) ->
+      "its CharacterTitle row has a lifetime of "
+      <> int.to_string(seconds)
+      <> " seconds and the store keeps no remaining time"
+  }
 }
 
 /// The entries a play sends for what the store holds: the titles with a row and no lifetime, in
@@ -122,15 +151,7 @@ pub fn entries(
     left_out: list.filter_map(judged, fn(judgment) {
       case judgment {
         #(_, Ok(Nil)) -> Error(Nil)
-        #(title, Error(NoRow)) ->
-          Ok(#(title.title_id, "it has no CharacterTitle row"))
-        #(title, Error(Lifetime(seconds:))) ->
-          Ok(#(
-            title.title_id,
-            "its CharacterTitle row has a lifetime of "
-              <> int.to_string(seconds)
-              <> " seconds and the store keeps no remaining time",
-          ))
+        #(title, Error(refusal)) -> Ok(#(title.title_id, refusal))
       }
     }),
   )
@@ -146,6 +167,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Titles",
       missing: "taking a title back: nothing sets a saved title's revoked flag, and a grant always sends revoked 0",
+    ),
+    gap.Entry(
+      area: "Titles",
+      missing: "a shown title that is later revoked or expires: nothing takes it off the unit, so it stays shown until the player chooses again, and a login shows the saved title whatever the owned set holds",
     ),
     gap.Entry(
       area: "Titles",

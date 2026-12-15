@@ -1544,6 +1544,7 @@ pub type ListCharactersRow {
     look_values: List(Int),
     bones: List(Int),
     needs_rename: Bool,
+    shown_title_id: Int,
     worn_item2_ids: List(Int),
   )
 }
@@ -1580,7 +1581,8 @@ pub fn list_characters(
     use look_values <- decode.field(17, decode.list(decode.int))
     use bones <- decode.field(18, decode.list(decode.int))
     use needs_rename <- decode.field(19, decode.bool)
-    use worn_item2_ids <- decode.field(20, decode.list(decode.int))
+    use shown_title_id <- decode.field(20, decode.int)
+    use worn_item2_ids <- decode.field(21, decode.list(decode.int))
     decode.success(ListCharactersRow(
       character_id:,
       name:,
@@ -1602,6 +1604,7 @@ pub fn list_characters(
       look_values:,
       bones:,
       needs_rename:,
+      shown_title_id:,
       worn_item2_ids:,
     ))
   }
@@ -1630,6 +1633,7 @@ select
   look_values,
   bones,
   needs_rename,
+  shown_title_id,
   array(
     select item2_id
     from character_item
@@ -1861,6 +1865,7 @@ pub type LoadCharacterRow {
     explorer_experience: Int,
     unlocked_paths: Int,
     path_changed_at: Option(Int),
+    shown_title_id: Int,
     saved_at_unix_ms: Int,
   )
 }
@@ -1869,7 +1874,7 @@ pub type LoadCharacterRow {
 /// same columns as the list, with the saved place and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
 /// 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
-/// (`path_changed_at`, NULL for a character that never changed its path, migration 0078) and the time of the last save in Unix milliseconds
+/// (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085) and the time of the last save in Unix milliseconds
 /// (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 /// and a save write from the time they are given: the entry works out the time away
 /// from its own recorded clock and this time, so the database's clock enters it only
@@ -1923,7 +1928,8 @@ pub fn load_character(
     use explorer_experience <- decode.field(28, decode.int)
     use unlocked_paths <- decode.field(29, decode.int)
     use path_changed_at <- decode.field(30, decode.optional(decode.int))
-    use saved_at_unix_ms <- decode.field(31, decode.int)
+    use shown_title_id <- decode.field(31, decode.int)
+    use saved_at_unix_ms <- decode.field(32, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -1956,6 +1962,7 @@ pub fn load_character(
       explorer_experience:,
       unlocked_paths:,
       path_changed_at:,
+      shown_title_id:,
       saved_at_unix_ms:,
     ))
   }
@@ -1964,7 +1971,7 @@ pub fn load_character(
 -- same columns as the list, with the saved place and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
--- (`path_changed_at`, NULL for a character that never changed its path, migration 0078) and the time of the last save in Unix milliseconds
+-- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085) and the time of the last save in Unix milliseconds
 -- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 -- and a save write from the time they are given: the entry works out the time away
 -- from its own recorded clock and this time, so the database's clock enters it only
@@ -2012,6 +2019,7 @@ returning
   explorer_experience,
   unlocked_paths,
   path_changed_at,
+  shown_title_id,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;
 "
   |> pog.query
@@ -4248,6 +4256,74 @@ select character_id from saved;
   |> pog.parameter(pog.int(arg_24))
   |> pog.parameter(pog.int(arg_25))
   |> pog.parameter(pog.int(arg_26))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_shown_title` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_shown_title.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveShownTitleRow {
+  SaveShownTitleRow(held: Int)
+}
+
+/// The title the character `$1` of the account `$2` shows is set to `$4` (0 shows none). It changes
+/// only while the character is still held by the login that asks, that is while its
+/// `session_epoch` ($3) is still the one that login was told (load_character.sql). The same title
+/// saved again leaves the row as it is and is held all the same. A refusing check of the table
+/// (character_shown_title_id_fits_14_bits) raises, which rolls the transaction back.
+/// The account's id is in the statement, as for a load.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1): held 0 is a
+/// character another login holds.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_shown_title(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(SaveShownTitleRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveShownTitleRow(held:))
+  }
+
+  "-- The title the character `$1` of the account `$2` shows is set to `$4` (0 shows none). It changes
+-- only while the character is still held by the login that asks, that is while its
+-- `session_epoch` ($3) is still the one that login was told (load_character.sql). The same title
+-- saved again leaves the row as it is and is held all the same. A refusing check of the table
+-- (character_shown_title_id_fits_14_bits) raises, which rolls the transaction back.
+-- The account's id is in the statement, as for a load.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1): held 0 is a
+-- character another login holds.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with written as (
+  update character
+  set shown_title_id = $4::int
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+  returning 1
+)
+select count(*)::int as held
+from written;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

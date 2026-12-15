@@ -155,6 +155,7 @@ fn to_character(
     | character_message.GenericUnlockRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
+    | character_message.TitleShowRequested(..)
     | character_message.QuestDone(..)
     | character_message.Spend(..)
     | character_message.Learn(..)

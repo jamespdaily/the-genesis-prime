@@ -7,7 +7,8 @@
 -- saved with (NULL when none was), its bind point (0 when it never bound), its
 -- rested experience pool, the mask of the paths it has unlocked, the time of its
 -- last path change (NULL when it never changed its path, in Unix milliseconds as
--- the column holds it) and the time of its last save (`last_saved_at_unix_ms`,
+-- the column holds it), the title it shows (0 for none) and the time of its last save
+-- (`last_saved_at_unix_ms`,
 -- in whole Unix milliseconds, the precision load_character.sql answers it at: a
 -- replay applies the fixture later than the recording, and the entry counts the
 -- time away from the recorded clock and this saved time, so the fixture keeps the
@@ -47,6 +48,7 @@ select
   explorer_experience,
   unlocked_paths,
   path_changed_at,
+  shown_title_id,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character
