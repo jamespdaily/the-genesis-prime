@@ -140,6 +140,7 @@ fn decided(
         unit_timer.fired(entered: state, unit_settings:, now:, timer:)
       })
     unit_input.MapEnded -> finishing(state:, unit_settings:, now:, end: MapEnd)
+    unit_input.MapLost -> finishing(state:, unit_settings:, now:, end: MapEnd)
     unit_input.CharacterEnded ->
       finishing(state:, unit_settings:, now:, end: CharacterEnd)
     unit_input.Left -> finishing(state:, unit_settings:, now:, end: LeftByMap)

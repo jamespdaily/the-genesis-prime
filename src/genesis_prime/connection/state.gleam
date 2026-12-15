@@ -809,6 +809,7 @@ fn carried_save(
           }
         character_rule.SaveDone(then: after_save.Playing)
         | character_rule.SaveDone(then: after_save.Camped)
+        | character_rule.SaveDone(then: after_save.Rejoining(..))
         | character_rule.ToLink(..)
         | character_rule.Draw(..)
         | character_rule.Ends(..)

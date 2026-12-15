@@ -398,6 +398,7 @@ fn sent_by(
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
     | character_message.MapEnded(from:, ..)
+    | character_message.MapLost(from:, ..)
     | character_message.Faced(from:, ..)
     | character_message.MapChange(from:, ..) -> Some(from)
     character_message.UnitEnded(..)
@@ -517,7 +518,8 @@ fn taken(
         then: after_save.Camped,
         warning: None,
       )
-    character_message.MapEnded(from:, report:) ->
+    character_message.MapEnded(from:, report:)
+    | character_message.MapLost(from:, report:, ..) ->
       case unit_end_wanted(state:, from:) {
         False -> dropped(state:, what: "an end")
         True ->
@@ -1282,7 +1284,7 @@ fn after_save(
         leave_asked(state:, then: character_ask.ToCharacterSelect)
       #(state, list.append(lines, asked))
     }
-    after_save.Playing | after_save.Leaving(..) -> #(
+    after_save.Playing | after_save.Leaving(..) | after_save.Rejoining(..) -> #(
       state,
       list.append(lines, [SaveDone(then:)]),
     )
@@ -1327,7 +1329,7 @@ fn ended_without_a_save(
         Some(then) ->
           case then {
             // The stop that follows saves; the player goes on in the world until it comes.
-            after_save.Playing -> [WaitsForTheStop]
+            after_save.Playing | after_save.Rejoining(..) -> [WaitsForTheStop]
             after_save.Camped -> [StopsWaiting]
             after_save.Leaving(..) -> [SaveDone(then:)]
           }
@@ -1343,7 +1345,7 @@ fn ended_without_a_save(
               Log(level: LogError, text:),
               SaveDone(then:),
             ]
-            after_save.Playing | after_save.Camped -> [
+            after_save.Playing | after_save.Camped | after_save.Rejoining(..) -> [
               Ends(level: LogError, text:),
             ]
           }
@@ -6016,6 +6018,8 @@ fn pull(
     )
   })
   case then, state.pulling {
+    after_save.Rejoining(..), _ ->
+      panic as "a recovery is made by the unit's last message, never asked of the unit"
     after_save.Playing, Some(_) -> #(state, [])
     after_save.Playing, None
     | after_save.Camped, _
@@ -6034,7 +6038,7 @@ fn pull(
           ),
           [],
         )
-        after_save.Playing -> #(state, [])
+        after_save.Playing | after_save.Rejoining(..) -> #(state, [])
       }
       let superseded = case state.pulling {
         Some(character.Pulling(request: out, ..)) -> [

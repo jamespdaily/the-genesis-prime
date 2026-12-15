@@ -2,8 +2,9 @@
 //// level 1 started, begun and taken inputs by the committed rows.
 
 import character/world_entry_support
+import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{PrerequisiteId}
-import genesis_prime/platform/step/step.{Now}
+import genesis_prime/platform/step/step.{type Address, Now}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_casts.{ViewTarget}
@@ -13,16 +14,20 @@ import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
+import genesis_prime/unit/mail.{type Mail, type Outgoing}
+import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/start.{type Arrival, ArrivesFromPlay, UnitStart}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/dict
+import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option
 import gleam/set
 import shared/quest/prerequisite_support
+import tools/open_wait
 import unit/cast/cast_support
 import unit/life/player_life_support
 
@@ -199,4 +204,28 @@ pub fn hiding_past_its_persistence(
       hidden: set.from_list([PrerequisiteId(sight_planted)]),
     ),
   )
+}
+
+/// The mail that begins the unit of `the_character`, with no block and the loaded quests.
+pub fn begin_mail() -> Mail {
+  mail.FromHost(
+    unit_message.FromCharacterTold(unit_message.Begin(
+      from: the_character(),
+      block: [],
+      quests: loaded_quests(),
+    )),
+  )
+}
+
+/// The first message a unit sends its character that ends it: the loss of its map, the end of its
+/// map's run or the end of its stay, taken from `sink` in the order the unit sent them.
+pub fn last_message_in(sink sink: Subject(#(Address, Outgoing))) -> Outgoing {
+  let #(_, sent) =
+    open_wait.received(from: sink, what: "the unit's last message")
+  case sent {
+    mail.ToCharacter(message: character_message.MapLost(..), ..)
+    | mail.ToCharacter(message: character_message.MapEnded(..), ..)
+    | mail.ToCharacter(message: character_message.UnitEnded(..), ..) -> sent
+    _ -> last_message_in(sink:)
+  }
 }

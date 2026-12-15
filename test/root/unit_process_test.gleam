@@ -65,6 +65,7 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/otp/system
 import gleam/result
 import gleam/set
+import root/ask_support
 import root/unit_take_support
 import simplifile
 import support/already_there
@@ -292,19 +293,51 @@ pub fn a_timer_no_family_owns_ends_the_unit_with_an_error_test() -> Nil {
   assert text != ""
 }
 
-pub fn a_unit_whose_map_ends_gives_the_last_report_and_stops_test() -> Nil {
+pub fn unit_rejoins_after_its_map_ends_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(after, effects) =
+  // The end of the map's run starts the grace, and the unit goes on taking inputs; the grace's
+  // end gives the last report as a map's loss and stops.
+  let #(waiting, effects) =
     taken_plain(state: begun(), event: WatchEnded(unit_process.map_watch))
-  let assert [character_message.MapEnded(from:, report:)] =
+  assert the_last_message(effects:) == []
+    as "the unit gives nothing while the grace runs"
+  assert list.contains(
+    effects,
+    OwnEffect(StartServiceTimer(
+      unit_process.map_loss_timer,
+      unit_process.map_loss_grace_ms,
+    )),
+  )
+    as "the map-loss timer starts"
+  assert !list.contains(effects, Stop) as "the unit lives through the grace"
+  let #(after, effects) =
+    taken(state: waiting, event: ServiceTimerFired(unit_process.map_loss_timer))
+  let assert [character_message.MapLost(from:, report:, ..)] =
     the_last_message(effects:)
   assert from == launch().placement.address
   assert report.revision > 0
   assert list.last(effects) == Ok(Stop)
-  let #(_, again) =
-    taken_plain(state: after, event: WatchEnded(unit_process.map_watch))
-  assert the_last_message(effects: again) == []
-    as "the second input after the end is dropped"
+  assert nothing_is_sent_by_a_second_end(after:)
+    as "every end that comes after it is dropped"
+  let #(_, late) =
+    taken(state: after, event: ServiceTimerFired(unit_process.map_loss_timer))
+  assert the_last_message(effects: late) == [] as "a second firing is dropped"
+}
+
+pub fn a_unit_stopped_in_its_map_loss_grace_ends_as_map_ended_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // A world subtree restart stops the maps and then the units: the unit sees its map end and
+  // then `Stopping`, which is the world's end, not a map's alone.
+  let #(waiting, _) =
+    taken_plain(state: begun(), event: WatchEnded(unit_process.map_watch))
+  let #(after, effects) =
+    taken_plain(state: waiting, event: Stopping(deadline_ms: 1000))
+  let assert [character_message.MapEnded(..)] = the_last_message(effects:)
+  assert list.last(effects) == Ok(Stop)
+  let #(_, late) =
+    taken(state: after, event: ServiceTimerFired(unit_process.map_loss_timer))
+  assert the_last_message(effects: late) == []
+    as "the grace's firing after the stop is dropped"
 }
 
 pub fn a_unit_whose_map_ends_while_entering_stops_and_sends_no_terminal_message_test() -> Nil {
@@ -386,21 +419,15 @@ pub fn a_unit_started_under_the_supervisor_joins_its_address_and_takes_a_message
     unit_registry.find(world.registry, launch.placement.address)
     as "the unit joined its address before its first step"
   let assert Ok(Nil) =
-    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+    unit_registry.tell(
+      world.registry,
+      launch.placement.address,
+      unit_take_support.begin_mail(),
+    )
   let #(_, sent) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = sent
     as "the burst reaches the host first"
   Nil
-}
-
-fn begin_mail() -> Mail {
-  mail.FromHost(
-    unit_message.FromCharacterTold(unit_message.Begin(
-      from: unit_take_support.the_character(),
-      block: [],
-      quests: unit_take_support.loaded_quests(),
-    )),
-  )
 }
 
 pub fn a_message_to_an_address_no_unit_holds_reaches_no_process_test() -> Nil {
@@ -409,7 +436,7 @@ pub fn a_message_to_an_address_no_unit_holds_reaches_no_process_test() -> Nil {
   assert unit_registry.tell(
       world.registry,
       launch().placement.address,
-      begin_mail(),
+      unit_take_support.begin_mail(),
     )
     == Error(Nil)
 }
@@ -654,7 +681,11 @@ pub fn a_unit_timer_is_taken_while_the_character_asks_the_store_test() -> Nil {
   let assert Ok(Nil) =
     unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
   let assert Ok(Nil) =
-    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+    unit_registry.tell(
+      world.registry,
+      launch.placement.address,
+      unit_take_support.begin_mail(),
+    )
   let #(_, sent) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = sent
     as "the burst reaches the host first"
@@ -934,7 +965,11 @@ pub fn a_units_start_takes_the_time_the_host_stamped_on_the_join_and_no_clock_re
   let assert Ok(Nil) =
     unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
   let assert Ok(Nil) =
-    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+    unit_registry.tell(
+      world.registry,
+      launch.placement.address,
+      unit_take_support.begin_mail(),
+    )
   let first = process.receive_forever(asked)
   let second = process.receive_forever(asked)
   let third = process.receive_forever(asked)
@@ -1046,7 +1081,11 @@ fn sent_until_ended(order order: List(Mail)) -> List(#(Address, Outgoing)) {
   let assert Ok(Nil) =
     unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
   let assert Ok(Nil) =
-    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+    unit_registry.tell(
+      world.registry,
+      launch.placement.address,
+      unit_take_support.begin_mail(),
+    )
   let #(_, entered) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
     as "the burst reaches the host first"
@@ -1216,14 +1255,14 @@ pub fn a_refused_summon_answered_while_a_level_is_pending_writes_its_line_after_
     as "the 0x1c2 first, then the refusal line"
 }
 
-pub fn a_unit_ended_by_the_map_run_ending_gives_its_last_report_and_the_host_saves_test() -> Nil {
+pub fn a_unit_ended_by_the_worlds_stop_gives_its_last_report_and_the_host_saves_test() -> Nil {
   use <- owned_test.run(20_000)
-  // Row 10: the map's run ends and the unit's watch on it ends the unit, which gives its final
-  // report in its last message (the rule of the unit); the host (the rule of the connection) takes
-  // that message, saves the place it carries and tells the client reason 8, and the watch end
-  // that follows the unit's stop is dropped.
+  // Row 10: the world's end stops the unit, which gives its final report in its last message
+  // (the rule of the unit); the host (the rule of the connection) takes that message, saves the
+  // place it carries and tells the client reason 8, and the watch end that follows the unit's
+  // stop is dropped.
   let #(_, effects) =
-    taken_plain(state: begun(), event: WatchEnded(unit_process.map_watch))
+    taken_plain(state: begun(), event: Stopping(deadline_ms: 1000))
   let assert [character_message.MapEnded(report:, ..)] =
     the_last_message(effects:)
     as "the unit's last message is its map's end with the final report"
@@ -1287,7 +1326,11 @@ pub fn the_host_ending_ends_its_unit_and_frees_the_maps_slot_test() -> Nil {
   let assert Ok(Nil) =
     unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
   let assert Ok(Nil) =
-    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+    unit_registry.tell(
+      world.registry,
+      launch.placement.address,
+      unit_take_support.begin_mail(),
+    )
   let #(_, entered) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
     as "the burst reaches the host first"
@@ -1429,7 +1472,11 @@ pub fn a_units_timer_input_is_written_through_its_connections_writer_test() -> N
   let assert Ok(Nil) =
     unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
   let assert Ok(Nil) =
-    unit_registry.tell(world.registry, launch.placement.address, begin_mail())
+    unit_registry.tell(
+      world.registry,
+      launch.placement.address,
+      unit_take_support.begin_mail(),
+    )
   let #(_, entered) = process.receive_forever(world.sink)
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
     as "the burst reaches the host first"
@@ -1772,4 +1819,51 @@ pub fn a_tell_of_the_connection_to_its_own_unit_is_stamped_and_writes_no_line_fo
         as { why <> " tell wrote no line: only the notice after it did" }
     },
   )
+}
+
+pub fn a_map_crash_keeps_the_players_connected_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The run of the map is a process of its own that started the unit, as a map's is. Killing it
+  // is the map's crash: the unit reports the loss to its host, which stays running, and stops.
+  let host = process.spawn_unlinked(process.sleep_forever)
+  let world =
+    started_world_for(
+      players: script.operating_system_player,
+      entry_deadline_ms: 60_000,
+      host: fn() { host },
+    )
+  let launch = launch()
+  let started = process.new_subject()
+  let run =
+    process.spawn_unlinked(fn() {
+      let assert Ok(Nil) =
+        unit_supervisor.start_unit(supervisor: world.supervisor, launch:)
+      process.send(started, Nil)
+      process.sleep_forever()
+    })
+  let Nil = open_wait.received(from: started, what: "the unit to start")
+  let assert Ok(unit) =
+    unit_registry.find(world.registry, launch.placement.address)
+    as "the unit joined its address"
+  let assert Ok(Nil) =
+    unit_registry.tell(
+      world.registry,
+      launch.placement.address,
+      unit_take_support.begin_mail(),
+    )
+  let #(_, entered) =
+    open_wait.received(from: world.sink, what: "the unit's burst")
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+    as "the burst reaches the host first"
+  let unit_ended = process.monitor(unit)
+  process.kill(run)
+  let sent = unit_take_support.last_message_in(sink: world.sink)
+  let assert mail.ToCharacter(message: character_message.MapLost(..), ..) = sent
+    as "the unit tells its host the map was lost, not that the player's stay ended"
+  let _reason =
+    ask_support.ended(
+      watched: unit_ended,
+      what: "the unit to stop after its last message",
+    )
+  assert process.is_alive(host) as "the player's connection is still running"
 }

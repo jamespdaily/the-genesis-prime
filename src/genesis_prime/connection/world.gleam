@@ -117,7 +117,9 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/item_expiry
-import genesis_prime/shared/player/after_save.{Camped, Leaving, Playing}
+import genesis_prime/shared/player/after_save.{
+  Camped, Leaving, Playing, Rejoining,
+}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
@@ -142,6 +144,7 @@ fn outside_the_world(
       case character.asking {
         option.Some(character_ask.SavingPlace(then: Leaving(..)))
         | option.Some(character_ask.SavingPlace(then: Camped))
+        | option.Some(character_ask.SavingPlace(then: Rejoining(..)))
         | option.Some(character_ask.LeavingMap(..)) -> Continue(session, [])
         option.Some(character_ask.SavingPlace(then: Playing))
         | option.Some(character_ask.TurningIn(..))
@@ -607,6 +610,8 @@ pub fn save_answered(
         Leaving(notice:) -> connection_state.left(session:, lines:, notice:)
         Camped ->
           panic as "a camp's save goes on to the map's leave inside the character"
+        Rejoining(..) ->
+          panic as "not built: the save of a map's loss goes on to the join"
       }
     connection_exchange.Asking(..) as ended | Done(..) as ended -> ended
   }

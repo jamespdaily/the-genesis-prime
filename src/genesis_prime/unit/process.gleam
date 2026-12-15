@@ -53,8 +53,9 @@
 ////   unit sees its map end first and `Stopping` after. An `Entered` unit whose map's run ends starts
 ////   the map-loss timer (`map_loss_grace_ms`, 500 ms, this project's guess: the time the two stops
 ////   of one restart are apart) and goes on taking inputs; `Stopping` before the timer fires ends it as
-////   `MapEnded`, and the timer's firing ends it as `MapLost`. A `Leave` taken in the grace ends it as
-////   `UnitEnded` and the firing after is dropped (stage `Stopped`).
+////   `MapEnded`, and the timer's firing ends it as `MapLost`. A unit that has left (`Ended`) when its
+////   map's run ends gives its `UnitEnded` at once, as it needs no grace, and a firing after the stop is
+////   dropped (stage `Stopped`).
 //// - **Time** is the shell's: each step's `Now` is the clock's, or for a `TellStamped` the
 ////   player's script's reading of the stamp. The unit's draws come from `UnitStart.seed`, so
 ////   no reading of the script's seed is here.
@@ -94,6 +95,14 @@ pub const character_watch = step.WatchId(2)
 /// The timer that ends a unit still `Entering`. No family of the unit owns a negative id
 /// (`unit_timer.of`).
 pub const entry_deadline_timer = step.TimerId(-1)
+
+/// The timer that tells the end of a map alone from the end of the world: started by an `Entered`
+/// unit whose map's run ended. No family of the unit owns a negative id (`unit_timer.of`).
+pub const map_loss_timer = step.TimerId(-2)
+
+/// The time a unit waits after its map's run ended for its supervisor's stop: this project's
+/// guess for how far apart the two stops of one world subtree restart are.
+pub const map_loss_grace_ms = 500
 
 /// What the unit's shell is started with: the unit as `entry.start` made it, the settings it
 /// reads, the connection it sends to and the time a `Begin` may be awaited.
