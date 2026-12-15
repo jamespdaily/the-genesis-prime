@@ -316,16 +316,13 @@ fn ended_pid() -> String {
   string.trim(output)
 }
 
-/// What the database's settings are, `name=value` each, in order, as Postgres's catalog keeps
-/// them.
-fn settings_of(shared: database_support.Shared, database: String) -> String {
-  database_support.printed(
-    shared:,
-    database: "postgres",
-    query: "select coalesce(string_agg(setting, ';' order by setting), '') from (select unnest(setconfig) as setting from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase where d.datname = '"
-      <> database
-      <> "' and s.setrole = 0) as settings",
-  )
+/// What the database's settings are: the statements `scripts/data/database_settings.sh` prints
+/// for them, for one fixed copy name, so two databases with the same settings give the same lines.
+fn settings_of(
+  shared: database_support.Shared,
+  database: String,
+) -> List(String) {
+  database_support.settings_statements(of: database, for: "copy", on: shared)
 }
 
 /// `CREATE DATABASE ... TEMPLATE` copies the tables and not the database's settings (the
@@ -334,7 +331,7 @@ pub fn a_test_database_copy_has_its_templates_settings_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let template = settings_of(shared, shared.template)
-  assert string.contains(template, "search_path=")
+  assert list.any(template, string.contains(_, "search_path="))
     as "the migrated template carries a search_path"
   assert settings_of(shared, database_support.new_database(on: shared))
     == template

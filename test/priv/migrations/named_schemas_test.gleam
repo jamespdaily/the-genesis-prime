@@ -173,8 +173,12 @@ pub fn a_moved_database_keeps_its_rows_keys_and_sequences_test() -> Nil {
     )
   let before = constraints_and_indexes(shared, database, schemas: "'public'")
   let assert Ok(_) =
-    database_support.migrate(with: shared.settings, database:, arguments: [])
-    as "the move applied"
+    database_support.migrate_over(
+      shared:,
+      database:,
+      extra: database_support.migration_files_through(called: "named_schemas"),
+    )
+    as "the move applied, and no later file"
   let count = fn(table) {
     database_support.printed(
       shared:,

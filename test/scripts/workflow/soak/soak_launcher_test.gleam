@@ -372,9 +372,15 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
         let assert Ok(settings) =
           position(
             calls:,
-            words: "psql -X -q -v ON_ERROR_STOP=1 -d postgres -c alter database \"gp_soak_run\" set search_path=public, account, \"character\", content, migration",
+            words: "psql -X -q -v ON_ERROR_STOP=1 -d postgres -f -",
           )
-          as { row <> ": the source's search_path goes onto the copy" <> seen }
+          as { row <> ": the source's settings go onto the copy" <> seen }
+        let assert Ok(statements) =
+          simplifile.read(scene.fakes <> "/psql.statements")
+          as { row <> ": the statements the copy's psql was given" <> seen }
+        assert statements
+          == "alter database \"gp_soak_run\" set search_path=public, account, \"character\", content, migration;\n"
+          as { row <> ": its search_path is set on the copy" <> seen }
         let assert Ok(migrate) = position(calls:, words: "migrate gp_soak_run")
           as { row <> ": the migrations run on the copy" <> seen }
         assert create < settings && settings < migrate

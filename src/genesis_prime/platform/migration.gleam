@@ -108,7 +108,7 @@ pub fn describe(refusal: Refusal) -> String {
     RecordUnreadable(reason:) ->
       "the database's schema_migration could not be read: " <> reason
     RecordNotOnSearchPath ->
-      "the database has its migration record, but its search_path setting is missing, so no table is found by its plain name: it is a copy made without the original's database settings; set search_path = public, account, \"character\", content, migration on it (scripts/data/database_settings.sh prints the settings of the original)"
+      "the database has its migration record, but its search_path setting is missing, so no table is found by its plain name: it is a copy made without the original's database settings; set search_path = public, account, \"character\", content, migration on it (scripts/data/database_settings.sh ORIGINAL COPY prints the statements that set them on the copy)"
     NotApplied(name:) ->
       "the database has not run the migration "
       <> name

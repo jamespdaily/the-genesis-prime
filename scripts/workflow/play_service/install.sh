@@ -87,11 +87,8 @@ if [ "$tables_in_pod" = 0 ]; then
   PGPASSWORD= pg_dump -h "${GENESIS_SEED_PGHOST:-::1}" -p "${GENESIS_SEED_PGPORT:-5433}" -U postgres -d "$play_database" --no-owner --no-privileges |
     container_psql --single-transaction -f - >/dev/null
   # pg_dump does not carry a database's own settings (the tables are found through its search_path).
-  settings=$(PGPASSWORD= PGHOST="${GENESIS_SEED_PGHOST:-::1}" PGPORT="${GENESIS_SEED_PGPORT:-5433}" PGUSER=postgres "$here/../../data/database_settings.sh" "$play_database")
-  while IFS= read -r setting; do
-    [ -n "$setting" ] || continue
-    container_psql -c "alter database \"$play_database\" set $setting"
-  done <<<"$settings"
+  PGPASSWORD= PGHOST="${GENESIS_SEED_PGHOST:-::1}" PGPORT="${GENESIS_SEED_PGPORT:-5433}" PGUSER=postgres "$here/../../data/database_settings.sh" "$play_database" "$play_database" |
+    container_psql -f - >/dev/null
   say "local after:   $(counts local_psql)"
   say "container after:   $(counts container_psql)"
 else

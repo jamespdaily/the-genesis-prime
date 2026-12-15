@@ -100,7 +100,7 @@ pub fn with_soak_scene(body body: fn(Scene) -> a) -> a {
   support.plant_home_file(
     scene:,
     name: "soak/repository/scripts/data/database_settings.sh",
-    text: "#!/bin/bash\necho 'search_path=public, account, \"character\", content, migration'\n",
+    text: "#!/bin/bash\necho \"alter database \\\"$2\\\" set search_path=public, account, \\\"character\\\", content, migration;\"\n",
   )
   let assert Ok(Nil) = simplifile.set_permissions_octal(settings, 0o755)
   list.each(

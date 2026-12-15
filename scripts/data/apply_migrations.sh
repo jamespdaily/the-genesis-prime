@@ -105,7 +105,7 @@ find_record() {
   if [ "$has_record" = t ]; then
     lost=$(sql -c "select to_regclass('schema_migration') is null") || exit 1
     if [ "$lost" = t ]; then
-      echo "apply_migrations: $database has its migration record but no search_path setting, so no table is found by its plain name (CREATE DATABASE ... TEMPLATE does not copy a database's settings); set it from the source database: scripts/data/database_settings.sh SOURCE prints each setting as name=value, for alter database \"$database\" set <setting>" >&2
+      echo "apply_migrations: $database has its migration record but no search_path setting, so no table is found by its plain name (CREATE DATABASE ... TEMPLATE does not copy a database's settings); set it from the source database: scripts/data/database_settings.sh SOURCE \"$database\" prints the alter database statements for it, to pipe into psql" >&2
       exit 1
     fi
   fi

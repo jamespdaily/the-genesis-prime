@@ -23,6 +23,8 @@
 # (run --rm --entrypoint /bin/sh), connections (lsof), token (gh auth ...: what `gh auth token --user
 # LOGIN` prints) and checks (every other gh call). Each gh call also adds a line to $FAKE_DIR/gh.tokens,
 # `TOKEN ARGUMENTS`, where TOKEN is the GH_TOKEN the call was given (`unset` when none).
+# A psql call that reads its statements from standard input (`-f -`) also appends them to
+# $FAKE_DIR/psql.statements.
 # A `server` call also writes its environment to $FAKE_DIR/server.env.
 # Each call also adds a line to $FAKE_DIR/holds, `held` or `free`, for whether the play service's
 # hold file ($GENESIS_HOME/play-service/held) stood when the call was made: line n answers line n
@@ -48,6 +50,8 @@ if [ -e "${GENESIS_HOME:-/nonexistent}/play-service/held" ]; then echo held; els
 if [ -d "${GENESIS_HOME:-/nonexistent}/play-service/update.lock" ]; then echo locked; else echo free; fi >>"$fakes/locks"
 owner=$(cat "${GENESIS_HOME:-/nonexistent}/play-service/update.lock/owner" 2>/dev/null) || owner=
 echo "${owner:-none}" >>"$fakes/owners"
+
+if [ "$tool" = psql ] && [[ " $* " == *" -f - "* ]]; then cat >>"$fakes/psql.statements"; fi
 
 key=unplanned
 if [ "$tool" = lsof ]; then
