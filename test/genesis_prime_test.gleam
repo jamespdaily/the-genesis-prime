@@ -139,6 +139,11 @@ pub fn main() -> Nil {
   |> unitest.run
 }
 
+/// The one-time builds a run asks for before the runner starts, by the tag it runs: stubbed.
+pub fn ahead_phases(arguments _arguments: List(String)) -> List(String) {
+  []
+}
+
 /// The line a run prints when a warm-up phase ends, which the repeat job reads
 /// (`scripts/workflow/repeat_tests.py`, `WARM_UP_MARK`) to name the phase a killed run was in.
 pub fn warm_up_notice(
@@ -223,6 +228,20 @@ const skip_settings = [
   #("GENESIS_TEST_SKIP_VENDOR_SWEEP", "vendor_sweep"),
   #("GENESIS_TEST_SKIP_ITEM_SWEEP", "item_sweep"),
 ]
+
+pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert ahead_phases(["--tag", "item_sweep", "--no-color"]) == ["item_sweep"]
+    as "the item sweep's one-time build is made before the runner's limit starts counting"
+  assert ahead_phases(["--no-color"]) == []
+    as "the first run builds no sweep ahead"
+  assert ahead_phases(["--tag", "serial"]) == []
+    as "another tag's run builds none"
+  assert ahead_phases(["--tag", "vendor_sweep"]) == []
+    as "the other sweeps' runs build none"
+  assert ahead_phases(["--test", "a/b_test.c_test"]) == []
+    as "a run of one test by name builds none"
+}
 
 pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {
   use <- owned_test.run(5000)

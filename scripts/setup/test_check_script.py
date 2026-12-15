@@ -2620,11 +2620,15 @@ class PartRunTest(unittest.TestCase):
         self.assertIn("check WARNING: literal area over %d%% of its region" % literal_limit_percent(), run.output)
 
 
-def part_limits() -> list[tuple[str, int, str]]:
-    """The parts that run one long measure, as (part, limit in ms, reason), from the check's table."""
+def part_limits() -> list[tuple[str, int, list[str], str]]:
+    """The parts that run long tests, as (part, limit in ms, the tests allowed over 60 s, reason),
+    from the check's table."""
     found = re.findall(r"(?ms)^part_limits='([^']*)'", CHECK.read_text())
     assert len(found) == 1, found
-    return [(row[0], int(row[1]), row[2]) for row in (line.split(" ", 2) for line in found[0].splitlines())]
+    return [
+        (row[0], int(row[1]), row[2].split(","), row[3])
+        for row in (line.split(" ", 3) for line in found[0].splitlines())
+    ]
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
@@ -2633,11 +2637,12 @@ class PartLimitTest(unittest.TestCase):
 
     def test_a_part_that_runs_a_whole_measure_ends_its_tests_at_its_own_named_limit(self):
         rows = part_limits()
-        self.assertEqual([part for part, _, _ in rows], ["bot-measure", "vendor-sweep", "item-sweep", "real-tables", "client-suite", "world-data"])
-        for part, limit, reason in rows:
+        self.assertEqual([part for part, *_ in rows], ["bot-measure", "vendor-sweep", "real-tables", "client-suite", "world-data"])
+        for part, limit, tests, reason in rows:
             self.assertGreater(limit, 60000, part)
             self.assertGreater(len(reason), 20, "%s names its reason" % part)
-        limits = {part: limit for part, limit, _ in rows}
+            self.assertTrue(tests and all(test.endswith("_test") for test in tests), "%s names its tests: %s" % (part, tests))
+        limits = {part: limit for part, limit, *_ in rows}
         ran = set()
         for arguments, client, *_ in PART_RUNS:
             part = arguments[0]
@@ -2653,6 +2658,60 @@ class PartLimitTest(unittest.TestCase):
             else:
                 self.assertEqual(run.limits, "", "%s keeps the runner's 60 s" % part)
         self.assertTrue(set(limits) <= ran, "each limited part ran: %s" % sorted(ran))
+
+
+# The parts with a limit of their own: the part, its tag, whether the run needs the client, its settings.
+LIMITED_PARTS = [
+    ("bot-measure", "bot_measure", False, {}),
+    ("vendor-sweep", "vendor_sweep", True, {}),
+    ("real-tables", "real_tables", True, {}),
+    ("client-suite", "client_rows", True, {}),
+    ("world-data", "world_data", True, WORLD_DATA),
+]
+
+
+def limited_part_run(part: str, key: str, tests: list[tuple]) -> Run:
+    """A planted run of a part with a limit of its own whose report lists `tests`."""
+    tag, client, settings = next((tag, client, settings) for name, tag, client, settings in LIMITED_PARTS if name == part)
+    return part_run("slow-%s-%s" % (part, key), part, client=client, prepare=lambda case: plant_report(case, tag, tests), **settings)
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class PartReportTest(unittest.TestCase):
+    """A part with a limit of its own writes the runner's JSON report and fails for a test that
+    ran over 60 s without being named for the part: the limit covers a whole part, so it must
+    not hide a test that slowed down."""
+
+    def test_each_part_with_a_limit_of_its_own_is_given_a_report_file(self):
+        for part, tag, client, settings in LIMITED_PARTS:
+            with self.subTest(part=part):
+                run = part_run_of((part,), client)
+                tests = [c for c in run.commands if c.startswith("built test") and "--tag %s" % tag in c]
+                self.assertEqual(len(tests), 1, run.commands)
+                self.assertIn("--json-report REPORT", tests[0])
+
+    def test_a_test_over_60_seconds_that_its_part_does_not_name_fails_the_part_and_is_named(self):
+        for part, *_ in LIMITED_PARTS:
+            with self.subTest(part=part):
+                run = limited_part_run(part, "unnamed", [("passed", "unnamed_test", "a_slow_test", 60001)])
+                self.assertNotEqual(run.done.returncode, 0, run.output)
+                self.assertEqual(failed_line(self, run.output), "check FAILED: " + part)
+                self.assertIn("unnamed_test a_slow_test took 60001 ms", run.output)
+
+    def test_a_test_at_60_seconds_or_one_the_part_names_passes_the_part(self):
+        rows = {part: tests for part, _, tests, _ in part_limits()}
+        for part, *_ in LIMITED_PARTS:
+            with self.subTest(part=part):
+                at = limited_part_run(part, "at", [("passed", "at_test", "a_test", 60000)])
+                self.assertEqual(at.done.returncode, 0, at.output)
+                named = limited_part_run(part, "named", [("passed", "named_test", rows[part][0], 120000)])
+                self.assertEqual(named.done.returncode, 0, named.output)
+
+    def test_a_test_named_for_another_part_does_not_pass_in_this_one(self):
+        rows = {part: tests for part, _, tests, _ in part_limits()}
+        run = limited_part_run("world-data", "of-another", [("passed", "named_test", rows["real-tables"][0], 120000)])
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertIn(rows["real-tables"][0] + " took 120000 ms", run.output)
 
 
 def planted_report_passing(case: PlantedCheckCase) -> None:

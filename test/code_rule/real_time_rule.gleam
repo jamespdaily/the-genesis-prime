@@ -1044,6 +1044,13 @@ pub fn part_limits(check_text check_text: String) -> List(#(String, Int)) {
   })
 }
 
+/// The tests each part limit of `check` is for: stubbed.
+pub fn part_long_tests(
+  check_text _check_text: String,
+) -> List(#(String, List(String))) {
+  []
+}
+
 /// The row over the real tree: the runner's limit, the listed tests and `check`'s part limits.
 pub fn deadline_limit() -> Rule {
   DeadlineLimit(
