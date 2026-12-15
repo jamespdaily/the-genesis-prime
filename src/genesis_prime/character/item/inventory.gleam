@@ -237,18 +237,28 @@ const first_location_never_deleted = 300
 /// What the client's message is answered with: a refusal with the code of the
 /// first check it breaks, or the store's ask. `bag_slots` is the BagSlots value the client was
 /// sent in 0x92C (`reward_property.bag_slots`): how many of the worn bag slots,
-/// equipped 17 to 20, a bag may be moved into.
+/// equipped 17 to 20, a bag may be moved into. `now_unix_ms` is the time a refund window is
+/// judged at.
 pub fn take(
   items items: List(HeldItem),
   life life: OwnLife,
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,
+  now_unix_ms now_unix_ms: Int,
   asked asked: Asked,
 ) -> Result(Taken, Refusal) {
   case asked {
     MoveRequested(request:) ->
-      take_move(items:, life:, tables:, wearer:, bag_slots:, move: request)
+      take_move(
+        items:,
+        life:,
+        tables:,
+        wearer:,
+        bag_slots:,
+        now_unix_ms:,
+        move: request,
+      )
     SplitRequested(request:) -> take_split(items:, tables:, split: request)
     DeleteRequested(request:) -> take_delete(items:, tables:, delete: request)
   }
@@ -448,6 +458,7 @@ fn take_move(
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,
+  now_unix_ms now_unix_ms: Int,
   move move: item_move.ItemMove,
 ) -> Result(Taken, Refusal) {
   let source = item_lookup.held_at(items:, place: move.from)
@@ -470,7 +481,9 @@ fn take_move(
         Error(refusal) -> Error(refusal)
         Ok(Some(merging)) -> Ok(Asks(merging))
         Ok(None) ->
-          case moving(items:, tables:, move:, item:, destination:) {
+          case
+            moving(items:, tables:, now_unix_ms:, move:, item:, destination:)
+          {
             Ok(moving) -> Ok(Asks(moving))
             Error(stop) -> stopped(stop:, source:)
           }
@@ -808,13 +821,19 @@ fn stored(place: ItemPlace) -> store.ItemPlace {
 fn moving(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
   move move: item_move.ItemMove,
   item item: HeldItem,
   destination destination: Result(HeldItem, Nil),
 ) -> Result(Moving, Stop) {
   let from = move.from
   let to = move.to
-  use first_bits <- result.try(flags_set(tables:, item:, to: stored(to)))
+  use first_bits <- result.try(flags_set(
+    tables:,
+    item:,
+    to: stored(to),
+    now_unix_ms:,
+  ))
   let first =
     store.ItemMove(
       item_guid: item.item_guid,
@@ -829,6 +848,7 @@ fn moving(
         tables:,
         item: other,
         to: stored(from),
+        now_unix_ms:,
       ))
       #(
         [
@@ -902,8 +922,9 @@ fn flags_set(
   tables tables: table_store.Tables,
   item item: HeldItem,
   to to: store.ItemPlace,
+  now_unix_ms now_unix_ms: Int,
 ) -> Result(Int, Stop) {
-  item_flags.set_by_move(tables:, item:, to:)
+  item_flags.set_by_move(tables:, item:, to:, now_unix_ms:)
   |> result.replace_error(Broken(NoItemRow(item2_id: item.item2_id)))
 }
 
@@ -1338,7 +1359,9 @@ pub fn grown(
 /// Where `wanted` items of an Item2 go (a server choice): the stacks of it in the usable
 /// inventory below the limit, lowest bag index first, then the empty usable slots, lowest
 /// first, each up to the limit, each new stack holding `words` (a stack that grows keeps its
-/// own). Nothing when they do not all fit.
+/// own). Nothing when they do not all fit. With `joins` false no held stack grows (a vendor
+/// buy: its stack carries a refund the held stack does not); with it true a held stack grows
+/// only when `item_refund.joinable` says so at `now_unix_ms`.
 pub fn placed(
   items items: List(HeldItem),
   item2_id item2_id: Item2Id,
@@ -1346,6 +1369,8 @@ pub fn placed(
   limit limit: Int,
   wanted wanted: Int,
   words words: store.ItemWords,
+  now_unix_ms _now_unix_ms: Int,
+  joins _joins: Bool,
 ) -> Result(#(List(store.StackGrowth), List(store.NewStack)), Nil) {
   let usable =
     list.filter(items, fn(item) {

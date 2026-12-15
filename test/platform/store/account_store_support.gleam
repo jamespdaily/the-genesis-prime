@@ -4,7 +4,7 @@
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/table/id.{
-  CharacterCustomizationLabelId, ClassId, RaceId,
+  CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
 }
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/login/guid
@@ -14,9 +14,9 @@ import genesis_prime/platform/store/store.{
   type AccountId, AccountId, BuyFromVendor, ChangePath, CharacterCreated,
   CharacterLoaded, ClaimDailyLogin, CreateCharacter, Created, DeleteItem,
   ForMove, ForSelect, ForWorld, HeldTradeskill, LoadCharacter, LookEntry,
-  MergeItems, Move, MoveItems, NewCharacter, SavePlace, Select, SellToVendor,
-  SetAccountCurrency, SetCurrency, SpendItem, SplitItem, TurnInQuest, UnlockPath,
-  World,
+  MergeItems, Move, MoveItems, NewCharacter, NewItem, SavePlace, Select,
+  SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
+  TurnInQuest, UnlockPath, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -806,4 +806,68 @@ pub fn set_character_int(
     |> pog.execute(pool)
     as { "the " <> column <> " was set" }
   Nil
+}
+
+/// Item2 1039 of the client's tables, which stacks to 20.
+pub const stackable_item2 = 1039
+
+/// A character holding the Novice set and these stacks of Item2 1039, each
+/// `#(bag index, count)`, in the inventory: its account, its id and the stacks as
+/// the store holds them, in the order given.
+pub fn holding_stacks(
+  store store: Store,
+  stacks stacks: List(#(Int, Int)),
+) -> #(AccountId, store.CharacterId, List(store.HeldItem)) {
+  let account = insert_account(store:, login_name: "login-1")
+  let assert CharacterCreated(character_id:) =
+    create_holding(
+      store:,
+      account:,
+      name: "Ab Cd",
+      slots: 1,
+      items: list.append(
+        character_support.row_466_items(),
+        list.map(stacks, fn(stack) {
+          NewItem(
+            item2_id: Item2Id(stackable_item2),
+            location: 1,
+            bag_index: stack.0,
+            stack_count: stack.1,
+            charges: 0,
+          )
+        }),
+      ),
+    )
+    as "a character holding the Novice set and the stacks"
+  let held = held_by(store:, account:, character_id:)
+  #(
+    account,
+    character_id,
+    list.map(stacks, fn(stack) { item_in_bag(items: held, index: stack.0) }),
+  )
+}
+
+/// The item the load finds in the inventory slot.
+pub fn item_in_bag(
+  items items: List(store.HeldItem),
+  index index: Int,
+) -> store.HeldItem {
+  let assert Ok(item) =
+    list.find(items, fn(item) { item.location == 1 && item.bag_index == index })
+    as "the load finds an item in the slot"
+  item
+}
+
+/// The credits and the items a login finds: a purchase's whole effect.
+pub fn bought_state(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+) -> #(Int, List(store.HeldItem)) {
+  let assert ForWorld(CharacterLoaded(currencies:, items:, ..)) =
+    ask(store:, request: World(LoadCharacter(account, character_id, 0)))
+    as "the account's character loads"
+  let assert [store.HeldCurrency(currency_type_id: 1, amount:)] = currencies
+    as "the character holds credits only"
+  #(amount, items)
 }

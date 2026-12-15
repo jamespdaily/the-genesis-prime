@@ -258,6 +258,7 @@ pub fn take(
   tables tables: table_store.Tables,
   vendors vendors: Vendors,
   now_unix_ms now_unix_ms: Int,
+  refund_window_ms refund_window_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   case
@@ -283,6 +284,7 @@ pub fn take(
         currencies:,
         tables:,
         now_unix_ms:,
+        refund_window_ms:,
         logged:,
       )
   }
@@ -369,6 +371,7 @@ fn buy_from(
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
   now_unix_ms now_unix_ms: Int,
+  refund_window_ms _refund_window_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   let stocked =
@@ -576,6 +579,8 @@ fn asked(
       limit:,
       wanted: items_bought,
       words: store.ItemWords(..words, expires_at_unix_ms:),
+      now_unix_ms:,
+      joins: kind != Bought,
     )
   {
     Error(Nil) ->

@@ -101,6 +101,7 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Ni
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: option.None,
+            refund: option.None,
           ),
         ),
       ]),
@@ -181,6 +182,7 @@ pub fn login_sends_the_log_with_the_held_count_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: option.None,
+        refund: option.None,
       ),
     ),
   ]

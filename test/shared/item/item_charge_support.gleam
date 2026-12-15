@@ -88,6 +88,7 @@ pub fn held(
       charges:,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
@@ -109,6 +110,7 @@ pub fn unset(
     random_stats: 0,
     item_flags: 0,
     expires_at_unix_ms: None,
+    refund: None,
   )
 }
 

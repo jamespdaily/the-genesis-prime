@@ -38,6 +38,7 @@ pub fn set_by_move(
   tables tables: table_store.Tables,
   item item: HeldItem,
   to to: ItemPlace,
+  now_unix_ms _now_unix_ms: Int,
 ) -> Result(Int, ItemPropertyError) {
   use <- bool.guard(when: to.location != equipped_location, return: Ok(0))
   use binds <- result.map(item_property.binds_on_equip(

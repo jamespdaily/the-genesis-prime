@@ -9,12 +9,14 @@ import bots/item_bot
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_place
 import genesis_prime/data/message/player_character_state
 import genesis_prime/data/table/id.{XpPerLevelId}
 import genesis_prime/data/table/xp_per_level
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/root/server
+import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
 import pog
@@ -417,4 +419,243 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
     as "the chest is worn"
   game_client.close(game:)
   login_support.stop(started)
+}
+
+// ---- a refund inside its window ----
+
+/// The server's refund window: 2 hours, the `refund_window_ms` game number's value.
+const refund_window_ms = 7_200_000
+
+/// The guid and flags byte of each 0x567 in the frames.
+fn flags_sent(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == item_flags_changed.message_id {
+      True -> {
+        let assert Ok(changed) = item_flags_changed.decode(frame.body)
+          as "the client's reader reads the 0x567"
+        Ok(#(changed.item_guid, changed.item_flags))
+      }
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// The window and first cost entry (kind, amount, currency type) the 0x111 of the stack in the
+/// bag slot carries.
+fn refund_of(
+  frames frames: List(Frame),
+  item_id item_id: Int,
+) -> #(Int, #(Int, Int, Int)) {
+  let assert Ok(held) =
+    list.find(item_bot.answer_in(frames:).added, fn(held) {
+      held.item.item_id == item_id && held.item.location == 1
+    })
+    as "a 0x111 adds the item to the bag"
+  let item = held.item
+  #(
+    item.refund_window_ms,
+    #(
+      item.refund_cost_0_kind,
+      item.refund_cost_0_value_a,
+      item.refund_cost_0_value_b,
+    ),
+  )
+}
+
+pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use tables <- on_rows_without_paralytic_surges_recharge()
+  // Supplier Ingavak sells the stimpack, which the client shows for 67 credits at his
+  // multiplier 1.0, and the first of his items the client's own check lets a player wear
+  // (`item_property.is_equippable`). The player is an Exile of level 5, the level the
+  // armor asks for, holding 100,000 credits.
+  let assert Ok(wearable) =
+    list.find(vendor_support.ingavaks_items, fn(item2_id) {
+      item2_id != stimpack
+      && item_property.is_equippable(tables:, item2_id:) == Ok(True)
+    })
+    as "Ingavak sells an item a player may wear"
+  let assert Ok(slot_flags) =
+    item_property.equipped_slot_flags(tables:, item2_id: wearable)
+    as "the wearable has a row"
+  let assert Ok(wearable_slot) = item_property.equipped_slot_index(slot_flags:)
+    as "the wearable has a slot"
+  let time = driven_time.new()
+  let vendors =
+    vendor_support.stocking_items(creature_ids: [28_739], items: [
+      stimpack,
+      wearable,
+    ])
+  let ingavak = supplier_ingavak(vendors:, ahead: False)
+  let started =
+    login_support.start_with(time:, change: fn(settings) {
+      server.Settings(
+        ..settings,
+        game: server.Served(
+          ..settings.game,
+          settings: connection_state.Settings(
+            ..settings.game.settings,
+            tables:,
+            vendors:,
+          ),
+        ),
+        world: server.World(
+          ..settings.world,
+          spawns: spawn_support.key_in(
+            world_id: 1387,
+            spawns: [ingavak],
+            respawn_ms: 1000,
+          ),
+        ),
+      )
+    })
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 5,
+    )
+  let assert Ok(_) =
+    pog.query("update character set faction_id = 167 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character is of the faction Ingavak is friendly to"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 100000)",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character holds credits"
+  send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      && list.length(game_client.creatures_created_in(frames:)) >= 1
+    })
+  let assert Ok(vendor) =
+    list.find(game_client.creatures_created_in(frames: entry), fn(unit) {
+      unit.creature_id == 28_739
+    })
+    as "Supplier Ingavak is in sight"
+  let #(window, have) =
+    item_bot.open_vendor(game:, have:, unit_id: vendor.unit_id)
+  let assert Ok(stimpack_row) =
+    list.find(window.items, fn(row) { row.entry_id == stimpack })
+    as "the window shows the stimpack"
+  let assert Ok(wearable_row) =
+    list.find(window.items, fn(row) { row.entry_id == wearable })
+    as "the window shows the wearable"
+  // 1: a stimpack bought now carries the whole window and its price in credits:
+  // opcode 0x111, `0x140569d30` (kind 2, an amount in the currency type named).
+  let #(first, have) =
+    item_bot.buy(game:, have:, unique_id: stimpack_row.unique_id, quantity: 1)
+  assert first.refused == [] as "the buy is allowed"
+  let assert [first_added] = first.added as "the buy makes one stack"
+  assert refund_of(frames: first.frames, item_id: stimpack)
+    == #(refund_window_ms, #(2, stimpack_cost, 1))
+    as "the 0x111 carries the 2 h window and the 67 credits one cost"
+  let first_stack = first_added.item
+  // 2: an hour later the player plays again: the entry sends the hour that is left.
+  driven_time.advance(time:, ms: 3_600_000)
+  let #(second_entry, have) =
+    game_client.camp_and_play(game:, have:, character_id: character)
+  let #(left, cost) = refund_of(frames: second_entry, item_id: stimpack)
+  assert left > 0 && left <= 3_600_000 && left > 3_600_000 - 60_000
+    as "the entry sends the time left, about an hour, not the 2 h the stack was bought with"
+  assert cost == #(2, stimpack_cost, 1)
+    as "the price entry is the 67 credits one cost"
+  // 3: sold inside the window, the stack pays the 67 it cost.
+  let #(window, have) =
+    item_bot.open_vendor(game:, have:, unit_id: vendor.unit_id)
+  assert window.items != [] as "the vendor window opens again"
+  let #(sold, have) =
+    item_bot.sell(
+      game:,
+      have:,
+      place: item_place.ItemPlace(
+        location: first_stack.location,
+        bag_index: first_stack.bag_index,
+      ),
+      quantity: 1,
+    )
+  assert sold.refused == [] as "the sale is allowed"
+  assert list.map(sold.currencies, fn(told) { #(told.kind, told.total) })
+    == [#(0, 100_000)]
+    as "opcode.0x919: inside its window the stack pays what it cost, so the credits are as before the buy"
+  // 4: a stimpack bought, then two hours and a second on, is sold at the plain price; the
+  // window's end sends 0x567 with bit 3 (0x1403d8bc0).
+  let #(second, have) =
+    item_bot.buy(game:, have:, unique_id: stimpack_row.unique_id, quantity: 1)
+  assert second.refused == [] as "the second buy is allowed"
+  let assert [second_added] = second.added as "the buy makes one stack"
+  let second_stack = second_added.item
+  driven_time.advance(time: time, ms: refund_window_ms + 1000)
+  let #(plain, have) =
+    item_bot.sell(
+      game:,
+      have:,
+      place: item_place.ItemPlace(
+        location: second_stack.location,
+        bag_index: second_stack.bag_index,
+      ),
+      quantity: 1,
+    )
+  assert sold_plain_flags(plain.frames, second_stack.item_guid)
+    == [#(second_stack.item_guid, 8)]
+    as "opcode.0x567: the window's end set bit 3 on the stack, before the sale"
+  assert list.map(plain.currencies, fn(told) { #(told.kind, told.total) })
+    == [#(0, 100_000 - stimpack_cost + stimpack_sells_for)]
+    as "opcode.0x919: after its window the stack pays the plain 10"
+  // 5: a wearable bought and worn closes its refund at once: 0x567 with bit 3, and the sale
+  // after it pays the plain price, not the price it cost.
+  let #(bought, have) =
+    item_bot.buy(game:, have:, unique_id: wearable_row.unique_id, quantity: 1)
+  assert bought.refused == [] as "the wearable is bought"
+  let assert [wearable_added] = bought.added as "the buy makes one item"
+  let piece = wearable_added.item
+  let #(off, have) =
+    item_bot.move(game:, have:, from: chest_slot, to: in_bags(bag_index: 10))
+  assert off.refused == [] as "the chest comes off"
+  let #(on, have) =
+    item_bot.move(
+      game:,
+      have:,
+      from: in_bags(bag_index: piece.bag_index),
+      to: item_place.ItemPlace(location: 0, bag_index: wearable_slot),
+    )
+  assert on.refused == [] as "the wearable goes on"
+  assert flags_sent(frames: on.frames) == [#(piece.item_guid, 8)]
+    as "opcode.0x567: equipping the wearable sets bit 3, no refund"
+  let #(back, have) =
+    item_bot.move(
+      game:,
+      have:,
+      from: item_place.ItemPlace(location: 0, bag_index: wearable_slot),
+      to: in_bags(bag_index: piece.bag_index),
+    )
+  assert back.refused == [] as "the wearable comes off"
+  let credits_before =
+    100_000 - stimpack_cost + stimpack_sells_for - wearable_row.amount
+  let #(piece_sold, _) =
+    item_bot.sell(
+      game:,
+      have:,
+      place: in_bags(bag_index: piece.bag_index),
+      quantity: 1,
+    )
+  assert piece_sold.refused == [] as "the sale is allowed"
+  let assert [told] = piece_sold.currencies as "the sale pays credits"
+  assert told.total - credits_before != wearable_row.amount
+    as "the worn item pays its plain price, not the price it cost"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// The 0x567s of the frames that name the guid.
+fn sold_plain_flags(frames: List(Frame), guid: Int) -> List(#(Int, Int)) {
+  list.filter(flags_sent(frames:), fn(sent) { sent.0 == guid })
 }

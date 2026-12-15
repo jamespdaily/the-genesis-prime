@@ -524,6 +524,49 @@ pub fn generated_codecs_are_current_and_the_0x1aa_entry_cites_fact_records_test(
   ])
 }
 
+pub fn every_refund_field_of_the_item_record_is_named_and_traced_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The record's whole codec is the generator's output and each field names a fact record.
+  assert_record_names_facts("shared_item")
+  let assert Ok(text) = simplifile.read(message_generator.schema_path)
+    as "the schema file reads"
+  let assert Ok(schema) = message_schema.parse(text)
+    as "the schema file is a schema"
+  let assert Ok(record) =
+    list.find(schema.records, fn(record) { record.name == "shared_item" })
+    as "the schema holds the item record"
+  // The window and the two price entries are what the client's copy 0x140569d30 reads: a
+  // nonzero window starts the deadline and keeps the entries of kind 1, 2 and 3.
+  let refund_fields = [
+    "refund_window_ms",
+    "refund_cost_0_kind",
+    "refund_cost_0_value_a",
+    "refund_cost_0_value_b",
+    "refund_cost_1_kind",
+    "refund_cost_1_value_a",
+    "refund_cost_1_value_b",
+  ]
+  list.each(refund_fields, fn(name) {
+    let assert Ok(field) =
+      list.find(record.fields, fn(field) { field.name == name })
+      as { name <> " is a field of the item record" }
+    assert field.open == None
+      as {
+        name <> " is traced, not open: the server sends a window and a price"
+      }
+    assert field.named_by == Some("0x140569d30.refund")
+      as {
+        name <> " is named by the record of the client's copy that reads it"
+      }
+    assert fact_file.statement(record: "0x140569d30.refund") |> result.is_ok
+      as "the record of the copy is in the fact file"
+  })
+  assert !list.any(shared_item.gaps(), fn(entry) {
+    string.contains(entry.missing, "refund")
+  })
+    as "no gap says the window's length or its price is unread"
+}
+
 pub fn generated_codecs_are_current_and_every_path_field_is_named_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_codecs_current_and_facts_named([

@@ -83,16 +83,30 @@ pub fn held_with(
       charges: 0,
       item_flags:,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
 
-/// The rule's answer to a 0x182 of the Engineer of the tests, alive and out of combat.
+/// The rule's answer to a 0x182 of the Engineer of the tests, alive and out of combat, at
+/// time 0.
 pub fn take(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
   from from: #(Int, Int),
   to to: #(Int, Int),
+) -> Result(Taken, inventory.Refusal) {
+  take_at(items:, tables:, from:, to:, now_unix_ms: 0)
+}
+
+/// The rule's answer to a 0x182 of the Engineer of the tests, alive and out of combat, at
+/// the time given.
+pub fn take_at(
+  items items: List(HeldItem),
+  tables tables: table_store.Tables,
+  from from: #(Int, Int),
+  to to: #(Int, Int),
+  now_unix_ms now_unix_ms: Int,
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
     items:,
@@ -100,10 +114,26 @@ pub fn take(
     tables:,
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
+    now_unix_ms:,
     asked: inventory.MoveRequested(ItemMove(
       from: item_place.ItemPlace(location: from.0, bag_index: from.1),
       to: item_place.ItemPlace(location: to.0, bag_index: to.1),
     )),
+  )
+}
+
+/// The held item with a refund (a credit price of 5 for each item) that ends at `until`.
+pub fn refunding(item item: HeldItem, until until: Int) -> HeldItem {
+  HeldItem(
+    ..item,
+    words: store.ItemWords(
+      ..item.words,
+      refund: Some(store.Refund(
+        until_unix_ms: until,
+        unit_price: 5,
+        currency_type_id: 1,
+      )),
+    ),
   )
 }
 

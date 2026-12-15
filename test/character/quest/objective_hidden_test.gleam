@@ -47,7 +47,7 @@ import genesis_prime/shared/quest/quest_view
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import support/character_tables
@@ -1035,6 +1035,7 @@ pub fn the_mining_expedition_equip_objective_completes_after_the_collects_test()
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: option.None,
+        refund: None,
       ),
     )
   let done = settled_with(log:, tables:, items: [five], held: [])

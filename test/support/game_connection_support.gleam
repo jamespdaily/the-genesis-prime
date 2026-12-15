@@ -4460,6 +4460,7 @@ pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
                 charges:,
                 item_flags: 0,
                 expires_at_unix_ms: None,
+                refund: None,
               ),
             ),
           ] = one.make
@@ -4475,6 +4476,7 @@ pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
               charges:,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           )
         }),

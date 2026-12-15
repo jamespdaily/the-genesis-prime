@@ -1563,6 +1563,7 @@ fn sell_to_vendor(
             charges: row.charges,
             item_flags: row.item_flags,
             expires_at_unix_ms: minus_one_as_never(row.expires_at_unix_ms),
+            refund: None,
           ),
         )
       }),
@@ -1883,6 +1884,7 @@ fn buy_from_vendor(
                 charges:,
                 item_flags:,
                 expires_at_unix_ms: row.expires_at_unix_ms,
+                refund: None,
               ),
             ))
           _, _, _, _, _, _, _ -> Error(Nil)
@@ -2870,6 +2872,7 @@ fn held_items(
               charges:,
               item_flags: row.item_flags,
               expires_at_unix_ms: row.expires_at_unix_ms,
+              refund: None,
             ),
           ),
           ..set
@@ -2886,6 +2889,7 @@ fn held_items(
           random_stats: row.random_stats,
           item_flags: row.item_flags,
           expires_at_unix_ms: row.expires_at_unix_ms,
+          refund: None,
         ),
         ..unset
       ])
@@ -2954,6 +2958,7 @@ fn made_item(
           charges:,
           item_flags:,
           expires_at_unix_ms:,
+          refund: None,
         ),
       ))
     _, _, _, _, _, _, _, _ -> Error(Nil)

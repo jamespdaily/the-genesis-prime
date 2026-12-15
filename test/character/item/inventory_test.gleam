@@ -101,6 +101,7 @@ fn held() -> List(HeldItem) {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
   ])
@@ -173,6 +174,7 @@ fn taken_with(
     tables: fixture_tables.shared(),
     wearer: wearer,
     bag_slots: bag_slots,
+    now_unix_ms: 0,
     asked: character_intent_support.inventory(
       message_id: item_move.message_id,
       body: move_body(from:, to:),
@@ -511,6 +513,7 @@ fn with_spare(item2_id: Int) -> List(HeldItem) {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
   ])
@@ -669,6 +672,7 @@ fn in_bag(
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
@@ -695,6 +699,7 @@ fn split_taken(
     tables: fixture_tables.shared(),
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
+    now_unix_ms: 0,
     asked: character_intent_support.inventory(
       message_id: item_split.message_id,
       body: character_support.split_body(guid:, to:, count:),
@@ -712,6 +717,7 @@ fn delete_taken(
     tables: fixture_tables.shared(),
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
+    now_unix_ms: 0,
     asked: character_intent_support.inventory(
       message_id: item_delete.message_id,
       body: body_of_delete(at:),
@@ -827,6 +833,7 @@ pub fn a_split_stack_holds_all_the_words_of_its_source_test() -> Nil {
       charges: 4,
       item_flags: 2,
       expires_at_unix_ms: Some(48_000),
+      refund: None,
     )
   let source =
     HeldItem(
@@ -1237,6 +1244,7 @@ fn worn_with_slot_zero(item2_id: Int) -> List(HeldItem) {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
   ])
@@ -1372,6 +1380,7 @@ pub fn a_prerequisite_row_the_tables_lack_ends_the_move_and_the_log_names_it_tes
       tables: tables_without(table: "Prerequisite", id: 39_240),
       wearer: equip_requirement_support.engineer(),
       bag_slots: 0,
+      now_unix_ms: 0,
       asked: character_intent_support.inventory(
         message_id: item_move.message_id,
         body: move_body(from: #(1, 1), to: #(0, 2)),
@@ -1430,6 +1439,7 @@ fn with_two_bags() -> List(HeldItem) {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
     HeldItem(
@@ -1443,6 +1453,7 @@ fn with_two_bags() -> List(HeldItem) {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
   ])
@@ -1566,6 +1577,7 @@ fn worn_bag(
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
@@ -2014,6 +2026,7 @@ pub fn item_added_frames_carry_the_held_charges_test() -> Nil {
         reason: 0,
         item_flags: 0,
         time_left_ms: 0,
+        refund: None,
       )
     let assert Ok(item_added.ItemAdded(held_item:)) =
       item_added.decode(frame.body)
@@ -2219,6 +2232,7 @@ pub fn item_added_frames_carry_the_held_flags_test() -> Nil {
         item_flags:,
         reason: 0,
         time_left_ms: 0,
+        refund: None,
       )
     let assert Ok(item_added.ItemAdded(held_item:)) =
       item_added.decode(frame.body)
@@ -2385,5 +2399,192 @@ pub fn a_delete_names_its_reason_test() -> Nil {
       as why
     assert { left == items } == { answer != ItemsSaved }
       as { why <> ": the items are as they were unless the delete is saved" }
+  })
+}
+
+// The refund of a stack bought from a vendor rides in its words
+// (`opcode.0x111.shared_item_fields`: one window and one price for the whole stack), so a
+// stack that is split, merged or swapped must keep it true.
+
+/// A refund of 5 credits for each item that ends at `until`.
+fn refund_until(until until: Int) -> store.Refund {
+  store.Refund(until_unix_ms: until, unit_price: 5, currency_type_id: 1)
+}
+
+fn refunding(item: HeldItem, refund refund: Option(store.Refund)) -> HeldItem {
+  HeldItem(..item, words: store.ItemWords(..item.words, refund:))
+}
+
+/// The rule's answer to a move at the time given.
+fn taken_at(
+  items items: List(HeldItem),
+  from from: #(Int, Int),
+  to to: #(Int, Int),
+  now_unix_ms now_unix_ms: Int,
+) -> Result(Taken, inventory.Refusal) {
+  item_flags_support.take_at(
+    items:,
+    tables: fixture_tables.shared(),
+    from:,
+    to:,
+    now_unix_ms:,
+  )
+}
+
+pub fn a_split_copies_the_refund_to_both_stacks_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The cost on the 0x111 is for one item (`opcode.0x111.shared_item_fields`), so the part
+  // split off is refundable on the stack's own window and the rest keeps it.
+  let refund = Some(refund_until(until: 9000))
+  let source =
+    refunding(
+      in_bag(guid: 20, item2_id: stackable(), index: 1, count: 10),
+      refund:,
+    )
+  let items = list.append(held(), [source])
+  let moving =
+    asked(split_taken(
+      items:,
+      life: player_life_support.alive(),
+      guid: 20,
+      to: #(1, 2),
+      count: 3,
+    ))
+  let #(made, effects) =
+    inventory.answered(
+      items:,
+      moving:,
+      answer: ItemMade(item_guid: 77),
+      now_unix_ms: 1000,
+    )
+  let assert Ok(new_stack) = list.find(made, fn(item) { item.item_guid == 77 })
+  assert new_stack.words.refund == refund
+    as "the new stack holds the source's refund"
+  let assert Ok(left) = list.find(made, fn(item) { item.item_guid == 20 })
+  assert left.words.refund == refund as "the source keeps its refund"
+  let assert Ok(added) =
+    list.find(item_flags_support.sent(effects), fn(frame) {
+      frame.message_id == item_added.message_id
+    })
+    as "the new stack is announced with a 0x111"
+  let assert Ok(record) = item_added.decode(added.body)
+  assert record.held_item.item.refund_window_ms == 8000
+    as "the new stack's 0x111 carries the 8 s left of the window, from 1 s to 9 s"
+}
+
+pub fn a_merge_of_equal_open_refunds_keeps_the_refund_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Two stacks with the same refund, window and price, merge as any two stacks do, and the
+  // target keeps the refund, which is true of every item on it.
+  let refund = Some(refund_until(until: 9000))
+  let source =
+    refunding(
+      in_bag(guid: 20, item2_id: stackable(), index: 1, count: 3),
+      refund:,
+    )
+  let target =
+    refunding(
+      in_bag(guid: 21, item2_id: stackable(), index: 2, count: 4),
+      refund:,
+    )
+  let items = list.append(held(), [source, target])
+  let assert Ok(Asks(moving:)) =
+    taken_at(items:, from: #(1, 1), to: #(1, 2), now_unix_ms: 1000)
+    as "equal open refunds merge"
+  assert moving.change == inventory.Merged(source:, target:, count: 3)
+  let #(merged, _) =
+    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 1000)
+  let assert Ok(raised) = list.find(merged, fn(item) { item.item_guid == 21 })
+  assert raised.stack_count == 7
+  assert raised.words.refund == refund as "the merged stack keeps the refund"
+}
+
+pub fn a_merge_of_unequal_refunds_swaps_instead_of_merging_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // One stack has one window and price for every item on it, so two stacks whose refunds
+  // differ while either is open do not merge: the move swaps them (Jim's answer,
+  // 2026-12-13). A refund that has ended is nothing to keep, so it merges. The time is 1 s.
+  let open = Some(refund_until(until: 9000))
+  let later = Some(refund_until(until: 9500))
+  let dearer =
+    Some(store.Refund(until_unix_ms: 9000, unit_price: 6, currency_type_id: 1))
+  let ended = Some(refund_until(until: 1000))
+  // #(why, the source's refund, the target's refund, whether the stacks merge)
+  let rows = [
+    #("open against none", open, None, False),
+    #("none against open", None, open, False),
+    #("open against another deadline", open, later, False),
+    #("open against another price", open, dearer, False),
+    #("ended against none", ended, None, True),
+    #("none against ended", None, ended, True),
+    #(
+      "ended against another ended",
+      ended,
+      Some(refund_until(until: 500)),
+      True,
+    ),
+    #("none against none", None, None, True),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, source_refund, target_refund, merges) = row
+    let source =
+      refunding(
+        in_bag(guid: 20, item2_id: stackable(), index: 1, count: 3),
+        refund: source_refund,
+      )
+    let target =
+      refunding(
+        in_bag(guid: 21, item2_id: stackable(), index: 2, count: 4),
+        refund: target_refund,
+      )
+    let items = list.append(held(), [source, target])
+    let assert Ok(Asks(moving:)) =
+      taken_at(items:, from: #(1, 1), to: #(1, 2), now_unix_ms: 1000)
+      as { why <> ": the move is accepted" }
+    case merges {
+      True -> {
+        assert moving.change == inventory.Merged(source:, target:, count: 3)
+          as { why <> ": the stacks merge" }
+        let #(merged, _) =
+          inventory.answered(
+            items:,
+            moving:,
+            answer: ItemsSaved,
+            now_unix_ms: 1000,
+          )
+        let assert Ok(raised) =
+          list.find(merged, fn(item) { item.item_guid == 21 })
+        assert raised.words.refund == None
+          as { why <> ": a refund is kept only when both stacks carry it" }
+      }
+      False -> {
+        assert item_flags_support.moves_of(moving)
+          == [
+            ItemMove(
+              item_guid: 20,
+              from: ItemPlace(1, 1),
+              to: ItemPlace(1, 2),
+              flags_set: 0,
+            ),
+            ItemMove(
+              item_guid: 21,
+              from: ItemPlace(1, 2),
+              to: ItemPlace(1, 1),
+              flags_set: 0,
+            ),
+          ]
+          as { why <> ": the two stacks trade places and keep their words" }
+        let #(swapped, _) =
+          inventory.answered(
+            items:,
+            moving:,
+            answer: ItemsSaved,
+            now_unix_ms: 1000,
+          )
+        assert count_of(items: swapped, guid: 20) == 3
+        assert count_of(items: swapped, guid: 21) == 4
+          as { why <> ": no count changed" }
+      }
+    }
   })
 }

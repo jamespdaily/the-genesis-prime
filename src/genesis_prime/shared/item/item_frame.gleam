@@ -17,6 +17,8 @@ import genesis_prime/data/message/shared_item.{SharedItem}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_expiry
+import genesis_prime/shared/item/item_refund
+import gleam/option.{type Option}
 
 /// The reason of the frames that tell a spent charge, a lowered stack or the removal of
 /// the last of either: 1 ConsumeCharge (`Item.CodeEnumItemUpdateReason`).
@@ -42,6 +44,7 @@ pub fn held_item_frame(
       expires_at_unix_ms: item.words.expires_at_unix_ms,
       now_unix_ms:,
     ),
+    refund: item_refund.offer(words: item.words, now_unix_ms:),
     reason:,
   )
 }
@@ -63,8 +66,10 @@ pub fn item_added_frame(
   charges charges: Int,
   item_flags item_flags: Int,
   time_left_ms time_left_ms: Int,
+  refund refund: Option(item_refund.Offer),
   reason reason: Int,
 ) -> Frame {
+  let _ = refund
   let body =
     bit_stream.must(
       ItemAdded(held_item: held_item.HeldItem(

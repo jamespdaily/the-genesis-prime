@@ -60,7 +60,9 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/result
 import gleam/string
 import load/load_wait_lock
-import platform/store/account_store_support.{type Store, Store}
+import platform/store/account_store_support.{
+  type Store, Store, bought_state, holding_stacks, item_in_bag, stackable_item2,
+}
 import platform/store/relay
 import pog
 import root/ask_support
@@ -2854,57 +2856,6 @@ pub fn a_bag_off_and_its_displaced_items_save_all_or_none_test() -> Nil {
 
 // ---- splitting, merging and deleting stacks ----
 
-/// Item2 1039 of the client's tables, which stacks to 20.
-const stackable_item2 = 1039
-
-/// A character holding the Novice set and these stacks of Item2 1039, each
-/// `#(bag index, count)`, in the inventory: its account, its id and the stacks as
-/// the store holds them, in the order given.
-fn holding_stacks(
-  store store: Store,
-  stacks stacks: List(#(Int, Int)),
-) -> #(AccountId, store.CharacterId, List(store.HeldItem)) {
-  let account =
-    account_store_support.insert_account(store:, login_name: "login-1")
-  let assert CharacterCreated(character_id:) =
-    account_store_support.create_holding(
-      store:,
-      account:,
-      name: "Ab Cd",
-      slots: 1,
-      items: list.append(
-        character_support.row_466_items(),
-        list.map(stacks, fn(stack) {
-          NewItem(
-            item2_id: Item2Id(stackable_item2),
-            location: 1,
-            bag_index: stack.0,
-            stack_count: stack.1,
-            charges: 0,
-          )
-        }),
-      ),
-    )
-    as "a character holding the Novice set and the stacks"
-  let held = account_store_support.held_by(store:, account:, character_id:)
-  #(
-    account,
-    character_id,
-    list.map(stacks, fn(stack) { item_in_bag(items: held, index: stack.0) }),
-  )
-}
-
-/// The item the load finds in the inventory slot.
-fn item_in_bag(
-  items items: List(store.HeldItem),
-  index index: Int,
-) -> store.HeldItem {
-  let assert Ok(item) =
-    list.find(items, fn(item) { item.location == 1 && item.bag_index == index })
-    as "the load finds an item in the slot"
-  item
-}
-
 fn split(
   store store: Store,
   account account: AccountId,
@@ -3006,6 +2957,7 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
     as "opcode.0x111.guid: the new row has the guid the store answered, the same Item2, the destination and the count"
@@ -4209,23 +4161,6 @@ pub fn a_quest_row_the_client_would_refuse_is_refused_by_its_named_constraint_te
 
 // ---- buying from a vendor ----
 
-/// The credits and the items a login finds: a purchase's whole effect.
-fn bought_state(
-  store store: Store,
-  account account: AccountId,
-  character_id character_id: store.CharacterId,
-) -> #(Int, List(store.HeldItem)) {
-  let assert ForWorld(CharacterLoaded(currencies:, items:, ..)) =
-    account_store_support.ask(
-      store:,
-      request: World(LoadCharacter(account, character_id, 0)),
-    )
-    as "the account's character loads"
-  let assert [store.HeldCurrency(currency_type_id: 1, amount:)] = currencies
-    as "the character holds credits only"
-  #(amount, items)
-}
-
 /// A purchase of the stackable Item2 under a login's epoch.
 fn buy(
   store store: Store,
@@ -4342,6 +4277,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         store.NewStack(
@@ -4353,6 +4289,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
@@ -4456,6 +4393,7 @@ fn buy_one_stack(
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ],
@@ -4556,6 +4494,7 @@ pub fn a_buy_under_a_stale_epoch_changes_nothing_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
@@ -4591,6 +4530,7 @@ pub fn a_buy_with_too_few_credits_saved_changes_nothing_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
   ]
@@ -4728,6 +4668,7 @@ pub fn a_buy_into_a_taken_place_changes_nothing_and_names_the_constraint_test() 
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
@@ -4779,6 +4720,7 @@ fn sold_with_no_word(
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       )
     }),
@@ -5314,6 +5256,7 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
@@ -5479,6 +5422,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]),
@@ -5492,6 +5436,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]),
@@ -5536,6 +5481,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
                 charges: 0,
                 item_flags: 0,
                 expires_at_unix_ms: None,
+                refund: None,
               ),
             ),
           ],
@@ -5550,6 +5496,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ]),
@@ -5972,6 +5919,7 @@ fn rolled_stack(
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
@@ -6118,6 +6066,7 @@ pub fn a_sale_returns_the_sold_items_word_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -6359,6 +6308,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             charges: 5,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
@@ -6386,6 +6336,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
               charges: 7,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ]),
@@ -6430,6 +6381,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             charges: 5,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -7021,6 +6973,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
         charges: 0,
         item_flags:,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
   }
@@ -7112,6 +7065,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         store.SoldWord(
@@ -7121,6 +7075,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             charges: 0,
             item_flags: 1,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -7208,6 +7163,7 @@ fn timed_stack(
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms:,
+      refund: None,
     ),
   )
 }
@@ -7444,6 +7400,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: Some(9_000_000_000_000),
+            refund: None,
           ),
         ),
         store.SoldWord(
@@ -7453,6 +7410,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),

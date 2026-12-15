@@ -276,6 +276,7 @@ pub fn take(
   facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: vendor.Vendors,
+  now_unix_ms _now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   let wanted = wanted(asked:)

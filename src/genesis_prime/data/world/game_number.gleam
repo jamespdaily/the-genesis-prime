@@ -129,6 +129,9 @@ pub type GameNumbers {
     loot_items_per_kill: Int,
     /// How many of an item one dropped stack holds (migration 0057).
     loot_stack_count: Int,
+    /// How long a stack bought from a vendor can be sold back at the price paid, in whole
+    /// milliseconds (migration 0082).
+    refund_window_ms: Int,
   )
 }
 
@@ -228,6 +231,7 @@ fn ranges_checked(
       used_object_release_ms: float.round(value("used_object_release_ms")),
       loot_items_per_kill: float.round(value("loot_items_per_kill")),
       loot_stack_count: float.round(value("loot_stack_count")),
+      refund_window_ms: float.round(value("refund_window_ms")),
     )
   let checks = [
     #(
