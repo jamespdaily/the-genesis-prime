@@ -13,6 +13,7 @@
 //// - The render groups the entries by area in the order each area is first met, and keeps
 ////   the entries' order within an area.
 
+import bots/item_sweep
 import bots/sitting_bot
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/seat_rule
@@ -225,6 +226,7 @@ pub fn registry() -> List(Entry) {
     sitting_bot.gaps(),
     spell_sweep.gaps(),
     vendor_sweep.gaps(),
+    item_sweep.gaps(),
   ])
 }
 

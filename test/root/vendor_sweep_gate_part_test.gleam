@@ -10,11 +10,11 @@ import bots/vendor_sweep/answer.{Sold}
 import bots/vendor_sweep/gate
 import genesis_prime/data/message/buyback_entry
 import gleam/int
-import gleam/io
 import gleam/list
 import gleam/string
 import simplifile
 import support/client_tables
+import support/sweep_part_support
 import support/vendor_sweep_support
 import tools/owned_test
 import unitest
@@ -74,20 +74,31 @@ pub fn gate_part_runs_on_fresh_databases_test() -> Nil {
   let verdict = gate.compare(baseline:, run:)
   list.each(runs, fn(vendor_run) {
     string.split(vendor_sweep.table(rows: vendor_run.rows), "\n")
-    |> list.each(fn(line) { print_line(kind: "table", text: line) })
+    |> list.each(fn(line) {
+      sweep_part_support.print_line(
+        sweep: "vendor_sweep",
+        kind: "table",
+        text: line,
+      )
+    })
   })
-  list.each(verdict.notes, fn(note) { print_line(kind: "note", text: note) })
-  print_line(kind: "time", text: int.to_string(took_ms) <> " ms")
+  list.each(verdict.notes, fn(note) {
+    sweep_part_support.print_line(
+      sweep: "vendor_sweep",
+      kind: "note",
+      text: note,
+    )
+  })
+  sweep_part_support.print_line(
+    sweep: "vendor_sweep",
+    kind: "time",
+    text: int.to_string(took_ms) <> " ms",
+  )
   assert verdict.failures == []
     as {
       "the sweep did worse than the baseline:\n"
       <> string.join(verdict.failures, "\n")
     }
-}
-
-/// One line the check's summary shows: `vendor_sweep KIND`, a tab and the text.
-fn print_line(kind kind: String, text text: String) -> Nil {
-  io.println("vendor_sweep " <> kind <> "\t" <> text)
 }
 
 /// How many rows have the word `sold` in the answer `of` picks.

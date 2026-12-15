@@ -25,9 +25,11 @@ import unitest
 /// child node's epmd and ports), so they must not run beside each other: with
 /// `GENESIS_TEST_SKIP_SERIAL=1` they are skipped, and `./check` runs them in a
 /// second run of their own, one at a time (`gleam test -- --tag serial`). The
-/// test tagged `world_data` (the whole world database, about a minute) is skipped
-/// the same way with `GENESIS_TEST_SKIP_WORLD_DATA=1`, and `./check` runs it in a
-/// run of its own beside the other tests (`gleam test -- --tag world_data`).
+/// tests tagged `world_data` (a few real rows each) are skipped the same way with
+/// `GENESIS_TEST_SKIP_WORLD_DATA=1`, and `./check` runs them in a run of its own
+/// beside the other tests (`gleam test -- --tag world_data`). Those that also read a
+/// whole file of the world database or the ground are skipped there unless
+/// `GENESIS_WHOLE_DATA=1`, which the nightly workflow sets (`support/whole_data`).
 /// The test tagged `real_start` (the real server's boot with a bot playing the
 /// opening, most of a minute) is skipped the same way with
 /// `GENESIS_TEST_SKIP_REAL_START=1`, and `./check` runs it in a run of its own
@@ -43,6 +45,10 @@ import unitest
 /// item the window lists, and the server's answers are held to the committed baseline) are
 /// skipped the same way with `GENESIS_TEST_SKIP_VENDOR_SWEEP=1`, and `./check` runs them in its
 /// vendor-sweep part (`gleam test -- --tag vendor_sweep`).
+/// The tests tagged `item_sweep` (a bot gives itself each item the client gives a spell, uses it,
+/// and the server's answers are held to the committed baseline) are skipped the same way with
+/// `GENESIS_TEST_SKIP_ITEM_SWEEP=1`, and `./check` runs them in its item-sweep part
+/// (`gleam test -- --tag item_sweep`).
 /// The test tagged `client_rows` (the committed client rows against the client's
 /// own tables) is skipped the same way with `GENESIS_TEST_SKIP_CLIENT_ROWS=1`, and
 /// `./check` runs it in its client-suite part (`gleam test -- --tag client_rows`).
@@ -150,6 +156,7 @@ pub fn main() -> Nil {
             "GENESIS_TEST_SKIP_VENDOR_SWEEP",
             tag: "vendor_sweep",
           ),
+          skipped_when_set("GENESIS_TEST_SKIP_ITEM_SWEEP", tag: "item_sweep"),
         ]),
       ),
     ),
