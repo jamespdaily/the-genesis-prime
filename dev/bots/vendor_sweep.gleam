@@ -257,27 +257,39 @@ fn row_of(
       let #(buy, bought, have, credits) =
         buy_lot(seat:, listed:, expected:, have:, credits:)
       case buy, bought {
-        answer.Bought(..), Ok(added) -> {
-          let #(refund, have, credits) =
-            sell_stack(seat:, added:, have:, credits:)
-          let row =
-            Row(..untried(expected:, buy:), stacked: added.stack_count, refund:)
-          case refund {
-            answer.Sold(..) ->
-              sell_after_window(
-                seat:,
-                listed:,
-                expected:,
-                row:,
-                have:,
-                credits:,
-              )
-            _ -> #(row, have, credits)
-          }
-        }
+        answer.Bought(..), Ok(added) ->
+          refund_then_sell(
+            seat:,
+            listed:,
+            expected:,
+            row: untried(expected:, buy:),
+            added:,
+            have:,
+            credits:,
+          )
         _, _ -> #(untried(expected:, buy:), have, credits)
       }
     }
+  }
+}
+
+/// Sells the stack the first buy added inside its refund window, and when that sale is a
+/// sale, goes on to the sale after the window.
+fn refund_then_sell(
+  seat seat: Seat,
+  listed listed: VendorItem,
+  expected expected: Expected,
+  row row: Row,
+  added added: SharedItem,
+  have have: BitArray,
+  credits credits: Int,
+) -> #(Row, BitArray, Int) {
+  let #(refund, have, credits) = sell_stack(seat:, added:, have:, credits:)
+  let row = Row(..row, stacked: added.stack_count, refund:)
+  case refund {
+    answer.Sold(..) ->
+      sell_after_window(seat:, listed:, expected:, row:, have:, credits:)
+    _ -> #(row, have, credits)
   }
 }
 
