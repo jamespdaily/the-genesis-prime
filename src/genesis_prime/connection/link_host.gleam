@@ -169,6 +169,7 @@ fn to_character(
     | character_message.ReportLate(..)
     | character_message.Camped(..)
     | character_message.MapEnded(..)
+    | character_message.MapLost(..)
     | character_message.UnitEnded(..)
     | character_message.UnitFailed(..)
     | character_message.UnitLost(..)

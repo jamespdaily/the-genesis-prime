@@ -79,6 +79,7 @@ import genesis_prime/platform/migration.{
   type Recorded, Migration, NoRecord, Recorded, Unreadable,
 }
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
@@ -343,17 +344,17 @@ pub fn supervised(
 
 /// Starts a worker for one ask, for an asker's directory: `Error(Nil)` when
 /// the store's supervisor is not running or will not start the worker, else
-/// `ToWorker` with the worker the asker monitors and ends at `ends_at_ms`, the ask's deadline
+/// `ToWorker` with the worker the asker monitors and ends at `deadline`, the ask's deadline
 /// as the directory is given it: a moment on the node's monotonic clock, not a time from now.
 pub fn ask(
   store store: Name(factory_supervisor.Message(Job, Nil)),
   request request: Request,
-  ends_at_ms ends_at_ms: Int,
+  deadline due: Deadline,
   reply reply: fn(Answer) -> Nil,
 ) -> Result(Sent, Nil) {
   service.start_child(
     supervisor: store,
-    argument: Job(request:, ends_at_ms:, reply:),
+    argument: Job(request:, ends_at_ms: deadline.ends_at_ms(due), reply:),
   )
   |> service.sent_to_worker
 }

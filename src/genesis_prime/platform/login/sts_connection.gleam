@@ -530,7 +530,7 @@ fn ask(
     client_connection.ask(
       session.link,
       now:,
-      deadline_ms: session.settings.ask_deadline_ms,
+      within_ms: session.settings.ask_deadline_ms,
       request:,
     )
   Asking(Session(..session, link:), [], made)

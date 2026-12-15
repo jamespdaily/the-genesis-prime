@@ -53,6 +53,7 @@ import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/server
 import genesis_prime/shared/unit/unit_fields
+import genesis_prime/unit/process as unit_process
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/erlang/process
@@ -279,8 +280,12 @@ pub fn a_created_character_is_stored_at_its_start_place_answered_with_create_ok_
   login_support.stop(started)
 }
 
-pub fn the_end_of_the_players_map_tells_the_client_reason_8_and_ends_the_connection_test() -> Nil {
+pub fn map_crash_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The player's map crashes: the connection stays open and the client is sent the world-entry
+  // burst again (the in-world 0xAD, which the client takes as a new load: its handler
+  // 0x1403b6de0 removes the units, loads the world and shows the loading screen), at the place
+  // the unit last reported, in the map Maps started again.
   let time = driven_time.new()
   let #(started, port, account) = start(time:)
   let pool = pog.named_connection(started.settings.pool.pool_name)
@@ -295,8 +300,8 @@ pub fn the_end_of_the_players_map_tells_the_client_reason_8_and_ends_the_connect
     )
   let game = in_select(started:, port:, account:)
   send_play(game:, character_id: character)
-  assert list.length(game_client.read_entry(game:)) == burst_length()
-    as "the player entered the world"
+  let first = game_client.read_entry(game:)
+  assert list.length(first) == burst_length() as "the player entered the world"
   // The player's map is the run the real Maps holds for the character's world.
   let assert Ok(found) =
     open_wait.named("Maps to answer the find", fn() {
@@ -308,16 +313,32 @@ pub fn the_end_of_the_players_map_tells_the_client_reason_8_and_ends_the_connect
     })
     as "the map is running, started by the play"
   process.kill(found.pid)
-  let assert [Frame(message_id: 0x036A, body:)] =
-    game_client.read(game:, count: 1)
-    as "opcode.0x36a: the connection watches the map it is in, so its end tells the client"
-  game_client.nothing_more(game:)
-  assert disconnect_notice.decode(body)
-    == Ok(DisconnectNotice(reason: LostUserServer))
-    as "0x1400168a0: 8, 'Lost connection with user server.'"
-  open_wait.named("the connection to close at the end of its map", fn() {
-    game_client.await_closed(game:)
+  // The unit waits out its grace for the world's stop before it tells the character the map
+  // was lost, on the driven clock.
+  event_wait.until("the unit to start its map-loss grace", fn() {
+    list.any(driven_time.participants(time:), fn(pid) {
+      list.contains(
+        driven_time.pending_of(time:, owner: pid),
+        unit_process.map_loss_timer,
+      )
+    })
   })
+  driven_time.advance(time:, ms: unit_process.map_loss_grace_ms)
+  let again = game_client.read_entry(game:)
+  assert list.map(again, fn(frame) { frame.message_id })
+    == game_client.holocrypt_entry_ids()
+    as "the client is sent the burst of a join inside the world again: the entry's messages but those that its game object keeps, as a move to a place gives"
+  let assert [Frame(body: world, ..), ..] = first
+  let assert [Frame(body: world_again, ..), ..] = again
+  let assert Ok(entered) = enter_world.decode(world)
+  let assert Ok(entered_again) = enter_world.decode(world_again)
+  assert entered_again == entered
+    as "0xAD names the place the character stood at before the crash"
+  assert game_client.unit_create_player_in(frames: again).tail.movement_commands
+    == game_client.unit_create_player_in(frames: first).tail.movement_commands
+    as "0x262 stands the player where the unit last reported"
+  game_client.nothing_more(game:)
+  game_client.close(game:)
   login_support.stop(started)
 }
 

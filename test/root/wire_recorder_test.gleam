@@ -247,7 +247,7 @@ fn start_recording(
 ) -> ask_support.Server {
   ask_support.start_driven(
     rule:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     wire_recorder: Some(records),
     scripts:,
     registry: None,
@@ -476,7 +476,7 @@ pub fn an_input_is_recorded_with_the_reading_its_scripts_clock_gave_at_its_cause
   let server =
     ask_support.start_driven(
       rule: script_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: Some(recording_support.records(folder)),
       scripts: ask_support.driven_scripts(time),
       registry: None,
@@ -582,7 +582,7 @@ fn handing_settings(
   shell.Settings(
     ..ask_support.driven_settings(
       rule: asking_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) {
+      directory: fn(_request, _deadline, _reply) {
         process.send(events, AskMade)
         Error(Nil)
       },
@@ -749,7 +749,7 @@ pub fn a_write_that_fails_after_the_rules_stop_is_marked_failed_in_the_recording
   let settings =
     ask_support.driven_settings(
       rule: stop_then_write_rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: Some(recording_support.records(folder)),
       scripts: ask_support.driven_scripts(time:),
       send_deadline_ms: 0,

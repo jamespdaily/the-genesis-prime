@@ -21,8 +21,9 @@
 ////   development command's `!go` in the player's world does (0x83c, then the placement's frames).
 //// - **A report is answered in every stage**, an `Ended` unit's too: the camp's pull sends the
 ////   leave and then the pull of the report, and saves the report it gets.
-//// - **`Left`, `MapEnded` and `CharacterEnded` end the unit**: `Left` tells the character
-////   `UnitEnded`, `MapEnded` gives the last report, `CharacterEnded` gives nothing.
+//// - **`Left`, `MapEnded`, `MapLost` and `CharacterEnded` end the unit**: `Left` tells the
+////   character `UnitEnded`, `MapEnded` gives the last report, `MapLost` gives the last report
+////   and the counters the next stay goes on from, `CharacterEnded` gives nothing.
 //// - **A copy the unit cannot take** ends the connection with the client told reason 8
 ////   (`Out.End` with a notice); the character keeps the state the copy's step made, and the
 ////   place and health saved are the unit's last report.
@@ -140,6 +141,7 @@ fn decided(
         unit_timer.fired(entered: state, unit_settings:, now:, timer:)
       })
     unit_input.MapEnded -> finishing(state:, unit_settings:, now:, end: MapEnd)
+    unit_input.MapLost -> finishing(state:, unit_settings:, now:, end: MapLoss)
     unit_input.CharacterEnded ->
       finishing(state:, unit_settings:, now:, end: CharacterEnd)
     unit_input.Left -> finishing(state:, unit_settings:, now:, end: LeftByMap)
@@ -150,13 +152,15 @@ fn decided(
 type End {
   /// The map took the unit out after the character's leave.
   LeftByMap
-  /// The map's run ended.
+  /// The map's run ended, or the world's restart stopped the unit.
   MapEnd
+  /// The map's run ended and the unit was not stopped within its grace: the map crashed.
+  MapLoss
   /// The character's connection ended.
   CharacterEnd
 }
 
-/// A unit that ends (`Left`, `MapEnded`, `CharacterEnded`) gives up its stay once and sends its
+/// A unit that ends (`Left`, `MapEnded`, `MapLost`, `CharacterEnded`) gives up its stay once and sends its
 /// last message, with the final report taken after the cleanup, and stops. Whichever of the leave
 /// and the end comes first runs the cleanup: a unit already left only reports. A unit that has
 /// not begun ends silent: the client was given nothing and the character's entry report stands.
@@ -190,6 +194,12 @@ fn last_message(
   let #(reported, report) = unit_state.reported(entered: state)
   let message = case end {
     MapEnd -> character_message.MapEnded(from: reported.address, report:)
+    MapLoss ->
+      character_message.MapLost(
+        from: reported.address,
+        carried: unit_state.carried(entered: reported),
+        report:,
+      )
     LeftByMap | CharacterEnd ->
       character_message.UnitEnded(
         from: reported.address,

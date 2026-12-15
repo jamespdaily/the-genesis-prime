@@ -92,7 +92,7 @@ pub fn a_replay_whose_table_process_ends_fails_as_a_replay_failure_test() -> Nil
     support.run_scripted(
       folder:,
       rule: replay_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       with: fn(builder) { builder },
       actions: wire_replay.plan,
       scripts: fn(replay) { replay.scripts },

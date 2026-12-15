@@ -19,6 +19,7 @@
 //// Every wait is for an event, with a deadline a passing test never reaches.
 
 import character/world_entry_support
+import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/residence_map
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
@@ -39,16 +40,18 @@ import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/root/server
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{FromMap}
+import genesis_prime/unit/mail.{type Outgoing}
 import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
-import gleam/erlang/process.{type Name, type Pid}
+import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/function
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/set
 import root/ask_support
+import root/unit_take_support
 import shared/creature/spawn_support
 import support/already_there
 import support/character_support
@@ -96,6 +99,16 @@ fn start_world_on(
   time time: ServiceTime,
   maps_call_ms maps_call_ms: Int,
 ) -> World {
+  start_world_sending(time:, maps_call_ms:, sink: None)
+}
+
+/// The world as `start_world_on` starts it, whose units, when `sink` is given, send it what they
+/// send their host and their map, with the address it goes to.
+fn start_world_sending(
+  time time: ServiceTime,
+  maps_call_ms maps_call_ms: Int,
+  sink sink: Option(Subject(#(Address, Outgoing))),
+) -> World {
   let maps_name = process.new_name("maps")
   let map_supervisor_name = process.new_name("map_supervisor")
   let units = unit_registry.new()
@@ -134,7 +147,18 @@ fn start_world_on(
       reach: service.watch_only(locate: locate(scope, _)),
       unit_settings: world_entry_support.unit_settings(),
       players: script.operating_system_player,
-      unit_reach: service.watch_only(locate: locate(scope, _)),
+      unit_reach: service.Reach(
+        ..service.watch_only(locate: locate(scope, _)),
+        send: fn(to, outgoing) {
+          case sink {
+            Some(sink) -> {
+              process.send(sink, #(to, outgoing))
+              Ok(Nil)
+            }
+            None -> Error(Nil)
+          }
+        },
+      ),
     )
     |> supervisor.start
     as "the world tree started"
@@ -783,6 +807,165 @@ pub fn a_unit_supervisor_or_maps_or_unit_registry_restart_gives_each_host_reason
       )
       == LostUserServer
       as { name <> ": the client is told reason 8" }
+  })
+}
+
+pub fn a_recovery_join_never_targets_the_dead_map_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // A player whose map crashed asks Maps for the map again. The ask reaches Maps before the
+  // monitor's DOWN of the dead run does (both are queued behind Maps' running; here Maps is
+  // stopped to make that order certain), so Maps holds the dead run when it takes the ask.
+  let world = start_driven_world(time: driven_time.new())
+  let first = started(world, ship)
+  let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
+  let first_ended = process.monitor(first.pid)
+  let found = process.new_subject()
+  ask_support.while_suspended(process: maps_pid, body: fn() {
+    process.spawn_unlinked(fn() {
+      process.send(
+        found,
+        world_map_registry.find_or_start(
+          world.maps,
+          ship,
+          deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+        ),
+      )
+    })
+    event_wait.until("Maps to be sent the ask", fn() {
+      mailbox_support.queued(maps_pid) >= 1
+    })
+    process.kill(first.pid)
+    let _reason =
+      ask_support.ended(
+        watched: first_ended,
+        what: "the first map run to end when killed",
+      )
+    event_wait.until("the end of the run to be sent to Maps", fn() {
+      mailbox_support.queued(maps_pid) >= 2
+    })
+  })
+  let assert Ok(again) =
+    open_wait.received(from: found, what: "Maps to answer the ask")
+    as "Maps answered with a map run"
+  assert again.pid != first.pid && again.incarnation != first.incarnation
+    as "the ask taken while Maps holds the dead run is answered with a new run, not the dead one"
+  assert process.is_alive(again.pid) as "the run it answered is running"
+  assert found_run(world:, map: ship, incarnation: again.incarnation)
+    == Ok(again)
+    as "the dead run's DOWN, taken after the new run was started, removed nothing of the new run"
+}
+
+pub fn a_map_crash_does_not_touch_other_maps_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let world = start_driven_world(time: driven_time.new())
+  let crashed = started(world, ship)
+  let other = started(world, nexus)
+  let crashed_ended = process.monitor(crashed.pid)
+  process.kill(crashed.pid)
+  let _reason =
+    ask_support.ended(watched: crashed_ended, what: "the killed map run to end")
+  let _connection = connection(world, 1)
+  assert started(world, nexus) == other
+    as "the map that was not killed is the same run, with the same incarnation"
+  assert joined(other, 1) == #(1, other.incarnation)
+    as "the other map still takes a player"
+  assert started(world, ship).pid != crashed.pid
+    as "the killed map is started anew by the next ask"
+}
+
+/// A world whose unit sends to a sink, with a player of the map `ship` joined to a real run
+/// and its unit begun: the world, the run, the sink and the unit's process.
+fn a_begun_unit_in_a_world_that_reports() -> #(
+  World,
+  MapProcess,
+  Subject(#(Address, Outgoing)),
+  Pid,
+) {
+  let sink = process.new_subject()
+  let world =
+    start_world_sending(
+      time: driven_time.service_time(driven_time.new()),
+      maps_call_ms: ask_support.beyond_the_test_ms,
+      sink: Some(sink),
+    )
+  let run = started(world, ship)
+  let _connection = connection(world, 1)
+  let assert map_message.Joined(address:, ..) =
+    joined_as(
+      found: run,
+      id: 1,
+      character: character_support.character(number: 101),
+    )
+    as "the map took the player"
+  let assert Ok(unit) = unit_registry.find(world.units, address)
+    as "the map started the player's unit"
+  let assert Ok(Nil) =
+    unit_registry.tell(world.units, address, unit_take_support.begin_mail())
+  let #(_, entered) =
+    open_wait.received(from: sink, what: "the unit's burst to reach its host")
+  let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
+    as "the unit began"
+  #(world, run, sink, unit)
+}
+
+pub fn maps_restart_still_ends_every_map_and_unit_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The restart of Maps stops the maps and then the units, so a unit sees its map end before its
+  // supervisor's stop. It is the world's end, not a map's crash: its last message is the end of
+  // the map's run, never the loss of the map, and nothing asks to join again.
+  let #(world, run, sink, unit) = a_begun_unit_in_a_world_that_reports()
+  let assert Ok(maps_pid) = process.named(world.maps) as "Maps is registered"
+  let map_ended = process.monitor(run.pid)
+  let unit_ended = process.monitor(unit)
+  process.kill(maps_pid)
+  let _reason =
+    ask_support.ended(watched: map_ended, what: "the map run to end with Maps")
+  let _reason =
+    ask_support.ended(watched: unit_ended, what: "the unit to end with Maps")
+  let assert mail.ToCharacter(message: character_message.MapEnded(..), ..) =
+    unit_take_support.last_message_in(sink:)
+    as "the unit's last message is the end of the map's run"
+  Nil
+}
+
+pub fn a_map_down_during_a_world_subtree_restart_starts_no_recovery_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Each of the three restarts of the world subtree gives the unit the end of its map's run and
+  // then its supervisor's stop; no unit reports its map lost, which the host would join again.
+  let rows = [
+    #("the unit registry", fn(world: World) {
+      let assert Ok(pid) =
+        group_registry.process(unit_registry.scope(world.units))
+        as "the unit registry's scope is running"
+      pid
+    }),
+    #("Maps", fn(world: World) {
+      let assert Ok(pid) = process.named(world.maps) as "Maps is registered"
+      pid
+    }),
+    #("the unit supervisor", fn(world: World) {
+      let assert Ok(pid) = process.named(world.unit_supervisor)
+        as "the unit supervisor is registered"
+      pid
+    }),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, process_of) = row
+    let #(world, _run, sink, unit) = a_begun_unit_in_a_world_that_reports()
+    let unit_ended = process.monitor(unit)
+    process.kill(process_of(world))
+    let _reason =
+      ask_support.ended(
+        watched: unit_ended,
+        what: "the unit to end with " <> name,
+      )
+    case unit_take_support.last_message_in(sink:) {
+      mail.ToCharacter(message: character_message.MapLost(..), ..) ->
+        panic as {
+          name <> ": the world's restart was taken as the loss of one map"
+        }
+      _ -> Nil
+    }
   })
 }
 

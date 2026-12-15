@@ -48,11 +48,17 @@ pub fn connect(database database: String) -> pog.Connection {
 
 /// A pool of this configuration, ready for its first query.
 pub fn connect_with(config config: pog.Config) -> pog.Connection {
+  start_pool(config:).1
+}
+
+/// A pool of this configuration, ready for its first query, with its process, which is linked
+/// to the caller, so a test that ends the pool itself unlinks it first.
+pub fn start_pool(config config: pog.Config) -> #(process.Pid, pog.Connection) {
   let assert Ok(started) = pog.start(config) as "the pool started"
   event_wait.until("the pool has a connection", fn() {
     result.is_ok(pog.query("select 1") |> pog.execute(started.data))
   })
-  started.data
+  #(started.pid, started.data)
 }
 
 /// Every row of the spawn table of the database, read by the load's own page queries

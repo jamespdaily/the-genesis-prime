@@ -27,6 +27,7 @@ const sources = [
   "genesis_prime/platform/seed.gleam",
   "genesis_prime/platform/step/step.gleam",
   "genesis_prime/platform/step/asking.gleam",
+  "genesis_prime/platform/step/deadline.gleam",
   "genesis_prime/platform/step/runtime.gleam",
   "genesis_prime/platform/step/timer.gleam",
   "genesis_prime/platform/step/watch.gleam",
