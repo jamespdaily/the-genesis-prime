@@ -51,8 +51,8 @@
 //// - **A map's end is told apart from the world's by a grace**: a watch's end carries no reason,
 ////   and a world subtree restart stops the map supervisor before the unit supervisor, so the
 ////   unit sees its map end first and `Stopping` after. An `Entered` unit whose map's run ends starts
-////   the map-loss timer (`map_loss_grace_ms`, 500 ms, this project's guess: the time the two stops
-////   of one restart are apart) and goes on taking inputs; `Stopping` before the timer fires ends it as
+////   the map-loss timer (`map_loss_grace_ms`, 500 ms, this project's guess: nothing measured the time the two stops
+////   of one restart are apart, and a map's stop is allowed 5000 ms) and goes on taking inputs; `Stopping` before the timer fires ends it as
 ////   `MapEnded`, and the timer's firing ends it as `MapLost`. A unit that has left (`Ended`) when its
 ////   map's run ends gives its `UnitEnded` at once, as it needs no grace, and a firing after the stop is
 ////   dropped (stage `Stopped`).

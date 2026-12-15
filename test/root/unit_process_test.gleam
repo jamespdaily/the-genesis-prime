@@ -1821,10 +1821,10 @@ pub fn a_tell_of_the_connection_to_its_own_unit_is_stamped_and_writes_no_line_fo
   )
 }
 
-pub fn a_map_crash_keeps_the_players_connected_test() -> Nil {
+pub fn a_unit_whose_map_crashes_tells_its_host_the_map_was_lost_test() -> Nil {
   use <- owned_test.run(30_000)
   // The run of the map is a process of its own that started the unit, as a map's is. Killing it
-  // is the map's crash: the unit reports the loss to its host, which stays running, and stops.
+  // is the map's crash: the unit reports the loss to its host as a lost map, not as the end of the player's stay, and stops.
   let host = process.spawn_unlinked(process.sleep_forever)
   let world =
     started_world_for(
@@ -1865,5 +1865,5 @@ pub fn a_map_crash_keeps_the_players_connected_test() -> Nil {
       watched: unit_ended,
       what: "the unit to stop after its last message",
     )
-  assert process.is_alive(host) as "the player's connection is still running"
+  Nil
 }

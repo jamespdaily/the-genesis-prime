@@ -632,7 +632,13 @@ fn recovered(
     Error(Nil) ->
       connection_state.left(
         session:,
-        lines:,
+        lines: list.append(lines, [
+          connection_state.log(
+            session:,
+            level: LogWarning,
+            text: "the map was lost again after the recoveries the connection's budget allows, so the connection ends",
+          ),
+        ]),
         notice: option.Some(LostUserServer),
       )
     Ok(recoveries) ->
