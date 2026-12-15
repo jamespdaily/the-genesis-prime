@@ -27,6 +27,7 @@ import genesis_prime/data/message/spell_target_info
 import genesis_prime/data/message/unit_create_cast
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/table/loader/store
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/unit_address
@@ -42,6 +43,7 @@ import support/connection_rule_support as rule_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -351,17 +353,73 @@ fn seen_after_the_go_by(
   [pressed, seen, ..later]
 }
 
-/// The viewers decide what they are written: a viewer that saw the caster at the go is
-/// written the caster's frames, and one that came into its sight after the go and holds the
-/// cast from the ally is written the ally's start once and its end, and none of the caster's
-/// restriction news for a state it was never written.
-pub fn the_viewers_decisions_give_the_frames_the_caster_wrote_for_a_go_a_restriction_and_an_ally_start_test() -> Nil {
-  // deadline: measured under 1 s here with the client's tables read once (about 3 s cold), 30 s for a loaded machine
-  use <- owned_test.run(30_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  // Phantasmal Armor's Spell4 rows are in the fixture and the client's SpellLevel row 773
-  // that gives it to an Esper at level 6 is not, so the row is added as the client holds it.
+/// The ally of the casts: the caster (connection 1) is the first of its viewers, under the address the
+/// map issued it (the one the caster's tells to the ally name as their sender), and two more watch it.
+fn watched_ally() -> game_connection.State {
+  let #(with_the_caster, _) =
+    connection_support.feed(
+      state: connection_support.in_world(),
+      event: connection_support.sent_by_the_map(SeenBy(
+        by: connection_support.own_address(),
+        unit_id: connection_support.viewer_unit_id(1),
+        generation: connection_support.viewer_sight(1),
+      )),
+    )
+  connection_support.watched_by(state: with_the_caster, viewers: [
+    early_viewer,
+    late_viewer,
+  ])
+}
+
+/// The viewers' frames when a level 9 Warrior presses Savage Strike (Spell4Base 36860) at a creature,
+/// over these tables: what the early viewer, who saw the caster at the go, and the late viewer, who came
+/// into its sight after it, are each written of the 0x87f and 0x880 of the state the go gives the caster.
+fn savage_strike_restrictions(
+  tables tables: store.Tables,
+) -> #(List(Int), List(Int)) {
+  let #(caster, _) =
+    connection_support.entered_at_level(
+      settings: Settings(..connection_support.settings(), tables:),
+      class_id: 1,
+      level: 9,
+      saved_health: None,
+    )
+  let caster =
+    connection_support.watched_by(state: caster, viewers: [early_viewer])
+  let caster =
+    connection_support.feed(
+      state: caster,
+      event: connection_support.beast_appears(unit_id: 21),
+    ).0
+  let #(caster, pressed) =
+    connection_support.pressed_at(
+      state: caster,
+      bag_index: connection_support.bag_index_of(
+        tables:,
+        class_id: 1,
+        level: 9,
+        ability: 36_860,
+      ),
+      client_cast_id: 1,
+      target: 21,
+      ms: 1000,
+    )
+  let strike = seen_after_the_go_by(state: caster, pressed:, late: late_viewer)
+  let told = deliveries(steps: strike, ally: watched_ally())
+  let restrictions = fn(viewer, sees) {
+    list.filter(written_to(viewer:, sees:, told:), fn(id) {
+      id == 0x087F || id == 0x0880
+    })
+  }
+  #(
+    restrictions(early_viewer, [appears(unit_id: caster_unit)]),
+    restrictions(late_viewer, []),
+  )
+}
+
+/// Phantasmal Armor's Spell4 rows are in the fixture and the client's SpellLevel row 773
+/// that gives it to an Esper at level 6 is not, so the row is added as the client holds it.
+fn armor_viewers() -> Nil {
   use tables <- fixture_tables.added(
     table: "SpellLevel",
     copy_of: 647,
@@ -380,22 +438,7 @@ pub fn the_viewers_decisions_give_the_frames_the_caster_wrote_for_a_go_a_restric
       )
     seen_after_the_go_by(state: caster, pressed:, late: late_viewer)
   }
-  // The caster (connection 1) is the first of the ally's viewers, under the address the
-  // map issued it: the one the caster's tells to the ally name as their sender.
-  let #(with_the_caster, _) =
-    connection_support.feed(
-      state: connection_support.in_world(),
-      event: connection_support.sent_by_the_map(SeenBy(
-        by: connection_support.own_address(),
-        unit_id: connection_support.viewer_unit_id(1),
-        generation: connection_support.viewer_sight(1),
-      )),
-    )
-  let ally =
-    connection_support.watched_by(state: with_the_caster, viewers: [
-      early_viewer,
-      late_viewer,
-    ])
+  let ally = watched_ally()
   let told = deliveries(steps: armor, ally:)
   assert written_to(
       viewer: early_viewer,
@@ -411,47 +454,40 @@ pub fn the_viewers_decisions_give_the_frames_the_caster_wrote_for_a_go_a_restric
     )
     == [0x07FF, 0x07F4, 0x07FF, 0x07F4, 0x0811, 0x0811]
     as "Phantasmal Armor: the viewer that came into the caster's sight after the go is written each cast's start once, from the ally, and the ally's two ends, the caster's finishes of casts it holds from the ally writing nothing"
-  // Savage Strike's Spell4 rows are not in the fixture, so this row reads the client's tables.
-  let real = client_tables.shared()
-  let strike = {
-    let #(caster, _) =
-      connection_support.entered_at_level(
-        settings: Settings(..connection_support.settings(), tables: real),
-        class_id: 1,
-        level: 9,
-        saved_health: None,
-      )
-    let caster =
-      connection_support.watched_by(state: caster, viewers: [early_viewer])
-    let caster =
-      connection_support.feed(
-        state: caster,
-        event: connection_support.beast_appears(unit_id: 21),
-      ).0
-    let #(caster, pressed) =
-      connection_support.pressed_at(
-        state: caster,
-        bag_index: connection_support.bag_index_of(
-          tables: real,
-          class_id: 1,
-          level: 9,
-          ability: 36_860,
-        ),
-        client_cast_id: 1,
-        target: 21,
-        ms: 1000,
-      )
-    seen_after_the_go_by(state: caster, pressed:, late: late_viewer)
-  }
-  let told = deliveries(steps: strike, ally:)
-  let restrictions = fn(viewer, sees) {
-    list.filter(written_to(viewer:, sees:, told:), fn(id) {
-      id == 0x087F || id == 0x0880
-    })
-  }
-  assert restrictions(early_viewer, [appears(unit_id: caster_unit)])
-    == [0x087F, 0x0880]
+}
+
+/// The viewers decide what they are written: a viewer that saw the caster at the go is
+/// written the caster's frames, and one that came into its sight after the go and holds the
+/// cast from the ally is written the ally's start once and its end, and none of the caster's
+/// restriction news for a state it was never written. Phantasmal Armor runs over the fixture; Savage
+/// Strike's go and end of a state run over the client's whole tables, in the nightly run only
+/// (`a_savage_strike_press_by_a_level_9_warrior_gives_the_viewers_the_frames_the_caster_wrote_test` holds
+/// the same over the fixture's rows).
+pub fn the_viewers_decisions_give_the_frames_the_caster_wrote_for_a_go_a_restriction_and_an_ally_start_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  armor_viewers()
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let #(early, late) =
+    savage_strike_restrictions(tables: client_tables.shared())
+  assert early == [0x087F, 0x0880]
     as "Savage Strike: the viewer that saw the caster at the go is written the 0x87f and then the 0x880 of the state the go gave the caster"
-  assert restrictions(late_viewer, []) == []
+  assert late == []
     as "Savage Strike: the viewer that came into the caster's sight after the go is written neither"
+}
+
+/// Savage Strike (Spell4 57248, Spell4Base 36860, a Warrior's at level 9) over the fixture's rows of it:
+/// Spell4 57248, Spell4Base 36860 and Spell4Effects 210674 (the Grounded state `table_rows -- Spell4Effects
+/// 210674` gives its caster).
+pub fn a_savage_strike_press_by_a_level_9_warrior_gives_the_viewers_the_frames_the_caster_wrote_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert fixture_tables.root(table: "Spell4", id: 57_248) == 57_248
+  assert fixture_tables.root(table: "Spell4Base", id: 36_860) == 36_860
+  assert fixture_tables.root(table: "Spell4Effects", id: 210_674) == 210_674
+  let #(early, late) =
+    savage_strike_restrictions(tables: fixture_tables.shared())
+  assert early == [0x087F, 0x0880]
+    as "the viewer that saw the caster at the go is written the 0x87f and then the 0x880 of the state the go gave the caster"
+  assert late == []
+    as "the viewer that came into the caster's sight after the go is written neither"
 }
