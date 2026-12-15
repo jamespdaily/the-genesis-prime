@@ -689,7 +689,11 @@ pub type Rule {
   /// A call of `owned_test.run` whose deadline is a literal over `limit_ms`, the runner's
   /// limit on one test: the runner ends such a test at the limit, so a longer deadline
   /// would never be reached.
-  DeadlineLimit(limit_ms: Int)
+  DeadlineLimit(
+    limit_ms: Int,
+    long: List(LongTest),
+    part_limits: List(#(String, Int)),
+  )
   /// A pong read (`game_client.read_until_pong`, `read_through_pong`) in a function not on
   /// the list `listed`, a listed function that reads none, and a list that is not exactly
   /// `most_rows` long, in order, once each.
@@ -727,7 +731,7 @@ pub fn rules() -> List(Rule) {
     RealClock(exceptions: exceptions()),
     EventualProbe,
     TestBody,
-    DeadlineLimit(limit_ms: owned_test.runner_limit_ms),
+    deadline_limit(),
     PongBarrier(listed: parse_list(text: source.read(list_path)), most_rows:),
     ReceiveBound(exceptions: receive_exceptions()),
   ]
@@ -759,7 +763,7 @@ pub fn breaches(
     }
     EventualProbe -> list.flat_map(files, probe_breaches)
     TestBody -> list.flat_map(files, test_body_breaches)
-    DeadlineLimit(limit_ms:) ->
+    DeadlineLimit(limit_ms:, ..) ->
       list.flat_map(files, deadline_breaches(_, limit_ms))
     PongBarrier(listed:, most_rows:) ->
       pong_breaches(files:, listed:, most_rows:)
@@ -962,6 +966,38 @@ fn starts_inside_the_helper(body: List(glance.Statement)) -> Bool {
 }
 
 // ── The deadline limit ──────────────────────────────────────────────────────
+
+/// A test whose deadline may be over the runner's limit: it is the whole job of its check
+/// part, which ends its tests at a limit of its own (`part_limits` in `check`).
+pub type LongTest {
+  LongTest(
+    path: String,
+    function: String,
+    part: String,
+    ci_ms: Int,
+    reason: String,
+  )
+}
+
+/// The tests that may ask for a deadline over the runner's limit.
+pub fn long_tests() -> List(LongTest) {
+  []
+}
+
+/// The part limits `check` names, as part and milliseconds.
+pub fn part_limits(check_text check_text: String) -> List(#(String, Int)) {
+  let _ = check_text
+  []
+}
+
+/// The row over the real tree: the runner's limit, the listed tests and `check`'s part limits.
+pub fn deadline_limit() -> Rule {
+  DeadlineLimit(
+    limit_ms: owned_test.runner_limit_ms,
+    long: long_tests(),
+    part_limits: part_limits(check_text: source.read("check")),
+  )
+}
 
 /// Each call of `owned_test.run` whose deadline is a literal over the limit.
 fn deadline_breaches(file: SourceFile, limit_ms: Int) -> List(Breach) {

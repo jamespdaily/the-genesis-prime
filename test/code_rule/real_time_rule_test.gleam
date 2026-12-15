@@ -1799,7 +1799,8 @@ pub fn the_limit_is_60_seconds_and_no_owned_test_deadline_is_over_it_test() -> N
   use <- unitest.tag("code_rule")
   assert owned_test.runner_limit_ms == 60_000
     as "the runner ends a test at 60 s (unitest's own default limit), and the rule below reads the same constant"
-  let limit = real_time_rule.DeadlineLimit(limit_ms: 60_000)
+  let limit =
+    real_time_rule.DeadlineLimit(limit_ms: 60_000, long: [], part_limits: [])
   let planted_file =
     planted.file("test/planted_test.gleam", [
       "import tools/owned_test", "", "pub fn at_the_limit_test() {",
@@ -1819,8 +1820,74 @@ pub fn the_limit_is_60_seconds_and_no_owned_test_deadline_is_over_it_test() -> N
     )
     == [9, 14, 19, 29]
     as "a literal deadline over 60 s is a breach at its call, written with or without underscores or as a plain call; one at the limit, under it or given by a name is not"
-  assert real_time_rule.real_breaches(rule: limit) == []
-    as "no `owned_test.run` under test/ asks for more than the runner's limit"
+  assert real_time_rule.real_breaches(rule: real_time_rule.deadline_limit())
+    == []
+    as "no `owned_test.run` under test/ asks for more than the runner's limit, but the listed tests"
+}
+
+pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_test() -> Nil {
+  // Deadline: planted files are parsed in memory and the test folder is read once; under 2 s.
+  use <- owned_test.run(20_000)
+  use <- unitest.tag("code_rule")
+  let long = fn(function) {
+    real_time_rule.LongTest(
+      path: "test/planted_test.gleam",
+      function:,
+      part: "bot-measure",
+      ci_ms: 73_000,
+      reason: "one measure",
+    )
+  }
+  let limit =
+    real_time_rule.DeadlineLimit(
+      limit_ms: 60_000,
+      long: [long("listed_test"), long("listed_over_test")],
+      part_limits: [#("bot-measure", 110_000)],
+    )
+  let planted_file =
+    planted.file("test/planted_test.gleam", [
+      "import tools/owned_test", "", "pub fn listed_test() {",
+      "  use <- owned_test.run(110_000)", "  assert 1 == 1", "}", "",
+      "pub fn listed_over_test() {", "  use <- owned_test.run(110_001)",
+      "  assert 1 == 1", "}", "", "pub fn unlisted_test() {",
+      "  use <- owned_test.run(110_000)", "  assert 1 == 1", "}",
+    ])
+  assert planted.lines(
+      real_time_rule.breaches(rule: limit, files: [planted_file]),
+    )
+    == [9, 14]
+    as "a deadline over the runner's limit is a breach unless its test is listed, and a listed test's is a breach over its part's limit"
+  let real = real_time_rule.long_tests()
+  assert list.map(real, fn(row) {
+      #(row.function, row.part, row.ci_ms > 60_000)
+    })
+    == [
+      #(
+        "twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
+        "bot-measure",
+        True,
+      ),
+      #("gate_part_runs_on_fresh_databases_test", "vendor-sweep", True),
+      #(
+        "the_committed_files_are_what_the_generator_makes_from_the_client_test",
+        "client-suite",
+        True,
+      ),
+      #("no_started_trainer_fights_on_sight_test", "world-data", True),
+      #(
+        "the_coverage_run_lists_the_receiver_gaps_with_their_counts_test",
+        "world-data",
+        True,
+      ),
+    ]
+    as "the five tests that ran a whole measure are listed, each in its part, with a CI time over the runner's limit"
+  assert list.all(real, fn(row) { row.reason != "" })
+    as "each listed test states its reason"
+  let limits =
+    real_time_rule.part_limits(check_text: source.read("check"))
+    |> list.map(fn(row) { row.0 })
+  assert limits == ["bot-measure", "vendor-sweep", "client-suite", "world-data"]
+    as "the parts `check` gives a limit of its own are the parts the list names"
 }
 
 pub fn every_test_function_calls_owned_test_run_test() -> Nil {

@@ -2599,6 +2599,38 @@ class PartRunTest(unittest.TestCase):
         self.assertIn("check WARNING: literal area over %d%% of its region" % literal_limit_percent(), run.output)
 
 
+def part_limits() -> list[tuple[str, int, str]]:
+    """The parts that run one long measure, as (part, limit in ms, reason), from the check's table."""
+    found = re.findall(r"(?ms)^part_limits='([^']*)'", CHECK.read_text())
+    assert len(found) == 1, found
+    return [(row[0], int(row[1]), row[2]) for row in (line.split(" ", 2) for line in found[0].splitlines())]
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class PartLimitTest(unittest.TestCase):
+    """A part whose whole job is one long measure ends its tests at a limit of its own."""
+
+    def test_a_part_that_runs_a_whole_measure_ends_its_tests_at_its_own_named_limit(self):
+        rows = part_limits()
+        self.assertEqual([part for part, _, _ in rows], ["bot-measure", "vendor-sweep", "client-suite", "world-data"])
+        for part, limit, reason in rows:
+            self.assertGreater(limit, 60000, part)
+            self.assertGreater(len(reason), 20, "%s names its reason" % part)
+        limits = {part: limit for part, limit, _ in rows}
+        ran = set()
+        for arguments, client, *_ in PART_RUNS:
+            part = arguments[0]
+            for command in (c for c in part_run_of(arguments, client).commands if c.startswith("built test")):
+                ran.add(part)
+                if part in limits:
+                    self.assertIn("--timeout %d" % limits[part], command)
+                elif part == "gleam-test":
+                    self.assertIn("--timeout 60000", command, "a shard keeps the runner's limit")
+                else:
+                    self.assertNotIn("--timeout", command, "every other part keeps the runner's own 60 s")
+        self.assertTrue(set(limits) <= ran, "each limited part ran: %s" % sorted(ran))
+
+
 def planted_report_passing(case: PlantedCheckCase) -> None:
     """Plants a report of one passed test for the run with workers, as a shard's first run writes."""
     plant_report(case, "workers", [("passed", "m01_test", "a_test", 100)])
