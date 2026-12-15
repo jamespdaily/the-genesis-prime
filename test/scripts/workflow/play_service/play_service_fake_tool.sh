@@ -31,7 +31,7 @@
 # ($GENESIS_HOME/play-service/update.lock) stood, and $FAKE_DIR/owners for the process id its owner
 # file held, or `none`.
 # The soak launcher's tools (test/scripts/workflow/soak/soak_support.gleam copies this script
-# under their names too): createdb, dropdb and launchctl answer to their own name, erl to server (the environment it
+# under their names too): createdb, dropdb, psql and launchctl answer to their own name, erl to server (the environment it
 # started with is written to server.env as for podman's server); the
 # migration script answers to migrate; git answers to git.SUBCOMMAND (after any -C DIR); gleam
 # answers to build, alarms (run -m soak/soak_alarm), prepare.N (the sitting bot's --prepare
@@ -57,7 +57,7 @@ elif [ "$tool" = gh ]; then
   if [ "$1" = auth ]; then key=token; else key=checks; fi
 elif [ "$tool" = erl ]; then
   key=server
-elif [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ]; then
+elif [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ] || [ "$tool" = psql ]; then
   key=$tool
 elif [ "$tool" = git ]; then
   if [ "$1" = -C ]; then key=git.$3; else key=git.$1; fi

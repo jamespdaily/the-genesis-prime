@@ -36,13 +36,16 @@ pub type Settings {
 }
 
 /// What one run of the test suite owns in Postgres. `run` begins the name of
-/// every database the run creates, `template` is the migrated template and
-/// `admin` is a pool on the `postgres` database for creating and dropping.
+/// every database the run creates, `template` is the migrated template,
+/// `template_settings` are the settings the template carries (`name=value`, as
+/// `scripts/data/database_settings.sh` prints them) and `admin` is a pool on the `postgres`
+/// database for creating and dropping.
 pub type Shared {
   Shared(
     settings: Settings,
     run: String,
     template: String,
+    template_settings: List(String),
     admin: pog.Connection,
   )
 }
@@ -141,12 +144,31 @@ pub fn execute(
 }
 
 /// A database of its own for one test: a copy of the migrated template, with
-/// a name no other test has. The run's watcher drops it when the VM ends.
+/// a name no other test has, and the settings the template carries (a copy made with
+/// `template` alone does not keep them, and the tables are found through its `search_path`).
+/// The run's watcher drops it when the VM ends.
 pub fn new_database(on shared: Shared) -> String {
-  new_empty_database(
+  let name = unused_name(on: shared)
+  copy_of_template(on: shared, name:)
+  name
+}
+
+/// Makes the database `name`, which `unused_name` gave, as `new_database` makes its copy.
+pub fn copy_of_template(on shared: Shared, name name: String) -> Nil {
+  create_database(
     on: shared,
+    name:,
     options: "template \"" <> shared.template <> "\"",
   )
+  list.each(shared.template_settings, fn(setting) {
+    let assert Ok(Nil) =
+      execute(
+        on: shared,
+        sql: "alter database \"" <> name <> "\" set " <> setting,
+      )
+      as "a setting of the template was not copied"
+    Nil
+  })
 }
 
 /// A migrated database of its own for one test, made with `template0`, the
@@ -473,7 +495,13 @@ done",
     ))
     as "the administration pool did not start"
   let shared =
-    Shared(settings:, run:, template: run <> "_template", admin: started.data)
+    Shared(
+      settings:,
+      run:,
+      template: run <> "_template",
+      template_settings: [],
+      admin: started.data,
+    )
   sweep(on: shared)
   let assert Ok(Nil) =
     execute(on: shared, sql: "create database \"" <> shared.template <> "\"")
@@ -481,7 +509,20 @@ done",
   let assert Ok(_) =
     migrate(with: settings, database: shared.template, arguments: [])
     as "the migrations did not apply to the template"
-  shared
+  let assert Ok(printed) =
+    run_command(
+      "bash",
+      ["scripts/data/database_settings.sh", shared.template],
+      psql_environment(settings),
+    )
+    as "the template's settings were not read"
+  Shared(
+    ..shared,
+    template_settings: printed
+      |> string.split("\n")
+      |> list.map(string.trim)
+      |> list.filter(fn(line) { line != "" }),
+  )
 }
 
 /// Runs `psql` on the database, stopping at the first error, with `arguments`

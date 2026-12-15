@@ -320,6 +320,15 @@ dropdb --if-exists -h "$pghost" -p "$pgport" -U "$pguser" "$scratch_database" >>
   fail copy "the old copy $scratch_database could not be dropped; see $run/copy.log"
 createdb -h "$pghost" -p "$pgport" -U "$pguser" -T "$source_database" "$scratch_database" >>"$run/copy.log" 2>&1 ||
   fail copy "the copy of $source_database could not be made (is it in use?); see $run/copy.log"
+# A copy made with a template keeps no database setting; the source's (its search_path, once the
+# tables are in named schemas) go onto the copy before it is migrated.
+settings=$("$checkout/scripts/data/database_settings.sh" "$source_database" 2>>"$run/copy.log") ||
+  fail copy "the settings of $source_database could not be read; see $run/copy.log"
+while IFS= read -r setting; do
+  [ -n "$setting" ] || continue
+  psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "alter database \"$scratch_database\" set $setting" >>"$run/copy.log" 2>&1 ||
+    fail copy "the setting $setting of $source_database could not be copied; see $run/copy.log"
+done <<<"$settings"
 passed copy
 "$checkout/scripts/data/apply_migrations.sh" "$scratch_database" >>"$run/copy.log" 2>&1 ||
   fail migrate "the migrations failed on $scratch_database; see $run/copy.log"

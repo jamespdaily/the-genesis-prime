@@ -69,14 +69,15 @@
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
-////   the `schema_migration` table: `Reached` (`NoRecord`, `Unreadable`) or `Unreached`.
+////   the `schema_migration` table: `Reached` (`NoRecord`, `NotOnSearchPath`, `Unreadable`) or
+////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration.{
-  type Recorded, Migration, NoRecord, Recorded, Unreadable,
+  type Recorded, Migration, NoRecord, NotOnSearchPath, Recorded, Unreadable,
 }
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
@@ -120,6 +121,7 @@ import genesis_prime/platform/store/store.{
   TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
+import gleam/dynamic/decode
 import gleam/erlang/process.{type Name}
 import gleam/int
 import gleam/json.{type Json}
@@ -466,7 +468,8 @@ fn probed(pool: pog.Connection) -> Probed {
 
 /// What the database recorded of the migrations it ran: its rows, `NoRecord`
 /// when it has no `schema_migration` table (Postgres's `undefined_table`,
-/// 42P01), or `Unreadable` with the error of any other failure of the read,
+/// 42P01), `NotOnSearchPath` when that error comes though the table exists in the `migration`
+/// schema (the connection's `search_path` setting is missing), or `Unreadable` with the error of any other failure of the read,
 /// since the database answered and what it holds cannot be told. `Error(Nil)`
 /// when the database is away.
 fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
@@ -481,7 +484,22 @@ fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
       )
     Error(Unreachable) -> Error(Nil)
     Error(Unexpected(error: pog.PostgresqlError(code: "42P01", ..))) ->
-      Ok(NoRecord)
+      record_missing(pool)
+    Error(Unexpected(error:)) | Error(Refused(error:, ..)) ->
+      Ok(Unreadable(reason: describe_query_error(error)))
+  }
+}
+
+/// Tells a database with no record table (`NoRecord`) from one whose record the connection
+/// cannot see by its plain name (`NotOnSearchPath`), by asking for the table with its schema.
+fn record_missing(pool: pog.Connection) -> Result(Recorded, Nil) {
+  let in_migration_schema =
+    pog.query("select to_regclass('migration.schema_migration') is not null")
+    |> pog.returning(decode.at([0], decode.bool))
+  case attempt(fn() { pog.execute(in_migration_schema, pool) }) {
+    Ok([True]) -> Ok(NotOnSearchPath)
+    Ok(_) -> Ok(NoRecord)
+    Error(Unreachable) -> Error(Nil)
     Error(Unexpected(error:)) | Error(Refused(error:, ..)) ->
       Ok(Unreadable(reason: describe_query_error(error)))
   }

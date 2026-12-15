@@ -469,7 +469,7 @@ pub fn a_nullable_column_has_no_default_test() -> Nil {
     database_support.psql(with: shared.settings, database:, arguments: [
       "-At",
       "-c",
-      "select table_name || '.' || column_name from information_schema.columns where table_schema = 'public' and is_nullable = 'YES' and column_default is not null order by 1",
+      "select table_name || '.' || column_name from information_schema.columns where table_schema in ('account', 'character', 'content', 'migration') and is_nullable = 'YES' and column_default is not null order by 1",
     ])
     as "the catalogue reads"
   assert string.trim(printed) == ""

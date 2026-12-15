@@ -406,6 +406,17 @@ make_run_database() {
       *) fail "could not make the run database $name from $dev_database: $err" ;;
     esac
   fi
+  # A copy made with a template keeps no database setting (the tables are found through the
+  # search_path one), so the play database's go onto it before the migrations run.
+  local settings setting
+  settings=$(scripts/data/database_settings.sh "$dev_database") ||
+    fail "could not read the settings of $dev_database"
+  while IFS= read -r setting; do
+    [ -n "$setting" ] || continue
+    if ! err=$(admin_psql -c "ALTER DATABASE $name SET $setting" 2>&1); then
+      fail "could not copy the setting $setting of $dev_database to $name: $err"
+    fi
+  done <<<"$settings"
   step "run database: $name made from $dev_database"
   # The play database holds the migrations the play server's build had at its last restart; this
   # checkout may add more (a step's own), which the server refuses to start without. The run's copy

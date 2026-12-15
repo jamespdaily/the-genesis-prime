@@ -95,11 +95,20 @@ pub fn with_soak_scene(body body: fn(Scene) -> a) -> a {
     text: "#!/bin/bash\nexec \"$FAKE_DIR/migrate\" \"$@\"\n",
   )
   let assert Ok(Nil) = simplifile.set_permissions_octal(migration, 0o755)
+  let settings =
+    scene.home <> "/soak/repository/scripts/data/database_settings.sh"
+  support.plant_home_file(
+    scene:,
+    name: "soak/repository/scripts/data/database_settings.sh",
+    text: "#!/bin/bash\necho 'search_path=public, account, \"character\", content, migration'\n",
+  )
+  let assert Ok(Nil) = simplifile.set_permissions_octal(settings, 0o755)
   list.each(
     [
       "createdb",
       "dropdb",
       "migrate",
+      "psql",
       "build",
       "alarms",
       "launchctl",

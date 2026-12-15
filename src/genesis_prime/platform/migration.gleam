@@ -67,7 +67,7 @@ pub fn check(
   case recorded {
     NoRecord -> Error(DatabasePredatesRecords)
     Unreadable(reason:) -> Error(RecordUnreadable(reason:))
-    NotOnSearchPath -> Error(DatabasePredatesRecords)
+    NotOnSearchPath -> Error(RecordNotOnSearchPath)
     Recorded(migrations: applied) -> {
       let in_files = hashes(files)
       let in_database = hashes(applied)
@@ -107,7 +107,8 @@ pub fn describe(refusal: Refusal) -> String {
       "the database predates migration records: it has no schema_migration table; run scripts/data/apply_migrations.sh --adopt on it once if it already ran the first four migrations"
     RecordUnreadable(reason:) ->
       "the database's schema_migration could not be read: " <> reason
-    RecordNotOnSearchPath -> ""
+    RecordNotOnSearchPath ->
+      "the database has its migration record, but its search_path setting is missing, so no table is found by its plain name: it is a copy made without the original's database settings; set search_path = public, account, \"character\", content, migration on it (scripts/data/database_settings.sh prints the settings of the original)"
     NotApplied(name:) ->
       "the database has not run the migration "
       <> name
