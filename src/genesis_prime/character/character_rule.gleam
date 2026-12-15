@@ -218,7 +218,7 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
-  PathChanged, QuestsChanged,
+  PathChanged, QuestsChanged, TitleChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -5071,20 +5071,84 @@ fn titles_answered(
 /// fence, and is shown only at the answer (`title_show_answered`).
 fn title_show_requested(
   state state: State,
-  rules _rules: Rules,
-  title_id _title_id: Int,
+  rules rules: Rules,
+  title_id title_id: Int,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let named = "title " <> int.to_string(title_id)
+  case
+    title_grant.can_show(tables: rules.tables, owned: state.titles, title_id:)
+  {
+    False -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the client chose the shown "
+          <> named
+          <> ", which the character may not show; nothing is saved",
+      ),
+    ])
+    // Marked guess: the title shown already is not saved again and no copy goes.
+    True if title_id == state.loaded.shown_title_id -> #(state, [])
+    True ->
+      asks_store(
+        state:,
+        request: store.Titles(store.SaveShownTitle(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          title_id:,
+        )),
+        kind: character_ask.SavingShownTitle(title_id:),
+      )
+  }
 }
 
 /// The store's answer to the save of a title the player picked: the title is the character's
-/// shown title and the unit is copied it, or nothing changes and the answer is logged.
+/// shown title and the unit is copied it, or nothing changes and the answer is logged. The
+/// character sends no frame: the unit writes 0x189 when it applies the copy.
 fn title_show_answered(
   state state: State,
-  title_id _title_id: Int,
-  answer _answer: store.TitlesAnswer,
+  title_id title_id: Int,
+  answer answer: store.TitlesAnswer,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let named = "the shown title " <> int.to_string(title_id)
+  let nothing = fn(level, text) { #(state, [Log(level:, text:)]) }
+  case answer {
+    store.TitleSaved -> {
+      let #(state, out, _) =
+        copy_sent(
+          state: State(
+            ..state,
+            loaded: store.Character(..state.loaded, shown_title_id: title_id),
+          ),
+          change: TitleChanged(title_id:),
+          before: [],
+        )
+      #(state, [out])
+    }
+    store.TitleNotHeld ->
+      nothing(
+        LogWarning,
+        "the save of "
+          <> named
+          <> " saved nothing: a later login or a newer save holds the character",
+      )
+    store.TitleRefused(constraint:) ->
+      nothing(
+        LogError,
+        "the save of "
+          <> named
+          <> " was refused by the constraint "
+          <> constraint
+          <> "; nothing was saved",
+      )
+    store.TitleAlreadyStored ->
+      nothing(
+        LogError,
+        "the store answered the save of "
+          <> named
+          <> " as stored already, which it never answers here; nothing changes",
+      )
+  }
 }
 
 /// A development command's `!pathxp`: the gain on the active path (`path_gain.add`). A gain that
@@ -5245,7 +5309,9 @@ fn refunds_closed(state state: State, now now: Now) -> #(State, List(Out)) {
     closed -> {
       let items =
         list.map(state.items, fn(item) {
-          case list.find(closed, fn(each) { each.item_guid == item.item_guid }) {
+          case
+            list.find(closed, fn(each) { each.item_guid == item.item_guid })
+          {
             Ok(each) -> each
             Error(Nil) -> item
           }

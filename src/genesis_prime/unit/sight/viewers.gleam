@@ -121,6 +121,10 @@
 ////     with the overlay.
 ////   - The owner dying ends its disguise in the death's step (the 0x933 restore); a camp
 ////     or the Holocrypt sends the viewers `Removed` and no 0x933.
+//// - **A player's title** (0x189) goes the same way: the owner's connection writes it to its
+////   own client and tells each viewer `TitleChanged`, which the viewer writes for a unit it
+////   shows and drops otherwise; a viewer that shows the owner later reads the title from the
+////   unit's record (`frames.appearance_at`).
 //// - **Casts a viewer's client holds** (genesis_prime/unit/spell/client_casts): a player's 0x262
 ////   lists its own casts and the casts other players' casts hold on it, whether or not the
 ////   viewer shows their caster (`cast.unknown_caster`); a cast whose caster told the viewer
@@ -1007,7 +1011,12 @@ pub fn viewer_takes(
         out.Write(connection_frames.item_visuals_frame(unit_id:, item_visuals:)),
       ])
     }
-    unit_news.TitleChanged(..) -> #(entered, [])
+    unit_news.TitleChanged(title_id:) -> {
+      use <- bool.guard(when: !shown, return: #(entered, []))
+      #(entered, [
+        out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
+      ])
+    }
     unit_news.CrowdControlApplied(state:, instance_id:) ->
       case shown {
         True -> control_applied(entered:, unit_id:, state:, instance_id:)

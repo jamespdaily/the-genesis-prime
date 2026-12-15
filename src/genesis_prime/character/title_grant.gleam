@@ -71,13 +71,16 @@ pub fn decide(
 
 /// Whether the player may show the title `title_id` (0x078E): 0 shows none, and any other id is
 /// shown only when it is owned, not revoked, and a CharacterTitle row with no lifetime
-/// (`IsOwnedTitleHeld` 0x1403d6d10, which the owned titles of 0x18B follow).
+/// (`IsOwnedTitleHeld` 0x1403d6d10, which the owned titles of 0x18B follow). Only the choice is
+/// judged: a title shown and later revoked stays shown (see `gaps`).
 pub fn can_show(
-  tables _tables: table_store.Tables,
-  owned _owned: List(HeldTitle),
-  title_id _title_id: Int,
+  tables tables: table_store.Tables,
+  owned owned: List(HeldTitle),
+  title_id title_id: Int,
 ) -> Bool {
-  False
+  use <- bool.guard(when: title_id == 0, return: True)
+  list.any(owned, fn(held) { held.title_id == title_id && !held.revoked })
+  && allowed(tables:, title_id:) == Ok(Nil)
 }
 
 fn holds(owned owned: List(HeldTitle), title_id title_id: Int) -> Bool {
@@ -157,6 +160,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Titles",
       missing: "taking a title back: nothing sets a saved title's revoked flag, and a grant always sends revoked 0",
+    ),
+    gap.Entry(
+      area: "Titles",
+      missing: "a shown title that is later revoked or expires: nothing takes it off the unit, so it stays shown until the player chooses again, and a login shows the saved title whatever the owned set holds",
     ),
     gap.Entry(
       area: "Titles",

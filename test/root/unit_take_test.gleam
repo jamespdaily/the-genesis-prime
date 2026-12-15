@@ -1533,8 +1533,8 @@ pub fn a_message_from_an_unattached_character_is_dropped_by_the_unit_for_each_ki
 
 /// A copy of the shown title is taken as the other copies are (`unit_take`'s sender guard): one
 /// from the attached character is applied and answered `Applied` for the title's kind and
-/// revision, its frame held with the burst while the unit is entering and dropped once it
-/// ended; one from a character the unit is not attached to is dropped in every stage. The
+/// revision, its frame held with the burst while the unit is entering, and taken after a leave as
+/// the character's other messages are; one from a character the unit is not attached to is dropped in every stage. The
 /// character's side of the guard is the `Applied` row of `character_rule_test`.
 pub fn a_title_copy_is_taken_only_from_the_attached_character_test() -> Nil {
   use <- owned_test.run(30_000)
@@ -1575,15 +1575,25 @@ pub fn a_title_copy_is_taken_only_from_the_attached_character_test() -> Nil {
   let assert stage.Entering(held: [frame], ..) = held.stage
     as "the 0x189 waits for the burst"
   assert frame.message_id == 0x0189
-  // From the attached character, once ended: dropped.
+  // From the attached character, once ended: taken as the character's other messages are after
+  // a leave (`an_input_held_while_entering_...`), so the character is answered `Applied`.
   let ended = unit_entry.ended(state: unit_take_support.entered())
   let #(still_ended, ended_outs) =
     unit_take_support.take(
       state: ended,
       input: from_character(copy_from(unit_take_support.the_character())),
     )
-  assert still_ended == ended && only_a_debug_line(outs: ended_outs)
-    as "an ended unit drops a title copy with one debug line"
+  assert still_ended.stage == stage.Ended && still_ended.unit.title_id == 3
+    as "an ended unit takes the title copy and stays ended"
+  assert list.contains(
+    ended_outs,
+    out.ToCharacter(message: character_message.Applied(
+      from: ended.address,
+      kind: copy.TitleKind,
+      revision: 1,
+    )),
+  )
+    as "and answers the character Applied for the title's kind and revision"
   // From a character the unit is not attached to: dropped in every stage.
   list.each(stages, fn(name) {
     let unit = in_stage(stage: name)
