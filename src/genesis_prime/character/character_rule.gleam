@@ -496,7 +496,7 @@ fn taken(
     character_message.DailyLoginRequested ->
       daily_login_requested(state:, rules:, now:)
     character_message.GenericUnlockRequested(request:) ->
-      generic_unlock_requested(state:, rules:, now:, request:)
+      generic_unlock_requested(state:, rules:, request:)
     character_message.Completing(facts:) ->
       completing(state:, rules:, now:, facts:)
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
@@ -966,15 +966,7 @@ fn read_store(
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
       daily_login_answered(state:, rules:, now:, placed:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
-      generic_unlock_answered(
-        state:,
-        rules:,
-        now:,
-        item:,
-        spend:,
-        entries:,
-        answer:,
-      )
+      generic_unlock_answered(state:, now:, item:, spend:, entries:, answer:)
     character_ask.ReadChanging(change:, seq:, place:, answer:) ->
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
@@ -6419,16 +6411,10 @@ fn save_report(
 fn generic_unlock_requested(
   state state: State,
   rules rules: Rules,
-  now now: Now,
   request request: GenericUnlockRequest,
 ) -> #(State, List(Out)) {
   let place = request.place
-  let answered = fn(result) {
-    event_outs(
-      state:,
-      told: Told(..quiet, frames: [generic_unlock.result_frame(result:)]),
-    )
-  }
+  let answered = generic_unlock_result_told(state:, result: _)
   case
     generic_unlock.decide(
       tables: rules.tables,
@@ -6449,8 +6435,19 @@ fn generic_unlock_requested(
     generic_unlock.AlreadyHeld ->
       answered(generic_unlock.result_already_acquired)
     generic_unlock.Grants(item:, entries:) ->
-      generic_unlock_asked(state:, rules:, now:, item:, entries:)
+      generic_unlock_asked(state:, rules:, item:, entries:)
   }
+}
+
+/// The frame of a 0x0985 with `result`, told to the client alone.
+fn generic_unlock_result_told(
+  state state: State,
+  result result: Int,
+) -> #(State, List(Out)) {
+  event_outs(
+    state:,
+    told: Told(..quiet, frames: [generic_unlock.result_frame(result:)]),
+  )
 }
 
 /// The store is asked to use up one of `item` and give the account `entries`. An item whose row
@@ -6459,7 +6456,6 @@ fn generic_unlock_requested(
 fn generic_unlock_asked(
   state state: State,
   rules rules: Rules,
-  now _now: Now,
   item item: HeldItem,
   entries entries: List(Int),
 ) -> #(State, List(Out)) {
@@ -6492,13 +6488,9 @@ fn generic_unlock_asked(
           )
         None -> {
           let #(state, told) =
-            event_outs(
+            generic_unlock_result_told(
               state:,
-              told: Told(..quiet, frames: [
-                generic_unlock.result_frame(
-                  result: generic_unlock.result_invalid,
-                ),
-              ]),
+              result: generic_unlock.result_invalid,
             )
           #(state, [
             Log(
@@ -6521,7 +6513,6 @@ fn generic_unlock_asked(
 /// the state kept.
 fn generic_unlock_answered(
   state state: State,
-  rules _rules: Rules,
   now now: Now,
   item item: HeldItem,
   spend spend: item_charge.Spend,
