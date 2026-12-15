@@ -142,6 +142,8 @@ jobs:
           - {name: gleam-test 3/3}
           - {name: real-start}
           - {name: bot-measure}
+          - {name: spell-sweep}
+          - {name: vendor-sweep}
           - {name: real-tables}
           - {name: world-data}
           - {name: migrations}

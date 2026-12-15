@@ -53,6 +53,7 @@ import genesis_prime/platform/health/report.{type Report}
 import genesis_prime/platform/health/tree
 import genesis_prime/platform/step/runtime
 import genesis_prime/root/server.{type Settings}
+import gleam/bit_array
 import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/float
@@ -782,7 +783,11 @@ fn newest(
           case known {
             True -> seen
             False -> [
-              Seen(at_ms: now, bytes: string.byte_size(text), record: current),
+              Seen(
+                at_ms: now,
+                bytes: bit_array.byte_size(bit_array.from_string(text)),
+                record: current,
+              ),
               ..seen
             ]
           }

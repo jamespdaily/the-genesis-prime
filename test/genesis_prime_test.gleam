@@ -35,6 +35,14 @@ import unitest
 /// The test tagged `bot_measure` (a bot of each of twelve rows on a fresh server, the table held
 /// to its committed baseline) is skipped the same way with `GENESIS_TEST_SKIP_BOT_MEASURE=1`, and
 /// `./check` runs it in its bot-measure part (`gleam test -- --tag bot_measure`).
+/// The tests tagged `spell_sweep` (a bot of each of the six classes casts every spell the class
+/// can learn, and the server's answers are held to the committed baseline) are skipped the same
+/// way with `GENESIS_TEST_SKIP_SPELL_SWEEP=1`, and `./check` runs them in its spell-sweep part
+/// (`gleam test -- --tag spell_sweep`).
+/// The tests tagged `vendor_sweep` (a bot beside each of the seven vendors buys and sells each
+/// item the window lists, and the server's answers are held to the committed baseline) are
+/// skipped the same way with `GENESIS_TEST_SKIP_VENDOR_SWEEP=1`, and `./check` runs them in its
+/// vendor-sweep part (`gleam test -- --tag vendor_sweep`).
 /// The test tagged `client_rows` (the committed client rows against the client's
 /// own tables) is skipped the same way with `GENESIS_TEST_SKIP_CLIENT_ROWS=1`, and
 /// `./check` runs it in its client-suite part (`gleam test -- --tag client_rows`).
@@ -137,6 +145,11 @@ pub fn main() -> Nil {
           skipped_when_set("GENESIS_TEST_SKIP_BOT_MEASURE", tag: "bot_measure"),
           skipped_when_set("GENESIS_TEST_SKIP_CLIENT_ROWS", tag: "client_rows"),
           skipped_when_set("GENESIS_TEST_SKIP_REAL_TABLES", tag: "real_tables"),
+          skipped_when_set("GENESIS_TEST_SKIP_SPELL_SWEEP", tag: "spell_sweep"),
+          skipped_when_set(
+            "GENESIS_TEST_SKIP_VENDOR_SWEEP",
+            tag: "vendor_sweep",
+          ),
         ]),
       ),
     ),

@@ -16,7 +16,9 @@
 import bots/sitting_bot
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/seat_rule
+import bots/spell_sweep
 import bots/tutorial_bot
+import bots/vendor_sweep
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/daily_login
@@ -217,6 +219,8 @@ pub fn registry() -> List(Entry) {
     seat_rule.gaps(),
     held_target.gaps(),
     sitting_bot.gaps(),
+    spell_sweep.gaps(),
+    vendor_sweep.gaps(),
   ])
 }
 

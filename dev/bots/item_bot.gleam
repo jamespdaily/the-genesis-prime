@@ -10,6 +10,7 @@ import genesis_prime/data/message/buyback_added
 import genesis_prime/data/message/buyback_entry.{type BuybackEntry}
 import genesis_prime/data/message/buyback_removed
 import genesis_prime/data/message/currency_changed.{type CurrencyChanged}
+import genesis_prime/data/message/generic_error.{type GenericError}
 import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added
@@ -47,6 +48,8 @@ pub type Answer {
     swapped: List(ItemsSwapped),
     /// 0x56A: an item action the server refused.
     refused: List(ItemActionFailed),
+    /// 0x106: a generic error, whose code is the refusal a vendor action gets.
+    generic_errors: List(GenericError),
     /// 0x919: a currency's new total.
     currencies: List(CurrencyChanged),
     /// 0xBA: an entry added to the Buyback list.
@@ -83,6 +86,11 @@ pub fn answer_in(frames frames: List(Frame)) -> Answer {
       frames,
       item_action_failed.message_id,
       item_action_failed.decode,
+    ),
+    generic_errors: bot_frames.decoded(
+      frames,
+      generic_error.message_id,
+      generic_error.decode,
     ),
     currencies: bot_frames.decoded(
       frames,
@@ -132,6 +140,26 @@ pub fn open_vendor(
     bot_frames.decoded(frames, vendor_items.message_id, vendor_items.decode)
     as "the server answers a vendor request with one window"
   #(window, have)
+}
+
+/// Right-clicks the unit and reads up to the pong: what the server wrote, and its 0x90B when it
+/// opened a window. A request the server refuses is answered by a generic error and a 0x90B
+/// that refuses (`vendor_refused_frame`), which is no window.
+pub fn try_open_vendor(
+  game game: Game,
+  have have: BitArray,
+  unit_id unit_id: Int,
+) -> #(Answer, Result(VendorItems, Nil), BitArray) {
+  game_client.click(game:, unit_id:, kind: 0x31)
+  let #(answer, have) = read_answer(game:, have:)
+  let window =
+    bot_frames.decoded(
+      answer.frames,
+      vendor_items.message_id,
+      vendor_items.decode,
+    )
+    |> list.find(fn(window) { window.open == 1 && window.refuse == 0 })
+  #(answer, window, have)
 }
 
 /// Buys `quantity` lots of the window's item at its unique id.

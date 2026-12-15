@@ -1,0 +1,75 @@
+//// The check part of the spell sweep: the part runs the sweep for the six classes on real
+//// tables and a fresh database, holds the run to the committed baseline, and prints the table
+//// of the server's answers, the notes and the wall time it took, each line after `spell_sweep `
+//// for the check's summary to show. The part is skipped when GENESIS_NO_CLIENT=1, as
+//// `real-start` is (the `check` header).
+
+import bots/spell_sweep
+import bots/spell_sweep/gate
+import gleam/int
+import gleam/io
+import gleam/list
+import gleam/string
+import simplifile
+import support/client_tables
+import support/spell_sweep_support
+import tools/owned_test
+import unitest
+
+/// The committed baseline the run is held to. It records this server's own answers at the
+/// commit that wrote it, taken at the faction `spell_sweep_support.gate_faction`: nothing traces
+/// it to the client, so it holds the server to what it answered then and does not say an
+/// answer is right.
+const baseline_file = "test/fixture/spell_sweep/baseline.tsv"
+
+/// The part: the sweep of the six classes held to the baseline. It prints the table of each
+/// ability's answer and each note (the line to put in the baseline); a failure prints each line
+/// the gate names.
+pub fn gate_part_runs_on_fresh_database_and_skips_without_client_test() -> Nil {
+  use <- owned_test.run(1_800_000)
+  use <- unitest.tag("spell_sweep")
+  use <- unitest.guard(client_tables.present())
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the baseline file is committed"
+  let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
+  let runs =
+    spell_sweep_support.run_of(faction_id: spell_sweep_support.gate_faction)
+  let run = spell_sweep_support.gate_run(runs:)
+  let verdict = gate.compare(baseline:, run:)
+  list.each(runs, fn(run) {
+    string.split(spell_sweep.table(rows: run.sweep.rows), "\n")
+    |> list.each(fn(line) { print_line(kind: "table", text: line) })
+  })
+  list.each(verdict.notes, fn(note) { print_line(kind: "note", text: note) })
+  assert verdict.failures == []
+    as {
+      "the sweep did worse than the baseline:\n"
+      <> string.join(verdict.failures, "\n")
+    }
+}
+
+/// One line the check's summary shows: `spell_sweep KIND`, a tab and the text.
+fn print_line(kind kind: String, text text: String) -> Nil {
+  io.println("spell_sweep " <> kind <> "\t" <> text)
+}
+
+/// The first run posts its wall time before the part joins CI: the part prints
+/// `spell_sweep time` and `N ms` for a run of the six classes made here and not the kept one of
+/// the part's other test, and N is a measured number.
+pub fn gate_part_wall_time_is_measured_test() -> Nil {
+  use <- owned_test.run(1_800_000)
+  use <- unitest.tag("spell_sweep")
+  use <- unitest.guard(client_tables.present())
+  let #(runs, took_ms) =
+    spell_sweep.timed(fn() {
+      list.map(gate.classes, fn(class_id) {
+        spell_sweep_support.run_class(
+          class_id:,
+          faction_id: spell_sweep_support.gate_faction,
+        )
+      })
+    })
+  assert list.length(runs) == 6 as "the six classes ran"
+  assert took_ms > 0 as "the clock moved while the six classes ran"
+  print_line(kind: "time", text: int.to_string(took_ms) <> " ms")
+}
