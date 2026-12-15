@@ -300,7 +300,7 @@ pub fn a_taken_material_raises_the_satchel_count_and_the_collect_objective_test(
     )
   assert list.any(progress, fn(message) {
     message.quest_id == 9077
-    && message.objective_index == 0
+    && message.objective_index == 2
     && message.progress == int.min(item.amount, 5)
   })
     as "the objective counts the satchel's count, up to its 5"
