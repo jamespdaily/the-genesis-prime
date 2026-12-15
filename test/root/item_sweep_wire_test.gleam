@@ -44,7 +44,7 @@ fn row_of(run run: support.Run, item item: Int) -> item_sweep.Row {
 /// answers: the row holds a use whose reply was read inside the window and the bag held the
 /// item while it was used. The bot then deletes what the use left, so the bag is empty after.
 pub fn the_bot_grants_one_item_uses_it_and_reads_the_reply_and_the_bag_is_empty_after_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("item_sweep")
   use <- unitest.guard(client_tables.present())
   let run = support.run_of_items(items: support.items_of(ids: [446]))
@@ -62,7 +62,7 @@ pub fn the_bot_grants_one_item_uses_it_and_reads_the_reply_and_the_bag_is_empty_
 /// is empty after each item, so the next grant finds a place. An item the grant did not put in
 /// the bag is a crafting material, which the server's grant puts in the supply satchel.
 pub fn the_bag_never_fills_over_the_whole_run_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("item_sweep")
   use <- unitest.guard(client_tables.present())
   let run = support.run_of_all()
@@ -96,7 +96,7 @@ pub fn the_bag_never_fills_over_the_whole_run_test() -> Nil {
 /// 4268's quest) is answered with a refusal that names a result: the word is `refused N` with N
 /// above 0, never a silent 0, and the item is kept.
 pub fn a_refused_use_gives_a_refusal_result_and_never_a_silent_zero_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("item_sweep")
   use <- unitest.guard(client_tables.present())
   let run = some()
@@ -120,7 +120,7 @@ pub fn a_refused_use_gives_a_refusal_result_and_never_a_silent_zero_test() -> Ni
 /// checks by sight: exactly one sample line for each pair of the word and the item's fate the run
 /// gave, and it is the first line of that pair.
 pub fn the_sample_line_of_each_answer_kind_is_marked_for_the_real_client_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("item_sweep")
   use <- unitest.guard(client_tables.present())
   let lines = item_sweep.lines(rows: support.run_of_all().sweep.rows)
@@ -145,7 +145,7 @@ pub fn the_sample_line_of_each_answer_kind_is_marked_for_the_real_client_test() 
 /// None differs; the count of each class of gap and of "no target" answers is the count the gap
 /// text states, so a changed server moves a count and fails here.
 pub fn every_answer_agrees_with_the_clients_rows_or_is_in_a_counted_gap_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("item_sweep")
   use <- unitest.guard(client_tables.present())
   let run = support.run_of_all()
