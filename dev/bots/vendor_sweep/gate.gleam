@@ -1,7 +1,7 @@
-//// How a run of the sweep is held to the committed baseline: a line whose words fall in rank or
-//// change to another word of the same rank fails, so does one whose credits differ; a word that
-//// rises is a note to re-baseline; a run that is not whole (a missing line, a new one, a vendor
-//// not seated) fails.
+//// How a run of the sweep is held to the committed baseline: a line whose words (buy, refund sale
+//// and plain sale each) fall in rank or change to another word of the same rank fails, so does
+//// one whose credits differ; a word that rises is a note to re-baseline; a run that is not whole
+//// (a missing line, a new one, a vendor not seated) fails.
 ////
 //// The baseline records this server's own answers at the commit that wrote it. Nothing traces
 //// a line of it to the client: it holds the server to what it answered then, so a change of
@@ -15,8 +15,9 @@ import gleam/order
 import gleam/result
 import gleam/string
 
-/// One line of the baseline: one `vendor_item` row, the words of its buy and its sale, the
-/// credits each moved, and whether the real client checks the item by sight.
+/// One line of the baseline: one `vendor_item` row, the words of its buy, its refund sale (inside
+/// the window) and its plain sale (after it), the credits each moved, and whether the real
+/// client checks the item by sight.
 pub type Line {
   Line(
     creature_id: Int,
@@ -47,9 +48,10 @@ pub type BadLine {
   BadLine(line: String)
 }
 
-/// The text of a file that holds one line of the table on each of its lines, its eight columns
-/// separated by tabs: the creature, the position, the Item2 id, the buy word, the sale word,
-/// the credits spent, the credits gained, and `sample` or `-`.
+/// The text of a file that holds one line of the table on each of its lines, its ten columns
+/// separated by tabs: the creature, the position, the Item2 id, the buy word, the refund word,
+/// the credits spent, the credits refunded, the plain sale word, the credits gained, and
+/// `sample` or `-`.
 pub fn render(lines lines: List(Line)) -> String {
   list.map(lines, fn(line) { render_line(line:) <> "\n" })
   |> string.concat
@@ -62,8 +64,10 @@ fn render_line(line line: Line) -> String {
       int.to_string(line.position),
       int.to_string(line.item2_id),
       line.buy,
-      line.sell,
+      line.refund,
       int.to_string(line.spent),
+      int.to_string(line.refunded),
+      line.sell,
       int.to_string(line.gained),
       case line.sample {
         True -> "sample"
@@ -89,11 +93,23 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
 fn parse_line(line line: String) -> Result(Line, BadLine) {
   let bad = BadLine(line:)
   case string.split(line, "\t") {
-    [creature, position, item, buy, sell, spent, gained, sample] -> {
+    [
+      creature,
+      position,
+      item,
+      buy,
+      refund,
+      spent,
+      refunded,
+      sell,
+      gained,
+      sample,
+    ] -> {
       use creature_id <- result.try(number(creature, bad))
       use position <- result.try(number(position, bad))
       use item2_id <- result.try(number(item, bad))
       use spent <- result.try(number(spent, bad))
+      use refunded <- result.try(number(refunded, bad))
       use gained <- result.try(number(gained, bad))
       use sample <- result.try(case sample {
         "sample" -> Ok(True)
@@ -105,10 +121,10 @@ fn parse_line(line line: String) -> Result(Line, BadLine) {
         position:,
         item2_id:,
         buy:,
-        refund: "",
+        refund:,
         sell:,
         spent:,
-        refunded: 0,
+        refunded:,
         gained:,
         sample:,
       ))
@@ -199,6 +215,7 @@ fn name(line line: Line) -> String {
 /// reasons); a word that rose and nothing worse is a note to re-baseline.
 fn line_verdict(was was: Line, now now: Line) -> Verdict {
   let buy = word_change(what: "buy", was: was.buy, now: now.buy)
+  let refund = word_change(what: "refund", was: was.refund, now: now.refund)
   let sell = word_change(what: "sale", was: was.sell, now: now.sell)
   let spent =
     credits_change(
@@ -206,6 +223,13 @@ fn line_verdict(was was: Line, now now: Line) -> Verdict {
       same_word: was.buy == now.buy,
       was: was.spent,
       now: now.spent,
+    )
+  let refunded =
+    credits_change(
+      what: "refunded",
+      same_word: was.refund == now.refund,
+      was: was.refunded,
+      now: now.refunded,
     )
   let gained =
     credits_change(
@@ -220,18 +244,19 @@ fn line_verdict(was was: Line, now now: Line) -> Verdict {
   }
   let failures =
     list.flatten([
-      list.filter_map([buy, sell], fn(change) {
+      list.filter_map([buy, refund, sell], fn(change) {
         case change {
           Fell(text) -> Ok(text)
           _ -> Error(Nil)
         }
       }),
       spent,
+      refunded,
       gained,
       sample,
     ])
   let rises =
-    list.filter_map([buy, sell], fn(change) {
+    list.filter_map([buy, refund, sell], fn(change) {
       case change {
         Rose(text) -> Ok(text)
         _ -> Error(Nil)

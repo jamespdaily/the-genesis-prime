@@ -1383,9 +1383,9 @@ pub fn creature_row(
       group: creature.creature2_display_group_id,
     )
       |> result.unwrap(0),
-    outfit_info_id: dict.get(
-      looks.first_outfits,
-      creature.creature2_outfit_group_id,
+    outfit_info_id: first_outfit(
+      looks:,
+      group: creature.creature2_outfit_group_id,
     )
       |> result.unwrap(0),
     faction_id: chosen,
@@ -1513,9 +1513,7 @@ pub fn first_display(looks looks: Looks, group group: Int) -> Result(Int, Nil) {
 
 /// The outfit a creature of the outfit group stands with, when the group has an entry.
 pub fn first_outfit(looks looks: Looks, group group: Int) -> Result(Int, Nil) {
-  let _ = looks
-  let _ = group
-  Error(Nil)
+  dict.get(looks.first_outfits, group)
 }
 
 /// The tables' lookups by something other than an id, built once.

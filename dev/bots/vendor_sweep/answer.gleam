@@ -33,15 +33,27 @@ pub type Answer {
 /// The answer to the opening of a window that gave no list: a generic error refuses it, no
 /// message at all is no answer.
 pub fn window_refusal(answer answer: item_bot.Answer) -> Answer {
-  let _ = answer
-  WindowRefused(code: 0)
+  case refusal(answer:) {
+    Ok(code) -> WindowRefused(code:)
+    Error(Nil) -> NoAnswer
+  }
+}
+
+/// The code of the first message that refused: a generic error (0x106), or an item action the
+/// server refused (0x56A), whose code is a generic error code too.
+fn refusal(answer answer: item_bot.Answer) -> Result(Int, Nil) {
+  case answer.generic_errors, answer.refused {
+    [error, ..], _ -> Ok(error.code)
+    [], [failed, ..] -> Ok(failed.code)
+    [], [] -> Error(Nil)
+  }
 }
 
 /// The credits' kind the client's wallet calls credits (`CurrencyChanged.kind` 0, as
 /// `opcode.0x919.credits` states).
 const credits_kind = 0
 
-/// The answer a buy's messages make: `credits_before` held, and `shown` credits due for the
+/// The answer a buy's messages make: `credits_before` held, and `due` credits due for the
 /// lots bought. A generic error refuses; credits that fell by the shown price with the item
 /// added (a 0x111, or a 0x17F when a stack grew) is bought; any other move is a mismatch; no
 /// message at all is no answer.
@@ -50,9 +62,9 @@ pub fn buy(
   credits_before credits_before: Int,
   due due: Int,
 ) -> Answer {
-  case answer.generic_errors {
-    [error, ..] -> Refused(code: error.code)
-    [] -> {
+  case refusal(answer:) {
+    Ok(code) -> Refused(code:)
+    Error(Nil) -> {
       let paid = credits_before - credits_after(answer:, before: credits_before)
       let item_came = answer.added != [] || answer.count_changed != []
       case paid, item_came {
@@ -64,16 +76,16 @@ pub fn buy(
   }
 }
 
-/// The answer a sale's messages make: `credits_before` held. A generic error refuses; credits
+/// The answer a sale's messages make: `credits_before` held. A generic error or a 0x56A refuses; credits
 /// that rose by what the Buyback entry says the vendor paid is sold; any other move is a
 /// mismatch, naming the rise and the entry's amount; no message at all is no answer.
 pub fn sale(
   answer answer: item_bot.Answer,
   credits_before credits_before: Int,
 ) -> Answer {
-  case answer.generic_errors {
-    [error, ..] -> Refused(code: error.code)
-    [] -> {
+  case refusal(answer:) {
+    Ok(code) -> Refused(code:)
+    Error(Nil) -> {
       let gained =
         credits_after(answer:, before: credits_before) - credits_before
       let entered = list.map(answer.buyback_added, fn(entry) { entry.amount_1 })

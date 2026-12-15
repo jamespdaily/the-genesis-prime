@@ -48,7 +48,30 @@ pub type Price {
 
 /// The client's credit prices of the 22 items the start-zone vendors stock, in the order of the
 /// fact `vendor.start_zone_prices`, which a test compares this list with.
-pub const client_prices: List(Price) = []
+pub const client_prices: List(Price) = [
+  Price(item2_id: 12_078, buy: 20, sell: 0),
+  Price(item2_id: 14_838, buy: 67, sell: 10),
+  Price(item2_id: 20_791, buy: 13, sell: 1),
+  Price(item2_id: 12_044, buy: 30, sell: 4),
+  Price(item2_id: 13_176, buy: 525, sell: 78),
+  Price(item2_id: 13_185, buy: 525, sell: 78),
+  Price(item2_id: 13_194, buy: 525, sell: 78),
+  Price(item2_id: 13_188, buy: 525, sell: 78),
+  Price(item2_id: 13_191, buy: 525, sell: 78),
+  Price(item2_id: 13_179, buy: 525, sell: 78),
+  Price(item2_id: 13_151, buy: 328, sell: 49),
+  Price(item2_id: 13_163, buy: 328, sell: 49),
+  Price(item2_id: 27_875, buy: 328, sell: 49),
+  Price(item2_id: 13_154, buy: 281, sell: 42),
+  Price(item2_id: 13_166, buy: 281, sell: 42),
+  Price(item2_id: 27_876, buy: 281, sell: 42),
+  Price(item2_id: 27_874, buy: 421, sell: 63),
+  Price(item2_id: 13_157, buy: 421, sell: 63),
+  Price(item2_id: 13_169, buy: 421, sell: 63),
+  Price(item2_id: 27_873, buy: 468, sell: 70),
+  Price(item2_id: 13_148, buy: 468, sell: 70),
+  Price(item2_id: 13_160, buy: 468, sell: 70),
+]
 
 /// A row the client's tables lack, or a vendor the price table does not reach.
 pub type Failure {
@@ -61,7 +84,8 @@ pub type Failure {
 
 /// The client's price of an item, or `NoPrice`.
 pub fn price_of(item2_id item2_id: Int) -> Result(Price, Failure) {
-  Ok(Price(item2_id:, buy: 0, sell: 0))
+  list.find(client_prices, fn(price) { price.item2_id == item2_id })
+  |> result.replace_error(NoPrice(item2_id:))
 }
 
 /// Item2.flags 0x4000: the client takes the item's fields from a proxy item, and the load leaves
@@ -86,20 +110,42 @@ pub fn of_item(
 ) -> Expected {
   let Item2Id(item2_id) = item2.id(item)
   let offered = int.bitwise_and(item.flags, deprecated_flag) == 0
+  let lot = int.max(item.buy_from_vendor_stack_count, 1)
   Expected(
     creature_id:,
     position:,
     item2_id:,
     offered:,
-    lot: int.max(item.buy_from_vendor_stack_count, 1),
+    lot:,
     stack_limit: item.max_stack_count,
     credit_buy: item.currency_type_id0 == 0 && item.currency_type_id1 == 0,
     sellable: offered
       && int.bitwise_and(joined_flags, sellable_flag) != 0
       && item.item2_family_id != quest_item_family,
-    buy_due: price.buy * 0,
-    sell_due: price.sell * 0,
+    buy_due: price.buy * lot,
+    sell_due: price.sell * lot,
   )
+}
+
+/// The price table is read at multiplier 1.0, so a vendor with another multiplier, or none,
+/// fails the load.
+fn held_to_one(
+  vendors vendors: List(VendorRow),
+  creature_id creature_id: Int,
+) -> Result(Nil, Failure) {
+  use vendor <- result.try(
+    list.find(vendors, fn(vendor) { vendor.creature_id == creature_id })
+    |> result.replace_error(NoRow(table: "vendor", id: creature_id)),
+  )
+  case vendor.buy_multiplier == 1.0 && vendor.sell_multiplier == 1.0 {
+    True -> Ok(Nil)
+    False ->
+      Error(Multiplier(
+        creature_id:,
+        buy: vendor.buy_multiplier,
+        sell: vendor.sell_multiplier,
+      ))
+  }
 }
 
 /// The expectation of each row, or the first row the tables lack.
@@ -108,8 +154,8 @@ pub fn of_rows(
   vendors vendors: List(VendorRow),
   rows rows: List(ItemRow),
 ) -> Result(List(Expected), Failure) {
-  let _ = vendors
   list.try_map(rows, fn(row) {
+    use _ <- result.try(held_to_one(vendors:, creature_id: row.creature_id))
     use item <- result.try(
       item2.get(tables:, id: Item2Id(row.item_id))
       |> result.replace_error(NoRow(table: "Item2", id: row.item_id)),

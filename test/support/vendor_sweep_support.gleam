@@ -94,12 +94,14 @@ pub fn expectations() -> List(Expected) {
   rows
 }
 
-/// The Exile faction friendly to a vendor of the Exile (171), the Dominion's (166) to a vendor
-/// of the Dominion (170): the faction of the character that stands by the vendor.
+/// The faction of the character that stands by a vendor: the Dominion's (166) for a vendor of
+/// the Dominion (170), the Exile's (167) for one of the Exile (171). A vendor of any other faction stops the
+/// run, since no friendly faction is known for it.
 pub fn friendly_faction(vendor_faction vendor_faction: Int) -> Int {
   case vendor_faction {
+    170 -> 166
     171 -> 167
-    _ -> 166
+    other -> panic as { "no friendly faction for " <> int.to_string(other) }
   }
 }
 
@@ -242,7 +244,7 @@ fn sweep_vendor(
     as "the vendor is in sight"
   let expected =
     list.filter(expectations(), fn(row) { row.creature_id == creature_id })
-  let rows =
+  let #(rows, have) =
     vendor_sweep.sweep(
       seat: vendor_sweep.Seat(
         game:,
@@ -255,7 +257,7 @@ fn sweep_vendor(
     )
   // The sweep read up to its last pong; the window opened again sends the list.
   let #(opening, _, _) =
-    item_bot.try_open_vendor(game:, have: <<>>, unit_id: unit.unit_id)
+    item_bot.try_open_vendor(game:, have:, unit_id: unit.unit_id)
   let buyback =
     bot_frames.decoded(
       opening.frames,
@@ -278,7 +280,7 @@ fn sweep_vendor(
 /// The seven vendors, each swept by a character of the faction it is friendly to with ample
 /// credits.
 pub fn run_of_all() -> List(VendorRun) {
-  list.map(vendor_creatures, fn(creature_id) {
+  list.map(vendor_creatures(), fn(creature_id) {
     run_vendor(
       creature_id:,
       player_faction: friendly_faction(
@@ -289,8 +291,10 @@ pub fn run_of_all() -> List(VendorRun) {
   })
 }
 
-/// The creatures of the seven vendors the migrations insert.
-const vendor_creatures = [11_705, 24_491, 27_039, 27_230, 28_739, 33_905, 50_889]
+/// The creatures of the vendors the migrations insert, in creature order, from the stored rows.
+fn vendor_creatures() -> List(Int) {
+  list.map(stored().1, fn(row) { row.creature_id }) |> list.unique
+}
 
 /// The run as the gate reads it: the vendors it seated and a line for each stock row.
 pub fn gate_run(runs runs: List(VendorRun)) -> gate.Run {
