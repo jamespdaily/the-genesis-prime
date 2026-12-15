@@ -661,7 +661,8 @@ class BudgetTest(unittest.TestCase):
 
     # The slowest of 3 full checks on the idle development Mac, with the parts beside
     # each other and 2 test workers, was 125 s, times 1.25, rounded up; the fast
-    # check's slowest of 3 warm runs was 35 s, rounded up to 5 s.
+    # check's budget, 35 s, was set when glinter was its longest part; with 2 test
+    # workers in each tag part, three warm runs on 2026-12-15 took 36, 38 and 26 s.
     FULL_BUDGET = 157
     FAST_BUDGET = 35
 
@@ -1233,10 +1234,13 @@ class FastModeTest(unittest.TestCase):
             if module != "glinter":
                 self.assertFalse([c for c in commands if module in c], commands)
 
-    def test_the_fast_check_runs_the_tests_tagged_gaps_and_code_rule_and_no_other_test(self):
+    def test_the_fast_check_gives_each_tagged_run_the_test_worker_count(self):
         run = shared_run("fast", "fast")
         tests = [c for c in run.commands if c.startswith("built test")]
-        self.assertEqual(sorted(tests), ["built test -- --tag code_rule --no-color", "built test -- --tag gaps --no-color"], "the other tests run in the full check")
+        self.assertEqual(
+            sorted(tests),
+            ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"],
+            "the two tagged runs run their modules at once, as the full check's test run does; the other tests run in the full check")
         for command in tests:
             self.assertLess(
                 run.commands.index("gleam build --warnings-as-errors"), run.commands.index(command),
@@ -2013,7 +2017,7 @@ class BuiltCodeTest(unittest.TestCase):
         self.assertEqual(self.compiles_after_the_build(run.commands), [])
         self.assertEqual(
             sorted(c for c in run.commands if c.startswith("built ")),
-            ["built run -m glinter", "built test -- --tag code_rule --no-color", "built test -- --tag gaps --no-color"])
+            ["built run -m glinter", "built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
 
     def test_a_part_is_started_with_the_packages_built_and_its_arguments_after_extra(self):
         lines = [line for line in shared_run("full").erl.splitlines() if line.endswith("--tag serial --reporter table --no-color")]
@@ -2825,6 +2829,23 @@ class WorkerCountTest(unittest.TestCase):
         run = shared_run("workers-3", GENESIS_TEST_WORKERS="3")
         self.assertEqual(run.done.returncode, 0, run.output)
         self.assertIn("built test -- --workers 3 --reporter table --no-color", run.commands)
+
+    def test_the_worker_setting_reaches_the_fast_tagged_runs(self):
+        run = shared_run("fast-workers-3", "fast", GENESIS_TEST_WORKERS="3")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        tests = [c for c in run.commands if c.startswith("built test")]
+        self.assertEqual(
+            sorted(tests),
+            ["built test -- --tag code_rule --workers 3 --no-color", "built test -- --tag gaps --workers 3 --no-color"])
+
+    def test_an_empty_worker_setting_gives_the_tagged_runs_the_default_count(self):
+        # `${GENESIS_TEST_WORKERS:-2}` takes the default for an empty setting as for an unset one.
+        run = shared_run("fast-workers-empty", "fast", GENESIS_TEST_WORKERS="")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        tests = [c for c in run.commands if c.startswith("built test")]
+        self.assertEqual(
+            sorted(tests),
+            ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
 
     def test_without_the_setting_the_test_run_has_two_workers(self):
         run = shared_run("full")
