@@ -97,10 +97,8 @@ pub fn the_gate_passes_the_same_and_fails_a_fall_a_changed_detail_or_a_missing_l
     as "a refusal that became silence is the same rank and fails"
   // A rise is a note and never a failure.
   let rose =
-    changes(item2_id: 12_631, change: fn(line) {
-      Line(..line, word: "cast", detail: "removed")
-    })
-  assert rose.failures == [] as "an improvement never fails"
+    changes(item2_id: 12_631, change: fn(line) { Line(..line, word: "cast") })
+  assert rose.failures == [] as "an improvement of the word alone never fails"
   let assert [note] = rose.notes as "one note for the one line that rose"
   assert has(note, "re-baseline") && has(note, "cast")
     as "the note says to re-baseline and names the new word"
@@ -174,4 +172,44 @@ pub fn the_gate_passes_the_same_and_fails_a_fall_a_changed_detail_or_a_missing_l
   assert gate.parse(text: bad_number <> "\n")
     == Error(spell_gate.BadLine(line: bad_number))
     as "a column that is no number is named"
+}
+
+/// A word that rises while the item's fate changes is a failure, not a note: the use of an
+/// item that was kept and is now removed changed what the server does, whatever its word says.
+pub fn a_rise_that_changes_what_became_of_the_item_fails_and_a_rise_alone_is_a_note_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let no_target = Line(..baseline_line(), word: "no target", detail: "removed")
+  let run = fn(now: Line) {
+    gate.compare(baseline: [no_target], run: Run(seated: True, lines: [now]))
+  }
+  let rose_and_kept = run(Line(..no_target, word: "effect", detail: "kept"))
+  let assert [failure] = rose_and_kept.failures
+    as "no target removed -> effect kept is one failure"
+  assert has(failure, "removed")
+    && has(failure, "kept")
+    && has(failure, "re-baseline")
+    as "the failure names both fates and says the baseline is made by hand"
+  assert rose_and_kept.notes == [] as "a failing line is no note"
+  let rose_alone = run(Line(..no_target, word: "effect"))
+  assert rose_alone.failures == []
+    as "a rise with the fate unchanged never fails"
+  let assert [note] = rose_alone.notes
+    as "a rise with the fate unchanged is one note"
+  assert has(note, "re-baseline") && has(note, "effect")
+    as "the note says to re-baseline and names the new word"
+  let fell_and_kept = run(Line(..no_target, word: "refused 17", detail: "kept"))
+  let assert [failure] = fell_and_kept.failures
+    as "a fall that changes the fate fails once"
+  assert has(failure, "fell in rank") && has(failure, "removed")
+    as "the failure names the fall and the fate"
+}
+
+fn baseline_line() -> Line {
+  Line(
+    item2_id: 446,
+    spell4_id: 365,
+    word: "cast",
+    detail: "removed",
+    sample: False,
+  )
 }

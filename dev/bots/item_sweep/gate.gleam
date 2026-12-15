@@ -1,6 +1,7 @@
 //// How a run of the item sweep is held to the committed baseline: an item whose answer falls in
 //// rank, changes to another word of its rank or changes what became of the item fails, so does
-//// a changed Spell4 id or sample flag; an answer that rises is a note to re-baseline; a run that
+//// a changed Spell4 id or sample flag; an answer that rises with what became of the item
+//// unchanged is a note to re-baseline (a rise that changes it fails); a run that
 //// is not whole (a missing line, a new one, no seat) fails. The words and their ranks are the
 //// spell sweep's (`spell_sweep/gate.rank`): a cast or an effect 2, no target 1, and a started
 //// cast, a confirmed press, a refusal, no answer, a use not sent or an item not granted 0.
@@ -127,7 +128,8 @@ fn name(line line: Line) -> String {
 }
 
 /// What one line says against its baseline line: every way it differs that is not a rise in
-/// rank fails (one failure, all its reasons); a rise and nothing worse is a note.
+/// rank fails (one failure, all its reasons), a changed fate of the item among them whatever the
+/// word does; a rise of the word with the fate unchanged is a note.
 fn judge(was was: Line, now now: Line) -> Verdict {
   let by_rank =
     int.compare(spell_gate.rank(now.word), spell_gate.rank(was.word))
@@ -147,7 +149,7 @@ fn judge(was was: Line, now now: Line) -> Verdict {
         True -> ["sample flag changed (re-baseline by hand)"]
         False -> []
       },
-      case was.word == now.word && was.detail != now.detail {
+      case was.detail != now.detail {
         True -> [
           "item "
           <> was.detail
