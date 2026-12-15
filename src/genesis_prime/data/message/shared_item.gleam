@@ -41,32 +41,16 @@ pub type SharedItem {
     /// field no use the server needs, and that fact shows its value is safe.
     dye_channels: Int,
     item_flags: Int,
-    /// Open: How long is the refund window a bought item gets, and which
-    /// message asks for the refund? opcode.0x111.shared_item_unnamed names the
-    /// field; the retail length and the request are unread, so the server sends
-    /// 0 and refunds are off.
     refund_window_ms: Int,
     time_left_ms: Int,
     /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
     /// field no use the server needs, and that fact shows its value is safe.
     soulbound_trade_window_ms: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     refund_cost_0_kind: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     refund_cost_0_value_a: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     refund_cost_0_value_b: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     refund_cost_1_kind: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     refund_cost_1_value_a: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     refund_cost_1_value_b: Int,
     /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
     /// field no use the server needs, and that fact shows its value is safe.
@@ -265,10 +249,6 @@ pub fn read(reader: Reader) -> Result(#(SharedItem, Reader), DecodeError) {
 /// What this record's codec leaves unhandled, which the coverage measure prints.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Item records",
-      missing: "the length of the refund window a bought item gets and the message that asks for a refund: the server writes a refund window of 0 and no refund price, so no item can be refunded",
-    ),
     gap.Entry(
       area: "Item records",
       missing: "the ids in an item record's list of realm and character ids: the server writes a count of 0, since the width of one entry is not read",

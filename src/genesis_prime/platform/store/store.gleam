@@ -143,14 +143,25 @@ pub type Character {
 /// split. `expires_at_unix_ms` is the moment a timed item runs out, in Unix milliseconds
 /// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/shared/item/item_expiry):
 /// `None` for an item that does not, the source's for a split and the earlier of the two for
-/// a merge. A stack made, held, sold and bought back carries the same record at each step.
+/// a merge. `refund` is the refund a vendor buy gave the stack (`Refund`), `None` for a stack
+/// no buy made. A stack made, held, sold and bought back carries the same record at each step.
 pub type ItemWords {
   ItemWords(
     random_stats: Int,
     charges: Int,
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
+    refund: Option(Refund),
   )
+}
+
+/// The refund of a stack bought from a vendor: the moment its window ends, in Unix milliseconds
+/// (the purchase moment plus the `refund_window_ms` game number), the credits one item cost
+/// and the currency type of that price. A stack carries it until it is equipped
+/// (`item_flags` bit 3), sold or deleted; the window is open only while the moment is ahead
+/// (genesis_prime/shared/item/item_refund).
+pub type Refund {
+  Refund(until_unix_ms: Int, unit_price: Int, currency_type_id: Int)
 }
 
 /// The words of an item made with no roll, no charges, no flags and no time limit.
@@ -160,6 +171,7 @@ pub const plain_words =
     charges: 0,
     item_flags: 0,
     expires_at_unix_ms: None,
+    refund: None,
   )
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
@@ -195,6 +207,7 @@ pub type UnsetItem {
     random_stats: Int,
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
+    refund: Option(Refund),
   )
 }
 
@@ -212,6 +225,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       charges:,
       item_flags: unset.item_flags,
       expires_at_unix_ms: unset.expires_at_unix_ms,
+      refund: unset.refund,
     ),
   )
 }
