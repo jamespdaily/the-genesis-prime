@@ -309,6 +309,7 @@ pub fn a_unit_derives_its_random_stream_from_the_base_seed_and_its_address_test(
   let #(start, placement) =
     world_entry_support.start_inputs(class_id: 4, level: 1)
   let base = <<1, 2, 3, 4, 5, 6, 7, 8>>
+  let settings = unit_take_support.the_unit_settings()
   let stream_of = fn(number) {
     let assert Ok(unit) =
       unit_entry.start(
@@ -320,7 +321,7 @@ pub fn a_unit_derives_its_random_stream_from_the_base_seed_and_its_address_test(
             number:,
           ),
         ),
-        unit_settings: unit_take_support.the_unit_settings(),
+        unit_settings: settings,
       )
       as "the tables hold the level's rows"
     random.bytes(random: unit.random, count: 32).1
