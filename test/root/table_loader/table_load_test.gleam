@@ -65,6 +65,7 @@ import support/client_tables
 import support/fixture_tables
 import support/fresh_node
 import support/literal_area
+import support/owned_key
 import support/planted_table.{Integer, Text, TextAt}
 import tools/owned_test
 import unitest
@@ -336,7 +337,7 @@ pub fn the_servers_tables_are_one_value_held_for_the_life_of_the_vm_test() -> Ni
 
 pub fn a_content_table_key_written_twice_stops_the_load_test() -> Nil {
   use <- owned_test.run(60_000)
-  let key = store.new_key()
+  let key = owned_key.new_fixture_key()
   store.put_content(key:, table: "T", id: 1, value: 10)
   let ended =
     ask_support.ended_running(fn() {
