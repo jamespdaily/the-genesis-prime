@@ -1282,8 +1282,16 @@ fn assert_charge_closed(
   assert state.current == None as why
 }
 
-pub fn a_release_the_rule_refuses_closes_the_threshold_and_ends_the_base_cast_test() -> Nil {
-  use <- owned_test.run(20_000)
+/// Surge Sustain charged by `surge_scene`'s press at 1000 with its first level reached at
+/// 1900, then released at 2500 and refused 167: the scene, the state and the caster after the
+/// release, the steps so far and the release's effects.
+fn surge_release_refused() -> #(
+  channel_support.Scene,
+  cast_state.State,
+  cast_state.Caster,
+  List(Step),
+  List(cast_state.Effect),
+) {
   let scene = surge_scene()
   let #(state, caster, steps) =
     charged(
@@ -1302,10 +1310,16 @@ pub fn a_release_the_rule_refuses_closes_the_threshold_and_ends_the_base_cast_te
       target: 0,
       at: 2500,
     )
+  #(scene, state, caster, list.append(steps, [#(2500, release)]), release)
+}
+
+pub fn a_release_the_rule_refuses_closes_the_threshold_and_ends_the_base_cast_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(scene, state, caster, steps, release) = surge_release_refused()
   assert support.refusal_results(effects: release) == [167]
     as "Spell4Thresholds 418 of Spell4 43398 (stage 43401, 900 ms) costs Focus on its row, which the server holds no cost for: the refusal is 167, and its cost is another issue's"
   assert_charge_closed(
-    steps: list.append(steps, [#(2500, release)]),
+    steps:,
     state:,
     refusal: "7fc 43401 167",
     base: 43_398,
@@ -1575,24 +1589,7 @@ pub fn a_release_refused_for_any_reason_closes_the_threshold_and_ends_the_base_c
 
 pub fn a_press_after_a_refused_release_is_not_refused_13_test() -> Nil {
   use <- owned_test.run(20_000)
-  let scene = surge_scene()
-  let #(state, caster, steps) =
-    charged(
-      plans: scene.plans,
-      caster: scene.caster,
-      bag_index: 0,
-      target: 0,
-      level_at: Some(1900),
-    )
-  let #(state, release) =
-    support.pressed_in(
-      plans: scene.plans,
-      state:,
-      caster:,
-      bag_index: 0,
-      target: 0,
-      at: 2500,
-    )
+  let #(scene, state, caster, steps, release) = surge_release_refused()
   assert support.refusal_results(effects: release) == [167]
     as "the release is refused, as in the failing case of the refusal test"
   let #(_, quick_draw) =
