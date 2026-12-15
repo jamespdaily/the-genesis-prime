@@ -79,13 +79,16 @@ counts() {
   echo
 }
 
-tables_in_pod=$(container_psql -c "select count(*) from information_schema.tables where table_schema = 'public'")
+tables_in_pod=$(container_psql -c "select count(*) from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema')")
 if [ "$tables_in_pod" = 0 ]; then
   say "the container's $play_database is empty; seeding it from the local $play_database"
   say "local before:  $(counts local_psql)"
   say "container before:  $(counts container_psql)"
   PGPASSWORD= pg_dump -h "${GENESIS_SEED_PGHOST:-::1}" -p "${GENESIS_SEED_PGPORT:-5433}" -U postgres -d "$play_database" --no-owner --no-privileges |
     container_psql --single-transaction -f - >/dev/null
+  # pg_dump does not carry a database's own settings (the tables are found through its search_path).
+  PGPASSWORD= PGHOST="${GENESIS_SEED_PGHOST:-::1}" PGPORT="${GENESIS_SEED_PGPORT:-5433}" PGUSER=postgres "$here/../../data/database_settings.sh" "$play_database" "$play_database" |
+    container_psql -f - >/dev/null
   say "local after:   $(counts local_psql)"
   say "container after:   $(counts container_psql)"
 else
