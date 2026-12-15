@@ -530,7 +530,7 @@ pub fn a_key_release_the_rule_refuses_closes_the_threshold_and_ends_the_base_cas
     channel_support.focus_scene(
       spell: spell_tables.client_spell(spell4_id: 43_398),
       class_id: 7,
-      focus: 100.0,
+      focus: 80.0,
     )
   let #(state, down) =
     support.key_raw_in(
@@ -561,7 +561,7 @@ pub fn a_key_release_the_rule_refuses_closes_the_threshold_and_ends_the_base_cas
     |> list.take(3)
     |> list.reverse
     == ["refused 43401 167", "closed 43398 0", "finished k1"]
-    as "Spell4Thresholds 418: the release is refused 167 for the Focus on its row, then 0x814 closes the threshold and 0x7fe ends the base cast, as a refused 0x9a release does; the end is this project's own choice (the client sends nothing on a refusal)"
+    as "Spell4Thresholds 418: the release is refused 167 for the Focus short on its row (80 - 55 = 25 is below 34), then 0x814 closes the threshold and 0x7fe ends the base cast, as a refused 0x9a release does; the end is this project's own choice (the client sends nothing on a refusal)"
   let assert [frame, ..] = support.writes(effects: up)
   let assert Ok(refused) = spell_cast_refused.decode(frame.body)
   assert refused.client_cast_id == 0

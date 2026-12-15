@@ -707,6 +707,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.ItemMove(..)
     | client_message.ItemSplit(..)
     | client_message.ItemDelete(..)
+    | client_message.SupplySatchelMoveIn(..)
+    | client_message.SupplySatchelMoveOut(..)
     | client_message.CancelCast(..)
     | client_message.CancelBuff(..)
     | client_message.ClientSideInteractionResult(..)

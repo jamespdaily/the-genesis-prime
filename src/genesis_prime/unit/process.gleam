@@ -10,9 +10,10 @@
 ////  Started:  Watch(map's run), Watch(the player's connection), StartServiceTimer(entry deadline)
 ////  Told / TellStamped(mail)   ─▶ take(Input of the mail) ─▶ settled ─▶ effects
 ////  ServiceTimerFired(timer)   ─▶ entry deadline, or take(TimerFired(family of the timer))
-////  WatchEnded(map's run)      ─▶ StartServiceTimer(map-loss grace); its firing ─▶ take(MapLost)
+////  WatchEnded(map's run, end) ─▶ Crashed: take(MapLost); Stopped: take(MapEnded)
 ////  WatchEnded(connection)     ─▶ take(CharacterEnded)
-////  Stopping                   ─▶ take(MapEnded), then Stop: the supervisor's stop is the world's end
+////  Stopping                   ─▶ take(MapEnded), then Stop; the unit supervisor's stop is the world's
+////                                end, or its own restart (the world stops its units before its maps)
 //// outs ─▶ Write*  ─▶ Send(Connection(link), ToLink(stamp, Wrote | Entered))   one message per run
 ////         ToCharacter ─▶ Send(Connection(link), ToCharacter(stamp, m))
 ////         TellMap ─▶ Send(Map(map, incarnation), ToMap(m))    TellMove ─▶ Send(Unit(to), ToUnit(move))
@@ -39,8 +40,9 @@
 //// - **A deadline passes**: a unit still `Entering` when the entry deadline fires logs an error
 ////   and stops silent; the deadline is cancelled by the `Begin` that leaves `Entering`.
 //// - **A timer no family owns** (`unit_timer.of`) is a bug: the unit ends as an `Out.End` does.
-//// - **A process dies**: the map's run ends ─▶ `MapLost`; the player's connection ends ─▶
-////   `CharacterEnded`; the supervisor's stop ─▶ `MapEnded` and `Stop`, inside `shutdown_ms`.
+//// - **A process dies**: the map's run ends ─▶ `MapLost` or `MapEnded` by its end kind; the player's
+////   connection ends ─▶ `CharacterEnded`; the supervisor's stop ─▶ `MapEnded` and `Stop`, inside
+////   `shutdown_ms`.
 //// - **`MapLost` and `MapEnded` differ in what the connection does**: both carry the unit's
 ////   last report. `MapLost` is a map that died while the world stands, and the connection stays: it
 ////   saves the report's place and joins that place again (genesis_prime/connection/world
@@ -48,20 +50,22 @@
 ////   the world's own end, and the connection ends with reason 8. A unit that has not begun
 ////   (`Entering`) sends neither: it stops silent, its host takes the end of its watch as `UnitLost`,
 ////   and the connection ends with reason 8, as it has no report to save and no unit to leave.
-//// - **A map's end is told apart from the world's by a grace**: a watch's end carries no reason,
-////   and a world subtree restart stops the map supervisor before the unit supervisor, so the
-////   unit sees its map end first and `Stopping` after. An `Entered` unit whose map's run ends starts
-////   the map-loss timer (`map_loss_grace_ms`, 500 ms, this project's guess: nothing measured the time the two stops
-////   of one restart are apart, and a map's stop is allowed 5000 ms) and goes on taking inputs; `Stopping` before the timer fires ends it as
-////   `MapEnded`, and the timer's firing ends it as `MapLost`. A unit that has left (`Ended`) when its
-////   map's run ends gives its `UnitEnded` at once, as it needs no grace, and a firing after the stop is
-////   dropped (stage `Stopped`).
+//// - **A map's end is told apart from the world's by its DOWN reason**: the shell gives the end of
+////   a watch its kind (`step.EndKind`), `Stopped` for the reasons a supervisor asks for (`shutdown`,
+////   `{shutdown, _}`) and `Crashed` for every other. An `Entered` unit whose map `Crashed` sends
+////   `MapLost` and stops at once; one whose map was `Stopped` sends `MapEnded`. The world stops its
+////   units before its maps (genesis_prime/root/server `add_world`), so a unit that has stopped has
+////   already sent `MapEnded` when its map's late end comes, and that end is dropped (stage
+////   `Stopped`). A unit that has left (`Ended`) when its map's run ends gives its `UnitEnded` at once.
 //// - **Time** is the shell's: each step's `Now` is the clock's, or for a `TellStamped` the
 ////   player's script's reading of the stamp. The unit's draws come from `UnitStart.seed`, so
 ////   no reading of the script's seed is here.
 //// - **Gaps**: the `TellMap` of a request that is no tell of the map is an error line, and nothing
-////   is sent.
+////   is sent. The three ends the DOWN reason cannot tell apart are in `gaps()`. A map supervisor
+////   that ends alone, its maps `Stopped`, ends its units' players with reason 8, as a world's end
+////   does.
 
+import genesis_prime/data/gap
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/step/step.{
@@ -95,14 +99,6 @@ pub const character_watch = step.WatchId(2)
 /// The timer that ends a unit still `Entering`. No family of the unit owns a negative id
 /// (`unit_timer.of`).
 pub const entry_deadline_timer = step.TimerId(-1)
-
-/// The timer that tells the end of a map alone from the end of the world: started by an `Entered`
-/// unit whose map's run ended. No family of the unit owns a negative id (`unit_timer.of`).
-pub const map_loss_timer = step.TimerId(-2)
-
-/// The time a unit waits after its map's run ended for its supervisor's stop: this project's
-/// guess for how far apart the two stops of one world subtree restart are.
-pub const map_loss_grace_ms = 500
 
 /// What the unit's shell is started with: the unit as `entry.start` made it, the settings it
 /// reads, the connection it sends to and the time a `Begin` may be awaited.
@@ -176,9 +172,9 @@ pub fn step(
       )
     OwnEvent(step.ServiceTimerFired(timer:)) ->
       timer_fired(state:, now:, timer:)
-    step.WatchEnded(watch:) ->
+    step.WatchEnded(watch:, end:) ->
       case watch == map_watch, watch == character_watch {
-        True, _ -> map_watch_ended(state:, now:)
+        True, _ -> map_watch_ended(state:, now:, end:)
         False, True -> taking(state:, now:, input: unit_input.CharacterEnded)
         False, False ->
           panic as "a unit watches only its map and its character: a watch that ended is neither"
@@ -197,22 +193,22 @@ pub fn step(
   #(next, Effects(effects))
 }
 
-/// The map's run ended. An `Entered` unit waits `map_loss_grace_ms` for its own stop, which
-/// the world's restart sends and which makes the end the world's; a unit in any other stage ends
-/// as it does when the map ends.
+/// The map's run ended, and its DOWN reason says how. An `Entered` unit whose map `Crashed` is
+/// lost with it (`MapLost`, the connection stays); one whose map was `Stopped` ends as the
+/// world's own end does (`MapEnded`). A unit in any other stage ends as it does when the map
+/// ends: the world stops its units before its maps, so a unit that has stopped is dropped.
 fn map_watch_ended(
   state state: State,
   now now: Now,
+  end end: step.EndKind,
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
-  case state.unit.stage {
-    Entered -> #(state, [
-      OwnEffect(step.StartServiceTimer(
-        timer: map_loss_timer,
-        after_ms: map_loss_grace_ms,
-      )),
-    ])
-    Entering(..) | stage.Ended | stage.Stopped ->
-      taking(state:, now:, input: unit_input.MapEnded)
+  case state.unit.stage, end {
+    Entered, step.Crashed -> taking(state:, now:, input: unit_input.MapLost)
+    Entered, step.Stopped
+    | Entering(..), _
+    | stage.Ended, _
+    | stage.Stopped, _
+    -> taking(state:, now:, input: unit_input.MapEnded)
   }
 }
 
@@ -242,12 +238,6 @@ fn timer_fired(
   timer timer: step.TimerId,
 ) -> #(State, List(Effect(step.ServiceEffect(Outgoing)))) {
   case timer {
-    _ if timer == map_loss_timer ->
-      case state.unit.stage {
-        Entered -> taking(state:, now:, input: unit_input.MapLost)
-        Entering(..) | stage.Ended | stage.Stopped ->
-          taking(state:, now:, input: unit_input.MapEnded)
-      }
     _ if timer == entry_deadline_timer ->
       case state.unit.stage {
         Entering(..) ->
@@ -543,4 +533,22 @@ fn logged(
       map: Some(unit.map),
     ),
   ))
+}
+
+/// What the unit leaves undone, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Server stop",
+      missing: "a map that the map supervisor alone kills after its shutdown budget, with the world standing, ends as killed and is read as a crash: the unit tells its host the map was lost, the host makes one attempt to join the player to a map again, and if that join fails the connection ends with reason 8; the server never crashes",
+    ),
+    gap.Entry(
+      area: "Server stop",
+      missing: "a world supervisor that is itself killed ends its maps as killed, and each is read as a crash: the unit tells its host the map was lost, the host makes one attempt to join the player to a map again, and if that join fails the connection ends with reason 8; the server never crashes",
+    ),
+    gap.Entry(
+      area: "Server stop",
+      missing: "a map that crashes in the moment the world stops is read as a crash or as a stop by which end its unit sees first: a crash sends the host one attempt to join the player to a map again, which ends with reason 8 if it fails, and a stop ends the connection with reason 8 at once; the server never crashes",
+    ),
+  ]
 }

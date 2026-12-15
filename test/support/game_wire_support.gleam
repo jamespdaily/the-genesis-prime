@@ -1006,9 +1006,9 @@ pub fn a_player_of_a_faction_at_the_marker_ring(
     as "the character is of the faction given; the Exile's (167) is the one Creature2 73492 is hostile to"
   let assert Ok(_) =
     pog.query(
-      "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask) values ($1, 10518, 1, 0, true, 31, '{5,1,1,1,2,"
+      "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 10518, 1, 0, true, 31, '{5,1,1,1,2,"
       <> int.to_string(sixth)
-      <> "}', 0, '{0,0,0,0,0,0}', '{0,0,0,0,0,0}')",
+      <> "}', 0, '{0,0,0,0,0,0}', '{0,0,0,0,0,0}', '{}', '{}')",
     )
     |> pog.parameter(pog.int(character))
     |> pog.execute(pool)

@@ -149,11 +149,20 @@ pub type Event(own) {
   /// What only this kind of process takes.
   OwnEvent(event: own)
   /// A process the rule watched ended, or was not running when the watch
-  /// began.
-  WatchEnded(watch: WatchId)
+  /// began; `end` says whether it was stopped or crashed.
+  WatchEnded(watch: WatchId, end: EndKind)
   /// The server is stopping. The process has until `deadline_ms` on the
   /// monotonic clock to finish, and is then stopped whatever its state.
   Stopping(deadline_ms: Int)
+}
+
+/// How a watched process ended, as its DOWN reason says
+/// (`runtime.end_kind`): `Stopped` for an exit its supervisor asked for
+/// (`shutdown`, `{shutdown, _}`), `Crashed` for every other reason and for a
+/// target no process held.
+pub type EndKind {
+  Stopped
+  Crashed
 }
 
 /// What only a service takes.

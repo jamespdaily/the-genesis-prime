@@ -33,20 +33,22 @@ import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration
 import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type ActionSlotRow, type ActiveQuest, type QuestRow, Abandoned,
-  Accepted, Account, AccountFound, AccountId, ActionSetRefused, ActionSlotRow,
-  ActiveQuest, ActiveRow, Botched, Character, CharacterCreated, CharacterDeleted,
-  CharacterLoaded, CharacterRenamed, CompletedRow, CreateForNoSuchAccount,
-  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FindAccount, ForItems,
-  ForLogin, ForMove, ForSelect, ForWorld, HealthRefused, HeldItem, ItemMade,
-  ItemMove, ItemPlace, Items, ItemsNotSaved, ItemsSaved, KnownRow,
-  ListCharacters, Listed, LoadCharacter, Login, LookEntry, MergeItems, Move,
-  MoveItems, NameBreaksRule, NameStands, NameTaken, NeedsRename, NewCharacter,
-  NewItem, NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount,
-  NoSuchCharacter, NotRenamable, NotTheAccounts, NothingSaved, PlaceRefused,
-  PlaceSaved, QuestLogRefused, RenameCharacter, Renamed, SavePlace, SaveRefused,
-  Select, SpendItem, SplitItem, Unavailable, UsedSpawn, World,
+  Accepted, Account, AccountFound, AccountId, Achieved, ActionSetRefused,
+  ActionSlotRow, ActiveQuest, ActiveRow, Botched, Character, CharacterCreated,
+  CharacterDeleted, CharacterLoaded, CharacterRenamed, CompletedRow,
+  CreateForNoSuchAccount, DeleteCharacter, DeleteItem, Deleted,
+  ExperienceRefused, FindAccount, ForItems, ForLogin, ForMove, ForSelect,
+  ForWorld, HealthRefused, HeldItem, Ignored, ItemMade, ItemMove, ItemPlace,
+  Items, ItemsNotSaved, ItemsSaved, KnownRow, ListCharacters, Listed,
+  LoadCharacter, Login, LookEntry, Mentioned, MergeItems, Move, MoveItems,
+  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewCharacter, NewItem,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
+  NotRenamable, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused, RenameCharacter, Renamed, SavePlace, SaveRefused, Select,
+  SpendItem, SplitItem, Unavailable, UsedSpawn, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/bool
@@ -3445,7 +3447,7 @@ pub fn an_active_quest_row_without_a_group_mask_is_refused_test() -> Nil {
     kill_mask: String,
   ) {
     pog.query(
-      "insert into character_quest (character_id, quest_id, state, completed_at, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask) values ($1, "
+      "insert into character_quest (character_id, quest_id, state, completed_at, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, "
       <> int.to_string(quest_id)
       <> ", "
       <> int.to_string(state)
@@ -3457,6 +3459,10 @@ pub fn an_active_quest_row_without_a_group_mask_is_refused_test() -> Nil {
         _ -> "0, true, 0, '{0}', 0, '{0}', "
       }
       <> kill_mask
+      <> case state {
+        3 -> ", null, null"
+        _ -> ", '{}', '{}'"
+      }
       <> ")",
     )
     |> pog.parameter(pog.int(id))
@@ -3666,11 +3672,11 @@ fn accepted_using(quest_id: Int, used: List(#(Int, Int))) -> QuestRow {
 
 /// The two arrays of objects counted that the table holds for each quest of the
 /// character, read straight from the database, in quest id order: the quest id, the
-/// objective indexes and the spawn ids.
+/// objective indexes and the spawn ids, each array `None` where the row holds NULL.
 fn used_stored(
   store store: Store,
   character_id character_id: Int,
-) -> List(#(Int, List(Int), List(Int))) {
+) -> List(#(Int, Option(List(Int)), Option(List(Int)))) {
   let assert Ok(returned) =
     pog.query(
       "select quest_id, used_objective, used_spawn from character_quest where character_id = $1 order by quest_id",
@@ -3678,8 +3684,11 @@ fn used_stored(
     |> pog.parameter(pog.int(character_id))
     |> pog.returning({
       use quest_id <- decode.field(0, decode.int)
-      use objectives <- decode.field(1, decode.list(decode.int))
-      use spawns <- decode.field(2, decode.list(decode.int))
+      use objectives <- decode.field(
+        1,
+        decode.optional(decode.list(decode.int)),
+      )
+      use spawns <- decode.field(2, decode.optional(decode.list(decode.int)))
       decode.success(#(quest_id, objectives, spawns))
     })
     |> pog.execute(store.pool)
@@ -3709,8 +3718,11 @@ pub fn the_used_spawns_round_trip_with_the_quest_save_and_load_test() -> Nil {
     )
     == ForMove(PlaceSaved)
   assert used_stored(store:, character_id: id)
-    == [#(1001, [], []), #(1003, [0, 0, 1, 2], [5, 9, 1_000_038_127, 3])]
-    as "the objects are two arrays of one length, empty for a row that is not active; the last spawn the server places (1,000,000,000 plus the last of 38,128 ranks) fits the integer column"
+    == [
+      #(1001, None, None),
+      #(1003, Some([0, 0, 1, 2]), Some([5, 9, 1_000_038_127, 3])),
+    ]
+    as "the objects are two arrays of one length, NULL for a row that is not active; the last spawn the server places (1,000,000,000 plus the last of 38,128 ranks) fits the integer column"
   assert quests_of_load(store:, account:, character_id: id) == log
     as "the load gives back the rows saved, the used objects equal"
   let done = [completed_quest(1001), accepted_using(1003, [#(2, 3)])]
@@ -3724,7 +3736,7 @@ pub fn the_used_spawns_round_trip_with_the_quest_save_and_load_test() -> Nil {
     )
     == ForMove(PlaceSaved)
   assert used_stored(store:, character_id: id)
-    == [#(1001, [], []), #(1003, [2], [3])]
+    == [#(1001, None, None), #(1003, Some([2]), Some([3]))]
     as "the objective that is done dropped its objects, and the next save wrote that"
   assert quests_of_load(store:, account:, character_id: id) == done
   let abandoned = KnownRow(quest_id: 1003, state: Abandoned)
@@ -3738,8 +3750,8 @@ pub fn the_used_spawns_round_trip_with_the_quest_save_and_load_test() -> Nil {
     )
     == ForMove(PlaceSaved)
   assert used_stored(store:, character_id: id)
-    == [#(1001, [], []), #(1003, [], [])]
-    as "an abandoned quest keeps no object"
+    == [#(1001, None, None), #(1003, None, None)]
+    as "an abandoned quest keeps no object: its arrays go from a value to NULL"
   assert quests_of_load(store:, account:, character_id: id)
     == [completed_quest(1001), abandoned]
   assert save_log(
@@ -3752,8 +3764,8 @@ pub fn the_used_spawns_round_trip_with_the_quest_save_and_load_test() -> Nil {
     )
     == ForMove(PlaceSaved)
   assert used_stored(store:, character_id: id)
-    == [#(1001, [], []), #(1003, [], [])]
-    as "the quest taken again starts with no object, as its log's rows say"
+    == [#(1001, None, None), #(1003, Some([]), Some([]))]
+    as "the quest taken again starts with no object, and an active row holds the empty arrays, not NULL"
   account_store_support.stop(store)
 }
 
@@ -3772,7 +3784,8 @@ pub fn a_save_with_a_stale_epoch_or_sequence_changes_and_deletes_no_used_spawn_t
       quests: [accepted_using(1003, [#(0, 5), #(0, 9)])],
     )
     == ForMove(PlaceSaved)
-  assert used_stored(store:, character_id: id) == [#(1003, [0, 0], [5, 9])]
+  assert used_stored(store:, character_id: id)
+    == [#(1003, Some([0, 0]), Some([5, 9]))]
     as "the newer login saved two objects"
   assert save_log(
       store:,
@@ -3784,7 +3797,8 @@ pub fn a_save_with_a_stale_epoch_or_sequence_changes_and_deletes_no_used_spawn_t
     )
     == ForMove(NothingSaved)
     as "the first login's epoch is 1 and the character is at 2: its save changes nothing"
-  assert used_stored(store:, character_id: id) == [#(1003, [0, 0], [5, 9])]
+  assert used_stored(store:, character_id: id)
+    == [#(1003, Some([0, 0]), Some([5, 9]))]
     as "an older epoch with fewer objects deleted none"
   assert save_log(
       store:,
@@ -3816,7 +3830,7 @@ pub fn a_save_with_a_stale_epoch_or_sequence_changes_and_deletes_no_used_spawn_t
     == ForMove(NothingSaved)
     as "the same sequence twice is no newer"
   assert used_stored(store:, character_id: id)
-    == [#(1003, [0, 0, 1], [5, 9, 4])]
+    == [#(1003, Some([0, 0, 1]), Some([5, 9, 4]))]
     as "an older or repeated save, each with fewer objects, deleted none"
   account_store_support.stop(store)
 }
@@ -3854,7 +3868,8 @@ pub fn a_save_after_an_unknown_commit_leaves_the_used_spawns_equal_to_the_log_te
         quests: [accepted_using(1003, [#(0, 6), #(1, 2)])],
       )
       == ForMove(PlaceSaved)
-    assert used_stored(store:, character_id: id) == [#(1003, [0, 1], [6, 2])]
+    assert used_stored(store:, character_id: id)
+      == [#(1003, Some([0, 1]), Some([6, 2]))]
       as why
     account_store_support.stop(store)
   }
@@ -3911,7 +3926,7 @@ pub fn two_saves_at_once_leave_the_later_logs_used_spawns_test() -> Nil {
       }
     }
     assert used_stored(store:, character_id: id)
-      == [#(1003, [], []), #(1004, [0], [7])]
+      == [#(1003, None, None), #(1004, Some([0]), Some([7]))]
       as why
     assert quest_states(store:, character_id: id) == [#(1003, 6), #(1004, 1)]
       as { why <> ": no row for the quest the later log left out" }
@@ -3958,8 +3973,8 @@ pub fn a_turn_in_saves_the_used_spawns_under_the_same_fence_test() -> Nil {
     )
     as "the turn-in is saved"
   assert used_stored(store:, character_id: id)
-    == [#(1001, [], []), #(1003, [0, 1], [5, 2])]
-    as "the log's objects are saved with the turn-in, and the quest turned in has none"
+    == [#(1001, None, None), #(1003, Some([0, 1]), Some([5, 2]))]
+    as "the log's objects are saved with the turn-in, and the quest turned in has NULL"
   assert turn_in(
       store:,
       account:,
@@ -3993,8 +4008,71 @@ pub fn a_turn_in_saves_the_used_spawns_under_the_same_fence_test() -> Nil {
       <> ") is not saved"
     }
   assert used_stored(store:, character_id: id)
-    == [#(1001, [], []), #(1003, [0, 1], [5, 2])]
+    == [#(1001, None, None), #(1003, Some([0, 1]), Some([5, 2]))]
     as "a stale turn-in changed and deleted no object"
+  account_store_support.stop(store)
+}
+
+pub fn the_quest_read_returns_the_used_arrays_only_for_an_active_row_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, id) = one_character(store:)
+  let _login = epoch_of_load(store:, account:, character_id: id)
+  // One row of each state of the client's list (lua QuestState 1 to 7), and what the read
+  // gives for its two arrays: a value for the active list's states 1 and 2, none for the rest,
+  // the rule `character_quest_active_has_its_entry` states for every active-only column.
+  let rows = [
+    #(
+      accepted_using(1001, [#(0, 5), #(1, 2)]),
+      #(Some([0, 1]), Some([5, 2])),
+      "state 1 holds the objects it counted",
+    ),
+    #(
+      ActiveRow(
+        quest_id: 1002,
+        state: Achieved,
+        active: ActiveQuest(..accepted_entry(), used: []),
+      ),
+      #(Some([]), Some([])),
+      "state 2 that counted none holds two empty arrays: a value, not none",
+    ),
+    #(completed_quest(1003), #(None, None), "state 3, completed, is not active"),
+    #(botched_quest(1004), #(None, None), "state 4 is a known state"),
+    #(
+      KnownRow(quest_id: 1005, state: Mentioned),
+      #(None, None),
+      "state 5 is a known state",
+    ),
+    #(
+      KnownRow(quest_id: 1006, state: Abandoned),
+      #(None, None),
+      "state 6 is a known state",
+    ),
+    #(
+      KnownRow(quest_id: 1007, state: Ignored),
+      #(None, None),
+      "state 7 is a known state",
+    ),
+  ]
+  assert save_log(
+      store:,
+      account:,
+      character_id: id,
+      epoch: 1,
+      sequence: 1,
+      quests: list.map(rows, fn(row) { row.0 }),
+    )
+    == ForMove(PlaceSaved)
+  let assert Ok(read) = sql.load_quest_log(store.pool, id)
+    as "the quest read ran"
+  assert list.length(read.rows) == list.length(rows)
+    as "the read gives every row of the log"
+  list.zip(read.rows, rows)
+  |> list.each(fn(pair) {
+    let #(read_row, #(saved, arrays, why)) = pair
+    assert read_row.quest_id == saved.quest_id
+    assert #(read_row.used_objective, read_row.used_spawn) == arrays as why
+  })
   account_store_support.stop(store)
 }
 
@@ -4055,8 +4133,63 @@ pub fn the_used_spawn_checks_refuse_unequal_arrays_an_objective_above_five_and_a
     |> pog.parameter(pog.int(id))
     |> pog.execute(store.pool)
     as "the table refused a completed row that holds used objects"
-  assert constraint == "character_quest_used_only_when_active"
+  assert constraint == "character_quest_active_has_its_used_objects"
     as "only a quest of the client's active list (states 1 and 2) holds the objects its objectives counted"
+  // A row of a state, put into the table directly with the SQL text of its two arrays: the
+  // constraint that refused it, or "no check" when it was written; any other failure is an
+  // `Error`.
+  let put = fn(quest_id: Int, state: Int, arrays: #(String, String)) {
+    let columns = case state {
+      1 | 2 ->
+        ", placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask"
+      _ -> ""
+    }
+    let values = case state {
+      1 | 2 -> ", 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}'"
+      _ -> ""
+    }
+    let #(completed_column, completed_value) = case state {
+      3 -> #(", completed_at", ", now()")
+      _ -> #("", "")
+    }
+    case
+      pog.query(
+        "insert into character_quest (character_id, quest_id, state"
+        <> completed_column
+        <> columns
+        <> ", used_objective, used_spawn) values ($1, "
+        <> int.to_string(quest_id)
+        <> ", "
+        <> int.to_string(state)
+        <> completed_value
+        <> values
+        <> ", "
+        <> arrays.0
+        <> ", "
+        <> arrays.1
+        <> ")",
+      )
+      |> pog.parameter(pog.int(id))
+      |> pog.execute(store.pool)
+    {
+      Error(pog.ConstraintViolated(constraint:, ..)) -> Ok(constraint)
+      Error(failure) -> Error(failure)
+      Ok(_) -> Ok("no check")
+    }
+  }
+  let present = "character_quest_active_has_its_used_objects"
+  assert put(1011, 3, #("'{}'", "'{}'")) == Ok(present)
+    as "an empty array is the form of an active row only: a completed row holds NULL"
+  assert put(1012, 1, #("null", "null")) == Ok(present)
+    as "an active row holds both arrays, empty while it has counted nothing"
+  assert put(1013, 1, #("'{0}'", "null")) == Ok(present)
+    as "the two arrays are set together or not at all: an active row with only the objectives"
+  assert put(1014, 4, #("null", "'{5}'")) == Ok(present)
+    as "the same for a known row with only the spawns"
+  assert put(1015, 3, #("null", "null")) == Ok("no check")
+    as "a row that is not active holds NULL in both"
+  assert put(1016, 1, #("'{}'", "'{}'")) == Ok("no check")
+    as "an active row that counted nothing holds two empty arrays"
   account_store_support.stop(store)
 }
 
@@ -7875,7 +8008,7 @@ fn stored_slots(
 
 /// The quest rows the table holds for the character, in quest id order, with their versions:
 /// the quest, its state, whether it has a completed time, the time left of the quest and how
-/// many objects it has counted.
+/// many objects it has counted (a row not active holds NULL and counts none).
 fn stored_quests(
   store store: Store,
   character_id character_id: Int,
@@ -7884,7 +8017,7 @@ fn stored_quests(
     store:,
     character_id:,
     table: "character_quest",
-    columns: "quest_id, state::int, completed_at is not null, quest_ms_left, cardinality(used_spawn)",
+    columns: "quest_id, state::int, completed_at is not null, quest_ms_left, coalesce(cardinality(used_spawn), 0)",
     order: "quest_id",
     row: {
       use quest_id <- decode.field(1, decode.int)

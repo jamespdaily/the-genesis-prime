@@ -426,11 +426,11 @@ pub fn a_pending_whisper_and_a_whisper_to_the_player_are_taken_while_the_connect
       whisper_message(target: "Cd Ef", text: "Hi", message_id: 3),
     )
   let #(state, waiting) =
-    game_connection_support.feed(state, WatchEnded(WatchId(1)))
+    game_connection_support.feed(state, WatchEnded(WatchId(1), step.Crashed))
   assert !support.stops(waiting)
     as "Sessions ended: the connection waits to claim again"
   let #(state, taken) =
-    game_connection_support.feed(state, WatchEnded(WatchId(101)))
+    game_connection_support.feed(state, WatchEnded(WatchId(101), step.Crashed))
   assert game_connection_support.written_ids(taken) == [0x01D9]
     && !support.stops(taken)
     && support.logs(taken) == []

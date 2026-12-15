@@ -396,6 +396,8 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/static_unit_type.gleam",
       "src/genesis_prime/data/message/statistic_event.gleam",
       "src/genesis_prime/data/message/stuck_recall.gleam",
+      "src/genesis_prime/data/message/supply_satchel_move_in.gleam",
+      "src/genesis_prime/data/message/supply_satchel_move_out.gleam",
       "src/genesis_prime/data/message/supply_satchel_update.gleam",
       "src/genesis_prime/data/message/take_loot.gleam",
       "src/genesis_prime/data/message/take_me_home_request.gleam",

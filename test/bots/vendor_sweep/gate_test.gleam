@@ -1,7 +1,8 @@
 //// How a run of the vendor sweep is held to the committed baseline: a line whose word falls in
 //// rank, changes to another refusal, or whose credits differ fails; a word that rises is a note
 //// to re-baseline; a run that is not whole (a missing line, a new one, a vendor not seated)
-//// fails. Rank: bought and sold 2, not offered 1, refused and no answer 0.
+//// fails. Rank: bought and sold 2, not offered 1, refused and no answer 0. A line holds three
+//// answers: the buy, the refund sale inside the window and the plain sale after it.
 
 import bots/sweep_gate.{BadLine}
 import bots/vendor_sweep/gate.{type Line, Line, Run}
@@ -19,8 +20,10 @@ fn baseline() -> List(Line) {
         position: 1,
         item2_id: 14_838,
         buy: "bought",
+        refund: "sold",
         sell: "sold",
         spent: 67,
+        refunded: 67,
         gained: 10,
         sample: creature_id == 28_739,
       ),
@@ -29,8 +32,10 @@ fn baseline() -> List(Line) {
         position: 2,
         item2_id: 12_044,
         buy: "refused 20",
+        refund: "not tried",
         sell: "not tried",
         spent: 0,
+        refunded: 0,
         gained: 0,
         sample: False,
       ),
@@ -39,8 +44,10 @@ fn baseline() -> List(Line) {
         position: 3,
         item2_id: 12_078,
         buy: "not offered",
+        refund: "not offered",
         sell: "not offered",
         spent: 0,
+        refunded: 0,
         gained: 0,
         sample: False,
       ),
@@ -91,6 +98,13 @@ pub fn gate_word_falling_in_rank_fails_test() -> Nil {
     as "the message names the vendor and the item"
   assert has(failure, "bought") && has(failure, "refused 20")
     as "the message names both words"
+  let refund =
+    changes(fn(line) { Line(..line, refund: "refused 23", refunded: 0) })
+  let assert [failure] = refund.failures as "a refund that fell is one failure"
+  assert has(failure, "refund")
+    && has(failure, "sold")
+    && has(failure, "refused 23")
+    as "the message names the refund and both words"
 }
 
 /// A refusal that becomes another refusal code ("refused 20" to "refused 27") has the same
@@ -128,6 +142,40 @@ pub fn gate_credits_that_differ_fail_test() -> Nil {
     as "the message names both amounts"
 }
 
+/// Credits refunded or gained that differ from the baseline fail when the word is the same,
+/// each naming its own column and both amounts.
+pub fn gate_refund_or_sale_credits_that_differ_fail_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rows = [
+    #(
+      "the refund gave back 66 of 67",
+      fn(line: Line) { Line(..line, refunded: 66) },
+      "refunded",
+      "67",
+      "66",
+    ),
+    #(
+      "the plain sale paid 67 and not 10",
+      fn(line: Line) { Line(..line, gained: 67) },
+      "gained",
+      "10",
+      "67",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(reason, change, column, was, now) = row
+    let verdict = changes(change)
+    let assert [failure] = verdict.failures as { reason <> ": one failure" }
+    assert has(failure, column)
+      && has(failure, was)
+      && has(failure, now)
+      && has(failure, "re-baseline")
+      as {
+        reason <> ": the message names the column, both amounts and the fix"
+      }
+  })
+}
+
 /// A word that rises in rank ("refused 20" to "bought") never fails, and the run says to
 /// re-baseline and names the new word.
 pub fn gate_word_rising_in_rank_passes_with_a_note_test() -> Nil {
@@ -135,7 +183,16 @@ pub fn gate_word_rising_in_rank_passes_with_a_note_test() -> Nil {
   let run =
     list.map(baseline(), fn(line) {
       case line.item2_id == 12_044 {
-        True -> Line(..line, buy: "bought", sell: "sold", spent: 30, gained: 4)
+        True ->
+          Line(
+            ..line,
+            buy: "bought",
+            refund: "sold",
+            sell: "sold",
+            spent: 30,
+            refunded: 30,
+            gained: 4,
+          )
         False -> line
       }
     })
@@ -147,6 +204,7 @@ pub fn gate_word_rising_in_rank_passes_with_a_note_test() -> Nil {
   let assert Ok(note) = list.first(verdict.notes)
   assert has(note, "re-baseline") && has(note, "bought")
     as "the note says to re-baseline and names the new word"
+  assert has(note, "refund") as "the note names the refund word that rose too"
 }
 
 /// A line the run lacks fails, naming it.
@@ -170,8 +228,10 @@ pub fn gate_run_line_missing_from_the_baseline_fails_test() -> Nil {
       position: 9,
       item2_id: 13_176,
       buy: "bought",
+      refund: "sold",
       sell: "sold",
       spent: 525,
+      refunded: 525,
       gained: 78,
       sample: False,
     )
@@ -198,21 +258,23 @@ pub fn gate_vendor_not_seated_fails_test() -> Nil {
     as "the failure names the vendor that was not seated"
 }
 
-/// The baseline file's lines have eight tab columns, `-` where no sample is named, and the
-/// parse of what render writes is the lines; a line that is not a line is an error that names
-/// it.
-pub fn baseline_text_parses_and_a_bad_line_is_named_test() -> Nil {
+/// The baseline file's lines have ten tab columns (the refund word and credits after the buy's,
+/// the sale's after them), `-` where no sample is named, and the parse of what render writes is
+/// the lines; a line of the earlier eight columns, one that is no line and one with a
+/// column that is no number are each an error that names the line.
+pub fn baseline_text_parses_with_the_refund_columns_and_an_8_column_line_is_bad_test() -> Nil {
   use <- owned_test.run(10_000)
   let text = gate.render(lines: baseline())
   assert gate.parse(text:) == Ok(baseline()) as "what render writes parses back"
   let assert [first, second, ..] = string.split(text, "\n")
-  assert first == "28739\t1\t14838\tbought\tsold\t67\t10\tsample"
-    as "eight tab columns, the sample column `sample`"
+  assert first == "28739\t1\t14838\tbought\tsold\t67\t67\tsold\t10\tsample"
+    as "ten tab columns: buy, refund, spent, refunded, sale, gained, then the sample column"
   assert string.ends_with(second, "\t-") as "`-` where the item is no sample"
-  let bad = "28739\t1\t14838\tbought\tsold\t67"
-  assert gate.parse(text: text <> bad <> "\n") == Error(BadLine(line: bad))
-    as "a line of six columns is named"
-  let bad_number = "28739\tone\t14838\tbought\tsold\t67\t10\t-"
+  let earlier = "28739\t1\t14838\tbought\tsold\t67\t10\tsample"
+  assert gate.parse(text: text <> earlier <> "\n")
+    == Error(BadLine(line: earlier))
+    as "a line of the earlier eight columns is named"
+  let bad_number = "28739\tone\t14838\tbought\tsold\t67\t67\tsold\t10\t-"
   assert gate.parse(text: bad_number <> "\n")
     == Error(BadLine(line: bad_number))
     as "a column that is no number is named"

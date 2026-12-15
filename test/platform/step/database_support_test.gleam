@@ -315,3 +315,25 @@ fn ended_pid() -> String {
     as "a program did not run"
   string.trim(output)
 }
+
+/// What the database's settings are: the statements `scripts/data/database_settings.sh` prints
+/// for them, for one fixed copy name, so two databases with the same settings give the same lines.
+fn settings_of(
+  shared: database_support.Shared,
+  database: String,
+) -> List(String) {
+  database_support.settings_statements(of: database, for: "copy", on: shared)
+}
+
+/// `CREATE DATABASE ... TEMPLATE` copies the tables and not the database's settings (the
+/// Postgres documentation, CREATE DATABASE), and the tables are found through the setting.
+pub fn a_test_database_copy_has_its_templates_settings_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shared = database_support.shared()
+  let template = settings_of(shared, shared.template)
+  assert list.any(template, string.contains(_, "search_path="))
+    as "the migrated template carries a search_path"
+  assert settings_of(shared, database_support.new_database(on: shared))
+    == template
+    as "a database a test makes from it has the same settings"
+}

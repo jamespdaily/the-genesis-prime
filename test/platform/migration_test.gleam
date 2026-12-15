@@ -8,7 +8,7 @@
 
 import genesis_prime/platform/migration.{
   type Migration, DatabasePredatesRecords, Edited, Migration, NoFile, NoRecord,
-  NotApplied, RecordUnreadable, Recorded, Unreadable,
+  NotApplied, RecordNotOnSearchPath, RecordUnreadable, Recorded, Unreadable,
 }
 import gleam/list
 import gleam/string
@@ -93,6 +93,7 @@ pub fn each_refusal_is_described_with_the_migration_it_names_test() -> Nil {
       #(NoFile("0001_b"), "ran the migration 0001_b, which has no file"),
       #(DatabasePredatesRecords, "predates migration records"),
       #(RecordUnreadable("boom"), "could not be read: boom"),
+      #(RecordNotOnSearchPath, "search_path"),
     ],
     fn(row) {
       assert string.contains(migration.describe(row.0), row.1)

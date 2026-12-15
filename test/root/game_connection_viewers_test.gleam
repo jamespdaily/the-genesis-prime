@@ -3630,7 +3630,7 @@ pub fn a_failed_write_while_a_viewer_takes_a_relayed_burst_ends_the_connection_a
     map_spawn_support.feed(
       state: map_state,
       at_ms: 6300,
-      event: step.WatchEnded(watch:),
+      event: step.WatchEnded(watch:, end: step.Crashed),
     )
   let assert [
     #(step.Creature(unit_id: told_unit, ..), unseen),

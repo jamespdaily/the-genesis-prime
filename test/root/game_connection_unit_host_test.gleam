@@ -289,7 +289,10 @@ pub fn a_save_pull_goes_to_the_unit_process_and_its_answer_is_the_next_input_tes
       waiting,
       Input(
         now: now(),
-        event: step.WatchEnded(watch: connection_state.unit_watch),
+        event: step.WatchEnded(
+          watch: connection_state.unit_watch,
+          end: step.Crashed,
+        ),
       ),
     )
   assert support.asked(lost) != None
@@ -614,7 +617,7 @@ pub fn a_unit_that_ends_without_a_leave_ends_the_connection_with_reason_8_after_
     #("the unit stopped with no last message", fn(state, _address) {
       game_connection_support.feed(
         state:,
-        event: WatchEnded(connection_state.unit_watch),
+        event: WatchEnded(connection_state.unit_watch, step.Crashed),
       )
     }),
   ]
@@ -665,7 +668,7 @@ pub fn a_unit_killed_at_each_step_of_its_life_ends_the_connection_cleanly_for_ea
     let #(lost, taken) =
       game_connection_support.feed(
         state:,
-        event: WatchEnded(connection_state.unit_watch),
+        event: WatchEnded(connection_state.unit_watch, step.Crashed),
       )
     assert game_connection_support.written_ids(taken) == []
       as { name <> ": the loss writes nothing until the report is saved" }
@@ -914,7 +917,10 @@ pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_th
   let #(lost, taken) =
     game_connection.step(
       waiting,
-      Input(now: now(), event: WatchEnded(connection_state.unit_watch)),
+      Input(
+        now: now(),
+        event: WatchEnded(connection_state.unit_watch, step.Crashed),
+      ),
     )
   let assert Some(save) = support.asked(taken)
     as "the connection saves the report it holds"
@@ -985,7 +991,10 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
   let #(_, lost) =
     game_connection.step(
       waiting,
-      Input(now: now(), event: WatchEnded(connection_state.unit_watch)),
+      Input(
+        now: now(),
+        event: WatchEnded(connection_state.unit_watch, step.Crashed),
+      ),
     )
   let assert Some(save) = support.asked(lost)
     as "the host saves the report it holds"
@@ -1040,12 +1049,8 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
         ),
       ),
     )
-  let #(waiting, _) = taken(begun, WatchEnded(unit_process.map_watch))
   let #(_, ended) =
-    taken(
-      waiting,
-      OwnEvent(step.ServiceTimerFired(unit_process.map_loss_timer)),
-    )
+    taken(begun, WatchEnded(unit_process.map_watch, step.Crashed))
   let assert [last] =
     list.filter_map(ended, fn(effect) {
       case effect {
@@ -1059,7 +1064,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
         _ -> Error(Nil)
       }
     })
-    as "the unit's map lost, after its grace, gives one last report"
+    as "the unit's map lost gives one last report"
   assert last.place == saved_place
     as "the saved place is the place of the unit's last report"
   assert last.health == saved_health
@@ -1092,7 +1097,10 @@ pub fn a_unit_killed_before_its_left_leaves_the_leave_answered_and_the_camp_fini
   let #(lost, taken) =
     game_connection.step(
       answered,
-      Input(now: now(), event: WatchEnded(connection_state.unit_watch)),
+      Input(
+        now: now(),
+        event: WatchEnded(connection_state.unit_watch, step.Crashed),
+      ),
     )
   assert game_connection_support.written_ids(left) == []
     && support.asked(left) == None
@@ -1333,7 +1341,10 @@ pub fn a_unit_lost_while_the_second_pull_is_out_saves_the_held_report_test() -> 
   let #(saving, lost) =
     game_connection.step(
       state,
-      Input(now: now(), event: WatchEnded(connection_state.unit_watch)),
+      Input(
+        now: now(),
+        event: WatchEnded(connection_state.unit_watch, step.Crashed),
+      ),
     )
   assert game_connection_support.ask_request(lost)
     == game_connection_support.save_asked(
