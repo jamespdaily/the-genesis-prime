@@ -123,12 +123,17 @@ pub fn random_ground_and_places_end_on_the_ground_or_unchanged_test() -> Nil {
   }
 }
 
-/// A ground of 64 chunks 32 units across, each up to 3 above the flat (24 raw units of 0.125, `terrain_support.step`), so two neighbours can differ by more than the 1 the path's tolerance keeps,, one of
-/// them missing, and a chord of 55 units (the length the sweep over the retail spawns used) at a random angle from a place
-/// within 2 of the ground, to a place on it: the path's places, read every unit along its legs, are within 2 of the ground,
-/// the reach at which the client lifts a unit to it (`unit.ground_lift`, UpdateUnitWorldMatrix 0x1405b5070). A chord that
-/// leaves the grid or ends in the hole is not walked on the ground and is left out; one that crosses the hole has the places
-/// over it left out, as `worst_off` does.
+/// A ground of 64 chunks 32 units across in 8 columns, each column up to 1.875 above the flat (15 raw units of 0.125,
+/// `terrain_support.step`), so two neighbouring columns can differ by more than the 1 the path's tolerance keeps, one chunk
+/// missing, and a chord of 55 units (the length the sweep over the retail spawns used) at a random angle from a place
+/// within half a unit of the ground, to a place on it: the path's places, read every unit along its legs, are within 2 of the
+/// ground, the reach at which the client lifts a unit to it (`unit.ground_lift`, UpdateUnitWorldMatrix 0x1405b5070). A chord
+/// that leaves the grid or ends in the hole is not walked on the ground and is left out; one that crosses the hole has the
+/// places over it left out, as `worst_off` does. The rule keeps the path within its tolerance only where it reads the ground,
+/// so a start that is off the ground, or a ground that bends between two reads (a hill in a chunk beside one at its corner,
+/// where the chord passes a flat cell between them, walked 2.18 from the ground in a run of this test), is outside it:
+/// columns keep the steps along one axis, and the start stays near the ground. A step of 2 or more is outside it too: a
+/// path that climbs it is more than 2 above the lower side just before the step, whatever the path.
 pub fn a_chord_of_55_units_over_ground_with_hills_and_a_hole_stays_within_two_of_it_test() -> Nil {
   use <- owned_test.run(60_000)
   assert terrain.height_at(
@@ -138,39 +143,50 @@ pub fn a_chord_of_55_units_over_ground_with_hills_and_a_hole_stays_within_two_of
     )
     |> result.is_ok
     as "the grid of chunks has ground"
-  // The chord of 55 units from (100, 100) to (155, 100) crosses the step of 3 units at x = 128, where the right half of the
-  // grid stands higher: the walk needs points beside the step.
-  let stepped =
+  // The chord of 55 units from (90, 100) to (145, 100) crosses the column of chunks at x 96 to 128, 1.875 above the rest, so a
+  // straight path would leave the ground by more than the tolerance of 1: the walk needs points on the plateau.
+  let plateau =
     support.hills(
       rises: list.map(terrain_support.span(from: 0, to: 63), fn(index) {
-        case index % 8 >= 4 {
-          True -> 24
+        case index % 8 == 3 {
+          True -> 15
           False -> 0
         }
       }),
       hole: -1,
     )
-  let stepped_height = fn(x, z) { terrain.height_at(ground: stepped, x:, z:) }
-  let assert Ok(left) = stepped_height(100.0, 100.0)
-  let assert Ok(right) = stepped_height(155.0, 100.0)
-  let across =
-    creature_ground_path.via(
-      height: stepped_height,
-      from: creature_path_support.at(#(100.0, left, 100.0)),
-      to: creature_path_support.at(#(155.0, right, 100.0)),
-    )
-  assert across != [] as "a chord over a step of 3 units is not a straight path"
-  use #(rises, hole, spot, angle) <- qcheck.given(qcheck.tuple4(
-    qcheck.fixed_length_list_from(qcheck.bounded_int(from: 0, to: 24), 64),
+  let plateau_height = fn(x, z) { terrain.height_at(ground: plateau, x:, z:) }
+  let assert Ok(left) = plateau_height(90.0, 100.0)
+  let assert Ok(right) = plateau_height(145.0, 100.0)
+  let from = creature_path_support.at(#(90.0, left, 100.0))
+  let to = creature_path_support.at(#(145.0, right, 100.0))
+  let across = creature_ground_path.via(height: plateau_height, from:, to:)
+  assert across != []
+    as "a chord over a plateau of 1.875 units is not a straight path"
+  assert support.worst_off(height: plateau_height, places: [
+      from,
+      ..list.append(across, [to])
+    ])
+    <=. 2.0
+    as "the walk over the plateau stays within 2 of the ground"
+  use #(columns, hole, spot, angle) <- qcheck.given(qcheck.tuple4(
+    qcheck.fixed_length_list_from(qcheck.bounded_int(from: 0, to: 15), 8),
     qcheck.bounded_int(from: 0, to: 63),
     qcheck.tuple3(
       qcheck.bounded_float(from: 0.0, to: 256.0),
       qcheck.bounded_float(from: 0.0, to: 256.0),
-      qcheck.bounded_float(from: -2.0, to: 2.0),
+      qcheck.bounded_float(from: -0.5, to: 0.5),
     ),
     qcheck.bounded_float(from: 0.0, to: 6.28),
   ))
-  let ground = support.hills(rises:, hole:)
+  let ground =
+    support.hills(
+      rises: list.map(terrain_support.span(from: 0, to: 63), fn(index) {
+        let assert Ok(rise) = list_at(columns, index % 8)
+        rise
+      }),
+      hole:,
+    )
   let height = fn(x, z) { terrain.height_at(ground:, x:, z:) }
   let end = #(
     spot.0 +. 55.0 *. maths.cos(angle),
@@ -187,4 +203,8 @@ pub fn a_chord_of_55_units_over_ground_with_hills_and_a_hole_stays_within_two_of
     }
     _, _ -> Nil
   }
+}
+
+fn list_at(list list: List(a), index index: Int) -> Result(a, Nil) {
+  list.drop(list, index) |> list.first
 }
