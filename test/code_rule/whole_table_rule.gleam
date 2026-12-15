@@ -12,6 +12,11 @@
 ////   (the nightly run)          (`named_data_checks`)
 //// ```
 ////
+//// A test without the tag runs in the gleam-test shards, where the client's tables are not
+//// installed, so it is held to the same rule: a load is a breach there too unless the test is
+//// on the counted list of older untagged loads (`older_untagged_loads`), which can only shrink.
+//// An untagged test that calls the guard `client_tables.present` skips there and is not a load.
+////
 //// A load is allowed in a test of the named list, which holds data checks that run under 2 s
 //// and each says why the real table is the thing checked, and in a test after its own
 //// `whole_data.sweep(...)` call, which the world-data nightly runs and a pull request skips.
@@ -25,6 +30,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/set
+import gleam/string
 
 /// A test that may load a whole table, with the reason.
 pub type NamedCheck {
@@ -35,11 +41,10 @@ const tag = "real_tables"
 
 const loader_module = "support/client_tables"
 
-/// The loads of a whole table, and `present`, the guard of a test that needs the client's
-/// tables, which a test whose helper (in a support module) loads them also writes.
-const whole_table_loaders = [
-  "shared", "every_table", "with_content_tables", "present",
-]
+/// The loads of a whole table. A tagged test is also held to `client_tables.present`, the guard
+/// of a test that needs the client's tables, which a test whose helper (in a support module)
+/// loads them also writes.
+const hard_loaders = ["shared", "every_table", "with_content_tables"]
 
 const sweep_module = "support/whole_data"
 
@@ -495,129 +500,201 @@ pub fn named_data_checks() -> List(NamedCheck) {
   ]
 }
 
-/// Every test of the files that carries the tag and loads a whole table (itself or through a
-/// function of its module) outside the named list and before its `whole_data.sweep` call,
-/// at the line of the first load; and every listed test that does not load one.
+/// The older untagged tests that load a whole table, each with its reason; the list only shrinks
+/// (its length is pinned by the test of the scan).
+pub fn older_untagged_loads() -> List(NamedCheck) {
+  [
+    NamedCheck(
+      path: "test/root/real_start_test.gleam",
+      test_name: "a_folder_with_no_tables_ends_the_node_before_its_ready_line_test",
+      reason: "its helper `with_terrain` loads the content tables only for the client's own folder, and this test starts the node on an empty one; the scan follows calls, not branches",
+    ),
+  ]
+}
+
+/// Every test of the files that loads a whole table (itself or through a function of its
+/// module) before its `whole_data.sweep` call, at the line of the first load, unless it is
+/// tagged and on the named list or untagged and on the older list; and every listed test that
+/// does not load one.
 pub fn breaches(
   files files: List(SourceFile),
   named named: List(NamedCheck),
+  older older: List(NamedCheck),
 ) -> List(Breach) {
   let found = list.flat_map(files, file_loads)
-  let unlisted =
-    list.filter_map(found, fn(load) {
-      case
-        list.any(named, fn(check) {
-          check.path == load.path && check.test_name == load.test_name
-        })
-      {
-        True -> Error(Nil)
-        False ->
-          Ok(Breach(
-            path: load.path,
-            line: load.line,
-            rule: "the test `"
-              <> load.test_name
-              <> "` is tagged real_tables and loads a whole client table; read its rows from `fixture_tables`, or run it after `whole_data.sweep` if it checks the data itself",
-          ))
-      }
-    })
-  let stale =
-    list.filter_map(named, fn(check) {
-      case
-        list.any(found, fn(load) {
-          load.path == check.path && load.test_name == check.test_name
-        })
-      {
-        True -> Error(Nil)
-        False ->
-          Ok(Breach(
-            path: check.path,
-            line: 1,
-            rule: "the named data check `"
-              <> check.test_name
-              <> "` loads no whole table now (or is not tagged real_tables); take it off the list",
-          ))
-      }
-    })
-  list.append(unlisted, stale)
+  let #(tagged, untagged) = list.partition(found, fn(load) { load.tagged })
+  list.flatten([
+    unlisted(
+      tagged,
+      named,
+      "is tagged real_tables and loads a whole client table; read its rows from `fixture_tables`, or run it after `whole_data.sweep` if it checks the data itself",
+    ),
+    unlisted(
+      untagged,
+      older,
+      "has no real_tables tag and loads a whole client table, which a gleam-test shard without the client cannot; read its rows from `fixture_tables`, or run it after `whole_data.sweep` if it checks the data itself",
+    ),
+    stale(
+      tagged,
+      named,
+      "loads no whole table now (or is not tagged real_tables); take it off the list",
+    ),
+    stale(
+      untagged,
+      older,
+      "loads no whole table now (or has gained the real_tables tag); take it off the older list",
+    ),
+  ])
+}
+
+fn unlisted(
+  found: List(Load),
+  listed: List(NamedCheck),
+  why: String,
+) -> List(Breach) {
+  list.filter_map(found, fn(load) {
+    case
+      list.any(listed, fn(check) {
+        check.path == load.path && check.test_name == load.test_name
+      })
+    {
+      True -> Error(Nil)
+      False ->
+        Ok(Breach(
+          path: load.path,
+          line: load.line,
+          rule: "the test `" <> load.test_name <> "` " <> why,
+        ))
+    }
+  })
+}
+
+fn stale(
+  found: List(Load),
+  listed: List(NamedCheck),
+  why: String,
+) -> List(Breach) {
+  list.filter_map(listed, fn(check) {
+    case
+      list.any(found, fn(load) {
+        load.path == check.path && load.test_name == check.test_name
+      })
+    {
+      True -> Error(Nil)
+      False ->
+        Ok(Breach(
+          path: check.path,
+          line: 1,
+          rule: "the listed check `" <> check.test_name <> "` " <> why,
+        ))
+    }
+  })
 }
 
 type Load {
-  Load(path: String, test_name: String, line: Int)
+  Load(path: String, test_name: String, line: Int, tagged: Bool)
+}
+
+/// What one function of a test file holds, in source order: its loads of a whole table, its
+/// calls of the guard `client_tables.present`, its calls of functions of the module, and its
+/// `whole_data.sweep` calls.
+type Body {
+  Body(
+    definition: glance.Function,
+    loads: List(glance.Span),
+    guards: List(glance.Span),
+    callees: List(#(String, glance.Span)),
+    sweeps: List(glance.Span),
+  )
 }
 
 fn file_loads(file: SourceFile) -> List(Load) {
   let module = syntax.parse(file)
-  let functions =
+  let bodies =
     list.map(module.functions, fn(definition) {
       let alone = glance.Module(..module, functions: [definition])
-      let loads =
-        syntax.references_to(
-          alone,
-          from: [loader_module],
-          named: whole_table_loaders,
-        )
-      let callees =
-        list.filter_map(syntax.references(alone), fn(reference) {
+      let spans = fn(from: String, named: List(String)) {
+        syntax.references_to(alone, from: [from], named:)
+        |> list.map(syntax.location_of)
+      }
+      Body(
+        definition: definition.definition,
+        loads: spans(loader_module, hard_loaders),
+        guards: spans(loader_module, ["present"]),
+        callees: list.filter_map(syntax.references(alone), fn(reference) {
           case reference {
             syntax.Unqualified(location:, name:) -> Ok(#(name, location))
             syntax.Qualified(..) -> Error(Nil)
           }
-        })
-      let sweeps =
-        syntax.references_to(alone, from: [sweep_module], named: ["sweep"])
-      #(
-        definition.definition,
-        list.map(loads, syntax.location_of),
-        callees,
-        sweeps,
+        }),
+        sweeps: spans(sweep_module, ["sweep"]),
       )
     })
   let calls =
     dict.from_list(
-      list.map(functions, fn(function) {
-        #(function.0.name, list.map(function.2, fn(call) { call.0 }))
+      list.map(bodies, fn(body) {
+        #(body.definition.name, list.map(body.callees, fn(call) { call.0 }))
       }),
     )
-  let loading =
+  let reaching = fn(has: fn(Body) -> Bool) {
     table_load_rule.reaching(
       calls:,
-      from: list.filter_map(functions, fn(function) {
-        case function.1 {
-          [_, ..] -> Ok(function.0.name)
-          [] -> Error(Nil)
-        }
-      }),
+      from: list.filter(bodies, has)
+        |> list.map(fn(body) { body.definition.name }),
     )
-  let names =
-    set.from_list(list.map(functions, fn(function) { function.0.name }))
-  list.filter_map(functions, fn(function) {
-    let #(definition, loads, callees, sweeps) = function
+  }
+  let loading = reaching(fn(body) { body.loads != [] || body.guards != [] })
+  let hard_loading = reaching(fn(body) { body.loads != [] })
+  let guarded = reaching(fn(body) { body.guards != [] })
+  let names = set.from_list(list.map(bodies, fn(body) { body.definition.name }))
+  list.filter_map(bodies, fn(body) {
     let tagged =
-      list.contains(list.flat_map(definition.body, syntax.tags_of), tag)
+      list.contains(list.flat_map(body.definition.body, syntax.tags_of), tag)
+    let is_test =
+      body.definition.publicity == glance.Public
+      && string.ends_with(body.definition.name, "_test")
+    // A tagged test is held to every load and to the guard; an untagged one only to a load of
+    // its own that no guard of the client's presence skips, because with the guard it never
+    // loads in a shard without the client.
+    let reaches = case tagged {
+      True -> loading
+      False -> hard_loading
+    }
+    let direct = case tagged {
+      True -> list.append(body.loads, body.guards)
+      False -> body.loads
+    }
     let through =
-      list.filter_map(callees, fn(call) {
-        case set.contains(loading, call.0) && set.contains(names, call.0) {
+      list.filter_map(body.callees, fn(call) {
+        case set.contains(reaches, call.0) && set.contains(names, call.0) {
           True -> Ok(call.1)
           False -> Error(Nil)
         }
       })
     let starts =
-      list.append(loads, through)
+      list.append(direct, through)
       |> list.map(fn(span) { span.start })
       |> list.sort(int.compare)
     let sweep_starts =
-      list.map(sweeps, fn(reference) { syntax.location_of(reference).start })
+      list.map(body.sweeps, fn(span) { span.start })
       |> list.sort(int.compare)
-    case tagged, starts {
-      True, [first, ..] ->
+    let guard_starts =
+      body.callees
+      |> list.filter(fn(call) { set.contains(guarded, call.0) })
+      |> list.map(fn(call) { call.1 })
+      |> list.append(body.guards)
+      |> list.map(fn(span) { span.start })
+    let skipped_without_the_client = !tagged && guard_starts != []
+    case tagged || is_test, starts {
+      True, [first, ..] if !skipped_without_the_client ->
         case sweep_starts {
           [sweep, ..] if sweep < first -> Error(Nil)
           _ ->
             Ok(Load(
               path: file.path,
-              test_name: definition.name,
+              test_name: body.definition.name,
               line: syntax.line_of(file.text, first),
+              tagged:,
             ))
         }
       _, _ -> Error(Nil)

@@ -25,16 +25,25 @@ fn lines_of(
   body: List(String),
   named: List(whole_table_rule.NamedCheck),
 ) -> List(Int) {
+  lines_with(body, named, [])
+}
+
+fn lines_with(
+  body: List(String),
+  named: List(whole_table_rule.NamedCheck),
+  older: List(whole_table_rule.NamedCheck),
+) -> List(Int) {
   whole_table_rule.breaches(
     files: [
       planted.file(path: "test/planted_test.gleam", lines: planted_file(body)),
     ],
     named:,
+    older:,
   )
   |> planted.lines
 }
 
-pub fn the_rule_refuses_a_whole_table_load_in_a_tagged_test_unless_listed_or_swept_test() -> Nil {
+pub fn the_rule_refuses_a_whole_table_load_in_a_test_unless_listed_or_swept_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
   let direct = [
@@ -70,6 +79,24 @@ pub fn the_rule_refuses_a_whole_table_load_in_a_tagged_test_unless_listed_or_swe
   ]
   assert lines_of(untagged, []) == [7]
     as "an untagged test that loads a whole table is reported at its line: it runs in the gleam-test shards on every pull request"
+  let untagged_through = [
+    "fn tables() {",
+    "  client_tables.shared()",
+    "}",
+    "pub fn a_test() {",
+    "  tables()",
+    "}",
+  ]
+  assert lines_of(untagged_through, []) == [10]
+    as "an untagged load through a helper is reported at the call"
+  let untagged_guarded = [
+    "pub fn a_test() {",
+    "  use <- unitest.guard(client_tables.present())",
+    "  client_tables.shared()",
+    "}",
+  ]
+  assert lines_of(untagged_guarded, []) == []
+    as "an untagged test behind the client's guard skips in a shard without the client"
   let untagged_helper = [
     "fn tables() {",
     "  client_tables.with_content_tables()",
@@ -102,6 +129,28 @@ pub fn the_rule_refuses_a_whole_table_load_in_a_tagged_test_unless_listed_or_swe
   assert lines_of(direct, listed) == [] as "a listed test may load"
   assert lines_of(fixture, listed) == [1]
     as "a listed test with no load left is a breach"
+  let older = [NamedCheck("test/planted_test.gleam", "a_test", "an older load")]
+  assert lines_with(untagged, [], older) == []
+    as "an untagged test on the older list may load"
+  assert lines_with(untagged, listed, []) == [7, 1]
+    as "the named list is for tagged tests: an untagged load on it is reported, and the entry is stale"
+  assert lines_with(fixture, [], older) == [1]
+    as "an older-list test with no load left is a breach"
+  let untagged_swept = [
+    "pub fn a_test() {",
+    sweep_line,
+    "  client_tables.shared()",
+    "}",
+  ]
+  assert lines_of(untagged_swept, []) == []
+    as "an untagged load after the sweep guard runs nightly"
+}
+
+pub fn the_older_untagged_loads_are_one_test_and_only_shrink_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  assert list.length(whole_table_rule.older_untagged_loads()) == 1
+    as "a new untagged load is not added to the older list: it reads fixture rows or runs after the sweep guard"
 }
 
 pub fn no_real_tables_test_outside_the_named_data_checks_loads_a_whole_table_test() -> Nil {
@@ -112,6 +161,7 @@ pub fn no_real_tables_test_outside_the_named_data_checks_loads_a_whole_table_tes
     breaches: whole_table_rule.breaches(
       files: repository.sources(under: ["test"]),
       named: whole_table_rule.named_data_checks(),
+      older: whole_table_rule.older_untagged_loads(),
     ),
   )
 }
