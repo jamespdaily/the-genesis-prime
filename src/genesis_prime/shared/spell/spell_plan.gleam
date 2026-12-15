@@ -1221,18 +1221,19 @@ pub type Cost {
   /// with the last such slot's result; a class with no such slot passes and pays
   /// nothing.
   ClassVitalCost(vital: Int, amount: Int)
-  /// `amount` points of the class vital `vital` on a stage's threshold row, checked
-  /// as the client checks a row's cost (genesis_prime/shared/spell/class_resource
-  /// `row_class_cost`, `0x1403c0620`): the points held must be at least `amount`,
-  /// with no maximum, and a refusal is the vital slot's result or 175.
+  /// `amount` points of the vital `vital` on a stage's threshold row (a class vital, or
+  /// Focus as vital 15), checked as the client checks a row's cost
+  /// (genesis_prime/shared/spell/class_resource `row_class_cost`, `0x1403c0620`): the
+  /// whole points held must be at least `amount`, with no maximum, and a refusal is the
+  /// vital slot's result, 167 for Focus, or 175.
   RowClassCost(vital: Int, amount: Int)
   /// `amount` points of Focus on a Spell4 row's innate cost (type 15,
   /// `CheckInnateCost` 0x1403b3320 case 0xe): the press needs the whole points
   /// `class_resource.focus_required` gives, from the caster's own Focus (a class that holds
   /// none is refused 167), and the cast pays them.
   FocusCost(amount: Int)
-  /// A cost in a vital no rule of the server holds (health, shield, or Focus on a stage's
-  /// threshold row): refused with `result`, and logged once.
+  /// A cost in a vital no rule of the server holds (health or shield): refused with
+  /// `result`, and logged once.
   UnheldCost(result: Int)
   /// A slot cost whose Spell4 EMM id the server reads as a spend of every point
   /// held (genesis_prime/shared/spell/spend `AllHeld`): refused with `result` when the slot
@@ -8463,17 +8464,13 @@ fn unread_spend(cost cost: Option(Cost), emm_id emm_id: Int) -> Cost {
     | Some(SpendAllCost(result:, ..))
     | Some(UnheldCost(result:))
     | Some(UnreadSpendCost(result:, ..)) -> result
-    Some(FocusCost(..)) -> focus_refusal
+    Some(FocusCost(..)) -> class_resource.focus_refusal
     Some(ClassVitalCost(..)) | Some(RowClassCost(..)) ->
       panic as "a class cost is never read as a spend"
     None -> 285
   }
   UnreadSpendCost(result:, emm_id:)
 }
-
-/// The result a Focus cost the caster cannot meet is refused with
-/// (`Spell4CastResult.vital_cost`, `CasterVitalCostFocus`).
-const focus_refusal = 167
 
 /// The EMM id beside each of the Spell4 row's two innate costs, 0 for a cost that holds
 /// none: an id with no cost is no spend (`has_cost`), which `cost_of` refuses the press
@@ -8516,7 +8513,7 @@ fn cost_of(
     15, _ ->
       Ok(
         Some(case on_row {
-          True -> UnheldCost(result: focus_refusal)
+          True -> RowClassCost(vital: class_resource.focus_vital, amount:)
           False -> FocusCost(amount:)
         }),
       )
@@ -8572,7 +8569,7 @@ fn slot_of(vital_type vital_type: Int) -> Result(#(Int, Int), Nil) {
 /// `Spell4.casterInnateRequirement.15`).
 fn requirement_slot_of(vital_type vital_type: Int) -> Result(#(Int, Int), Nil) {
   case vital_type {
-    15 -> Ok(#(class_resource.focus_slot, focus_refusal))
+    15 -> Ok(#(class_resource.focus_slot, class_resource.focus_refusal))
     _ -> slot_of(vital_type:)
   }
 }

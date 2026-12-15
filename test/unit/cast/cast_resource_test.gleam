@@ -252,6 +252,68 @@ pub fn a_row_class_cost_passes_at_its_amount_is_refused_54_below_and_175_at_0_te
     as "no slot naming 19 holds above 0: VitalCostResult gives 175"
 }
 
+/// A row's Focus cost of 34 (Spell4Thresholds 418) checked and paid raw: each row is
+/// the Focus the caster holds (or the class, or its cost modifier), what the press
+/// is refused with and what it pays.
+pub fn a_row_focus_cost_is_checked_raw_by_whole_points_refused_167_and_paid_raw_test() -> Nil {
+  use <- owned_test.run(5000)
+  let focus = fn(held) { support.holding_focus(class_id: 7, focus: held) }
+  let discounted = fn(held) {
+    class_resource_support.resources_with(
+      class_id: 7,
+      changes: [#(5, held), #(135, 0.5)],
+      level: 1,
+    )
+  }
+  let paid = #([], [Payment(slot: class_resource.focus_slot, amount: 34)])
+  let rows = [
+    #(
+      "34.0 meets the 34: 0x1403c0620 compares the whole points held",
+      focus(34.0),
+      paid,
+    ),
+    #(
+      "33.9 holds 33 whole points, short of 34: VitalCostResult 0x1403d3650 case 0xf gives 167, and nothing is paid",
+      focus(33.9),
+      #([167], []),
+    ),
+    #(
+      "34.9 holds 34 whole points (cvttss2si at 0x1403c0671): it passes and pays 34",
+      focus(34.9),
+      paid,
+    ),
+    #(
+      "0.0 is refused 167, not the 175 of a class vital with no slot above 0 (VitalCostResult case 0xf)",
+      focus(0.0),
+      #([167], []),
+    ),
+    #(
+      "a class with no Focus pool holds 0 Focus: refused 167, nothing paid",
+      support.holding(1, 100.0),
+      #([167], []),
+    ),
+    #(
+      "a Focus cost modifier of 0.5 does not lower the check: holding 20 covers the discounted 17 but is short of the raw 34 the client reads, so it is refused 167 and nothing is paid",
+      discounted(20.0),
+      #([167], []),
+    ),
+    #(
+      "a Focus cost modifier of 0.5 does not lower the payment: holding 40 pays the raw 34, not 17 (the project's marked guess)",
+      discounted(40.0),
+      paid,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, resources, expected) = row
+    assert press_costing(
+        costs: [spell_plan.RowClassCost(vital: 15, amount: 34)],
+        resources:,
+      )
+      == expected
+      as why
+  })
+}
+
 pub fn a_medic_row_cost_at_empty_actuators_is_refused_175_where_the_innate_cost_is_refused_55_test() -> Nil {
   use <- owned_test.run(5000)
   assert press_costing(
