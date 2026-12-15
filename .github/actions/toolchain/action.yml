@@ -48,9 +48,12 @@ runs:
         # The runner image, so a new image builds afresh; the env context
         # holds only what the workflow sets, so it is copied in here.
         echo "IMAGE_OS=$ImageOS" >> "$GITHUB_ENV"
-    # The dependencies and the compiled packages, which a cold build spends 29-39
-    # seconds on; the project's own modules are compiled afresh by the checkout's
-    # file times.
+    # The dependencies and the compiled packages, and the project's own modules as the
+    # commit that saved it compiled them: a cold build spends 29-39 seconds, and Gleam
+    # recompiles only the modules whose source changed since (it does not compare file
+    # times). The key ends with the commit, so each run that builds saves a newer build,
+    # and the restore key is the key without the commit: a run with no cache of its own
+    # commit restores the newest build of the same dependencies, OTP and image.
     - name: Restore the Gleam build
       id: gleam
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -59,5 +62,6 @@ runs:
           build
           !build/test_folder
           !build/apply_migrations_*
-        key: gleam-build-${{ runner.os }}-${{ env.IMAGE_OS }}-${{ env.OTP_VERSION }}-${{ hashFiles('manifest.toml', 'gleam.toml') }}
+        key: gleam-build-${{ runner.os }}-${{ env.IMAGE_OS }}-${{ env.OTP_VERSION }}-${{ hashFiles('manifest.toml', 'gleam.toml') }}-${{ github.sha }}
+        restore-keys: gleam-build-${{ runner.os }}-${{ env.IMAGE_OS }}-${{ env.OTP_VERSION }}-${{ hashFiles('manifest.toml', 'gleam.toml') }}-
         lookup-only: ${{ inputs.gleam-lookup-only }}
