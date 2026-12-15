@@ -1,0 +1,292 @@
+//// The character's rule (`genesis_prime/character/character_rule`) while a place save waits to
+//// be asked again (`genesis_prime/shared/player/save_retry`): what may start a save then, and
+//// what a new save does to the wait. Expected values come from these places.
+//// - The design table: an end's save that got no answer is asked again after the wait while the
+////   end has time (`Rules.ending_by_ms`), and nothing else may save the place in the wait: a
+////   second save of the same stay would take a higher number and supersede the request the
+////   end's retry asks, which the end's notice waits for.
+//// - A periodic save's wait is replaced by any new save, which takes the next number
+////   (`character.next_save`) and cancels the timer of the wait first, as a started timer id that
+////   is running ends the connection (`StartsSaveRetry`).
+
+import character/world_entry_support
+import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/message as character_message
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_report
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/set
+import support/character_rule_driver_support as driver
+import support/quest_support
+import tools/owned_test
+
+/// The end's budget: 5000 ms from the monotonic time 1000 ms at which the tests' end begins.
+const ends_by_ms = 5000
+
+fn stepped(
+  state state: State,
+  rules rules: Rules,
+  at ms: Int,
+  messages messages: List(character_message.Message),
+) -> #(State, List(Out)) {
+  list.fold(messages, #(state, []), fn(so_far, message) {
+    character_rule.step(
+      state: so_far.0,
+      rules:,
+      now: Now(monotonic_ms: ms, filetime: world_entry_support.now().filetime),
+      message:,
+    )
+  })
+}
+
+fn asks(outs outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      character_rule.Ask(..) -> True
+      _ -> False
+    }
+  })
+}
+
+fn pulls(outs outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      character_rule.ToUnit(..) -> True
+      _ -> False
+    }
+  })
+}
+
+fn starts_a_wait(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      character_rule.StartsSaveRetry(..) -> True
+      _ -> False
+    }
+  })
+}
+
+fn cancels_the_wait(outs outs: List(Out)) -> Bool {
+  list.contains(outs, character_rule.CancelsSaveRetry)
+}
+
+fn the_report(player player: driver.Player) -> unit_report.Report {
+  unit_report.Report(
+    revision: 1,
+    place: player.unit.entered_at,
+    health: Some(100),
+  )
+}
+
+/// The save the step asks, as its request.
+fn asked_request(outs outs: List(Out)) -> store.Request {
+  let assert [character_rule.Ask(request:, ..)] = asks(outs:)
+    as "the step asks one save"
+  request
+}
+
+fn unavailable() -> character_message.Message {
+  character_message.Answered(outcome: character_ask.Answered(
+    answer: store.Unavailable,
+  ))
+}
+
+/// A periodic save of the player's place that got no answer at `ms`: the state the character is
+/// in while the wait runs, the request it asked and the outs of the answer.
+fn periodic_wait(
+  player player: driver.Player,
+  rules rules: Rules,
+  at ms: Int,
+) -> #(State, store.Request, List(Out)) {
+  let #(pulling, _) =
+    stepped(state: player.character, rules:, at: ms, messages: [
+      character_message.Timer(timer: character_message.SaveTimer),
+    ])
+  let assert Some(character.Pulling(request:, ..)) = pulling.pulling
+  let #(saving, outs) =
+    stepped(state: pulling, rules:, at: ms, messages: [
+      character_message.Reported(
+        from: player.unit.address,
+        request:,
+        report: the_report(player:),
+      ),
+    ])
+  let asked = asked_request(outs:)
+  let #(waiting, outs) =
+    stepped(state: saving, rules:, at: ms, messages: [unavailable()])
+  #(waiting, asked, outs)
+}
+
+/// An end's save that got no answer at 1000 ms, with the unit still alive: the pull answered, the
+/// save asked and answered `Unavailable`.
+fn end_wait(
+  player player: driver.Player,
+  rules rules: Rules,
+) -> #(State, Rules, store.Request) {
+  let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
+  let #(pulling, _) =
+    stepped(state: player.character, rules:, at: 1000, messages: [
+      character_message.Save(then: after_save.Leaving(notice: None)),
+    ])
+  let assert Some(character.Pulling(request:, ..)) = pulling.pulling
+  let #(saving, outs) =
+    stepped(state: pulling, rules:, at: 1000, messages: [
+      character_message.Reported(
+        from: player.unit.address,
+        request:,
+        report: the_report(player:),
+      ),
+    ])
+  let asked = asked_request(outs:)
+  let #(waiting, outs) =
+    stepped(state: saving, rules:, at: 1000, messages: [unavailable()])
+  assert starts_a_wait(outs:)
+    && !list.any(outs, fn(out) {
+      case out {
+        character_rule.SaveDone(..) -> True
+        _ -> False
+      }
+    })
+    as "an end's save that got no answer waits to be asked again and is not done"
+  #(waiting, rules, asked)
+}
+
+fn the_carried() -> unit_carried.Carried {
+  unit_carried.Carried(
+    move_seq: 0,
+    report_seq: 5,
+    unrelayed_logged: set.new(),
+    sprint_setting: sprint_rule.sprint_setting,
+    moving: False,
+  )
+}
+
+pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_start_no_save_during_the_end_retry_wait_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- quest_support.with_time_limits(limits: [#(1872, 60_000)])
+  let #(player, rules) =
+    driver.a_player_in(tables:, level: 1, quests: [
+      quest_support.timed(1872, progress: [], quest_ms_left: 0),
+    ])
+  let #(waiting, rules, request) = end_wait(player:, rules:)
+  let unit = player.unit.address
+  let report = the_report(player:)
+  let rows = [
+    #(
+      "a save tick",
+      character_message.Timer(timer: character_message.SaveTimer),
+    ),
+    #(
+      "a quest botch",
+      character_message.Timer(timer: character_message.QuestDeadlineTimer),
+    ),
+    #("a camp", character_message.Camped(from: unit, report:)),
+    #(
+      "a lost map",
+      character_message.MapLost(from: unit, carried: the_carried(), report:),
+    ),
+    #(
+      "the unit's last message",
+      character_message.UnitEnded(
+        from: unit,
+        carried: the_carried(),
+        report: Some(report),
+      ),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, message) = row
+    // The botch is due at 60,000 ms; the others are taken in the wait.
+    let at = case message {
+      character_message.Timer(character_message.QuestDeadlineTimer) -> 61_000
+      _ -> 1500
+    }
+    let #(after, outs) =
+      stepped(state: waiting, rules:, at:, messages: [message])
+    assert asks(outs:) == [] && pulls(outs:) == []
+      as {
+        name <> ": no save is asked and no report is pulled while the end waits"
+      }
+    assert after.pulling == None as { name <> ": no pull is out" }
+    assert !list.any(outs, fn(out) {
+      case out {
+        character_rule.SaveDone(..) | character_rule.Joins(..) -> True
+        _ -> False
+      }
+    })
+      as { name <> ": the end's save is not ended or replaced" }
+    assert !cancels_the_wait(outs:) as { name <> ": the end's wait is kept" }
+    // The wait's request is still the one that is asked when its timer fires.
+    let #(_, fired) =
+      stepped(state: after, rules:, at: 2000, messages: [
+        character_message.SaveRetry,
+      ])
+    assert asked_request(outs: fired) == request
+      as {
+        name <> ": the end's retry asks the same request, with the same number"
+      }
+  })
+}
+
+pub fn a_new_save_of_any_kind_cancels_the_pending_periodic_retry_and_takes_a_higher_number_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- quest_support.with_time_limits(limits: [#(1872, 60_000)])
+  let #(player, rules) =
+    driver.a_player_in(tables:, level: 1, quests: [
+      quest_support.timed(1872, progress: [], quest_ms_left: 0),
+    ])
+  let number_of = fn(request) {
+    let assert store.Move(store.SavePlace(save_sequence:, ..)) = request
+      as "a save of the place"
+    save_sequence
+  }
+  let rows = [
+    #(
+      "a save tick",
+      character_message.Timer(timer: character_message.SaveTimer),
+    ),
+    #(
+      "a quest botch",
+      character_message.Timer(timer: character_message.QuestDeadlineTimer),
+    ),
+    #("a camp", character_message.Save(then: after_save.Camped)),
+    #("an end", character_message.Save(then: after_save.Leaving(notice: None))),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, message) = row
+    let #(waiting, request, _) = periodic_wait(player:, rules:, at: 1000)
+    let at = case message {
+      character_message.Timer(character_message.QuestDeadlineTimer) -> 61_000
+      _ -> 1500
+    }
+    let #(pulling, outs) =
+      stepped(state: waiting, rules:, at:, messages: [message])
+    assert cancels_the_wait(outs:)
+      as { name <> ": the new save cancels the timer of the wait" }
+    assert !starts_a_wait(outs:)
+      as { name <> ": and the cancel is not followed by a start" }
+    assert pulling.retry == None
+      as { name <> ": the request that waited is dropped" }
+    let assert Some(character.Pulling(request: pulled, ..)) = pulling.pulling
+      as { name <> ": the new save pulls the report" }
+    let #(_, outs) =
+      stepped(state: pulling, rules:, at:, messages: [
+        character_message.Reported(
+          from: player.unit.address,
+          request: pulled,
+          report: the_report(player:),
+        ),
+      ])
+    assert number_of(asked_request(outs:)) > number_of(request)
+      as {
+        name <> ": its save takes a higher number than the request that waited"
+      }
+  })
+}

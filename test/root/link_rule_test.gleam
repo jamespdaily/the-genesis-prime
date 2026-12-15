@@ -1473,7 +1473,7 @@ pub fn the_play_request_rows_test() -> Nil {
       Ending(holder()),
       ClientSent(frame),
       Ending(holder()),
-      ended_for(busy_ask),
+      stop_for("a frame was taken while an ask was out"),
     ),
   ])
 }
@@ -1539,37 +1539,75 @@ pub fn the_end_with_a_player_rows_test() -> Nil {
     },
   )
     as "the link writes and logs nothing itself while the character holds the player"
-  // Where the character is already ending the connection, the save is out: a cause ends
-  // the connection at once.
+}
+
+/// A second cause while the character is already ending the connection: the cause is told to the
+/// character as one more `Stop`, and the link neither writes, logs nor stops, so the character's
+/// save of the place and the first cause's notice are not cut short. The character keeps the
+/// earlier of the two deadlines (`connection/state.end_with`).
+pub fn a_second_end_cause_at_ending_is_forwarded_as_a_stop_and_the_link_does_not_stop_test() -> Nil {
+  use <- owned_test.run(10_000)
   let ending = Ending(holder())
+  let forwarded = fn(log, notice, within_ms) {
+    [stop_with(log:, notice:, within_ms:)]
+  }
   run([
     Row(
-      "ending, the peer closed",
+      "the socket closed",
       ending,
       EndsFor(game_link.PeerClosed),
       ending,
-      [stop],
+      forwarded(None, None, ask_ms()),
     ),
     Row(
-      "ending, the socket failed",
+      "a write failed",
       ending,
       EndsFor(game_link.SocketFailed("the socket failed (closed)")),
       ending,
-      [line(LogWarning, "the socket failed (closed)"), stop],
+      forwarded(
+        Some(#(LogWarning, "the socket failed (closed)")),
+        None,
+        ask_ms(),
+      ),
     ),
     Row(
-      "ending, the server is stopping",
-      ending,
-      EndsFor(game_link.Stopping(deadline_ms: far)),
-      ending,
-      [notice(LostUserServer, cipher_of(ending)), stop],
-    ),
-    Row(
-      "ending, the bytes are no frame",
+      "the bytes are no frame",
       ending,
       EndsFor(game_link.Broken("the bytes are no frame")),
       ending,
-      ended_for("the bytes are no frame"),
+      forwarded(Some(#(LogError, "the bytes are no frame")), None, ask_ms()),
+    ),
+    Row(
+      "a takeover",
+      ending,
+      SessionsSent(TakenOver),
+      ending,
+      forwarded(
+        Some(#(LogInfo, "a newer login of the account holds the session")),
+        Some(AccountDisconnected),
+        ask_ms(),
+      ),
+    ),
+    Row(
+      "the server is stopping with time to spare",
+      ending,
+      EndsFor(game_link.Stopping(deadline_ms: support.now_ms + 60_000)),
+      ending,
+      forwarded(None, Some(LostUserServer), ask_ms()),
+    ),
+    Row(
+      "the server is stopping with less time than the ask deadline",
+      ending,
+      EndsFor(game_link.Stopping(deadline_ms: support.now_ms + 1500)),
+      ending,
+      forwarded(None, Some(LostUserServer), 1500),
+    ),
+    Row(
+      "the client sent a frame while the end waits",
+      ending,
+      ClientSent(play_frame(42)),
+      ending,
+      stop_for("a frame was taken while an ask was out"),
     ),
   ])
 }
@@ -1876,12 +1914,11 @@ pub fn the_sessions_rows_while_playing_test() -> Nil {
           [],
         ),
         Row(
-          "TakenOver while the character ends the connection ends it at once",
+          "TakenOver while the character ends the connection is told to it as one more stop",
           Ending(holder()),
           SessionsSent(TakenOver),
           Ending(holder()),
-          told(
-            stage: Ending(holder()),
+          stop_told(
             reason: AccountDisconnected,
             level: LogInfo,
             text: "a newer login of the account holds the session",

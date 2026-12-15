@@ -110,6 +110,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       OwnEffect(CancelTimer(TimerId(13))),
       OwnEffect(CancelTimer(TimerId(17))),
       OwnEffect(CancelTimer(TimerId(18))),
+      OwnEffect(CancelTimer(TimerId(19))),
       OwnEffect(StartTimer(
         connection_state.report_deadline_timer(request: 1),
         game_connection_support.settings().ask_deadline_ms,

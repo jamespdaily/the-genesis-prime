@@ -538,6 +538,7 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
       OwnEffect(CancelTimer(TimerId(13))),
       OwnEffect(CancelTimer(TimerId(17))),
       OwnEffect(CancelTimer(TimerId(18))),
+      OwnEffect(CancelTimer(TimerId(19))),
     ]
     as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder and daily login timers are cancelled meanwhile"
   assert support.writes(taken) == [] as "the client sees nothing"

@@ -6610,7 +6610,7 @@ fn retry_due(
   rules rules: Rules,
   now now: Now,
 ) -> #(State, List(Out)) {
-  let _ = #(rules, now)
+  let _unused = #(rules, now)
   dropped(state:, what: "a save retry")
 }
 

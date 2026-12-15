@@ -89,6 +89,6 @@ pub fn decide(
   time_left_ms time_left_ms: Int,
   tries tries: Int,
 ) -> Decision {
-  let _ = #(why, outcome, time_left_ms, tries)
+  let _unused = #(why, outcome, time_left_ms, tries)
   Done
 }

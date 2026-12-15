@@ -824,6 +824,7 @@ pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_
           OwnEffect(CancelTimer(TimerId(13))),
           OwnEffect(CancelTimer(TimerId(17))),
           OwnEffect(CancelTimer(TimerId(18))),
+          OwnEffect(CancelTimer(TimerId(19))),
         ],
         fn(left_behind) {
           assert list.contains(effects, left_behind)
