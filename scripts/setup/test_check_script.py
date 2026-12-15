@@ -1231,10 +1231,13 @@ class FastModeTest(unittest.TestCase):
             if module != "glinter":
                 self.assertFalse([c for c in commands if module in c], commands)
 
-    def test_the_fast_check_runs_the_tests_tagged_gaps_and_code_rule_and_no_other_test(self):
+    def test_the_fast_check_gives_each_tagged_run_the_test_worker_count(self):
         run = shared_run("fast", "fast")
         tests = [c for c in run.commands if c.startswith("built test")]
-        self.assertEqual(sorted(tests), ["built test -- --tag code_rule --no-color", "built test -- --tag gaps --no-color"], "the other tests run in the full check")
+        self.assertEqual(
+            sorted(tests),
+            ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"],
+            "the two tagged runs run their modules at once, as the full check's test run does; the other tests run in the full check")
         for command in tests:
             self.assertLess(
                 run.commands.index("gleam build --warnings-as-errors"), run.commands.index(command),
@@ -2807,6 +2810,23 @@ class WorkerCountTest(unittest.TestCase):
         run = shared_run("workers-3", GENESIS_TEST_WORKERS="3")
         self.assertEqual(run.done.returncode, 0, run.output)
         self.assertIn("built test -- --workers 3 --reporter table --no-color", run.commands)
+
+    def test_the_worker_setting_reaches_the_fast_tagged_runs(self):
+        run = shared_run("fast-workers-3", "fast", GENESIS_TEST_WORKERS="3")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        tests = [c for c in run.commands if c.startswith("built test")]
+        self.assertEqual(
+            sorted(tests),
+            ["built test -- --tag code_rule --workers 3 --no-color", "built test -- --tag gaps --workers 3 --no-color"])
+
+    def test_an_empty_worker_setting_gives_the_tagged_runs_the_default_count(self):
+        # `${GENESIS_TEST_WORKERS:-2}` takes the default for an empty setting as for an unset one.
+        run = shared_run("fast-workers-empty", "fast", GENESIS_TEST_WORKERS="")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        tests = [c for c in run.commands if c.startswith("built test")]
+        self.assertEqual(
+            sorted(tests),
+            ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
 
     def test_without_the_setting_the_test_run_has_two_workers(self):
         run = shared_run("full")
