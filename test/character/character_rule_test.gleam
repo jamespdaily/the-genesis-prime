@@ -3901,11 +3901,7 @@ fn is_debug_line(outs outs: List(Out)) -> Bool {
 const periodic_save = character_message.Timer(timer: character_message.SaveTimer)
 
 fn the_answer_to_a_save() -> character_message.Message {
-  character_message.Answered(
-    outcome: character_ask.Answered(answer: store.ForMove(
-      answer: store.PlaceSaved,
-    )),
-  )
+  a_save_answered(answer: store.PlaceSaved)
 }
 
 pub fn a_trigger_that_reads_unit_facts_is_probed_and_taken_with_the_units_facts_test() -> Nil {
@@ -4926,26 +4922,6 @@ pub fn a_leave_already_started_wins_over_a_map_lost_test() -> Nil {
 
 // ---- a periodic place save equal to the last acknowledged one is not asked ----
 
-/// The tests' clock `ms` after the entry's: the monotonic clock and the system time move together.
-fn after_ms(ms ms: Int) -> step.Now {
-  let entry = world_entry_support.now()
-  step.Now(
-    monotonic_ms: entry.monotonic_ms + ms,
-    filetime: entry.filetime + ms * 10_000,
-  )
-}
-
-fn steps_at(
-  state state: character.State,
-  rules rules: Rules,
-  ms ms: Int,
-  messages messages: List(character_message.Message),
-) -> #(character.State, List(Out)) {
-  list.fold(messages, #(state, []), fn(so_far, message) {
-    character_rule.step(state: so_far.0, rules:, now: after_ms(ms:), message:)
-  })
-}
-
 /// The save timer fires at `ms` and the unit answers the pull with `report`: the state and the
 /// outs of the report's step.
 fn a_periodic_save_at(
@@ -4954,10 +4930,11 @@ fn a_periodic_save_at(
   ms ms: Int,
   report report: unit_report.Report,
 ) -> #(character.State, List(Out)) {
-  let #(pulling, _) = steps_at(state:, rules:, ms:, messages: [periodic_save])
+  let #(pulling, _) =
+    driver.steps_at(state:, rules:, ms:, messages: [periodic_save])
   let assert Some(character.Pulling(request:, ..)) = pulling.pulling
     as "the timer pulls the unit's report"
-  steps_at(state: pulling, rules:, ms:, messages: [
+  driver.steps_at(state: pulling, rules:, ms:, messages: [
     character_message.Reported(from: state.unit, request:, report:),
   ])
 }
@@ -4968,7 +4945,7 @@ fn acknowledged_at(
   rules rules: Rules,
   ms ms: Int,
 ) -> character.State {
-  steps_at(state:, rules:, ms:, messages: [the_answer_to_a_save()]).0
+  driver.steps_at(state:, rules:, ms:, messages: [the_answer_to_a_save()]).0
 }
 
 /// The save requests the outs ask the store.
@@ -5011,9 +4988,10 @@ fn a_periodic_save_is_skipped_at(
   ms ms: Int,
   report report: unit_report.Report,
 ) -> Bool {
-  let #(pulling, _) = steps_at(state:, rules:, ms:, messages: [periodic_save])
+  let #(pulling, _) =
+    driver.steps_at(state:, rules:, ms:, messages: [periodic_save])
   let #(after, outs) =
-    steps_at(state: pulling, rules:, ms:, messages: [
+    driver.steps_at(state: pulling, rules:, ms:, messages: [
       character_message.Reported(
         from: state.unit,
         request: pulling.pull_counter,
@@ -5055,9 +5033,9 @@ pub fn an_unchanged_place_save_is_not_asked_until_the_last_write_is_old_test() -
   list.each(rows, fn(row) {
     let #(name, ms, skipped) = row
     let #(pulling, _) =
-      steps_at(state: saved, rules:, ms:, messages: [periodic_save])
+      driver.steps_at(state: saved, rules:, ms:, messages: [periodic_save])
     let #(after, outs) =
-      steps_at(state: pulling, rules:, ms:, messages: [
+      driver.steps_at(state: pulling, rules:, ms:, messages: [
         character_message.Reported(
           from: entered.unit.address,
           request: pulling.pull_counter,
@@ -5382,7 +5360,7 @@ pub fn a_save_that_ends_or_warns_is_asked_even_when_equal_test() -> Nil {
   let leaving = after_save.Leaving(notice: None)
   let rejoining = after_save.Rejoining(place: again.place, health: again.health)
   let at = fn(state, messages) {
-    steps_at(state:, rules:, ms: 40_000, messages:)
+    driver.steps_at(state:, rules:, ms: 40_000, messages:)
   }
   let rows = [
     #("a camp", after_save.Camped, fn() {
@@ -5418,11 +5396,16 @@ pub fn a_save_that_ends_or_warns_is_asked_even_when_equal_test() -> Nil {
       after_save.Playing,
       fn() {
         let #(pulling, _) =
-          steps_at(state: entered.character, rules:, ms: 10_000, messages: [
-            periodic_save,
-          ])
+          driver.steps_at(
+            state: entered.character,
+            rules:,
+            ms: 10_000,
+            messages: [
+              periodic_save,
+            ],
+          )
         let #(entry_saving, _) =
-          steps_at(state: pulling, rules:, ms: 10_000, messages: [
+          driver.steps_at(state: pulling, rules:, ms: 10_000, messages: [
             character_message.ReportLate(request: the_request_of_the_pull(
               state: pulling,
             )),
@@ -5492,7 +5475,7 @@ pub fn the_last_save_is_set_only_by_a_place_saved_answer_test() -> Nil {
         report: at_here(1),
       )
     let answered =
-      steps_at(state: saving, rules:, ms: 10_000, messages: [
+      driver.steps_at(state: saving, rules:, ms: 10_000, messages: [
         a_save_answered(answer:),
       ]).0
     assert a_periodic_save_is_skipped_at(
@@ -5528,7 +5511,7 @@ pub fn the_last_save_is_set_only_by_a_place_saved_answer_test() -> Nil {
     assert list.length(saves_asked(outs:)) == 1
       as { name <> ": a save of another place is asked" }
     let answered =
-      steps_at(state: moved, rules:, ms: 40_000, messages: [
+      driver.steps_at(state: moved, rules:, ms: 40_000, messages: [
         a_save_answered(answer:),
       ]).0
     assert a_periodic_save_is_skipped_at(
@@ -5570,7 +5553,7 @@ pub fn a_quest_turn_in_clears_the_last_save_so_the_next_equal_save_is_asked_test
   // The turn-in writes the place, the health and the daily login the character held, with no
   // check against the last save: the last acknowledged save no longer says what the store holds.
   let #(turning, outs) =
-    steps_at(state: saved, rules:, ms: 20_000, messages: [
+    driver.steps_at(state: saved, rules:, ms: 20_000, messages: [
       character_message.Forwarded(
         seq: 1,
         intent: character_intent_support.turn_in_of(quest_id: 10_520),
@@ -5579,14 +5562,14 @@ pub fn a_quest_turn_in_clears_the_last_save_so_the_next_equal_save_is_asked_test
     ])
   let #(turning, _) = case outs {
     [character_rule.Draw(count:)] ->
-      steps_at(state: turning, rules:, ms: 20_000, messages: [
+      driver.steps_at(state: turning, rules:, ms: 20_000, messages: [
         character_message.Drawn(entropy: dorian_support.zeros(count:)),
       ])
     _ -> #(turning, outs)
   }
   assert turning.asking != None as "the turn-in is asked"
   let #(after, _) =
-    steps_at(state: turning, rules:, ms: 20_000, messages: [
+    driver.steps_at(state: turning, rules:, ms: 20_000, messages: [
       character_message.Answered(
         outcome: character_ask.Answered(answer: store.ForItems(
           answer: store.ItemsNotSaved,
@@ -5623,9 +5606,9 @@ pub fn a_skipped_save_leaves_the_age_counting_from_the_last_write_and_uses_no_se
     list.fold(ticks, saved, fn(state, tick) {
       let ms = tick * 60_000
       let #(pulling, _) =
-        steps_at(state:, rules:, ms:, messages: [periodic_save])
+        driver.steps_at(state:, rules:, ms:, messages: [periodic_save])
       let #(after, outs) =
-        steps_at(state: pulling, rules:, ms:, messages: [
+        driver.steps_at(state: pulling, rules:, ms:, messages: [
           character_message.Reported(
             from: entered.unit.address,
             request: the_request_of_the_pull(state: pulling),

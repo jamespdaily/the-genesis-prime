@@ -219,6 +219,24 @@ pub fn steps(
   })
 }
 
+/// What the rule did with the last of a run of messages, all at the time `ms` after the entry
+/// (`world_entry_support.after`): the state it ends in and the outs of that last message.
+pub fn steps_at(
+  state state: character.State,
+  rules rules: Rules,
+  ms ms: Int,
+  messages messages: List(character_message.Message),
+) -> #(character.State, List(Out)) {
+  list.fold(messages, #(state, []), fn(so_far, message) {
+    character_rule.step(
+      state: so_far.0,
+      rules:,
+      now: world_entry_support.after(ms:),
+      message:,
+    )
+  })
+}
+
 /// The rule's step on the unit's `Applied` of each copy `outs` send, in the order sent, each from
 /// the state the one before left: the state after all the steps, and the outs of every step in
 /// order (not `outs` themselves). An intent that changed a copy settles at its `Applied`
@@ -439,7 +457,15 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
   #(
     State(..entered.character, chat:),
     rules,
-    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 0, title: 0),
+    Revisions(
+      bars: 0,
+      level: 0,
+      quests: 0,
+      items: 0,
+      gear: 0,
+      path: 0,
+      title: 0,
+    ),
   )
 }
 
