@@ -68,8 +68,15 @@ pub fn the_rule_refuses_a_whole_table_load_in_a_tagged_test_unless_listed_or_swe
     "  client_tables.with_content_tables()",
     "}",
   ]
-  assert lines_of(untagged, []) == []
-    as "a test without the tag is not in the part"
+  assert lines_of(untagged, []) == [7]
+    as "an untagged test that loads a whole table is reported at its line: it runs in the gleam-test shards on every pull request"
+  let untagged_helper = [
+    "fn tables() {",
+    "  client_tables.with_content_tables()",
+    "}",
+  ]
+  assert lines_of(untagged_helper, []) == []
+    as "a helper no test calls is no test"
   // Written in two pieces so the check workflow's scan for real sweeps does not count this planted one.
   let sweep_line =
     "  use <- whole_data." <> "sweep(needs: [whole_data.client_tables()])"
