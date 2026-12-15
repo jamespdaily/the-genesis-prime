@@ -10,6 +10,7 @@ import bots/sitting_bot/effects
 import bots/spell_sweep/answer.{type Answer, type Timed, Timed}
 import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/gate
+import genesis_prime/data/gap
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/shared/spell/target_mechanic
@@ -274,8 +275,9 @@ fn second_press_of(
 /// (0x4db, held 0): the held cast fires its charged stage and ends, so the next press is not
 /// refused as a cast under way (13). When the server refuses that release (the charged stage
 /// costs a resource the bot does not hold: a 0x7fc with client cast id 0), the threshold stays
-/// open, and the bot ends it as the client's cancel does (0x801, the press's server cast id).
-/// Any other ability is left as it is.
+/// open, and the bot sends 0x801 for the press's server cast id to end it. A gap: whether the
+/// client sends 0x801 after a refused release is not read, and the server's cast stays open
+/// without it (`gaps`). Any other ability is left as it is.
 fn released(
   bot bot: Bot,
   after press: Pressed,
@@ -473,6 +475,16 @@ fn is_sample(rows rows: List(Row), row row: Row) -> Bool {
       _ -> False
     }
   })
+}
+
+/// What the sweep leaves unread, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Spell sweep",
+      missing: "after the server refuses the release of a charge-and-release ability (the charged stage costs a resource the bot does not hold), the bot sends a cancel (0x801) for the press's cast; whether the client does this is not read, and the server's cast stays open without it",
+    ),
+  ]
 }
 
 /// The rows as the table a person reads.
