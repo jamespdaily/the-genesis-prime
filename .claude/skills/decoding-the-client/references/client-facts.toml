@@ -11558,11 +11558,23 @@ grade = "fairly sure"
 gap = "Code 20 is not named in CodeEnumGenericError's printed rows."
 name = "AutoEquipItem"
 
+["opcode.0x12a"]
+statement = "Message 0x12a, client to world server: move a stack of crafting material from the bags into the supply satchel (ClientItemMoveToSupplySatchel). Body: the item's guid (64 bits) and a count (32 bits), 96 bits in all. The client sends it from two places: the Lua method Item:MoveToSupplySatchel, with the count it is given or else the whole stack (1 when the stack's count is 0), and a right click on a bag slot whose item belongs to a TradeskillMaterial row, with the whole stack. Neither sender tests the satchel's room, and neither sets a move wait."
+proof = "Registered in 0x14006c290 (saved C line 324): id 0x12a, record 0x10, writer 0x140082d90. Writer 0x140082d90: WriteBitsSlow(stream, *(u64 *)body, 0x40) then WriteBitsSlow(stream, *(u32 *)(body + 8), 0x20). Sender 0x140419ef0 (record 'Lua_Item_MoveToSupplySatchel'). Sender 0x1406d34c0 (record 0x1406d34c0.supply_satchel). Neither sender calls FUN_14046a3d0, the routine that 0x1403c1b62 uses to set the 0x309 wait for 0x182."
+grade = "fairly sure"
+gap = "The server's reading of the count (a count above what the satchel holds, 0) is the server's own rule; the client's own refusal of it was not looked for, because both senders send the count unchecked."
+
+["opcode.0x184"]
+statement = "Message 0x184, client to world server: move crafting material out of the supply satchel into the bags (ClientItemMoveFromSupplySatchel). Body: the TradeskillMaterial id (14 bits), a count (32 bits) and a destination item place, its location (9 bits) and bag index (32 bits), 87 bits in all. The client sends it from two places: the Lua function SendSupplySatchelRequest, with the destination location 300 and bag index 0xffffffff (no slot named), and a drop of a satchel item (DDSupplySatchelItem). The drop names the material by the low byte of its drag value, so an id of 256 or more reaches the server 256 lower, and the count by a 16-bit value. Its destination is 300 and 0xffffffff when nothing is under the drop or the target is not an item slot; the place of the target slot when the item there has the dragged item's Item2 id; and otherwise location 0 and bag index 0. Neither sender sets a move wait."
+proof = "Registered in 0x14006c290 (saved C line 325): id 0x184, record 0x10, writer 0x140087bc0. Writer 0x140087bc0: WriteBitsSlow(stream, *(u32 *)body & 0x3fff, 0xe), WriteBitsSlow(stream, *(u32 *)(body + 4), 0x20), then 0x1400a8c80 for the place at body + 8 (record 0x1400a8c80: 9 bits then 32). Sender 0x14041a050 (record 'Lua_SendSupplySatchelRequest'): local_18 holds the material word, the count and the place 0xffffffff0000012c. Sender 0x1406d50f0, branch DDSupplySatchelItem (saved C lines 95 to 114): the drag value's low byte is the id, its next byte the location and its low byte the index for the item lookup 0x1403acab0; the body's count is the u16 at the drag's word 0xda2; local_30 is 0xffffffff0000012c when the target is null or its kind is not 2, the target's place (8 bytes at target + 0xc) when 0x1403acab0 finds an item at it whose first word equals the dragged item's, else 0. No call of FUN_14046a3d0 on either path."
+grade = "fairly sure"
+gap = "What sets the drag value of a satchel item (the Lua side that starts the drag, and its id range) was not read, so that a drop's id can be 256 or more is known only from the mask. Whether the window offers a count above 65535 was not read."
+
 ["0x1406d50f0"]
 statement = "The inventory window's drop handler: DDUseItemWithInventory uses or equips, DDItemSplitStack splits (0x17d) or moves (0x182), DDSupplySatchelItem sends 0x184, and DDBagItem sends a move (0x182) onto any slot, except that while a window flag is on and the source and target are the same kind of place it sends 0x182 only when the target holds a stackable item (joined flags hold 0x4) of the same Item2 id as the dragged item, and nothing otherwise. A merge is therefore a 0x182 onto a stack of the same Item2, and the client does not test the target stack's room first."
 proof = "Saved C of 0x1406d50f0: the four string compares and the calls to 0x1403998e0, 0x1403c17d0 and the 0x17d write. Branch 'DDBagItem': the source is the drag value's location (bits 8 to 15) and index (bits 0 to 7); a drop on the same place or at location 8 sends nothing; with the window's word at offset 0x824 zero, or the source and target kinds different (5 counted as 1), 0x1403c17d0 is called at once; otherwise 0x1403ac780 finds the dragged item, and 0x1403c17d0 is called only when the target's item record has flag 0x4 in its joined flags (word 0x55) and its first word, the Item2 id, equals the dragged item's."
 grade = "fairly sure"
-gap = "What the window's word at offset 0x824 is, and what sets it, was not read, so when the client sends a merge's 0x182 is known only for the branch above; the 0x184 branch was not followed."
+gap = "What the window's word at offset 0x824 is, and what sets it, was not read, so when the client sends a merge's 0x182 is known only for the branch above; the satchel branch was followed only for the message it sends (see opcode.0x184), not for the drag value's source."
 name = "HandleItemDragDrop"
 
 ["0x1406d48c0"]
@@ -21485,6 +21497,27 @@ proof = "Saved C 0x1404422f0 (45db9ea8bc8ed260): the loop over PTR_u_TradeskillM
 grade = "fairly sure"
 gap = "none"
 
+["0x140082d90"]
+statement = "The writer of message bodies made of a 64-bit value and then a 32-bit value: 64 bits, then 32 bits. Messages 0x12a, 0x127 and 0x406 are registered with it."
+proof = "Saved C 0x140082d90 (8eb22adb6de47956): WriteBitsSlow(stream, *(u64 *)body, 0x40) at call 0x140082e35, WriteBitsSlow(stream, *(u32 *)(body + 8), 0x20) at call 0x140082edf, and the inlined fast path of each with the same widths. 0x14006c290 saved C lines 231, 324 and 383 register 0x406, 0x12a and 0x127 with it."
+grade = "fairly sure"
+gap = "Only the width and order of its two fields were read; which messages beyond 0x12a use its output was read from the registrations, not from their senders."
+name = "WriteU64AndU32"
+
+["0x140087bc0"]
+statement = "The writer of message 0x184: the material id cut to 14 bits, a 32-bit count, then an item place (location 9 bits, bag index 32 bits)."
+proof = "Saved C 0x140087bc0 (8eb22adb6de47956): WriteBitsSlow(stream, *(u32 *)body & 0x3fff, 0xe) at call 0x140087c77, WriteBitsSlow(stream, *(u32 *)(body + 4), 0x20) at call 0x140087d0d, and 0x1400a8c80 for body + 8 at call 0x140087d1d. 0x14006c290 saved C line 325 registers 0x184 with it."
+grade = "fairly sure"
+gap = "none"
+name = "WriteSupplySatchelRequest"
+
+["0x1400a8c80"]
+statement = "The writer of an item place: its location in 9 bits, then its bag index in 32 bits. Messages 0x149, 0x182, 0x184, 0x35b, 0x943 and 0x400 write their places with it."
+proof = "Saved C 0x1400a8c80 (8eb22adb6de47956): WriteBitsSlow(stream, (int)*(u32 *)place, 9) at call 0x1400a8d37 and, after the first write, WriteBitsSlow(stream, *(u32 *)(place + 4), 0x20) at call 0x1400a8de1; the inlined fast path masks the location with 0x1ff."
+grade = "fairly sure"
+gap = "none"
+name = "WriteItemLocation"
+
 ["0x140419e70"]
 statement = "Lua method of an item (its pointer sits at 0x140c58c68): returns whether the item's word 0x1c8 is not 0, that is whether the item is the item of a TradeskillMaterial row."
 proof = "Saved C 0x140419e70 (8eb22adb6de47956): iVar1 = *(int *)(*(longlong *)(item + 0x40) + 0x1c8); the result is iVar1 != 0. The word is written by 0x1404422f0.tradeskill_material."
@@ -21494,10 +21527,30 @@ name = "Lua_Item_IsSupplySatchelMaterial"
 
 ["0x14041a050"]
 statement = "Lua function (its pointer sits at 0x140c58f98) that sends world message 0x184: the item's TradeskillMaterial id (its material word, 0x1c8) and a count, the second Lua argument when it is given and otherwise the satchel's count of the item (0 when the material word is 0)."
-proof = "Saved C 0x14041a050 (8eb22adb6de47956), lines 38 to 57 of the client_trace.py output: local_18 = item word 0x1c8, the count from FUN_140056d60(param_1, 2) or the u16 at game +0x148 + 2 * word, then SendWorldMessage(DAT_140c65898, 0x184, &local_18)."
+proof = "Saved C 0x14041a050 (8eb22adb6de47956), lines 38 to 57 of the client_trace.py output: local_18 = item word 0x1c8, the count from FUN_140056d60(param_1, 2) or the u16 at game +0x148 + 2 * word, then SendWorldMessage(DAT_140c65898, 0x184, &local_18); the place word is 0xffffffff0000012c (see opcode.0x184)."
 grade = "fairly sure"
-gap = "The server handles no 0x184 and its body was not traced; that the message moves material out of the satchel is the pairing with Item:CanTakeFromSupplySatchel, not a read name."
+gap = "That the message moves material out of the satchel is the pairing with Item:CanTakeFromSupplySatchel, not a read name; the Lua function's name was not read from the name table."
 name = "Lua_SendSupplySatchelRequest"
+
+["0x140419ef0"]
+statement = "Lua method of an item (its pointer sits at 0x140c59098) that sends world message 0x12a: the item's guid and a count, the second Lua argument when it is given as a positive number and otherwise the item's stack count (1 when that is 0). It sends nothing when the first argument is not an item."
+proof = "Saved C 0x140419ef0 (8eb22adb6de47956): FUN_140417660(param_1, 1) gives the item object; local_18 is the guid, the call through the item object's slot 0x30; iVar4 is the item's stack count word (0x78) or 1 when it is 0; local_10 is FUN_140056d60(param_1, 2) when the Lua stack holds a second positive-count argument, else iVar4; SendWorldMessage(DAT_140c65898, 0x12a, &local_18)."
+grade = "fairly sure"
+gap = "The Lua name of this method was not read from the name table; Item:MoveToSupplySatchel is the pairing with Item:IsSupplySatchelMaterial, not a read name. That the slot at 0x30 returns the item's guid is taken from the same call in the right-click sender 0x1406d34c0, where it fills the same field."
+name = "Lua_Item_MoveToSupplySatchel"
+
+["0x1406d34c0.supply_satchel"]
+statement = "A right click on an item in a bag window that shows the bag (location 1) sends it to the supply satchel when the item belongs to a TradeskillMaterial row: message 0x12a with the item's guid and its whole stack (1 when the stack's count is 0). It does so only after the vendor, auction, mail and other interaction branches did not apply, and only when the window's kind is not the dressing-room preview (then it shows the item in the dressing room or the decor preview). An item that belongs to no TradeskillMaterial row is used instead."
+proof = "Saved C 0x1406d34c0 (73a2c399c3faf4ef) lines 330 to 372 and 480 to 495: the window's location test (slot 0x238) and a target slot of kind 2 holding an item; FUN_1403ac780 finds the item; with the window's word 0xb3c equal to 2 it shows the item in the dressing room (ShowItemInDressingRoom or DecorPreviewOpen); else with the item record's word 0x1c8 (written by 0x1404422f0.tradeskill_material) equal to 0 it takes the use path (UseItem 0x1403998e0, spell casts); else local_88 is the item's guid (slot 0x30), local_80 its stack count (word 0x78) or 1, SendWorldMessage(DAT_140c65898, 0x12a, &local_88)."
+grade = "fairly sure"
+gap = "That button 1 is the right mouse button was not read (see 0x1406d34c0), and the earlier branches that take the click first, by interaction kind, were not each named."
+
+["0x1403acab0"]
+statement = "Finds the item record at an item place {location, bag index} for the player. Locations 0, 1, 2, 10, 5, 8 and 9 are looked up by index in that location's list, a missing slot giving none; location 6 with an index below 0x200 is a TradeskillMaterial id: the row's item is looked up (0x140244f40, 0x1400b5df0); any other location gives none."
+proof = "Saved C 0x1403acab0 (8eb22adb6de47956): a chain of tests of the place's first word against 0, 1, 2, 10, 5, 6 (with the index below 0x200), 8 and 9; each list test compares the index with the list's count and reads the slot; the return is the word at offset 0x40 of the slot's pointer, the item record whose first word the callers compare as the Item2 id."
+grade = "fairly sure"
+gap = "What the location 6 lists are (the satchel's own window) and what the slot's word 0x40 holds beyond its first word (the Item2 id) were not read."
+name = "FindItemOrMaterialAtPlace"
 
 ["0x140419fb0"]
 statement = "Lua Item:CanTakeFromSupplySatchel: returns whether the satchel's count of the item's material (its material word, 0x1c8) is not 0."
