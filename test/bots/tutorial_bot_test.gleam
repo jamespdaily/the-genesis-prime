@@ -1265,6 +1265,47 @@ fn projector_run(sources sources: quest_plan.Sources) -> PeerRun {
   })
 }
 
+/// A step that presses a creature is named by its quest, the creature pressed and its
+/// slot: the words a failed real run reports as the last quest step the bot started.
+/// 10527 with slots 0 and 1 credited opens slot 2 with the press of Creature2 73419
+/// (QuestObjective 21324), which the peer stands beside the player and never answers.
+pub fn a_stuck_press_names_its_quest_the_creature_pressed_and_its_slot_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  tutorial_bot_support.write_frames(
+    peer:,
+    frames: tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2001,
+      creature_id: 73_419,
+    ),
+  )
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 10_527,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      list.map([0, 1], fn(slot) {
+        quest_plan_support.credited(quest: 10_527, slot:, progress: 1)
+      }),
+    )
+  let run =
+    run_over_peer(
+      peer:,
+      entry:,
+      sources: quest_plan_support.sources(),
+      route_start: 10_527,
+      answer: fn(_sent) { [] },
+    )
+  let assert Stuck(stuck) = run.ended
+    as "the press is never confirmed, so the run is stuck at it"
+  assert stuck.step == "10527: press 73419, slot 2"
+    as {
+      "the step names its quest, the creature pressed and its slot: "
+      <> stuck.step
+    }
+}
+
 pub fn a_projector_press_reports_the_landing_zone_test() -> Nil {
   use <- owned_test.run(20_000)
   let run = projector_run(sources: quest_plan_support.sources())
