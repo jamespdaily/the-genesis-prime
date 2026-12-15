@@ -28,8 +28,8 @@ const baseline_file = "test/fixture/vendor_sweep/baseline.tsv"
 /// The part: the sweep of the seven vendors held to the client and then to the baseline. Each
 /// of the 150 rows is held to the client's words and prices (`vendor_sweep.off_client`): the
 /// buy, the refund inside the window and the plain sale after it, which the driven clock's
-/// advance past the window's end reaches. A Dominion character stands at the Dominion vendor
-/// 27039 and an Exile one at the others; each vendor's Buyback list holds the last sale for the
+/// advance past the window's end reaches. A Dominion character stands at each Dominion vendor
+/// and an Exile one at each Exile vendor; each vendor's Buyback list holds the last sale for the
 /// credits it gave. It prints the table of each
 /// stock row's answer and each note (the line to put in the baseline); a failure prints each
 /// line the gate names. The run holds one line for each of the 150 `vendor_item` rows, and its
@@ -60,12 +60,19 @@ pub fn gate_part_runs_on_fresh_databases_test() -> Nil {
   assert count(rows:, word: fn(row) { row.sell }) == 147
     as "147 plain sales: every offered row"
   list.each(runs, fn(vendor_run) { holds_last_sale(run: vendor_run) })
-  let dominion = list.filter(runs, fn(each) { each.vendor_faction == 170 })
-  assert list.map(dominion, fn(each) {
-      #(each.creature_id, each.player_faction)
+  assert list.map(runs, fn(each) {
+      #(each.creature_id, each.vendor_faction, each.player_faction)
     })
-    == [#(27_039, 166)]
-    as "a Dominion character stands at the one Dominion vendor, 27039"
+    == [
+      #(11_705, 171, 167),
+      #(24_491, 170, 166),
+      #(27_039, 170, 166),
+      #(27_230, 170, 166),
+      #(28_739, 171, 167),
+      #(33_905, 171, 167),
+      #(50_889, 170, 166),
+    ]
+    as "a Dominion character (166) stands at each Dominion vendor (170), an Exile one (167) at each Exile vendor (171)"
   let verdict = gate.compare(baseline:, run:)
   list.each(runs, fn(vendor_run) {
     string.split(vendor_sweep.table(rows: vendor_run.rows), "\n")
