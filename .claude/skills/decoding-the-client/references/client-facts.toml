@@ -20617,7 +20617,7 @@ gap = "That 0x1403ca2f0 has no local set is read from its decompile; not run."
 statement = "Message 0x78e (1934), client to game server: asks to show a title. Body: the title (14 bits; 0 for no title). The client sends a nonzero title only when it is in the player's owned list and held; the Lua call sends 0 for nil, for no player or for an unknown title."
 proof = "Registration 0x14006c290 (made under c46bd29540ae9b90) line 389: id 0x78e, record 4, sizer 0x14007a600, writer 0x14007a610 (made under 8eb22adb6de47956), 14 bits masked 0x3fff. Senders 0x1403ca2f0 (made under 1c1b132802264211; owned tree game +0x6310 and IsOwnedTitleHeld) and 0x14072c8c0 (made under 8eb22adb6de47956), the Game.CharacterTitle Lua method SetTitle (FUN_1401f1860 title lookup; its name is read from the registration table at 0x140b74680)."
 grade = "fairly sure"
-gap = "The server does not act on 0x78e yet: the title chosen in the window is not saved or shown."
+gap = "The server saves the chosen title, shows it to the player and to the units that see the player (0x189), and refuses a title the player does not hold as the client does. A shown title that is later revoked or expires stays on the unit (the fourth gap of title_grant)."
 
 ["0x140490ae0"]
 statement = "Builds the path data's reward lists from PathReward: a row of type 0 attaches to a PathLevel row, type 1 to a mission, type 2 to an episode, by its objectId. A row with a scan-bot profile is also listed under that profile."
