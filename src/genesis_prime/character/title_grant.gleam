@@ -6,6 +6,10 @@
 //// plus the remaining time. A title with no lifetime is always held. The store keeps no
 //// remaining time, so a row with a lifetime is neither granted nor sent: a remaining time of 0
 //// would mark it expired, and the right one is not stored.
+////
+//// Open: the client's check also needs `scheduleId` 0 or the entry's scheduled word above 0; `entries`
+//// sends `scheduled: 0` and no CharacterTitle row has a scheduleId today (0 of 427 rows), so a row
+//// with one would be offered and then held as not owned by the client.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/owned_title_entry.{
@@ -73,6 +77,7 @@ pub fn decide(
 /// shown only when it is owned, not revoked, and a CharacterTitle row with no lifetime
 /// (`IsOwnedTitleHeld` 0x1403d6d10, which the owned titles of 0x18B follow). Only the choice is
 /// judged: a title shown and later revoked stays shown (see `gaps`).
+/// Open: the scheduleId clause of the client's check is not judged (see the module doc; 0 of 427 rows have one).
 pub fn can_show(
   tables tables: table_store.Tables,
   owned owned: List(HeldTitle),

@@ -18,7 +18,7 @@
 //// Copy(revision, PathChanged(path), before)
 ////   ─▶ `before` only (the path's own frames are the character's): `copies` holds the path
 //// Copy(revision, TitleChanged(id), before)
-////   ─▶ `before`, 0x189 for the player, the news Title to each viewer; the unit's record holds id
+////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
 //// ```
 ////
 //// - **The standing spells follow the unit's frames**: a copy that changes them says so
