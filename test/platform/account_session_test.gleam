@@ -42,7 +42,10 @@ fn ended(
   state state: State,
   watch watch: Int,
 ) -> #(State, step.QuietServiceStep(account_session.Outgoing)) {
-  account_session.step(state, support.input(WatchEnded(watch: WatchId(watch))))
+  account_session.step(
+    state,
+    support.input(WatchEnded(watch: WatchId(watch), end: step.Crashed)),
+  )
 }
 
 pub fn a_first_claim_takes_the_slot_answers_claimed_and_watches_the_claimer_test() -> Nil {

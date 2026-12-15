@@ -148,7 +148,7 @@ pub fn step(
         now_ms: now.monotonic_ms,
       )
     OwnEvent(Woken(message:)) -> #(state, Effects(woken_effects(message)))
-    WatchEnded(watch: WatchId(n)) -> #(
+    WatchEnded(watch: WatchId(n), ..) -> #(
       state,
       Effects([connection_rule_support.record(letter: watch_ended, number: n)]),
     )

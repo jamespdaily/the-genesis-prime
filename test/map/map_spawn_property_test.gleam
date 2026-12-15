@@ -166,7 +166,10 @@ fn settle(
     let #(state, taken) =
       map.step(
         play.state,
-        support.input_at_ms(ms: play.now_ms, event: WatchEnded(WatchId(life))),
+        support.input_at_ms(
+          ms: play.now_ms,
+          event: WatchEnded(WatchId(life), step.Crashed),
+        ),
       )
     settle(play: Play(..play, state:), taken:, connection: 0, fire_sweeps:)
   })
@@ -303,7 +306,7 @@ fn apply(play play: Play, op op: Op, fire_sweeps fire_sweeps: Bool) -> Play {
                   ..play,
                   players: dict.delete(play.players, connection),
                 ),
-                event: WatchEnded(watch),
+                event: WatchEnded(watch, step.Crashed),
                 connection:,
                 fire_sweeps:,
               )
@@ -332,7 +335,7 @@ fn apply(play play: Play, op op: Op, fire_sweeps fire_sweeps: Bool) -> Play {
             as "a live creature"
           feed(
             play:,
-            event: WatchEnded(WatchId(life)),
+            event: WatchEnded(WatchId(life), step.Crashed),
             connection: 0,
             fire_sweeps:,
           )

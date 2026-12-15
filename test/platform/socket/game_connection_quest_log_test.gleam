@@ -84,7 +84,10 @@ pub fn the_reset_timer_is_cancelled_while_the_connection_waits_to_claim_and_a_re
   // Sessions ends (the rule's watch 1): the wait to claim again is its own status,
   // in which the reset timer must not fire, so it is cancelled.
   let #(waiting, taken) =
-    game_connection_support.feed(state: entered, event: WatchEnded(WatchId(1)))
+    game_connection_support.feed(
+      state: entered,
+      event: WatchEnded(WatchId(1), step.Crashed),
+    )
   assert list.contains(support.effects_of(taken), OwnEffect(CancelTimer(timer)))
     as "the wait to claim cancels the reset timer"
   let #(claiming, claim) =

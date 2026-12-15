@@ -366,7 +366,7 @@ pub fn every_other_end_with_the_player_in_the_world_saves_first_test() -> Nil {
     #(
       game_connection_support.feed(
         game_connection_support.in_world(),
-        WatchEnded(WatchId(9)),
+        WatchEnded(WatchId(9), step.Crashed),
       ),
       "a watch the rule did not open",
     ),
@@ -486,7 +486,7 @@ pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started
   let #(state, taken) =
     game_connection_support.feed(
       game_connection_support.in_world(),
-      WatchEnded(WatchId(1)),
+      WatchEnded(WatchId(1), step.Crashed),
     )
   assert support.effects_of(taken)
     == [
@@ -528,7 +528,7 @@ pub fn a_save_timer_that_fires_while_the_connection_claims_again_is_a_bug_that_s
   let #(waiting, _) =
     game_connection_support.feed(
       game_connection_support.in_world(),
-      WatchEnded(WatchId(1)),
+      WatchEnded(WatchId(1), step.Crashed),
     )
   let #(claiming, _) =
     game_connection_support.feed(waiting, OwnEvent(TimerFired(TimerId(1))))

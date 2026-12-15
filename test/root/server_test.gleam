@@ -113,16 +113,16 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
   let assert Ok(creature_supervisor) =
     process.named(settings.world.creature_supervisor)
     as "the creature supervisor is registered"
-  let assert Ok(unit_supervisor) = process.named(settings.world.unit_supervisor)
-    as "the unit supervisor is registered"
   let assert Ok(map_supervisor) = process.named(settings.world.map_supervisor)
     as "the map supervisor is registered"
+  let assert Ok(unit_supervisor) = process.named(settings.world.unit_supervisor)
+    as "the unit supervisor is registered"
   let assert [_creature_registry, _unit_registry, ..after_the_registries] =
     world_children
     as "the world subtree starts with the creatures' registry and the units'"
   assert after_the_registries
-    == [maps, creature_supervisor, unit_supervisor, map_supervisor]
-    as "the world subtree holds the two registries, Maps, the creature supervisor, the unit supervisor, then the map supervisor: the registries start first, so they stop last, and a restart of either, of Maps or of the creature supervisor ends every unit and map"
+    == [maps, creature_supervisor, map_supervisor, unit_supervisor]
+    as "the world subtree holds the two registries, Maps, the creature supervisor, the map supervisor, then the unit supervisor: the registries start first, so they stop last, the unit supervisor stops first so a unit sees its map end before its own stop, and a restart of a registry, of Maps or of the creature supervisor ends every unit and map"
   assert supervisor_flags.read(world)
     == Flags(static_supervisor.RestForOne, 3, 10)
     as "rest for one, so a restarted registry or Maps, which knows no creature or map, restarts the supervisors after it, and every creature and map ends with it"

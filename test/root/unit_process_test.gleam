@@ -29,6 +29,7 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/socket/script.{type Players, Script}
+import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{
   type Address, type Effect, Connection, ConnectionId, Map, OwnEffect, OwnEvent,
   Send, ServiceTimerFired, StartServiceTimer, Started, Stop, Stopping, Told,
@@ -59,6 +60,7 @@ import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/take
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Subject}
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
@@ -293,58 +295,166 @@ pub fn a_timer_no_family_owns_ends_the_unit_with_an_error_test() -> Nil {
   assert text != ""
 }
 
-pub fn unit_rejoins_after_its_map_ends_test() -> Nil {
+pub fn an_entered_unit_whose_map_crashed_sends_map_lost_and_stops_at_once_test() -> Nil {
   use <- owned_test.run(20_000)
-  // The end of the map's run starts the grace, and the unit goes on taking inputs; the grace's
-  // end gives the last report as a map's loss and stops.
-  let #(waiting, effects) =
-    taken_plain(state: begun(), event: WatchEnded(unit_process.map_watch))
-  assert the_last_message(effects:) == []
-    as "the unit gives nothing while the grace runs"
-  assert list.contains(
-    effects,
-    OwnEffect(StartServiceTimer(
-      unit_process.map_loss_timer,
-      unit_process.map_loss_grace_ms,
-    )),
-  )
-    as "the map-loss timer starts"
-  assert !list.contains(effects, Stop) as "the unit lives through the grace"
-  let #(after, effects) =
-    taken(state: waiting, event: ServiceTimerFired(unit_process.map_loss_timer))
-  let assert [character_message.MapLost(from:, report:, ..)] =
-    the_last_message(effects:)
-  assert from == launch().placement.address
-  assert report.revision > 0
-  assert list.last(effects) == Ok(Stop)
-  assert nothing_is_sent_by_a_second_end(after:)
-    as "every end that comes after it is dropped"
-  let #(_, late) =
-    taken(state: after, event: ServiceTimerFired(unit_process.map_loss_timer))
-  assert the_last_message(effects: late) == [] as "a second firing is dropped"
+  // The DOWN reason of the map's run says it crashed (`killed`, or an exception term): the unit
+  // gives the last report as a map's loss and stops in the same step, with no timer between.
+  let crashes = [
+    process.Killed,
+    process.Abnormal(dynamic.string("a panic of the map's rule")),
+  ]
+  list.each(crashes, fn(reason) {
+    let end = runtime.end_kind(reason)
+    assert end == step.Crashed as "a reason that is not a stop is a crash"
+    let #(after, effects) =
+      taken_plain(
+        state: begun(),
+        event: WatchEnded(unit_process.map_watch, end),
+      )
+    let assert [character_message.MapLost(from:, report:, ..)] =
+      the_last_message(effects:)
+    assert from == launch().placement.address
+    assert report.revision > 0
+    assert list.last(effects) == Ok(Stop)
+    assert !list.any(effects, fn(effect) {
+      case effect {
+        OwnEffect(StartServiceTimer(..)) -> True
+        _ -> False
+      }
+    })
+      as "no timer waits for the world's stop"
+    assert nothing_is_sent_by_a_second_end(after:)
+      as "every end that comes after it is dropped"
+  })
 }
 
-pub fn a_unit_stopped_in_its_map_loss_grace_ends_as_map_ended_test() -> Nil {
+pub fn a_unit_takes_a_map_end_by_its_stage_and_end_kind_test() -> Nil {
   use <- owned_test.run(20_000)
-  // A world subtree restart stops the maps and then the units: the unit sees its map end and
-  // then `Stopping`, which is the world's end, not a map's alone.
-  let #(waiting, _) =
-    taken_plain(state: begun(), event: WatchEnded(unit_process.map_watch))
-  let #(after, effects) =
-    taken_plain(state: waiting, event: Stopping(deadline_ms: 1000))
+  let left =
+    Told(
+      mail.FromHost(
+        unit_message.FromCharacterTold(
+          unit_message.Leave(from: unit_take_support.the_character()),
+        ),
+      ),
+    )
+  let #(entering, _) = taken(state: state(), event: Started)
+  let #(ended, _) = taken(state: begun(), event: left)
+  let #(stopped, _) =
+    taken_plain(state: begun(), event: Stopping(deadline_ms: 1000))
+  let assert stage.Entering(..) = unit_process.unit_of(state: entering).stage
+  assert unit_process.unit_of(state: ended).stage == stage.Ended
+  assert unit_process.unit_of(state: stopped).stage == stage.Stopped
+  let rows = [
+    #("Entering", entering, step.Crashed, "silent"),
+    #("Entering", entering, step.Stopped, "silent"),
+    #("Entered", begun(), step.Crashed, "map lost"),
+    #("Entered", begun(), step.Stopped, "map ended"),
+    #("Ended", ended, step.Crashed, "unit ended"),
+    #("Ended", ended, step.Stopped, "unit ended"),
+    #("Stopped", stopped, step.Crashed, "dropped"),
+    #("Stopped", stopped, step.Stopped, "dropped"),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, state, end, expected) = row
+    let #(_, effects) =
+      taken_plain(state:, event: WatchEnded(unit_process.map_watch, end))
+    let end_name = case end {
+      step.Crashed -> "crashed"
+      step.Stopped -> "stopped"
+    }
+    let why = name <> " unit, " <> end_name
+    case expected, the_last_message(effects:) {
+      "silent", [] -> {
+        assert list.contains(effects, Stop) as why
+      }
+      "dropped", [] -> Nil
+      "map lost", [character_message.MapLost(..)]
+      | "map ended", [character_message.MapEnded(..)]
+      | "unit ended", [character_message.UnitEnded(..)]
+      -> {
+        assert list.last(effects) == Ok(Stop) as why
+      }
+      _, messages ->
+        panic as {
+          why <> " sent " <> int.to_string(list.length(messages)) <> " messages"
+        }
+    }
+  })
+}
+
+pub fn a_second_map_end_or_a_late_stopping_sends_nothing_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // A world stop ends the unit before its map's late end: the map's end after the stop is the
+  // same end, and a stop after a map's end is dropped as well.
+  let #(stopped, effects) =
+    taken_plain(state: begun(), event: Stopping(deadline_ms: 1000))
   let assert [character_message.MapEnded(..)] = the_last_message(effects:)
-  assert list.last(effects) == Ok(Stop)
-  let #(_, late) =
-    taken(state: after, event: ServiceTimerFired(unit_process.map_loss_timer))
-  assert the_last_message(effects: late) == []
-    as "the grace's firing after the stop is dropped"
+  assert nothing_is_sent_by_a_second_end(after: stopped)
+    as "a map's end after the stop sends nothing, of either kind"
+  let #(crashed, effects) =
+    taken_plain(
+      state: begun(),
+      event: WatchEnded(unit_process.map_watch, step.Crashed),
+    )
+  let assert [character_message.MapLost(..)] = the_last_message(effects:)
+  assert nothing_is_sent_by_a_second_end(after: crashed)
+    as "a stop, or a map's end of either kind, after a map's loss sends nothing"
+  let #(ended, effects) =
+    taken_plain(
+      state: begun(),
+      event: WatchEnded(unit_process.map_watch, step.Stopped),
+    )
+  let assert [character_message.MapEnded(..)] = the_last_message(effects:)
+  assert nothing_is_sent_by_a_second_end(after: ended)
+    as "a map's end after a map's end sends nothing"
+}
+
+pub fn a_host_leave_sent_with_the_maps_end_gives_the_leave_and_no_rejoin_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The host's leave and the map's end meet in either order. The unit gives the character one
+  // last message, and the character, which keeps a leave it has started when the map's loss
+  // arrives, does not join again; a connection that ended before the map's end is not joined.
+  let left =
+    Told(
+      mail.FromHost(
+        unit_message.FromCharacterTold(
+          unit_message.Leave(from: unit_take_support.the_character()),
+        ),
+      ),
+    )
+  let map_crashed = WatchEnded(unit_process.map_watch, step.Crashed)
+  // Order 1: the map's end first. The unit reports the map lost and stops; the leave that comes
+  // after it reaches no unit and sends nothing, so the leave is the character's own.
+  let #(lost, effects) = taken_plain(state: begun(), event: map_crashed)
+  let assert [character_message.MapLost(..)] = the_last_message(effects:)
+  let #(_, effects) = taken(state: lost, event: left)
+  assert the_last_message(effects:) == []
+    as "a leave after the map's loss sends nothing from the unit"
+  // Order 2: the leave first. The unit has ended by the leave, so the map's end after it is the
+  // unit's end and no loss of the map.
+  let #(leaving, _) = taken(state: begun(), event: left)
+  let #(_, effects) = taken_plain(state: leaving, event: map_crashed)
+  let assert [character_message.UnitEnded(..)] = the_last_message(effects:)
+    as "a map's end after the leave is the unit's end, never a loss to join again"
+  // Order 3: the connection ended first. Its end is the unit's end, and the map's end after it
+  // sends nothing.
+  let #(without_host, effects) =
+    taken_plain(
+      state: begun(),
+      event: WatchEnded(unit_process.character_watch, step.Crashed),
+    )
+  let assert [character_message.UnitEnded(..)] = the_last_message(effects:)
+  let #(_, effects) = taken_plain(state: without_host, event: map_crashed)
+  assert the_last_message(effects:) == []
+    as "a map's end after the connection's end sends nothing to join"
 }
 
 pub fn a_unit_whose_map_ends_while_entering_stops_and_sends_no_terminal_message_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(state, _) = taken(state: state(), event: Started)
   let #(_, effects) =
-    taken_plain(state:, event: WatchEnded(unit_process.map_watch))
+    taken_plain(state:, event: WatchEnded(unit_process.map_watch, step.Crashed))
   assert the_last_message(effects:) == []
   assert list.contains(effects, Stop)
 }
@@ -352,7 +462,10 @@ pub fn a_unit_whose_map_ends_while_entering_stops_and_sends_no_terminal_message_
 pub fn a_unit_ends_when_the_connection_it_watches_ends_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(after, effects) =
-    taken_plain(state: begun(), event: WatchEnded(unit_process.character_watch))
+    taken_plain(
+      state: begun(),
+      event: WatchEnded(unit_process.character_watch, step.Crashed),
+    )
   let assert [character_message.UnitEnded(..)] = the_last_message(effects:)
   assert list.last(effects) == Ok(Stop)
   assert nothing_is_sent_by_a_second_end(after:)
@@ -375,8 +488,9 @@ pub fn a_unit_stopped_by_its_supervisor_gives_a_last_report_and_stops_test() -> 
 fn nothing_is_sent_by_a_second_end(after after: unit_process.State) -> Bool {
   list.all(
     [
-      WatchEnded(unit_process.map_watch),
-      WatchEnded(unit_process.character_watch),
+      WatchEnded(unit_process.map_watch, step.Crashed),
+      WatchEnded(unit_process.map_watch, step.Stopped),
+      WatchEnded(unit_process.character_watch, step.Crashed),
       Stopping(deadline_ms: 1000),
     ],
     fn(event) {
@@ -1302,7 +1416,7 @@ pub fn a_unit_ended_by_the_worlds_stop_gives_its_last_report_and_the_host_saves_
   let #(_, dropped) =
     game_connection_support.feed(
       state,
-      step.WatchEnded(connection_state.unit_watch),
+      step.WatchEnded(connection_state.unit_watch, step.Crashed),
     )
   assert support.asked(dropped) == None
     as "the watch end that follows the unit's last message is dropped"
@@ -1821,7 +1935,7 @@ pub fn a_tell_of_the_connection_to_its_own_unit_is_stamped_and_writes_no_line_fo
   )
 }
 
-pub fn a_unit_whose_map_crashes_tells_its_host_the_map_was_lost_test() -> Nil {
+pub fn a_killed_map_run_gives_its_unit_map_lost_with_no_wait_test() -> Nil {
   use <- owned_test.run(30_000)
   // The run of the map is a process of its own that started the unit, as a map's is. Killing it
   // is the map's crash: the unit reports the loss to its host as a lost map, not as the end of the player's stay, and stops.
@@ -1856,7 +1970,15 @@ pub fn a_unit_whose_map_crashes_tells_its_host_the_map_was_lost_test() -> Nil {
   let assert mail.ToLink(mail: exchange.Entered(..), ..) = entered
     as "the burst reaches the host first"
   let unit_ended = process.monitor(unit)
+  let run_ended = process.monitor(run)
   process.kill(run)
+  let _reason =
+    ask_support.ended(watched: run_ended, what: "the map's run to end")
+  // The unit takes the DOWN of its map's run with no wait: what it was sent before is taken once
+  // it settles, having stopped, and its last message is in the host's sink.
+  let _unit = mailbox_support.settled(unit)
+  assert !process.is_alive(unit)
+    as "the unit took the DOWN and stopped in the same step, with no timer to wait out"
   let sent = unit_take_support.last_message_in(sink: world.sink)
   let assert mail.ToCharacter(message: character_message.MapLost(..), ..) = sent
     as "the unit tells its host the map was lost, not that the player's stay ended"

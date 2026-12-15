@@ -176,7 +176,7 @@ pub fn step(
       )
     OwnEvent(step.ServiceTimerFired(timer:)) ->
       timer_fired(state:, now:, timer:)
-    step.WatchEnded(watch:) ->
+    step.WatchEnded(watch:, ..) ->
       case watch == map_watch, watch == character_watch {
         True, _ -> map_watch_ended(state:, now:)
         False, True -> taking(state:, now:, input: unit_input.CharacterEnded)

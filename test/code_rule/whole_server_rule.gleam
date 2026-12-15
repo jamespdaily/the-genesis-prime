@@ -124,7 +124,8 @@ import gleam/string
 /// 268 with the pins of the supervisors Ranch and the server tree start: a listener's four Ranch supervisors and its connection supervisor are started only by `listener.supervised` under a real listener, which no layer below holds, so one test pins their flags, and one reads every supervisor of the whole started tree, including the three listeners', the pool's and the two applications' (`ranch_sup`, `pgo_sup`), against the pinned table.
 /// 269 with the shown title: a player owns titles 2 and 3 and chooses each with the 0x078E, is told its own unit's title by a 0x0189, a second player in sight is told the same by a 0x0189 and one that arrives later reads it in the first's 0x0262, and the next login's own 0x0262 holds the saved choice. No layer below holds the character's store save, the unit's copy and its two writes, the map's relay to a viewer and the next login's create together under a listener.
 /// 270 with a taken crafting material: the one drop of Omni-Plasm is taken on a real connection, the client's 0x0199 is the only frame the satchel's part sends (no 0x017F, no 0x0111), and the 0x0361 of the collect quest 9077 counts it. No layer below holds the socket, the store's commit of the count and the quest's objective frame together.
-pub const ceiling = 270
+/// 271 with the socket shell's end kind: a rule that watches a process is given the end as the DOWN reason says (a stop is `Stopped`, a kill, a crash and an unheld target are `Crashed`), and the socket shell exists only under a listener's connection, which no layer below holds.
+pub const ceiling = 271
 
 /// A function that starts the server's listener or application.
 pub type Starter {

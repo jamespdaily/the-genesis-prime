@@ -4,7 +4,7 @@
 //// dropped.
 
 import gleam/erlang/atom.{type Atom}
-import gleam/erlang/process.{type Monitor, type Pid}
+import gleam/erlang/process.{type Monitor, type Name, type Pid}
 import gleam/list
 import support/event_wait
 import tools/open_wait
@@ -62,6 +62,11 @@ pub fn in_a_receive(pid: Pid) -> Bool
 /// peer has read the bytes.
 @external(erlang, "mailbox_support_ffi", "tagged")
 pub fn tagged(pid: Pid, tag: Atom) -> Int
+
+/// How many messages waiting in the process's mailbox were sent by a send to the `name`
+/// (`service.send_by_name`), which tags its message with the name's atom.
+@external(erlang, "mailbox_support_ffi", "tagged")
+pub fn sent_by_name(pid: Pid, name: Name(message)) -> Int
 
 /// How many messages waiting in the process's mailbox reached it by a subject:
 /// tuples whose first element is a reference, the subject's own tag.

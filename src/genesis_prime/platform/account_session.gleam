@@ -118,7 +118,7 @@ pub fn step(
     | OwnEvent(step.UnitNotStarted(..))
     | OwnEvent(step.UnitStarted(..)) ->
       panic as "Sessions starts no timer, no creature and no unit"
-    WatchEnded(watch:) -> ended(state:, watch:)
+    WatchEnded(watch:, ..) -> ended(state:, watch:)
   }
 }
 

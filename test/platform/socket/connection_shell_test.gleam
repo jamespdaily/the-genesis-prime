@@ -34,6 +34,7 @@ import support/driven_time
 import support/event_wait
 import support/mailbox_support
 import support/replay_rule
+import support/watched_end_support
 import tools/open_wait
 import tools/owned_test
 
@@ -662,5 +663,73 @@ pub fn a_fired_timer_can_be_started_again_under_its_id_test() -> Nil {
         "the shell ended instead of starting the timer again: "
         <> string.inspect(down)
       }
+  }
+}
+
+// ---- a watched process that ends ----
+
+pub fn the_socket_shell_gives_a_watch_ended_input_the_end_kind_of_the_down_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A rule that watches a connection gets the end as the DOWN reason says: a stop its supervisor
+  // asks for is `Stopped`; a kill, a crash and a target no process holds are `Crashed`.
+  list.each(watched_end_support.ways(), fn(row) {
+    let #(way, expected) = row
+    let #(target, end) = watched_end_support.target(way)
+    let #(rule, taken) = recording(watching_rule())
+    let server =
+      ask_support.start_driven_sending(
+        rule:,
+        directory: fn(_request, _deadline, _reply) { Error(Nil) },
+        wire_recorder: None,
+        scripts: ask_support.driven_scripts(driven_time.new()),
+        send_deadline_ms: ask_support.beyond_the_test_ms,
+        registry: None,
+        locate: fn(address) {
+          case address, way {
+            step.Connection(ConnectionId(9)), watched_end_support.Unheld ->
+              Error(Nil)
+            step.Connection(ConnectionId(9)), _ -> Ok(target)
+            _, _ -> Error(Nil)
+          }
+        },
+        with: fn(builder) { builder },
+      )
+    let _client = ask_support.connect(server)
+    let _shell = accepted_shell(taken)
+    end()
+    assert the_end_taken(taken) == expected
+      as { "the end of a watched process, " <> string.inspect(way) }
+    ask_support.stop(server)
+  })
+}
+
+/// The hello rule that, once accepted, watches the connection 9 as its watch 1 and stops
+/// when it ends.
+fn watching_rule() -> HelloRule {
+  Rule(
+    ..hello_rule_as_rule(),
+    step: fn(state, input: ConnectionInput(Nil, Nil)) {
+      case input.event {
+        OwnEvent(Accepted(..)) -> #(
+          state,
+          Effects([
+            step.Watch(
+              watch: step.WatchId(1),
+              target: step.Connection(ConnectionId(9)),
+            ),
+          ]),
+        )
+        step.WatchEnded(..) -> #(state, Effects([Stop]))
+        OwnEvent(..) | Stopping(..) -> hello_rule.step(state, input)
+      }
+    },
+  )
+}
+
+/// The end the rule was given for its watch 1, as the shell took it.
+fn the_end_taken(taken: Subject(Taken)) -> step.EndKind {
+  case open_wait.received(from: taken, what: "the end of the watched process") {
+    Taken(event: step.WatchEnded(watch: step.WatchId(1), end:), ..) -> end
+    Taken(..) -> the_end_taken(taken)
   }
 }
