@@ -1,6 +1,10 @@
-//// How a run of the sweep is held to the committed baseline: a spell that does worse than
-//// the baseline fails, one that does better is a line to re-baseline, and a run that is
-//// not whole (a missing spell, a new one, fewer than six classes) fails.
+//// How a run of the sweep is held to the committed baseline: a spell whose result is not the
+//// baseline's and not a rise in rank fails, one that rises is a line to re-baseline, and a run
+//// that is not whole (a missing spell, a new one, fewer than six classes) fails.
+////
+//// The baseline records this server's own answers at the commit that wrote it. Nothing traces
+//// a line of it to the client: it holds the server to what it answered then, so a change of
+//// answer is seen, and does not say that an answer is right.
 
 import bots/spell_sweep/answer
 import gleam/dict
@@ -84,11 +88,12 @@ fn rank(result result: String) -> Int {
   }
 }
 
-/// A run held to the baseline. A spell that does worse (a lower rank) fails, naming its class,
-/// its Spell4 id and both results; one that does better, or answers with another word of its
-/// rank, is a note that says to re-baseline; a spell the baseline or the run lacks fails, and
-/// so does a run that seated fewer than the six classes. A spell not pressed is compared by
-/// equality.
+/// A run held to the baseline. A spell whose result is not the baseline's and not a strict rise
+/// in rank fails, naming its class, its Spell4 id and both results: a lower rank is worse, and
+/// another word of the same rank (a refusal that became another refusal or silence) is a change
+/// a player would meet. A strict rise is a note that says to re-baseline. A spell the baseline
+/// or the run lacks fails, and so does a run that seated fewer than the six classes. A spell
+/// not pressed is compared by equality.
 pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
   let seated = list.filter(classes, list.contains(run.seated, _))
   let not_seated = case list.length(seated) == list.length(classes) {
@@ -158,9 +163,10 @@ fn judge(was was: Line, now now: Line) -> Verdict {
         False ->
           case int.compare(rank(now.result), rank(was.result)) {
             order.Lt -> Verdict([named("it does worse")], [])
-            order.Gt | order.Eq ->
+            order.Eq -> Verdict([named("it answers differently")], [])
+            order.Gt ->
               Verdict([], [
-                named("it answers differently, re-baseline to " <> now.result),
+                named("it does better, re-baseline to " <> now.result),
               ])
           }
       }
