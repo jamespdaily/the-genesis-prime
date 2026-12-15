@@ -907,12 +907,12 @@ class HungPartTest(unittest.TestCase):
     def test_a_test_run_that_hangs_with_every_listed_test_ended_says_it_hung_outside_a_test(self):
         run = self.hung_test_run("ended")
         self.assert_test_run_hung(run)
-        self.assertEqual(self.still_running_lines(run), ["still running: no test was running: the run hung outside a test"] * 2)
+        self.assertEqual(self.still_running_lines(run), ["still running: no test was running: the run hung outside a test"] * 3)
 
     def test_a_test_run_that_hangs_before_listing_a_test_says_none_had_started(self):
         run = self.hung_test_run(None)
         self.assert_test_run_hung(run)
-        self.assertEqual(self.still_running_lines(run), ["still running: no test had started"] * 2)
+        self.assertEqual(self.still_running_lines(run), ["still running: no test had started"] * 3)
 
     def test_a_part_that_is_not_a_test_run_is_named_without_tests(self):
         self.assertEqual(self.still_running_lines(self.part_and_drop()), [])

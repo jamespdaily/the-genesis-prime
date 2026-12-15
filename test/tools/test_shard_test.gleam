@@ -50,12 +50,12 @@ pub fn a_shard_runs_only_the_modules_of_its_list_and_the_shards_hold_every_modul
 
 pub fn the_heaviest_modules_are_placed_first_on_the_shard_with_the_least_load_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The measured seconds of the ten heaviest modules, greedily placed (heaviest
+  // The measured seconds of the thirty heaviest modules, greedily placed (heaviest
   // first, equal seconds by name, each on the shard of least load so far, a tie on
-  // the lower number), hold 203.4, 181.6 and 224.0 s over three shards.
+  // the lower number), hold 825.8, 828.9 and 828.4 s over three shards.
   let loads = test_shard.heavy_loads(count: 3)
-  assert list.map(loads, float.to_precision(_, 1)) == [203.4, 181.6, 224.0]
-  assert list.length(test_shard.heavy_modules()) == 10
+  assert list.map(loads, float.to_precision(_, 1)) == [825.8, 828.9, 828.4]
+  assert list.length(test_shard.heavy_modules()) == 30
 }
 
 pub fn a_module_keeps_its_shard_when_others_are_added_test() -> Nil {

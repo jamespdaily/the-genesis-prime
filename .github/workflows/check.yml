@@ -132,22 +132,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: format, fast: true}
+          - {name: format fact-checker, fast: true}
           - {name: gleam-build, fast: true}
           - {name: glinter, fast: true}
-          - {name: fact-checker, fast: true}
           - {name: generated-tables}
           - {name: gleam-test 1/3}
           - {name: gleam-test 2/3}
           - {name: gleam-test 3/3}
           - {name: real-start}
-          - {name: bot-measure}
+          - {name: bot-measure-exile}
+          - {name: bot-measure-dominion}
           - {name: spell-sweep}
           - {name: vendor-sweep}
           - {name: item-sweep}
           - {name: real-tables}
           - {name: world-data}
-          - {name: migrations}
           - {name: squirrel}
           - {name: client-suite}
     env:

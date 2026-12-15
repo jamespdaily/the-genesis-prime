@@ -371,19 +371,20 @@ pub fn rows(creations creations: List(CharacterCreation)) -> List(Row) {
   })
 }
 
-/// The rows of one faction, in the order of `rows`.
+/// The rows of one faction, in the order of `rows`: a half of the measure, which a test of its
+/// own runs on a server of its own.
 pub fn half(rows rows: List(Row), faction_id faction_id: Int) -> List(Row) {
-  let _ = #(rows, faction_id)
-  []
+  list.filter(rows, fn(row) { row.faction_id == faction_id })
 }
 
-/// The runs whose key is the key of one of `rows`, in the order of `runs`.
+/// The runs whose key is the key of one of `rows`, in the order of `runs`: the baseline of a
+/// half.
 pub fn restrict(
   runs runs: List(Measured),
   to rows: List(Row),
 ) -> List(Measured) {
-  let _ = #(runs, rows)
-  []
+  let keys = list.map(rows, fn(row) { row.key })
+  list.filter(runs, fn(run) { list.contains(keys, run.key) })
 }
 
 /// The checkpoints of the route of this name; none for a name no faction's route has.

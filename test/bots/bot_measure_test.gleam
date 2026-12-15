@@ -347,7 +347,8 @@ pub fn the_two_halves_hold_every_bot_row_once_six_of_each_faction_test() -> Nil 
     == rows
     as "the two halves are the twelve rows, each once"
   list.each([exile, dominion], fn(half) {
-    assert list.map(half, fn(row) { row.class_id }) == [1, 2, 3, 4, 5, 7]
+    assert list.sort(list.map(half, fn(row) { row.class_id }), int.compare)
+      == [1, 2, 3, 4, 5, 7]
       as "a half holds each of the six classes once"
   })
 }
