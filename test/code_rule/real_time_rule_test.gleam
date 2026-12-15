@@ -1886,8 +1886,18 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         "world-data",
         True,
       ),
+      #(
+        "the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test",
+        "world-data",
+        True,
+      ),
+      #(
+        "the_coverage_run_states_25_service_link_leave_outs_naming_taxi_station_and_portal_test",
+        "world-data",
+        True,
+      ),
     ]
-    as "the six tests over the runner's limit are listed, each in its part, with a CI time over it"
+    as "the eight tests over the runner's limit are listed, each in its part, with a CI time over it"
   assert list.all(real, fn(row) { row.reason != "" })
     as "each listed test states its reason"
   let limits = real_time_rule.part_limits(check_text: source.read("check"))

@@ -1034,6 +1034,13 @@ pub fn long_tests() -> List(LongTest) {
       74_000,
       "loads the world content on a cold run: 73.9 s on CI (run 49650860675); it moves to a pure test with the other world-data files",
     ),
+    LongTest(
+      "test/tools/coverage_test.gleam",
+      "the_coverage_run_states_25_service_link_leave_outs_naming_taxi_station_and_portal_test",
+      "world-data",
+      61_500,
+      "loads the world content on a cold run: 61.4 s on CI (run 49659349226); it moves to a pure test with the other world-data files",
+    ),
   ]
 }
 
