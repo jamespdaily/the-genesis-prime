@@ -165,8 +165,9 @@
 #   spell-sweep    the tests tagged spell_sweep: a bot of each of the six classes casts every
 #                  spell the class can learn on a fresh server and database, and the server's
 #                  answer to each is held to test/fixture/spell_sweep/baseline.tsv (a spell that
-#                  does worse fails; one that does better prints the line to re-baseline). Its
-#                  test prints `spell-sweep wall time: N ms`; skipped where GENESIS_NO_CLIENT=1
+#                  does worse fails; one that does better prints the line to re-baseline). The
+#                  summary prints the table, the notes and the wall time the part's tests
+#                  printed, on every run; skipped where GENESIS_NO_CLIENT=1
 #                  (the tests need the client's tables)
 #                                                       (after gleam-build)
 #   real-tables    the tests tagged real_tables, the tests that read the client's whole
@@ -1472,6 +1473,12 @@ for part in $full_tag_parts; do
     grep -ho 'bot_measure .*' "$work/$part.log"
   fi
 done
+# The lines the spell-sweep part's tests print, each after `spell_sweep ` (`table`, the server's
+# answer to each spell; `note`, a line to re-baseline; `time`, the wall time), shown whether the
+# part passed or not and cut out of the line as above.
+if [ -f "$work/spell-sweep.log" ]; then
+  grep -ho 'spell_sweep .*' "$work/spell-sweep.log"
+fi
 # A rule that only warns (the code rules of rule_report, format, glinter's style group, the
 # fact checker's form checks) prints its warning in its part's log.
 for part in $parts; do

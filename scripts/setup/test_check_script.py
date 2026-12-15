@@ -157,6 +157,7 @@ esac
 if [ "$1" = test ]; then
   case "$*" in
     *"--tag bot_measure"*) echo "dots.bot_measure table	planted row" ;;
+    *"--tag spell_sweep"*) echo "dots.spell_sweep table	planted row" ;;
   esac
   case "$*" in
     *"--tag serial"*) echo "Seed: 222" ;;
@@ -2159,6 +2160,13 @@ class TaggedPartTest(unittest.TestCase):
         no_file = part_run("bot-measure-no-file", "bot-measure", prepare=lambda case: (case.repository / "test" / "planted_bot_measure_test.gleam").unlink())
         self.assertEqual(failed_line(self, no_file.output), "check FAILED: bot-measure")
         self.assertIn("no test file names the tag bot_measure", no_file.output)
+
+    def test_the_summary_shows_the_lines_the_spell_sweep_part_printed_though_the_part_passed(self):
+        run = part_run_of(("spell-sweep",), True)
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertIn("\nspell_sweep table\tplanted row\n", run.output, "the summary shows the table the sweep's test printed")
+        no_client = part_run_of(("spell-sweep",), False)
+        self.assertNotIn("spell_sweep table", no_client.output, "a part that did not run shows no line")
 
     def test_every_tagged_part_is_a_part_of_the_full_check(self):
         for part, _ in tagged_parts():
