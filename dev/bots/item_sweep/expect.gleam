@@ -12,8 +12,21 @@
 //// `CheckItemSpellCast` `0x14056a070`: the spell's caster and target prerequisites (151, 281),
 //// then `StartItemUseCast` `0x140398cc0`: the charges (25), the level (26) and the quest (28).
 
+import bots/spell_sweep/expect as spell_expect
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/table/id.{
+  ItemSpecialId, Spell4BaseId, Spell4Id, SpellCoolDownId,
+}
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell_cool_down
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/result
 
 /// One item the client gives a spell, as its rows give it.
 pub type Expected {
@@ -41,11 +54,20 @@ pub type Expected {
     caster_prerequisite_id: Int,
     /// Spell4.prerequisiteIdTargetCast (0 for none; 0 when the spell has no row).
     target_prerequisite_id: Int,
-    /// How long the item's use holds the player: the spell's castTime, channelMaxTime and
-    /// spellCoolDown (0 when the spell has no row).
+    /// How long the item's use holds the player: the spell's castTime and channelMaxTime and the
+    /// longest of its own cooldown, its global cooldown and its cooldown groups (0 when the
+    /// spell has no row).
     recovery_ms: Int,
   )
 }
+
+/// Item2.flags 0x4000: the client builds the item from the proxy item and not from its own
+/// row, and the proxy has no spell (`0x1404445d0`, GameFormula 1214).
+const proxy_flag = 0x4000
+
+/// The result of the quest check of a player who holds none of the quest: the client's
+/// ItemQuestRequirementsNotMet (`0x140398cc0`). A held quest in another state gives 29.
+const quest_not_met = 28
 
 /// The kind of a spell that has no Spell4 row, so no target mechanic to read.
 pub const no_spell_kind = target_mechanic.Unread(target_type: -1)
@@ -53,18 +75,133 @@ pub const no_spell_kind = target_mechanic.Unread(target_type: -1)
 /// Every Item2 row that is not a proxy and whose ItemSpecial names a spell to cast when the item
 /// is activated, in the order of the Item2 table, each from its raw rows.
 pub fn of_tables(tables tables: table_store.Tables) -> List(Expected) {
-  let _ = tables
-  todo as "the item list from the raw rows"
+  list.filter_map(item2.all(tables), fn(row) {
+    use <- bool.guard(
+      when: int.bitwise_and(row.flags, proxy_flag) != 0,
+      return: Error(Nil),
+    )
+    use special <- result.try(
+      item_special.get(tables:, id: ItemSpecialId(row.item_special_id00))
+      |> result.replace_error(Nil),
+    )
+    case special.spell4_id_on_activate {
+      0 -> Error(Nil)
+      spell4_id -> Ok(expected_of(tables:, row:, spell4_id:))
+    }
+  })
 }
 
-/// Whether the client sends a use of the item at all.
+fn expected_of(
+  tables tables: table_store.Tables,
+  row row: item2.Item2,
+  spell4_id spell4_id: Int,
+) -> Expected {
+  let spell = spell4.get(tables:, id: Spell4Id(spell4_id))
+  let kind = case spell {
+    Error(Nil) -> no_spell_kind
+    Ok(found) ->
+      case
+        target_mechanic.rows_of_base(
+          tables:,
+          base_id: Spell4BaseId(found.spell4_base_id_base_spell),
+        )
+      {
+        Ok(#(_, mechanics)) -> target_mechanic.of_row(mechanics)
+        Error(target_mechanic.NoBaseRow(..))
+        | Error(target_mechanic.NoTargetMechanicsRow(..)) -> no_spell_kind
+      }
+  }
+  Expected(
+    item2_id: row.id,
+    spell4_id:,
+    spell_row: result.is_ok(spell),
+    kind:,
+    prerequisite_id: row.prerequisite_id,
+    quest_id: row.quest2_id_activation_required,
+    quest_objective: row.quest_objective_activation_required,
+    max_charges: int.max(0, row.max_charges),
+    required_level: row.required_level,
+    caster_prerequisite_id: case spell {
+      Ok(found) -> found.prerequisite_id_caster_cast
+      Error(Nil) -> 0
+    },
+    target_prerequisite_id: case spell {
+      Ok(found) -> found.prerequisite_id_target_cast
+      Error(Nil) -> 0
+    },
+    recovery_ms: case spell {
+      Ok(found) ->
+        found.cast_time
+        + found.channel_max_time
+        + list.fold(
+          [
+            found.spell_cool_down,
+            global_time_of(tables:, row: found),
+            ..spell_expect.group_times_of(tables:, row: found)
+          ],
+          0,
+          int.max,
+        )
+      Error(Nil) -> 0
+    },
+  )
+}
+
+/// How long the spell's global cooldown runs once it is cast: the SpellCoolDown row of
+/// `spellCoolDownIdGlobal` for a global cooldown kind of 0 or 1, the kinds that start it; 0 for any
+/// other kind.
+fn global_time_of(
+  tables tables: table_store.Tables,
+  row row: spell4.Spell4,
+) -> Int {
+  use <- bool.guard(
+    when: { row.global_cooldown_enum != 0 && row.global_cooldown_enum != 1 }
+      || row.spell_cool_down_id_global == 0,
+    return: 0,
+  )
+  spell_cool_down.get(
+    tables:,
+    id: SpellCoolDownId(row.spell_cool_down_id_global),
+  )
+  |> result.map(fn(found) { found.cooldown_time })
+  |> result.unwrap(0)
+}
+
+/// Whether the client sends a use of the item at all: it does when the item's spell has a
+/// row. For an item whose spell has none, UseItem's `FindSpell` finds nothing, the 0x943 block
+/// is skipped, and the use falls to the item's quest, housing decor or generic unlock, else
+/// result 23 (`0x1403998e0`): the bot sends nothing.
 pub fn casts(row row: Expected) -> Bool {
-  let _ = row
-  todo as "whether the client sends a use"
+  row.spell_row
 }
 
-/// The results the client's checks give a bot of this level, in the client's order.
+/// The results the client's checks give a bot of this level that holds no quest and an item
+/// with all its charges, in the client's order, and no other. An item that none of its rows
+/// can refuse has none: its use is a cast. The server's own refusals that no client row names
+/// (285 for a spell it does not build) are not here: a line that has one is the server's own
+/// answer.
 pub fn refusals(row row: Expected, level level: Int) -> List(Int) {
-  let _ = #(row, level)
-  todo as "the client's refusals"
+  list.flatten([
+    case row.prerequisite_id != 0 {
+      True -> [cast_result.to_value(cast_result.SpellPreRequisites)]
+      False -> []
+    },
+    case row.caster_prerequisite_id != 0 {
+      True -> [cast_result.to_value(cast_result.PrereqCasterCast)]
+      False -> []
+    },
+    case row.target_prerequisite_id != 0 {
+      True -> [cast_result.to_value(cast_result.PrereqTargetCast)]
+      False -> []
+    },
+    // The bot is given the item with its charges, so 25 is not a result of this use.
+    case level < row.required_level {
+      True -> [cast_result.to_value(cast_result.ItemTooHighLevel)]
+      False -> []
+    },
+    case row.quest_id != 0 {
+      True -> [quest_not_met]
+      False -> []
+    },
+  ])
 }

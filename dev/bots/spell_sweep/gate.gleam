@@ -80,7 +80,7 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
 
 /// How far a result word goes: a refusal, no answer or a spell not pressed is 0, a press that
 /// found no target 1, a cast or an effect 2.
-fn rank(result result: String) -> Int {
+pub fn rank(result result: String) -> Int {
   case result {
     "cast" | "effect" -> 2
     "no target" -> 1

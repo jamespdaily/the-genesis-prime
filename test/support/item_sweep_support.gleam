@@ -7,6 +7,7 @@ import bots/game_client
 import bots/item_sweep
 import bots/item_sweep/expect.{type Expected}
 import bots/item_sweep/gate
+import bots/spell_sweep
 import genesis_prime/connection/state as connection_state
 import genesis_prime/platform/game_settings.{GameSettings}
 import genesis_prime/root/server
@@ -30,9 +31,10 @@ pub const class_id = 1
 /// sweep's gate has them.
 pub const faction_id = 167
 
-/// What the run gave.
+/// What the run gave and how long it took on the real clock, in milliseconds: the run is made
+/// once for the process, so the time is the one of the run and not of the call that asked for it.
 pub type Run {
-  Run(expected: List(Expected), sweep: item_sweep.Sweep)
+  Run(expected: List(Expected), sweep: item_sweep.Sweep, took_ms: Int)
 }
 
 /// A server on the client's tables and the planted world data, whose game connections accept
@@ -60,6 +62,11 @@ fn world(time time: driven_time.Time) -> login_support.Started {
 
 /// The sweep of the items given on a server and a clock of its own.
 pub fn run_of_items(items items: List(Expected)) -> Run {
+  let #(swept, took_ms) = spell_sweep.timed(fn() { swept_items(items:) })
+  Run(expected: items, sweep: swept, took_ms:)
+}
+
+fn swept_items(items items: List(Expected)) -> item_sweep.Sweep {
   let time = driven_time.new()
   let started = world(time:)
   let #(game, frames, have, _character) =
@@ -87,7 +94,7 @@ pub fn run_of_items(items items: List(Expected)) -> Run {
     )
   game_client.close(game:)
   login_support.stop(started)
-  Run(expected: items, sweep: swept)
+  swept
 }
 
 /// The sweep of every item the client gives a spell, made once for the run.

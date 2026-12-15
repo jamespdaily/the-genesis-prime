@@ -3,6 +3,7 @@
 //// 0x7f4) and what became of the item (0x17F, 0x148). A bot that never sent a use, or never held
 //// the item, has the answer of its own.
 
+import bots/item_bot
 import bots/spell_sweep/answer.{type Timed} as spell_answer
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
@@ -23,12 +24,14 @@ pub type Answer {
   Used(cast: spell_answer.Answer, item: Item)
   /// The bot sent no use: the client sends none for an item whose spell has no row.
   NotSent
-  /// The bot sent no use: the item was not put in its bag, so there was nothing to use.
+  /// The bot sent no use: the item was not put in its bag, so there was nothing to use. The
+  /// server's grant puts a crafting material in the supply satchel and not in a bag.
   NotGranted
 }
 
 /// The answer the frames give to the use `client_cast_id` of the spell `spell4_id` sent at
-/// `sent_ms`.
+/// `sent_ms`: the spell's answer from what `seen` holds inside the reply window, and the item's
+/// from the frames of the item with `item_guid` and the count it was granted with.
 pub fn classify(
   client_cast_id client_cast_id: Int,
   spell4_id spell4_id: Int,
@@ -38,48 +41,73 @@ pub fn classify(
   item_guid item_guid: Int,
   granted_count granted_count: Int,
 ) -> Answer {
-  let _ = #(
-    client_cast_id,
-    spell4_id,
-    sent_ms,
-    seen,
-    frames,
-    item_guid,
-    granted_count,
+  Used(
+    cast: spell_answer.classify(client_cast_id:, spell4_id:, sent_ms:, seen:),
+    item: item_of(frames:, item_guid:, granted_count:),
   )
-  todo as "the answer to an item's use"
 }
 
-/// What the frames say became of the item with the guid.
+/// What the frames say became of the item with the guid: removed, a count below the one it
+/// was granted with, or neither.
 pub fn item_of(
   frames frames: List(Frame),
   item_guid item_guid: Int,
   granted_count granted_count: Int,
 ) -> Item {
-  let _ = #(frames, item_guid, granted_count)
-  todo as "what became of the item"
+  let told = item_bot.answer_in(frames:)
+  case
+    list.any(told.removed, fn(removed) { removed.item_guid == item_guid }),
+    list.any(told.count_changed, fn(changed) {
+      changed.item_guid == item_guid && changed.count < granted_count
+    })
+  {
+    True, _ -> Removed
+    False, True -> CountLowered
+    False, False -> Kept
+  }
 }
 
-/// Whether the use's answer is whole.
+/// Whether the use's answer is whole, so the bot need not wait out the reply window.
 pub fn complete(answer answer: Answer) -> Bool {
-  let _ = answer
-  todo as "whether the answer is whole"
+  case answer {
+    Used(cast:, ..) -> spell_answer.complete(answer: cast)
+    NotSent | NotGranted -> True
+  }
 }
 
-/// The word of an answer in the baseline.
+/// The word of an answer in the baseline: the spell's word, or what the bot did not do.
 pub fn word(answer answer: Answer) -> String {
-  let _ = answer
-  todo as "the word of the answer"
+  case answer {
+    Used(cast:, ..) -> spell_answer.word(answer: cast)
+    NotSent -> "not sent"
+    NotGranted -> "not granted"
+  }
 }
 
-/// What became of the item as the baseline holds it.
+/// What became of the item as the baseline holds it; `-` where no use was made.
 pub fn detail(answer answer: Answer) -> String {
-  let _ = answer
-  todo as "the detail of the answer"
+  case answer {
+    Used(item: Removed, ..) -> "removed"
+    Used(item: CountLowered, ..) -> "lowered"
+    Used(item: Kept, ..) -> "kept"
+    NotSent | NotGranted -> "-"
+  }
 }
 
 /// The answer as a person reads it.
 pub fn describe(answer answer: Answer) -> String {
-  let _ = answer
-  todo as "the answer as text"
+  case answer {
+    Used(cast:, item:) ->
+      spell_answer.describe(answer: cast)
+      <> ", item "
+      <> case item {
+        Removed -> "removed"
+        CountLowered -> "count lowered"
+        Kept -> "kept"
+      }
+    NotSent ->
+      "not sent: the item's spell has no Spell4 row, so the client sends no use"
+    NotGranted ->
+      "not granted: the item is not in the bot's bag (a crafting material goes to the supply satchel)"
+  }
 }

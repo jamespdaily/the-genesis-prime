@@ -1,7 +1,7 @@
 //// How a run of the item sweep is held to the committed baseline: a line whose word falls in
 //// rank, changes to another word of its rank, or whose item's fate differs fails; a word that
 //// rises is a note to re-baseline; a run that is not whole (a missing line, a new one, no seat)
-//// fails. Rank: cast and effect 2, started, confirmed and no target 1, the rest 0.
+//// fails. Rank: cast and effect 2, no target 1, the rest 0.
 
 import bots/item_sweep/gate.{type Line, Line, Run}
 import bots/spell_sweep/gate.{type Verdict, BadLine, Verdict} as spell_gate

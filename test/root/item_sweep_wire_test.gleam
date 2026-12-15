@@ -7,6 +7,8 @@ import bots/item_sweep
 import bots/item_sweep/answer.{NotGranted, NotSent, Used}
 import bots/item_sweep/gate
 import bots/spell_sweep/answer as spell_answer
+import genesis_prime/character/item/supply_satchel
+import genesis_prime/data/table/id.{Item2Id}
 import gleam/int
 import gleam/list
 import gleam/string
@@ -55,7 +57,8 @@ pub fn the_bot_grants_one_item_uses_it_and_reads_the_reply_and_the_bag_is_empty_
 }
 
 /// No row of a run of every item holds more than the 16 slots of the bag at once, and the bag
-/// is empty after each item, so the next grant finds a place.
+/// is empty after each item, so the next grant finds a place. An item the grant did not put in
+/// the bag is a crafting material, which the server's grant puts in the supply satchel.
 pub fn the_bag_never_fills_over_the_whole_run_test() -> Nil {
   use <- owned_test.run(1_800_000)
   use <- unitest.tag("item_sweep")
@@ -69,8 +72,19 @@ pub fn the_bag_never_fills_over_the_whole_run_test() -> Nil {
     assert row.held_after == 0
       as { "item " <> id <> " left something in the bag after its deletion" }
     case row.answer {
-      NotGranted ->
-        panic as { "item " <> id <> " was refused by the grant (bag full?)" }
+      NotGranted -> {
+        assert supply_satchel.material_of(
+            tables: client_tables.shared(),
+            item2_id: Item2Id(row.expected.item2_id),
+          )
+          != Error(Nil)
+          as {
+            "item "
+            <> id
+            <> " was not granted, and it is no crafting material the supply satchel takes"
+          }
+        Nil
+      }
       _ -> Nil
     }
   })

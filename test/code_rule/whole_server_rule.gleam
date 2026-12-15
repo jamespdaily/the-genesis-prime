@@ -124,7 +124,8 @@ import gleam/string
 /// 268 with the pins of the supervisors Ranch and the server tree start: a listener's four Ranch supervisors and its connection supervisor are started only by `listener.supervised` under a real listener, which no layer below holds, so one test pins their flags, and one reads every supervisor of the whole started tree, including the three listeners', the pool's and the two applications' (`ranch_sup`, `pgo_sup`), against the pinned table.
 /// 269 with the shown title: a player owns titles 2 and 3 and chooses each with the 0x078E, is told its own unit's title by a 0x0189, a second player in sight is told the same by a 0x0189 and one that arrives later reads it in the first's 0x0262, and the next login's own 0x0262 holds the saved choice. No layer below holds the character's store save, the unit's copy and its two writes, the map's relay to a viewer and the next login's create together under a listener.
 /// 270 with a taken crafting material: the one drop of Omni-Plasm is taken on a real connection, the client's 0x0199 is the only frame the satchel's part sends (no 0x017F, no 0x0111), and the 0x0361 of the collect quest 9077 counts it. No layer below holds the socket, the store's commit of the count and the quest's objective frame together.
-pub const ceiling = 270
+/// 275 with the item sweep: four tests and the check part's test, each of a bot that gives itself items with `!item` and uses them (0x943) on a real connection: one item's reply read and the bag empty after, a whole run that never fills the bag, a refusal that names its result, and the sample line of each answer kind; the fifth is the check part's run of every item against its baseline. No layer below holds the socket, the development command's grant, the server's reply frames and the bag the next grant needs.
+pub const ceiling = 275
 
 /// A function that starts the server's listener or application.
 pub type Starter {

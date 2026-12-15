@@ -6,7 +6,6 @@
 
 import bots/item_sweep
 import bots/item_sweep/gate
-import bots/spell_sweep
 import gleam/int
 import gleam/io
 import gleam/list
@@ -33,9 +32,8 @@ pub fn the_run_lists_one_line_per_item_and_equals_the_baseline_test() -> Nil {
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the baseline file is committed"
   let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
-  let #(run, took_ms) =
-    spell_sweep.timed(fn() { item_sweep_support.run_of_all() })
-  assert took_ms > 0 as "the clock moved while the items were used"
+  let run = item_sweep_support.run_of_all()
+  assert run.took_ms > 0 as "the clock moved while the items were used"
   let seen = item_sweep_support.gate_run(run:)
   assert list.length(seen.lines) == list.length(run.expected)
     as "one line for each item of the client's list"
@@ -43,7 +41,7 @@ pub fn the_run_lists_one_line_per_item_and_equals_the_baseline_test() -> Nil {
   string.split(item_sweep.table(rows: run.sweep.rows), "\n")
   |> list.each(fn(line) { print_line(kind: "table", text: line) })
   list.each(verdict.notes, fn(note) { print_line(kind: "note", text: note) })
-  print_line(kind: "time", text: int.to_string(took_ms) <> " ms")
+  print_line(kind: "time", text: int.to_string(run.took_ms) <> " ms")
   assert verdict.failures == []
     as {
       "the sweep did worse than the baseline:\n"

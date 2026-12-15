@@ -251,7 +251,7 @@ fn second_press_of(
 
 /// The time each cooldown group of the row runs: the SpellCoolDown row's cooldownTime, and for
 /// a row of 0 on a spell with a tag of 1, 2 or 7, the spell's own cooldown (`0x1404823c0`).
-fn group_times_of(
+pub fn group_times_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,
 ) -> List(Int) {
