@@ -23,6 +23,7 @@ import bots/socket_read
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/registry
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type Address, ConnectionId, Sessions}
 import genesis_prime/platform/step/watch
@@ -80,7 +81,8 @@ fn start_asking(
   time time: driven_time.Time,
   registry registry: option.Option(registry.Registry(Int)),
   sessions sessions: Result(Pid, Nil),
-  directory directory: fn(Nil, Int, fn(Nil) -> Nil) -> Result(service.Sent, Nil),
+  directory directory: fn(Nil, Deadline, fn(Nil) -> Nil) ->
+    Result(service.Sent, Nil),
 ) -> ask_support.Server {
   ask_support.start_driven(
     rule: signalling_rule.rule(),
@@ -595,7 +597,7 @@ fn fire_during_the_ask(
 fn asked_through(
   replies: process.Subject(fn(Nil) -> Nil),
   target: Pid,
-) -> fn(Nil, Int, fn(Nil) -> Nil) -> Result(service.Sent, Nil) {
+) -> fn(Nil, Deadline, fn(Nil) -> Nil) -> Result(service.Sent, Nil) {
   fn(_request, _deadline_ms, reply) {
     process.send(replies, reply)
     Ok(service.ToService(pid: target))

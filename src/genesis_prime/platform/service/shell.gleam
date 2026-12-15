@@ -59,6 +59,7 @@ import genesis_prime/platform/socket/script.{
   type Script,
 }
 import genesis_prime/platform/step/asking.{type Kept}
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime.{Shutdown}
 import genesis_prime/platform/step/step.{
   type Address, type Ask, type CreatureStart, type Effect, type Event,
@@ -171,7 +172,7 @@ pub type Settings(settings, state, request, message, answer, outgoing) {
     /// request with `reply` and says where it went, or `Error(Nil)` when that
     /// process is not running. Made once at start from the services' names; a
     /// rule never sees it. A service that makes no ask has `service.no_asks`.
-    directory: fn(request, Int, fn(answer) -> Nil) -> Result(Sent, Nil),
+    directory: fn(request, Deadline, fn(answer) -> Nil) -> Result(Sent, Nil),
     /// How long it has to stop once the supervisor stops it; the child's
     /// shutdown timeout.
     shutdown_ms: Int,
@@ -574,18 +575,18 @@ fn asked(
   case running.stopping {
     Some(_) -> answered(running:, ask:, outcome: StoppedWaiting)
     None -> {
-      let deadline_ms = asking.real_deadline_ms(taken_ms:, at: now, ask:)
+      let deadline = asking.real_deadline(taken_ms:, at: now, ask:)
       let started =
         asking.start(
           directory: running.settings.directory,
           request: ask.request,
-          deadline_ms:,
+          deadline:,
           answers: running.answers,
         )
       case started {
         asking.Decided(outcome:) -> answered(running:, ask:, outcome:)
         asking.Waiting(tag:, target:) ->
-          waited(running:, ask:, tag:, target:, deadline_ms:)
+          waited(running:, ask:, tag:, target:, deadline:)
       }
     }
   }
@@ -602,7 +603,7 @@ fn waited(
   ask ask: Ask(request),
   tag tag: Reference,
   target target: asking.Target,
-  deadline_ms deadline_ms: Int,
+  deadline deadline: Deadline,
 ) -> Running(settings, state, request, message, answer, outgoing) {
   let asking.Finished(waited:, kept:, stop:) =
     asking.wait(
@@ -611,7 +612,7 @@ fn waited(
       target:,
       parent: running.parent,
       kept: running.kept,
-      deadline_ms:,
+      deadline:,
       stop_allowance_ms: 0,
     )
   let outcome = asking.outcome(waited)

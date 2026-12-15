@@ -9,6 +9,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/service/service.{ToWorker}
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, BuyFromVendor, ChangePath, CharacterCreated,
@@ -212,32 +213,32 @@ pub fn stop(store: Store) -> Nil {
 pub const ask_deadline_ms = 5000
 
 /// The deadline of an ask made now that has `ask_deadline_ms` to run, as the directory is
-/// given it: a moment on the node's monotonic clock.
-pub fn ask_ends_at_ms() -> Int {
-  ends_in(ask_deadline_ms)
+/// given it.
+pub fn ask_deadline() -> Deadline {
+  ends_in(within_ms: ask_deadline_ms)
 }
 
-/// The moment on the node's monotonic clock that is `time_ms` from now.
-pub fn ends_in(time_ms: Int) -> Int {
-  ask_support.monotonic_ms() + time_ms
+/// The deadline `within_ms` from now on the node's monotonic clock.
+pub fn ends_in(within_ms within_ms: Int) -> Deadline {
+  deadline.ending_at(ends_at_ms: ask_support.monotonic_ms() + within_ms)
 }
 
 /// Asks the store and waits for the answer.
 pub fn ask(store store: Store, request request: store.Request) -> store.Answer {
-  ask_within(store:, request:, deadline_ms: ask_deadline_ms)
+  ask_within(store:, request:, within_ms: ask_deadline_ms)
 }
 
-/// Asks the store with the asker's deadline `deadline_ms` from now, and waits for the answer,
+/// Asks the store with the asker's deadline `within_ms` from now, and waits for the answer,
 /// however long it takes: the deadline is the time the store's worker is given, not a wait of
 /// the test's.
 pub fn ask_within(
   store store: Store,
   request request: store.Request,
-  deadline_ms deadline_ms: Int,
+  within_ms within_ms: Int,
 ) -> store.Answer {
   let #(sent, answer) =
     ask_support.ask_and_wait(send: fn(reply) {
-      worker.ask(store.name, request, ends_in(deadline_ms), reply)
+      worker.ask(store.name, request, ends_in(within_ms:), reply)
     })
   let assert ToWorker(_) = sent as "the store started a worker"
   answer

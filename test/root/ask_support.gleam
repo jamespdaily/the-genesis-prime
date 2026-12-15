@@ -11,6 +11,7 @@ import genesis_prime/platform/socket/listener.{Listener}
 import genesis_prime/platform/socket/registry.{type Registry}
 import genesis_prime/platform/socket/script.{type Scripts}
 import genesis_prime/platform/socket/shell
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/step.{
   type Address, type ConnectionRule, type ServiceRule, Rule,
 }
@@ -65,7 +66,7 @@ pub type Record {
 pub fn start_on(
   time time: driven_time.Time,
   rule rule: ConnectionRule(settings, state, request, Nil, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   with with: fn(supervisor.Builder) -> supervisor.Builder,
 ) -> Server {
@@ -88,7 +89,7 @@ pub fn start_on(
 /// fail a write.
 pub fn driven_settings(
   rule rule: ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   wire_recorder wire_recorder: Option(Records),
   scripts scripts: Scripts,
@@ -119,7 +120,7 @@ pub fn driven_settings(
 /// `locate`.
 pub fn start_driven(
   rule rule: ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   wire_recorder wire_recorder: Option(Records),
   scripts scripts: Scripts,
@@ -143,7 +144,7 @@ pub fn start_driven(
 /// `send_deadline_ms`.
 pub fn start_driven_sending(
   rule rule: ConnectionRule(settings, state, request, message, answer),
-  directory directory: fn(request, Int, fn(answer) -> Nil) ->
+  directory directory: fn(request, Deadline, fn(answer) -> Nil) ->
     Result(service.Sent, Nil),
   wire_recorder wire_recorder: Option(Records),
   scripts scripts: Scripts,
@@ -592,7 +593,7 @@ pub fn directory(
   gate gate: Name(service.Call(gate_rule.Message, gate_rule.Answer)),
   store store: Option(Name(factory_supervisor.Message(Job, Nil))),
   sent sent: fn(service.Sent) -> Nil,
-) -> fn(Request, Int, fn(Answer) -> Nil) -> Result(service.Sent, Nil) {
+) -> fn(Request, Deadline, fn(Answer) -> Nil) -> Result(service.Sent, Nil) {
   fn(request, deadline_ms, reply) {
     let reached = case request, store {
       OfGate(message), _ ->

@@ -66,6 +66,7 @@ import genesis_prime/platform/socket/script.{
   type Elapsed, type Issued, type Script, type Scripts,
 }
 import genesis_prime/platform/step/asking
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{
   type Ask, type ConnectionEffect, type ConnectionEvent, type ConnectionId,
@@ -110,7 +111,7 @@ pub type Settings(settings, state, message, answer, request) {
     /// request with `reply` and says where it went, or `Error(Nil)` when that
     /// process is not running. Made once at start from the services' names,
     /// with `service.call` and `platform/store/worker.ask`; a rule never sees it.
-    directory: fn(request, Int, fn(answer) -> Nil) -> Result(Sent, Nil),
+    directory: fn(request, Deadline, fn(answer) -> Nil) -> Result(Sent, Nil),
     /// Where each connection joins as it is accepted, so other processes
     /// find it by its id; `None` for a connection no process addresses (the
     /// login's).
@@ -1358,8 +1359,8 @@ fn make_ask(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
 ) {
-  let deadline_ms =
-    asking.real_deadline_ms(taken_ms: running.taken_ms, at: running.at, ask:)
+  let deadline =
+    asking.real_deadline(taken_ms: running.taken_ms, at: running.at, ask:)
   let request = case running.wire {
     Some(wire) -> connection.settings.recorded(ask.request, wire)
     None -> ask.request
@@ -1368,7 +1369,7 @@ fn make_ask(
     asking.start(
       directory: connection.settings.directory,
       request:,
-      deadline_ms:,
+      deadline:,
       answers: connection.answers,
     )
   case started {
@@ -1379,7 +1380,7 @@ fn make_ask(
         event: OwnEvent(Answered(ask: ask.ask, outcome:)),
       )
     asking.Waiting(tag:, target:) ->
-      wait_for_answer(connection:, running:, ask:, tag:, target:, deadline_ms:)
+      wait_for_answer(connection:, running:, ask:, tag:, target:, deadline:)
   }
 }
 
@@ -1400,7 +1401,7 @@ fn watching_the_socket(
   }
 }
 
-/// Waits for the ask's outcome until `deadline_ms` on the node's own clock. An ask
+/// Waits for the ask's outcome until the deadline on the node's own clock. An ask
 /// that ends without an answer, by its deadline or the server's stop, is kept by
 /// its tag until the target answers or ends. A wait on a worker outlasts the parent's
 /// exit by the stop budget (`stop_budget_ms`), so an answer that comes after the exit is
@@ -1414,7 +1415,7 @@ fn wait_for_answer(
   ask ask: Ask(request),
   tag tag: Reference,
   target target: asking.Target,
-  deadline_ms deadline_ms: Int,
+  deadline deadline: Deadline,
 ) -> actor.Next(
   Connection(settings, state, message, answer, request),
   Mail(message, answer),
@@ -1427,7 +1428,7 @@ fn wait_for_answer(
       target:,
       parent: connection.parent,
       kept: running.kept,
-      deadline_ms:,
+      deadline:,
       stop_allowance_ms: stop_budget_ms(connection.settings),
     )
   let outcome = asking.outcome(waited)
