@@ -1765,6 +1765,7 @@ pub fn objective_rows_4_test() -> Nil {
               words: made.words,
             ),
           ],
+          satchel: [],
         ),
         facts: facts_support.none(),
         seq: Some(4),

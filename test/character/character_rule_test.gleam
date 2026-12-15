@@ -1007,10 +1007,7 @@ pub fn a_rise_after_the_told_period_ended_sends_no_rotation_because_the_reset_ti
   let at_entry = world_entry_support.now()
   // Two days on: the told reset's period has ended, and the reset timer has not yet told the next.
   let later =
-    step.Now(
-      ..at_entry,
-      filetime: at_entry.filetime + 2 * 86_400 * 10_000_000,
-    )
+    step.Now(..at_entry, filetime: at_entry.filetime + 2 * 86_400 * 10_000_000)
   let #(_, outs) =
     character_rule.step(
       state: entered.character,
@@ -1474,6 +1471,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
         held: 100,
         grow: [],
         make: [],
+        satchel: [],
       ),
       facts: facts_support.none(),
       seq: Some(4),

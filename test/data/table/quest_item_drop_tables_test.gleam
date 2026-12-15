@@ -76,6 +76,7 @@ pub fn every_family_24_item_with_a_type_4_link_is_refused_to_a_player_who_does_n
       items: none,
       holding: loot_holder.empty(),
       item: Item2Id(item),
+      materials: [],
     )
       as {
         "item "
@@ -98,6 +99,7 @@ pub fn every_family_24_item_with_a_type_4_link_is_refused_to_a_player_who_does_n
       items: none,
       holding: loot_holder.empty(),
       item: Item2Id(item),
+      materials: [],
     )
   })
     as "an item is refused exactly when it is of family 24 and a type 4 objective names it"

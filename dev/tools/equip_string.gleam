@@ -104,6 +104,7 @@ pub fn wearer_of(
     tradeskills: [],
     achievements: [],
     loadout: held_loadout,
+    materials: [],
   )
 }
 

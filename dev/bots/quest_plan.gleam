@@ -2063,6 +2063,7 @@ pub fn wearer_of(
     tradeskills: [],
     achievements: [],
     loadout: family.loadout,
+    materials: [],
   )
 }
 

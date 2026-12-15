@@ -44,6 +44,7 @@ pub fn of(
 pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
   prerequisite.Checker(
     items: entered.copies.items,
+    materials: [],
     book: ability_book.bag(
       loadout: entered.loadout,
       level: unit_state.level_of(entered:),

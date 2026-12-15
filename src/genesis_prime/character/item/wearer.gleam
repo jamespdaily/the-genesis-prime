@@ -46,6 +46,7 @@ pub fn of(
   world_id world_id: Int,
   zone zone: Int,
   items items: List(store.HeldItem),
+  materials materials: List(store.HeldMaterial),
   house_item house_item: Bool,
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
@@ -69,6 +70,7 @@ pub fn of(
       tables:,
       level:,
       items:,
+      materials:,
       house_item:,
       tradeskills:,
       achievements:,
@@ -84,6 +86,7 @@ pub fn checker_of(
   tables tables: table_store.Tables,
   level level: Int,
   items items: List(store.HeldItem),
+  materials materials: List(store.HeldMaterial),
   house_item house_item: Bool,
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
@@ -91,6 +94,7 @@ pub fn checker_of(
 ) -> prerequisite.Checker {
   prerequisite.Checker(
     items:,
+    materials:,
     book: ability_book.bag(loadout:, level:, house_item:),
     world_difficulty: prerequisite.world_difficulty,
     in_duel: prerequisite.in_duel,

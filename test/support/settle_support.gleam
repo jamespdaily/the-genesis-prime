@@ -43,6 +43,7 @@ pub fn settled(
     held_objectives: held,
     unix_ms: settled_at_ms,
     scripts: rows,
+    materials: [],
   )
 }
 

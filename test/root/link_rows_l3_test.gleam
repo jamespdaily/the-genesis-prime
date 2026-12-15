@@ -646,6 +646,7 @@ pub fn select_rows_3_test() -> Nil {
         unlocked_paths: character_support.only_its_own_path(character: no_place),
         path_changed_at: None,
         saved_at_unix_ms: world_entry_support.saved_at_entry(),
+        materials: [],
       ),
       tables:,
     )

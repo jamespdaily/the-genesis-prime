@@ -134,6 +134,7 @@ fn settled_among(
     held_objectives: set.new(),
     unix_ms: 0,
     scripts: objective.no_rows(),
+    materials: [],
   )
 }
 

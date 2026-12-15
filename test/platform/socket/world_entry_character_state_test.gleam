@@ -24,7 +24,7 @@ import genesis_prime/data/message/reputation_list.{ReputationList}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type Character, HeldCurrency, HeldReputation,
+  type Character, HeldCurrency, HeldMaterial, HeldReputation,
 }
 import gleam/bit_array
 import gleam/int
@@ -275,4 +275,67 @@ pub fn world_entry_lists_each_saved_standing_test() -> Nil {
       Reputation(faction_id: 609, value: 0xC0500000),
     ])
     as "0x14008cee0 and 0x1403cab70: each saved standing is a Faction2 id of 14 bits and a float; a faction with no saved row is not listed"
+}
+
+/// The 16-bit little-endian count the 0x25E counts hold at the material's index
+/// (`opcode.0x25e`: 512 values at game+0x148, read by 0x14008cee0, one per
+/// TradeskillMaterial id).
+fn count_at(counts counts: BitArray, material_id material_id: Int) -> Int {
+  let assert Ok(<<count:size(16)-little>>) =
+    bit_array.slice(counts, material_id * 2, 2)
+    as "the counts hold 512 values of two bytes"
+  count
+}
+
+pub fn world_entry_sends_each_saved_count_at_its_materials_index_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let held = [
+    HeldMaterial(material_id: 1, count: 7),
+    HeldMaterial(material_id: 11, count: 250),
+    HeldMaterial(material_id: 300, count: 65_535),
+  ]
+  let #(effects, _, _) =
+    world_entry_support.entry_with_materials(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 1, faction: 166, level: 1),
+      materials: held,
+    )
+  let state = state_of(frames: world_entry_support.frames_of(effects:))
+  assert bit_array.byte_size(state.supply_satchel_counts) == 1024
+    as "opcode.0x25e: 512 values of 16 bits"
+  list.each(held, fn(material) {
+    assert count_at(
+        counts: state.supply_satchel_counts,
+        material_id: material.material_id,
+      )
+      == material.count
+      as "opcode.0x25e: the count of material N is value N, little-endian"
+  })
+  assert count_at(counts: state.supply_satchel_counts, material_id: 2) == 0
+    as "opcode.0x25e: a material with no saved count sends 0"
+  assert count_at(counts: state.supply_satchel_counts, material_id: 0) == 0
+    as "opcode.0x25e: index 0 has no material row and sends 0"
+}
+
+pub fn a_character_with_no_saved_counts_sends_only_zeros_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(effects, _, _) =
+    world_entry_support.entry_with_materials(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 1, faction: 166, level: 1),
+      materials: [],
+    )
+  let state = state_of(frames: world_entry_support.frames_of(effects:))
+  assert state.supply_satchel_counts == <<0:size(8192)>>
+    as "opcode.0x25e.safe_body: no saved count sends all zeros"
+  let #(effects, _, _) =
+    world_entry_support.entry_with_materials(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 1, faction: 166, level: 1),
+      materials: [HeldMaterial(material_id: 11, count: 1)],
+    )
+  let state = state_of(frames: world_entry_support.frames_of(effects:))
+  assert state.supply_satchel_counts
+    == <<0:size(176), 1:size(16)-little, 0:size(8000)>>
+    as "opcode.0x25e: one saved count changes only its own two bytes, at byte 22"
 }

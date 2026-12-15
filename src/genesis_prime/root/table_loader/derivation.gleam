@@ -5,6 +5,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/experience
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/loot_take
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -79,6 +80,8 @@ import gleam/set.{type Set}
 /// - The quest-start items: each item that sets Item2 `quest2IdActivation` with the row of its quest,
 ///   which a drop reads for the quest's faction rule, whose missing Quest2 row fails the load
 ///   (genesis_prime/character/quest/quest_start_item).
+/// - The satchel materials: the TradeskillMaterial row each item is the satchel's item of
+///   (genesis_prime/character/item/supply_satchel).
 /// - The pickup looks: the creature and display the client's chooser gives each loot, whose missing
 ///   Creature2DisplayGroupEntry or Creature2DisplayInfo row fails the load
 ///   (genesis_prime/shared/unit/pinata_look).
@@ -162,6 +165,7 @@ pub fn all() -> List(store.Derivation) {
     objective_action.derivation(),
     collect_source.derivation(),
     quest_start_item.derivation(),
+    supply_satchel.derivation(),
     pinata_look.derivation(),
     passed_in_value.derivation(),
     tool_link.derivation(),

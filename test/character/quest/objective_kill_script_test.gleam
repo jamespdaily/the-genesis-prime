@@ -391,6 +391,7 @@ fn settle(
     unix_ms:,
     now_ms: 0,
     scripts: kill_rows(objectives: kills),
+    materials: [],
   )
 }
 

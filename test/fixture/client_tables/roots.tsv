@@ -2796,3 +2796,6 @@ Item2	2109	an item of type 49, category 10 and family 2: only its family has a L
 Item2	1136	an item of type 298, category 7 and family 15: no LootPinataInfo row names it, so it takes the default creature	pinata_look_test
 Item2	29004	(a dye, set 101 of one entry, one in a stack)	character_generic_unlock_rule_test
 Item2	91233	(a dye, set 210 of one entry, 99 in a stack)	character_generic_unlock_rule_test
+Item2	78089	(item of material 1)	supply_satchel_test
+Item2	14781	(item of material 11)	supply_satchel_test
+Item2	12542	(item2Id column of material 1, no material)	supply_satchel_test

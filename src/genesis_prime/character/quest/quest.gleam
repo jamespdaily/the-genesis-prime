@@ -74,7 +74,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/platform/step/step.{type LogLevel}
-import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
@@ -291,7 +291,7 @@ pub fn can_accept(
     #(0x42, fn() { level_and_quests(quest:, asker:, mask:) }),
     #(0x80, fn() { exclusions(quest:, asker:) }),
     #(0x10, fn() { reputation(tables:, quest:, asker:) }),
-    #(0x20, fn() { prerequisite_item(quest:, asker:) }),
+    #(0x20, fn() { prerequisite_item(tables:, quest:, asker:) }),
     #(0x400, fn() { prerequisite_met(tables:, quest:, asker:) }),
     #(0x800, fn() { path(quest:, asker:) }),
     #(0x2000, fn() { log_has_room(tables:, quest:, asker:) }),
@@ -755,7 +755,9 @@ const counted_locations = [0, 1, 8, 9]
 /// client text names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds them): a
 /// gap, listed in `gaps()`.
 pub fn held_count(
+  tables _tables: table_store.Tables,
   items items: List(HeldItem),
+  materials _materials: List(HeldMaterial),
   item2_id item2_id: Item2Id,
 ) -> Int {
   list.fold(items, 0, fn(total, item) {
@@ -772,13 +774,16 @@ pub fn held_count(
 /// Check 7: the item the quest needs, 0 for none, held in one of the counted locations
 /// (`0x140552550` refuses a count of 0, and a stack holds at least one).
 fn prerequisite_item(
+  tables tables: table_store.Tables,
   quest quest: Quest2,
   asker asker: Asker,
 ) -> Result(Nil, Stop) {
   refuse_when(
     when: quest.preq_item != 0
       && held_count(
+      tables:,
       items: asker.checker.items,
+      materials: asker.checker.materials,
       item2_id: Item2Id(quest.preq_item),
     )
       == 0,

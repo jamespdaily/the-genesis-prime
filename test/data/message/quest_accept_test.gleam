@@ -36,6 +36,7 @@
 ////   109 condition (Worlds 1537, 1634 and 3460 refused).
 //// - Dorian Walker (Creature2 74812) gives quest 10528, which needs 10520 completed.
 
+import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/quest/quest.{
   type Asker, type Taken, type Verdict, Acceptable, Asker, NotRead, Refused,
 }
@@ -48,7 +49,7 @@ import genesis_prime/data/table/quest2.{type Quest2, Quest2}
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldItem, type QuestRow, Accepted, ActiveQuest, ActiveRow, HeldItem,
-  HeldReputation,
+  HeldMaterial, HeldReputation,
 }
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/quest/prerequisite.{Factions, Player}
@@ -675,6 +676,64 @@ pub fn accept_needs_the_prerequisite_item_held_test() -> Nil {
     as "9793 with the item in the bank"
 }
 
+/// Quest 3627 (Dominion, preq_flags 8) with the prerequisite item changed to Omni-Plasm 14781,
+/// the item of TradeskillMaterial row 11. The real rows name no material as a prerequisite item
+/// (`quest_accept_tables_test`), so the row is the real one with this item.
+fn needing_omni_plasm() -> Quest2 {
+  Quest2(..row(3627), preq_item: 14_781)
+}
+
+pub fn a_quest_item_check_counts_the_satchel_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `0x1403ac840` adds the satchel's u16 at +0xa8+idx*2 when mask & 0x42; check 7 passes 0x303.
+  let ready = dominion_asker(log: [])
+  assert verdict(
+      quest: needing_omni_plasm(),
+      asker: quest_support.with_materials(ready, materials: [
+        HeldMaterial(material_id: 11, count: 3),
+      ]),
+    )
+    == Acceptable
+    as "3 held in the satchel make the count the check reads 3, not 0"
+  assert verdict(quest: needing_omni_plasm(), asker: ready) == Refused(code: 7)
+    as "an empty satchel and no item is a count of 0, which the client refuses"
+  assert verdict(
+      quest: needing_omni_plasm(),
+      asker: quest_support.with_materials(ready, materials: [
+        HeldMaterial(material_id: 12, count: 3),
+      ]),
+    )
+    == Refused(code: 7)
+    as "another material's count is not the item's"
+  assert quest.held_count(
+      tables: character_tables.shared(),
+      items: [item(item2_id: 14_781, location: 1, bag_index: 0)],
+      materials: [HeldMaterial(material_id: 11, count: 3)],
+      item2_id: Item2Id(14_781),
+    )
+    == 4
+    as "the bag's 1 and the satchel's 3 are one count"
+}
+
+pub fn a_quest_item_check_counts_no_satchel_for_a_mask_without_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let held = [HeldMaterial(material_id: 11, count: 3)]
+  let counted = fn(mask) {
+    supply_satchel.counted(
+      tables: character_tables.shared(),
+      held:,
+      item2_id: Item2Id(14_781),
+      mask:,
+    )
+  }
+  assert counted(0x303) == 3 as "0x303, the mask of check 7, holds bit 1"
+  assert counted(0x42) == 3 as "bit 1 or bit 6 adds the satchel (0x1403ac840)"
+  assert counted(0x2) == 3
+  assert counted(0x40) == 3
+  assert counted(0x301) == 0 as "a mask with neither bit adds nothing"
+  assert counted(0x0) == 0
+}
+
 const locations_8_and_9 =
   "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is"
 
@@ -686,8 +745,10 @@ pub fn held_count_counts_locations_8_and_9_and_names_them_a_gap_test() -> Nil {
   use <- unitest.tag("gaps")
   let counted = fn(location) {
     quest.held_count(
+      tables: character_tables.shared(),
       items: [item(item2_id: 6873, location:, bag_index: 0)],
       item2_id: Item2Id(6873),
+      materials: [],
     )
   }
   assert counted(8) == 1 as "location 8 counts"

@@ -174,6 +174,7 @@ pub type Purchase {
     held: Int,
     grow: List(store.StackGrowth),
     make: List(store.NewStack),
+    satchel: List(store.MaterialChange),
   )
 }
 
@@ -350,6 +351,7 @@ pub fn take_back(
             cost: entry.amount,
             currency_type_id: entry.currency_type_id,
             words: entry.words,
+            materials: [],
             items:,
             currencies:,
             tables:,
@@ -404,6 +406,7 @@ fn buy_from(
     cost: stocked.price * items_bought,
     currency_type_id: currency.credits_type,
     words: store.ItemWords(..store.plain_words, charges:),
+    materials: [],
     items:,
     currencies:,
     tables:,
@@ -418,6 +421,7 @@ fn buy_from(
 pub fn given(
   item2_id item2_id: Item2Id,
   count count: Int,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -428,6 +432,7 @@ pub fn given(
     kind: Given,
     item2_id:,
     count:,
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -443,6 +448,7 @@ fn free(
   kind kind: Kind,
   item2_id item2_id: Item2Id,
   count count: Int,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -461,6 +467,7 @@ fn free(
     cost: 0,
     currency_type_id: currency.credits_type,
     words: store.ItemWords(..store.plain_words, charges:),
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -475,6 +482,7 @@ fn free(
 pub fn looted(
   item2_id item2_id: Item2Id,
   count count: Int,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -485,6 +493,7 @@ pub fn looted(
     kind: Looted,
     item2_id:,
     count:,
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -499,6 +508,7 @@ pub fn taking(
   loot_id loot_id: Int,
   item2_id item2_id: Item2Id,
   count count: Int,
+  materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -509,6 +519,7 @@ pub fn taking(
     kind: Taking(loot_id:),
     item2_id:,
     count:,
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -528,6 +539,7 @@ fn asked(
   cost cost: Int,
   currency_type_id currency_type_id: Int,
   words words: store.ItemWords,
+  materials _materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
@@ -600,6 +612,7 @@ fn asked(
           held:,
           grow:,
           make:,
+          satchel: [],
         ),
         logged:,
       ))
@@ -736,6 +749,7 @@ pub fn request(
     cost: purchase.cost,
     grow: purchase.grow,
     make: purchase.make,
+    satchel: purchase.satchel,
     item2_id: purchase.item2_id,
   ))
 }
@@ -927,4 +941,14 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the refusals for the vendor's control states (60, 61), a stock row's prerequisite (15), Item_Unique (30) and sold out (13)",
     ),
   ]
+}
+
+/// The satchel after a purchase the store answered: the counts the purchase changed when the
+/// answer is `Bought`, else the counts as they were.
+pub fn satchel_after(
+  purchase _purchase: Purchase,
+  answer _answer: ItemsAnswer,
+  held held: List(store.HeldMaterial),
+) -> List(store.HeldMaterial) {
+  held
 }

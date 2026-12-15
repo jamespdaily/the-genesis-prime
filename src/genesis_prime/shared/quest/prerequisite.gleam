@@ -60,7 +60,7 @@ import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
-import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/column_reading.{type ColumnVerdict}
 import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/player/top_zone
@@ -463,6 +463,8 @@ pub fn no_tradeskill_tiers() -> Dict(Int, Int) {
 pub type Checker {
   Checker(
     items: List(HeldItem),
+    /// The counts the supply satchel holds, by material id.
+    materials: List(HeldMaterial),
     book: List(Spell4BaseId),
     world_difficulty: Int,
     in_duel: Bool,

@@ -290,6 +290,7 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
           ),
         ),
       ],
+      satchel: [],
     )
     as "opcode.0xbe: one item for the 67 the window shows, against the 100 held, in the first empty slot"
   assert vendor_purchase.request(
@@ -298,29 +299,32 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
-    == store.Items(store.BuyFromVendor(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      currency_type_id: 1,
-      held: 100,
-      cost: 67,
-      grow: [],
-      make: [
-        NewStack(
-          location: 1,
-          bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 1,
-            item_flags: 0,
-            expires_at_unix_ms: None,
+    == store.Items(
+      store.BuyFromVendor(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: character_support.epoch(1),
+        currency_type_id: 1,
+        held: 100,
+        cost: 67,
+        grow: [],
+        make: [
+          NewStack(
+            location: 1,
+            bag_index: 0,
+            stack_count: 1,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 1,
+              item_flags: 0,
+              expires_at_unix_ms: None,
+            ),
           ),
-        ),
-      ],
-      item2_id: Item2Id(14_838),
-    ))
+        ],
+        item2_id: Item2Id(14_838),
+        satchel: [],
+      ),
+    )
     as "the store is asked to take the price off the total held and add the item, fenced by the login's epoch"
 }
 
@@ -707,6 +711,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
           ),
         ),
       ],
+      satchel: [],
     )
     as "the entry's 3 items for the entry's 40 credits, not the 3 x 67 of the stock, into the held stack's room then the first empty slot"
   assert vendor_purchase.request(
@@ -715,29 +720,32 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
-    == store.Items(store.BuyFromVendor(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      currency_type_id: 1,
-      held: 100,
-      cost: 40,
-      grow: [StackGrowth(item_guid: 12, held_count: 48, new_count: 50)],
-      make: [
-        NewStack(
-          location: 1,
-          bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
+    == store.Items(
+      store.BuyFromVendor(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: character_support.epoch(1),
+        currency_type_id: 1,
+        held: 100,
+        cost: 40,
+        grow: [StackGrowth(item_guid: 12, held_count: 48, new_count: 50)],
+        make: [
+          NewStack(
+            location: 1,
+            bag_index: 0,
+            stack_count: 1,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 0,
+              item_flags: 0,
+              expires_at_unix_ms: None,
+            ),
           ),
-        ),
-      ],
-      item2_id: Item2Id(14_838),
-    ))
+        ],
+        item2_id: Item2Id(14_838),
+        satchel: [],
+      ),
+    )
     as "the store is asked as for a buy: the entry's price off the total, the items added"
   // The store's answer: the new total, the grown stack's 0x17F, the new stack's 0x111, both
   // with the reason 16 (Item.CodeEnumItemUpdateReason Buyback), then the 0xBD naming the entry.
@@ -1223,6 +1231,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
           ),
         ),
       ],
+      satchel: [],
     )
     as "the entry's 60 Glory against the 80 Glory held, not the credits"
   assert vendor_purchase.request(
@@ -1231,29 +1240,32 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
-    == store.Items(store.BuyFromVendor(
-      account_id: AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: character_support.epoch(1),
-      currency_type_id: 7,
-      held: 80,
-      cost: 60,
-      grow: [],
-      make: [
-        NewStack(
-          location: 1,
-          bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
+    == store.Items(
+      store.BuyFromVendor(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: character_support.epoch(1),
+        currency_type_id: 7,
+        held: 80,
+        cost: 60,
+        grow: [],
+        make: [
+          NewStack(
+            location: 1,
+            bag_index: 0,
+            stack_count: 1,
+            words: store.ItemWords(
+              random_stats: 0,
+              charges: 0,
+              item_flags: 0,
+              expires_at_unix_ms: None,
+            ),
           ),
-        ),
-      ],
-      item2_id: Item2Id(16_053),
-    ))
+        ],
+        item2_id: Item2Id(16_053),
+        satchel: [],
+      ),
+    )
     as "the store is asked to take the 60 off the 80 Glory held"
   let made =
     vendor_support.in_bag(guid: 500, item2_id: 16_053, index: 0, count: 1)
@@ -1686,6 +1698,7 @@ fn given_as(
     vendor_purchase.given(
       item2_id: Item2Id(item2_id),
       count:,
+      materials: [],
       items:,
       currencies: credits,
       tables: character_tables.shared(),
@@ -1722,6 +1735,7 @@ fn given_purchase(
     held:,
     grow:,
     make:,
+    satchel: [],
   )
 }
 
@@ -1996,6 +2010,7 @@ pub fn buying_stand_in_refused_test() -> Nil {
     vendor_purchase.looted(
       item2_id: Item2Id(14_838),
       count: 1,
+      materials: [],
       items: [],
       currencies: vendor_support.credits(total: 0),
       tables:,

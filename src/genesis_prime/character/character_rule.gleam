@@ -2223,6 +2223,7 @@ fn settle(
     held_objectives: rules.quests.held_objectives,
     unix_ms: step.unix_milliseconds(now:),
     now_ms: now.monotonic_ms,
+    materials: state.materials,
   )
 }
 
@@ -2765,6 +2766,7 @@ fn collect_owed_by(
       items: state.items,
       holding: state.loot_holder,
       event:,
+      materials: state.materials,
     )
   State(
     ..state,
@@ -2851,6 +2853,7 @@ fn loot_started(
           items: state.items,
           holding: state.loot_holder,
           item: item2_id,
+          materials: state.materials,
         )
       {
         True ->
@@ -3032,6 +3035,7 @@ fn loot_take_started(
           loot_id:,
           item2_id: drop.item2_id,
           count: drop.count,
+          materials: state.materials,
           items: state.items,
           currencies: state.currencies,
           tables: rules.tables,
@@ -3176,6 +3180,7 @@ fn loot_drawn(
       items: state.items,
       holding: state.loot_holder,
       item: Item2Id(item),
+      materials: state.materials,
     )
     && quest_start_item.allows(
       tables: rules.tables,
@@ -3255,6 +3260,7 @@ fn loot_granted(
     taken: vendor_purchase.looted(
       item2_id:,
       count:,
+      materials: state.materials,
       items: state.items,
       currencies: state.currencies,
       tables: rules.tables,
@@ -3646,6 +3652,7 @@ fn wearer_of(
     tradeskills: state.tradeskills,
     achievements: state.achievements,
     loadout: rules.loadout,
+    materials: state.materials,
   )
 }
 
@@ -3803,6 +3810,7 @@ fn given(
     vendor_purchase.given(
       item2_id:,
       count:,
+      materials: state.materials,
       items: state.items,
       currencies: state.currencies,
       tables: rules.tables,

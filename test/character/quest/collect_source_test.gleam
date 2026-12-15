@@ -96,6 +96,7 @@ fn owed(
     items:,
     holding: loot_holder.empty(),
     event:,
+    materials: [],
   )
   |> list.map(fn(item) { item.value })
 }
@@ -349,6 +350,7 @@ pub fn two_open_objectives_for_one_item_take_their_shortage_once_test() -> Nil {
       items:,
       holding: loot_holder.empty(),
       event: kill,
+      materials: [],
     )
     == [Item2Id(81_821)]
     as "one kill owes 1 of the item, not 1 for each of the two objectives"
@@ -358,6 +360,7 @@ pub fn two_open_objectives_for_one_item_take_their_shortage_once_test() -> Nil {
       items: held(item2: 81_821, count: 5),
       holding: loot_holder.empty(),
       event: kill,
+      materials: [],
     )
     == []
     as "5 held: the shortage of both is 0"
@@ -402,6 +405,7 @@ fn rollable(
     items:,
     holding: loot_holder.empty(),
     item: Item2Id(item),
+    materials: [],
   )
 }
 

@@ -1069,6 +1069,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       cost:,
       grow:,
       make:,
+      satchel: _,
       item2_id:,
     ) ->
       buy_from_vendor(
@@ -2703,6 +2704,7 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        materials: [],
         titles: list.map(title_rows, fn(row) {
           store.HeldTitle(title_id: row.title_id, revoked: row.revoked)
         }),

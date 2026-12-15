@@ -395,6 +395,14 @@ pub fn with_items(asker asker: Asker, items items: List(HeldItem)) -> Asker {
   Asker(..asker, checker: prerequisite.Checker(..asker.checker, items:))
 }
 
+/// The asker holding these supply satchel counts, which the checker carries for the quest checks.
+pub fn with_materials(
+  asker asker: Asker,
+  materials materials: List(store.HeldMaterial),
+) -> Asker {
+  Asker(..asker, checker: prerequisite.Checker(..asker.checker, materials:))
+}
+
 /// Runs the body on the fixture's tables with these QuestObjective cells changed (the
 /// objective's id, the column and its new value), built on the body's heap.
 pub fn with_objectives(

@@ -459,6 +459,19 @@ pub type HeldTitle {
   HeldTitle(title_id: Int, revoked: Bool)
 }
 
+/// What a character holds of one crafting material in its supply satchel
+/// (`character_supply_satchel`): the TradeskillMaterial id, below 512, and the count of 1 to 65535
+/// that the client's 0x199 and 0x25E carry in 16 bits. A material with no row holds none.
+pub type HeldMaterial {
+  HeldMaterial(material_id: Int, count: Int)
+}
+
+/// A change of one material's count in the supply satchel that a purchase saves with its items:
+/// the count the satchel held (`held`, 0 for no row) and the count it holds after (`after`).
+pub type MaterialChange {
+  MaterialChange(material_id: Int, held: Int, after: Int)
+}
+
 /// What an account holds of its daily login (`account_daily_login`): the login days counted
 /// (`login_days`), the days in a row up to the last one counted (`streak`), the UTC day
 /// number of the last day counted (`last_login_day`, days since 1970-01-01; 0 for no day) and
@@ -929,7 +942,8 @@ pub type ItemsRequest {
   /// `held` of the currency `currency_type_id` (the total the connection holds; a missing
   /// row reads as 0) and at least `cost`: one statement that takes `cost` off that
   /// currency, raises each stack of `grow` from its `held_count` to its `new_count`, and
-  /// inserts a stack of the Item2 `item2_id` for each of `make`. Answered by `Bought` with
+  /// inserts a stack of the Item2 `item2_id` for each of `make`, and sets each material of
+  /// `satchel` to its `after` only while the satchel holds its `held`. Answered by `Bought` with
   /// the amount of that currency left and the rows made.
   BuyFromVendor(
     account_id: AccountId,
@@ -940,6 +954,7 @@ pub type ItemsRequest {
     cost: Int,
     grow: List(StackGrowth),
     make: List(NewStack),
+    satchel: List(MaterialChange),
     item2_id: Item2Id,
   )
   /// A sale to a vendor, all or none, only while the character holds exactly `held` of
@@ -1337,7 +1352,9 @@ pub type WorldAnswer {
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
   /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
   /// a character's own only; none for a character with no row) and the titles it owns (`titles`,
-  /// by CharacterTitle id, a character's own only; none for a character with no row) and its ignore and rival entries
+  /// by CharacterTitle id, a character's own only; none for a character with no row) and the
+  /// crafting materials its supply satchel holds (`materials`, by TradeskillMaterial id; none
+  /// for a satchel that holds none) and its ignore and rival entries
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
   /// an account that holds none) and the residence it holds (`residence`; `None` for a character
@@ -1371,6 +1388,7 @@ pub type WorldAnswer {
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
     titles: List(HeldTitle),
+    materials: List(HeldMaterial),
     daily_login: HeldDailyLogin,
     generic_unlocks: List(Int),
     friendships: List(HeldFriendship),

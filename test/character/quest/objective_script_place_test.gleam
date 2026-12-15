@@ -135,6 +135,7 @@ fn settle_sets(
     unix_ms:,
     now_ms: 0,
     scripts:,
+    materials: [],
   )
 }
 
@@ -590,6 +591,7 @@ pub fn a_timed_stand_in_completes_before_its_deadline_and_not_after_test() -> Ni
       unix_ms:,
       now_ms: 200_000,
       scripts: objective.no_rows(),
+      materials: [],
     )
   assert told(effects: before.effects)
     == [

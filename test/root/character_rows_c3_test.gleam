@@ -2138,17 +2138,20 @@ pub fn interaction_rows_3_test() -> Nil {
     )
   let assert [Ask(request: back, ..)] = outs as "the buy back asks the store"
   assert back
-    == store.Items(store.BuyFromVendor(
-      account_id: store.AccountId(7),
-      character_id: store.character_id(42),
-      session_epoch: state.saves.session_epoch,
-      currency_type_id: 1,
-      held: 102,
-      cost: 2,
-      grow: [store.StackGrowth(item_guid: 500, held_count: 3, new_count: 5)],
-      make: [],
-      item2_id: id.Item2Id(20_791),
-    ))
+    == store.Items(
+      store.BuyFromVendor(
+        account_id: store.AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: state.saves.session_epoch,
+        currency_type_id: 1,
+        held: 102,
+        cost: 2,
+        grow: [store.StackGrowth(item_guid: 500, held_count: 3, new_count: 5)],
+        make: [],
+        item2_id: id.Item2Id(20_791),
+        satchel: [],
+      ),
+    )
     as "opcode.0xbb: the entry's 2 items for the 2 credits the sale paid, back into the held stack of 3"
   let #(bought_back, outs) =
     settling(

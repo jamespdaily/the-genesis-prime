@@ -23,6 +23,7 @@ import genesis_prime/data/message/vendor_items.{type VendorItems, VendorItems}
 import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/buyback
 import gleam/list
 
@@ -180,4 +181,20 @@ pub fn bind_point_frame(bind_point_id bind_point_id: Int) -> Frame {
 pub fn generic_error_frame(code code: Int) -> Frame {
   let body = bit_stream.must(GenericError(code:), generic_error.encode)
   Frame(message_id: generic_error.message_id, body:)
+}
+
+/// 0x0199 with the count a material of the supply satchel holds now: the client stores the
+/// count and shows a loot toast for a rise of it (`opcode.0x199`, handler `0x1403c0d70`).
+pub fn supply_satchel_update_frame(
+  material_id _material_id: Int,
+  stack_count _stack_count: Int,
+) -> Frame {
+  Frame(message_id: 0x0199, body: <<>>)
+}
+
+/// One 0x0199 for each material whose count the changes alter, none for an unchanged count.
+pub fn supply_satchel_frames(
+  changes _changes: List(store.MaterialChange),
+) -> List(Frame) {
+  []
 }

@@ -152,29 +152,32 @@ fn ask_buy(
   let assert Ok(_sent) =
     worker.ask(
       scene.store.name,
-      Items(store.BuyFromVendor(
-        account_id: account,
-        character_id: store.character_id(number: character_id),
-        session_epoch: character_support.epoch(epoch),
-        currency_type_id: 1,
-        held: 1000,
-        cost: 100,
-        grow: [],
-        make: [
-          store.NewStack(
-            location: 1,
-            bag_index: 5,
-            stack_count: 1,
-            words: ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
+      Items(
+        store.BuyFromVendor(
+          account_id: account,
+          character_id: store.character_id(number: character_id),
+          session_epoch: character_support.epoch(epoch),
+          currency_type_id: 1,
+          held: 1000,
+          cost: 100,
+          grow: [],
+          make: [
+            store.NewStack(
+              location: 1,
+              bag_index: 5,
+              stack_count: 1,
+              words: ItemWords(
+                random_stats: 0,
+                charges: 0,
+                item_flags: 0,
+                expires_at_unix_ms: None,
+              ),
             ),
-          ),
-        ],
-        item2_id: Item2Id(14_838),
-      )),
+          ],
+          item2_id: Item2Id(14_838),
+          satchel: [],
+        ),
+      ),
       account_store_support.ask_ends_at_ms(),
       fn(answer) { process.send(reply, answer) },
     )

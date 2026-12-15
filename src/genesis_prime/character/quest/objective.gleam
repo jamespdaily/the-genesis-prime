@@ -75,7 +75,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_event.{
@@ -915,6 +915,7 @@ pub fn settle_on(
   log log: QuestLog,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
   zones zones: List(Int),
   facts facts: unit_facts.Facts,
   numbers numbers: GameNumbers,
@@ -928,6 +929,7 @@ pub fn settle_on(
     log:,
     tables:,
     items:,
+    materials:,
     zones:,
     place: facts.place,
     standing: fn() { unit_standing.of_facts(tables:, facts:) },
@@ -985,6 +987,7 @@ pub fn settle(
   log log: QuestLog,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
   zones zones: List(Int),
   place place: Place,
   standing standing: fn() -> List(unit_standing.Standing),
@@ -1012,7 +1015,12 @@ pub fn settle(
                   settling:,
                   quest:,
                   index:,
-                  value: quest_rules.held_count(items:, item2_id:),
+                  value: quest_rules.held_count(
+                    tables:,
+                    items:,
+                    materials:,
+                    item2_id:,
+                  ),
                   now_ms:,
                 )
               Error(Nil) -> settling

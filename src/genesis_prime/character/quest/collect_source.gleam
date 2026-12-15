@@ -38,7 +38,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
-import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/quest/objective_event.{type Event, Killed, Used}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -85,12 +85,13 @@ pub fn owed(
   view view: QuestView,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
   holding holding: Holder,
   event event: Event,
 ) -> List(Item2Id) {
   case event {
     Killed(target:, ..) ->
-      shortages(view:, tables:, items:, holding:)
+      shortages(view:, tables:, items:, materials:, holding:)
       |> list.filter(fn(found) {
         let #(_, _, objective, _) = found
         pane_lists_creatures(tables:, objective:)
@@ -104,7 +105,8 @@ pub fn owed(
     Used(target:, unit:, by_item: False, ..) ->
       linked_uses(view:, tables:, target:, spawn: unit.spawn_id)
       |> list.filter(fn(found) {
-        held(items:, holding:, item: found.3) < { found.2 }.count
+        held(tables:, items:, materials:, holding:, item: found.3)
+        < { found.2 }.count
       })
       |> items_of
     Used(by_item: True, ..)
@@ -119,10 +121,11 @@ pub fn short(
   view view: QuestView,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
   holding holding: Holder,
   item item: Item2Id,
 ) -> Bool {
-  list.any(shortages(view:, tables:, items:, holding:), fn(found) {
+  list.any(shortages(view:, tables:, items:, materials:, holding:), fn(found) {
     found.3 == item
   })
 }
@@ -191,10 +194,12 @@ pub fn rollable(
   view view: QuestView,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
   holding holding: Holder,
   item item: Item2Id,
 ) -> Bool {
-  !quest_item(tables:, item:) || short(view:, tables:, items:, holding:, item:)
+  !quest_item(tables:, item:)
+  || short(view:, tables:, items:, materials:, holding:, item:)
 }
 
 /// Whether the unit is one a use of gives an open collect objective its item: a creature a
@@ -323,22 +328,26 @@ fn shortages(
   view view: QuestView,
   tables tables: table_store.Tables,
   items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
   holding holding: Holder,
 ) -> List(#(Int, Int, quest_row.Objective, Item2Id)) {
   open_collects(view:, tables:)
   |> list.filter(fn(found) {
-    held(items:, holding:, item: found.3) < { found.2 }.count
+    held(tables:, items:, materials:, holding:, item: found.3)
+    < { found.2 }.count
   })
 }
 
 /// How many of the item the player holds: in the bags (`quest.held_count`) and in the drops
 /// that lie for the player, which the take will put there.
 fn held(
+  tables tables: table_store.Tables,
   items items: List(HeldItem),
+  materials materials: List(HeldMaterial),
   holding holding: Holder,
   item item: Item2Id,
 ) -> Int {
-  quest.held_count(items:, item2_id: item)
+  quest.held_count(tables:, items:, materials:, item2_id: item)
   + loot_holder.count_of(holder: holding, item2_id: item)
 }
 

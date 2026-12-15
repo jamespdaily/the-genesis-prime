@@ -120,7 +120,8 @@ import gleam/string
 /// 265 with the vendor sweep: six tests of a bot beside the seven vendors, each on a real connection: the 21-item stock of Supplier Ingavak bought and sold at the prices the client's formula gives, a character with no credits refused each buy, a Dominion character at a vendor of its own faction, a Dominion character refused the window of an Exile vendor, the Buyback list the sales leave, and the gate part that holds the 150 stock rows to the baseline.
 /// 264 with the cut of the real-node test of a stuck bot's report: the report's words are a pure function (`root/unreached_report`) tested on its own, so no real node is needed to prove them.
 /// 265 with a dye used on the client's unlock request: a player holding Item2 29004 sends the 0x0400 for it and is answered with the 0x0148 of the used-up dye, the 0x0982 with the set's entry and the 0x0985 result 1 in that order, and finds the entry in the 0x0981 of the next login after a real drop. No layer below holds the socket, the store's commit of the item's removal with the account's entry and the next entry's burst together.
-pub const ceiling = 265
+/// 266 with a taken crafting material: the one drop of Omni-Plasm is taken on a real connection, the client's 0x0199 is the only frame the satchel's part sends (no 0x017F, no 0x0111), and the 0x0361 of the collect quest 9077 counts it. No layer below holds the socket, the store's commit of the count and the quest's objective frame together.
+pub const ceiling = 266
 
 /// A function that starts the server's listener or application.
 pub type Starter {

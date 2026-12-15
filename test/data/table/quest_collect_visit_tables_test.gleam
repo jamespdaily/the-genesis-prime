@@ -323,6 +323,7 @@ pub fn a_type_4_objective_with_no_item_row_gives_nothing_and_is_listed_test() ->
             unit: quest_support.unit_ref(unit_id: 11),
             by_item: False,
           ),
+          materials: [],
         )
         == []
         as "a use of a linked creature gives no item the Item2 table lacks"
