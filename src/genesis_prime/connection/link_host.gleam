@@ -129,8 +129,9 @@ pub fn carried_out(
 }
 
 /// A stop that shortened the budget of an end whose save waits to be asked again, to a time
-/// the wait does not fit in, gives the retry up now, with the notice the end held: its timer
-/// would fire after the bound.
+/// the wait does not fit in, takes the retry now, for its timer would fire after the bound: the
+/// same save is asked again at once with the time left, and the end is given up only when no
+/// time is left (`character_rule` `retry_due`), with the notice the end held.
 fn stopped(
   handled handled: exchange.Handled(Session),
   now now: Now,

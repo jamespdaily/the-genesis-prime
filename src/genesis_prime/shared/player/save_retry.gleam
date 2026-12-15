@@ -29,7 +29,10 @@
 //// at most one save period plus the retry window.
 
 /// What the save is for: an end of the connection (`after_save.Leaving`) or the periodic save
-/// (`after_save.Playing`). A camp's and a rejoin's saves are not retried.
+/// (`after_save.Playing`). A camp's and a rejoin's saves are not retried, and neither is the save
+/// of an end the unit's own last message brings (a logout the unit ends, a lost map): that end has
+/// no budget (`character_rule` `time_left_ms` is 0), so a refused save of it ends the connection
+/// with the place not saved. A gap, stated here as the retry's own limit.
 pub type Why {
   End
   Periodic

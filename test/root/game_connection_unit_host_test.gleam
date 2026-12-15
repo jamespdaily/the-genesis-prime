@@ -1215,6 +1215,7 @@ pub fn an_end_while_the_periodic_pull_is_out_supersedes_the_pull_and_saves_witho
     let #(_, ended) = game_connection.step(state, Input(now: now(), event:))
     assert the_pull_steps_in(support.effects_of(ended), address)
       == [
+        TimerStarted(connection_state.end_deadline_timer, after_ms: 4000),
         TimerCancelled(connection_state.report_deadline_timer(request: 1)),
         TimerStarted(
           connection_state.report_deadline_timer(request: 2),
@@ -1224,7 +1225,7 @@ pub fn an_end_while_the_periodic_pull_is_out_supersedes_the_pull_and_saves_witho
       ]
       as {
         name
-        <> ": the deadline of request 1 is cancelled, the deadline of request 2 starts within the end's 4,000 ms, and the unit is told to report request 2, in this order"
+        <> ": the end's deadline timer starts, the deadline of request 1 is cancelled, the deadline of request 2 starts within the end's 4,000 ms, and the unit is told to report request 2, in this order"
       }
     assert support.asked(ended) == None && !support.stops(ended)
       as { name <> ": the save waits for the new pull's report" }
@@ -1308,6 +1309,7 @@ pub fn an_end_while_an_ask_and_the_periodic_pull_are_both_out_saves_and_ends_tes
     )
   assert the_pull_steps_in(support.effects_of(ended), address)
     == [
+      TimerStarted(connection_state.end_deadline_timer, after_ms: 4000),
       TimerCancelled(connection_state.report_deadline_timer(request: 1)),
       TimerStarted(
         connection_state.report_deadline_timer(request: 2),
@@ -1315,7 +1317,7 @@ pub fn an_end_while_an_ask_and_the_periodic_pull_are_both_out_saves_and_ends_tes
       ),
       UnitTold(request: 2),
     ]
-    as "the end supersedes the periodic pull while the recipe's ask is out"
+    as "the end starts its deadline timer and supersedes the periodic pull while the recipe's ask is out"
   let report = the_last_report()
   let #(saving, saved) =
     game_connection.step(pulling, the_report_of(address:, request: 2))

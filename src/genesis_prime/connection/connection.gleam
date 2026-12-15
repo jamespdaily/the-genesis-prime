@@ -170,7 +170,7 @@ pub fn step(
               ),
               plays: 0,
               paused: False,
-              ending_by_ms: None,
+              ending: None,
               recoveries: connection_state.no_recoveries,
               status: NotPlaying,
             )
@@ -330,7 +330,7 @@ fn input_settled(
 /// client sends then is not heard.
 fn asking(session: Session) -> Bool {
   game_link.asking(session.linking)
-  || session.ending_by_ms != None
+  || session.ending != None
   || case session.status {
     Waiting(..) -> True
     InWorld(..) | NotPlaying -> False
@@ -876,6 +876,8 @@ fn timer_due(
       connection_world.save_due(session:, now:)
     _ if timer == connection_state.save_retry_timer ->
       connection_world.save_retry_due(session:, now:)
+    _ if timer == connection_state.end_deadline_timer ->
+      connection_state.end_deadline_due(session:)
     _ if timer == connection_state.quest_reset_timer ->
       connection_world.quest_reset_due(session:, now:)
     _ if timer == connection_state.daily_login_timer ->
