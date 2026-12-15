@@ -484,7 +484,8 @@ pub fn summon_checks_without_the_content_only_tables_are_smaller_by_their_size_t
 }
 
 pub fn every_creature2_row_summons_the_same_after_the_drop_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(264_000)
+  use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.with_content_tables()
   let checks =

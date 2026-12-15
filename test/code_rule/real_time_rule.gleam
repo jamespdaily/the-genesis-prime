@@ -979,45 +979,53 @@ pub type LongTest {
   )
 }
 
-/// The tests that may ask for a deadline over the runner's limit, with the part's time on CI
-/// (run 49592353055, 2026-12-15) that the part's limit is set from. The two world-data tests
-/// were ended at 60 s there, so their time is a guess.
+/// The tests that may ask for a deadline over the runner's limit, each with its longest time on
+/// CI, which `check`'s limit for its part is three times (`part_limits`; the bot test's limit is
+/// the 1500 s wall cap's less). The world-data tests passed under the part's earlier limit of
+/// 150 s and their own time is not reported, so 150 s is their bound.
 pub fn long_tests() -> List(LongTest) {
   [
     LongTest(
       "test/root/game_wire_quest_test.gleam",
       "twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
       "bot-measure",
-      73_000,
-      "twelve bots on fresh servers, the part's whole job",
+      639_000,
+      "twelve bots on fresh servers one after the other, the part's whole job (run 49585903314)",
     ),
     LongTest(
       "test/root/vendor_sweep_gate_part_test.gleam",
       "gate_part_runs_on_fresh_databases_test",
       "vendor-sweep",
-      85_000,
-      "the vendor gate on fresh databases, the part's whole job",
+      89_000,
+      "the vendor gate on fresh databases, the part's whole job (run 49608692889)",
+    ),
+    LongTest(
+      "test/shared/creature/spawn_summon_test.gleam",
+      "every_creature2_row_summons_the_same_after_the_drop_test",
+      "real-tables",
+      88_000,
+      "a whole-table sweep of every Creature2 row, not a measure; it moves to a pure test in #2279 and #2281 (run 49593137589)",
     ),
     LongTest(
       "test/tools/fixture_tables_test.gleam",
       "the_committed_files_are_what_the_generator_makes_from_the_client_test",
       "client-suite",
       190_000,
-      "the generator reads the client for every table, the part's whole job",
+      "the generator reads the client for every table, the part's whole job (run 49592353055)",
     ),
     LongTest(
       "test/data/table/world_data_counts_test.gleam",
       "no_started_trainer_fights_on_sight_test",
       "world-data",
-      100_000,
-      "loads the world content on a cold run",
+      150_000,
+      "loads the world content on a cold run: passed under 150 s (run 49608692889)",
     ),
     LongTest(
       "test/data/table/receiver_class_tables_test.gleam",
       "the_coverage_run_lists_the_receiver_gaps_with_their_counts_test",
       "world-data",
-      100_000,
-      "loads the world content on a cold run",
+      150_000,
+      "loads the world content on a cold run: passed under 150 s (run 49608692889)",
     ),
   ]
 }

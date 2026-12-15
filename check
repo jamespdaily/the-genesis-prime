@@ -967,16 +967,19 @@ wait_for_status() {
 # run's report counts no passed test, because a shard that skipped every test must not pass. The
 # serial run may run none: a shard holds a serial test only by chance.
 
-# part_limits: the parts whose whole job is one test that runs a whole measure, which cannot be
-# cut to the runner's 60 s without cutting what it measures. One row each: the part, its limit in
-# ms (the part's measured CI time and half again) and its reason. A part's run is given
-# --timeout with its limit, so a hung test is still ended and named; every other part and the
-# shards keep 60 s. The tests are listed in test/code_rule/real_time_rule.gleam (long_tests), whose
-# rule reads this table.
-part_limits='bot-measure 110000 twelve_bots_on_fresh_servers_match_the_baseline runs twelve bots on fresh servers: 73 s on CI (run 49592353055)
-vendor-sweep 128000 gate_part_runs_on_fresh_databases runs the vendor gate on fresh databases: 85 s on CI (run 49592353055)
-client-suite 285000 the_committed_files_are_what_the_generator_makes reads the client for every table: 190 s on CI (run 49592353055)
-world-data 150000 no_started_trainer_fights_on_sight and the_coverage_run_lists_the_receiver_gaps load the world content: ended at 60 s on CI (run 49592353055), their time not known, so 150 s is a guess to set from the next report'
+# part_limits: the parts whose tests run past the runner's 60 s: a whole measure, a whole-table
+# sweep or a one-time build that each test's own process pays. One row each: the part, its limit
+# in ms (three times the longest the part's test took on CI, which only has to catch a hang), the
+# test or build, and the measured time as its reason. A part's run is given --timeout with its
+# limit, so a hung test is still ended and named; every other part and the shards keep 60 s. The
+# tests over 60 s are listed in test/code_rule/real_time_rule.gleam (long_tests) and the builds
+# in test/support/one_time_build_test.gleam; both read this table.
+part_limits='bot-measure 1200000 twelve_bots_on_fresh_servers_match_the_baseline runs twelve bots one after the other on fresh servers: 639 s on CI (the rows summed, run 49585903314), whose three times is over the 1500 s wall cap, so the limit is 1200 s
+vendor-sweep 267000 gate_part_runs_on_fresh_databases runs the vendor gate on fresh databases: 89 s on CI (run 49608692889)
+item-sweep 357000 every test of the part asks for item_sweep_run, a one-time build of 66 to 69 s on CI that each test pays in its own process: the part ran 119 s on CI (run 49601971552)
+real-tables 264000 every_creature2_row_summons_the_same_after_the_drop sweeps every Creature2 row: 88 s on CI (run 49593137589)
+client-suite 570000 the_committed_files_are_what_the_generator_makes reads the client for every table: 190 s on CI (run 49592353055)
+world-data 450000 no_started_trainer_fights_on_sight and the_coverage_run_lists_the_receiver_gaps load the world content: each ended under 150 s on CI (run 49608692889), their own time not reported'
 
 # part_limit_arguments PART: `--timeout LIMIT` for a part with a row in part_limits, nothing for
 # any other run (it keeps the 60 s that genesis_prime_test sets).

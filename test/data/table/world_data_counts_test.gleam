@@ -716,7 +716,7 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
 }
 
 pub fn no_started_trainer_fights_on_sight_test() -> Nil {
-  use <- owned_test.run(150_000)
+  use <- owned_test.run(450_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
