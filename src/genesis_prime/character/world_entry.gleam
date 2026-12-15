@@ -2589,6 +2589,7 @@ fn attachment(
         items: 0,
         gear: 0,
         path: 0,
+        title: 0,
       )),
     )
   }

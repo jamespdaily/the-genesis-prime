@@ -262,6 +262,7 @@ pub fn character(number number: Int) -> store.Character {
     look: [],
     bones: [],
     naming: store.NameStands,
+    shown_title_id: 0,
   )
 }
 

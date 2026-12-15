@@ -114,7 +114,9 @@ pub type Naming {
 /// place has: world 0 is no World row, so its zone and position mean nothing
 /// and are not read (opcode.0xad). `look` and `bones` are what the create
 /// request carried: the look's labels with their values, and each bone value as
-/// the 32 bits of its float. `naming` is the entry's rename bit.
+/// the 32 bits of its float. `naming` is the entry's rename bit. `shown_title_id` is the
+/// CharacterTitle id the character shows beside its name (0 for none), which the player picks in
+/// the character window.
 pub type Character {
   Character(
     character_id: CharacterId,
@@ -129,6 +131,7 @@ pub type Character {
     look: List(LookEntry),
     bones: List(Int),
     naming: Naming,
+    shown_title_id: Int,
   )
 }
 
@@ -740,6 +743,17 @@ pub type TitlesRequest {
     session_epoch: SessionEpoch,
     title_id: Int,
   )
+  /// Stores the CharacterTitle id `title_id` (0 for none) as the title the character shows: one
+  /// statement, in the transaction that holds the character's row lock, that sets the character's
+  /// `shown_title_id` only while its `session_epoch` is still `session_epoch`. The owned set is not
+  /// read: the rule decides that a title may be shown. Answered by `ForTitles`, never with
+  /// `TitleAlreadyStored`.
+  SaveShownTitle(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    title_id: Int,
+  )
 }
 
 /// What the player's bind point asks the store.
@@ -1279,21 +1293,22 @@ pub type AchievementsAnswer {
   AchievementsRefused(constraint: String)
 }
 
-/// What the store answers a `SaveTitle`.
+/// What the store answers a `SaveTitle` or a `SaveShownTitle`.
 pub type TitlesAnswer {
-  /// The title is stored: the character's `session_epoch` was the request's and it did not own
-  /// the title.
+  /// The title is stored: for a `SaveTitle`, the character's `session_epoch` was the request's and
+  /// it did not own the title; for a `SaveShownTitle`, it was the request's and the title is the
+  /// character's shown title now.
   TitleSaved
-  /// The character's `session_epoch` was the request's and it already owned the title, by an
-  /// earlier save whose answer was not seen.
+  /// A `SaveTitle` only: the character's `session_epoch` was the request's and it already owned
+  /// the title, by an earlier save whose answer was not seen.
   TitleAlreadyStored
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
   TitleNotHeld
   /// The database refused the row for the check constraint of this name
   /// (`character_title_id_fits_14_bits`: the id is 1 to 16383, what the client's messages
-  /// carry), which a title the rule grants never breaks: a bug of the server's, so nothing was
-  /// stored.
+  /// carry; `character_shown_title_id_fits_14_bits`: 0 to 16383), which a title the rule grants or
+  /// shows never breaks: a bug of the server's, so nothing was stored.
   TitleRefused(constraint: String)
 }
 

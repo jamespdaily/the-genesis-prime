@@ -43,6 +43,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
+//// SavingShownTitle an answer of the titles ─▶ ReadSavingShownTitle   (TitleSaved, TitleNotHeld,
+////                                        TitleRefused; TitleAlreadyStored is an invariant failure)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no copy and no 0x189
+////                                                follow; the next login loads what the table holds)
 //// Unlocking   an answer of the items   ─▶ ReadUnlocking   (the total after, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -238,6 +244,10 @@ pub type Kind {
   /// The CharacterTitle `title_id` the store is asked to save (a grant of `!title`): the held
   /// list and the one 0x18A wait for the store's answer.
   SavingTitle(title_id: Int)
+  /// The CharacterTitle `title_id` the player picked in the character window (0 for none), which
+  /// the store is asked to save as the title the character shows: the rule changes nothing and
+  /// sends nothing until the answer.
+  SavingShownTitle(title_id: Int)
   /// The bind of the BindPoint id `bind_point_id` the store is asked to save (the unit's cast
   /// bound at a Transmat Terminal): the id and the client's message 0x16D wait for the store's
   /// answer.
@@ -375,6 +385,8 @@ pub type Reading {
   )
   /// The answer of a saved title.
   ReadSavingTitle(title_id: Int, answer: store.TitlesAnswer)
+  /// The answer of a saved shown title.
+  ReadSavingShownTitle(title_id: Int, answer: store.TitlesAnswer)
   /// The answer of a saved bind point.
   ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
   /// The answer of a character's row to the request `asked`.
@@ -437,6 +449,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingShownTitle(..)
     | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
@@ -470,6 +483,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingShownTitle(..)
     | Binding(..)
     | Informing(..)
     | Finding(..)
@@ -502,6 +516,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingShownTitle(..)
     | Binding(..)
     | Informing(..)
     | Finding(..)
@@ -659,6 +674,8 @@ fn expects(kind kind: Kind) -> Expects {
       })
     SavingTitle(title_id:) ->
       ExpectsTitles(fn(answer) { ReadSavingTitle(title_id:, answer:) })
+    SavingShownTitle(title_id:) ->
+      ExpectsTitles(fn(answer) { ReadSavingShownTitle(title_id:, answer:) })
     Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
 }
@@ -738,6 +755,8 @@ fn what(kind kind: Kind) -> String {
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
     SavingTitle(title_id:) ->
       "the save of the title " <> int.to_string(title_id)
+    SavingShownTitle(title_id:) ->
+      "the save of the shown title " <> int.to_string(title_id)
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
     ClaimingDailyLogin(..) -> "the claim of the daily login days"
     UnlockingGeneric(item:, ..) ->
@@ -805,6 +824,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
+    SavingShownTitle(..) -> asked_for(kind:, asked: "a shown title save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
     Finding(..) -> asked_for(kind:, asked: "a find of a character by name")

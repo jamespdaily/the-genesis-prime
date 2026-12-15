@@ -56,6 +56,7 @@ fn roxo() -> store.Character {
     look: [],
     bones: [],
     naming: NameStands,
+    shown_title_id: 0,
   )
 }
 

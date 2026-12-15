@@ -287,6 +287,8 @@ fn taken(message message: ClientMessage) -> Taken {
       )
     client_message.DailyLoginRewardsRequest(..) ->
       ByCharacter(character.DailyLogin)
+    client_message.TitleShowRequest(message:) ->
+      ByCharacter(character.TitleShowRequest(title_id: message.title_id))
     client_message.GenericUnlockRequest(message:) ->
       ByCharacter(character.GenericUnlock(request: message))
     client_message.PathUnlockRequest(message:) ->
@@ -301,7 +303,6 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.ClientWrapper(..)
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
-    | client_message.TitleShowRequest(..)
     | client_message.PremiumLockboxKeyRequest(..)
     | client_message.TakeMeHomeRequest(..) -> Outside
   }

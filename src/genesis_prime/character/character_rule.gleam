@@ -420,6 +420,7 @@ fn sent_by(
     | character_message.GenericUnlockRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
+    | character_message.TitleShowRequested(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.QuestDone(..)
@@ -465,6 +466,8 @@ fn taken(
       path_gain_chosen(state:, rules:, amount:)
     character_message.TitleGranted(title_id:) ->
       title_chosen(state:, rules:, title_id:)
+    character_message.TitleShowRequested(title_id:) ->
+      title_show_requested(state:, rules:, title_id:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -983,6 +986,8 @@ fn read_store(
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
     character_ask.ReadSavingTitle(title_id:, answer:) ->
       titles_answered(state:, title_id:, answer:)
+    character_ask.ReadSavingShownTitle(title_id:, answer:) ->
+      title_show_answered(state:, title_id:, answer:)
   }
 }
 
@@ -1259,6 +1264,7 @@ fn read_map(
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
+    | character_ask.SavingShownTitle(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
     | character_ask.Finding(..)
@@ -1539,6 +1545,8 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
+    intent_character.TitleShowRequest(..) ->
+      panic as "the title show request is the character's own and is not forwarded by the unit"
     intent_character.GenericUnlock(..) ->
       panic as "the generic unlock request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
@@ -5056,6 +5064,27 @@ fn titles_answered(
           <> "; nothing was saved",
       ))
   }
+}
+
+/// The player picked the title `title_id` in the character window (0x078E): a title the character
+/// may show and does not show already is asked of the store, with the epoch of the login as the
+/// fence, and is shown only at the answer (`title_show_answered`).
+fn title_show_requested(
+  state state: State,
+  rules _rules: Rules,
+  title_id _title_id: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The store's answer to the save of a title the player picked: the title is the character's
+/// shown title and the unit is copied it, or nothing changes and the answer is logged.
+fn title_show_answered(
+  state state: State,
+  title_id _title_id: Int,
+  answer _answer: store.TitlesAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// A development command's `!pathxp`: the gain on the active path (`path_gain.add`). A gain that

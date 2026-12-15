@@ -439,7 +439,7 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
   #(
     State(..entered.character, chat:),
     rules,
-    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 0),
+    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 0, title: 0),
   )
 }
 

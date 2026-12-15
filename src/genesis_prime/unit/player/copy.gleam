@@ -39,7 +39,7 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, BarsChanged, GearChanged, ItemsChanged, LevelChanged,
-  PathChanged, QuestsChanged,
+  PathChanged, QuestsChanged, TitleChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -105,7 +105,7 @@ pub fn applied(
         // follows every input (`take.settled`, `visibility_check.checked`) reads the path the
         // same way, so a creature a path gates is shown or hidden by the input that applied
         // the copy.
-        QuestsChanged(..) | PathChanged(..) ->
+        QuestsChanged(..) | PathChanged(..) | TitleChanged(..) ->
           Ok(Copied(state: held, outs: written, standing: False))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.

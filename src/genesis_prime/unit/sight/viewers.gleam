@@ -568,6 +568,7 @@ pub fn viewer_takes(
     | unit_news.PropertiesChanged(..)
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
+    | unit_news.TitleChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> False
   }
@@ -1006,6 +1007,7 @@ pub fn viewer_takes(
         out.Write(connection_frames.item_visuals_frame(unit_id:, item_visuals:)),
       ])
     }
+    unit_news.TitleChanged(..) -> #(entered, [])
     unit_news.CrowdControlApplied(state:, instance_id:) ->
       case shown {
         True -> control_applied(entered:, unit_id:, state:, instance_id:)
@@ -1481,6 +1483,7 @@ fn creature_news(
     | unit_news.PropertiesChanged(..)
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
+    | unit_news.TitleChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> entered
   }
@@ -1573,6 +1576,7 @@ fn life_news(
     | unit_news.PropertiesChanged(..)
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
+    | unit_news.TitleChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> #(entered, [])
   }

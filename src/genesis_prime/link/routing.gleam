@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, GenericUnlock, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, TitleShow, GenericUnlock, PathUnlock, PathChange, RewardRotation or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -108,6 +108,7 @@ import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/terrain_loaded
+import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
 import genesis_prime/data/message/trade_cancel
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
@@ -218,6 +219,8 @@ pub type Feature {
   Friendship
   /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
   DailyLogin
+  /// The client's choice of the title to show, 0x078E (genesis_prime/character/title_grant).
+  TitleShow
   /// The client's use of the generic unlock of a held item, 0x0400
   /// (genesis_prime/character/generic_unlock).
   GenericUnlock
@@ -562,6 +565,14 @@ const table = [
     daily_login_rewards_request.message_id,
     InsideWorldMessage,
     DailyLogin,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    title_show_request.message_id,
+    InsideWorldMessage,
+    TitleShow,
     Character,
     [],
     [AtWorld],

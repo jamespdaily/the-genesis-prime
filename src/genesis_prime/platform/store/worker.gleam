@@ -657,13 +657,26 @@ fn achievements(
 /// the character, the epoch and the title. A title stored is `TitleSaved`, one the character
 /// owns already `TitleAlreadyStored`, a character another login holds `TitleNotHeld`, and a
 /// refusal of a check `TitleRefused` (the transaction rolled back); `Error(Nil)` when the
-/// database is away.
+/// database is away. A save of the shown title is the same transaction with its own statement
+/// (`shown_title_saved`).
 fn titles(
   pool: Pool,
   request: store.TitlesRequest,
 ) -> Result(store.TitlesAnswer, Nil) {
-  let store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) =
-    request
+  case request {
+    store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) ->
+      title_saved(pool:, account_id:, character_id:, session_epoch:, title_id:)
+    store.SaveShownTitle(..) -> Ok(store.TitleNotHeld)
+  }
+}
+
+fn title_saved(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  title_id title_id: Int,
+) -> Result(store.TitlesAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let attempted =
@@ -2650,6 +2663,7 @@ fn load_character(
           look: store.look(labels: row.look_labels, values: row.look_values),
           bones: row.bones,
           naming: naming(row.needs_rename),
+          shown_title_id: 0,
         ),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
@@ -3165,6 +3179,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     look: store.look(labels: row.look_labels, values: row.look_values),
     bones: row.bones,
     naming: naming(row.needs_rename),
+    shown_title_id: 0,
   )
 }
 

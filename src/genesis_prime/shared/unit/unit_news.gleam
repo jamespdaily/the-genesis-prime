@@ -203,6 +203,11 @@ pub type News {
   /// (genesis_prime/shared/item/look); a viewer that first sees the unit gets the current
   /// visuals in its 0x262 instead.
   LookChanged(item_visuals: List(ItemVisual))
+  /// The title the player shows changed to `title_id` (a CharacterTitle id, 0 for none): 0x189
+  /// (opcode.0x189), written when the viewer's client shows the unit and dropped otherwise. Only a
+  /// player's connection sends it, for its own unit; a viewer that first sees the unit gets the
+  /// title in its 0x262 instead (`opcode.0x262.player_fields`).
+  TitleChanged(title_id: Int)
   /// The last source of the cast `cast_id` that the player holds from another player's
   /// cast has ended: the viewer that was listed the cast by this player's create and not
   /// told it by its caster writes a 0x811 naming the player (opcode.0x811), and any other
