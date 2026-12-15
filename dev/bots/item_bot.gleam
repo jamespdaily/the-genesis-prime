@@ -10,6 +10,7 @@ import genesis_prime/data/message/buyback_added
 import genesis_prime/data/message/buyback_entry.{type BuybackEntry}
 import genesis_prime/data/message/buyback_removed
 import genesis_prime/data/message/currency_changed.{type CurrencyChanged}
+import genesis_prime/data/message/generic_error.{type GenericError}
 import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added
@@ -47,6 +48,8 @@ pub type Answer {
     swapped: List(ItemsSwapped),
     /// 0x56A: an item action the server refused.
     refused: List(ItemActionFailed),
+    /// 0x106: a generic error, whose code is the refusal a vendor action gets.
+    generic_errors: List(GenericError),
     /// 0x919: a currency's new total.
     currencies: List(CurrencyChanged),
     /// 0xBA: an entry added to the Buyback list.
@@ -84,6 +87,7 @@ pub fn answer_in(frames frames: List(Frame)) -> Answer {
       item_action_failed.message_id,
       item_action_failed.decode,
     ),
+    generic_errors: [],
     currencies: bot_frames.decoded(
       frames,
       currency_changed.message_id,
@@ -132,6 +136,16 @@ pub fn open_vendor(
     bot_frames.decoded(frames, vendor_items.message_id, vendor_items.decode)
     as "the server answers a vendor request with one window"
   #(window, have)
+}
+
+/// Right-clicks the unit and reads up to the pong: the window when the server opened one, else
+/// what it wrote instead (a refusal's generic error), and the bytes beyond.
+pub fn try_open_vendor(
+  game _game: Game,
+  have _have: BitArray,
+  unit_id _unit_id: Int,
+) -> #(Result(VendorItems, Answer), BitArray) {
+  panic as "the vendor sweep's try to open a window is not built"
 }
 
 /// Buys `quantity` lots of the window's item at its unique id.
