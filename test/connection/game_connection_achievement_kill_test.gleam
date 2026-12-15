@@ -309,7 +309,7 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
   // ends it drains it.
   let state = in_the_world(tables:, drops: creature_drop.none(), items: [])
   let #(paused_state, _) =
-    connection_support.feed(state:, event: WatchEnded(WatchId(1)))
+    connection_support.feed(state:, event: WatchEnded(WatchId(1), step.Crashed))
   let #(paused_state, killed) =
     connection_support.feed(state: paused_state, event: the_kill())
   assert support.asked(killed) == None

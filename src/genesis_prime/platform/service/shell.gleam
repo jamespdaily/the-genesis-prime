@@ -551,7 +551,10 @@ fn settled(
     [] ->
       case watch.next_unheld_end(running.watches), running.stopping {
         Ok(#(watch, watches)), _ ->
-          next(running: Running(..running, watches:), event: WatchEnded(watch:))
+          next(
+            running: Running(..running, watches:),
+            event: WatchEnded(watch:, end: step.Crashed),
+          )
         Error(Nil), Some(deadline_ms) ->
           next(
             running: Running(..running, stopping: None),
@@ -884,7 +887,13 @@ fn watch_ended(
     Error(Nil) ->
       case watch.ended(watches: running.watches, monitor:) {
         Ok(#(watch, watches)) ->
-          next(running: Running(..running, watches:), event: WatchEnded(watch:))
+          next(
+            running: Running(..running, watches:),
+            event: WatchEnded(
+              watch:,
+              end: runtime.end_kind(runtime.down_reason(down)),
+            ),
+          )
         Error(Nil) -> running
       }
   }

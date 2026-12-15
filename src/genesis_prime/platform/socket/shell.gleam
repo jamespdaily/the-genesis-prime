@@ -1297,7 +1297,7 @@ fn wait_for_input(
       take_next(
         connection:,
         running: Running(..running, watches:),
-        event: step.WatchEnded(watch:),
+        event: step.WatchEnded(watch:, end: step.Crashed),
       )
     Error(Nil), Some(deadline_ms) ->
       take_next(
@@ -1592,7 +1592,10 @@ fn ended(
           take_next(
             connection:,
             running: Running(..running, watches:),
-            event: step.WatchEnded(watch:),
+            event: step.WatchEnded(
+              watch:,
+              end: runtime.end_kind(runtime.down_reason(down)),
+            ),
           )
         Error(Nil) -> keep_open(connection:, running:)
       }

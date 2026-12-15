@@ -968,7 +968,7 @@ pub fn step(
       let #(state, effects) = dropped_from(state:, by:, now_ms:)
       #(state, Effects(effects))
     }
-    WatchEnded(watch:) if watch == run_watch -> #(state, Effects([Stop]))
+    WatchEnded(watch:, ..) if watch == run_watch -> #(state, Effects([Stop]))
     WatchEnded(..) ->
       panic as "a creature watches only its map's run: a watch that ended is not the run's"
     OwnEvent(Asked(..))

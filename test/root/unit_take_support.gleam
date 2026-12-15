@@ -217,6 +217,13 @@ pub fn begin_mail() -> Mail {
   )
 }
 
+/// The mail with which the host of `the_character` ends the unit's stay.
+pub fn leave_mail() -> Mail {
+  mail.FromHost(
+    unit_message.FromCharacterTold(unit_message.Leave(from: the_character())),
+  )
+}
+
 /// The first message a unit sends its character that is a unit's last (`last_message.from_unit`),
 /// taken from `sink` in the order the unit sent them.
 pub fn last_message_in(sink sink: Subject(#(Address, Outgoing))) -> Outgoing {

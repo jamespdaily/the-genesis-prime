@@ -589,7 +589,7 @@ fn routed(
       }
     // The watch a test ends to end the player's map is the unit's own watch on its map: a unit
     // that has begun takes it as the end of its map, and one that has not is the host's loss.
-    step.WatchEnded(watch:) ->
+    step.WatchEnded(watch:, ..) ->
       case watch == connection_state.unit_watch, held {
         True, Some(held) ->
           case held.unit.stage {

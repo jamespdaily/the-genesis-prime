@@ -597,7 +597,11 @@ pub fn the_news_a_connection_sent_before_it_ended_is_relayed_before_its_removal_
       news: players.health(connection: 1, health: 3),
     )
   let #(_, ended) =
-    spawns.feed(state:, at_ms: at_ms + 3, event: WatchEnded(WatchId(1)))
+    spawns.feed(
+      state:,
+      at_ms: at_ms + 3,
+      event: WatchEnded(WatchId(1), step.Crashed),
+    )
   assert healths(relayed: players.relayed(taken: first)) == [#(2, 2)]
     && healths(relayed: players.relayed(taken: second)) == [#(2, 3)]
     as "each news the connection sent is relayed when the map takes it, in order"

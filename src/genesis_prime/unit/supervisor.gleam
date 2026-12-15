@@ -8,10 +8,10 @@
 ////  ├─ unit registry: the `pg` scope, named                   permanent
 ////  ├─ Maps: the registry actor, named                        permanent
 ////  ├─ creature supervisor: factory supervisor, named         permanent
-////  ├─ unit supervisor: factory supervisor, named             permanent   this module
-////  │    └─ one unit per stay: service shell + unit rule, unnamed          temporary
-////  └─ map supervisor: factory supervisor, named              permanent
-////       └─ one map per MapId, unnamed                        temporary
+////  ├─ map supervisor: factory supervisor, named              permanent
+////  │    └─ one map per MapId, unnamed                        temporary
+////  └─ unit supervisor: factory supervisor, named             permanent   this module
+////       └─ one unit per stay: service shell + unit rule, unnamed          temporary
 ////
 //// a map's shell                      unit supervisor                     unit registry
 ////   StartUnit(watch, address, launch)
@@ -26,11 +26,12 @@
 ////   Error: UnitNotStarted(watch, reason) is the rule's next input
 //// ```
 ////
-//// - **It sits after the creature supervisor and before the map supervisor** under
-////   `rest_for_one`: its restart ends every map, whose units end with them, and the unit
-////   registry's or Maps' restart ends it and its units. A host that lost its unit takes the
+//// - **It is the last child, after the map supervisor** under `rest_for_one`: the world's stop
+////   ends it first, so its units give `MapEnded` while their maps stand. Its own restart ends
+////   its units and leaves the maps standing, so each map drops the players whose units ended; the
+////   restart of any child before it ends it and its units. A host that lost its unit takes the
 ////   end of its watch (`UnitLost`), saves the last report it holds and ends with reason 8. A unit
-////   whose map alone ended sends `MapLost` first, and its connection joins the rebuilt map.
+////   whose map alone crashed sends `MapLost` first, and its connection joins the rebuilt map.
 //// - **Each unit is temporary.** A unit that ends is never restarted: its host rebuilds
 ////   nothing and the client logs in again. The restart limit (`service.temporary_factory`) is
 ////   stated and never reached; a unit has `shutdown_ms` to give its last report once the

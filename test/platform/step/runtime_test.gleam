@@ -5,9 +5,11 @@
 //// ended the process.
 
 import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step
 import gleam/dynamic
 import gleam/erlang/atom
 import gleam/erlang/process
+import gleam/list
 import gleam/otp/actor
 import tools/owned_test
 
@@ -46,4 +48,52 @@ pub fn a_start_error_is_a_phrase_for_the_caller_to_put_after_its_subject_test() 
     as "the exit reason is in the phrase, whatever its shape"
   assert runtime.describe_start_error(actor.InitExited(process.Killed))
     == "exited while it started: killed"
+}
+
+pub fn a_down_reason_is_stopped_only_for_shutdown_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reasons measured as the DOWN reasons of a map's run: `shutdown` of a process its
+  // supervisor stopped (and `{shutdown, _}`, the supervisor's own way to end a child), `killed` of
+  // a kill and of a supervisor's timeout, an exception term of a crash. `noproc` is the reason of
+  // a monitor of a process that was already gone; `normal` is a return.
+  let reason = fn(name) { process.Abnormal(atom.to_dynamic(atom.create(name))) }
+  let rows = [
+    #("shutdown", reason("shutdown"), step.Stopped),
+    #(
+      "{shutdown, _}",
+      process.Abnormal(
+        dynamic.array([
+          atom.to_dynamic(atom.create("shutdown")),
+          dynamic.string("a map's end"),
+        ]),
+      ),
+      step.Stopped,
+    ),
+    #("killed", process.Killed, step.Crashed),
+    #(
+      "an exception term",
+      process.Abnormal(
+        dynamic.array([
+          atom.to_dynamic(atom.create("badarg")),
+          dynamic.string("a stack"),
+        ]),
+      ),
+      step.Crashed,
+    ),
+    #("noproc", reason("noproc"), step.Crashed),
+    #("normal", process.Normal, step.Crashed),
+    #(
+      "a tuple that does not start with shutdown",
+      process.Abnormal(
+        dynamic.array([
+          dynamic.int(1),
+          atom.to_dynamic(atom.create("shutdown")),
+        ]),
+      ),
+      step.Crashed,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    assert runtime.end_kind(row.1) == row.2 as row.0
+  })
 }

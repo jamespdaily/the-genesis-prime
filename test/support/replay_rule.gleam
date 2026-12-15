@@ -99,7 +99,7 @@ pub fn step(
       state,
       Effects([connection_rule_support.record(letter: timer_fired, number: n)]),
     )
-    WatchEnded(watch: WatchId(n)) -> #(
+    WatchEnded(watch: WatchId(n), ..) -> #(
       state,
       Effects([connection_rule_support.record(letter: watch_ended, number: n)]),
     )
