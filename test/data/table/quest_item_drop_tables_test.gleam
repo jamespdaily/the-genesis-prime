@@ -45,7 +45,7 @@ fn named_family_24(tables tables: table_store.Tables) -> List(Int) {
 }
 
 pub fn every_family_24_item_with_a_type_4_link_is_refused_to_a_player_who_does_not_need_it_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   // A load without the family's row fails, naming the derivation.
   let assert Ok(without) =
     fixture_tables.remove(

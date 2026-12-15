@@ -226,7 +226,7 @@ fn counts_of(report: Report) -> Result(List(Counted), Nil) {
 }
 
 pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_start")
   use <- unitest.guard(client_tables.present())
   use node <- with_node(
@@ -280,7 +280,7 @@ pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
 }
 
 pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use empty <- recording_support.in_folder
   use node <- with_node(
@@ -308,7 +308,7 @@ pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil
 /// folder holds a whole `look.rec` too. The dashboard is a development tool, so the client has
 /// no say.
 pub fn the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_start")
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder

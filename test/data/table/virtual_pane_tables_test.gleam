@@ -99,7 +99,7 @@ fn class_in(slots slots: List(Slot), found found: Found) -> Result(Class, Nil) {
 }
 
 pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_tables_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let every_slot = list.map(type_32_slots(tables:), fn(slot) { slot.0 })
@@ -200,7 +200,7 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
 }
 
 pub fn quest_3486_slot_1_is_counted_when_a_crystal_guardian_stands_and_stopped_when_none_does_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let slot_1 = Found(quest_id: 3486, index: 1, objective_id: 4485, pane: 4985)
@@ -223,7 +223,7 @@ pub fn quest_3486_slot_1_is_counted_when_a_crystal_guardian_stands_and_stopped_w
 }
 
 pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let slots = unlinked(tables:)

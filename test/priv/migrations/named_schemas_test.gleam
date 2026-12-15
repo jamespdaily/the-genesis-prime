@@ -149,7 +149,7 @@ fn constraints_and_indexes(
 }
 
 pub fn a_moved_database_keeps_its_rows_keys_and_sequences_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(
@@ -237,7 +237,7 @@ fn layout_of(shared: Shared, database: String) -> List(String) {
 }
 
 pub fn a_moved_database_and_a_fresh_one_have_the_same_layout_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let moved =
     database_support.database_before_migration(

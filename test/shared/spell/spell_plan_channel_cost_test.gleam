@@ -56,7 +56,7 @@ fn costs(row: Spell4) -> List(#(Int, Int)) {
 }
 
 pub fn every_costed_channeled_row_plans_its_costs_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = costed_channel_rows(tables)

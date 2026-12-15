@@ -73,7 +73,7 @@ fn outcome_of(tables tables: Tables, effect effect: Spell4Effects) -> String {
 }
 
 pub fn every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -123,7 +123,7 @@ pub fn every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test()
 }
 
 pub fn no_activate_spell_is_refused_for_a_type_42_row_and_the_use_rule_counts_the_rows_it_does_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -234,7 +234,7 @@ fn result_try(
 }
 
 pub fn no_ability_a_player_holds_names_an_objective_left_open_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -325,7 +325,7 @@ pub fn no_ability_a_player_holds_names_an_objective_left_open_test() -> Nil {
 /// never a type 42 row: a type 42 row alone does not keep an item's cast from starting. The
 /// client's own item check (`0x140398cc0`) runs before the spell and refuses what it refuses.
 pub fn an_item_spell_with_a_type_42_row_and_no_activate_row_is_planned_or_refused_for_another_type_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

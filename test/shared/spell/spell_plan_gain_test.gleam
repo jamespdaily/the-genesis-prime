@@ -158,7 +158,7 @@ pub fn telekinetic_strikes_proxy_to_30900_carries_its_psi_point_test() -> Nil {
 }
 
 pub fn the_clients_tables_give_the_same_gains_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let plans = spell_plan.plans(tables: client_tables.shared())
   let assert Ok(relentless) =
@@ -292,7 +292,7 @@ pub fn a_proxy_whose_data_bits_06_names_a_prerequisite_is_kept_behind_it_test() 
 }
 
 pub fn the_five_level_one_proxies_with_a_data_bits_06_are_each_behind_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let plans = spell_plan.plans(tables: client_tables.shared())
   let every = list.flat_map(dict.values(plans), proxies_in)
@@ -363,7 +363,7 @@ fn gains_under_each_struck(
 }
 
 pub fn every_gain_under_an_each_struck_proxy_is_in_phase_0_and_one_level_deep_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let plans = spell_plan.plans(tables: client_tables.shared())
   let gains =

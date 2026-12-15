@@ -246,7 +246,7 @@ pub fn a_databits03_of_1_is_read_the_same_as_0_test() -> Nil {
 // ---- the client's own rows ----
 
 pub fn mode_eradicates_two_exosuit_rows_are_read_from_the_clients_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let plans = spell_plan.plans(tables: client_tables.shared())
   // Mode: Eradicate, 47866, starts 47860 by its Proxy 112552; 47860 holds 112543 and

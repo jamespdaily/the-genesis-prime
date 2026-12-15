@@ -77,7 +77,7 @@ fn impale_children(
 }
 
 pub fn failed_target_gate_sends_nothing_for_that_unit_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(_, steps) =
     support.pressed_until(
       state: stalker_with_two_beasts(),
@@ -102,7 +102,7 @@ const unnamed_creature = 1
 const area_marker = 99_913
 
 pub fn a_creature_gate_on_an_area_row_lists_the_effect_only_on_the_named_creature_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Kept edit: Fluff row 66766 copied into Impale's child 39427, which has the telegraph the root lacks (Spell4 38779 holds no area), behind gate 20210; both creatures stand behind the Stalker, so each gets 39427.
   use tables <- fixture_tables.added(
     table: "Spell4Effects",
@@ -168,7 +168,7 @@ fn deflected_by_unit_42(
 }
 
 pub fn a_creature_gate_on_a_primary_target_row_reads_the_primary_target_it_deflected_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Kept edit: Fluff row 66766 copied into Impale's child 39427 with its target flags 2,
   // the primary target, behind gate 20210. Each Beast is the primary target of its own
   // child; the creature 48404 deflects every strike, so no go of its child hit it.

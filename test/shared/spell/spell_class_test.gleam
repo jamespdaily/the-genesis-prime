@@ -66,7 +66,7 @@ pub fn spell_plan_reads_spell_class_test() -> Nil {
 }
 
 pub fn cancelable_spell_rows_count_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let classes =

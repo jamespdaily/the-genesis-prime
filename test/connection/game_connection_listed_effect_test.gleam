@@ -78,7 +78,7 @@ fn listed_on(go go: SpellGo, unit_id unit_id: Int) -> List(Int) {
 }
 
 pub fn a_warriors_onslaught_press_writes_42908s_go_with_the_scale_row_and_a_viewer_gets_the_same_go_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(state, _) =
     support.entered_on_the_clients_tables(class_id: 1, saved_health: None)
@@ -140,7 +140,7 @@ fn feed_started(
 }
 
 pub fn an_engineers_entry_starts_the_passive_with_its_conversion_and_writes_no_0x93a_for_property_60_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(_, taken) =
     support.entered_on_the_clients_tables(class_id: 2, saved_health: None)

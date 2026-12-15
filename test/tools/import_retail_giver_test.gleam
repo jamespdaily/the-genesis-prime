@@ -852,7 +852,7 @@ pub fn a_second_run_with_the_same_pages_leaves_every_marked_row_unchanged_test()
 }
 
 pub fn a_changed_location_count_replaces_the_row_on_a_rerun_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // each row: what it says, the locations the page lists in the first run and the second, whether
   // an earlier import's row is made to hold no mark between them, and the mark the active row
   // holds after
@@ -928,7 +928,7 @@ pub fn a_dry_run_writes_no_row_and_no_mark_test() -> Nil {
 // ---------------------------------------------------------------- the real record
 
 pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -952,7 +952,7 @@ pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
 }
 
 pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -975,7 +975,7 @@ pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_un
 }
 
 pub fn the_stacks_count_13_places_of_one_name_and_3_places_of_other_names_and_the_vetting_list_holds_38_creatures_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -1019,7 +1019,7 @@ pub fn the_stacks_count_13_places_of_one_name_and_3_places_of_other_names_and_th
 }
 
 pub fn every_written_position_has_a_ground_chunk_and_its_square_is_read_by_the_load_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -1070,7 +1070,7 @@ fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
 }
 
 pub fn the_real_record_marks_103_quests_and_leaves_49_unmarked_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -1128,7 +1128,7 @@ pub fn the_real_record_marks_103_quests_and_leaves_49_unmarked_test() -> Nil {
 }
 
 pub fn every_marked_stand_of_the_real_record_carries_its_pages_location_count_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())

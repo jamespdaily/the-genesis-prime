@@ -439,7 +439,7 @@ pub fn the_type_73_rows_aimed_only_at_other_units_are_counted_as_not_handled_tes
 }
 
 pub fn the_clients_522_type_73_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   assert coverage_support.partial_line("Spell effects", type_number: 73).rows
@@ -714,7 +714,7 @@ pub fn the_type_84_rows_aimed_only_at_other_units_are_counted_as_not_handled_tes
 }
 
 pub fn the_clients_74_type_83_rows_and_9_type_84_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   assert coverage_support.partial_line("Spell effects", type_number: 83).rows
@@ -1628,7 +1628,7 @@ fn counted_prerequisite_columns(
 }
 
 pub fn the_clients_starting_abilities_list_each_left_out_part_by_the_rows_that_name_it_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
@@ -1845,7 +1845,7 @@ pub fn the_clients_starting_abilities_list_each_left_out_part_by_the_rows_that_n
 }
 
 pub fn deja_vu_stays_because_its_gate_names_spells_no_amp_holds_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
@@ -1895,7 +1895,7 @@ fn emm_rows() -> List(#(Int, Int)) {
 }
 
 pub fn the_spend_engine_counts_the_ids_of_both_columns_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   assert emm_rows()
@@ -1967,7 +1967,7 @@ pub fn a_proc_row_the_plan_skips_or_refuses_is_counted_as_not_read_test() -> Nil
 }
 
 pub fn the_clients_3498_proc_rows_count_with_a_stated_gap_and_each_left_out_proc_part_names_its_row_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
@@ -2157,7 +2157,7 @@ pub fn a_conversion_row_aimed_only_at_another_unit_is_counted_as_not_read_test()
 }
 
 pub fn the_clients_rows_of_types_18_81_145_17_and_80_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   list.each(
@@ -2282,7 +2282,7 @@ pub fn the_type_112_rows_the_plan_does_not_read_are_counted_as_not_handled_test(
 const recall_teleport_spells = [49_881, 8568]
 
 pub fn the_coverage_run_plays_the_recall_teleports_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let facts = coverage_support.fact_file()
@@ -2319,7 +2319,7 @@ pub fn the_coverage_run_plays_the_recall_teleports_test() -> Nil {
 }
 
 pub fn the_clients_358_disguise_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 112)
@@ -2342,7 +2342,7 @@ pub fn type_23_is_handled_with_no_gap_test() -> Nil {
 }
 
 pub fn the_despawn_type_is_counted_read_by_the_rows_the_plan_applies_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 97)
@@ -2362,7 +2362,7 @@ pub fn the_despawn_type_is_counted_read_by_the_rows_the_plan_applies_test() -> N
 }
 
 pub fn the_clients_752_unit_state_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 15)
@@ -2371,7 +2371,7 @@ pub fn the_clients_752_unit_state_rows_count_with_a_stated_gap_test() -> Nil {
 }
 
 pub fn the_clients_3288_type_35_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 35)
@@ -2555,7 +2555,7 @@ pub fn type_46_is_handled_with_a_gap_that_names_the_threat_list_test() -> Nil {
 /// named by a quest, unnamed with a schematic row, unnamed with none. The entry's reason
 /// carries each count, computed here from the tables.
 pub fn type_38_rows_by_class_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -2625,7 +2625,7 @@ pub fn type_38_rows_by_class_test() -> Nil {
 /// the same item, so one held item never satisfies two work orders. Jabbithole's "Creates"
 /// item equals the table's output for 461 of 461 such schematics (marked retail source).
 pub fn type_38_schematics_name_an_output_item_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -2653,7 +2653,7 @@ pub fn type_38_schematics_name_an_output_item_test() -> Nil {
 }
 
 pub fn type_38_gap_rows_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

@@ -239,7 +239,7 @@ pub fn a_proxy_item_gets_no_roll_test() -> Nil {
 /// the shield group, and eight proxy items (flags 0x4000, whose stats the client takes from
 /// the Item2 row GameFormula 1214 names, which has no ItemStat: `0x1404445d0.proxy`).
 pub fn every_client_random_stat_row_rolls_to_a_word_the_client_accepts_or_none_with_its_reason_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows =

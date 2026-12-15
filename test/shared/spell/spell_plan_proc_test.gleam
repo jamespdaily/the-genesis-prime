@@ -1175,7 +1175,7 @@ fn procs_of_spell(
 }
 
 pub fn the_proc_rows_of_a_planned_tree_held_by_another_unit_are_read_for_an_ally_or_left_out_for_their_reason_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -1820,7 +1820,7 @@ fn kinds_waiting() -> List(#(Int, String, String)) {
 }
 
 pub fn proc_every_kind_read_or_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let named =
     list.append(

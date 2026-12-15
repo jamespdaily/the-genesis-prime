@@ -54,7 +54,7 @@ fn planned(row row: spell_sweep.Row) -> Bool {
 /// One character of each class the sweep seats (1, 2, 3, 4, 5 and 7) at level 50 reads a bag
 /// of 29 slots: the class's 28 abilities and the Recall item.
 pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let runs = spell_sweep_support.run_of(faction_id: dominion)
@@ -74,7 +74,7 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
 /// the plans hold, and the 13 they leave out, which are refused as an unknown spell (11) or
 /// listed as not pressable (2, the Ground abilities).
 pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let rows = rows_of(runs: spell_sweep_support.run_of(faction_id: dominion))
@@ -100,7 +100,7 @@ pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
 /// after the bot waits out the cooldowns and the resource: a cast, a confirmed go or a go
 /// that struck no one, never no answer and never a refusal.
 pub fn sweep_caster_spells_answer_inside_window_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let rows =
@@ -137,7 +137,7 @@ fn answered(answer: answer.Answer) -> Bool {
 /// The four Targeted abilities (three of class 3, one of class 7) pressed at the creature get
 /// a cast start or a go, and pressed with no target they are refused NoTarget (91).
 pub fn sweep_targeted_spells_answer_at_creature_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let rows =
@@ -163,7 +163,7 @@ pub fn sweep_targeted_spells_answer_at_creature_test() -> Nil {
 /// table's cast time and the sweep's read step. (The finish is not the mark: an effect that
 /// lasts after the last go holds the cast open, as Bio Shell's does for 1000 ms.)
 pub fn sweep_cast_time_within_table_wait_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let rows =
@@ -192,7 +192,7 @@ pub fn sweep_cast_time_within_table_wait_test() -> Nil {
 /// A second press inside the cooldown of an ability whose table gives one is refused with the
 /// kind the table gives: group, then own, then global.
 pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let rows =
@@ -221,7 +221,7 @@ pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
 /// with whom the ring's creature is hostile to: Creature2 73492 is hostile to the Exile only, so
 /// a Dominion press finds no one in reach.
 pub fn sweep_factions_166_and_167_equal_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let table = fn(faction_id) {
@@ -244,7 +244,7 @@ pub fn sweep_factions_166_and_167_equal_test() -> Nil {
 /// A Ground ability is listed "not pressable, client sends 0x009B": the schema has no 0x9B,
 /// so the sweep sends no 0x9A for it.
 pub fn sweep_never_presses_ground_spell_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let runs = spell_sweep_support.run_of(faction_id: dominion)
@@ -271,7 +271,7 @@ pub fn sweep_never_presses_ground_spell_test() -> Nil {
 /// that disagreed with the rows would show as a difference, never as a changed wait; and a row
 /// doctored to a longer cooldown lengthens the wait by as much.
 pub fn sweep_waits_come_from_raw_tables_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

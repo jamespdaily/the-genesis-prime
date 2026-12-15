@@ -1174,7 +1174,7 @@ pub fn a_server_proxy_row_that_cannot_be_planned_stops_the_load_naming_each_test
 }
 
 pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_of_the_spawn_file_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let migrated = database_support.new_database(on: database_support.shared())
   let #(loaded, key) = content_support.load(database: migrated)
   assert loaded == Ok(Nil)
@@ -1246,7 +1246,7 @@ pub fn the_load_puts_a_manifest_holding_the_content_import_digest_and_row_count_
 }
 
 pub fn a_route_row_whose_spline_the_client_lacks_stops_the_load_naming_its_spawn_and_spline_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let spawn_id =
     content_support.count(database:, sql: "select min(id) from spawn")
@@ -1269,7 +1269,7 @@ pub fn a_route_row_whose_spline_the_client_lacks_stops_the_load_naming_its_spawn
 }
 
 pub fn a_route_row_whose_spawn_stands_off_its_spline_stops_the_load_naming_its_spawn_and_spline_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   // A spawn of World 3460 that has no route of the fixture, put on the fixture's spline 22868 (of World 3460), whose
   // nodes are far from it.
@@ -1298,7 +1298,7 @@ pub fn a_route_row_whose_spawn_stands_off_its_spline_stops_the_load_naming_its_s
 
 pub fn the_real_routes_load_into_the_book_beside_their_spawns_and_the_manifest_holds_their_digest_test() -> Nil {
   // deadline: the import and the load of the whole world, shared with the test above
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
@@ -1328,7 +1328,7 @@ const empty_world_content_sql =
   ".claude/skills/playing-live/scripts/empty_world_content.sql"
 
 pub fn the_run_database_the_script_empties_gives_a_load_with_no_manifest_and_no_spawns_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   content_support.plant_import(database:, sha256: content_support.planted_sha)
   assert content_support.count(database:, sql: "select count(*) from spawn") > 0
@@ -1352,7 +1352,7 @@ pub fn the_run_database_the_script_empties_gives_a_load_with_no_manifest_and_no_
 }
 
 pub fn a_load_whose_spawn_import_changes_between_its_two_reads_of_the_content_import_row_is_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   content_support.plant_import(database:, sha256: content_support.planted_sha)
   // The import record is a view over the planted row whose sha256 is the planted one on
@@ -1388,7 +1388,7 @@ create view content_import as select file, rows, imported_at, case when nextval(
 
 pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_85_less_the_38_receiver_stands_they_serve_test() -> Nil {
   // deadline: the shared load takes about 20 s and this test's own load as long, with the import
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -1437,7 +1437,7 @@ pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_85_less_the_38_recei
 
 pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_426_the_spikes_exact_terms_test() -> Nil {
   // deadline: about 20 s measured: the import, the client's tables and the load over the real ground
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
@@ -1509,7 +1509,7 @@ fn paged_keys(
 }
 
 pub fn the_spawn_table_is_read_in_pages_of_at_most_the_page_size_and_gives_the_rows_of_one_query_in_the_same_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   // 2 pages and 1 row of 4, over two worlds, planted out of order.
   let keys = [
@@ -1545,7 +1545,7 @@ pub fn the_spawn_table_is_read_in_pages_of_at_most_the_page_size_and_gives_the_r
 }
 
 pub fn a_page_boundary_inside_a_world_loses_and_repeats_no_row_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   // Ids are not dense, and the second world's ids are lower than the first's.
   let in_order = [
@@ -1579,7 +1579,7 @@ pub fn a_page_boundary_inside_a_world_loses_and_repeats_no_row_test() -> Nil {
 }
 
 pub fn a_table_of_exactly_one_page_and_an_empty_table_both_load_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   plant_spawns(database:, keys: [])
   assert paged_keys(database:, page_size: 4) == []
@@ -1593,7 +1593,7 @@ pub fn a_table_of_exactly_one_page_and_an_empty_table_both_load_test() -> Nil {
 }
 
 pub fn a_content_load_over_unstored_tables_holds_checks_smaller_by_the_route_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let tables = character_tables.content_over(tables: character_tables.shared())
   let #(loaded, key) = content_support.load_over(database:, tables:)
@@ -1982,7 +1982,7 @@ fn the_world_of_the_kill() -> String {
 }
 
 pub fn a_kill_placed_creature_with_a_family_weapon_loads_with_the_guess_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("serial")
   let database = database_support.new_database(on: database_support.shared())
   content_support.change(database:, sql: the_world_of_the_kill())
@@ -2016,7 +2016,7 @@ fn never_striking_in(lines lines: List(String)) -> Int {
 }
 
 pub fn the_load_gives_the_kinds_the_creatures_the_plan_judges_no_strike_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("serial")
   // Creature2 1939 is a Jabbit (race 259) holding nothing the guess reads, with no row of any
   // kind in a migrated database; `row_showing` stands it at faction 1441, Hostile to Exile, so
@@ -2039,7 +2039,7 @@ pub fn the_load_gives_the_kinds_the_creatures_the_plan_judges_no_strike_test() -
 }
 
 pub fn the_kill_table_names_a_creature_to_the_start_and_the_attack_guess_alike_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("serial")
   let tables = character_tables.content_tables()
   // QuestObjectives 14676 and 14681 are kill rows whose reward pane names Creature2 28256: a
@@ -2079,7 +2079,7 @@ pub fn the_kill_table_names_a_creature_to_the_start_and_the_attack_guess_alike_t
 }
 
 pub fn a_creature_with_a_retail_page_keeps_its_retail_attack_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("serial")
   let tables = character_tables.content_tables()
   let before = {
@@ -2116,7 +2116,7 @@ pub fn a_creature_with_a_retail_page_keeps_its_retail_attack_test() -> Nil {
 }
 
 pub fn a_summoned_creature_stays_punching_and_is_counted_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("serial")
   let counted = fn(tables) {
     let database = database_support.new_database(on: database_support.shared())

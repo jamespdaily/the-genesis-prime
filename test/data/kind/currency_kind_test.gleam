@@ -45,7 +45,7 @@ pub fn only_credits_is_credits_and_only_a_currency_of_0_names_none_test() -> Nil
 }
 
 pub fn every_currency_row_of_the_client_decodes_and_row_8_is_other_8_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let rows = currency_type.all(client_tables.shared())
   let ids = list.map(rows, fn(row) { row.id }) |> list.sort(by: int.compare)

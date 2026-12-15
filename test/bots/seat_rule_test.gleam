@@ -49,7 +49,7 @@ const the_maps_places = [
 ]
 
 pub fn a_place_the_tables_hold_is_accepted_and_one_they_do_not_is_refused_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   // World 22 and zones 1100, 1217 and 327 are rows of the fixture tables; world 99999,
   // zone 999999 and every id below 1 are not.
@@ -179,7 +179,7 @@ pub fn a_place_the_tables_hold_is_accepted_and_one_they_do_not_is_refused_test()
 }
 
 pub fn a_faction_or_level_the_tables_do_not_allow_is_refused_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   // The fixture's tables hold the client's CharacterCreation rows of both factions and
   // its XpPerLevel rows 1 to 201, and GameFormula row 145 gives 50.
@@ -279,7 +279,7 @@ pub fn a_faction_or_level_the_tables_do_not_allow_is_refused_test() -> Nil {
 }
 
 pub fn a_hunt_is_refused_for_a_creature_the_client_would_not_target_or_that_has_no_row_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let creatures = [
     #(4064, Error(NotATarget(creature_id: 4064)), "its uiFlags have bit 0x4000"),

@@ -187,7 +187,7 @@ fn plan_and_unit_check(
 }
 
 pub fn the_plan_refuses_the_spells_whose_gate_the_unit_side_cannot_read_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Each effect is a RavelSignal (type 81) behind an apply gate of type 7 on an achievement
   // the character does not hold: Spell4 33659 on a target apply gate (Prerequisite 22486),
@@ -237,7 +237,7 @@ pub fn the_plan_refuses_the_spells_whose_gate_the_unit_side_cannot_read_test() -
 }
 
 pub fn the_activate_rows_behind_a_type_7_gate_stay_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Spell4 40513 and 40620 hold an Activate row behind a type 7 apply gate. The plan has
   // never read an Activate row's apply gate, so both plan, as they did before types 7 and 201

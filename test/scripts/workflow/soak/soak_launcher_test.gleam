@@ -76,7 +76,7 @@ fn every_process_ended(pids pids: List(Int), row row: String) -> Nil {
 }
 
 pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let alive = support.os_pid()
   let dead = support.ended_pid()
   each_row([
@@ -347,7 +347,7 @@ fn run_to_the_copy(
 }
 
 pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   each_row([
     Row(
       "the copy is createdb -T the source on the host Postgres, the old copy dropped first, the source's database settings go onto it, and the migrations run on the copy",
@@ -553,7 +553,7 @@ fn alerts(scene: Scene) -> Int {
 }
 
 pub fn the_soak_launcher_alerts_a_lasting_failure_once_until_it_clears_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use scene <- soak.with_soak_scene
   let broken = Answer(exits: [1], output: "", error: "error: unknown type\n")
   support.plant(scene:, key: "build", answer: broken)
@@ -631,7 +631,7 @@ fn the_table_says_of(names names: List(String)) -> List(String) {
 }
 
 pub fn the_names_the_launcher_gives_its_bots_follow_the_character_name_rule_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use scene <- soak.with_soak_scene
   let ran = soak.run_bots(scene:, count: most_bots)
   exited(ran:, status: 0, row: "twenty bots run")
@@ -674,7 +674,7 @@ pub fn the_names_the_launcher_gives_its_bots_follow_the_character_name_rule_test
 }
 
 pub fn both_calls_of_one_bot_use_the_same_name_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use scene <- soak.with_soak_scene
   let ran = soak.run_bots(scene:, count: 3)
   exited(ran:, status: 0, row: "three bots run")

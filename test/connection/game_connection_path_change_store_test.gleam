@@ -109,7 +109,7 @@ fn asking_to_change(
 }
 
 pub fn a_changed_path_is_listed_loaded_and_sent_with_its_cooldown_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = stored_with_a_cooldown()
   let #(_, state, rules) = support.logged_in(stored:)
   assert state.loaded.path == 0 as "the first login holds path 0"
@@ -204,7 +204,7 @@ pub fn a_changed_path_is_listed_loaded_and_sent_with_its_cooldown_by_the_next_lo
 }
 
 pub fn a_path_change_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = stored_with_a_cooldown()
   let #(_, state, rules) = support.logged_in(stored:)
   let #(asking, outs) = asking_to_change(state:, rules:)
@@ -243,7 +243,7 @@ pub fn a_path_change_that_committed_and_was_not_acknowledged_is_loaded_by_the_ne
 }
 
 pub fn a_path_change_after_another_login_of_the_character_is_refused_and_changes_nothing_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = stored_with_a_cooldown()
   // The first connection's login holds its epoch; the character then logs in a second time.
   let #(_, state, rules) = support.logged_in(stored:)

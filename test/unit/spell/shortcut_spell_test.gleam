@@ -151,7 +151,7 @@ fn names(refusal: Result(String, Nil), naming: List(String)) -> Bool {
 }
 
 pub fn every_item_spell_of_the_client_has_one_outcome_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let shortcuts = shortcut_spell.shortcuts(tables:)
@@ -214,7 +214,7 @@ pub fn every_item_spell_of_the_client_has_one_outcome_test() -> Nil {
 }
 
 pub fn the_six_healing_potions_and_brace_for_impact_are_played_on_the_user_and_give_it_a_heal_or_an_absorb_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let shortcuts = shortcut_spell.shortcuts(tables:)
@@ -298,7 +298,7 @@ type Gives {
 /// joined with `-- TradeskillSchematic2`). No item holds two rows that name a recipe, so the order
 /// is shown on rows the test edits and says so.
 pub fn an_item_spell_teaches_the_type_38_recipes_in_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let taught = fn(tables, spell4_id) {
     case
       shortcut_spell.item_spell_of(
@@ -370,7 +370,7 @@ pub fn an_item_spell_teaches_the_type_38_recipes_in_order_test() -> Nil {
 /// One spell id through the item entry and through the entries that are not an item's: the
 /// quest objective's shortcut plan and the rule that reads a row.
 pub fn the_same_spell_teaches_by_item_and_stays_unread_elsewhere_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Quest objective 13884 casts Spell4 40471; the edit makes it cast Spell4 36956, which Item2
   // 13025 also casts.
   fixture_tables.changed(

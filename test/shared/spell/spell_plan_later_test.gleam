@@ -199,7 +199,7 @@ fn refused_cases() -> List(Refused) {
 }
 
 pub fn a_later_ability_whose_row_is_missing_fails_the_load_but_an_unread_effect_does_not_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(refused_cases(), fn(case_) {
     let sentence =
       refusal(loaded: loaded(added: case_.added, changed: case_.changed))
@@ -406,7 +406,7 @@ pub fn the_shared_fold_plans_or_leaves_out_a_list_of_roots_as_the_later_abilitie
 }
 
 pub fn every_no_prerequisite_row_is_planned_or_listed_unplanned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
@@ -534,7 +534,7 @@ fn freed_and_read(
 }
 
 pub fn the_abilities_held_back_only_by_a_flag_8_hit_row_are_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
@@ -577,7 +577,7 @@ fn telegraph_rows_of(
 }
 
 pub fn every_spell_with_an_until_removed_damage_row_in_an_aura_is_checked_without_that_refusal_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
@@ -659,7 +659,7 @@ pub fn every_spell_with_an_until_removed_damage_row_in_an_aura_is_checked_withou
 }
 
 pub fn telekinetic_storms_plan_holds_row_62036_ticking_for_the_auras_7000_ms_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
@@ -688,7 +688,7 @@ pub fn telekinetic_storms_plan_holds_row_62036_ticking_for_the_auras_7000_ms_tes
 }
 
 pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
@@ -745,7 +745,7 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
 }
 
 pub fn the_five_abilities_the_orders_free_are_planned_and_every_row_of_their_trees_is_read_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)
@@ -819,7 +819,7 @@ fn unread_rows_of(
 }
 
 pub fn every_row_of_the_abilities_with_a_timed_caster_proxy_is_read_but_the_rows_with_a_named_gap_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // The Engineer's stance 47866 (Proxy 121345), the Esper's Spectral Form 58586 (178429),
@@ -844,7 +844,7 @@ pub fn every_row_of_the_abilities_with_a_timed_caster_proxy_is_read_but_the_rows
 }
 
 pub fn the_abilities_refused_only_for_valid_targets_or_for_a_child_centred_on_an_ally_are_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
@@ -877,7 +877,7 @@ pub fn the_abilities_refused_only_for_valid_targets_or_for_a_child_centred_on_an
 }
 
 pub fn the_five_abilities_refused_only_for_a_friendly_area_proxy_are_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
@@ -955,7 +955,7 @@ fn proxy_targets_of(
 }
 
 pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_each_ally_and_the_four_it_frees_are_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -1136,7 +1136,7 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
 }
 
 pub fn every_proxy_row_with_no_ticktime_aimed_at_the_area_of_an_ally_finding_spell_starts_its_child_on_each_ally_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   // Every Proxy row of the table (effectType 26) with no tickTime and the area's bit
@@ -1187,7 +1187,7 @@ pub fn every_proxy_row_with_no_ticktime_aimed_at_the_area_of_an_ally_finding_spe
 }
 
 pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_planned_trees_is_a_modifier_read_for_allies_or_a_lasting_row_with_no_life_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   // Every row of a spell of a planned tree (an ability's, a Surge alternate's, each spell a Proxy
@@ -1411,7 +1411,7 @@ fn changes_the_units_of_the_area(kind kind: spell_plan.Kind) -> Bool {
 }
 
 pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   // The texts of a Proxy at the allies of an area ("yourself and N allies") say the child acts
@@ -1442,7 +1442,7 @@ pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test()
 }
 
 pub fn every_row_of_nullifiers_tree_is_read_and_its_ability_is_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // Nullifier 70757: Proxy 180619 starts the field 58868, whose Fluff 175305 (flags 2) holds
@@ -1469,7 +1469,7 @@ pub fn every_row_of_nullifiers_tree_is_read_and_its_ability_is_planned_test() ->
 }
 
 pub fn restrictors_field_over_the_clients_rows_reads_every_row_and_the_ability_is_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)
@@ -1532,7 +1532,7 @@ pub fn restrictors_field_over_the_clients_rows_reads_every_row_and_the_ability_i
 }
 
 pub fn augmented_blades_tree_is_read_in_full_and_its_ability_is_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // Augmented Blade 46935 (ability 30896): its Proxies start 79753 (whose open Proxy 210304
@@ -1556,7 +1556,7 @@ pub fn augmented_blades_tree_is_read_in_full_and_its_ability_is_planned_test() -
 }
 
 pub fn the_proxies_of_the_three_targeted_root_abilities_start_the_five_counted_children_on_the_press_target_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)

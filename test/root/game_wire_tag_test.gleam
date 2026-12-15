@@ -26,7 +26,7 @@ import support/login_support
 import tools/owned_test
 
 pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_tagged_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])

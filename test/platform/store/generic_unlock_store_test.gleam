@@ -60,7 +60,7 @@ fn account_rows(stored stored: Stored) -> List(Int) {
 }
 
 pub fn account_unlocks_are_listed_on_world_entry_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored =
     account_store_support.stored_holding(worn: [], items: [
       item_charge_support.bag_item(

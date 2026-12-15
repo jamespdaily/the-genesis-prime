@@ -1505,7 +1505,7 @@ fn after_the_passes(
 
 pub fn a_quest_set_aside_is_neither_worked_on_nor_offered_again_test() -> Nil {
   // deadline: 30 s measured: the planner over the fixture tables, a row at a time
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // No quest offered after 3480 is a stop once a type 5 slot is played by its script class
   // (3667 is a place script), so QuestObjective 4770, the one slot of 3667, is edited to type
   // 11 (cast a spell), a kind the plan has no action for: it cannot play 3667. A quest it set
@@ -1588,7 +1588,7 @@ pub fn a_quest_set_aside_is_neither_worked_on_nor_offered_again_test() -> Nil {
 
 pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left_is_a_finish_test() -> Nil {
   // deadline: 60 s measured: the planner over the fixture tables and a scan of every quest
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   // QuestObjective 4770, the one slot of 3667, is edited to type 11 (cast a spell), a kind the
   // plan has no action for: no quest offered after 3480 is otherwise a stop (3667 is a place
   // script), and 3176 and 10130, the quests of a stop class, are not offered in the zone's family.
@@ -2198,7 +2198,7 @@ fn planned_as(
 }
 
 pub fn every_type_14_objective_of_the_tables_is_a_visit_a_press_or_a_named_stop_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Over the client's whole tables, each type 14 objective that a quest holds is planned as
   // the rows say (`worked_out`), and the split is the one measured at 418 objectives: 7
@@ -2289,7 +2289,7 @@ fn the_server_counts_a_use(
 }
 
 pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The planner and the server's counting must agree on what a checklist counts: a stalled
   // press is a press the server does not count. Over the client's whole tables, each way of
@@ -2391,7 +2391,7 @@ pub fn a_type_10_group_objective_is_planned_as_a_press_of_the_cannon_at_the_cast
 }
 
 pub fn every_type_10_objective_that_names_a_group_is_a_press_or_a_named_stop_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Over the client's whole tables, each type 10 objective whose data is not 0 that a quest
   // holds (15 objectives of 14 quests: 4489, 6989, 7038, 9820, 10392, 15858, 16257, 16300,
@@ -2425,7 +2425,7 @@ pub fn every_type_10_objective_that_names_a_group_is_a_press_or_a_named_stop_tes
 }
 
 pub fn the_bot_takes_the_column_the_server_picks_for_a_player_holding_no_cast_and_counts_each_press_it_cannot_judge_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Over every Creature2 that a plan of the client's whole tables presses (a `Press`, or a
   // way of a `PressOneOf`, of any slot's first action), the spell of the bot's column is the

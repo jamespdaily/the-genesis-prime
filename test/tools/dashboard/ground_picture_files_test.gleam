@@ -86,7 +86,7 @@ type RealFolder {
 }
 
 pub fn the_real_ground_of_each_asset_folder_gives_a_picture_of_the_expected_size_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(terrain_support.real_folder_present())

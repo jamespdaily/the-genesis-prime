@@ -24,9 +24,50 @@ type Build {
   Build(family: String, milliseconds: Int)
 }
 
-/// The rows are not measured yet.
+/// Each family with the longest its build took, measured alone on this machine at load
+/// under 6 (`gleam test -- FILE` of a file that builds it prints a build over 1000 ms; a
+/// family that printed none is 999).
 fn builds() -> List(Build) {
-  [Build(family: "\"not_measured\"", milliseconds: 0)]
+  [
+    Build(family: "\"character_content_tables\"", milliseconds: 999),
+    Build(family: "\"client_other_tables\"", milliseconds: 2554),
+    Build(family: "\"client_tables\"", milliseconds: 6184),
+    Build(family: "\"coverage_left_out\"", milliseconds: 1700),
+    Build(family: "\"coverage_measured_\" <> engine_name", milliseconds: 999),
+    Build(family: "\"creature_ground_path_real\"", milliseconds: 999),
+    Build(family: "\"equip_sweep_records\"", milliseconds: 999),
+    Build(family: "\"equip_sweep_requirement\"", milliseconds: 999),
+    Build(family: "\"equip_sweep_slot\"", milliseconds: 999),
+    Build(family: "\"fixture_table_\" <> table", milliseconds: 999),
+    Build(family: "\"fixture_tables\"", milliseconds: 4276),
+    Build(family: "\"fixture_tables_reach\"", milliseconds: 999),
+    Build(family: "\"join_support_start\"", milliseconds: 999),
+    Build(family: "\"parsed:\" <> file.path", milliseconds: 999),
+    Build(family: "\"prerequisite_refusals\"", milliseconds: 999),
+    Build(family: "\"quest_plan_scripts\"", milliseconds: 9376),
+    Build(family: "\"retail_giver_real\"", milliseconds: 999),
+    Build(family: "\"shipment\"", milliseconds: 999),
+    Build(family: "\"source_tree\"", milliseconds: 1135),
+    Build(family: "\"spawn_support_key_without_spawns\"", milliseconds: 999),
+    Build(family: "\"spawn_support_loaded_beast\"", milliseconds: 999),
+    Build(
+      family: "\"spell_sweep_run_\" <> int.to_string(faction_id)",
+      milliseconds: 999,
+    ),
+    Build(family: "\"spell_tables_fixture_areas\"", milliseconds: 999),
+    Build(family: "\"spell_tables_fixture_plans\"", milliseconds: 4289),
+    Build(
+      family: "\"spell_tables_plans_with_server_proxies\"",
+      milliseconds: 999,
+    ),
+    Build(family: "\"spell_tables_server_proxies\"", milliseconds: 999),
+    Build(family: "\"vendor_sweep_expectations\"", milliseconds: 999),
+    Build(family: "\"vendor_sweep_stored_rows\"", milliseconds: 999),
+    Build(family: "\"world_content\"", milliseconds: 999),
+    Build(family: "\"world_content_selection\"", milliseconds: 999),
+    Build(family: "\"world_content_stored_rows\"", milliseconds: 999),
+    Build(family: "key", milliseconds: 999),
+  ]
 }
 
 /// The first argument of every call of `database_support.once` under `test/`, as

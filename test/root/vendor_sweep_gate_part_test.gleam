@@ -34,7 +34,7 @@ const baseline_file = "test/fixture/vendor_sweep/baseline.tsv"
 /// each of the 150 `vendor_item` rows, and its wall time is printed as `vendor_sweep time` and
 /// `N ms`, N a measured number, so a run over the part's 60 s allowance shows.
 pub fn gate_part_runs_on_fresh_databases_test() -> Nil {
-  use <- owned_test.run(1_800_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("vendor_sweep")
   use <- unitest.guard(client_tables.present())
   let assert Ok(text) = simplifile.read(baseline_file)

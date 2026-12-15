@@ -443,7 +443,7 @@ fn broken_claims(drawn: Case) -> List(Claim) {
 }
 
 pub fn the_landing_place_is_the_route_place_at_the_arrival_time_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use drawn <- qcheck.run(
     qcheck.default_config() |> qcheck.with_test_count(100),
     cases(),
@@ -686,7 +686,7 @@ pub fn a_loop_may_jump_only_where_its_position_crosses_a_whole_number_test() -> 
 }
 
 pub fn the_walker_jumps_only_at_a_wrap_and_never_at_a_turn_with_no_wait_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The issue's route (two stops 18 units apart, no wait, straight, base 0): every millisecond of 60 s at modes 0 to 8
   // and speeds 2 to 12. A step over 0.05 units is allowed only where `wraps_between` says the walker's clock wraps,
   // and then by at most the first-to-last distance: so the back-and-forth modes 1, 4, 6, 7 and 8 never step over 0.05

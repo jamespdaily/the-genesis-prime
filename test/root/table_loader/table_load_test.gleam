@@ -109,7 +109,7 @@ fn ids_of_lookup(
 }
 
 pub fn every_client_table_loads_and_holds_the_rows_its_header_and_lookup_name_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let entries = table.entries()
   assert list.length(entries) == 384

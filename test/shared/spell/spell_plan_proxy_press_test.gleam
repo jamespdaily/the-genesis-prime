@@ -234,7 +234,7 @@ pub fn a_proxy_with_no_base_flag_still_names_a_spell4_id_test() -> Nil {
 // Reads the client's own tables after the planted row, so the second part runs alone in the
 // client-suite part of `./check` (tag `client_rows`).
 pub fn a_proxy_number_with_no_spell4_row_is_refused_and_listed_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   let number = 400_000
   // Kept edit: Spell4Effects 96992 made to name a number no Spell4 row holds, with
@@ -374,7 +374,7 @@ pub fn a_proxy_base_with_several_tier_one_rows_is_refused_test() -> Nil {
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn every_press_spell_of_the_client_plans_but_the_two_the_plan_cannot_read_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

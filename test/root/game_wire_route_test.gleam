@@ -111,7 +111,7 @@ fn sees_it_walk(
 }
 
 pub fn a_routed_creature_is_seen_walks_is_struck_and_dies_through_the_whole_server_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])
@@ -325,7 +325,7 @@ fn along_the_route(offset_ms offset_ms: Int) -> Float {
 }
 
 pub fn a_player_walks_up_to_a_patroller_and_is_noticed_where_it_walked_to_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])

@@ -3367,7 +3367,7 @@ pub fn the_bot_answers_the_control_the_server_gives_its_ghost_and_its_body_with_
 }
 
 pub fn a_second_death_in_the_answers_frames_is_answered_with_the_next_offer_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The first choice brings the unit back, and the same write kills it again (the server's
   // 0x88c alive and dead, with an offer after each): the bot's unit is dead after the answer,
   // and the server did take the choice. The next offer is answered, and the quest is resumed.
@@ -3480,7 +3480,7 @@ pub fn a_bot_whose_unit_is_back_before_the_countdown_ends_sends_no_choice_test()
 }
 
 pub fn a_bot_that_dies_on_the_same_quest_three_times_stops_naming_the_quest_and_its_killer_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The creature of 3480 kills the bot at every press: the first and the second death are
   // answered, the third ends the run with the stop that names the quest, the killer and 3.
   let killer =
@@ -3575,7 +3575,7 @@ pub fn a_refusal_of_the_choice_stops_the_bot_with_the_servers_answer_test() -> N
 }
 
 pub fn a_bot_that_dies_away_from_a_press_past_the_landing_ends_the_run_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   // A dead unit cannot act, and a bot can be brought back only by the server's offer
   // (`death_answer`): a halt of a bot whose own unit the server marked dead (0x88c) and made
   // no offer for is the end of the run whatever it names: an unanswered visit, talk or accept,
@@ -3697,7 +3697,7 @@ fn presses_at(sent sent: List(Frame), unit unit: Int) -> List(Int) {
 }
 
 pub fn a_press_after_a_halted_turret_fight_sends_a_new_cast_id_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   // `press_answer` matches an answer to a press by its client cast id, so a press that
   // repeats the id of an earlier one can be answered with the earlier one's confirmation or
   // refusal. Past the landing the fight of a turret that halts (the interrupting press
@@ -3883,7 +3883,7 @@ fn turret_run_past_the_landing(
 }
 
 pub fn a_plan_that_reaches_a_turret_under_open_silence_ends_with_the_typed_stop_and_sends_no_press_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // `quest_plan.kill` gives `DestroyTurret(creature: 73494)` for the kill of quest 10518, and
   // `carry_out` is the one entry to the turret flow, whose waits end on a count of reads and
   // decide on an absence. Under `Open` the bot ends the run at that step with the typed stop,
@@ -4335,7 +4335,7 @@ pub fn under_open_silence_a_death_is_answered_a_late_come_back_is_awaited_and_no
 }
 
 pub fn a_dead_bot_whose_offer_comes_in_a_later_read_answers_it_and_one_whose_offer_never_comes_raises_silent_under_open_silence_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The press of 3480's creature kills the bot's unit, and the server writes the 0x88c in that
   // read with no 0x1b3: the offer is a frame of its own, which a later read can hold. Under
   // `Open` the bot reads again until the offer comes, whichever read holds it while the clock
@@ -4411,7 +4411,7 @@ pub fn a_dead_bot_whose_offer_comes_in_a_later_read_answers_it_and_one_whose_off
 }
 
 pub fn a_dead_bot_whose_window_closed_and_whose_unit_comes_back_in_a_later_read_goes_on_and_one_never_brought_back_raises_silent_under_open_silence_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The offer holds a countdown of 4000 ms, and the read the bot makes after waiting it out
   // holds the window closed with the unit still marked dead: the 0x88c alive is a frame of its
   // own, which a later read can hold. Under `Open` the bot reads again until it comes, as in
@@ -4784,7 +4784,7 @@ fn accept_run(
 }
 
 pub fn an_accept_whose_quest_state_comes_in_a_later_read_goes_on_and_one_that_never_comes_raises_silent_under_open_silence_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The accept of 3480 at its giver (Creature2 11061) is answered with the quest's state
   // (0x35C). Under `Open` the accept's own read holding none is no end: the state is brought
   // from any of the ten reads of the wait, the last one included (evidence is judged before
@@ -4875,7 +4875,7 @@ fn talk_run(
 }
 
 pub fn a_talk_whose_progress_comes_in_a_later_read_goes_on_and_one_that_never_comes_raises_silent_under_open_silence_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The talk to Creature2 10334 counts slot 0 of 3170 when the server's 0x361 says so. Under
   // `Open` the talk's own read holding none is no end, as for the accept.
   let open = open_for(wait_ms: open_wait_ms, step_ms: 1)
@@ -5045,7 +5045,7 @@ fn confirming_the_tool_press(
 }
 
 pub fn a_press_whose_confirmation_comes_in_a_later_read_goes_on_and_one_that_never_comes_raises_silent_under_open_silence_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   // A press is answered with the server's confirmation (0x7FD) or refusal (0x7FC) of its
   // client cast id. Under `Open` the press's own read holding neither is no end, for the
   // activate press on a creature's unit and for the press of a tool alike.
@@ -5300,7 +5300,7 @@ fn pressed_the_unit_found(run run: PeerRun, row row: String) -> Nil {
 }
 
 pub fn a_unit_shown_in_a_later_read_after_a_walk_is_found_and_none_shown_raises_silent_under_open_silence_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   // Past the landing the bot walks to a creature's spawn place and reads what the connection
   // shows there. Under `Open` the read of the move holding no unit is no end: a unit shown in
   // any of the ten reads after it is found, and with none by then the run raises `Silent`,
@@ -5359,7 +5359,7 @@ pub fn a_unit_shown_in_a_later_read_after_a_walk_is_found_and_none_shown_raises_
 }
 
 pub fn a_walk_waits_at_each_empty_place_and_tries_the_next_and_raises_silent_after_the_last_under_open_silence_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   // Under `Open` a place that shows no unit is waited at for the wait, and the walk then goes
   // on to the next place, as it does at once under `Final`: it raises `Silent` only after the
   // wait at the last place. A unit shown in the wait at a place keeps the bot there.

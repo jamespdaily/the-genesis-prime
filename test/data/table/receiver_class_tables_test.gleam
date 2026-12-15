@@ -22,7 +22,7 @@ import tools/owned_test
 import unitest
 
 pub fn the_coverage_run_lists_the_receiver_gaps_with_their_counts_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))

@@ -265,7 +265,7 @@ pub fn a_creature_of_a_creation_type_the_client_refuses_is_not_summoned_test() -
 }
 
 pub fn a_creature_with_only_a_service_link_would_not_start_as_a_spawn_and_is_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // `0x14045a950.faction_zero`: a unit with no faction is Neutral and a stored row of
   // it starts, so it summons; a creature with only a taxi link waits for its own
   // system, and one that gives a quest stands as a stored spawn of it does.
@@ -292,7 +292,7 @@ pub fn a_creature_with_only_a_service_link_would_not_start_as_a_spawn_and_is_ref
 }
 
 pub fn commander_durek_summons_with_the_client_rows_faction_display_and_outfit_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let assert Ok(spawn) =
     spawn.summoned(
@@ -346,7 +346,7 @@ fn real_summon_at(
 }
 
 pub fn commander_durek_summoned_at_level_3_has_that_levels_health_and_keeps_his_interrupt_armor_of_18_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let assert Ok(spawn) = real_summon_at(creature_id: durek, level: 3)
     as "Durek at level 3 passes the checks of a spawn and would start as one"
@@ -418,7 +418,7 @@ pub fn a_summon_at_level_101_the_row_of_the_properties_from_100_up_is_refused_na
 }
 
 pub fn a_creature_with_a_base_health_override_is_refused_at_level_101_too_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Creature2OverrideProperties row 2866 gives Creature2 11467 a Base Health
   // (property 7) of 5000, so its health reads no CreatureLevel row at all and
@@ -484,7 +484,7 @@ pub fn summon_checks_without_the_content_only_tables_are_smaller_by_their_size_t
 }
 
 pub fn every_creature2_row_summons_the_same_after_the_drop_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.with_content_tables()
   let checks =

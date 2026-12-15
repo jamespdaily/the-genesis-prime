@@ -174,7 +174,7 @@ type Row {
 }
 
 pub fn a_property_the_tables_cannot_build_fails_the_load_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let rows = fixture_tables.rows()
   list.each(
     [

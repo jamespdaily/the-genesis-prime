@@ -354,7 +354,7 @@ pub fn every_locked_quest_start_item_is_withheld_from_the_other_faction_only_tes
 }
 
 pub fn every_quest_start_item_in_the_real_tables_agrees_with_the_clients_faction_rule_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let found = sweep(tables: client_tables.every_table())

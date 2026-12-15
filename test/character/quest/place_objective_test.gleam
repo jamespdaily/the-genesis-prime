@@ -51,7 +51,7 @@ import unitest
 /// gives, the same as `place_objective.marker_ids` gave before the function moved.
 pub fn place_objective_marker_ids_of_every_quest_objective_row_are_unchanged_by_the_move_to_quest_row_test() -> Nil {
   // deadline: 4 s measured: the client's tables are read once for the run
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let rows = quest_objective.all(client_tables.with_content_tables())
   assert rows != [] as "the client's QuestObjective table has rows"
@@ -74,7 +74,7 @@ pub fn place_objective_marker_ids_of_every_quest_objective_row_are_unchanged_by_
 }
 
 pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.with_content_tables()
   let type_22 =
@@ -175,7 +175,7 @@ pub fn places_of_a_place_counted_objective_are_its_direction_entries_test() -> N
 /// neither is a row that is a place-counted type 14 objective but for its type.
 pub fn a_type_10_group_objective_is_not_counted_by_standing_at_a_direction_test() -> Nil {
   // deadline: 10 s measured: the client's tables are read once for the run, and the fixture's
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let fixture = fixture_tables.shared()
   let place_counted = fn(tables, id) {
     let assert Ok(row) = quest_objective.get(tables:, id: QuestObjectiveId(id))

@@ -57,7 +57,7 @@ fn refused_total(report report: item_use.Report) -> Int {
 }
 
 pub fn the_measure_counts_proxy_rows_apart_from_played_and_refused_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -108,7 +108,7 @@ fn outcome_of(
 }
 
 pub fn no_proxy_row_is_in_a_refusal_reason_or_the_played_count_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -154,7 +154,7 @@ pub fn no_proxy_row_is_in_a_refusal_reason_or_the_played_count_test() -> Nil {
 }
 
 pub fn the_render_names_the_proxy_line_with_the_clients_reason_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let report = item_use.measure(tables: client_tables.shared())
@@ -176,7 +176,7 @@ pub fn the_render_names_the_proxy_line_with_the_clients_reason_test() -> Nil {
 }
 
 pub fn every_item_row_with_a_spell_is_counted_once_and_no_fewer_are_played_than_hold_an_activate_row_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -212,7 +212,7 @@ pub fn every_item_row_with_a_spell_is_counted_once_and_no_fewer_are_played_than_
 }
 
 pub fn item_use_coverage_plays_the_type_38_items_and_names_the_rest_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

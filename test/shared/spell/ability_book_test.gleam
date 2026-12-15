@@ -248,7 +248,7 @@ fn named_alternates(
 }
 
 pub fn the_book_at_a_level_holds_the_bag_and_the_alternates_the_plans_add_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // Spell4Base 52215 is the alternate of Spellslinger 27638's tier 1 (`table_rows
@@ -374,7 +374,7 @@ pub fn an_owners_bag_holds_the_house_item_after_the_recall_item_and_a_non_owners
 const factions = [166, 167]
 
 pub fn the_ability_bag_holds_the_recall_item_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // Spell4Base 7575 is the Recall Ability item (`0x1405c9900`): once in the bag of each class

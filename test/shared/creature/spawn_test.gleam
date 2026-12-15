@@ -906,7 +906,7 @@ pub fn a_row_whose_faction_has_no_relationship_is_neutral_and_starts_test() -> N
 }
 
 pub fn a_quest_creature_starts_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // `0x1405a8d40`, called by the chooser at `0x14047993c`, offers quest kinds from
   // the creature's own Creature2 quest lists, and a click on one sends 0x7ea
   // {unit, 37} (`0x14039d5d0`): a creature that gives or receives a quest stands.
@@ -947,7 +947,7 @@ pub fn a_quest_creature_starts_test() -> Nil {
 }
 
 pub fn a_quest_creature_friendly_to_both_starts_and_no_player_may_attack_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Faction2Relationship 803 (255, 165): faction 255 is level 10 to the parent of
   // both player factions, Friendly to Exile and Dominion, as Phineas T. Rotostar
   // (Creature2 73421, world 3460 row 29213) is. The Dagun's row, with no quest,
@@ -985,7 +985,7 @@ pub fn a_quest_creature_friendly_to_both_starts_and_no_player_may_attack_it_test
 }
 
 pub fn a_quest_creature_with_a_tradeskill_trainer_link_starts_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Crafting Trainer Thorpe (Creature2 36404, world 426) gives quests and trains a
   // tradeskill. The trainer kind, 43, only sends 0x7ea (kind table `0x140c48150`),
   // and the quest kinds work as for any giver. A trainer link leaves no row out, so the
@@ -1015,7 +1015,7 @@ fn trainer_row(number number: Int, faction faction: Int) -> Row {
 }
 
 pub fn a_trade_skill_trainer_with_no_quest_starts_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Creature2 tradeSkillIdTrainer is -1 on 28 rows, the Crafting Trainers among them
   // (`FillCreatureInfoBase` 0x1404852b0 copies it into the record `Unit:GetTrainerTradeskills`
   // reads, 0x14065efc0). A server choice (approved 2026-12-06): a trainer that no quest names
@@ -1050,7 +1050,7 @@ pub fn a_trade_skill_trainer_with_no_quest_starts_test() -> Nil {
 }
 
 pub fn a_class_trainer_with_no_quest_starts_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Creature2 trainerClassIdMask sits beside tradeSkillIdTrainer in the record
   // `FillCreatureInfoBase` 0x1404852b0 fills. No stored spawn row has a creature with it set
   // and no quest, so this is the rule alone: a class trainer is no service link either.
@@ -1066,7 +1066,7 @@ pub fn a_class_trainer_with_no_quest_starts_test() -> Nil {
 }
 
 pub fn a_creature_with_only_a_taxi_station_or_portal_link_is_left_out_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   // The station click acts on the client with no answer from the server
   // (`0x14039d880` opens the crafting window), and the taxi kind sends 0x7ea
   // (`0x140c48150`): each waits for its own system. The bind click is no service link: a
@@ -1096,7 +1096,7 @@ pub fn a_creature_with_only_a_taxi_station_or_portal_link_is_left_out_test() -> 
 }
 
 pub fn a_trainer_friendly_to_both_factions_is_left_out_as_friendly_to_both_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Faction2Relationship 803 (255, 165): faction 255 is level 10 to the parent of both
   // player factions, so no player may attack the unit, and with no quest and no objective
   // link the first arm of `left_out_for` leaves it out as Friendly to both. The trainer of
@@ -1118,7 +1118,7 @@ pub fn a_trainer_friendly_to_both_factions_is_left_out_as_friendly_to_both_test(
 }
 
 pub fn a_dead_trainer_is_left_out_as_dead_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A row of health 0 is a creature the client would create dead (`opcode.0x262.creature`),
   // so it stays out. A trainer link stops no row before that, so the trainer row of health 0
   // is left out as Dead, and the live trainer beside it starts.
@@ -1543,7 +1543,7 @@ fn visibility_ids(selection selection: Selection) -> List(Int) {
 }
 
 pub fn a_started_spawn_whose_visibility_prerequisite_has_no_row_fails_the_spawn_load_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // `Creature2.prerequisiteIdVisibility`: the client never tests it, so the server
   // keeps each started spawn's prerequisite and every one must load. Prerequisite
   // 41803 has a row (`table_rows -- Prerequisite 41803`), 999999 has none.
@@ -3054,7 +3054,7 @@ pub fn a_creature_with_flags_bit_0_and_a_recorded_auto_attack_special_or_kind_ro
 }
 
 pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_stays_out_of_fights_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -3138,7 +3138,7 @@ pub fn a_creature_with_ui_flags_0x4000_keeps_its_area_pick_and_attackable_answer
 }
 
 pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -3169,7 +3169,7 @@ pub fn every_creature2_row_with_ui_flags_0x4000_stays_out_of_fights_test() -> Ni
 }
 
 pub fn the_ui_flags_0x4000_sweep_covers_4221_creature2_rows_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let rows = creature2.all(client_tables.shared())
@@ -3180,7 +3180,7 @@ pub fn the_ui_flags_0x4000_sweep_covers_4221_creature2_rows_test() -> Nil {
 }
 
 pub fn every_creature2_row_that_gives_or_receives_a_quest_with_no_kind_row_or_kill_objective_stays_out_of_fights_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -3222,7 +3222,7 @@ pub fn every_creature2_row_that_gives_or_receives_a_quest_with_no_kind_row_or_ki
 }
 
 pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without_it_only_if_a_kill_objective_names_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -3304,7 +3304,7 @@ pub fn a_bit_0_creature_the_retail_record_gives_a_row_fights_with_it_and_without
 }
 
 pub fn only_a_creature_the_client_draws_dead_and_no_kill_objective_names_stays_out_of_fights_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -3710,7 +3710,7 @@ pub fn a_creature_that_fights_on_sight_is_loaded_hostile_to_and_attackable_by_bo
 }
 
 pub fn over_the_clients_tables_only_twenty_creatures_change_and_each_is_hostile_and_attackable_to_both_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

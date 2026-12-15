@@ -48,7 +48,7 @@ import unit/spell/level_up_support
 /// the strike tests and of the whole-server test of Fissure among still Beasts. The clock is
 /// driven and nothing waits on real time.
 pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_holds_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- on_rows_without_paralytic_surges_recharge()
   let time = driven_time.new()
   let started = world_with_the_markers_creatures(tables:, time:)
@@ -249,7 +249,7 @@ fn frames_of_cast(
 /// voice and the "Level Up!" box are the client's own drawing and are not observable here. The
 /// clock is driven and nothing waits on real time.
 pub fn a_level_ups_0x07a5_is_answered_with_the_level_up_cast_and_a_player_in_sight_reads_the_same_cast_on_the_whole_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- on_rows_without_paralytic_surges_recharge()
   let time = driven_time.new()
   let started = world_with_the_markers_creatures(tables:, time:)

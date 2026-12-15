@@ -79,7 +79,7 @@ type Case {
 const no_click_pane = "no creature the client offers a click on"
 
 pub fn the_click_table_refuses_a_row_the_client_offers_no_click_on_or_the_server_cannot_build_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(cases(), fn(row) {
     use tables <- quest_support.with_objectives(edits: row.edits)
     let selected = click_objective.select(ids: [row.objective], tables:)
@@ -290,7 +290,7 @@ pub fn the_click_row_left_on_the_stand_in_has_a_pane_friendly_to_both_factions_t
 }
 
 pub fn every_row_of_the_click_table_is_a_click_script_with_a_built_activate_spell_and_a_placeable_marker_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = content_support.objective_ids(table: click_objective.table)

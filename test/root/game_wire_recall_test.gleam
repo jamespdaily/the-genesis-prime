@@ -138,7 +138,7 @@ fn lands_at_the_terminal(
 }
 
 pub fn a_recall_from_the_stuck_window_lands_at_the_terminal_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let bound = game_wire_bind_support.bind_at_the_terminal(time:)
   let game = bound.game
@@ -175,7 +175,7 @@ pub fn a_recall_from_the_stuck_window_lands_at_the_terminal_test() -> Nil {
 }
 
 pub fn a_recall_from_the_recall_frame_lands_at_the_terminal_test() -> Nil {
-  use <- owned_test.run(240_000)
+  use <- owned_test.run(60_000)
   list.each([KeyDownThenUp, OnePress], fn(wire) {
     let time = driven_time.new()
     let bound = game_wire_bind_support.bind_at_the_terminal(time:)
@@ -248,7 +248,7 @@ fn count_of(frames frames: List(Frame), message_id message_id: Int) -> Int {
 }
 
 pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_skyplot_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(
@@ -352,7 +352,7 @@ pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_
 }
 
 pub fn a_house_press_on_the_recall_bar_lands_in_the_owners_instance_of_the_skyplot_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(

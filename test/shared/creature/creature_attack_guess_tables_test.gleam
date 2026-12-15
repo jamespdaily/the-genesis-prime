@@ -67,7 +67,7 @@ const folders_without_a_shared_attack = [
 ]
 
 pub fn each_family_spell_is_a_client_spell_whose_text_names_its_family_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -129,7 +129,7 @@ fn weapon_folder_of(
 }
 
 pub fn each_weapon_folder_a_creature_holds_is_a_family_or_a_listed_gap_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -160,7 +160,7 @@ pub fn each_weapon_folder_a_creature_holds_is_a_family_or_a_listed_gap_test() ->
 }
 
 pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -242,7 +242,7 @@ pub fn every_guess_the_tables_give_loads_for_the_creatures_it_goes_to_test() -> 
 }
 
 pub fn no_creature_of_the_no_strike_class_fights_on_sight_over_the_clients_tables_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -298,7 +298,7 @@ pub fn no_creature_of_the_no_strike_class_fights_on_sight_over_the_clients_table
 }
 
 pub fn the_named_creatures_set_matches_the_client_tables_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -341,7 +341,7 @@ const pane_creatures = [
 const kill_table = [8010, 8281, 8537, 8866, 8867, 9252, 14_676, 14_681, 15_996]
 
 pub fn kill_named_reads_the_kill_table_pane_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -359,7 +359,7 @@ pub fn kill_named_reads_the_kill_table_pane_test() -> Nil {
 }
 
 pub fn the_kill_table_does_not_change_the_other_ten_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -427,7 +427,7 @@ fn difficulty_of(
 }
 
 pub fn no_guess_the_real_tables_give_is_worth_nothing_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -528,7 +528,7 @@ fn planned_real(
 }
 
 pub fn the_five_creatures_of_spell_7504_are_guessed_2764_from_their_rifles_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -590,7 +590,7 @@ pub fn the_five_creatures_of_spell_7504_are_guessed_2764_from_their_rifles_test(
 }
 
 pub fn the_creatures_of_spells_22659_and_22660_keep_their_rows_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -708,7 +708,7 @@ const species_creatures_without_a_spawn = [
 ]
 
 pub fn the_11_attackable_species_word_creatures_are_guessed_their_family_spells_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -763,7 +763,7 @@ pub fn the_11_attackable_species_word_creatures_are_guessed_their_family_spells_
 }
 
 pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_267_creature_is_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -849,7 +849,7 @@ pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_2
 }
 
 pub fn every_species_and_turret_spell_loads_and_is_worth_something_at_its_creatures_difficulties_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -908,7 +908,7 @@ pub fn every_species_and_turret_spell_loads_and_is_worth_something_at_its_creatu
 }
 
 pub fn a_species_word_creature_with_a_spawn_is_of_the_family_race_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -964,7 +964,7 @@ const look_share_word_creatures = [
 ]
 
 pub fn the_word_agrees_with_the_look_share_for_every_creature_both_reach_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

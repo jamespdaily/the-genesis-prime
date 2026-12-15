@@ -25,7 +25,7 @@ import support/character_tables
 import tools/owned_test
 
 pub fn a_saved_checklist_is_in_the_client_list_after_a_relog_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let checklist =
     HeldAchievement(

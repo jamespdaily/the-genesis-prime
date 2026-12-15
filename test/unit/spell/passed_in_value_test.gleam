@@ -75,7 +75,7 @@ pub fn an_items_value_is_the_curve_at_its_power_level_test() -> Nil {
 }
 
 pub fn no_item_whose_spell_holds_a_type_18_row_has_the_level_1_flag_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let passed_in_spells =

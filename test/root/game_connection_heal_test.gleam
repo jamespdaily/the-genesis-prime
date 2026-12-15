@@ -135,7 +135,7 @@ fn described_heals(taken taken: ConnectionStep(Request)) -> List(Int) {
 }
 
 pub fn a_struck_medic_pressing_energize_sees_the_heal_and_its_shield_rise_and_so_do_its_viewers_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(state, _) =
     connection_support.entered_on_the_clients_tables(
@@ -367,7 +367,7 @@ fn resource_changes(
 }
 
 pub fn an_esper_pressing_mental_boon_is_healed_every_500_ms_by_the_tier_its_psi_points_choose_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Text 245408: Mental Boon heals "every 0.5s". The Esper (Class 3) earns 3 Psi Points
   // from three Telekinetic Strikes that each hit the Beast (Spell4 32893 gives +1 on a go
   // that struck a foe), and Mental Boon's cost (Spell4 33257's innate cost of type 6)
@@ -612,7 +612,7 @@ fn pressed_at(
 }
 
 pub fn a_press_at_a_player_the_map_showed_starts_the_cast_on_that_player_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Mind Over Body is the Targeted kind (Spell4TargetMechanics row 4). The other player is
   // the unit 9 that the map's SeenBy of connection 3 names and that connection's 0x262
@@ -719,7 +719,7 @@ fn esper_that_pressed_at_the_ally() -> #(
 }
 
 pub fn a_go_at_a_player_in_sight_tells_that_players_connection_once_and_its_answer_closes_the_round_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(state, pressed) = esper_that_pressed_at_the_ally()
   let #(waiting, gone) = fired_when_due(state:, pressed:, pressed_at_ms: 2000)
@@ -853,7 +853,7 @@ fn key_down_at(
 }
 
 pub fn a_press_at_a_player_the_connection_saw_die_walk_off_or_change_faction_is_refused_on_the_wire_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The Esper presses Mind Over Body (Spell4TargetMechanics row 4: flags 11; target
   // conditions mask 129 value 0; range 0 to 35) at the unit 9, whose 0x262 the connection

@@ -69,7 +69,7 @@ pub fn title_with_dev_commands_off_is_an_ordinary_say_and_grants_nothing_test() 
 }
 
 pub fn title_grants_the_title_through_the_character_and_a_second_grant_says_so_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let state = store_support.entered(stored:)
   let #(state, taken) = dev_support.said(state:, text: "!title 1")

@@ -229,7 +229,7 @@ pub fn an_owed_credit_that_ticks_nothing_empties_the_queue_without_an_ask_test()
 }
 
 pub fn the_end_of_the_input_asks_once_for_one_or_two_kills_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #("one kill", [pair()], [beast], [pair_entry(word_a: 1)]),
@@ -300,7 +300,7 @@ fn with_the_drop(rules rules: Rules) -> Rules {
 }
 
 pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
   let #(entered, state, rules) =
     driver.a_player_holding_achievements(tables:, held: [])
@@ -401,7 +401,7 @@ pub fn the_drain_waits_behind_an_open_ask_or_a_roll_or_a_quest_test() -> Nil {
 }
 
 pub fn the_drain_reads_the_held_list_after_the_open_asks_answer_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A turn-in's achievements are applied first; the batch ticks on top of them.
   use tables <- achievement_support.with_listed(listed: [
     achievement_support.listing(id: 20_001, quests: [10_520, 900_002]),
@@ -485,7 +485,7 @@ pub fn the_drain_reads_the_held_list_after_the_open_asks_answer_test() -> Nil {
 }
 
 pub fn a_saved_answer_sets_the_held_list_and_sends_one_frame_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair(), single()])
   let before = achievement_support.held(id: 342, word_a: 3, completed: 0)
   let later =
@@ -533,7 +533,7 @@ pub fn a_saved_answer_sets_the_held_list_and_sends_one_frame_test() -> Nil {
 }
 
 pub fn a_not_held_or_refused_answer_changes_nothing_and_sends_nothing_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
   let before = achievement_support.held(id: 342, word_a: 3, completed: 0)
   let asked =
@@ -698,7 +698,7 @@ fn the_batch_between_the_quest_and_the_loot(
 }
 
 pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- with_the_quest_and_the_beast
   let #(_, _) =
     the_batch_between_the_quest_and_the_loot(
@@ -709,7 +709,7 @@ pub fn the_batch_is_asked_after_the_quests_and_before_the_loot_test() -> Nil {
 }
 
 pub fn a_kill_of_a_creature_only_a_type_1_row_names_is_owed_asked_once_and_sent_in_one_0xaf_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let met = achievement_support.met(id: 20_001)
   use tables <- achievement_support.with_listed_after(
     changes: [quest_turn_in_support.unreceived_5859()],
@@ -735,7 +735,7 @@ pub fn a_kill_of_a_creature_only_a_type_1_row_names_is_owed_asked_once_and_sent_
 }
 
 pub fn an_unanswered_save_ends_the_connection_and_the_end_saves_only_the_place_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [pair()])
   let before = achievement_support.held(id: 342, word_a: 3, completed: 0)
   let asked =

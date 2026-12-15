@@ -373,7 +373,7 @@ fn times_named(text: String, login_name: String) -> Int {
 }
 
 pub fn a_sitting_saves_every_configured_account_and_refuses_one_the_database_lacks_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let database = database_support.new_database(on: shared)
   let _inserted =

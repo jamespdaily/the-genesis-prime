@@ -20,7 +20,7 @@ import tools/owned_test
 import unitest
 
 pub fn the_tool_prints_one_digit_per_item_id_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

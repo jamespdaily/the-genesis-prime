@@ -323,7 +323,7 @@ pub fn a_save_behind_a_held_character_ends_in_the_database_before_the_deadline_t
 }
 
 pub fn every_store_write_behind_a_held_row_ends_before_the_deadline_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let scene = scene()
   // `locked`: a learned recipe, one statement after the character's row lock.
   assert_ended_in_the_database(

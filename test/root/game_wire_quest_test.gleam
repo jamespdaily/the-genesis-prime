@@ -416,7 +416,7 @@ fn the_groups_hold_every_quest_once(
 }
 
 pub fn twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("bot_measure")
   let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
   let runs =

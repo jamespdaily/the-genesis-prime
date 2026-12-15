@@ -3,6 +3,18 @@
 #
 #   scripts/workflow/run_tests test/a_test.gleam test/b_test.gleam
 #
-# Not built yet.
-echo "run_tests is not built" >&2
-exit 2
+# unitest takes one positional file filter, so each file is one `gleam test -- FILE` run, in the order
+# named, and a file named twice runs once. A run's start-up is 16 to 19 s whatever it runs, so name
+# only the files you touched. The status is 0 when every run passed and 1 when any failed; a run that
+# fails does not stop the ones after it.
+set -eu
+[ "$#" -gt 0 ] || { echo "usage: scripts/workflow/run_tests <test/file_test.gleam>..." >&2; exit 2; }
+here=$(dirname "$0")
+status=0
+done_files=" "
+for file in "$@"; do
+  case "$done_files" in *" $file "*) continue ;; esac
+  done_files="$done_files$file "
+  "$here/with_env" gleam test -- "$file" || status=1
+done
+exit "$status"

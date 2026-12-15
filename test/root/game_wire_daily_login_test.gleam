@@ -38,7 +38,7 @@ const operation_request_rewards = 16
 const day_ms = 86_400_000
 
 pub fn daily_login_claim_walks_the_real_client_flow_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
   let pool = pog.named_connection(started.settings.pool.pool_name)

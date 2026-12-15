@@ -187,7 +187,7 @@ pub fn a_proxy_item_has_no_spell_and_its_use_ends_the_connection_test() -> Nil {
 }
 
 pub fn every_proxy_row_with_an_own_spell_has_no_spell_for_the_client_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

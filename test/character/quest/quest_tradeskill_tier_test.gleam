@@ -170,7 +170,7 @@ fn after_a_swap_dropping(
 }
 
 pub fn a_quest_behind_a_tradeskill_tier_is_offered_once_the_character_holds_that_tier_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let named =

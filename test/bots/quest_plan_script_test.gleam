@@ -51,7 +51,7 @@ fn plan_at(
 }
 
 pub fn a_type_5_or_32_slot_gets_the_action_its_script_class_has_on_the_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let sources = quest_plan_support.sources()
   let at = fn(quest, slot) { plan_at(sources:, quest:, slot:) }
   assert at(3781, 0) == AwaitUpdate(StandIn(quest_id: 3781, slot: 0))
@@ -151,7 +151,7 @@ fn a_place_script_with_no_marker_is_a_stop() -> Nil {
 }
 
 pub fn a_stand_in_slot_never_comes_before_a_slot_the_bot_can_play_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Quest 5895 with its slot 0 (8866) hidden, a stand-in with its quest, and its slot 1
   // (8936) with no flag 1 or 2, so it is open from the start (`quest_row.reachable_when`):
   // the bot kills first, then waits for the stand-in, then turns the quest in.
@@ -223,7 +223,7 @@ pub fn a_stand_in_slot_never_comes_before_a_slot_the_bot_can_play_test() -> Nil 
 }
 
 pub fn a_quest_is_stood_in_only_when_every_required_slot_is_a_stand_in_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let sources = quest_plan_support.sources()
   let stood = fn(sources: Sources, quest_id: Int) {
     quest_plan.stood_in(sources:, quest_id:)

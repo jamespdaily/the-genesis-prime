@@ -102,7 +102,7 @@ fn type_number(tables tables: table_store.Tables, slot slot: Slot) -> Int {
 }
 
 pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_every_stop_names_its_reason_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)
@@ -519,7 +519,7 @@ fn stands_in_reach(
 }
 
 pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_test() -> Nil {
-  use <- owned_test.run(900_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)

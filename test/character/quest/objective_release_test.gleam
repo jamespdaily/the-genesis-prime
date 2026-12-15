@@ -116,7 +116,7 @@ pub fn a_quest_giver_counted_by_a_use_is_not_released_test() -> Nil {
 }
 
 pub fn a_rescue_cage_that_gives_both_factions_copies_of_its_quest_is_released_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let scripts = click_scripts()
@@ -147,7 +147,7 @@ pub fn a_rescue_cage_that_gives_both_factions_copies_of_its_quest_is_released_te
 }
 
 pub fn every_creature_a_quest_names_as_giver_or_receiver_is_kept_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let scripts = click_scripts()

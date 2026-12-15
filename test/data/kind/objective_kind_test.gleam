@@ -199,7 +199,7 @@ const unread_types = [
 ]
 
 pub fn objective_kind_has_a_variant_for_every_type_the_real_tables_use_that_the_code_reads_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -369,7 +369,7 @@ pub fn a_type_10_row_with_a_group_decodes_to_a_group_checklist_and_the_other_typ
 }
 
 pub fn type_38_rows_decode_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

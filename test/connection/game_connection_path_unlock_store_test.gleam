@@ -47,7 +47,7 @@ fn saved(stored stored: Stored) -> #(Int, Int) {
 }
 
 pub fn an_unlocked_path_and_the_paid_total_are_loaded_by_the_next_login_and_sent_in_0x06bc_and_0x0966_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = support.stored_with_tokens()
   let #(_, state, rules) = support.logged_in(stored:)
   assert state.unlocked_paths == 0b0001
@@ -110,7 +110,7 @@ pub fn an_unlocked_path_and_the_paid_total_are_loaded_by_the_next_login_and_sent
 }
 
 pub fn a_path_unlock_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = support.stored_with_tokens()
   let #(_, state, rules) = support.logged_in(stored:)
   let #(asking, outs) =
@@ -141,7 +141,7 @@ pub fn a_path_unlock_that_committed_and_was_not_acknowledged_is_loaded_by_the_ne
 }
 
 pub fn a_path_unlock_after_another_login_of_the_character_is_refused_and_changes_nothing_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = support.stored_with_tokens()
   // The first connection's login holds its epoch; the character then logs in a second time.
   let #(_, state, rules) = support.logged_in(stored:)

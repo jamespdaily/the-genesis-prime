@@ -92,7 +92,7 @@ fn timed(route route: Route, target target: Vector) -> #(Option(Int), Int) {
 }
 
 pub fn one_approached_on_the_longest_route_and_every_real_route_cost_what_the_gate_allows_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(route_world_data.world_data_present())
   let spawns = route_world_data.spawns()
@@ -208,7 +208,7 @@ pub fn one_approached_on_the_longest_route_and_every_real_route_cost_what_the_ga
 /// 80: the cost before the fix was 99 on the builder's machine, the fixed cost 48 on CI's slower one; 80 passes the
 /// fixed code on either and fails the old one on either.
 pub fn one_input_with_forty_near_players_who_stay_still_costs_what_the_gate_allows_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(route_world_data.world_data_present())
   let book =

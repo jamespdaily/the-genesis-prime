@@ -22,7 +22,7 @@ import unitest
 const world = 51
 
 pub fn the_map_stays_within_its_candidate_budget_with_every_routed_spawn_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(route_world_data.world_data_present())
   let all = route_world_data.spawns()

@@ -304,7 +304,7 @@ pub fn a_spawn_in_an_objective_of_more_than_32_targets_and_a_small_one_takes_an_
 const spawns_each = 32
 
 pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The client's whole tables, with a creature of the Creature2 table first given one
   // spawn to find the creatures any checklist objective counts, then 32 spawns each. Each

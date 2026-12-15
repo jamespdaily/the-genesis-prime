@@ -9,11 +9,13 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 import support/fixed_seed
 import support/owned_key
 import tools/open_wait
 import tools/test_progress
+import tools/test_shard
 import unitest
 
 pub type Outcome(a) {
@@ -40,8 +42,9 @@ type Event(a) {
 /// for another test's build of the same key, before the test prints a warning.
 const build_limit_ms = 120_000
 
-/// The runner's limit on one test, in milliseconds (`genesis_prime_test` sets it).
-pub const runner_limit_ms = 0
+/// The runner's limit on one test, in milliseconds (`genesis_prime_test` gives it to
+/// unitest). No test's deadline is over it (`real_time_rule`).
+pub const runner_limit_ms = 60_000
 
 /// Runs a test body in its own process, with a deadline that warns. When the
 /// body returns or crashes, that process is killed, so every process linked to
@@ -80,7 +83,34 @@ pub const runner_limit_ms = 0
 /// While `GENESIS_TEST_PROGRESS_FILE` names a file, the test is listed in it from
 /// before its body starts until its process is gone (`test_progress`), which
 /// `./check` reads when it stops a hung run, to name the tests still running.
+///
+/// The runner ends a test that passes its limit (`runner_limit_ms`) by killing the
+/// process the test function runs in, which the body's process does not follow. A
+/// reaper watches the caller: when the caller ends before the run has, it kills the
+/// body's process and erases its terms, so the tests after it do not pay for them.
 pub fn run(timeout_ms: Int, body: fn() -> a) -> a {
+  run_in_shard(
+    shard: envoy.get("GENESIS_TEST_SHARD")
+      |> result.map(test_shard.parse)
+      |> result.unwrap(None),
+    timeout_ms:,
+    body:,
+  )
+}
+
+/// `run` for the shard given (`GENESIS_TEST_SHARD`, K of N), or none: a test of
+/// another shard is skipped before its body starts, as unitest's skip, which the
+/// runner reports. The test's module is the one its body was written in.
+pub fn run_in_shard(
+  shard shard: Option(#(Int, Int)),
+  timeout_ms timeout_ms: Int,
+  body body: fn() -> a,
+) -> a {
+  use <- unitest.guard(case shard {
+    Some(#(number, count)) ->
+      test_shard.owns(module: module_of(body), shard: number, count:)
+    None -> True
+  })
   run_listed_in(
     progress_file: envoy.get("GENESIS_TEST_PROGRESS_FILE") |> option.from_result,
     timeout_ms:,
@@ -88,14 +118,10 @@ pub fn run(timeout_ms: Int, body: fn() -> a) -> a {
   )
 }
 
-/// `run` for the shard given (`GENESIS_TEST_SHARD`, K of N), or none: a test of
-/// another shard is skipped before its body starts.
-pub fn run_in_shard(
-  shard _shard: Option(#(Int, Int)),
-  timeout_ms timeout_ms: Int,
-  body body: fn() -> a,
-) -> a {
-  run_listed_in(progress_file: None, timeout_ms:, body:)
+/// The module a body was written in, as its path below `test/` without `.gleam`.
+fn module_of(body: fn() -> a) -> String {
+  let assert [module, ..] = string.split(body_name(body), ":")
+  string.replace(module, "@", "/")
 }
 
 /// `run` with the file that lists the running tests given, or none.
@@ -176,6 +202,7 @@ fn run_salted(
       process.sleep_forever()
     })
   let monitor = process.monitor(worker)
+  let reaper = start_reaper(caller: process.self(), worker:)
   let started = monotonic_milliseconds()
   let #(outcome, own_left) =
     wait(
@@ -193,6 +220,7 @@ fn run_salted(
       build_warned: False,
     )
   let used = timeout_ms - own_left
+  process.kill(reaper)
   // The body is ended first, so it puts nothing more, and then its terms are
   // counted and erased, whatever ended it: its return or a crash.
   process.kill(worker)
@@ -239,6 +267,26 @@ fn run_salted(
         }
       }
   }
+}
+
+/// A process that, when the caller ends before `process.kill` stops it, ends the body's
+/// process and erases its terms: the caller of a test the runner killed (its limit
+/// passed) cannot do it.
+fn start_reaper(
+  caller caller: process.Pid,
+  worker worker: process.Pid,
+) -> process.Pid {
+  process.spawn_unlinked(fn() {
+    let selector =
+      process.new_selector()
+      |> process.select_specific_monitor(process.monitor(caller), fn(_down) {
+        Nil
+      })
+    process.selector_receive_forever(selector)
+    process.kill(worker)
+    wait_until_dead(worker)
+    owned_key.erase_left(worker)
+  })
 }
 
 /// The warning for a body that passed its deadline: the waits it is inside,

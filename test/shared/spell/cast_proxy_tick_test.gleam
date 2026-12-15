@@ -1904,7 +1904,7 @@ fn restrictor_over(
 }
 
 pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_carries_the_snare_row_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Restrictor 38279 blinks back and starts the field 38287 (aura 4000), whose Proxy 131274
   // (tickTime 500) casts Snare 77118 on the units found; the Snare's one row is the

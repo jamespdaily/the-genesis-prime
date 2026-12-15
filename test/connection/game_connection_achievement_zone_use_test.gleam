@@ -169,7 +169,7 @@ fn assert_saved_and_listed(
 /// slot names ends it asking nothing: the end-of-input completion fires only for a character that
 /// owes.
 pub fn a_zone_report_fires_the_drain_only_when_it_owes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let state = a_dominion_in_the_world()
   list.each(
     list.zip(
@@ -203,7 +203,7 @@ pub fn a_zone_report_fires_the_drain_only_when_it_owes_test() -> Nil {
 /// A Dominion character that reports zone 1321 is saved Achievement 1386, the client is written one
 /// 0xAF after the answer, and the next play's 0xAE lists the saved entry.
 pub fn a_zone_entry_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let state = a_dominion_in_the_world()
@@ -230,7 +230,7 @@ pub fn a_zone_entry_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_t
 /// An Exile whose unit counts a use of creature 35455 is saved Achievement 2441, the client is
 /// written one 0xAF after the answer, and the next play's 0xAE lists the saved entry.
 pub fn a_use_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The achievement is added as the client's: one slot, creature 35455 (a Creature2 row the
   // fixture lacks, so added), an Exile row.
   use tables <- achievement_support.with_listed_and_added(

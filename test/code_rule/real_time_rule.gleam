@@ -964,8 +964,40 @@ fn starts_inside_the_helper(body: List(glance.Statement)) -> Bool {
 // ── The deadline limit ──────────────────────────────────────────────────────
 
 /// Each call of `owned_test.run` whose deadline is a literal over the limit.
-fn deadline_breaches(_file: SourceFile, _limit_ms: Int) -> List(Breach) {
-  []
+fn deadline_breaches(file: SourceFile, limit_ms: Int) -> List(Breach) {
+  syntax.calls(syntax.parse(file))
+  |> list.filter_map(fn(call) {
+    case call.called {
+      syntax.CalledThroughVariable(variable: "owned_test", label: "run") ->
+        case
+          syntax.argument(
+            arguments: call.arguments,
+            label: "timeout_ms",
+            position: syntax.FirstArgument,
+          )
+        {
+          Some(glance.Int(value:, ..)) ->
+            case int.parse(string.replace(value, "_", "")) {
+              Ok(deadline) if deadline > limit_ms ->
+                Ok(Breach(
+                  path: file.path,
+                  line: syntax.line_of(file.text, call.function.start),
+                  rule: "asks for a deadline of "
+                    <> int.to_string(deadline)
+                    <> " ms, over the runner's limit of "
+                    <> int.to_string(limit_ms)
+                    <> " ms",
+                ))
+              Ok(_) | Error(Nil) -> Error(Nil)
+            }
+          Some(_) | None -> Error(Nil)
+        }
+      syntax.CalledByName(..)
+      | syntax.CalledThroughVariable(..)
+      | syntax.CalledOtherwise -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(a, b) { int.compare(a.line, b.line) })
 }
 
 // ── The pong barrier ────────────────────────────────────────────────────────

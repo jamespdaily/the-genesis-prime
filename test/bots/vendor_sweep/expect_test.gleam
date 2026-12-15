@@ -205,7 +205,7 @@ pub fn expect_the_sale_word_of_each_offered_item_test() -> Nil {
 /// the three that are not are the deprecated 12078 at position 1 of the three vendors whose
 /// page lists 22 items (27039, 28739 and 33905).
 pub fn expect_one_line_for_each_of_the_150_rows_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let rows = vendor_sweep_support.item_rows()
   assert list.length(rows) == 150
@@ -236,7 +236,7 @@ pub fn expect_one_line_for_each_of_the_150_rows_test() -> Nil {
 /// shown for a sale is the sell price times the stack size). Item 20791 comes in lots of 5, so
 /// it costs 65 and sells for 5; 12078 is not offered and the client shows it no sell price.
 pub fn expect_each_row_holds_the_due_credits_of_one_lot_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let fact = fact_prices()
   let expectations = vendor_sweep_support.expectations()

@@ -66,7 +66,7 @@ fn held(title_id title_id: Int) -> OwnedTitleEntry {
 }
 
 pub fn a_saved_title_is_sent_at_entry_and_a_dev_grant_sends_0x18a_on_the_wire_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start_with(time:, change: with_dev_commands)
   let pool = pog.named_connection(started.settings.pool.pool_name)
@@ -138,7 +138,7 @@ fn shown_in(frames frames: List(Frame)) -> List(#(Int, Int)) {
 }
 
 pub fn a_chosen_title_shows_for_the_player_and_a_viewer_and_after_a_relog_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start_with(time:, change: with_dev_commands)
   let pool = pog.named_connection(started.settings.pool.pool_name)

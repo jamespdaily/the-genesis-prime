@@ -66,7 +66,7 @@ pub fn the_content_tables_are_the_content_load_of_the_committed_files_over_the_s
 }
 
 pub fn the_committed_creature_and_faction_rows_select_the_spawns_the_clients_rows_select_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Every faction a test names (the player factions 166 and 167, 189, 174, 219,
   // 1441, 1442 and no faction) for both training creatures, selected against the

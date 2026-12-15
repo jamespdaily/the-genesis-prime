@@ -305,7 +305,7 @@ pub fn a_database_made_before_the_record_is_refused_until_it_is_adopted_test() -
 }
 
 pub fn the_move_is_recorded_in_the_transaction_that_runs_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(
@@ -337,7 +337,7 @@ pub fn the_move_is_recorded_in_the_transaction_that_runs_it_test() -> Nil {
 }
 
 pub fn a_copy_that_lost_its_settings_is_refused_not_migrated_again_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let shared = database_support.shared()
   // A copy made with CREATE DATABASE ... TEMPLATE does not take the template's settings.
   let copy =

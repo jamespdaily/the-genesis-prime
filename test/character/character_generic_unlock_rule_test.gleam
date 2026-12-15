@@ -355,7 +355,7 @@ pub fn unlock_request_beyond_the_clients_item_place_is_refused_test() -> Nil {
 }
 
 pub fn every_shipped_set_has_one_account_scope_entry_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Every set of the client's table is scope 0 with one entry, so the load holds them.
   let tables = fixture_tables.shared()
   let sets = generic_unlock_set.all(tables)

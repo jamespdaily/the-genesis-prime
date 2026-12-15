@@ -594,7 +594,7 @@ fn every_state() -> List(Int) {
 }
 
 pub fn every_state_is_read_on_every_simple_aim_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let aims = [
     #(1, spell_plan.AimsAtCaster),
     #(2, spell_plan.AimsAtPrimaryTarget),
@@ -805,7 +805,7 @@ pub fn a_persistence_prerequisite_on_another_unit_is_refused_test() -> Nil {
 }
 
 pub fn every_ability_restriction_row_on_the_caster_is_read_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)
@@ -861,7 +861,7 @@ pub fn every_ability_restriction_row_on_the_caster_is_read_test() -> Nil {
 /// above 0. A row the plan refuses is counted and named in the message, not skipped; the
 /// column's -1 reads as a buff that never runs out (`0x1407180c0`).
 pub fn every_spell_carries_its_spell_duration_as_its_aura_exactly_when_its_base_is_cast_method_10_and_it_is_above_0_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)

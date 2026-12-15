@@ -595,7 +595,7 @@ fn fired_by(state state: State, at_ms at_ms: Int) -> State {
 }
 
 pub fn the_armed_notice_timer_equals_the_wanted_one_after_every_step_of_random_inputs_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use inputs <- qcheck.run(
     qcheck.default_config() |> qcheck.with_test_count(100),
     inputs(),

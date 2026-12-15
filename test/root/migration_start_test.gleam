@@ -74,7 +74,7 @@ fn assert_refused(node: serving_node.Node, reason reason: String) -> Nil {
 }
 
 pub fn a_database_missing_the_newest_migration_refuses_the_server_and_names_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let newest = newest_migration()
   use node <- with_node_after(
     change: "delete from schema_migration where name = '" <> newest <> "'",
@@ -83,7 +83,7 @@ pub fn a_database_missing_the_newest_migration_refuses_the_server_and_names_it_t
 }
 
 pub fn the_same_database_fully_migrated_starts_the_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use node <- with_node_after(change: "select 1")
   assert serving_node.await_output(node, ready_line)
     as "the node printed its ready line: the recorded migrations are the files"
@@ -123,7 +123,7 @@ fn with_late_node(
 }
 
 pub fn a_database_down_at_start_that_comes_up_migrated_gets_the_ready_line_late_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use node <- with_late_node(change: "select 1")
   assert serving_node.await_output(node, ready_line)
     as "the node kept asking, and printed its ready line once the migrated database answered"
@@ -133,7 +133,7 @@ pub fn a_database_down_at_start_that_comes_up_migrated_gets_the_ready_line_late_
 }
 
 pub fn a_database_down_at_start_that_comes_up_missing_a_migration_ends_the_node_naming_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let newest = newest_migration()
   use node <- with_late_node(
     change: "delete from schema_migration where name = '" <> newest <> "'",

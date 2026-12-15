@@ -74,7 +74,7 @@ pub fn a_file_whose_header_differs_from_the_schema_names_the_table_and_the_first
 // The generator reads the client's whole tables, so the test runs alone in the
 // client-suite part of `./check` (tag `client_rows`).
 pub fn the_committed_files_are_what_the_generator_makes_from_the_client_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let assert Ok(fixture) =

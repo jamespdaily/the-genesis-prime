@@ -169,7 +169,7 @@ pub fn every_reader_of_a_proxys_child_takes_the_public_proxy_named_test() -> Nil
 }
 
 pub fn a_timed_periodic_proxy_on_the_caster_reads_as_the_schedule_of_its_row_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)
@@ -284,7 +284,7 @@ fn reader_of(
 }
 
 pub fn every_until_removed_periodic_proxy_aimed_at_the_caster_reads_as_an_open_schedule_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let reading_of = reader_of(tables:)
   // The named rows: Augmented Blade's stack maker 210304 (tickTime 1000 after a delay of
@@ -510,7 +510,7 @@ fn planned_proxy(
 }
 
 pub fn a_periodic_proxy_aimed_at_the_area_reads_as_a_proxy_on_each_struck_unit_with_its_schedule_and_persistence_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let open = fn(delay_ms) {
     Schedule(
       delay_ms:,
@@ -593,7 +593,7 @@ pub fn a_periodic_proxy_aimed_at_the_area_reads_as_a_proxy_on_each_struck_unit_w
 }
 
 pub fn every_named_periodic_area_row_of_the_client_reads_as_a_proxy_or_is_refused_as_for_allies_and_none_is_aimed_at_both_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)
@@ -680,7 +680,7 @@ pub fn every_named_periodic_area_row_of_the_client_reads_as_a_proxy_or_is_refuse
 }
 
 pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_named_spells_mechanic_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let reading_with_mechanic = fn(mechanic: Int) {
     fixture_tables.changed(
       table: "Spell4Base",
@@ -800,7 +800,7 @@ pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_
 }
 
 pub fn a_periodic_proxy_aimed_at_the_area_keeps_its_childs_gains_in_the_child_and_a_once_one_lifts_them_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Rations' Focus gain (row 88371, a VitalModifier aimed at the caster) is moved into
   // Nullifier's child 77099 in phase 0, under the field's Proxy as it stands (periodic) and
   // with its tickTime cleared (once).
@@ -862,7 +862,7 @@ pub fn a_target_flags_6_proxy_is_read_on_the_units_of_the_area_alone_test() -> N
 }
 
 pub fn no_periodic_proxy_aimed_at_the_primary_target_holds_a_target_apply_prerequisite_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let reading_of = reader_of(tables:)

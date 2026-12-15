@@ -39,7 +39,7 @@ const served_objectives = [
 
 pub fn a_kill_objective_whose_type_9_group_no_seeded_creature_serves_is_named_unreached_test() -> Nil {
   // deadline: the client's whole tables and a migrated database are read once
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["coverage", "real_tables"])
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

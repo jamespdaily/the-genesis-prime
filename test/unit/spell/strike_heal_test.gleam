@@ -1027,7 +1027,7 @@ type AllyCentreRow {
 /// area on the caster, as the fixture's is, stays centred on the caster whoever the child is
 /// cast on, so the caster is found at distance 0 beside the allies of the caster's own cone.
 pub fn a_child_cast_on_an_ally_selects_its_area_around_that_ally_and_the_caster_is_a_candidate_only_inside_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let warden_child = 36_660
   let areas = spell_area.areas(tables: client_tables.shared())
@@ -1188,7 +1188,7 @@ pub fn a_child_cast_on_an_ally_selects_its_area_around_that_ally_and_the_caster_
 /// selected, to start the child on, and a foe creature inside it is not struck, where a spell
 /// that hits foes starts it on each one. The control is the same area read as a foe's.
 pub fn a_friendly_areas_proxy_at_the_area_selects_the_allies_and_no_foe_creature_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let affinity = 39_063
   let areas = spell_area.areas(tables: client_tables.shared())

@@ -74,7 +74,7 @@ fn updates_of(taken taken: ConnectionStep(Request)) -> List(AchievementUpdate) {
 /// after the second answer, one 0xAF; the store holds the bit and the next play's 0xAE lists the
 /// entry with the words the 0xAF sent.
 pub fn a_learned_schematic_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- with_the_recipe_and_its_achievement
   let stored =
     support_items.stored_holding(items: [

@@ -401,7 +401,7 @@ pub fn a_row_no_phase_selects_is_held_and_a_damage_row_left_out_test() -> Nil {
 const spell_with_parameters = 39_566
 
 pub fn a_modifier_row_whose_parameters_have_factors_is_not_read_on_the_clients_spell_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   assert spell_plan.spell_alone(
@@ -420,7 +420,7 @@ pub fn a_modifier_row_whose_parameters_have_factors_is_not_read_on_the_clients_s
 }
 
 pub fn no_level_one_or_innate_ability_holds_a_modifier_row_with_a_parameter_factor_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)

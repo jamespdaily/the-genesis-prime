@@ -48,7 +48,7 @@ fn use_objectives(
 }
 
 pub fn every_type_23_objective_has_a_group_or_data_0_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let rows = use_objectives(tables:)
@@ -68,7 +68,7 @@ const skipped_for_no_quest = [6653, 6657, 9819]
 const skipped_for_a_terminal_choice = [21_328, 21_329, 21_349, 21_350]
 
 pub fn every_creature_a_type_23_group_reaches_counts_once_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let quest_of_objective =

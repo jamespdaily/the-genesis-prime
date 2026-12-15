@@ -1000,7 +1000,7 @@ fn skyplot_map(instance instance: Int) -> MapId {
 }
 
 pub fn a_go_to_the_skyplot_without_a_residence_says_so_and_moves_nobody_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // No residence: from the map of another world and from the Skyplot's own map of instance 0
   // (the map a character with none joins), the line is the one answer.
   list.each(

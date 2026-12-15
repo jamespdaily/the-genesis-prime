@@ -93,7 +93,7 @@ pub fn a_levels_fanfare_is_the_tier_one_below_it_test() -> Nil {
 }
 
 pub fn every_tiers_announcer_is_named_for_its_level_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let fanfares = level_up.fanfares(tables:)
@@ -209,7 +209,7 @@ fn why_the_load_fails(rows rows: fixture_tables.Rows) -> String {
 }
 
 pub fn a_level_with_no_tier_fails_the_load_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Spell4 77413 is tierIndex 7 and so level 8 (`table_rows -- Spell4 77413`).
   let missing_tier =
     why_the_load_fails(rows: rows_without(table: "Spell4", id: 77_413))

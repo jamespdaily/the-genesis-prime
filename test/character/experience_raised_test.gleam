@@ -139,7 +139,7 @@ pub fn a_target_at_the_held_value_or_level_is_already_and_one_below_is_a_lowerin
 }
 
 pub fn a_raise_gains_exactly_the_target_minus_the_held_and_never_lowers_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let assert Ok(top) = xp_per_level.get(tables:, id: XpPerLevelId(50))
   let held_level = fn(experience) {

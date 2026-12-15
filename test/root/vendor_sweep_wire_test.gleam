@@ -24,7 +24,7 @@ const ingavak = 28_739
 /// (not enough cash), the sale of what was not bought is not tried, and the one line that is
 /// not offered stays so.
 pub fn a_character_without_credits_is_refused_every_buy_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("vendor_sweep")
   use <- unitest.guard(client_tables.present())
   let run =
@@ -43,7 +43,7 @@ pub fn a_character_without_credits_is_refused_every_buy_test() -> Nil {
 /// window with code 62 (the existing vendor facts: a vendor that is hostile to the player), the
 /// sweep records that as a line of every row, and the sale is not tried.
 pub fn a_character_of_the_other_faction_is_refused_the_window_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("vendor_sweep")
   use <- unitest.guard(client_tables.present())
   let run =

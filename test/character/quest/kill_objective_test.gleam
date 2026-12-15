@@ -75,7 +75,7 @@ type Case {
 }
 
 pub fn the_kill_table_refuses_a_row_that_is_not_a_fightable_visible_required_unlinked_type_5_with_a_pane_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(cases(), fn(row) {
     use tables <- quest_support.with_objectives(edits: row.edits)
     let selected = kill_objective.select(ids: [row.objective], tables:)
@@ -180,7 +180,7 @@ fn cases() -> List(Case) {
 }
 
 pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_creature_and_a_placeable_marker_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = content_support.objective_ids(table: kill_objective.table)
@@ -249,7 +249,7 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
 }
 
 pub fn no_objective_is_in_two_content_tables_and_none_is_held_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let kills = content_support.objective_ids(table: kill_objective.table)
   let arrivals = content_support.objective_ids(table: arrival_objective.table)
   let clicks = content_support.objective_ids(table: click_objective.table)
@@ -289,7 +289,7 @@ type Stay {
 }
 
 pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = content_support.objective_ids(table: kill_objective.table)

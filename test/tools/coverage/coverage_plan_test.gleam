@@ -66,7 +66,7 @@ fn unexpected(
 // ---- the rows and gaps of the client's types ----
 
 pub fn the_clients_7185_crowd_control_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 4)
@@ -75,7 +75,7 @@ pub fn the_clients_7185_crowd_control_rows_count_with_a_stated_gap_test() -> Nil
 }
 
 pub fn the_clients_2049_gain_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 1)
@@ -84,7 +84,7 @@ pub fn the_clients_2049_gain_rows_count_with_a_stated_gap_test() -> Nil {
 }
 
 pub fn the_clients_29445_damage_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 8)
@@ -93,7 +93,7 @@ pub fn the_clients_29445_damage_rows_count_with_a_stated_gap_test() -> Nil {
 }
 
 pub fn the_clients_4645_type_3_rows_count_with_a_stated_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 3)
@@ -114,7 +114,7 @@ pub fn the_clients_4645_type_3_rows_count_with_a_stated_gap_test() -> Nil {
 // ---- each row of a type is read, left out or refused for the reason its columns give ----
 
 pub fn the_measure_counts_a_proxy_that_names_no_spell_or_is_for_allies_as_not_read_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -241,7 +241,7 @@ pub fn the_measure_counts_a_proxy_that_names_no_spell_or_is_for_allies_as_not_re
 }
 
 pub fn a_periodic_row_of_types_8_10_and_118_that_lasts_until_removed_is_not_read_unless_it_is_a_damage_row_in_an_aura_that_ends_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -288,7 +288,7 @@ pub fn a_periodic_row_of_types_8_10_and_118_that_lasts_until_removed_is_not_read
 }
 
 pub fn a_row_aimed_by_3_5_or_7_is_never_refused_for_its_aim_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -347,7 +347,7 @@ pub fn a_row_aimed_by_3_5_or_7_is_never_refused_for_its_aim_test() -> Nil {
 }
 
 pub fn type_97_rows_are_each_read_left_out_or_refused_by_name_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let rows =
@@ -389,7 +389,7 @@ pub fn type_97_rows_are_each_read_left_out_or_refused_by_name_test() -> Nil {
 }
 
 pub fn type_15_rows_are_each_read_left_out_or_refused_by_name_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let rows =
@@ -504,7 +504,7 @@ pub fn types_1_4_8_and_26_state_their_gap_test() -> Nil {
 }
 
 pub fn no_type_15_row_past_the_caster_sits_in_an_activated_spell_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

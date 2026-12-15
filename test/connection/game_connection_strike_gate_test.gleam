@@ -41,7 +41,7 @@ const named_unit = 42
 const unnamed_unit = 43
 
 pub fn strike_tell_carries_only_the_passing_rows_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Kept edit: damage row 38307 copied into Impale's child 39427 aimed at the primary target, behind gate 20210; unit 42
   // is the creature 48404 that the gate names and unit 43 is creature 1.
   use tables <- fixture_tables.added(

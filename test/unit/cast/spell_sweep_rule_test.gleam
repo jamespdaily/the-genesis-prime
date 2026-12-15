@@ -212,7 +212,7 @@ fn cast_frames_checked(
 /// time, an instant spell writes its 0x7f4; and the plan's cast time and cooldown are the
 /// raw row's. The 155 abilities are the ones the plans hold at level 50.
 pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -233,7 +233,7 @@ pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
 /// over the queue window is refused with the kind the table gives (group, then own, then
 /// global: the client's check 0x1403b14c0).
 pub fn second_press_in_cooldown_refused_with_table_kind_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -288,7 +288,7 @@ pub fn second_press_in_cooldown_refused_with_table_kind_test() -> Nil {
 /// A press of a Targeted spell with no target is refused NoTarget (91), as the client's
 /// own check refuses kinds 1, 3, 5 and 8 before it sends the press.
 pub fn targeted_ability_without_target_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -325,7 +325,7 @@ pub fn targeted_ability_without_target_refused_test() -> Nil {
 /// The abilities the plans leave out are exactly 13 of the 168 at level 50, and a press of
 /// each is refused SpellUnknown (4).
 pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -366,7 +366,7 @@ pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
 /// A press of a bag index past the bag is refused SpellUnknown (4), as 0x14039a040 gives for
 /// a bag index the client's bag never names.
 pub fn press_past_bag_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

@@ -104,7 +104,7 @@ fn buff_on_and_out_of_combat() -> #(game_connection.State, Int) {
 }
 
 pub fn a_class_resource_timer_that_leaves_spell_power_at_0_writes_0x935_then_ends_the_surge_buff_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(state, unit_id) = buff_on_and_out_of_combat()
   let #(state, taken) =
@@ -132,7 +132,7 @@ pub fn a_class_resource_timer_that_leaves_spell_power_at_0_writes_0x935_then_end
 }
 
 pub fn a_press_a_combat_change_and_a_timer_end_nothing_while_spell_power_holds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(state, _) = spellslinger()
   let #(state, pressed) = press(state:, bag_index: spell_surge_bag_index)
@@ -242,7 +242,7 @@ const failed_then_finished = [0x07F9, 0x07FE]
 const sprint_ended = [0x093A, 0x07FE]
 
 pub fn a_press_in_combat_of_a_cast_that_needs_the_player_out_of_it_is_confirmed_then_ended_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use state, bag_index <- engineer()
   let #(state, _) = threatened_at(state:, ms: 900)
   let #(_, taken) = pressed_at(state:, bag_index:, client_cast_id: 9, ms: 1000)
@@ -251,7 +251,7 @@ pub fn a_press_in_combat_of_a_cast_that_needs_the_player_out_of_it_is_confirmed_
 }
 
 pub fn the_combat_flag_setting_ends_a_cast_that_needs_the_player_out_of_combat_after_its_own_0x89a_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use state, bag_index <- engineer()
   let #(state, pressed) =
     pressed_at(state:, bag_index:, client_cast_id: 9, ms: 1000)
@@ -263,7 +263,7 @@ pub fn the_combat_flag_setting_ends_a_cast_that_needs_the_player_out_of_combat_a
 }
 
 pub fn a_cast_timer_that_starts_a_held_press_in_combat_ends_its_cast_after_the_timers_own_writes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use state, bag_index <- engineer()
   let #(state, _) = threatened_at(state:, ms: 900)
   // The first press passes the cast checks, starts the global cooldown of 1250 ms (to

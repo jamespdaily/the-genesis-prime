@@ -418,7 +418,7 @@ fn only_in(
 }
 
 pub fn the_rows_of_one_spell_in_one_quest_count_by_their_own_pane_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // Quest 5881's rows 8855, 8965 and 8966 are all linked to Spell4 31721 and told apart by

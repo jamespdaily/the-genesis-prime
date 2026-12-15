@@ -34,7 +34,7 @@ import support/quest_support
 import tools/owned_test
 
 pub fn the_level_and_experience_commanded_are_loaded_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let assert ForWorld(CharacterLoaded(character:, saved_experience:, ..)) =
     account_store_support.ask(
@@ -92,7 +92,7 @@ fn guid_told(taken taken: ConnectionStep(Request)) -> Int {
 }
 
 pub fn an_item_the_command_gave_is_loaded_by_the_next_login_with_its_guid_charges_and_expiry_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #(
@@ -138,7 +138,7 @@ pub fn an_item_the_command_gave_is_loaded_by_the_next_login_with_its_guid_charge
 }
 
 pub fn an_item_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored =
     account_store_support.stored_holding_credits(
       worn: [],
@@ -187,7 +187,7 @@ fn connected_to(
 }
 
 pub fn a_currency_the_command_set_is_loaded_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #(
@@ -223,7 +223,7 @@ pub fn a_currency_the_command_set_is_loaded_by_the_next_login_test() -> Nil {
 }
 
 pub fn a_currency_set_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored =
     account_store_support.stored_holding_credits(
       worn: [],
@@ -255,7 +255,7 @@ pub fn a_currency_set_that_committed_and_was_not_acknowledged_is_loaded_by_the_n
 }
 
 pub fn two_currency_commands_in_a_row_leave_the_second_total_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored =
     account_store_support.stored_holding_credits(
       worn: [],
@@ -305,7 +305,7 @@ fn stored_earning(earned earned: Option(Int)) -> account_store_support.Stored {
 }
 
 pub fn an_account_total_the_command_set_is_loaded_by_the_next_login_and_listed_in_its_0x966_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #(None, [], 0, "an account with no row for the type"),
@@ -348,7 +348,7 @@ pub fn an_account_total_the_command_set_is_loaded_by_the_next_login_and_listed_i
 }
 
 pub fn an_account_total_set_that_committed_and_was_not_acknowledged_is_loaded_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = stored_earning(earned: Some(15))
   let state = connected_to(stored:)
   let #(state, taken) = dev_support.said(state:, text: "!currency account 9 60")
@@ -375,7 +375,7 @@ pub fn an_account_total_set_that_committed_and_was_not_acknowledged_is_loaded_by
 }
 
 pub fn an_account_currency_line_after_another_login_of_the_character_is_refused_and_changes_nothing_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = stored_earning(earned: Some(15))
   let state = connected_to(stored:)
   // The connection's login was told this epoch; the character then logs in a second time.
@@ -402,7 +402,7 @@ pub fn an_account_currency_line_after_another_login_of_the_character_is_refused_
 }
 
 pub fn the_quest_commanded_is_loaded_by_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let assert ForWorld(CharacterLoaded(
     character:,
@@ -524,7 +524,7 @@ fn is_the_place_commanded(place place: Option(Place)) -> Bool {
 }
 
 pub fn a_completed_cross_world_go_is_saved_by_the_next_stays_timer_and_the_next_login_enters_there_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let before = found(stored:)
   assert !is_the_place_commanded(place: before.place)
@@ -554,7 +554,7 @@ pub fn a_completed_cross_world_go_is_saved_by_the_next_stays_timer_and_the_next_
 }
 
 pub fn a_failed_save_leaves_the_previous_save_and_the_next_save_stores_the_commanded_state_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A periodic save that is not committed, and a save at an end that is not answered.
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let before = found(stored:)
@@ -599,7 +599,7 @@ pub fn a_failed_save_leaves_the_previous_save_and_the_next_save_stores_the_comma
 }
 
 pub fn a_termination_during_the_leave_or_the_join_leaves_the_previous_save_to_the_next_login_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #("the leave is out", fn(stored) { going(stored:) }),

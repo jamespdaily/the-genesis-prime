@@ -174,7 +174,7 @@ fn started_in(
 }
 
 pub fn a_selection_by_world_equals_the_single_pass_on_three_worlds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Creature2 73464's visibility prerequisite is changed to 41803, a Prerequisite row of
   // the fixture, so each world's started spawns and sent objects name one.
   use tables <- fixture_tables.changed(table: "Creature2", id: 73_464, with: [
@@ -217,7 +217,7 @@ pub fn a_selection_by_world_equals_the_single_pass_on_three_worlds_test() -> Nil
 }
 
 pub fn a_checklist_objectives_targets_in_three_worlds_hold_distinct_indexes_in_spawn_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Objectives 21294 and 21307 count Creature2 73500, count 3: four spawns of it in
   // three worlds, numbered across the worlds (10 and 12 in 51, 11 in 3460, 13 in 22),
   // take 0, 1, 2 and 3 in the order of their numbers, as one pass over all of them does,
@@ -239,7 +239,7 @@ pub fn a_checklist_objectives_targets_in_three_worlds_hold_distinct_indexes_in_s
 }
 
 pub fn an_objective_of_more_than_32_targets_split_across_worlds_takes_the_single_passs_indexes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Objective 21307 with its count at 32 and forty spawns of 73500 (as
   // test/data/world/checklist_index_test.gleam's one-world case), spread over three worlds by their numbers:
   // the objective has more targets than the mask has bits, and the eight spawns after
@@ -272,7 +272,7 @@ pub fn an_objective_of_more_than_32_targets_split_across_worlds_takes_the_single
 }
 
 pub fn spawns_of_one_creature_in_two_worlds_hold_equal_combat_values_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The Virtual Battle Beast at level 1 with display 26565 and faction 1441 in two
   // worlds: each world works the values out on its own, as the single pass does, so the
   // two spawns hold the same values.
@@ -299,7 +299,7 @@ pub fn spawns_of_one_creature_in_two_worlds_hold_equal_combat_values_test() -> N
 }
 
 pub fn refusals_in_worlds_one_and_three_are_both_listed_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Spawn 1, a beast of World 3460, whose kind's attack names a Spell4 row that does not
   // exist: refused where its combat is worked out, in its world's judging. Spawn 2, a
   // creature of 51, passes. Spawn 3, of World 22, names a display that is not in its
@@ -384,7 +384,7 @@ fn started_at_once() -> Int {
 }
 
 pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   // 18,000 rows in three worlds, 6,000 spawns each. The bound is a guess of this
   // project, set between the two heaps measured by `max_heap_size` bisection on this
   // fixture: between 6.0 and 7.0 million words for the worlds judged one at a time (the tables, the plan

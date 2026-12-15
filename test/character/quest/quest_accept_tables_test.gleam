@@ -115,7 +115,7 @@ fn has_flag(target: Quest2, flag: Int) -> Bool {
 }
 
 pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let quests = quest2.all(tables)
@@ -281,7 +281,7 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
 /// prerequisite item is a material: 165 Quest2 rows name a prerequisite item, 151 distinct Item2
 /// ids.
 pub fn no_prerequisite_item_is_a_tradeskill_material_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // TradeskillMaterial is a table no rule of the server reads, so it is in `every_table` only.
   let tables = client_tables.every_table()
@@ -329,7 +329,7 @@ pub fn no_prerequisite_item_is_a_tradeskill_material_test() -> Nil {
 /// 438 and 1014 gives a Dominion 0; 1295 gives 5 toward 648 for both (their parent 165); 1839 gives
 /// an Exile 0 and 1231 gives a Dominion 5 toward 609.
 pub fn the_five_reputation_quests_answer_as_the_client_with_no_standing_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let naming =
@@ -377,7 +377,7 @@ fn quests_behind(
 }
 
 pub fn the_one_quest_behind_a_title_check_is_10510_and_each_store_text_objective_is_decided_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   assert quests_behind(tables:, type_id: 288) == [10_510]
@@ -488,7 +488,7 @@ fn has_objective_of_type(
 /// unless an earlier check refused it. 260 quests have a QuestObjective of type 31 and 257 of them
 /// are among the 650.
 pub fn every_quest_behind_a_tradeskill_tier_is_refused_for_a_character_with_no_tradeskill_state_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let behind = quest_rows(tables:, ids: quests_behind(tables:, type_id: 19))
@@ -559,7 +559,7 @@ pub fn every_quest_behind_a_tradeskill_tier_is_refused_for_a_character_with_no_t
 /// rows use): the first condition is held, which is enough for the 24 quests whose row takes any
 /// one of two conditions. Check 12 alone is asked (bit 10), so no other check stands in for it.
 pub fn a_character_holding_the_tier_each_quest_names_is_not_refused_by_check_12_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let behind = quest_rows(tables:, ids: quests_behind(tables:, type_id: 19))

@@ -509,7 +509,7 @@ pub fn a_hidden_script_behind_a_visible_objective_completes_once_that_objective_
 }
 
 pub fn every_hidden_script_quest_can_finish_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // Each quest with an unlinked hidden script, a player having done every required
@@ -574,7 +574,7 @@ fn completes_every_script(
 }
 
 pub fn the_hidden_data_0_scripted_objectives_the_rule_completes_are_the_unlinked_ones_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let hidden =
@@ -802,7 +802,7 @@ fn objective_at(quest quest: quest_row.Quest, index index: Int) -> Int {
 }
 
 pub fn every_contentfinder_instance_row_is_held_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let held = content_support.objective_ids(table: held_objective.table)
@@ -830,7 +830,7 @@ pub fn every_contentfinder_instance_row_is_held_test() -> Nil {
 }
 
 pub fn every_stand_in_row_completes_and_every_held_row_stays_open_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let held =

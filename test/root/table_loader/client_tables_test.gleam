@@ -17,7 +17,7 @@ import unitest
 const callers = 4
 
 pub fn callers_in_different_processes_at_once_get_the_same_load_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let replies = process.new_subject()
   list.each(list.repeat(Nil, callers), fn(_) {
@@ -38,7 +38,7 @@ pub fn callers_in_different_processes_at_once_get_the_same_load_test() -> Nil {
 }
 
 pub fn the_every_table_load_holds_every_one_of_the_clients_384_tables_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let entries = table.entries()
   assert list.length(entries) == 384
@@ -52,7 +52,7 @@ pub fn the_every_table_load_holds_every_one_of_the_clients_384_tables_test() -> 
 }
 
 pub fn the_shared_load_holds_rows_of_every_table_the_servers_list_names_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -63,7 +63,7 @@ pub fn the_shared_load_holds_rows_of_every_table_the_servers_list_names_test() -
 }
 
 pub fn every_table_holds_the_servers_tables_and_not_a_copy_of_them_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let server = client_tables.shared()
   let every = client_tables.every_table()

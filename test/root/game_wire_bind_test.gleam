@@ -25,7 +25,7 @@ import tools/owned_test
 import unit/cast/cast_support
 
 pub fn a_bind_at_a_terminal_reaches_the_client_and_the_next_entry_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let bound = game_wire_bind_support.bind_at_the_terminal(time:)
   assert !list.contains(cast_support.ids(frames: bound.started_cast), 0x07F4)

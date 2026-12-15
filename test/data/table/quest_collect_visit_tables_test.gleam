@@ -87,7 +87,7 @@ const type_4_without_an_item = [
 ]
 
 pub fn every_quest_collect_and_visit_objective_names_a_row_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let in_quests =
@@ -188,7 +188,7 @@ pub fn every_quest_collect_and_visit_objective_names_a_row_test() -> Nil {
 const finish_objective_in_no_quest = 6704
 
 pub fn every_finish_quest_objective_names_a_quest2_row_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let finishes =
@@ -212,7 +212,7 @@ pub fn every_finish_quest_objective_names_a_quest2_row_test() -> Nil {
 }
 
 pub fn every_named_group_objective_with_a_pane_has_count_1_and_a_creature_list_pane_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let with_pane =
@@ -265,7 +265,7 @@ pub fn every_named_group_objective_with_a_pane_has_count_1_and_a_creature_list_p
 }
 
 pub fn a_type_4_objective_with_no_item_row_gives_nothing_and_is_listed_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()

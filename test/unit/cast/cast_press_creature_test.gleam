@@ -613,7 +613,7 @@ fn aims_at_the_primary_target_alone(
 }
 
 pub fn a_press_at_a_creature_is_judged_ok_for_each_loaded_targeted_spell_with_a_primary_target_effect_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

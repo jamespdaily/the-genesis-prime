@@ -146,7 +146,7 @@ fn charged_to_level_1(
 }
 
 pub fn a_charged_shot_release_pays_its_planted_row_cost_from_spell_power_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use state, unit_id, bag_index <- charging(cost: #(19, 25))
   let state = charged_to_level_1(state:, bag_index:)
   let #(_, released) =
@@ -176,7 +176,7 @@ pub fn a_charged_shot_release_pays_its_planted_row_cost_from_spell_power_test() 
 }
 
 pub fn a_charged_shot_release_at_no_spell_power_is_refused_175_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use state, unit_id, bag_index <- charging(cost: #(19, 25))
   // The combat flag set and cleared, then the wait that empties the slot ends.
   let #(state, _) =

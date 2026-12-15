@@ -101,7 +101,7 @@ fn news_names(messages messages: List(world_support.Message)) -> List(String) {
 }
 
 pub fn a_still_player_is_struck_at_the_entry_millisecond_without_a_message_from_the_player_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let world =
     world_support.start_routed(

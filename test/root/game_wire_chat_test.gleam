@@ -97,7 +97,7 @@ fn heard_lines(seat seat: Seat, count count: Int) -> #(List(Frame), Seat) {
 }
 
 pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let #(started, seats) = four_players(time:)
   let speaker = seat_at(seats, 0)
@@ -257,7 +257,7 @@ pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_serv
 }
 
 pub fn a_member_whose_connection_crashes_leaves_its_groups_and_later_lines_reach_the_others_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let #(started, seats) = four_players(time:)
   let speaker = reported(seat: seat_at(seats, 0), zone: 6009, number: 1)

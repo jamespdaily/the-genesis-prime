@@ -72,7 +72,7 @@ fn quest_insert(state: Int, arrays: String) -> String {
 }
 
 pub fn a_migration_over_existing_quest_rows_nulls_the_used_arrays_of_a_row_not_active_and_keeps_every_row_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(

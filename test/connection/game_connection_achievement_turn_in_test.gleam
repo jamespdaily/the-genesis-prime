@@ -64,7 +64,7 @@ fn turned_in(
 /// the quest and the tick together, the connection writes the 0xAF after the quest-state frame,
 /// and the next play's 0xAE lists the saved entry, with the words the 0xAF sent.
 pub fn a_turn_in_sends_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: listed())
   let stored = a_stored_character_with_no_credits()
   let #(state, taken) = turned_in(tables:)
@@ -122,7 +122,7 @@ pub fn a_turn_in_sends_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() -
 /// A commit whose answer is lost: the store saved the quest and the tick, the ask ends with no
 /// answer in time, the connection writes no 0xAF, and the next play lists the tick.
 pub fn a_committed_turn_in_whose_reply_is_lost_shows_in_the_next_plays_0xae_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: listed())
   let stored = a_stored_character_with_no_credits()
   let #(state, taken) = turned_in(tables:)

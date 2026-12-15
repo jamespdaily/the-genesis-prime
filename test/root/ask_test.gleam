@@ -393,7 +393,7 @@ pub fn a_stop_during_an_ask_ends_the_wait_at_once_test() -> Nil {
 const lags_ms = [0, 5, 50]
 
 pub fn a_stop_during_an_ask_counts_its_deadline_from_the_stops_arrival_whatever_the_node_clock_lags_test() -> Nil {
-  use <- owned_test.run(90_000)
+  use <- owned_test.run(60_000)
   list.each(lags_ms, a_stop_arriving_with_a_lag)
 }
 
@@ -1047,7 +1047,7 @@ fn in_order_of_the_answers(frames frames: List(Frame)) -> List(Int) {
 /// (`connection_signal_test`); the whole server's maps take part in the driven clock, so a timer
 /// cannot fire while a connection waits here.
 pub fn messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_arrival_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Quest 1857's objective counts kills of Supplier Ingavak's row, which the tables hold, in
   // place of the creature of the client's own row.
   use tables <- fixture_tables.changed(table: "QuestObjective", id: 1961, with: [

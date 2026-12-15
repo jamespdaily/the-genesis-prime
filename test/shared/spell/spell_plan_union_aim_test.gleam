@@ -925,7 +925,7 @@ fn child_on_each_ally(
 }
 
 pub fn a_child_started_on_each_ally_is_read_for_its_heals_absorbs_and_armor_at_the_primary_target_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   // A child a Proxy starts on a unit has that unit as its primary target. A struck creature

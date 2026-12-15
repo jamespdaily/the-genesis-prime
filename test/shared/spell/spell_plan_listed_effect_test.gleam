@@ -338,7 +338,7 @@ pub fn a_conversion_row_naming_no_property_or_a_nan_share_fails_the_load_test() 
 // ---- the plan: the client's tables ----
 
 pub fn onslaughts_42908_lists_109482_on_the_caster_for_8_seconds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Spell4Base 30828 is the Warrior's innate active (Class 1); 46867 reaches 42908
   // through its ungated Proxy 127637.
@@ -356,7 +356,7 @@ pub fn onslaughts_42908_lists_109482_on_the_caster_for_8_seconds_test() -> Nil {
 }
 
 pub fn the_stalkers_stealth_child_holds_91018_gated_on_caster_and_target_prerequisite_11311_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Spell4Base 30075 is the Stalker's innate active (Class 5); 46073 starts 38784.
   let spell = spell_tables.in_tree(base: 30_075, spell4_id: 38_784)
@@ -369,7 +369,7 @@ pub fn the_stalkers_stealth_child_holds_91018_gated_on_caster_and_target_prerequ
 }
 
 pub fn the_engineers_passive_holds_229304_as_a_conversion_from_47_to_60_until_removed_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Spell4Base 29076 is the Engineer's innate passive (Class 2), whose spell is 45000.
   let spell = spell_tables.in_tree(base: 29_076, spell4_id: 45_000)
@@ -390,7 +390,7 @@ pub fn the_engineers_passive_holds_229304_as_a_conversion_from_47_to_60_until_re
 }
 
 pub fn the_plans_hold_every_type_18_81_and_145_row_of_the_trees_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let plans = spell_plan.plans(tables:)

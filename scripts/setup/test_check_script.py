@@ -388,7 +388,6 @@ class PlantedCheckCase(unittest.TestCase):
             (repository / "scripts" / script).parent.mkdir(parents=True, exist_ok=True)
             executable(repository / "scripts" / script, (REPOSITORY / "scripts" / script).read_text())
         (repository / "test" / "code_rule" / "planted_test.gleam").write_text('// a code-rule test, which names the tags "gaps" and "code_rule"\n')
-        (repository / "test" / "planted_bot_measure_test.gleam").write_text('// a bot-measure test: unitest.tag("bot_measure")\n')
         scripts = repository / SCRIPTS
         scripts.mkdir(parents=True)
         for name in ("check_support.py", "query_client.py", "ghidra_env.py", "formulas_by_hand.py"):

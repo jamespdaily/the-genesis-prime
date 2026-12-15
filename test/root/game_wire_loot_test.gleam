@@ -163,7 +163,7 @@ fn killed_for_a_drop(
 }
 
 pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_through_the_whole_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])
@@ -196,7 +196,7 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
 }
 
 pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])
@@ -250,7 +250,7 @@ fn the_collect_quest_is_accepted(
 }
 
 pub fn a_taken_material_raises_the_satchel_count_and_the_collect_objective_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A Medic with quest 9077 accepted kills the Beast whose list holds Omni-Plasm, material 11,
   // and takes the drop: the client is written the satchel's 0x0199 (`opcode.0x199`) and the
   // objective's 0x0361 with the count the satchel holds (`0x1403ac840` adds the satchel to the

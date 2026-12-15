@@ -100,7 +100,7 @@ pub fn a_press_the_server_cannot_build_is_refused_and_logged_once_with_what_is_m
 }
 
 pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let plans = spell_plan.plans_with_later(tables:)
@@ -229,7 +229,7 @@ fn level_10_esper(
 }
 
 pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_damage_ticks_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
