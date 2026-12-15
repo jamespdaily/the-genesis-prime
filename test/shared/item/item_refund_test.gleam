@@ -28,6 +28,7 @@ import genesis_prime/shared/item/item_refund.{Offer}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/string
 import support/client_tables
 import support/fact_file
 import tools/owned_test
@@ -121,6 +122,7 @@ pub fn refund_records_match_the_client_test() -> Nil {
       "0x14066fb50",
       "0x140569d30.refund",
       "0x1406756d0",
+      "0x1403d8bc0",
       "0x1403d8cb0",
       "GameFormula.1205",
       "ToolTips.lua.refund_line",
@@ -130,6 +132,14 @@ pub fn refund_records_match_the_client_test() -> Nil {
         as { record <> " is a record of the fact file" }
     },
   )
+  // The record of the close rule says what the code does: a time left only while bit 3 is
+  // clear, so a refund is closed once bit 3 is set.
+  let assert Ok(closing) = fact_file.statement(record: "0x1403d8bc0")
+  assert string.contains(
+    closing,
+    "only while bit 3 of the item's flags byte is clear",
+  )
+    as "0x1403d8bc0 states that bit 3 closes the refund"
 }
 
 fn result_description(row: Result(currency_type.CurrencyType, e)) -> String {

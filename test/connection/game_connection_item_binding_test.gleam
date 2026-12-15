@@ -20,7 +20,6 @@ import character/world_entry_support
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
 import genesis_prime/data/message/item_added
-import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -140,16 +139,7 @@ fn entry_flags(
 
 /// The guid and byte of each 0x567 the step wrote.
 fn flags_told(taken taken: ConnectionStep(Request)) -> List(#(Int, Int)) {
-  list.filter_map(connection_support.written(taken:), fn(frame) {
-    case frame.message_id == item_flags_changed.message_id {
-      False -> Error(Nil)
-      True -> {
-        let assert Ok(changed) = item_flags_changed.decode(frame.body)
-          as "the 0x567 decodes"
-        Ok(#(changed.item_guid, changed.item_flags))
-      }
-    }
-  })
+  item_flags_support.flags_in(frames: connection_support.written(taken:))
 }
 
 /// The 0x182 of the player, as the client sends it.
