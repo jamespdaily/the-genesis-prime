@@ -236,7 +236,7 @@ fn second_press_of(
   cast_method cast_method: Int,
 ) -> Option(CastResult) {
   let groups = group_times_of(tables:, row:)
-  let global = global_time_of(tables:, row:)
+  let global = global_time_of(tables:, row:, kinds: [0])
   let longest = list.fold([row.spell_cool_down, global, ..groups], 0, int.max)
   case
     row.cast_time == 0
@@ -290,15 +290,18 @@ pub fn group_times_of(
   })
 }
 
-/// The time the global cooldown runs that a refused-while-running spell holds: the SpellCoolDown
-/// row of `spellCoolDownIdGlobal` for a global cooldown kind of 0, which the client refuses
-/// presses during; 0 for any other kind.
-fn global_time_of(
+/// How long the spell's global cooldown runs once it is cast: the SpellCoolDown row of
+/// `spellCoolDownIdGlobal` when the row's global cooldown kind is one of `kinds`, 0 for any other
+/// kind. The spell sweep passes the kind 0 that the client refuses presses during; the item sweep
+/// the kinds 0 and 1 that start the cooldown.
+pub fn global_time_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,
+  kinds kinds: List(Int),
 ) -> Int {
   use <- bool.guard(
-    when: row.global_cooldown_enum != 0 || row.spell_cool_down_id_global == 0,
+    when: !list.contains(kinds, row.global_cooldown_enum)
+      || row.spell_cool_down_id_global == 0,
     return: 0,
   )
   spell_cool_down.get(

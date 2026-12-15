@@ -14,14 +14,11 @@
 
 import bots/spell_sweep/expect as spell_expect
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/table/id.{
-  ItemSpecialId, Spell4BaseId, Spell4Id, SpellCoolDownId,
-}
+import genesis_prime/data/table/id.{ItemSpecialId, Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
-import genesis_prime/data/table/spell_cool_down
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
 import gleam/bool
 import gleam/dict
@@ -173,7 +170,7 @@ fn expected_of(
         + list.fold(
           [
             found.spell_cool_down,
-            global_time_of(tables:, row: found),
+            spell_expect.global_time_of(tables:, row: found, kinds: [0, 1]),
             ..spell_expect.group_times_of(tables:, row: found)
           ],
           0,
@@ -182,26 +179,6 @@ fn expected_of(
       Error(Nil) -> 0
     },
   )
-}
-
-/// How long the spell's global cooldown runs once it is cast: the SpellCoolDown row of
-/// `spellCoolDownIdGlobal` for a global cooldown kind of 0 or 1, the kinds that start it; 0 for any
-/// other kind.
-fn global_time_of(
-  tables tables: table_store.Tables,
-  row row: spell4.Spell4,
-) -> Int {
-  use <- bool.guard(
-    when: { row.global_cooldown_enum != 0 && row.global_cooldown_enum != 1 }
-      || row.spell_cool_down_id_global == 0,
-    return: 0,
-  )
-  spell_cool_down.get(
-    tables:,
-    id: SpellCoolDownId(row.spell_cool_down_id_global),
-  )
-  |> result.map(fn(found) { found.cooldown_time })
-  |> result.unwrap(0)
 }
 
 /// Whether the client sends a use of the item at all: it does when the item's spell has a
