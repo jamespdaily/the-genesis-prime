@@ -143,14 +143,25 @@ pub type Character {
 /// split. `expires_at_unix_ms` is the moment a timed item runs out, in Unix milliseconds
 /// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/shared/item/item_expiry):
 /// `None` for an item that does not, the source's for a split and the earlier of the two for
-/// a merge. A stack made, held, sold and bought back carries the same record at each step.
+/// a merge. `refund` is the refund a vendor buy gave the stack (`Refund`), `None` for a stack
+/// no buy made. A stack made, held, sold and bought back carries the same record at each step.
 pub type ItemWords {
   ItemWords(
     random_stats: Int,
     charges: Int,
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
+    refund: Option(Refund),
   )
+}
+
+/// The refund of a stack bought from a vendor: the moment its window ends, in Unix milliseconds
+/// (the purchase moment plus the `refund_window_ms` game number), the credits one item cost
+/// and the currency type of that price. A stack carries it until it is equipped
+/// (`item_flags` bit 3), sold or deleted; the window is open only while the moment is ahead
+/// (genesis_prime/shared/item/item_refund).
+pub type Refund {
+  Refund(until_unix_ms: Int, unit_price: Int, currency_type_id: Int)
 }
 
 /// The words of an item made with no roll, no charges, no flags and no time limit.
@@ -160,6 +171,7 @@ pub const plain_words =
     charges: 0,
     item_flags: 0,
     expires_at_unix_ms: None,
+    refund: None,
   )
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
@@ -195,6 +207,7 @@ pub type UnsetItem {
     random_stats: Int,
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
+    refund: Option(Refund),
   )
 }
 
@@ -212,6 +225,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       charges:,
       item_flags: unset.item_flags,
       expires_at_unix_ms: unset.expires_at_unix_ms,
+      refund: unset.refund,
     ),
   )
 }
@@ -899,12 +913,14 @@ pub type ItemsRequest {
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
   /// this request too, with the TradeskillSchematic2 ids `learn` the use teaches (empty for
   /// a delete of any other kind): the transaction stores them only when the row was deleted.
+  /// `unlock` are the GenericUnlockEntry ids the use gives the account, stored the same way.
   DeleteItem(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     item: HeldItem,
     learn: List(Int),
+    unlock: List(Int),
   )
   /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
   /// one use (genesis_prime/shared/item/item_charge): one statement that changes the row only
@@ -912,6 +928,7 @@ pub type ItemsRequest {
   /// last charge or the last of a stack is `DeleteItem`. `learn` are the TradeskillSchematic2
   /// ids the use teaches: the transaction stores them only when the row was lowered, so the
   /// spend and the recipes are saved together or not at all; an id already stored is kept.
+  /// `unlock` are the GenericUnlockEntry ids the use gives the account, stored the same way.
   SpendItem(
     account_id: AccountId,
     character_id: CharacterId,
@@ -920,6 +937,7 @@ pub type ItemsRequest {
     stack_count: Int,
     charges: Int,
     learn: List(Int),
+    unlock: List(Int),
   )
   /// A purchase from a vendor, all or none, only while the character holds exactly
   /// `held` of the currency `currency_type_id` (the total the connection holds; a missing
@@ -1335,7 +1353,9 @@ pub type WorldAnswer {
   /// a character's own only; none for a character with no row) and the titles it owns (`titles`,
   /// by CharacterTitle id, a character's own only; none for a character with no row) and its ignore and rival entries
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
-  /// and the residence it holds (`residence`; `None` for a character that holds none)
+  /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
+  /// an account that holds none) and the residence it holds (`residence`; `None` for a character
+  /// that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
   /// 0 on every path for a character with none saved) and the paths it has unlocked
@@ -1366,6 +1386,7 @@ pub type WorldAnswer {
     achievements: List(HeldAchievement),
     titles: List(HeldTitle),
     daily_login: HeldDailyLogin,
+    generic_unlocks: List(Int),
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
     rest_experience: Int,

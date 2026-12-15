@@ -18,6 +18,9 @@ import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/generic_unlock_request.{
+  type GenericUnlockRequest,
+}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
@@ -61,6 +64,8 @@ pub type Intent {
   Friendship(asked: friendship.Asked)
   /// 0x078F, the claim of the daily login rewards (its body is empty).
   DailyLogin
+  /// 0x0400, the use of the generic unlock of the held item at a place.
+  GenericUnlock(request: GenericUnlockRequest)
   /// 0x06BD, the unlock of a path in the path window (the path is the message's 3 bits).
   PathUnlock(request: PathUnlockRequest)
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,

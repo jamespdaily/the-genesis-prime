@@ -2205,7 +2205,6 @@ name = "shared_item"
 evidence = "opcode.0x111.ability_bag"
 summary = "the item record message 0x111 carries: the GUID, the item id, the location and bag index, the stack count and charges, the random-stat word, the durability, the dye, the flags, the refund and trade windows, the refund price entries, the rune slots and rune data, the stat multipliers and the level-scaling input"
 gaps = [
-  { area = "Item records", missing = "the length of the refund window a bought item gets and the message that asks for a refund: the server writes a refund window of 0 and no refund price, so no item can be refunded" },
   { area = "Item records", missing = "the ids in an item record's list of realm and character ids: the server writes a count of 0, since the width of one entry is not read" },
 ]
 fields = [
@@ -2222,15 +2221,15 @@ fields = [
   { name = "durability", kind = "float32", evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.ability_bag" },
   { name = "dye_channels", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_unnamed", safe_by = "opcode.0x111.shared_item_unnamed" },
   { name = "item_flags", kind = "unsigned", bits = 8, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "refund_window_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", open = "How long is the refund window a bought item gets, and which message asks for the refund? opcode.0x111.shared_item_unnamed names the field; the retail length and the request are unread, so the server sends 0 and refunds are off." },
+  { name = "refund_window_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
   { name = "time_left_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.time_left" },
   { name = "soulbound_trade_window_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_unnamed", safe_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "refund_cost_0_kind", kind = "unsigned", bits = 3, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "refund_cost_0_value_a", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "refund_cost_0_value_b", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "refund_cost_1_kind", kind = "unsigned", bits = 3, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "refund_cost_1_value_a", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
-  { name = "refund_cost_1_value_b", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
+  { name = "refund_cost_0_kind", kind = "unsigned", bits = 3, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
+  { name = "refund_cost_0_value_a", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
+  { name = "refund_cost_0_value_b", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
+  { name = "refund_cost_1_kind", kind = "unsigned", bits = 3, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
+  { name = "refund_cost_1_value_a", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
+  { name = "refund_cost_1_value_b", kind = "unsigned", bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "0x140569d30.refund" },
   { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats", safe_by = "opcode.0x111.shared_item_unnamed" },
   { name = "stat_multipliers", kind = "array", count_bits = 3, element = "unsigned", element_bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_random_stats", safe_by = "opcode.0x111.shared_item_unnamed" },
   { name = "socketed_rune_item_ids", kind = "array", count_bits = 4, element = "unsigned", element_bits = 32, evidence = "opcode.0x111.ability_bag", named_by = "opcode.0x111.shared_item_fields", safe_by = "opcode.0x111.shared_item_unnamed" },
@@ -4559,3 +4558,43 @@ direction = "client_to_server"
 evidence = "opcode.0x79e"
 summary = "the client's claim of the premium lockbox key; its body is empty, and the server logs it as unhandled"
 fields = []
+
+[[message]]
+id = 0x0400
+name = "generic_unlock_request"
+direction = "client_to_server"
+evidence = "opcode.0x400"
+summary = "the client's use of the generic unlock of a held item: the item's place; the client sends it only when the item's Item2 names a GenericUnlockSet holding at least one entry the account lacks, and sets no wait for it"
+fields = [
+  { name = "place", kind = "record", record = "item_place", evidence = "opcode.0x400", named_by = "opcode.0x400" },
+]
+
+[[message]]
+id = 0x0981
+name = "generic_unlock_list"
+direction = "server_to_client"
+evidence = "opcode.0x981"
+summary = "the GenericUnlockEntry ids the account holds; the client marks each as held and ignores an id with no row, and an empty list changes nothing"
+fields = [
+  { name = "entry_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14008eaa0", named_by = "opcode.0x981" },
+]
+
+[[message]]
+id = 0x0982
+name = "generic_unlock_added"
+direction = "server_to_client"
+evidence = "opcode.0x982"
+summary = "one generic unlock granted to the account: the GenericUnlockEntry id, 14 bits; the client marks it held and shows nothing, the text comes from message 0x985"
+fields = [
+  { name = "entry_id", kind = "unsigned", bits = 14, evidence = "0x14007a530", named_by = "opcode.0x982" },
+]
+
+[[message]]
+id = 0x0985
+name = "generic_unlock_result"
+direction = "server_to_client"
+evidence = "opcode.0x985"
+summary = "the result of a generic unlock request: 0 shows This unlock has already been acquired., 1 shows Unlock Granted!, 2 shows This unlock is invalid., and 3 to 7 show nothing"
+fields = [
+  { name = "result", kind = "unsigned", bits = 3, evidence = "0x14007fdc0", named_by = "opcode.0x985" },
+]

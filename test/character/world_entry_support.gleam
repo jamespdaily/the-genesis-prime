@@ -566,6 +566,7 @@ fn loaded_after_rest(
         titles:,
         friendships:,
         daily_login: store.no_daily_login,
+        generic_unlocks: [],
         residence:,
         rest_experience:,
         path_experience:,
@@ -641,6 +642,7 @@ pub fn novice_items(character character: Character) -> List(HeldItem) {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         )
       })

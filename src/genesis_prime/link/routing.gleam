@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, GenericUnlock, PathUnlock, PathChange, RewardRotation or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -70,6 +70,7 @@ import genesis_prime/data/message/friendship_add_request
 import genesis_prime/data/message/friendship_remove_by_identity
 import genesis_prime/data/message/friendship_remove_by_name
 import genesis_prime/data/message/game_hello_reply
+import genesis_prime/data/message/generic_unlock_request
 import genesis_prime/data/message/graphics_report
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
@@ -217,6 +218,9 @@ pub type Feature {
   Friendship
   /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
   DailyLogin
+  /// The client's use of the generic unlock of a held item, 0x0400
+  /// (genesis_prime/character/generic_unlock).
+  GenericUnlock
   /// The client's request to unlock a path in the path window, 0x06BD
   /// (genesis_prime/character/path_window).
   PathUnlock
@@ -558,6 +562,14 @@ const table = [
     daily_login_rewards_request.message_id,
     InsideWorldMessage,
     DailyLogin,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    generic_unlock_request.message_id,
+    InsideWorldMessage,
+    GenericUnlock,
     Character,
     [],
     [AtWorld],

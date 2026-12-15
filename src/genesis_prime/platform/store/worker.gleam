@@ -1022,7 +1022,14 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         target:,
         count:,
       )
-    DeleteItem(account_id:, character_id:, session_epoch:, item:, learn:) ->
+    DeleteItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      item:,
+      learn:,
+      unlock:,
+    ) ->
       delete_item(
         pool:,
         account_id:,
@@ -1030,6 +1037,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         session_epoch:,
         item:,
         learn:,
+        unlock:,
       )
     SpendItem(
       account_id:,
@@ -1039,6 +1047,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       stack_count:,
       charges:,
       learn:,
+      unlock:,
     ) ->
       spend_item(
         pool:,
@@ -1049,6 +1058,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         stack_count:,
         charges:,
         learn:,
+        unlock:,
       )
     BuyFromVendor(
       account_id:,
@@ -1619,6 +1629,11 @@ fn sell_to_vendor(
             charges: row.charges,
             item_flags: row.item_flags,
             expires_at_unix_ms: minus_one_as_never(row.expires_at_unix_ms),
+            refund: refund_of(
+              until_unix_ms: minus_one_as_never(row.refund_until_unix_ms),
+              unit_price: minus_one_as_never(row.refund_unit_price),
+              currency_type_id: minus_one_as_never(row.refund_currency_type_id),
+            ),
           ),
         )
       }),
@@ -1904,6 +1919,9 @@ fn buy_from_vendor(
       made_words.charges,
       made_words.item_flags,
       made_words.expires_at_unix_ms,
+      made_words.refund_until_unix_ms,
+      made_words.refund_unit_price,
+      made_words.refund_currency_type_id,
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -1939,6 +1957,11 @@ fn buy_from_vendor(
                 charges:,
                 item_flags:,
                 expires_at_unix_ms: row.expires_at_unix_ms,
+                refund: refund_of(
+                  until_unix_ms: row.refund_until_unix_ms,
+                  unit_price: row.refund_unit_price,
+                  currency_type_id: row.refund_currency_type_id,
+                ),
               ),
             ))
           _, _, _, _, _, _, _ -> Error(Nil)
@@ -1950,7 +1973,7 @@ fn buy_from_vendor(
 
 /// A delete: delete_character_item.sql, answered with `ItemsSaved` when it
 /// deleted the stack, and then, in the same transaction, learn_character_schematics.sql for
-/// the recipes `learn` the use taught (`learning`).
+/// the recipes `learn` the use taught and the entries `unlock` it gave (`use_stored`).
 fn delete_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -1958,6 +1981,7 @@ fn delete_item(
   session_epoch session_epoch: store.SessionEpoch,
   item item: store.HeldItem,
   learn learn: List(Int),
+  unlock unlock: List(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -1973,7 +1997,7 @@ fn delete_item(
       item.stack_count,
       item.words.charges,
     )
-    |> learning(connection:, character_id:, learn:)
+    |> use_stored(connection:, account_id:, character_id:, learn:, unlock:)
   })
   |> items_answer(saved: fn(rows) {
     case rows {
@@ -1985,7 +2009,7 @@ fn delete_item(
 
 /// A spend: spend_character_item.sql, answered with `ItemsSaved` when it lowered the
 /// row, and then, in the same transaction, learn_character_schematics.sql for the recipes
-/// `learn` the use taught (`learning`).
+/// `learn` the use taught and the entries `unlock` it gave (`use_stored`).
 fn spend_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -1995,6 +2019,7 @@ fn spend_item(
   stack_count stack_count: Int,
   charges charges: Int,
   learn learn: List(Int),
+  unlock unlock: List(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -2012,7 +2037,7 @@ fn spend_item(
       charges,
       item.words.charges,
     )
-    |> learning(connection:, character_id:, learn:)
+    |> use_stored(connection:, account_id:, character_id:, learn:, unlock:)
   })
   |> items_answer(saved: fn(rows) {
     case rows {
@@ -2022,22 +2047,36 @@ fn spend_item(
   })
 }
 
-/// What a spend statement gave, and, when it matched a row and the use taught recipes, the
-/// recipes stored on the same connection, so the item's change and the recipes are one
-/// transaction's: a spend that matched nothing stores none, and a recipe the database refuses
-/// gives its error, which rolls the spend back.
-fn learning(
+/// What a spend statement gave, and, when it matched a row, what the use gave on the same
+/// connection: the recipes it taught (learn_character_schematics.sql) and the unlock entries it
+/// gave the account (unlock_account_generic_entries.sql), so the item's change, the recipes and
+/// the entries are one transaction's. A spend that matched nothing stores none; a recipe or an
+/// entry the database refuses gives its error, which rolls the spend back.
+fn use_stored(
   spent spent: Result(pog.Returned(row), pog.QueryError),
   connection connection: pog.Connection,
+  account_id account_id: Int,
   character_id character_id: Int,
   learn learn: List(Int),
+  unlock unlock: List(Int),
 ) -> Result(pog.Returned(row), pog.QueryError) {
   use returned <- result.try(spent)
-  case returned.rows, learn {
-    [_, ..], [_, ..] ->
-      sql.learn_character_schematics(connection, character_id, learn)
-      |> result.map(fn(_) { returned })
-    _, _ -> Ok(returned)
+  case returned.rows {
+    [] -> Ok(returned)
+    [_, ..] -> {
+      use _ <- result.try(case learn {
+        [] -> Ok(Nil)
+        _ ->
+          sql.learn_character_schematics(connection, character_id, learn)
+          |> result.replace(Nil)
+      })
+      case unlock {
+        [] -> Ok(returned)
+        _ ->
+          sql.unlock_account_generic_entries(connection, account_id, unlock)
+          |> result.replace(returned)
+      }
+    }
   }
 }
 
@@ -2524,9 +2563,14 @@ fn load_character(
           sql.load_account_currencies(connection, account_id)
         }),
       )
-      use daily_login_rows <- result.map(
+      use daily_login_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_daily_login(connection, account_id)
+        }),
+      )
+      use generic_unlock_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_account_generic_unlocks(connection, account_id)
         }),
       )
       pog.Returned(
@@ -2550,6 +2594,7 @@ fn load_character(
             residences: residence_rows.rows,
             account_currencies: account_currency_rows.rows,
             daily_logins: daily_login_rows.rows,
+            generic_unlocks: generic_unlock_rows.rows,
           )
         }),
       )
@@ -2576,6 +2621,7 @@ fn load_character(
         residences: residence_rows,
         account_currencies: account_currency_rows,
         daily_logins: daily_login_rows,
+        generic_unlocks: generic_unlock_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -2618,6 +2664,9 @@ fn load_character(
           _ ->
             panic as "an account's daily login row is unique, so a read returns at most one"
         },
+        generic_unlocks: list.map(generic_unlock_rows, fn(row) {
+          row.generic_unlock_entry_id
+        }),
         saved_health: row.health,
         saved_experience: row.experience,
         items: held.0,
@@ -2726,6 +2775,7 @@ type LoadRow {
     residences: List(sql.LoadCharacterResidenceRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),
     daily_logins: List(sql.LoadAccountDailyLoginRow),
+    generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
   )
 }
 
@@ -2922,6 +2972,11 @@ fn held_items(
               charges:,
               item_flags: row.item_flags,
               expires_at_unix_ms: row.expires_at_unix_ms,
+              refund: refund_of(
+                until_unix_ms: row.refund_until_unix_ms,
+                unit_price: row.refund_unit_price,
+                currency_type_id: row.refund_currency_type_id,
+              ),
             ),
           ),
           ..set
@@ -2938,6 +2993,11 @@ fn held_items(
           random_stats: row.random_stats,
           item_flags: row.item_flags,
           expires_at_unix_ms: row.expires_at_unix_ms,
+          refund: refund_of(
+            until_unix_ms: row.refund_until_unix_ms,
+            unit_price: row.refund_unit_price,
+            currency_type_id: row.refund_currency_type_id,
+          ),
         ),
         ..unset
       ])
@@ -3006,6 +3066,7 @@ fn made_item(
           charges:,
           item_flags:,
           expires_at_unix_ms:,
+          refund: None,
         ),
       ))
     _, _, _, _, _, _, _, _ -> Error(Nil)
@@ -3024,16 +3085,51 @@ fn word_lists(words: List(ItemWords)) -> WordLists {
     expires_at_unix_ms: list.map(words, fn(word) {
       option.unwrap(word.expires_at_unix_ms, -1)
     }),
+    refund_until_unix_ms: refund_column(words, fn(refund) {
+      refund.until_unix_ms
+    }),
+    refund_unit_price: refund_column(words, fn(refund) { refund.unit_price }),
+    refund_currency_type_id: refund_column(words, fn(refund) {
+      refund.currency_type_id
+    }),
   )
 }
 
-/// One list for each of the four words of the stacks a statement makes.
+/// One column of the refunds of `words`, -1 for a stack with none.
+fn refund_column(
+  words: List(ItemWords),
+  column: fn(store.Refund) -> Int,
+) -> List(Int) {
+  list.map(words, fn(word) {
+    word.refund |> option.map(column) |> option.unwrap(-1)
+  })
+}
+
+/// The refund a row holds: the three columns are all set or all empty (the table's
+/// `character_item_refund_is_whole`), and a stack with none has no refund.
+fn refund_of(
+  until_unix_ms until_unix_ms: Option(Int),
+  unit_price unit_price: Option(Int),
+  currency_type_id currency_type_id: Option(Int),
+) -> Option(store.Refund) {
+  case until_unix_ms, unit_price, currency_type_id {
+    Some(until_unix_ms), Some(unit_price), Some(currency_type_id) ->
+      Some(store.Refund(until_unix_ms:, unit_price:, currency_type_id:))
+    _, _, _ -> None
+  }
+}
+
+/// One list for each of the words of the stacks a statement makes (the refund's three
+/// columns each, -1 for a stack with none).
 type WordLists {
   WordLists(
     random_stats: List(Int),
     charges: List(Int),
     item_flags: List(Int),
     expires_at_unix_ms: List(Int),
+    refund_until_unix_ms: List(Int),
+    refund_unit_price: List(Int),
+    refund_currency_type_id: List(Int),
   )
 }
 

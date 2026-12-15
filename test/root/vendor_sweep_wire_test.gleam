@@ -23,37 +23,38 @@ const dominion = 166
 
 const ingavak = 28_739
 
-/// What the vendor window shows for one lot of each item the seven vendors list, and what a
-/// sale of one lot gives: the fact `vendor.start_zone_prices` at multiplier 1.0 (the shown
-/// buy and sell price of one item times the item's lot of Item2.buyFromVendorStackCount; item
-/// 20791 comes in lots of 5).
+/// What the vendor window shows for one lot of each item the seven vendors list: the fact
+/// `vendor.start_zone_prices` at multiplier 1.0 (the shown buy price of one item times the
+/// item's lot of Item2.buyFromVendorStackCount; item 20791 comes in lots of 5). The sweep sells
+/// each stack the moment it is bought, inside its refund window, so the sale gives this price
+/// back: the client's sell price of an item is not tried by the sweep.
 const prices = [
-  #(14_838, 67, 10),
-  #(20_791, 65, 5),
-  #(12_044, 30, 4),
-  #(13_176, 525, 78),
-  #(13_185, 525, 78),
-  #(13_194, 525, 78),
-  #(13_188, 525, 78),
-  #(13_191, 525, 78),
-  #(13_179, 525, 78),
-  #(13_151, 328, 49),
-  #(13_163, 328, 49),
-  #(27_875, 328, 49),
-  #(13_154, 281, 42),
-  #(13_166, 281, 42),
-  #(27_876, 281, 42),
-  #(27_874, 421, 63),
-  #(13_157, 421, 63),
-  #(13_169, 421, 63),
-  #(27_873, 468, 70),
-  #(13_148, 468, 70),
-  #(13_160, 468, 70),
+  #(14_838, 67),
+  #(20_791, 65),
+  #(12_044, 30),
+  #(13_176, 525),
+  #(13_185, 525),
+  #(13_194, 525),
+  #(13_188, 525),
+  #(13_191, 525),
+  #(13_179, 525),
+  #(13_151, 328),
+  #(13_163, 328),
+  #(27_875, 328),
+  #(13_154, 281),
+  #(13_166, 281),
+  #(27_876, 281),
+  #(27_874, 421),
+  #(13_157, 421),
+  #(13_169, 421),
+  #(27_873, 468),
+  #(13_148, 468),
+  #(13_160, 468),
 ]
 
 /// Supplier Ingavak (28739), an Exile character with ample credits: the window lists 21 items
 /// and the sweep buys and sells each; the item 12078 is not listed. The credits each buy took
-/// are the client's shown price of the lot, and each sale gave the client's sell price.
+/// are the client's shown price of the lot, and each sale gave that price back as a refund.
 pub fn ingavak_sells_and_buys_each_of_his_21_items_test() -> Nil {
   use <- owned_test.run(300_000)
   use <- unitest.tag("vendor_sweep")
@@ -79,18 +80,18 @@ pub fn ingavak_sells_and_buys_each_of_his_21_items_test() -> Nil {
   assert missing.sell == NotOffered as "its sale is not tried"
   list.each(run.rows, fn(row) {
     case list.find(prices, fn(price) { price.0 == row.expected.item2_id }) {
-      Ok(#(item, due, pay)) -> {
+      Ok(#(item, due)) -> {
         assert row.buy == Bought(spent: due)
           as {
             "the credits spent on "
             <> int.to_string(item)
             <> " are the shown price of the lot"
           }
-        assert row.sell == Sold(gained: pay)
+        assert row.sell == Sold(gained: due)
           as {
             "the credits gained for "
             <> int.to_string(item)
-            <> " are the client's sell price"
+            <> " are the price paid, which the open refund gives back"
           }
       }
       Error(Nil) -> Nil

@@ -88,6 +88,7 @@ fn seeded() -> List(Row) {
     Row(name: "leash_range", value: 55.0, unit: "units"),
     Row(name: "loot_items_per_kill", value: 1.0, unit: "count"),
     Row(name: "loot_stack_count", value: 1.0, unit: "count"),
+    Row(name: "refund_window_ms", value: 7_200_000.0, unit: "ms"),
     Row(name: "starting_credits", value: 1000.0, unit: "units"),
     Row(name: "used_object_release_ms", value: 30_000.0, unit: "ms"),
     Row(name: "weekly_quest_reset_ms", value: 122_400_000.0, unit: "ms"),
@@ -131,6 +132,7 @@ pub fn the_seeded_rows_select_into_the_numbers_a_fight_reads_test() -> Nil {
       used_object_release_ms: 30_000,
       loot_items_per_kill: 1,
       loot_stack_count: 1,
+      refund_window_ms: 7_200_000,
     ))
 }
 
@@ -257,12 +259,12 @@ pub fn a_migrated_database_holds_the_seeded_numbers_test() -> Nil {
     content_game_number.rows(db: content_support.connect(database:))
     as "the query ran"
   assert rows == seeded()
-    as "migration 0010's four rows, migration 0015's two, migration 0016's refill time, migration 0021's two quest reset times and migration 0022's kill experience fraction and nine multipliers and migration 0024's starting credits and migration 0033's object release time and migration 0057's two loot counts, in name order"
+    as "migration 0010's four rows, migration 0015's two, migration 0016's refill time, migration 0021's two quest reset times and migration 0022's kill experience fraction and nine multipliers and migration 0024's starting credits and migration 0033's object release time and migration 0057's two loot counts and migration 0083's refund window, in name order"
   assert content_support.count(
       database:,
       sql: "select count(*) from game_number where source = 'server_choice'",
     )
-    == 23
+    == 24
     as "each is a server choice"
 }
 
@@ -282,6 +284,51 @@ pub fn the_release_time_is_a_server_choice_row_loaded_at_start_test() -> Nil {
     )
     == 1
     as "a server choice in milliseconds"
+}
+
+pub fn the_window_game_number_is_a_whole_positive_ms_and_marked_a_server_choice_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(rows) =
+    content_game_number.rows(db: content_support.connect(database:))
+    as "the query ran"
+  let assert Ok(numbers) = game_number.select(rows:, sight_range:)
+    as "the migrated rows select into the numbers"
+  assert numbers.refund_window_ms == 7_200_000
+    as "Jim's 2 hours of 2026-11-18, in milliseconds: the client sends each window in its 0x111 and holds no length (0x140569d30)"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from game_number where name = 'refund_window_ms' and unit = 'ms' and source = 'server_choice'",
+    )
+    == 1
+    as "a server choice in milliseconds"
+  list.each(
+    [
+      #(
+        "update game_number set value = 0 where name = 'refund_window_ms'",
+        "game_number_refund_window_ms_is_a_whole_positive_ms",
+      ),
+      #(
+        "update game_number set value = 7200000.5 where name = 'refund_window_ms'",
+        "game_number_refund_window_ms_is_a_whole_positive_ms",
+      ),
+      #(
+        "update game_number set value = -1 where name = 'refund_window_ms'",
+        "game_number_refund_window_ms_is_a_whole_positive_ms",
+      ),
+    ],
+    fn(bad) {
+      let assert Error(failed) =
+        database_support.psql(
+          with: database_support.settings(),
+          database:,
+          arguments: ["-c", bad.0],
+        )
+        as "the database refuses the row"
+      assert string.contains(failed.output, bad.1)
+        as "the refusal names its constraint"
+    },
+  )
 }
 
 pub fn the_loot_numbers_load_with_their_unit_test() -> Nil {
@@ -508,6 +555,7 @@ pub fn the_numbers_put_under_a_key_are_read_back_test() -> Nil {
       used_object_release_ms: 30_000,
       loot_items_per_kill: 1,
       loot_stack_count: 1,
+      refund_window_ms: 7_200_000,
     )
   content_game_number.put(key:, numbers:)
   assert content_game_number.numbers(key:) == numbers

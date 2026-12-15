@@ -118,6 +118,7 @@ import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/generic_unlock
 import genesis_prime/character/info/info
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
@@ -157,6 +158,9 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
+}
+import genesis_prime/data/message/generic_unlock_request.{
+  type GenericUnlockRequest,
 }
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
@@ -198,6 +202,7 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
@@ -412,6 +417,7 @@ fn sent_by(
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
+    | character_message.GenericUnlockRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
     | character_message.Credited(..)
@@ -490,6 +496,8 @@ fn taken(
       daily_login_entered(state:, rules:, now:)
     character_message.DailyLoginRequested ->
       daily_login_requested(state:, rules:, now:)
+    character_message.GenericUnlockRequested(request:) ->
+      generic_unlock_requested(state:, rules:, request:)
     character_message.Completing(facts:) ->
       completing(state:, rules:, now:, facts:)
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
@@ -958,6 +966,8 @@ fn read_store(
       unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
       daily_login_answered(state:, rules:, now:, placed:, answer:)
+    character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
+      generic_unlock_answered(state:, now:, item:, spend:, entries:, answer:)
     character_ask.ReadChanging(change:, seq:, place:, answer:) ->
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
@@ -1245,6 +1255,7 @@ fn read_map(
     | character_ask.Tradeskilling(..)
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
+    | character_ask.UnlockingGeneric(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
@@ -1507,7 +1518,7 @@ fn forwarded(
     intent_character.QuestTurnedIn(turn_in:) ->
       turn_in_asked(state:, rules:, now:, seq:, facts:, message: turn_in)
     intent_character.Inventory(asked:) ->
-      moved(state:, rules:, seq:, facts:, asked:)
+      moved(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Purchase(buy:) ->
       bought(state:, rules:, now:, seq:, facts:, buy:)
     intent_character.LootTake(take:) ->
@@ -1516,7 +1527,8 @@ fn forwarded(
       loot_vacuum_asked(state:, rules:, seq:, facts:)
     intent_character.BuyBack(back:) ->
       bought_back(state:, rules:, now:, seq:, facts:, back:)
-    intent_character.Sale(asked:) -> sold(state:, rules:, seq:, facts:, asked:)
+    intent_character.Sale(asked:) ->
+      sold(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.TradeskillLearn(learn:, replaced:) ->
       tradeskill_taken(state:, rules:, seq:, learn:, replaced:)
     intent_character.Chat(..) ->
@@ -1527,6 +1539,8 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
+    intent_character.GenericUnlock(..) ->
+      panic as "the generic unlock request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
       panic as "the rotation request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->
@@ -3666,6 +3680,7 @@ fn inventory_effects(
 fn moved(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   seq seq: Int,
   facts facts: unit_facts.Facts,
   asked asked: inventory.Asked,
@@ -3683,6 +3698,7 @@ fn moved(
         system: reward_property.hybrid_system,
         tier: reward_property.signature_tier,
       ),
+      now_unix_ms: step.unix_milliseconds(now:),
       asked:,
     )
   {
@@ -3738,6 +3754,7 @@ fn bought(
       tables: rules.tables,
       vendors: rules.quests.vendors,
       now_unix_ms: step.unix_milliseconds(now:),
+      refund_window_ms: rules.numbers.refund_window_ms,
       logged: state.logged,
     ),
   )
@@ -3877,6 +3894,7 @@ fn ask_purchase(
 fn sold(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   seq seq: Int,
   facts facts: unit_facts.Facts,
   asked asked: vendor_sale.Asked,
@@ -3892,6 +3910,7 @@ fn sold(
       facts:,
       tables: rules.tables,
       vendors: rules.quests.vendors,
+      now_unix_ms: step.unix_milliseconds(now:),
       logged: state.logged,
     )
   {
@@ -5165,7 +5184,7 @@ fn expiring(
       now_unix_ms: step.unix_milliseconds(now:),
     )
   {
-    [] -> #(state, items_restarted(items: state.items, now:))
+    [] -> refunds_closed(state:, now:)
     [item, ..] -> {
       let moving = inventory.expiring(items: state.items, item:)
       asks_store(
@@ -5178,6 +5197,42 @@ fn expiring(
         ),
         kind: character_ask.MovingItem(moving:, facts:, seq: None),
       )
+    }
+  }
+}
+
+/// The item timer fired with no item run out: each stack whose refund window has ended and
+/// whose bit 3 is clear gets bit 3, held in memory only, and the unit is given the items with
+/// one 0x567 for each (`item_refund.closed_at`); nothing is written, since the sale and the
+/// load read the end moment. A firing that finds none only starts the timer again.
+fn refunds_closed(state state: State, now now: Now) -> #(State, List(Out)) {
+  case
+    item_refund.closed_at(
+      items: state.items,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  {
+    [] -> #(state, items_restarted(items: state.items, now:))
+    closed -> {
+      let items =
+        list.map(state.items, fn(item) {
+          case list.find(closed, fn(each) { each.item_guid == item.item_guid }) {
+            Ok(each) -> each
+            Error(Nil) -> item
+          }
+        })
+      let #(state, copied, _) =
+        items_copied(
+          state: State(..state, items:),
+          items:,
+          before: list.map(closed, fn(item) {
+            inventory.item_flags_changed_frame(
+              guid: item.item_guid,
+              item_flags: item.words.item_flags,
+            )
+          }),
+        )
+      #(state, list.append(copied, items_restarted(items:, now:)))
     }
   }
 }
@@ -5295,18 +5350,7 @@ fn spend_asked(
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
 ) -> #(State, List(Out)) {
-  let tables = rules.tables
-  let limits =
-    result.try(
-      item_property.stack_limit(tables:, item2_id: item.item2_id.value),
-      fn(stack_limit) {
-        result.map(
-          item_property.max_charges(tables:, item2_id: item.item2_id.value),
-          fn(max_charges) { #(stack_limit, max_charges) },
-        )
-      },
-    )
-  case limits {
+  case spend_of_row(tables: rules.tables, item:) {
     Error(error) -> #(state, [
       Breaks(
         text: "the item row of the spend of the item "
@@ -5315,8 +5359,7 @@ fn spend_asked(
         <> string.inspect(error),
       ),
     ])
-    Ok(#(stack_limit, max_charges)) -> {
-      let spend = item_charge.spend(item:, stack_limit:, max_charges:)
+    Ok(spend) -> {
       case
         item_charge.request(
           spend:,
@@ -5325,6 +5368,7 @@ fn spend_asked(
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
           learn: teaches,
+          unlock: [],
         )
       {
         Some(request) ->
@@ -5344,6 +5388,22 @@ fn spend_asked(
       }
     }
   }
+}
+
+/// What one use of `item` spends, by the item's row.
+fn spend_of_row(
+  tables tables: table_store.Tables,
+  item item: HeldItem,
+) -> Result(item_charge.Spend, item_property.ItemPropertyError) {
+  use stack_limit <- result.try(item_property.stack_limit(
+    tables:,
+    item2_id: item.item2_id.value,
+  ))
+  use max_charges <- result.map(item_property.max_charges(
+    tables:,
+    item2_id: item.item2_id.value,
+  ))
+  item_charge.spend(item:, stack_limit:, max_charges:)
 }
 
 /// A spend the character answers without a write: the items as they are, in a copy that names
@@ -6384,4 +6444,169 @@ fn save_report(
     ),
     list.append(before, [Ask(request: store.Move(request:), kind:)]),
   )
+}
+
+/// The client's unlock request for an item (0x0400), decided by `generic_unlock.decide`. A place
+/// the client's own lookup never finds an item at is logged and answered with nothing. An item
+/// with no set, and one whose entries the account holds, are answered with the result 2 and 0.
+/// Any other asks the store to use up one of the item and give the account its entries together;
+/// the frames wait for the answer.
+fn generic_unlock_requested(
+  state state: State,
+  rules rules: Rules,
+  request request: GenericUnlockRequest,
+) -> #(State, List(Out)) {
+  let place = request.place
+  let answered = generic_unlock_result_told(state:, result: _)
+  case
+    generic_unlock.decide(
+      tables: rules.tables,
+      items: state.items,
+      held: state.generic_unlocks,
+      place:,
+    )
+  {
+    generic_unlock.NotSent -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the generic unlock request names the location "
+          <> int.to_string(place.location)
+          <> ", where the client's lookup of a held item finds none, so the client never sends it",
+      ),
+    ])
+    generic_unlock.Invalid -> answered(generic_unlock.result_invalid)
+    generic_unlock.AlreadyHeld ->
+      answered(generic_unlock.result_already_acquired)
+    generic_unlock.Grants(item:, entries:) ->
+      generic_unlock_asked(state:, rules:, item:, entries:)
+  }
+}
+
+/// The frame of a 0x0985 with `result`, told to the client alone.
+fn generic_unlock_result_told(
+  state state: State,
+  result result: Int,
+) -> #(State, List(Out)) {
+  event_outs(
+    state:,
+    told: Told(..quiet, frames: [generic_unlock.result_frame(result:)]),
+  )
+}
+
+/// The store is asked to use up one of `item` and give the account `entries`. An item whose row
+/// takes nothing to use up is a gap: the grant is not saved without a use, so it is answered as
+/// invalid and logged.
+fn generic_unlock_asked(
+  state state: State,
+  rules rules: Rules,
+  item item: HeldItem,
+  entries entries: List(Int),
+) -> #(State, List(Out)) {
+  case spend_of_row(tables: rules.tables, item:) {
+    Error(error) -> #(state, [
+      Breaks(
+        text: "the item row of the generic unlock of the item "
+        <> int.to_string(item.item_guid)
+        <> " is missing: "
+        <> string.inspect(error),
+      ),
+    ])
+    Ok(spend) -> {
+      case
+        item_charge.request(
+          spend:,
+          item:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          learn: [],
+          unlock: entries,
+        )
+      {
+        Some(request) ->
+          asks_store(
+            state:,
+            request:,
+            kind: character_ask.UnlockingGeneric(item:, spend:, entries:),
+          )
+        None -> {
+          let #(state, told) =
+            generic_unlock_result_told(
+              state:,
+              result: generic_unlock.result_invalid,
+            )
+          #(state, [
+            Log(
+              level: LogWarning,
+              text: "the item "
+                <> int.to_string(item.item_guid)
+                <> " has a generic unlock but its row holds no charges to use up, so the unlock is not given",
+            ),
+            ..told
+          ])
+        }
+      }
+    }
+  }
+}
+
+/// The store answered the generic unlock of `item`. Saved: the item is lowered or removed in the
+/// character's items, the account holds the entries, and the client is told the item's change,
+/// each entry (0x0982) and the result 1, in that order. Any other answer ends the connection,
+/// the state kept.
+fn generic_unlock_answered(
+  state state: State,
+  now now: Now,
+  item item: HeldItem,
+  spend spend: item_charge.Spend,
+  entries entries: List(Int),
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.ItemsSaved -> {
+      let before = state.items
+      let #(items, item_frame) = item_charge.spent(items: before, item:, spend:)
+      let held =
+        list.append(
+          state.generic_unlocks,
+          list.filter(entries, fn(entry) {
+            !list.contains(state.generic_unlocks, entry)
+          }),
+        )
+      let state = State(..state, items:, generic_unlocks: held)
+      let #(state, copied, _) = items_copied(state:, items:, before: [])
+      let #(state, told) =
+        event_outs(
+          state:,
+          told: Told(
+            ..quiet,
+            frames: list.append(
+              option.values([item_frame]),
+              generic_unlock.granted_frames(entries:),
+            ),
+          ),
+        )
+      #(
+        state,
+        list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+      )
+    }
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
+      items_answer_ends(
+        state:,
+        named: "the generic unlock of the item "
+          <> int.to_string(item.item_guid),
+        answer:,
+        held: "the item or the account's unlocks",
+        asked: "a generic unlock",
+      )
+  }
 }

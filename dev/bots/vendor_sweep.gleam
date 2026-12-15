@@ -1,6 +1,7 @@
 //// The vendor sweep: a bot that stands by one vendor opens its window, buys one lot of each
-//// item the window lists, sells the stack it bought, and lists the server's answer for each
-//// stock row. What each answer should be comes from the client's raw rows
+//// item the window lists, sells the stack it bought back inside its refund window (so the sale
+//// is a refund of the price paid, not a sale at the item's sell price), and lists the server's
+//// answer for each stock row. What each answer should be comes from the client's raw rows
 //// (`bots/vendor_sweep/expect`).
 ////
 //// ```

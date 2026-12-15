@@ -287,6 +287,8 @@ fn taken(message message: ClientMessage) -> Taken {
       )
     client_message.DailyLoginRewardsRequest(..) ->
       ByCharacter(character.DailyLogin)
+    client_message.GenericUnlockRequest(message:) ->
+      ByCharacter(character.GenericUnlock(request: message))
     client_message.PathUnlockRequest(message:) ->
       ByCharacter(character.PathUnlock(request: message))
     client_message.PathChangeRequest(message:) ->

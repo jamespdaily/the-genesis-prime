@@ -55,7 +55,18 @@ pub fn stocking_items(
   creature_ids creature_ids: List(Int),
   items items: List(Int),
 ) -> Vendors {
-  let rows = list.map(creature_ids, fn(id) { VendorRow(id, 1.0, 1.0) })
+  stocking_at(creature_ids:, items:, buy_multiplier: 1.0)
+}
+
+/// The vendors of these creatures, each selling `items` from position 1 at `buy_multiplier`
+/// times each item's buy price.
+pub fn stocking_at(
+  creature_ids creature_ids: List(Int),
+  items items: List(Int),
+  buy_multiplier buy_multiplier: Float,
+) -> Vendors {
+  let rows =
+    list.map(creature_ids, fn(id) { VendorRow(id, buy_multiplier, 1.0) })
   let stock =
     list.flat_map(creature_ids, fn(id) {
       list.index_map(items, fn(item, index) { ItemRow(id, index + 1, item) })
@@ -223,6 +234,7 @@ pub fn in_bag(
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: option.None,
+      refund: option.None,
     ),
   )
 }
@@ -326,6 +338,7 @@ pub fn selling() -> #(game_connection.State, step.ConnectionStep(Request)) {
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: option.None,
+              refund: option.None,
             ),
           ),
         ],
@@ -349,6 +362,7 @@ pub fn sale_saved() -> step.Outcome(Answer) {
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: option.None,
+              refund: option.None,
             ),
           ),
         ]),

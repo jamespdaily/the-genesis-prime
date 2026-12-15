@@ -1118,6 +1118,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       achievements: [],
       titles: [],
       daily_login: store.no_daily_login,
+      generic_unlocks: [],
       friendships: [],
       residence: None,
       rest_experience: 0,
@@ -1239,6 +1240,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       achievements: [],
       titles: [],
       daily_login: store.no_daily_login,
+      generic_unlocks: [],
       friendships: [],
       residence: None,
       rest_experience: 0,
@@ -2762,21 +2764,21 @@ pub fn a_bag_off_and_its_displaced_items_save_all_or_none_test() -> Nil {
           charges: 0,
         ),
         NewItem(
-          item2_id: Item2Id(stackable_item2),
+          item2_id: Item2Id(account_store_support.stackable_item2),
           location: 1,
           bag_index: 20,
           stack_count: 1,
           charges: 0,
         ),
         NewItem(
-          item2_id: Item2Id(stackable_item2),
+          item2_id: Item2Id(account_store_support.stackable_item2),
           location: 1,
           bag_index: 21,
           stack_count: 1,
           charges: 0,
         ),
         NewItem(
-          item2_id: Item2Id(stackable_item2),
+          item2_id: Item2Id(account_store_support.stackable_item2),
           location: 1,
           bag_index: 23,
           stack_count: 1,
@@ -2854,57 +2856,6 @@ pub fn a_bag_off_and_its_displaced_items_save_all_or_none_test() -> Nil {
 
 // ---- splitting, merging and deleting stacks ----
 
-/// Item2 1039 of the client's tables, which stacks to 20.
-const stackable_item2 = 1039
-
-/// A character holding the Novice set and these stacks of Item2 1039, each
-/// `#(bag index, count)`, in the inventory: its account, its id and the stacks as
-/// the store holds them, in the order given.
-fn holding_stacks(
-  store store: Store,
-  stacks stacks: List(#(Int, Int)),
-) -> #(AccountId, store.CharacterId, List(store.HeldItem)) {
-  let account =
-    account_store_support.insert_account(store:, login_name: "login-1")
-  let assert CharacterCreated(character_id:) =
-    account_store_support.create_holding(
-      store:,
-      account:,
-      name: "Ab Cd",
-      slots: 1,
-      items: list.append(
-        character_support.row_466_items(),
-        list.map(stacks, fn(stack) {
-          NewItem(
-            item2_id: Item2Id(stackable_item2),
-            location: 1,
-            bag_index: stack.0,
-            stack_count: stack.1,
-            charges: 0,
-          )
-        }),
-      ),
-    )
-    as "a character holding the Novice set and the stacks"
-  let held = account_store_support.held_by(store:, account:, character_id:)
-  #(
-    account,
-    character_id,
-    list.map(stacks, fn(stack) { item_in_bag(items: held, index: stack.0) }),
-  )
-}
-
-/// The item the load finds in the inventory slot.
-fn item_in_bag(
-  items items: List(store.HeldItem),
-  index index: Int,
-) -> store.HeldItem {
-  let assert Ok(item) =
-    list.find(items, fn(item) { item.location == 1 && item.bag_index == index })
-    as "the load finds an item in the slot"
-  item
-}
-
 fn split(
   store store: Store,
   account account: AccountId,
@@ -2965,6 +2916,7 @@ fn destroy(
         session_epoch: character_support.epoch(epoch),
         item:,
         learn: [],
+        unlock: [],
       ),
     ),
   )
@@ -2974,7 +2926,7 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [stack] = stacks
   let #(epoch, before) =
     account_store_support.login(store:, account:, character_id:)
@@ -2991,10 +2943,10 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
     as "a split onto an empty slot makes a stack"
   let #(epoch, after) =
     account_store_support.login(store:, account:, character_id:)
-  assert item_in_bag(items: after, index: 1)
+  assert account_store_support.item_in_bag(items: after, index: 1)
     == HeldItem(..stack, stack_count: 7)
     as "the source keeps its guid and what is left of it"
-  assert item_in_bag(items: after, index: 2)
+  assert account_store_support.item_in_bag(items: after, index: 2)
     == HeldItem(
       item_guid: first,
       item2_id: stack.item2_id,
@@ -3006,6 +2958,7 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
     as "opcode.0x111.guid: the new row has the guid the store answered, the same Item2, the destination and the count"
@@ -3018,7 +2971,7 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
       account:,
       character_id:,
       epoch:,
-      source: item_in_bag(items: after, index: 1),
+      source: account_store_support.item_in_bag(items: after, index: 1),
       count: 2,
       to: 3,
     )
@@ -3026,8 +2979,10 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
   assert second != first && second != stack.item_guid
     as "the identity column never makes a guid twice"
   let #(_, last) = account_store_support.login(store:, account:, character_id:)
-  assert item_in_bag(items: last, index: 1).stack_count == 5
-  assert item_in_bag(items: last, index: 3).item_guid == second
+  assert account_store_support.item_in_bag(items: last, index: 1).stack_count
+    == 5
+  assert account_store_support.item_in_bag(items: last, index: 3).item_guid
+    == second
   account_store_support.stop(store)
 }
 
@@ -3037,7 +2992,12 @@ pub fn a_merge_saved_whole_or_in_part_is_found_after_load_test() -> Nil {
   // Item2 1039 holds 20: 3 and 4 fit in one stack; 5 and 18 fill one to 20 and
   // leave 3.
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 3), #(2, 4), #(3, 5), #(4, 18)])
+    account_store_support.holding_stacks(store:, stacks: [
+      #(1, 3),
+      #(2, 4),
+      #(3, 5),
+      #(4, 18),
+    ])
   let assert [whole_source, whole_target, part_source, part_target] = stacks
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   assert merge(
@@ -3056,7 +3016,7 @@ pub fn a_merge_saved_whole_or_in_part_is_found_after_load_test() -> Nil {
   assert list.find(after, fn(item) { item.item_guid == whole_source.item_guid })
     == Error(Nil)
     as "the source's row is gone"
-  assert item_in_bag(items: after, index: 2)
+  assert account_store_support.item_in_bag(items: after, index: 2)
     == HeldItem(..whole_target, stack_count: 7)
     as "the target's row holds the sum and keeps its guid"
   assert merge(
@@ -3071,10 +3031,10 @@ pub fn a_merge_saved_whole_or_in_part_is_found_after_load_test() -> Nil {
     == ForItems(ItemsSaved)
     as "a partial merge is stored"
   let #(_, after) = account_store_support.login(store:, account:, character_id:)
-  assert item_in_bag(items: after, index: 3)
+  assert account_store_support.item_in_bag(items: after, index: 3)
     == HeldItem(..part_source, stack_count: 3)
     as "the source keeps what did not fit"
-  assert item_in_bag(items: after, index: 4)
+  assert account_store_support.item_in_bag(items: after, index: 4)
     == HeldItem(..part_target, stack_count: 20)
     as "the target holds 20, the Item2's maxStackCount"
   account_store_support.stop(store)
@@ -3084,7 +3044,7 @@ pub fn a_deleted_item_is_gone_after_load_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
   let assert [doomed, kept] = stacks
   let #(epoch, before) =
     account_store_support.login(store:, account:, character_id:)
@@ -3103,7 +3063,7 @@ pub fn a_split_merge_or_delete_with_a_stale_epoch_or_count_changes_nothing_test(
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
   let assert [first, second] = stacks
   let #(stale, _) = account_store_support.login(store:, account:, character_id:)
   let #(current, before) =
@@ -3959,7 +3919,8 @@ pub fn two_saves_at_once_leave_the_later_logs_used_spawns_test() -> Nil {
 pub fn a_turn_in_saves_the_used_spawns_under_the_same_fence_test() -> Nil {
   use <- owned_test.run(10_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let id = store.character_id_number(character_id)
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   assert save_log(
@@ -4209,23 +4170,6 @@ pub fn a_quest_row_the_client_would_refuse_is_refused_by_its_named_constraint_te
 
 // ---- buying from a vendor ----
 
-/// The credits and the items a login finds: a purchase's whole effect.
-fn bought_state(
-  store store: Store,
-  account account: AccountId,
-  character_id character_id: store.CharacterId,
-) -> #(Int, List(store.HeldItem)) {
-  let assert ForWorld(CharacterLoaded(currencies:, items:, ..)) =
-    account_store_support.ask(
-      store:,
-      request: World(LoadCharacter(account, character_id, 0)),
-    )
-    as "the account's character loads"
-  let assert [store.HeldCurrency(currency_type_id: 1, amount:)] = currencies
-    as "the character holds credits only"
-  #(amount, items)
-}
-
 /// A purchase of the stackable Item2 under a login's epoch.
 fn buy(
   store store: Store,
@@ -4267,7 +4211,7 @@ fn buy_in(
     account:,
     character_id:,
     epoch:,
-    item2_id: stackable_item2,
+    item2_id: account_store_support.stackable_item2,
     currency_type_id:,
     held:,
     cost:,
@@ -4309,7 +4253,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
   let assert [first, second] = stacks
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   let assert ForItems(store.Bought(amount:, made:)) =
@@ -4342,6 +4286,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         store.NewStack(
@@ -4353,6 +4298,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
@@ -4360,22 +4306,26 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
     as "a purchase the character can pay and place is saved"
   assert amount == 700
     as "the cost came off the 1,000 credits the character held"
-  let #(saved_credits, items) = bought_state(store:, account:, character_id:)
+  let #(saved_credits, items) =
+    account_store_support.bought_state(store:, account:, character_id:)
   assert saved_credits == 700 as "the next login finds the lower credits"
-  assert item_in_bag(items:, index: 1) == HeldItem(..first, stack_count: 15)
+  assert account_store_support.item_in_bag(items:, index: 1)
+    == HeldItem(..first, stack_count: 15)
     as "a grown stack keeps its guid and holds its new count"
-  assert item_in_bag(items:, index: 2) == HeldItem(..second, stack_count: 20)
+  assert account_store_support.item_in_bag(items:, index: 2)
+    == HeldItem(..second, stack_count: 20)
   assert list.map(made, fn(item) { #(item.bag_index, item.stack_count) })
     == [#(5, 7), #(6, 1)]
     as "a stack is made at each place, in the order of the request"
   assert list.all(made, fn(item) {
-    item.item2_id == Item2Id(stackable_item2) && item.location == 1
+    item.item2_id == Item2Id(account_store_support.stackable_item2)
+    && item.location == 1
   })
     as "each made stack is of the purchased Item2, in the inventory"
   let assert [made_first, made_second] = made as "two stacks were made"
-  assert item_in_bag(items:, index: 5) == made_first
+  assert account_store_support.item_in_bag(items:, index: 5) == made_first
     as "the next login finds the made stack with the guid the answer gave"
-  assert item_in_bag(items:, index: 6) == made_second
+  assert account_store_support.item_in_bag(items:, index: 6) == made_second
   assert list.length(items) == 11
     as "the Novice set's seven, the two stacks and the two made"
   account_store_support.stop(store)
@@ -4385,7 +4335,7 @@ pub fn a_buy_with_only_grown_stacks_answers_the_credits_left_and_no_made_stack_t
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   assert buy(
@@ -4406,9 +4356,11 @@ pub fn a_buy_with_only_grown_stacks_answers_the_credits_left_and_no_made_stack_t
     )
     == ForItems(store.Bought(amount: 0, made: []))
     as "a purchase that spends every credit leaves a row of 0 and makes no stack"
-  let #(saved_credits, items) = bought_state(store:, account:, character_id:)
+  let #(saved_credits, items) =
+    account_store_support.bought_state(store:, account:, character_id:)
   assert saved_credits == 0
-  assert item_in_bag(items:, index: 1) == HeldItem(..first, stack_count: 11)
+  assert account_store_support.item_in_bag(items:, index: 1)
+    == HeldItem(..first, stack_count: 11)
   account_store_support.stop(store)
 }
 
@@ -4456,6 +4408,7 @@ fn buy_one_stack(
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ],
@@ -4526,7 +4479,7 @@ pub fn a_buy_under_a_stale_epoch_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
   let #(stale, _) = account_store_support.login(store:, account:, character_id:)
   let #(current, before) =
@@ -4556,13 +4509,15 @@ pub fn a_buy_under_a_stale_epoch_changes_nothing_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
     )
     == ForItems(ItemsNotSaved)
     as "an older login's purchase is not saved"
-  assert bought_state(store:, account:, character_id:) == #(1000, before)
+  assert account_store_support.bought_state(store:, account:, character_id:)
+    == #(1000, before)
     as "neither the credits nor an item changed"
   account_store_support.stop(store)
 }
@@ -4571,7 +4526,7 @@ pub fn a_buy_with_too_few_credits_saved_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
   let #(epoch, before) =
     account_store_support.login(store:, account:, character_id:)
@@ -4591,6 +4546,7 @@ pub fn a_buy_with_too_few_credits_saved_changes_nothing_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     ),
   ]
@@ -4691,7 +4647,8 @@ pub fn a_buy_with_too_few_credits_saved_changes_nothing_test() -> Nil {
   list.each(refused, fn(row) {
     assert row.1 == ForItems(ItemsNotSaved) as { row.0 <> " is not saved" }
   })
-  assert bought_state(store:, account:, character_id:) == #(1000, before)
+  assert account_store_support.bought_state(store:, account:, character_id:)
+    == #(1000, before)
     as "each refusal changed nothing, the credits and the stack included"
   account_store_support.stop(store)
 }
@@ -4700,7 +4657,7 @@ pub fn a_buy_into_a_taken_place_changes_nothing_and_names_the_constraint_test() 
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
   let assert [first, _] = stacks
   let #(epoch, before) =
     account_store_support.login(store:, account:, character_id:)
@@ -4728,13 +4685,15 @@ pub fn a_buy_into_a_taken_place_changes_nothing_and_names_the_constraint_test() 
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
     )
     == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
     as "a made stack at a place that holds an item breaks the table's unique key"
-  assert bought_state(store:, account:, character_id:) == #(1000, before)
+  assert account_store_support.bought_state(store:, account:, character_id:)
+    == #(1000, before)
     as "the credits were not taken and the stack not grown: the statement changed nothing"
   account_store_support.stop(store)
 }
@@ -4779,6 +4738,7 @@ fn sold_with_no_word(
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       )
     }),
@@ -4814,7 +4774,11 @@ pub fn a_sale_writes_the_credits_and_removes_or_lowers_the_stacks_in_one_stateme
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10), #(2, 4), #(3, 6)])
+    account_store_support.holding_stacks(store:, stacks: [
+      #(1, 10),
+      #(2, 4),
+      #(3, 6),
+    ])
   let assert [first, second, third] = stacks
   let #(epoch, before) =
     account_store_support.login(store:, account:, character_id:)
@@ -4845,14 +4809,16 @@ pub fn a_sale_writes_the_credits_and_removes_or_lowers_the_stacks_in_one_stateme
       second.item_guid,
     ])
     as "a sale of part of one stack and all of another is saved and answers the credits held after"
-  let #(saved_credits, items) = bought_state(store:, account:, character_id:)
+  let #(saved_credits, items) =
+    account_store_support.bought_state(store:, account:, character_id:)
   assert saved_credits == 1050 as "the next login finds the higher credits"
-  assert item_in_bag(items:, index: 1) == HeldItem(..first, stack_count: 7)
+  assert account_store_support.item_in_bag(items:, index: 1)
+    == HeldItem(..first, stack_count: 7)
     as "a stack sold in part keeps its guid and holds the count not sold"
   assert list.any(items, fn(item) { item.item_guid == second.item_guid })
     == False
     as "a stack sold whole is deleted"
-  assert item_in_bag(items:, index: 3) == third
+  assert account_store_support.item_in_bag(items:, index: 3) == third
     as "a stack not named is as it was"
   assert list.length(items) == list.length(before) - 1
     as "only the whole stack left"
@@ -4863,7 +4829,7 @@ pub fn a_sale_under_a_stale_guard_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
   let assert [first, second] = stacks
   let #(stale, _) = account_store_support.login(store:, account:, character_id:)
   let #(epoch, before) =
@@ -5005,7 +4971,8 @@ pub fn a_sale_under_a_stale_guard_changes_nothing_test() -> Nil {
   list.each(refused, fn(row) {
     assert row.1 == ForItems(ItemsNotSaved) as { row.0 <> " is not saved" }
   })
-  assert bought_state(store:, account:, character_id:) == #(1000, before)
+  assert account_store_support.bought_state(store:, account:, character_id:)
+    == #(1000, before)
     as "each refusal changed nothing, the credits and the matching stack included"
   // The Glory row, made by selling the worn chest for 70, so the guard compares a saved
   // amount: the refusals above reached only the missing-row path of the currency guard. The
@@ -5095,7 +5062,7 @@ pub fn a_sale_in_another_currency_writes_that_currency_and_makes_its_row_when_no
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
   let assert [first, second] = stacks
   let #(epoch, before) =
     account_store_support.login(store:, account:, character_id:)
@@ -5127,7 +5094,7 @@ pub fn a_sale_in_another_currency_writes_that_currency_and_makes_its_row_when_no
     as "the next login finds 60 Glory in a row the sale made, and the credits as they were"
   assert list.length(items) == list.length(before) - 1
     as "only the stack sold left"
-  assert item_in_bag(items:, index: 2) == second
+  assert account_store_support.item_in_bag(items:, index: 2) == second
     as "the other stack is as it was"
   account_store_support.stop(store)
 }
@@ -5211,7 +5178,8 @@ pub fn set_currency_makes_or_sets_the_row_only_for_the_current_login_and_the_hel
     ],
     fn(row) {
       let store = account_store_support.start_store(pool_size: 2)
-      let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+      let #(account, character_id, _) =
+        account_store_support.holding_stacks(store:, stacks: [])
       let #(stale, _) =
         account_store_support.login(store:, account:, character_id:)
       let #(epoch, _) =
@@ -5242,7 +5210,8 @@ pub fn set_currency_makes_or_sets_the_row_only_for_the_current_login_and_the_hel
 pub fn a_sale_of_a_worn_stack_deletes_it_from_its_worn_place_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let #(epoch, before) =
     account_store_support.login(store:, account:, character_id:)
   let chest = worn_chest(items: before)
@@ -5272,7 +5241,7 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   assert sell_in(
@@ -5314,6 +5283,7 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
@@ -5328,7 +5298,7 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
     ]
     as "the Glory fell by the cost and the credits did not change"
   let assert [made_stack] = made as "the one stack is made"
-  assert item_in_bag(items:, index: 1) == made_stack
+  assert account_store_support.item_in_bag(items:, index: 1) == made_stack
   assert made_stack.stack_count == 10
   account_store_support.stop(store)
 }
@@ -5336,7 +5306,8 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
 pub fn the_same_sale_sent_twice_to_the_store_changes_nothing_the_second_time_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let #(epoch, before) =
     account_store_support.login(store:, account:, character_id:)
   let chest = worn_chest(items: before)
@@ -5389,9 +5360,19 @@ pub fn a_new_character_starts_with_the_starting_credits_test() -> Nil {
       saved_at_unix_ms: account_store_support.machine_unix_ms(),
     )
     as "a create with other starting credits"
-  assert bought_state(store:, account:, character_id: first).0 == 1000
+  assert account_store_support.bought_state(
+      store:,
+      account:,
+      character_id: first,
+    ).0
+    == 1000
     as "a character holds the credits it was created with"
-  assert bought_state(store:, account:, character_id: second).0 == 250
+  assert account_store_support.bought_state(
+      store:,
+      account:,
+      character_id: second,
+    ).0
+    == 250
   account_store_support.stop(store)
 }
 
@@ -5469,19 +5450,24 @@ fn turn_in_saving(
 /// inventory slot, and one of another Item2 at the slot after it.
 fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
   [
-    store.Placed(item2_id: Item2Id(stackable_item2), grow: [], make: [
-      store.NewStack(
-        location: 1,
-        bag_index:,
-        stack_count: 7,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
+    store.Placed(
+      item2_id: Item2Id(account_store_support.stackable_item2),
+      grow: [],
+      make: [
+        store.NewStack(
+          location: 1,
+          bag_index:,
+          stack_count: 7,
+          words: store.ItemWords(
+            random_stats: 0,
+            charges: 0,
+            item_flags: 0,
+            expires_at_unix_ms: None,
+            refund: None,
+          ),
         ),
-      ),
-    ]),
+      ],
+    ),
     store.Placed(item2_id: Item2Id(1154), grow: [], make: [
       store.NewStack(
         location: 1,
@@ -5492,6 +5478,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
           charges: 0,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       ),
     ]),
@@ -5502,7 +5489,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10), #(2, 4)])
   let assert [first, _] = stacks
   let id = store.character_id_number(character_id)
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
@@ -5518,7 +5505,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
       credits_after: 1145,
       placed: [
         store.Placed(
-          item2_id: Item2Id(stackable_item2),
+          item2_id: Item2Id(account_store_support.stackable_item2),
           grow: [
             store.StackGrowth(
               item_guid: first.item_guid,
@@ -5536,6 +5523,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
                 charges: 0,
                 item_flags: 0,
                 expires_at_unix_ms: None,
+                refund: None,
               ),
             ),
           ],
@@ -5550,6 +5538,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ]),
@@ -5562,20 +5551,22 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
       #(item.item2_id, item.location, item.bag_index, item.stack_count)
     })
     == [
-      #(Item2Id(stackable_item2), 1, 5, 7),
+      #(Item2Id(account_store_support.stackable_item2), 1, 5, 7),
       #(Item2Id(1154), 1, 6, 1),
     ]
     as "a stack is made for each place, of its own Item2, in the order of the request"
   assert quest_states(store:, character_id: id) == [#(1001, 3)]
     as "the quest row is saved Completed in the same transaction"
-  let #(saved_credits, items) = bought_state(store:, account:, character_id:)
+  let #(saved_credits, items) =
+    account_store_support.bought_state(store:, account:, character_id:)
   assert saved_credits == 1145 as "the next login finds the credits"
-  assert item_in_bag(items:, index: 1) == HeldItem(..first, stack_count: 15)
+  assert account_store_support.item_in_bag(items:, index: 1)
+    == HeldItem(..first, stack_count: 15)
     as "a grown stack keeps its guid and holds its new count"
   let assert [made_first, made_second] = made as "two stacks were made"
-  assert item_in_bag(items:, index: 5) == made_first
+  assert account_store_support.item_in_bag(items:, index: 5) == made_first
     as "the next login finds the made stack with the guid the answer gave"
-  assert item_in_bag(items:, index: 6) == made_second
+  assert account_store_support.item_in_bag(items:, index: 6) == made_second
   assert experience_and_level_loaded(store:, account:, character_id: id)
     == #(Some(300), 2)
     as "the experience and level are saved with the place"
@@ -5586,7 +5577,7 @@ pub fn turn_in_changes_nothing_when_any_part_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
   let id = store.character_id_number(character_id)
   let #(_, before) =
@@ -5597,7 +5588,8 @@ pub fn turn_in_changes_nothing_when_any_part_is_refused_test() -> Nil {
     expected: store.ItemsAnswer,
   ) {
     assert answer == ForItems(expected) as case_
-    assert bought_state(store:, account:, character_id:) == #(1000, before)
+    assert account_store_support.bought_state(store:, account:, character_id:)
+      == #(1000, before)
       as { case_ <> ": the credits and the items are as they were" }
     assert quest_states(store:, character_id: id) == []
       as { case_ <> ": no quest row was written" }
@@ -5653,7 +5645,7 @@ pub fn turn_in_changes_nothing_when_any_part_is_refused_test() -> Nil {
       credits_after: 1100,
       placed: [
         store.Placed(
-          item2_id: Item2Id(stackable_item2),
+          item2_id: Item2Id(account_store_support.stackable_item2),
           grow: [
             store.StackGrowth(
               item_guid: first.item_guid,
@@ -5714,7 +5706,8 @@ pub fn turn_in_changes_nothing_when_any_part_is_refused_test() -> Nil {
     as "a stale save_sequence: the place's own fence refuses it and the rewards go with it"
   assert quest_states(store:, character_id: id) == [#(1001, 3)]
     as "the stale turn-in wrote no second quest row"
-  let #(saved_credits, _) = bought_state(store:, account:, character_id:)
+  let #(saved_credits, _) =
+    account_store_support.bought_state(store:, account:, character_id:)
   assert saved_credits == 1100 as "and gave no credits"
   account_store_support.stop(store)
 }
@@ -5723,7 +5716,7 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
   let id = store.character_id_number(character_id)
   let #(epoch, found, _) = held_everything(store:, account:, character_id:)
@@ -5744,7 +5737,7 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
       ],
       placed: [
         store.Placed(
-          item2_id: Item2Id(stackable_item2),
+          item2_id: Item2Id(account_store_support.stackable_item2),
           grow: [
             store.StackGrowth(
               item_guid: first.item_guid,
@@ -5769,7 +5762,8 @@ pub fn turn_in_saves_each_currency_with_the_quest_items_and_credits_test() -> Ni
       store.HeldCurrency(currency_type_id: 4, amount: 5),
     ]
     as "the next login finds the credits and each other currency, in rows the turn-in made"
-  assert item_in_bag(items:, index: 1) == HeldItem(..first, stack_count: 15)
+  assert account_store_support.item_in_bag(items:, index: 1)
+    == HeldItem(..first, stack_count: 15)
     as "the grown stack holds its new count"
   let assert ForItems(store.TurnedIn(credits: 1145, ..)) =
     turn_in_standing(
@@ -5802,12 +5796,12 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, character_id, stacks) =
-    holding_stacks(store:, stacks: [#(1, 10)])
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [first] = stacks
   let id = store.character_id_number(character_id)
   let grown = [
     store.Placed(
-      item2_id: Item2Id(stackable_item2),
+      item2_id: Item2Id(account_store_support.stackable_item2),
       grow: [
         store.StackGrowth(
           item_guid: first.item_guid,
@@ -5840,7 +5834,7 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
     as "the credits are as they were and no currency row was made"
   assert quest_states(store:, character_id: id) == []
     as "no quest row was written"
-  assert item_in_bag(items:, index: 1) == first
+  assert account_store_support.item_in_bag(items:, index: 1) == first
     as "the stack to grow is as it was"
   assert experience_and_level_loaded(store:, account:, character_id: id)
     == #(Some(1710), 3)
@@ -5892,7 +5886,7 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
       store.HeldCurrency(currency_type_id: 2, amount: 300),
     ]
     as "the credits and the currency are as they were"
-  assert item_in_bag(items:, index: 1) == first
+  assert account_store_support.item_in_bag(items:, index: 1) == first
     as "the stack to grow is as it was"
   assert quest_states(store:, character_id: id) == [#(1001, 3)]
     as "no second quest row was written"
@@ -5918,7 +5912,8 @@ pub fn turn_in_changes_nothing_when_a_currency_held_amount_is_stale_test() -> Ni
 pub fn older_place_save_after_turn_in_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let id = store.character_id_number(character_id)
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   let assert ForItems(store.TurnedIn(..)) =
@@ -5972,6 +5967,7 @@ fn rolled_stack(
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
@@ -6001,7 +5997,8 @@ fn buy_rolled(
 pub fn an_items_random_stats_are_kept_across_a_save_and_load_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let #(epoch, novice) =
     account_store_support.login(store:, account:, character_id:)
   let word = 0x0100000000030201
@@ -6013,7 +6010,8 @@ pub fn an_items_random_stats_are_kept_across_a_save_and_load_test() -> Nil {
   assert made.words.random_stats == word
     as "the answer carries the word it saved"
   let items = account_store_support.held_by(store:, account:, character_id:)
-  assert item_in_bag(items:, index: 5).words.random_stats == word
+  assert account_store_support.item_in_bag(items:, index: 5).words.random_stats
+    == word
     as "the next load finds the item with its word"
   assert novice != []
     && list.all(novice, fn(item) { item.words.random_stats == 0 })
@@ -6024,7 +6022,8 @@ pub fn an_items_random_stats_are_kept_across_a_save_and_load_test() -> Nil {
 pub fn a_random_stats_value_the_client_would_clear_or_refuse_is_rejected_by_its_check_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(_, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(_, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let number = store.character_id_number(character_id)
   let put = fn(bag_index, random_stats) {
     pog.query(
@@ -6062,7 +6061,8 @@ pub fn a_random_stats_value_the_client_would_clear_or_refuse_is_rejected_by_its_
 pub fn a_buy_makes_each_stack_with_its_own_word_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   let first = 0x0100000000030201
   let second = 0x0100000000050401
@@ -6076,8 +6076,10 @@ pub fn a_buy_makes_each_stack_with_its_own_word_test() -> Nil {
     == [#(5, first), #(6, second)]
     as "each stack is answered with the word it was given"
   let items = account_store_support.held_by(store:, account:, character_id:)
-  assert item_in_bag(items:, index: 5).words.random_stats == first
-  assert item_in_bag(items:, index: 6).words.random_stats == second
+  assert account_store_support.item_in_bag(items:, index: 5).words.random_stats
+    == first
+  assert account_store_support.item_in_bag(items:, index: 6).words.random_stats
+    == second
     as "and saved with it, one row for each"
   account_store_support.stop(store)
 }
@@ -6085,7 +6087,8 @@ pub fn a_buy_makes_each_stack_with_its_own_word_test() -> Nil {
 pub fn a_sale_returns_the_sold_items_word_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   let word = 0x0100000000050401
   let assert ForItems(store.Bought(made: [made], ..)) =
@@ -6118,6 +6121,7 @@ pub fn a_sale_returns_the_sold_items_word_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -6129,7 +6133,8 @@ pub fn a_sale_returns_the_sold_items_word_test() -> Nil {
 pub fn a_turn_ins_reward_is_made_and_saved_with_its_word_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
   let word = 0x0100000000050401
   let assert ForItems(store.TurnedIn(made: [made], ..)) =
@@ -6152,7 +6157,8 @@ pub fn a_turn_ins_reward_is_made_and_saved_with_its_word_test() -> Nil {
   assert made.words.random_stats == word
     as "the answer carries the word it saved"
   let items = account_store_support.held_by(store:, account:, character_id:)
-  assert item_in_bag(items:, index: 5).words.random_stats == word
+  assert account_store_support.item_in_bag(items:, index: 5).words.random_stats
+    == word
     as "the next load finds the reward with its word"
   account_store_support.stop(store)
 }
@@ -6173,7 +6179,7 @@ fn put_charged(
     "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, 1, $4) returning item_guid",
   )
   |> pog.parameter(pog.int(number))
-  |> pog.parameter(pog.int(stackable_item2))
+  |> pog.parameter(pog.int(account_store_support.stackable_item2))
   |> pog.parameter(pog.int(bag_index))
   |> pog.parameter(pog.nullable(pog.int, charges))
   |> pog.returning(decode.at([0], decode.int))
@@ -6243,7 +6249,8 @@ fn fill(
 pub fn fill_charges_sets_only_null_rows_as_held_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [])
   let other =
     account_store_support.insert_account(store:, login_name: "login-2")
   let assert CharacterCreated(character_id: others) =
@@ -6325,7 +6332,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
       slots: 1,
       items: list.append(character_support.row_466_items(), [
         NewItem(
-          item2_id: Item2Id(stackable_item2),
+          item2_id: Item2Id(account_store_support.stackable_item2),
           location: 1,
           bag_index: 0,
           stack_count: 10,
@@ -6336,7 +6343,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
     as "a character holding the Novice set and a stack that holds 4 charges"
   let #(epoch, items, unset) = login_unset(store:, account:, character_id:)
   assert unset == [] as "a create writes every starting item's charges"
-  let stack = item_in_bag(items:, index: 0)
+  let stack = account_store_support.item_in_bag(items:, index: 0)
   assert stack.words.charges == 4 as "a create stores the charges it was given"
   let assert ForItems(store.Bought(made: [bought], ..)) =
     buy_item(
@@ -6344,7 +6351,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
       account:,
       character_id:,
       epoch:,
-      item2_id: stackable_item2,
+      item2_id: account_store_support.stackable_item2,
       currency_type_id: 1,
       held: 1000,
       cost: 0,
@@ -6359,6 +6366,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             charges: 5,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ],
@@ -6376,19 +6384,24 @@ pub fn charges_survive_every_statement_test() -> Nil {
       credits_held: 1000,
       credits_after: 1000,
       placed: [
-        store.Placed(item2_id: Item2Id(stackable_item2), grow: [], make: [
-          store.NewStack(
-            location: 1,
-            bag_index: 6,
-            stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 7,
-              item_flags: 0,
-              expires_at_unix_ms: None,
+        store.Placed(
+          item2_id: Item2Id(account_store_support.stackable_item2),
+          grow: [],
+          make: [
+            store.NewStack(
+              location: 1,
+              bag_index: 6,
+              stack_count: 1,
+              words: store.ItemWords(
+                random_stats: 0,
+                charges: 7,
+                item_flags: 0,
+                expires_at_unix_ms: None,
+                refund: None,
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ],
     )
     as "a turn-in whose reward holds 7 charges is saved"
@@ -6430,6 +6443,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             charges: 5,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -6438,16 +6452,17 @@ pub fn charges_survive_every_statement_test() -> Nil {
   let #(_, loaded, unset) = login_unset(store:, account:, character_id:)
   assert unset == [] as "no row a statement made is null"
   let charges_at = fn(index) {
-    item_in_bag(items: loaded, index:).words.charges
+    account_store_support.item_in_bag(items: loaded, index:).words.charges
   }
   assert #(charges_at(0), charges_at(6), charges_at(7)) == #(4, 7, 4)
     as "the load returns the created stack's charges, the reward's, and the split's copy of its source's"
-  assert item_in_bag(items: loaded, index: 7).item_guid == split_guid
+  assert account_store_support.item_in_bag(items: loaded, index: 7).item_guid
+    == split_guid
   let assert Ok(_) =
     put_item(
       store:,
       character_id:,
-      item2_id: stackable_item2,
+      item2_id: account_store_support.stackable_item2,
       location: 1,
       bag_index: 9,
       stack_count: 1,
@@ -6507,7 +6522,7 @@ fn holding_charges(
       slots: 1,
       items: list.append(character_support.row_466_items(), [
         NewItem(
-          item2_id: Item2Id(stackable_item2),
+          item2_id: Item2Id(account_store_support.stackable_item2),
           location: 1,
           bag_index: 1,
           stack_count: 5,
@@ -6557,6 +6572,7 @@ fn spend(
         stack_count:,
         charges:,
         learn: [],
+        unlock: [],
       ),
     ),
   )
@@ -6568,8 +6584,8 @@ pub fn a_spend_changes_the_row_only_as_held_test() -> Nil {
   let #(account, character_id, other) = holding_charges(store:)
   let #(epoch, items) =
     account_store_support.login(store:, account:, character_id:)
-  let stack = item_in_bag(items:, index: 1)
-  let charged = item_in_bag(items:, index: 2)
+  let stack = account_store_support.item_in_bag(items:, index: 1)
+  let charged = account_store_support.item_in_bag(items:, index: 2)
   assert spend(
       store:,
       account:,
@@ -6583,7 +6599,7 @@ pub fn a_spend_changes_the_row_only_as_held_test() -> Nil {
     as "a spend with the values held lowers the count"
   let #(epoch, after) =
     account_store_support.login(store:, account:, character_id:)
-  assert item_in_bag(items: after, index: 1)
+  assert account_store_support.item_in_bag(items: after, index: 1)
     == HeldItem(..stack, stack_count: 4)
     as "the row holds the lowered count and keeps its guid and charges"
   assert spend(
@@ -6639,7 +6655,7 @@ pub fn a_spend_changes_the_row_only_as_held_test() -> Nil {
     as "a row of another character is not changed by a request that names the other"
   let #(epoch, held) =
     account_store_support.login(store:, account:, character_id:)
-  assert item_in_bag(items: held, index: 2) == charged
+  assert account_store_support.item_in_bag(items: held, index: 2) == charged
     as "no refused spend changed the charged item"
   assert spend(
       store:,
@@ -6654,7 +6670,7 @@ pub fn a_spend_changes_the_row_only_as_held_test() -> Nil {
     as "the spend of the charged item as held lowers its charges"
   let #(epoch, held) =
     account_store_support.login(store:, account:, character_id:)
-  assert item_in_bag(items: held, index: 2)
+  assert account_store_support.item_in_bag(items: held, index: 2)
     == HeldItem(..charged, words: store.ItemWords(..charged.words, charges: 2))
     as "the row holds the lowered charges"
   // The delete a last charge asks is fenced on the held charges too.
@@ -6672,7 +6688,7 @@ pub fn a_spend_changes_the_row_only_as_held_test() -> Nil {
     as "a delete with the held place and count but other charges changes nothing"
   let #(epoch, held) =
     account_store_support.login(store:, account:, character_id:)
-  assert item_in_bag(items: held, index: 2)
+  assert account_store_support.item_in_bag(items: held, index: 2)
     == HeldItem(..charged, words: store.ItemWords(..charged.words, charges: 2))
     as "the charged item is still held"
   assert destroy(
@@ -6719,7 +6735,7 @@ fn put_flagged(
     "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges, item_flags) values ($1, $2, 1, $3, $4, 0, $5) returning item_guid",
   )
   |> pog.parameter(pog.int(number))
-  |> pog.parameter(pog.int(stackable_item2))
+  |> pog.parameter(pog.int(account_store_support.stackable_item2))
   |> pog.parameter(pog.int(bag_index))
   |> pog.parameter(pog.int(stack_count))
   |> pog.parameter(pog.int(item_flags))
@@ -7009,7 +7025,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
     as "a stack holding none"
   let #(epoch, items, unset) = login_unset(store:, account:, character_id:)
   assert unset == [] as "both rows hold their charges"
-  let stack = item_in_bag(items:, index: 0)
+  let stack = account_store_support.item_in_bag(items:, index: 0)
   assert stack.words.item_flags == 1 as "the load returns the byte"
   let new_stack = fn(bag_index, item_flags) {
     store.NewStack(
@@ -7021,6 +7037,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
         charges: 0,
         item_flags:,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
   }
@@ -7030,7 +7047,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
       account:,
       character_id:,
       epoch:,
-      item2_id: stackable_item2,
+      item2_id: account_store_support.stackable_item2,
       currency_type_id: 1,
       held: 1000,
       cost: 0,
@@ -7051,10 +7068,14 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
       credits_held: 1000,
       credits_after: 1000,
       placed: [
-        store.Placed(item2_id: Item2Id(stackable_item2), grow: [], make: [
-          new_stack(7, 1),
-          new_stack(8, 0),
-        ]),
+        store.Placed(
+          item2_id: Item2Id(account_store_support.stackable_item2),
+          grow: [],
+          make: [
+            new_stack(7, 1),
+            new_stack(8, 0),
+          ],
+        ),
       ],
     )
     as "a turn-in is saved"
@@ -7112,6 +7133,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         store.SoldWord(
@@ -7121,6 +7143,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             charges: 0,
             item_flags: 1,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -7177,7 +7200,7 @@ fn put_timed(
     "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges, expires_at_unix_ms) values ($1, $2, 1, $3, $4, 0, $5) returning item_guid",
   )
   |> pog.parameter(pog.int(number))
-  |> pog.parameter(pog.int(stackable_item2))
+  |> pog.parameter(pog.int(account_store_support.stackable_item2))
   |> pog.parameter(pog.int(bag_index))
   |> pog.parameter(pog.int(stack_count))
   |> pog.parameter(pog.nullable(pog.int, expires_at_unix_ms))
@@ -7208,6 +7231,7 @@ fn timed_stack(
       charges: 0,
       item_flags: 0,
       expires_at_unix_ms:,
+      refund: None,
     ),
   )
 }
@@ -7269,7 +7293,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
   let #(epoch, items, unset) = login_unset(store:, account:, character_id:)
   assert unset == [] as "the rows hold their charges"
   assert list.map([0, 1, 2], fn(index) {
-      item_in_bag(items:, index:).words.expires_at_unix_ms
+      account_store_support.item_in_bag(items:, index:).words.expires_at_unix_ms
     })
     == [Some(5_000_000_000_000), Some(2_000_000_000_000), None]
     as "the load returns the moment each row holds"
@@ -7282,7 +7306,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
       account:,
       character_id:,
       epoch:,
-      item2_id: stackable_item2,
+      item2_id: account_store_support.stackable_item2,
       currency_type_id: 1,
       held: 1000,
       cost: 0,
@@ -7303,7 +7327,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
       account:,
       character_id:,
       epoch:,
-      item2_id: stackable_item2,
+      item2_id: account_store_support.stackable_item2,
       currency_type_id: 1,
       held: 1000,
       cost: 0,
@@ -7338,9 +7362,16 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
       credits_held: 1000,
       credits_after: 1000,
       placed: [
-        store.Placed(item2_id: Item2Id(stackable_item2), grow: [], make: [
-          timed_stack(bag_index: 7, expires_at_unix_ms: Some(3_000_000_000_000)),
-        ]),
+        store.Placed(
+          item2_id: Item2Id(account_store_support.stackable_item2),
+          grow: [],
+          make: [
+            timed_stack(
+              bag_index: 7,
+              expires_at_unix_ms: Some(3_000_000_000_000),
+            ),
+          ],
+        ),
       ],
     )
     as "a turn-in is saved"
@@ -7356,7 +7387,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
       account:,
       character_id:,
       epoch:,
-      source: item_in_bag(items:, index: 0),
+      source: account_store_support.item_in_bag(items:, index: 0),
       count: 3,
       to: 8,
     )
@@ -7367,7 +7398,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
       account:,
       character_id:,
       epoch:,
-      source: item_in_bag(items:, index: 2),
+      source: account_store_support.item_in_bag(items:, index: 2),
       count: 1,
       to: 9,
     )
@@ -7444,6 +7475,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: Some(9_000_000_000_000),
+            refund: None,
           ),
         ),
         store.SoldWord(
@@ -7453,6 +7485,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -7486,7 +7519,7 @@ pub fn an_item_that_never_runs_out_is_stored_with_no_moment_by_each_statement_te
       account:,
       character_id:,
       epoch:,
-      item2_id: stackable_item2,
+      item2_id: account_store_support.stackable_item2,
       currency_type_id: 1,
       held: 1000,
       cost: 0,
@@ -7505,9 +7538,13 @@ pub fn an_item_that_never_runs_out_is_stored_with_no_moment_by_each_statement_te
       credits_held: 1000,
       credits_after: 1000,
       placed: [
-        store.Placed(item2_id: Item2Id(stackable_item2), grow: [], make: [
-          timed_stack(bag_index: 6, expires_at_unix_ms: None),
-        ]),
+        store.Placed(
+          item2_id: Item2Id(account_store_support.stackable_item2),
+          grow: [],
+          make: [
+            timed_stack(bag_index: 6, expires_at_unix_ms: None),
+          ],
+        ),
       ],
     )
     as "a turn-in is saved"
@@ -7517,7 +7554,7 @@ pub fn an_item_that_never_runs_out_is_stored_with_no_moment_by_each_statement_te
       account:,
       character_id:,
       epoch:,
-      source: item_in_bag(items:, index: 0),
+      source: account_store_support.item_in_bag(items:, index: 0),
       count: 3,
       to: 8,
     )
@@ -8067,7 +8104,8 @@ fn stored_sequence(store store: Store, character_id character_id: Int) -> Int {
 pub fn a_saved_set_is_loaded_after_a_login_and_a_save_the_fence_refuses_writes_none_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let id = store.character_id_number(character_id)
   let first =
     place_facing(x: 1.0, y: 2.0, z: 3.0, yaw: 0.0, pitch: 0.0, roll: 0.0)
@@ -8452,7 +8490,8 @@ pub fn a_tier_row_the_table_refuses_is_refused_by_name_and_writes_nothing_of_the
 pub fn saved_tiers_are_loaded_after_a_login_a_whole_list_replaces_the_held_rows_and_a_turn_in_writes_its_rows_while_a_stale_save_changes_none_test() -> Nil {
   use <- owned_test.run(10_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let id = store.character_id_number(character_id)
   let other =
     character_support.insert(
@@ -8704,7 +8743,8 @@ pub fn an_amp_row_the_table_refuses_is_refused_by_name_and_writes_nothing_of_the
 pub fn saved_amps_are_loaded_after_a_login_a_whole_list_replaces_the_held_rows_and_a_turn_in_writes_its_rows_while_a_stale_save_changes_none_test() -> Nil {
   use <- owned_test.run(10_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let id = store.character_id_number(character_id)
   let other =
     character_support.insert(
@@ -8909,7 +8949,8 @@ fn turn_in_standing(
 pub fn turn_in_saves_reputation_with_place_items_and_credits_or_none_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let standings = [
     store.HeldReputation(faction2_id: 260, value: 200.0),
     store.HeldReputation(faction2_id: 261, value: -12.5),
@@ -8996,7 +9037,8 @@ pub fn turn_in_saves_reputation_with_place_items_and_credits_or_none_test() -> N
 pub fn a_login_no_longer_the_characters_changes_no_standing_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let #(first, _, _) = login_standing(store:, account:, character_id:)
   let #(second, _, _) = login_standing(store:, account:, character_id:)
   assert second > first as "the second login raised the epoch"
@@ -9041,7 +9083,8 @@ pub fn reputation_loads_with_the_character_and_survives_a_restart_test() -> Nil 
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let store = account_store_support.start_store_in(database:, pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let standings = [store.HeldReputation(faction2_id: 260, value: 200.0)]
   let #(epoch, _, found) = login_standing(store:, account:, character_id:)
   assert found == [] as "a character with no standing loads none"
@@ -9193,7 +9236,8 @@ fn account_total(id: Int, amount: Int) -> store.HeldAccountCurrency {
 pub fn a_list_answer_carries_the_account_totals_the_store_holds_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let other =
     account_store_support.insert_account(store:, login_name: "login-2")
   let #(epoch, _) = login_account_currencies(store:, account:, character_id:)
@@ -9227,7 +9271,8 @@ pub fn a_list_answer_carries_the_account_totals_the_store_holds_test() -> Nil {
 pub fn turn_in_saves_each_account_currency_with_the_quest_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let id = store.character_id_number(character_id)
   let #(epoch, found) =
     login_account_currencies(store:, account:, character_id:)
@@ -9295,7 +9340,8 @@ pub fn turn_in_saves_each_account_currency_with_the_quest_test() -> Nil {
 pub fn a_turn_in_adds_to_the_account_total_another_session_of_the_account_saved_meanwhile_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, first, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, first, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let second =
     store.character_id(character_support.insert(
       pool: store.pool,
@@ -9365,7 +9411,8 @@ pub fn a_turn_in_adds_to_the_account_total_another_session_of_the_account_saved_
 pub fn a_refused_turn_in_adds_nothing_to_the_account_total_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let turn_in = fn(epoch, sequence, placed, adds) {
     turn_in_account_currencies(
       store:,
@@ -9414,7 +9461,8 @@ pub fn a_refused_turn_in_adds_nothing_to_the_account_total_test() -> Nil {
 pub fn two_characters_of_one_account_share_one_account_total_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, first, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, first, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let second =
     store.character_id(character_support.insert(
       pool: store.pool,
@@ -9485,7 +9533,8 @@ pub fn the_character_load_returns_the_account_totals_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let store = account_store_support.start_store_in(database:, pool_size: 2)
-  let #(account, character_id, _) = holding_stacks(store:, stacks: [#(1, 10)])
+  let #(account, character_id, _) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let #(epoch, found) =
     login_account_currencies(store:, account:, character_id:)
   assert found == []
@@ -9669,7 +9718,8 @@ pub fn set_account_currency_makes_or_sets_the_row_only_for_the_current_login_and
     ],
     fn(row) {
       let store = account_store_support.start_store(pool_size: 2)
-      let #(account, character_id, _) = holding_stacks(store:, stacks: [])
+      let #(account, character_id, _) =
+        account_store_support.holding_stacks(store:, stacks: [])
       let other_account =
         account_store_support.insert_account(store:, login_name: "login-2")
       let other_character =

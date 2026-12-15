@@ -63,6 +63,7 @@ import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/unit/unit_facts.{type OwnLife}
 import gleam/bool
 import gleam/int
@@ -237,18 +238,28 @@ const first_location_never_deleted = 300
 /// What the client's message is answered with: a refusal with the code of the
 /// first check it breaks, or the store's ask. `bag_slots` is the BagSlots value the client was
 /// sent in 0x92C (`reward_property.bag_slots`): how many of the worn bag slots,
-/// equipped 17 to 20, a bag may be moved into.
+/// equipped 17 to 20, a bag may be moved into. `now_unix_ms` is the time a refund window is
+/// judged at.
 pub fn take(
   items items: List(HeldItem),
   life life: OwnLife,
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,
+  now_unix_ms now_unix_ms: Int,
   asked asked: Asked,
 ) -> Result(Taken, Refusal) {
   case asked {
     MoveRequested(request:) ->
-      take_move(items:, life:, tables:, wearer:, bag_slots:, move: request)
+      take_move(
+        items:,
+        life:,
+        tables:,
+        wearer:,
+        bag_slots:,
+        now_unix_ms:,
+        move: request,
+      )
     SplitRequested(request:) -> take_split(items:, tables:, split: request)
     DeleteRequested(request:) -> take_delete(items:, tables:, delete: request)
   }
@@ -448,6 +459,7 @@ fn take_move(
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   bag_slots bag_slots: Int,
+  now_unix_ms now_unix_ms: Int,
   move move: item_move.ItemMove,
 ) -> Result(Taken, Refusal) {
   let source = item_lookup.held_at(items:, place: move.from)
@@ -466,11 +478,13 @@ fn take_move(
   {
     Error(stop) -> stopped(stop:, source:)
     Ok(item) ->
-      case merge(items:, tables:, item:, destination:) {
+      case merge(items:, tables:, now_unix_ms:, item:, destination:) {
         Error(refusal) -> Error(refusal)
         Ok(Some(merging)) -> Ok(Asks(merging))
         Ok(None) ->
-          case moving(items:, tables:, move:, item:, destination:) {
+          case
+            moving(items:, tables:, now_unix_ms:, move:, item:, destination:)
+          {
             Ok(moving) -> Ok(Asks(moving))
             Error(stop) -> stopped(stop:, source:)
           }
@@ -512,11 +526,13 @@ fn stopped(
 /// stacks and has room under the Item2's maxStackCount: as much of the moved
 /// stack as fits goes onto it (the drop handler 0x1406d50f0 sends such a drop
 /// as a 0x182, and a drop on any other occupied slot as the same message, which
-/// swaps). `None` for a move that swaps. An item with no row in the tables is
-/// no answer at all.
+/// swaps). `None` for a move that swaps, also when the stacks hold different refunds while
+/// one is open (`item_refund.joinable`): a stack has the one window and price of its items.
+/// An item with no row in the tables is no answer at all.
 fn merge(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
   item item: HeldItem,
   destination destination: Result(HeldItem, Nil),
 ) -> Result(Option(Moving), Refusal) {
@@ -526,8 +542,14 @@ fn merge(
         item_property.stack_limit(tables:, item2_id: item.item2_id.value)
         |> result.replace_error(NoItemRow(item2_id: item.item2_id)),
       )
+      let joinable =
+        item_refund.joinable(
+          first: item.words,
+          second: target.words,
+          now_unix_ms:,
+        )
       case limit {
-        Some(maximum) if target.stack_count < maximum ->
+        Some(maximum) if joinable && target.stack_count < maximum ->
           Some(merged(
             items:,
             source: item,
@@ -560,6 +582,7 @@ fn merged(
             first: target.words.expires_at_unix_ms,
             second: source.words.expires_at_unix_ms,
           ),
+          refund: item_refund.joined(target: target.words, source: source.words),
         ),
       )
     })
@@ -808,13 +831,19 @@ fn stored(place: ItemPlace) -> store.ItemPlace {
 fn moving(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
   move move: item_move.ItemMove,
   item item: HeldItem,
   destination destination: Result(HeldItem, Nil),
 ) -> Result(Moving, Stop) {
   let from = move.from
   let to = move.to
-  use first_bits <- result.try(flags_set(tables:, item:, to: stored(to)))
+  use first_bits <- result.try(flags_set(
+    tables:,
+    item:,
+    to: stored(to),
+    now_unix_ms:,
+  ))
   let first =
     store.ItemMove(
       item_guid: item.item_guid,
@@ -829,6 +858,7 @@ fn moving(
         tables:,
         item: other,
         to: stored(from),
+        now_unix_ms:,
       ))
       #(
         [
@@ -902,8 +932,9 @@ fn flags_set(
   tables tables: table_store.Tables,
   item item: HeldItem,
   to to: store.ItemPlace,
+  now_unix_ms now_unix_ms: Int,
 ) -> Result(Int, Stop) {
-  item_flags.set_by_move(tables:, item:, to:)
+  item_flags.set_by_move(tables:, item:, to:, now_unix_ms:)
   |> result.replace_error(Broken(NoItemRow(item2_id: item.item2_id)))
 }
 
@@ -1144,6 +1175,7 @@ pub fn request(
         session_epoch:,
         item:,
         learn: [],
+        unlock: [],
       )
   })
 }
@@ -1296,7 +1328,7 @@ pub fn not_done(change: Change) -> String {
 
 /// The 0x567 that gives a held item's flags byte its new value, whole (`opcode.0x567`); the
 /// client raises no event for it, so no open tooltip is redrawn.
-fn item_flags_changed_frame(
+pub fn item_flags_changed_frame(
   guid guid: Int,
   item_flags item_flags: Int,
 ) -> Frame {
@@ -1338,7 +1370,9 @@ pub fn grown(
 /// Where `wanted` items of an Item2 go (a server choice): the stacks of it in the usable
 /// inventory below the limit, lowest bag index first, then the empty usable slots, lowest
 /// first, each up to the limit, each new stack holding `words` (a stack that grows keeps its
-/// own). Nothing when they do not all fit.
+/// own). Nothing when they do not all fit. With `joins` false no held stack grows (a vendor
+/// buy: its stack carries a refund the held stack does not); with it true a held stack grows
+/// only when `item_refund.joinable` says so at `now_unix_ms`.
 pub fn placed(
   items items: List(HeldItem),
   item2_id item2_id: Item2Id,
@@ -1346,6 +1380,8 @@ pub fn placed(
   limit limit: Int,
   wanted wanted: Int,
   words words: store.ItemWords,
+  now_unix_ms now_unix_ms: Int,
+  joins joins: Bool,
 ) -> Result(#(List(store.StackGrowth), List(store.NewStack)), Nil) {
   let usable =
     list.filter(items, fn(item) {
@@ -1353,7 +1389,10 @@ pub fn placed(
     })
   let growable =
     list.filter(usable, fn(item) {
-      item.item2_id == item2_id && item.stack_count < limit
+      joins
+      && item.item2_id == item2_id
+      && item.stack_count < limit
+      && item_refund.joinable(first: item.words, second: words, now_unix_ms:)
     })
     |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
   let taken_places =
