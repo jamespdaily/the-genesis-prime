@@ -21380,7 +21380,7 @@ gap = "Read from the saved C, not run. What a currency-15 slot's marker words st
 
 ["0x1403d8bc0"]
 name = "ItemReturnTimeLeft"
-statement = "The milliseconds a held item has left to be returned for a refund: the item's refund deadline less the client clock, only while bit 3 of the item's flags byte is clear and the difference is above 0; otherwise 0. So a refund is closed once bit 3 (no refund) is set, whatever the deadline, and once the deadline has passed; message 0x567 is how the server sets the bit on a held item. Its one caller is the move sender 0x1403c17d0 (the equip confirmation, record 0x1403c17d0.equip_confirm)."
+statement = "The milliseconds a held item has left to be returned for a refund: the item's refund deadline less the client clock, only while bit 3 of the item's flags byte is clear and the difference is above 0; otherwise 0. Message 0x567 is how the server sets the bit on a held item. Its one caller is the move sender 0x1403c17d0 (the equip confirmation, record 0x1403c17d0.equip_confirm)."
 proof = "Saved C 0x1403d8bc0.c (90c9bd90a6f6a3c3): (~(item+0x80 >> 3) & 1) != 0, then 0 < item+0xec - ReadClientClock() returns item+0xec - ReadClientClock(), else 0. item+0x80 is the flags byte (record opcode.0x111.shared_item_unnamed), item+0xec the deadline set by record 0x140569d30.refund, and bit 3 'no refund' is record opcode.0x567. client_trace.py 0x1403d8bc0: called by 0x1403c17d0 at 0x1403c1989 and 0x1403c1a65."
 grade = "fairly sure"
 gap = "Read from the saved C, not run."
