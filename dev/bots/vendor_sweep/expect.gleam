@@ -11,7 +11,6 @@ import genesis_prime/data/table/item2_category
 import genesis_prime/data/table/item2_family
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/loader/store as table_store
-import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/result
@@ -129,6 +128,8 @@ pub fn buy_word(expected expected: Expected) -> String {
 /// The result word the sale of the bought stack should have: `sold`, or `refused 23` for an
 /// item the client does not let a vendor buy.
 pub fn sale_word(expected expected: Expected) -> String {
-  use <- bool.guard(when: expected.sellable, return: "sold")
-  "refused 23"
+  case expected.sellable {
+    True -> "sold"
+    False -> "refused 23"
+  }
 }

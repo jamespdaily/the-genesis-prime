@@ -8,6 +8,7 @@ import genesis_prime/data/message/vendor_item.{type VendorItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
 import gleam/int
 import gleam/list
+import gleam/result
 
 /// The server's answer to a buy, a sale or the opening of a window.
 pub type Answer {
@@ -99,10 +100,8 @@ pub fn offered(
   window window: VendorItems,
   item2_id item2_id: Int,
 ) -> Result(VendorItem, Answer) {
-  case list.find(window.items, fn(row) { row.entry_id == item2_id }) {
-    Ok(row) -> Ok(row)
-    Error(Nil) -> Error(NotOffered)
-  }
+  list.find(window.items, fn(row) { row.entry_id == item2_id })
+  |> result.replace_error(NotOffered)
 }
 
 /// The credits a bought answer took; 0 for any other.
