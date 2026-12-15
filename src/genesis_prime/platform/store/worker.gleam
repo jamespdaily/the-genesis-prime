@@ -269,6 +269,11 @@ const residence_property_id_is_positive = "residence_property_id_is_positive"
 /// of the client's title id, which a title save refused answers `TitleRefused` with.
 const character_title_id_fits_14_bits = "character_title_id_fits_14_bits"
 
+/// The check of the character table (migration 0085) that the shown title's id fits the 14 bits
+/// of the client's title id, which a shown title save refused answers `TitleRefused` with.
+const character_shown_title_id_fits_14_bits =
+  "character_shown_title_id_fits_14_bits"
+
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
 pub fn mapped_constraints() -> List(String) {
@@ -295,6 +300,7 @@ pub fn mapped_constraints() -> List(String) {
     character_bind_point_id_is_16_bits,
     residence_property_id_is_positive,
     character_title_id_fits_14_bits,
+    character_shown_title_id_fits_14_bits,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -666,7 +672,14 @@ fn titles(
   case request {
     store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) ->
       title_saved(pool:, account_id:, character_id:, session_epoch:, title_id:)
-    store.SaveShownTitle(..) -> Ok(store.TitleNotHeld)
+    store.SaveShownTitle(account_id:, character_id:, session_epoch:, title_id:) ->
+      shown_title_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        title_id:,
+      )
   }
 }
 
@@ -697,6 +710,41 @@ fn title_saved(
         sql.SaveCharacterTitlesRow(held: _, stored: 0) ->
           store.TitleAlreadyStored
         sql.SaveCharacterTitlesRow(held: _, stored: _) -> store.TitleSaved
+      }
+    },
+    refused: fn(constraint) { store.TitleRefused(constraint:) },
+  )
+}
+
+/// The save of the title the character shows: one transaction, the character's row lock and then
+/// save_shown_title.sql. A character the login still holds is `TitleSaved` (the same title saved
+/// again too), one another login holds `TitleNotHeld`, and a refusal of the check
+/// `TitleRefused`; the store never answers `TitleAlreadyStored` here.
+fn shown_title_saved(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  title_id title_id: Int,
+) -> Result(store.TitlesAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_shown_title(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        title_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveShownTitleRow(held: 0) -> store.TitleNotHeld
+        sql.SaveShownTitleRow(held: _) -> store.TitleSaved
       }
     },
     refused: fn(constraint) { store.TitleRefused(constraint:) },
@@ -2663,7 +2711,7 @@ fn load_character(
           look: store.look(labels: row.look_labels, values: row.look_values),
           bones: row.bones,
           naming: naming(row.needs_rename),
-          shown_title_id: 0,
+          shown_title_id: row.shown_title_id,
         ),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
@@ -3179,7 +3227,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     look: store.look(labels: row.look_labels, values: row.look_values),
     bones: row.bones,
     naming: naming(row.needs_rename),
-    shown_title_id: 0,
+    shown_title_id: row.shown_title_id,
   )
 }
 
