@@ -9,6 +9,7 @@ import character/world_entry_support
 import genesis_prime/character/item/inventory.{
   type Effect, type Moving, type Taken, Send,
 }
+import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id.{Item2Id}
@@ -154,6 +155,20 @@ pub fn moves_of(moving: Moving) -> List(store.ItemMove) {
   let assert inventory.Moved(moves:, ..) = moving.change
     as "a 0x182 onto an empty slot or a different item is saved as moves"
   moves
+}
+
+/// The guid and flags byte of each 0x567 among the frames.
+pub fn flags_in(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == item_flags_changed.message_id {
+      True -> {
+        let assert Ok(changed) = item_flags_changed.decode(frame.body)
+          as "the client's reader reads the 0x567"
+        Ok(#(changed.item_guid, changed.item_flags))
+      }
+      False -> Error(Nil)
+    }
+  })
 }
 
 /// The frames the effects write.

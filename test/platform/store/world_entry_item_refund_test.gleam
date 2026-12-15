@@ -12,13 +12,11 @@
 
 import character/world_entry_support
 import genesis_prime/platform/store/store.{type HeldItem}
-import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import shared/item/item_charge_support
 import shared/item/item_expiry_support
 import support/connection_rule_support as support
-import support/fixture_tables
 import tools/owned_test
 
 /// The Unix milliseconds of the entry.
@@ -60,17 +58,8 @@ fn bought(
 fn sent_windows(
   items items: List(HeldItem),
 ) -> List(#(Int, Int, #(Int, Int, Int))) {
-  let character =
-    world_entry_support.character(class: 4, faction: 167, level: 1)
-  let entry =
-    item_charge_support.entry_of(
-      tables: fixture_tables.shared(),
-      held: list.append(world_entry_support.novice_items(character:), items),
-      unset: [],
-    )
-  world_entry_support.items_added(frames: entry.frames)
-  |> list.map(fn(added) {
-    let item = added.held_item.item
+  item_charge_support.sent_items(items:)
+  |> list.map(fn(item) {
     #(
       item.item_guid,
       item.refund_window_ms,
@@ -81,8 +70,6 @@ fn sent_windows(
       ),
     )
   })
-  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
-  |> list.filter(fn(sent) { sent.0 > 7 && sent.0 < 1000 })
 }
 
 pub fn world_entry_sends_the_remaining_window_not_the_original_test() -> Nil {

@@ -7,12 +7,12 @@ import bots/fight_bot
 import bots/game_client
 import bots/item_bot
 import character/item/equip_requirement_support
+import character/item/item_flags_support
 import genesis_prime/character/character_state
 import genesis_prime/character/item/equip_requirement.{Wearable, Wearer}
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_place
 import genesis_prime/data/message/player_character_state
 import genesis_prime/data/table/id.{ClassId, Item2Id, XpPerLevelId}
@@ -430,20 +430,6 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
 /// The server's refund window: 2 hours, the `refund_window_ms` game number's value.
 const refund_window_ms = 7_200_000
 
-/// The guid and flags byte of each 0x567 in the frames.
-fn flags_sent(frames frames: List(Frame)) -> List(#(Int, Int)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == item_flags_changed.message_id {
-      True -> {
-        let assert Ok(changed) = item_flags_changed.decode(frame.body)
-          as "the client's reader reads the 0x567"
-        Ok(#(changed.item_guid, changed.item_flags))
-      }
-      False -> Error(Nil)
-    }
-  })
-}
-
 /// The window and first cost entry (kind, amount, currency type) the 0x111 of the stack in the
 /// bag slot carries.
 fn refund_of(
@@ -652,7 +638,8 @@ pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test(
       to: item_place.ItemPlace(location: 0, bag_index: wearable_slot),
     )
   assert on.refused == [] as "the wearable goes on"
-  assert flags_sent(frames: on.frames) == [#(piece.item_guid, 8)]
+  assert item_flags_support.flags_in(frames: on.frames)
+    == [#(piece.item_guid, 8)]
     as "opcode.0x567: equipping the wearable sets bit 3, no refund"
   let #(back, have) =
     item_bot.move(
@@ -681,5 +668,5 @@ pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test(
 
 /// The 0x567s of the frames that name the guid.
 fn sold_plain_flags(frames: List(Frame), guid: Int) -> List(#(Int, Int)) {
-  list.filter(flags_sent(frames:), fn(sent) { sent.0 == guid })
+  list.filter(item_flags_support.flags_in(frames:), fn(sent) { sent.0 == guid })
 }
