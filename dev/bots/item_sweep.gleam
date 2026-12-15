@@ -128,8 +128,8 @@ pub fn sweep(
     )
   let #(bot, rows) =
     list.fold(items, #(bot, []), fn(state, expected) {
-      let #(bot, rows) = row_of(bot: state.0, expected:)
-      #(bot, [rows, ..state.1])
+      let #(bot, row) = row_of(bot: state.0, expected:)
+      #(bot, [row, ..state.1])
     })
   Sweep(rows: list.reverse(rows), have: bot.have)
 }
@@ -141,7 +141,7 @@ fn row_of(bot bot: Bot, expected expected: Expected) -> #(Bot, Row) {
     Row(expected:, answer: NotSent, held_peak: 0, held_after: 0),
   ))
   let bot = Bot(..bot, held_peak: 0)
-  let #(bot, _) = granted(bot:, item2_id: expected.item2_id)
+  let bot = granted(bot:, item2_id: expected.item2_id)
   let #(bot, answer) = case
     list.find(bot.held, fn(item) { item.item_id == expected.item2_id })
   {
@@ -158,13 +158,14 @@ fn row_of(bot bot: Bot, expected expected: Expected) -> #(Bot, Row) {
 
 /// The bot after it asked the server for the item with the development chat command and read
 /// the answer.
-fn granted(bot bot: Bot, item2_id item2_id: Int) -> #(Bot, Heard) {
+fn granted(bot bot: Bot, item2_id item2_id: Int) -> Bot {
   game_client.say(
     game: bot.seat.game,
     text: "!item " <> int.to_string(item2_id),
     chat_message_id: bot.next_chat_id,
   )
-  read_now(bot: Bot(..bot, next_chat_id: bot.next_chat_id + 1))
+  let #(bot, _) = read_now(bot: Bot(..bot, next_chat_id: bot.next_chat_id + 1))
+  bot
 }
 
 /// The use of the item sent, and the server read in steps of `step_ms` until the answer is whole
@@ -197,20 +198,13 @@ fn used(
       heard: Heard(frames: [], seen: []),
     )
   let #(bot, later) = read_now(bot:)
-  let heard =
-    Heard(
-      frames: list.append(heard.frames, later.frames),
-      seen: list.append(heard.seen, later.seen),
-    )
   let answer =
-    answer.classify(
+    classified(
+      expected:,
+      item:,
       client_cast_id:,
-      spell4_id: expected.spell4_id,
       sent_ms:,
-      seen: heard.seen,
-      frames: heard.frames,
-      item_guid: item.item_guid,
-      granted_count: item.stack_count,
+      heard: joined(heard, later),
     )
   #(waited(bot:, expected:, answer:), answer)
 }
@@ -224,23 +218,15 @@ fn watch(
   heard heard: Heard,
 ) -> #(Bot, Heard) {
   let #(bot, now) = read_now(bot:)
-  let heard =
-    Heard(
-      frames: list.append(heard.frames, now.frames),
-      seen: list.append(heard.seen, now.seen),
-    )
-  let answered =
-    answer.classify(
-      client_cast_id:,
-      spell4_id: expected.spell4_id,
-      sent_ms:,
-      seen: heard.seen,
-      frames: heard.frames,
-      item_guid: item.item_guid,
-      granted_count: item.stack_count,
-    )
+  let heard = joined(heard, now)
   case
-    answer.complete(answer: answered)
+    answer.complete(answer: classified(
+      expected:,
+      item:,
+      client_cast_id:,
+      sent_ms:,
+      heard:,
+    ))
     || bot.now_ms + step_ms >= cast_checks.window_ends_ms(sent_ms:)
   {
     True -> #(bot, heard)
@@ -254,6 +240,33 @@ fn watch(
         heard:,
       )
   }
+}
+
+/// What two reads gave, the first then the second.
+fn joined(first: Heard, second: Heard) -> Heard {
+  Heard(
+    frames: list.append(first.frames, second.frames),
+    seen: list.append(first.seen, second.seen),
+  )
+}
+
+/// The answer to the use `client_cast_id` of the item, from what the bot has heard so far.
+fn classified(
+  expected expected: Expected,
+  item item: SharedItem,
+  client_cast_id client_cast_id: Int,
+  sent_ms sent_ms: Int,
+  heard heard: Heard,
+) -> Answer {
+  answer.classify(
+    client_cast_id:,
+    spell4_id: expected.spell4_id,
+    sent_ms:,
+    seen: heard.seen,
+    frames: heard.frames,
+    item_guid: item.item_guid,
+    granted_count: item.stack_count,
+  )
 }
 
 /// The bot after the wait the use asks for: the spell's cast, channel and cooldown and a margin,
