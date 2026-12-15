@@ -9,12 +9,10 @@
 ////   (`character.next_save`) and cancels the timer of the wait first, as a started timer id that
 ////   is running ends the connection (`StartsSaveRetry`).
 
-import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
-import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/spell/sprint as sprint_rule
@@ -30,22 +28,6 @@ import tools/owned_test
 
 /// The end's budget: 5000 ms from the monotonic time 1000 ms at which the tests' end begins.
 const ends_by_ms = 5000
-
-fn stepped(
-  state state: State,
-  rules rules: Rules,
-  at ms: Int,
-  messages messages: List(character_message.Message),
-) -> #(State, List(Out)) {
-  list.fold(messages, #(state, []), fn(so_far, message) {
-    character_rule.step(
-      state: so_far.0,
-      rules:,
-      now: Now(monotonic_ms: ms, filetime: world_entry_support.now().filetime),
-      message:,
-    )
-  })
-}
 
 fn asks(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
@@ -110,12 +92,12 @@ fn periodic_wait(
   at ms: Int,
 ) -> #(State, store.Request, List(Out)) {
   let #(pulling, _) =
-    stepped(state: player.character, rules:, at: ms, messages: [
+    driver.steps_at(state: player.character, rules:, at: ms, messages: [
       character_message.Timer(timer: character_message.SaveTimer),
     ])
   let assert Some(character.Pulling(request:, ..)) = pulling.pulling
   let #(saving, outs) =
-    stepped(state: pulling, rules:, at: ms, messages: [
+    driver.steps_at(state: pulling, rules:, at: ms, messages: [
       character_message.Reported(
         from: player.unit.address,
         request:,
@@ -124,7 +106,7 @@ fn periodic_wait(
     ])
   let asked = asked_request(outs:)
   let #(waiting, outs) =
-    stepped(state: saving, rules:, at: ms, messages: [unavailable()])
+    driver.steps_at(state: saving, rules:, at: ms, messages: [unavailable()])
   #(waiting, asked, outs)
 }
 
@@ -136,12 +118,12 @@ fn end_wait(
 ) -> #(State, Rules, store.Request) {
   let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
   let #(pulling, _) =
-    stepped(state: player.character, rules:, at: 1000, messages: [
+    driver.steps_at(state: player.character, rules:, at: 1000, messages: [
       character_message.Save(then: after_save.Leaving(notice: None)),
     ])
   let assert Some(character.Pulling(request:, ..)) = pulling.pulling
   let #(saving, outs) =
-    stepped(state: pulling, rules:, at: 1000, messages: [
+    driver.steps_at(state: pulling, rules:, at: 1000, messages: [
       character_message.Reported(
         from: player.unit.address,
         request:,
@@ -150,7 +132,7 @@ fn end_wait(
     ])
   let asked = asked_request(outs:)
   let #(waiting, outs) =
-    stepped(state: saving, rules:, at: 1000, messages: [unavailable()])
+    driver.steps_at(state: saving, rules:, at: 1000, messages: [unavailable()])
   assert starts_a_wait(outs:)
     && !list.any(outs, fn(out) {
       case out {
@@ -213,7 +195,7 @@ pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_st
       _ -> 1500
     }
     let #(after, outs) =
-      stepped(state: waiting, rules:, at:, messages: [message])
+      driver.steps_at(state: waiting, rules:, at:, messages: [message])
     assert asks(outs:) == [] && pulls(outs:) == []
       as {
         name <> ": no save is asked and no report is pulled while the end waits"
@@ -229,7 +211,7 @@ pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_st
     assert !cancels_the_wait(outs:) as { name <> ": the end's wait is kept" }
     // The wait's request is still the one that is asked when its timer fires.
     let #(_, fired) =
-      stepped(state: after, rules:, at: 2000, messages: [
+      driver.steps_at(state: after, rules:, at: 2000, messages: [
         character_message.SaveRetry,
       ])
     assert asked_request(outs: fired) == request
@@ -271,7 +253,7 @@ pub fn a_new_save_of_any_kind_cancels_the_pending_periodic_retry_and_takes_a_hig
       _ -> 1500
     }
     let #(pulling, outs) =
-      stepped(state: waiting, rules:, at:, messages: [message])
+      driver.steps_at(state: waiting, rules:, at:, messages: [message])
     assert cancels_the_wait(outs:)
       as { name <> ": the new save cancels the timer of the wait" }
     assert !starts_a_wait(outs:)
@@ -281,7 +263,7 @@ pub fn a_new_save_of_any_kind_cancels_the_pending_periodic_retry_and_takes_a_hig
     let assert Some(character.Pulling(request: pulled, ..)) = pulling.pulling
       as { name <> ": the new save pulls the report" }
     let #(_, outs) =
-      stepped(state: pulling, rules:, at:, messages: [
+      driver.steps_at(state: pulling, rules:, at:, messages: [
         character_message.Reported(
           from: player.unit.address,
           request: pulled,

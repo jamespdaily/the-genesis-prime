@@ -83,7 +83,7 @@ pub fn a_place_save_refused_while_the_relay_is_down_is_stored_when_asked_again_a
       port: shared.settings.port,
     ))
     as "a free port for the relay"
-  let first_relay = start_relay(through)
+  let first_relay = relay.forwarding_in_its_own_process(through)
   let config =
     database_support.config(
       for: shared.settings,
@@ -121,7 +121,7 @@ pub fn a_place_save_refused_while_the_relay_is_down_is_stored_when_asked_again_a
   })
   assert account_store_support.ask(store:, request:) == Unavailable
     as "the save asked while the relay is down is refused, and nothing is written"
-  let _second_relay = start_relay(through)
+  let _second_relay = relay.forwarding_in_its_own_process(through)
   event_wait.until(
     "the pool to have " <> int.to_string(2) <> " new backends",
     fn() {
@@ -139,18 +139,4 @@ pub fn a_place_save_refused_while_the_relay_is_down_is_stored_when_asked_again_a
     == 1
     as "under the number the first ask had"
   account_store_support.stop(store)
-}
-
-/// A relay on `through`'s port, running in a process of its own that no test process is
-/// linked to; killing the process ends the relay and every connection it holds.
-fn start_relay(through: relay.Relay) -> process.Pid {
-  let started = process.new_subject()
-  let relay_process =
-    process.spawn_unlinked(fn() {
-      let assert Ok(Nil) = relay.forward(through) as "the relay listened"
-      process.send(started, Nil)
-      process.receive_forever(process.new_subject())
-    })
-  process.receive_forever(started)
-  relay_process
 }

@@ -41,7 +41,7 @@ pub fn a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_r
       port: shared.settings.port,
     ))
     as "a free port for the relay"
-  let first_relay = start_relay(through)
+  let first_relay = relay.forwarding_in_its_own_process(through)
   let started =
     login_support.start_on(time:, shared:, database:, change: fn(settings) {
       server.Settings(
@@ -80,7 +80,7 @@ pub fn a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_r
     connection_state.save_retry_timer,
   )
     as "the refused end save leaves the connection waiting on its retry timer, not ended"
-  let _second_relay = start_relay(through)
+  let _second_relay = relay.forwarding_in_its_own_process(through)
   event_wait.until("the pool to reconnect through the relay", fn() {
     let open = database_support.backends(on: shared, database:)
     list.length(open) >= 2
@@ -99,18 +99,4 @@ pub fn a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_r
   assert saved.save_sequence == 1
     as "under the number the refused ask had: the same request, not a new save"
   login_support.stop(started)
-}
-
-/// A relay on `through`'s port, running in a process of its own that no test process is
-/// linked to; killing the process ends the relay and every connection it holds.
-fn start_relay(through: relay.Relay) -> process.Pid {
-  let started = process.new_subject()
-  let relay_process =
-    process.spawn_unlinked(fn() {
-      let assert Ok(Nil) = relay.forward(through) as "the relay listened"
-      process.send(started, Nil)
-      process.receive_forever(process.new_subject())
-    })
-  process.receive_forever(started)
-  relay_process
 }

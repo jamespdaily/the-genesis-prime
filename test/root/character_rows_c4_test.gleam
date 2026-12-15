@@ -1580,24 +1580,6 @@ pub fn action_set_copy_rows_1_test() -> Nil {
 
 // ---- the quest deadline timer ----
 
-/// The messages in order at a monotonic time (the clock the deadlines run on), and the outs of
-/// the last.
-fn stepped_ms(
-  state state: State,
-  rules rules: Rules,
-  at ms: Int,
-  messages messages: List(character_message.Message),
-) -> #(State, List(Out)) {
-  list.fold(messages, #(state, []), fn(so_far, message) {
-    character_rule.step(
-      state: so_far.0,
-      rules:,
-      now: Now(monotonic_ms: ms, filetime: world_entry_support.now().filetime),
-      message:,
-    )
-  })
-}
-
 /// The moves of the quest deadline timer the outs make, in order.
 fn deadline_moves(outs outs: List(Out)) -> List(deadline_timer.DeadlineTimer) {
   list.filter_map(outs, fn(out) {
@@ -1625,7 +1607,7 @@ fn saving_after(
   let assert Some(character.Pulling(request:, ..)) = state.pulling
     as "the step pulls the unit's report"
   let #(saving, outs) =
-    stepped_ms(state:, rules:, at: ms, messages: [
+    driver.steps_at(state:, rules:, at: ms, messages: [
       character_message.Reported(
         from: player.unit.address,
         request:,
@@ -1651,7 +1633,7 @@ fn quests_of_the_save_at(
   at ms: Int,
 ) -> List(store.QuestRow) {
   let #(pulling, _) =
-    stepped_ms(state:, rules:, at: ms, messages: [
+    driver.steps_at(state:, rules:, at: ms, messages: [
       character_message.Timer(timer: character_message.SaveTimer),
     ])
   saving_after(state: pulling, rules:, player:, at: ms).1
@@ -1666,7 +1648,7 @@ fn after_the_save_answered(
   at ms: Int,
 ) -> State {
   let #(saving, _) = saving_after(state:, rules:, player:, at: ms)
-  stepped_ms(state: saving, rules:, at: ms, messages: [
+  driver.steps_at(state: saving, rules:, at: ms, messages: [
     character_message.Answered(
       outcome: character_ask.Answered(answer: store.ForMove(
         answer: store.PlaceSaved,
@@ -1783,7 +1765,9 @@ pub fn quest_deadline_rows_1_test() -> Nil {
     == [deadline_timer.StartDeadlineTimer(after_ms: 60_000)]
     as "the entry starts the timer for the earliest deadline: 1872's full 60,000 ms"
   let #(early, outs) =
-    stepped_ms(state: player.character, rules:, at: 40_000, messages: [fire])
+    driver.steps_at(state: player.character, rules:, at: 40_000, messages: [
+      fire,
+    ])
   assert states_of(outs) == [] as "a quest before its deadline is not botched"
   assert deadline_moves(outs)
     == [deadline_timer.StartDeadlineTimer(after_ms: 20_000)]
@@ -1791,7 +1775,7 @@ pub fn quest_deadline_rows_1_test() -> Nil {
   assert asks(outs:) == [] && early.pulling == None
     as "an early firing saves nothing"
   let #(botched, outs) =
-    stepped_ms(state: early, rules:, at: 60_000, messages: [fire])
+    driver.steps_at(state: early, rules:, at: 60_000, messages: [fire])
   assert states_of(outs) == [#(1872, 4)]
     as "0x35C tells the client 1872 is Botched, and only 1872"
   assert deadline_moves(outs)
@@ -1804,7 +1788,9 @@ pub fn quest_deadline_rows_1_test() -> Nil {
     ]
     as "the botch is saved at once: 1872 held Botched with no active entry, 1806 with 30,000 ms left"
   let #(_, outs) =
-    stepped_ms(state: player.character, rules:, at: 200_000, messages: [fire])
+    driver.steps_at(state: player.character, rules:, at: 200_000, messages: [
+      fire,
+    ])
   assert states_of(outs) == [#(1806, 4), #(1872, 4)]
     as "every entry past its deadline is botched in one step, one 0x35C each"
   assert deadline_moves(outs) == []
@@ -1821,7 +1807,7 @@ pub fn quest_deadline_rows_1_test() -> Nil {
     == [deadline_timer.StartDeadlineTimer(after_ms: 120_000)]
     as "the entry starts the timer for 1806's full 120,000 ms"
   let #(accepted, outs) =
-    stepped_ms(state: player.character, rules:, at: 10_000, messages: [
+    driver.steps_at(state: player.character, rules:, at: 10_000, messages: [
       accepts_1872(),
     ])
   assert deadline_moves(outs)
@@ -1831,7 +1817,7 @@ pub fn quest_deadline_rows_1_test() -> Nil {
     ]
     as "a running timer is cancelled before it starts again, so the id is never started twice"
   let #(botched, outs) =
-    stepped_ms(state: accepted, rules:, at: 70_000, messages: [fire])
+    driver.steps_at(state: accepted, rules:, at: 70_000, messages: [fire])
   assert states_of(outs) == [#(1872, 4)] as "the botch of the earliest"
   assert deadline_moves(outs)
     == [deadline_timer.StartDeadlineTimer(after_ms: 50_000)]
@@ -1839,7 +1825,7 @@ pub fn quest_deadline_rows_1_test() -> Nil {
   let answered =
     after_the_save_answered(state: botched, rules:, player:, at: 70_000)
   let #(_, outs) =
-    stepped_ms(state: answered, rules:, at: 80_000, messages: [
+    driver.steps_at(state: answered, rules:, at: 80_000, messages: [
       abandoned(quest_id: 1806),
     ])
   assert deadline_moves(outs) == [deadline_timer.CancelDeadlineTimer]
@@ -1849,7 +1835,7 @@ pub fn quest_deadline_rows_1_test() -> Nil {
   assert timer_at_the_entry(player: alone) == []
     as "no timed quest, so the entry starts no deadline timer"
   let #(_, outs) =
-    stepped_ms(
+    driver.steps_at(
       state: alone.character,
       rules: alone_rules,
       at: 10_000,
@@ -1868,15 +1854,25 @@ pub fn quest_deadline_rows_1_test() -> Nil {
       quest_support.timed(1806, progress: [0], quest_ms_left: 0),
     ])
   let #(_, outs) =
-    stepped_ms(state: both.character, rules: both_rules, at: 5000, messages: [
-      abandoned(quest_id: 1806),
-    ])
+    driver.steps_at(
+      state: both.character,
+      rules: both_rules,
+      at: 5000,
+      messages: [
+        abandoned(quest_id: 1806),
+      ],
+    )
   assert deadline_moves(outs) == []
     as "1806's deadline is not the earliest, so the timer keeps its time"
   let #(_, outs) =
-    stepped_ms(state: both.character, rules: both_rules, at: 5000, messages: [
-      abandoned(quest_id: 1872),
-    ])
+    driver.steps_at(
+      state: both.character,
+      rules: both_rules,
+      at: 5000,
+      messages: [
+        abandoned(quest_id: 1872),
+      ],
+    )
   assert deadline_moves(outs)
     == [
       deadline_timer.CancelDeadlineTimer,
@@ -1958,9 +1954,14 @@ pub fn quest_deadline_rows_1_test() -> Nil {
     ]
     as "the periodic save writes the time left of each, 60,000 ms and 90,000 ms - 20,000 ms"
   let #(late, outs) =
-    stepped_ms(state: held.character, rules: held_rules, at: 200_000, messages: [
-      fire,
-    ])
+    driver.steps_at(
+      state: held.character,
+      rules: held_rules,
+      at: 200_000,
+      messages: [
+        fire,
+      ],
+    )
   assert states_of(outs) == [#(1806, 4)]
     as "a quest that is achieved is not botched when its time runs out"
   assert saving_after(state: late, rules: held_rules, player: held, at: 200_000).1
@@ -1987,7 +1988,7 @@ pub fn quest_objective_deadline_rows_1_test() -> Nil {
     as "the entry starts the timer for the objective's full 60,000 ms (0x1406118a0: a saved 0 is a full timer)"
   // The time runs out at 60,000 ms: the quest is Botched, saved at once, and no timer is left.
   let #(botched, outs) =
-    stepped_ms(state: player.character, rules:, at: 60_000, messages: [
+    driver.steps_at(state: player.character, rules:, at: 60_000, messages: [
       character_message.Timer(timer: character_message.QuestDeadlineTimer),
     ])
   assert states_of(outs) == [#(2911, 4)]

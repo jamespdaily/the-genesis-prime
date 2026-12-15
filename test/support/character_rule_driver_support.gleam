@@ -23,7 +23,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
+import genesis_prime/platform/step/step.{type LogLevel, LogWarning, Now}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Speaker}
@@ -214,6 +214,23 @@ pub fn steps(
       state: so_far.0,
       rules:,
       now: world_entry_support.now(),
+      message:,
+    )
+  })
+}
+
+/// `steps` at a monotonic time (the clock the deadlines run on).
+pub fn steps_at(
+  state state: character.State,
+  rules rules: Rules,
+  at ms: Int,
+  messages messages: List(character_message.Message),
+) -> #(character.State, List(Out)) {
+  list.fold(messages, #(state, []), fn(so_far, message) {
+    character_rule.step(
+      state: so_far.0,
+      rules:,
+      now: Now(monotonic_ms: ms, filetime: world_entry_support.now().filetime),
       message:,
     )
   })
