@@ -50,7 +50,7 @@ pub fn the_set_rows_load_into_their_term_test() -> Nil {
     as "the two creatures of QuestObjective 7898 are the client's text, the eight of 17983 the server's choice, and the other twelve Jabbithole's names"
   assert content_support.psql(
       database:,
-      sql: "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'creature_set' order by ordinal_position",
+      sql: "select column_name from information_schema.columns where table_schema = 'content' and table_name = 'creature_set' order by ordinal_position",
     )
     == "creature_id\nset_id\nsource"
     as "a row holds its creature, its set and its source and no other text"

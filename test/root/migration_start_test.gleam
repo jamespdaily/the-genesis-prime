@@ -111,11 +111,7 @@ fn with_late_node(
   // The change is made under another name and the database is renamed after,
   // so the node never finds the database before the change.
   let made = database_support.unused_name(on: shared)
-  database_support.create_database(
-    on: shared,
-    name: made,
-    options: "template \"" <> shared.template <> "\"",
-  )
+  database_support.copy_of_template(on: shared, name: made)
   change(made, sql)
   let assert Ok(Nil) =
     database_support.execute(

@@ -69,36 +69,36 @@
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
-////   the `schema_migration` table: `Reached` (`NoRecord`, `Unreadable`) or `Unreached`.
+////   the `schema_migration` table: `Reached` (`NoRecord`, `NotOnSearchPath`, `Unreadable`) or
+////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration.{
-  type Recorded, Migration, NoRecord, Recorded, Unreadable,
+  type Recorded, Migration, NoRecord, NotOnSearchPath, Recorded, Unreadable,
 }
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
-  type AccountId, type AchievementsAnswer, type AchievementsRequest,
-  type ActiveQuest, type Answer, type BindAnswer, type BindRequest,
-  type Character, type CharacterId, type CreateAnswer, type DeleteAnswer,
-  type FindAccountAnswer, type FriendshipType, type FriendshipsAnswer,
-  type FriendshipsRequest, type HeldItem, type ItemFill, type ItemWords,
-  type ItemsAnswer, type ItemsRequest, type ListedCharacter, type MoveAnswer,
-  type MoveRequest, type Naming, type NewCharacter, type NewItem, type QuestRow,
-  type RenameAnswer, type Request, type SchematicsAnswer, type SchematicsRequest,
-  type SelectAnswer, type SelectRequest, type TradeskillsAnswer,
-  type TradeskillsRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
-  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
-  Achievements, AchievementsAlreadyStored, AchievementsNotHeld,
-  AchievementsRefused, AchievementsSaved, ActionSetRefused, ActionSlotRow,
-  ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind, BindNotHeld,
-  BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath, Character,
-  CharacterCreated, CharacterDeleted, CharacterFound, CharacterLoaded,
+  type AccountId, type AchievementsAnswer, type AchievementsRequest, type Answer,
+  type BindAnswer, type BindRequest, type Character, type CharacterId,
+  type CreateAnswer, type DeleteAnswer, type FindAccountAnswer,
+  type FriendshipType, type FriendshipsAnswer, type FriendshipsRequest,
+  type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
+  type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
+  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
+  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
+  type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
+  type UnsetItem, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
+  AccountFound, AccountId, Achievements, AchievementsAlreadyStored,
+  AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
+  ActionSlotRow, ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind,
+  BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath,
+  Character, CharacterCreated, CharacterDeleted, CharacterFound, CharacterLoaded,
   CharacterNotFound, CharacterRenamed, ChargesFilled, CreateCharacter,
   CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
   Deleted, ExperienceRefused, FillCharges, FindAccount, FindCharacterByName,
@@ -108,18 +108,20 @@ import genesis_prime/platform/store/store.{
   FriendshipRefused, FriendshipSaved, Friendships, HealthRefused, HeldCurrency,
   HeldItem, Ignore, Info, InfoNotFound, ItemMade, ItemWords, Items,
   ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
-  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
-  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
-  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
-  NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
-  ReadInfo, RemoveFriendship, RenameCharacter, Renamed, RetypeFriendship, Rival,
-  SaveAchievements, SaveBindPoint, SavePlace, SaveRefused, SaveTradeskills,
-  SchematicRefused, Schematics, Select, SellToVendor, SetAccountCurrency,
-  SetCurrency, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
-  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
-  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
+  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveFromSatchel,
+  MoveItems, MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
+  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
+  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
+  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
+  SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
+  Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnlockPath, UnsetItem,
+  UsedSpawn, World,
 }
 import gleam/bool
+import gleam/dynamic/decode
 import gleam/erlang/process.{type Name}
 import gleam/int
 import gleam/json.{type Json}
@@ -193,7 +195,7 @@ const quest_checks = [
   "character_quest_used_match",
   "character_quest_used_objective_in_six",
   "character_quest_used_spawn_is_positive",
-  "character_quest_used_only_when_active",
+  "character_quest_active_has_its_used_objects",
 ]
 
 /// The checks and the unique key of the character_action_slot table (migration 0049), the
@@ -466,9 +468,11 @@ fn probed(pool: pog.Connection) -> Probed {
 
 /// What the database recorded of the migrations it ran: its rows, `NoRecord`
 /// when it has no `schema_migration` table (Postgres's `undefined_table`,
-/// 42P01), or `Unreadable` with the error of any other failure of the read,
-/// since the database answered and what it holds cannot be told. `Error(Nil)`
-/// when the database is away.
+/// 42P01), `NotOnSearchPath` when that error comes while the table exists in the
+/// `migration` schema (the connection's `search_path` setting is missing), or
+/// `Unreadable` with the error of any other failure of the read, since the
+/// database answered and what it holds cannot be told. `Error(Nil)` when the
+/// database is away.
 fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
   case attempt(fn() { sql.list_migrations(pool) }) {
     Ok(rows) ->
@@ -481,7 +485,22 @@ fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
       )
     Error(Unreachable) -> Error(Nil)
     Error(Unexpected(error: pog.PostgresqlError(code: "42P01", ..))) ->
-      Ok(NoRecord)
+      record_missing(pool)
+    Error(Unexpected(error:)) | Error(Refused(error:, ..)) ->
+      Ok(Unreadable(reason: describe_query_error(error)))
+  }
+}
+
+/// Tells a database with no record table (`NoRecord`) from one whose record the connection
+/// cannot see by its plain name (`NotOnSearchPath`), by asking for the table with its schema.
+fn record_missing(pool: pog.Connection) -> Result(Recorded, Nil) {
+  let in_migration_schema =
+    pog.query("select to_regclass('migration.schema_migration') is not null")
+    |> pog.returning(decode.at([0], decode.bool))
+  case attempt(fn() { pog.execute(in_migration_schema, pool) }) {
+    Ok([True]) -> Ok(NotOnSearchPath)
+    Ok(_) -> Ok(NoRecord)
+    Error(Unreachable) -> Error(Nil)
     Error(Unexpected(error:)) | Error(Refused(error:, ..)) ->
       Ok(Unreadable(reason: describe_query_error(error)))
   }
@@ -1132,6 +1151,42 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         charges:,
         learn:,
         unlock:,
+      )
+    MoveToSatchel(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      item:,
+      count:,
+      material:,
+    ) ->
+      move_to_satchel(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        item:,
+        count:,
+        material:,
+      )
+    MoveFromSatchel(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      material:,
+      item2_id:,
+      grow:,
+      make:,
+    ) ->
+      move_from_satchel(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        material:,
+        item2_id:,
+        grow:,
+        make:,
       )
     BuyFromVendor(
       account_id:,
@@ -2008,45 +2063,183 @@ fn buy_from_vendor(
     Bought(
       amount: first.amount,
       made: list.filter_map(rows, fn(row) {
-        case
-          row.item_guid,
-          row.location,
-          row.bag_index,
-          row.stack_count,
-          row.random_stats,
-          row.charges,
-          row.item_flags
-        {
-          Some(item_guid),
-            Some(location),
-            Some(bag_index),
-            Some(stack_count),
-            Some(random_stats),
-            Some(charges),
-            Some(item_flags)
-          ->
-            Ok(HeldItem(
-              item_guid:,
-              item2_id:,
-              location:,
-              bag_index:,
-              stack_count:,
-              words: ItemWords(
-                random_stats:,
-                charges:,
-                item_flags:,
-                expires_at_unix_ms: row.expires_at_unix_ms,
-                refund: refund_of(
-                  until_unix_ms: row.refund_until_unix_ms,
-                  unit_price: row.refund_unit_price,
-                  currency_type_id: row.refund_currency_type_id,
-                ),
-              ),
-            ))
-          _, _, _, _, _, _, _ -> Error(Nil)
-        }
+        made_with_refund(
+          item2_id:,
+          item_guid: row.item_guid,
+          location: row.location,
+          bag_index: row.bag_index,
+          stack_count: row.stack_count,
+          random_stats: row.random_stats,
+          charges: row.charges,
+          item_flags: row.item_flags,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+          refund_until_unix_ms: row.refund_until_unix_ms,
+          refund_unit_price: row.refund_unit_price,
+          refund_currency_type_id: row.refund_currency_type_id,
+        )
       }),
     )
+  })
+}
+
+/// The stack of the Item2 `item2_id` a purchase or a move out made, with its refund, from the
+/// columns of the row the statement returned for it; no stack when the row is the one with none
+/// made. (`made_item` is for the statements whose stacks carry no refund.)
+fn made_with_refund(
+  item2_id item2_id: Item2Id,
+  item_guid item_guid: Option(Int),
+  location location: Option(Int),
+  bag_index bag_index: Option(Int),
+  stack_count stack_count: Option(Int),
+  random_stats random_stats: Option(Int),
+  charges charges: Option(Int),
+  item_flags item_flags: Option(Int),
+  expires_at_unix_ms expires_at_unix_ms: Option(Int),
+  refund_until_unix_ms refund_until_unix_ms: Option(Int),
+  refund_unit_price refund_unit_price: Option(Int),
+  refund_currency_type_id refund_currency_type_id: Option(Int),
+) -> Result(HeldItem, Nil) {
+  case
+    item_guid,
+    location,
+    bag_index,
+    stack_count,
+    random_stats,
+    charges,
+    item_flags
+  {
+    Some(item_guid),
+      Some(location),
+      Some(bag_index),
+      Some(stack_count),
+      Some(random_stats),
+      Some(charges),
+      Some(item_flags)
+    ->
+      Ok(HeldItem(
+        item_guid:,
+        item2_id:,
+        location:,
+        bag_index:,
+        stack_count:,
+        words: ItemWords(
+          random_stats:,
+          charges:,
+          item_flags:,
+          expires_at_unix_ms:,
+          refund: refund_of(
+            until_unix_ms: refund_until_unix_ms,
+            unit_price: refund_unit_price,
+            currency_type_id: refund_currency_type_id,
+          ),
+        ),
+      ))
+    _, _, _, _, _, _, _ -> Error(Nil)
+  }
+}
+
+/// A move into the supply satchel: move_to_satchel.sql, answered with `ItemsSaved` when it
+/// lowered or deleted the stack and set the satchel's count.
+fn move_to_satchel(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  item item: store.HeldItem,
+  count count: Int,
+  material material: store.MaterialChange,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.move_to_satchel(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      item.item_guid,
+      item.location,
+      item.bag_index,
+      item.stack_count,
+      count,
+      material.material_id,
+      material.held,
+      material.after,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [_] -> ItemsSaved
+      _ -> panic as "the statement moves one stack or none"
+    }
+  })
+}
+
+/// A move out of the supply satchel: move_from_satchel.sql, answered with `Bought` whose amount
+/// is the satchel's count after the move and whose made stacks are the rows it inserted.
+fn move_from_satchel(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  material material: store.MaterialChange,
+  item2_id item2_id: Item2Id,
+  grow grow: List(store.StackGrowth),
+  make make: List(store.NewStack),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let Item2Id(item2) = item2_id
+  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.move_from_satchel(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      material.material_id,
+      material.held,
+      material.after,
+      item2,
+      list.map(grow, fn(growth) { growth.item_guid }),
+      list.map(grow, fn(growth) { growth.held_count }),
+      list.map(grow, fn(growth) { growth.new_count }),
+      list.map(make, fn(stack) { stack.location }),
+      list.map(make, fn(stack) { stack.bag_index }),
+      list.map(make, fn(stack) { stack.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+      made_words.refund_until_unix_ms,
+      made_words.refund_unit_price,
+      made_words.refund_currency_type_id,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [first, ..] ->
+        Bought(
+          amount: first.amount,
+          made: list.filter_map(rows, fn(row) {
+            made_with_refund(
+              item2_id:,
+              item_guid: row.item_guid,
+              location: row.location,
+              bag_index: row.bag_index,
+              stack_count: row.stack_count,
+              random_stats: row.random_stats,
+              charges: row.charges,
+              item_flags: row.item_flags,
+              expires_at_unix_ms: row.expires_at_unix_ms,
+              refund_until_unix_ms: row.refund_until_unix_ms,
+              refund_unit_price: row.refund_unit_price,
+              refund_currency_type_id: row.refund_currency_type_id,
+            )
+          }),
+        )
+      [] -> ItemsNotSaved
+    }
   })
 }
 
@@ -2915,7 +3108,9 @@ fn rows_json(
 /// read only for state 3, and its active columns only for states 1 and 2, where
 /// the table's checks hold them all (`character_quest_completed_has_a_time`,
 /// `character_quest_active_has_its_entry`). The objects counted are the two arrays that
-/// `character_quest_used_match` holds to one length, read together.
+/// `character_quest_used_match` holds to one length, read together, and
+/// `character_quest_active_has_its_used_objects` holds present for an active row and NULL for
+/// any other.
 fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
   list.map(rows, fn(row) {
     let completed_at = case row.state {
@@ -2929,7 +3124,9 @@ fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
       row.progress,
       row.quest_ms_left,
       row.objective_ms_left,
-      row.kill_mask
+      row.kill_mask,
+      row.used_objective,
+      row.used_spawn
     {
       Some(placeholder_objective_id),
         Some(tracked),
@@ -2937,7 +3134,9 @@ fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
         Some(progress),
         Some(quest_ms_left),
         Some(objective_ms_left),
-        Some(kill_mask)
+        Some(kill_mask),
+        Some(used_objective),
+        Some(used_spawn)
       ->
         Some(ActiveQuest(
           placeholder_objective_id:,
@@ -2947,14 +3146,13 @@ fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
           quest_ms_left:,
           objective_ms_left:,
           kill_mask:,
-          used: list.map(
-            list.zip(row.used_objective, row.used_spawn),
-            fn(entry) { UsedSpawn(objective_index: entry.0, spawn_id: entry.1) },
-          ),
+          used: list.map(list.zip(used_objective, used_spawn), fn(entry) {
+            UsedSpawn(objective_index: entry.0, spawn_id: entry.1)
+          }),
         ))
-      None, None, None, None, None, None, None -> None
-      _, _, _, _, _, _, _ ->
-        panic as "character_quest_active_has_its_entry holds all the active columns or none"
+      None, None, None, None, None, None, None, None, None -> None
+      _, _, _, _, _, _, _, _, _ ->
+        panic as "character_quest_active_has_its_entry and character_quest_active_has_its_used_objects hold all the active columns or none"
     }
     let assert Ok(quest) =
       store.quest_row(
@@ -3018,27 +3216,18 @@ fn quests_json(quests: List(QuestRow)) -> Json {
       ),
       #(
         "used_objective",
-        json.array(used_of(active: active_entry), fn(used) {
-          json.int(used.objective_index)
+        json.nullable(active_entry, fn(active) {
+          json.array(active.used, fn(used) { json.int(used.objective_index) })
         }),
       ),
       #(
         "used_spawn",
-        json.array(used_of(active: active_entry), fn(used) {
-          json.int(used.spawn_id)
+        json.nullable(active_entry, fn(active) {
+          json.array(active.used, fn(used) { json.int(used.spawn_id) })
         }),
       ),
     ])
   })
-}
-
-/// The objects a row's quest has counted: none for a row without an active entry, whose
-/// two arrays are empty, never null (`character_quest_used_only_when_active`).
-fn used_of(active active: Option(ActiveQuest)) -> List(UsedSpawn) {
-  case active {
-    Some(active) -> active.used
-    None -> []
-  }
 }
 
 /// The rows of a character's items as the items they hold, in the order the query gave

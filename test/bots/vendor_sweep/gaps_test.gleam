@@ -17,13 +17,16 @@ pub fn the_registry_lists_what_the_vendor_sweep_does_not_read_test() -> Nil {
   list.each(
     [
       "60", "61", "prerequisite", "15", "Item_Unique", "30", "sold out", "13",
-      "0x167", "cash", "not read",
+      "0x167", "cash", "not read", "22 start-zone items", "window length",
+      "the client holds none", "worked out by hand", "fairly sure",
     ],
     fn(words) {
       assert string.contains(text, words)
         as { "the entries name " <> words <> ": " <> text }
     },
   )
+  assert !string.contains(text, "44 stock rows")
+    as "every row is held to the client's prices now, so no entry says only 44 rows are"
   assert gaps.breaches(entries:) == []
     as "no sentence holds a change-log word and every entry is whole"
 }

@@ -914,9 +914,7 @@ pub fn a_directory_that_got_no_reply_in_time_gives_no_answer_in_time_at_once_and
   let server =
     ask_support.start_driven(
       rule: asking_rule.rule(),
-      directory: fn(_request, _deadline, _reply) {
-        Ok(service.NoReplyInTime)
-      },
+      directory: fn(_request, _deadline, _reply) { Ok(service.NoReplyInTime) },
       wire_recorder: None,
       scripts: on_the_nodes_time(ask_support.driven_scripts(driven_time.new())),
       registry: None,
@@ -1112,7 +1110,7 @@ pub fn messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_
     as "the character holds credits"
   let assert Ok(_) =
     pog.query(
-      "insert into character_quest (character_id, quest_id, state, completed_at, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask) values ($1, 1857, 1, null, 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}')",
+      "insert into character_quest (character_id, quest_id, state, completed_at, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 1857, 1, null, 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}', '{}', '{}')",
     )
     |> pog.parameter(pog.int(character))
     |> pog.execute(pool)

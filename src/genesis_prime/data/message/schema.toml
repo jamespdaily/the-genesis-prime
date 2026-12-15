@@ -2270,10 +2270,33 @@ fields = [
   { name = "place", kind = "record", record = "item_place", evidence = "opcode.0x149", named_by = "opcode.0x149" },
 ]
 
+[[message]]
+id = 0x012A
+name = "supply_satchel_move_in"
+direction = "client_to_server"
+evidence = "opcode.0x12a"
+summary = "the client moves a stack of crafting material from the bags into the supply satchel: the item's guid and the count, the whole stack from a right click; the client does not test the satchel's room and sets no wait for it"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x12a", named_by = "opcode.0x12a" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "opcode.0x12a", named_by = "opcode.0x12a" },
+]
+
+[[message]]
+id = 0x0184
+name = "supply_satchel_move_out"
+direction = "client_to_server"
+evidence = "opcode.0x184"
+summary = "the client moves crafting material out of the supply satchel into the bags: the material id, the count and the place it goes to; the place is location 300 and index 0xffffffff when no slot is named, the slot of a target holding the same Item2 when dropped on one, and else location 0 and index 0; the client sets no wait for it"
+fields = [
+  { name = "material_id", kind = "unsigned", bits = 14, evidence = "opcode.0x184", named_by = "opcode.0x184" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "opcode.0x184", named_by = "opcode.0x184" },
+  { name = "place", kind = "record", record = "item_place", evidence = "opcode.0x184", named_by = "opcode.0x184" },
+]
+
 [[record]]
 name = "item_place"
 evidence = "opcode.0x182"
-summary = "a place in the held items as messages 0x182, 0x17d and 0x149 write it: the location (9 bits) and the bag index (32 bits)"
+summary = "a place in the held items as messages 0x182, 0x17d, 0x184 and 0x149 write it: the location (9 bits) and the bag index (32 bits)"
 fields = [
   { name = "location", kind = "unsigned", bits = 9, evidence = "opcode.0x182", named_by = "opcode.0x182" },
   { name = "bag_index", kind = "unsigned", bits = 32, evidence = "opcode.0x182", named_by = "opcode.0x182" },

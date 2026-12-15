@@ -648,6 +648,7 @@ fn character_intent(
         input: game_link.IntentTaken(intent:),
       )
     intent_character.Inventory(..)
+    | intent_character.SatchelMove(..)
     | intent_character.Purchase(..)
     | intent_character.BuyBack(..)
     | intent_character.Sale(..)

@@ -25,7 +25,7 @@ import tools/owned_test
 /// The content tables found from the schema: each table with a `source` column and a
 /// constraint named `<table>_source_is_a_content_source`.
 const content_tables =
-  "select c.table_name from information_schema.columns c where c.table_schema = 'public' and c.column_name = 'source' and exists (select 1 from pg_constraint k where k.conrelid = format('public.%I', c.table_name)::regclass and k.conname = c.table_name || '_source_is_a_content_source') order by 1"
+  "select c.table_name from information_schema.columns c where c.table_schema = 'content' and c.column_name = 'source' and exists (select 1 from pg_constraint k where k.conrelid = format('content.%I', c.table_name)::regclass and k.conname = c.table_name || '_source_is_a_content_source') order by 1"
 
 pub fn the_migrations_leave_no_reason_column_on_a_content_table_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -37,7 +37,7 @@ pub fn the_migrations_leave_no_reason_column_on_a_content_table_test() -> Nil {
     as "the schema's content tables were found: migrations 0008 to 0047 give 17 tables a source constraint"
   assert content_support.count(
       database:,
-      sql: "select count(*) from information_schema.columns where table_schema = 'public' and column_name = 'reason' and table_name in ("
+      sql: "select count(*) from information_schema.columns where table_schema = 'content' and column_name = 'reason' and table_name in ("
         <> content_tables
         <> ")",
     )
@@ -45,7 +45,7 @@ pub fn the_migrations_leave_no_reason_column_on_a_content_table_test() -> Nil {
     as "no content table has a reason column"
   assert content_support.count(
       database:,
-      sql: "select count(*) from pg_constraint where conrelid in (select format('public.%I', table_name)::regclass from ("
+      sql: "select count(*) from pg_constraint where conrelid in (select format('content.%I', table_name)::regclass from ("
         <> content_tables
         <> ") as t (table_name)) and (conname like '%reason%' or pg_get_constraintdef(oid) like '%reason%')",
     )

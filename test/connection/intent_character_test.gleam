@@ -18,6 +18,7 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/satchel_move
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
@@ -56,6 +57,8 @@ import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
+import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
 import genesis_prime/data/message/take_loot.{TakeLoot}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
@@ -295,6 +298,37 @@ fn rows() -> List(Row) {
       character.Inventory(inventory.DeleteRequested(ItemDelete(place:))),
       Refused,
       "0x0149, destroy an item",
+    ),
+    Row(
+      0x012A,
+      bit_stream.must(
+        SupplySatchelMoveIn(item_guid: 99, count: 7),
+        supply_satchel_move_in.encode,
+      ),
+      character.SatchelMove(
+        satchel_move.MoveInAsked(request: SupplySatchelMoveIn(
+          item_guid: 99,
+          count: 7,
+        )),
+      ),
+      Refused,
+      "0x012A, move material into the supply satchel",
+    ),
+    Row(
+      0x0184,
+      bit_stream.must(
+        SupplySatchelMoveOut(material_id: 11, count: 7, place: other),
+        supply_satchel_move_out.encode,
+      ),
+      character.SatchelMove(
+        satchel_move.MoveOutAsked(request: SupplySatchelMoveOut(
+          material_id: 11,
+          count: 7,
+          place: other,
+        )),
+      ),
+      Refused,
+      "0x0184, move material out of the supply satchel",
     ),
     Row(
       0x00BE,
