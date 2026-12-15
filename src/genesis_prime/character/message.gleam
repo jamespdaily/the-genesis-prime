@@ -107,7 +107,7 @@ pub type Message {
   /// the title as one owned title once the store has answered.
   TitleGranted(title_id: Int)
   /// The player picked the title `title_id` (0 for none) in the character window, 0x078E
-  /// (genesis_prime/character/title_show `decide`). The character saves a title it may show and
+  /// (genesis_prime/character/title_grant `can_show`). The character saves a title it may show and
   /// copies it to the unit at the store's answer.
   TitleShowRequested(title_id: Int)
   /// The unit `from` used the item `item_guid` and has already shown the cast and the item's

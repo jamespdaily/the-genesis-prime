@@ -32,7 +32,7 @@ pub type Decision {
 }
 
 /// Why the table does not allow a title to be granted or sent.
-type Refusal {
+pub type Refusal {
   NoRow
   Lifetime(seconds: Int)
 }
@@ -99,10 +99,20 @@ pub fn with_title(
   })
 }
 
-/// The entries of 0x18B for the owned set, and the ids it leaves out, each with the reason in
-/// words.
+/// The entries of 0x18B for the owned set, and the ids it leaves out, each with its reason.
 pub type Entries {
-  Entries(sent: List(OwnedTitleEntry), left_out: List(#(Int, String)))
+  Entries(sent: List(OwnedTitleEntry), left_out: List(#(Int, Refusal)))
+}
+
+/// The reason a title is left out, in words.
+pub fn refusal_text(refusal refusal: Refusal) -> String {
+  case refusal {
+    NoRow -> "it has no CharacterTitle row"
+    Lifetime(seconds:) ->
+      "its CharacterTitle row has a lifetime of "
+      <> int.to_string(seconds)
+      <> " seconds and the store keeps no remaining time"
+  }
 }
 
 /// The entries a play sends for what the store holds: the titles with a row and no lifetime, in
@@ -136,15 +146,7 @@ pub fn entries(
     left_out: list.filter_map(judged, fn(judgment) {
       case judgment {
         #(_, Ok(Nil)) -> Error(Nil)
-        #(title, Error(NoRow)) ->
-          Ok(#(title.title_id, "it has no CharacterTitle row"))
-        #(title, Error(Lifetime(seconds:))) ->
-          Ok(#(
-            title.title_id,
-            "its CharacterTitle row has a lifetime of "
-              <> int.to_string(seconds)
-              <> " seconds and the store keeps no remaining time",
-          ))
+        #(title, Error(refusal)) -> Ok(#(title.title_id, refusal))
       }
     }),
   )
