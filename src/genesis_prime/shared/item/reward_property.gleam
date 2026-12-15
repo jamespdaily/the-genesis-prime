@@ -148,9 +148,7 @@ pub fn bag_slots(
   system system: Int,
   tier tier: Int,
 ) -> Int {
-  premium_values(tables:, system:, tier:)
-  |> list.filter(fn(value) { value.property_id == bag_slots_property })
-  |> list.fold(0, fn(sum, value) { sum + value.value })
+  value_of(tables:, system:, tier:, property_id: bag_slots_property)
 }
 
 /// The TradeskillMatStackLimit value at the tier: the most of one crafting material the supply
@@ -160,10 +158,23 @@ pub fn tradeskill_material_stack_limit(
   system system: Int,
   tier tier: Int,
 ) -> Int {
+  value_of(
+    tables:,
+    system:,
+    tier:,
+    property_id: tradeskill_material_stack_limit_property,
+  )
+}
+
+/// The sum of the tier's values of one property, 0 when no row gives one.
+fn value_of(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+  property_id property_id: Int,
+) -> Int {
   premium_values(tables:, system:, tier:)
-  |> list.filter(fn(value) {
-    value.property_id == tradeskill_material_stack_limit_property
-  })
+  |> list.filter(fn(value) { value.property_id == property_id })
   |> list.fold(0, fn(sum, value) { sum + value.value })
 }
 

@@ -370,3 +370,10 @@ pub fn sale_saved() -> step.Outcome(Answer) {
     ),
   )
 }
+
+/// A bag with every one of the 16 slots held by a full stack (50) of Item2 `item2_id`.
+pub fn full_bag(item2_id item2_id: Int) -> List(HeldItem) {
+  list.index_map(list.repeat(Nil, 16), fn(_, index) {
+    in_bag(guid: index + 1, item2_id:, index:, count: 50)
+  })
+}

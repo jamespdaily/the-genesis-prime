@@ -1963,13 +1963,6 @@ fn made_stack(
   )
 }
 
-/// A bag with every one of the 16 slots held by a full stack of Item2 14838.
-fn full_bag() -> List(HeldItem) {
-  list.index_map(list.repeat(Nil, 16), fn(_, index) {
-    vendor_support.in_bag(guid: index + 1, item2_id: 14_838, index:, count: 50)
-  })
-}
-
 /// The rule's answer to a command that gives `count` of `item2_id`: the purchase it asks the
 /// store for, or the text of the one system line that refuses it.
 fn given_as(
@@ -2126,7 +2119,7 @@ pub fn a_given_item_is_a_purchase_of_no_cost_that_places_like_a_buy_test() -> Ni
         given_as(
           item2_id: 90_021,
           count: 1,
-          items: full_bag(),
+          items: vendor_support.full_bag(item2_id: 14_838),
           credits: no_credits,
           now_unix_ms: 0,
         ),

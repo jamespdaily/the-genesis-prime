@@ -36,18 +36,6 @@ const stimpack = 14_838
 
 const limit = 250
 
-/// A bag with every one of the 16 slots held by a full stack of the stimpack.
-fn full_bag() -> List(HeldItem) {
-  list.index_map(list.repeat(Nil, 16), fn(_, index) {
-    vendor_support.in_bag(
-      guid: index + 1,
-      item2_id: stimpack,
-      index:,
-      count: 50,
-    )
-  })
-}
-
 /// The purchase the taking of `count` of the item asks the store for, with these satchel rows and
 /// bags, or the effects that refuse it.
 fn taken(
@@ -154,7 +142,7 @@ pub fn a_taken_material_with_no_room_in_satchel_or_bags_leaves_the_drop_held_tes
       item2_id: Item2Id(omniplasm),
       count: 1,
       materials: omniplasm_in_the_satchel(count: limit),
-      items: full_bag(),
+      items: vendor_support.full_bag(item2_id: stimpack),
     )
     as "a drop nothing can hold is refused, so the holder keeps it"
   let assert [Log(level: LogInfo, text:)] = effects
@@ -167,7 +155,7 @@ pub fn a_taken_material_with_no_room_in_satchel_or_bags_leaves_the_drop_held_tes
       item2_id: Item2Id(omniplasm),
       count: 3,
       materials: omniplasm_in_the_satchel(count: limit - 1),
-      items: full_bag(),
+      items: vendor_support.full_bag(item2_id: stimpack),
     )
     as "a drop only partly placed is refused whole"
   assert list.length(partial) == 1
@@ -177,7 +165,7 @@ pub fn a_taken_material_with_no_room_in_satchel_or_bags_leaves_the_drop_held_tes
       item2_id: Item2Id(omniplasm),
       count: 1,
       materials: omniplasm_in_the_satchel(count: limit - 1),
-      items: full_bag(),
+      items: vendor_support.full_bag(item2_id: stimpack),
     )
     as "a drop the satchel holds whole needs no bag room"
   assert purchase.make == [] && purchase.satchel != []
