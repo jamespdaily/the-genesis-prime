@@ -89,6 +89,23 @@ NOT_TEST_RUNS = ("glinter", "squirrel", "tools/table_generator")
 
 GLEAM_STUB = """#!/bin/sh
 as=${PLANT_AS:-gleam}
+# A limit of a part's own (--timeout other than 60000) is taken out of the arguments, so the
+# tests of what each part runs stay as they are, and is logged beside the command, for the test
+# of the limits.
+limit=
+count=$#
+while [ "$count" -gt 0 ]; do
+  argument=$1
+  shift
+  count=$((count - 1))
+  if [ "$argument" = --timeout ] && [ "$1" != 60000 ]; then
+    limit=$1
+    shift
+    count=$((count - 1))
+    continue
+  fi
+  set -- "$@" "$argument"
+done
 # The command as logged: the path after --json-report is shown as REPORT, and kept in report.
 args=
 report=
@@ -104,6 +121,7 @@ for argument in "$@"; do
   args="${args:+$args }$shown"
   previous=$argument
 done
+[ -z "$limit" ] || echo "$as $args limit=$limit" >>"$PLANT_LOG.limit"
 echo "$as $args" >>"$PLANT_LOG"
 echo "$as $args GENESIS_TEST_SKIP_SERIAL=$GENESIS_TEST_SKIP_SERIAL GENESIS_TEST_SKIP_WORLD_DATA=$GENESIS_TEST_SKIP_WORLD_DATA GENESIS_TEST_SKIP_REAL_START=$GENESIS_TEST_SKIP_REAL_START GENESIS_TEST_SKIP_BOT_MEASURE=$GENESIS_TEST_SKIP_BOT_MEASURE GENESIS_TEST_SKIP_CLIENT_ROWS=$GENESIS_TEST_SKIP_CLIENT_ROWS GENESIS_TEST_SKIP_REAL_TABLES=$GENESIS_TEST_SKIP_REAL_TABLES GENESIS_TEST_SKIP_SPELL_SWEEP=$GENESIS_TEST_SKIP_SPELL_SWEEP GENESIS_TEST_SKIP_VENDOR_SWEEP=$GENESIS_TEST_SKIP_VENDOR_SWEEP GENESIS_TEST_SKIP_ITEM_SWEEP=$GENESIS_TEST_SKIP_ITEM_SWEEP" >>"$PLANT_LOG.environment"
 echo "$as $args shard=$GENESIS_TEST_SHARD" >>"$PLANT_LOG.shard"
@@ -490,7 +508,8 @@ class PlantedCheckCase(unittest.TestCase):
         commands with whether each was given the literal peak file, `erl` the
         command line of each start of the built code, as the erl stub saw it, `shard` the
         GENESIS_TEST_SHARD each command was given, `report_path` the path each run was given
-        for its report, and `url` the DATABASE_URL of each command that had one."""
+        for its report, `limit` each command a part's own `--timeout`
+        (other than 60000) was given, and `url` the DATABASE_URL of each command that had one."""
         path = Path(str(self.log) + "." + suffix)
         return path.read_text() if path.exists() else ""
 
@@ -526,6 +545,7 @@ class Run:
     shard: str
     url: str
     report_paths: str
+    limits: str
 
     @property
     def output(self) -> str:
@@ -563,6 +583,7 @@ def shared_run(key: str, *arguments: str, client: bool = False, prepare=None, ha
             done, case.commands(), case.side_log("environment"), case.side_log("peak"), case.side_log("erl"), took,
             case.marker.exists(), seconds, left,
             case.side_log("shard"), case.side_log("url"), case.side_log("report_path"),
+            case.side_log("limit"),
         )
     finally:
         if seconds:
@@ -2620,14 +2641,17 @@ class PartLimitTest(unittest.TestCase):
         ran = set()
         for arguments, client, *_ in PART_RUNS:
             part = arguments[0]
-            for command in (c for c in part_run_of(arguments, client).commands if c.startswith("built test")):
-                ran.add(part)
-                if part in limits:
-                    self.assertIn("--timeout %d" % limits[part], command)
-                elif part == "gleam-test":
-                    self.assertIn("--timeout 60000", command, "a shard keeps the runner's limit")
-                else:
-                    self.assertNotIn("--timeout", command, "every other part keeps the runner's own 60 s")
+            run = part_run_of(arguments, client)
+            tests = [c for c in run.commands if c.startswith("built test")]
+            ran.update([part] if tests else [])
+            for command in tests:
+                self.assertTrue("--timeout" not in command or "--timeout 60000" in command, command)
+            if part in limits and tests:
+                self.assertEqual(
+                    [line.rsplit(" limit=", 1)[1] for line in run.limits.splitlines()], [str(limits[part])], run.limits
+                )
+            else:
+                self.assertEqual(run.limits, "", "%s keeps the runner's 60 s" % part)
         self.assertTrue(set(limits) <= ran, "each limited part ran: %s" % sorted(ran))
 
 

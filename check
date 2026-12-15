@@ -967,6 +967,23 @@ wait_for_status() {
 # run's report counts no passed test, because a shard that skipped every test must not pass. The
 # serial run may run none: a shard holds a serial test only by chance.
 
+# part_limits: the parts whose whole job is one test that runs a whole measure, which cannot be
+# cut to the runner's 60 s without cutting what it measures. One row each: the part, its limit in
+# ms (the part's measured CI time and half again) and its reason. A part's run is given
+# --timeout with its limit, so a hung test is still ended and named; every other part and the
+# shards keep 60 s. The tests are listed in test/code_rule/real_time_rule.gleam (long_tests), whose
+# rule reads this table.
+part_limits='bot-measure 110000 twelve_bots_on_fresh_servers_match_the_baseline runs twelve bots on fresh servers: 73 s on CI (run 49592353055)
+vendor-sweep 128000 gate_part_runs_on_fresh_databases runs the vendor gate on fresh databases: 85 s on CI (run 49592353055)
+client-suite 285000 the_committed_files_are_what_the_generator_makes reads the client for every table: 190 s on CI (run 49592353055)
+world-data 150000 no_started_trainer_fights_on_sight and the_coverage_run_lists_the_receiver_gaps load the world content: ended at 60 s on CI (run 49592353055), their time not known, so 150 s is a guess to set from the next report'
+
+# part_limit_arguments PART: `--timeout LIMIT` for a part with a row in part_limits, nothing for
+# any other run (it keeps the 60 s that genesis_prime_test sets).
+part_limit_arguments() {
+  awk -v part="$1" '$1 == part { print "--timeout " $2 }' <<<"$part_limits"
+}
+
 # test_run NAME [VARIABLE=VALUE...] -- ARGUMENTS...: one run of the built tests, in a shell
 # of its own so its variables reach no other run: its tests are listed in $work/NAME.running
 # (GENESIS_TEST_PROGRESS_FILE) and each VARIABLE=VALUE is set for it. A VM that dies by a
@@ -976,7 +993,8 @@ wait_for_status() {
 # other than 0 and wrote no file prints its status and those tests the same way: the
 # report is written when a run ends, so a run that died before has only its progress file.
 test_run() {
-  local name=$1 status report= previous= argument
+  local name=$1 status report= previous= argument limit=()
+  limit=($(part_limit_arguments "$name"))
   shift
   for argument in "$@"; do
     [ "$previous" != --json-report ] || report=$argument
@@ -989,7 +1007,7 @@ test_run() {
       shift
     done
     shift
-    run_built genesis_prime_test "$@"
+    run_built genesis_prime_test "$@" "${limit[@]}"
   )
   status=$?
   if [ "$status" -gt 128 ]; then

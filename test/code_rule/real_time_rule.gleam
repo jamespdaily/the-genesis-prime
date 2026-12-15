@@ -763,8 +763,8 @@ pub fn breaches(
     }
     EventualProbe -> list.flat_map(files, probe_breaches)
     TestBody -> list.flat_map(files, test_body_breaches)
-    DeadlineLimit(limit_ms:, ..) ->
-      list.flat_map(files, deadline_breaches(_, limit_ms))
+    DeadlineLimit(limit_ms:, long:, part_limits:) ->
+      list.flat_map(files, deadline_breaches(_, limit_ms, long, part_limits))
     PongBarrier(listed:, most_rows:) ->
       pong_breaches(files:, listed:, most_rows:)
     ReceiveBound(exceptions:) ->
@@ -979,15 +979,61 @@ pub type LongTest {
   )
 }
 
-/// The tests that may ask for a deadline over the runner's limit.
+/// The tests that may ask for a deadline over the runner's limit, with the part's time on CI
+/// (run 49592353055, 2026-12-15) that the part's limit is set from. The two world-data tests
+/// were ended at 60 s there, so their time is a guess.
 pub fn long_tests() -> List(LongTest) {
-  []
+  [
+    LongTest(
+      "test/root/game_wire_quest_test.gleam",
+      "twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
+      "bot-measure",
+      73_000,
+      "twelve bots on fresh servers, the part's whole job",
+    ),
+    LongTest(
+      "test/root/vendor_sweep_gate_part_test.gleam",
+      "gate_part_runs_on_fresh_databases_test",
+      "vendor-sweep",
+      85_000,
+      "the vendor gate on fresh databases, the part's whole job",
+    ),
+    LongTest(
+      "test/tools/fixture_tables_test.gleam",
+      "the_committed_files_are_what_the_generator_makes_from_the_client_test",
+      "client-suite",
+      190_000,
+      "the generator reads the client for every table, the part's whole job",
+    ),
+    LongTest(
+      "test/data/table/world_data_counts_test.gleam",
+      "no_started_trainer_fights_on_sight_test",
+      "world-data",
+      100_000,
+      "loads the world content on a cold run",
+    ),
+    LongTest(
+      "test/data/table/receiver_class_tables_test.gleam",
+      "the_coverage_run_lists_the_receiver_gaps_with_their_counts_test",
+      "world-data",
+      100_000,
+      "loads the world content on a cold run",
+    ),
+  ]
 }
 
-/// The part limits `check` names, as part and milliseconds.
+/// The part limits `check` names (`part_limits`, one row of part, milliseconds and reason each).
 pub fn part_limits(check_text check_text: String) -> List(#(String, Int)) {
-  let _ = check_text
-  []
+  let assert Ok(#(_, after)) = string.split_once(check_text, "\npart_limits='")
+    as "check holds its table of part limits"
+  let assert Ok(#(rows, _)) = string.split_once(after, "'")
+    as "the table of part limits ends with a quote"
+  list.map(string.split(rows, "\n"), fn(row) {
+    let assert [part, milliseconds, ..] = string.split(row, " ")
+    let assert Ok(limit) = int.parse(milliseconds)
+      as "a part limit is a number of milliseconds"
+    #(part, limit)
+  })
 }
 
 /// The row over the real tree: the runner's limit, the listed tests and `check`'s part limits.
@@ -999,9 +1045,17 @@ pub fn deadline_limit() -> Rule {
   )
 }
 
-/// Each call of `owned_test.run` whose deadline is a literal over the limit.
-fn deadline_breaches(file: SourceFile, limit_ms: Int) -> List(Breach) {
-  syntax.calls(syntax.parse(file))
+/// Each call of `owned_test.run` whose deadline is a literal over the limit, unless its test is
+/// in `long` and the deadline is not over its part's limit.
+fn deadline_breaches(
+  file: SourceFile,
+  limit_ms: Int,
+  long: List(LongTest),
+  part_limits: List(#(String, Int)),
+) -> List(Breach) {
+  let module = syntax.parse(file)
+  let functions = syntax.function_starts(module)
+  syntax.calls(module)
   |> list.filter_map(fn(call) {
     case call.called {
       syntax.CalledThroughVariable(variable: "owned_test", label: "run") ->
@@ -1014,16 +1068,29 @@ fn deadline_breaches(file: SourceFile, limit_ms: Int) -> List(Breach) {
         {
           Some(glance.Int(value:, ..)) ->
             case int.parse(string.replace(value, "_", "")) {
-              Ok(deadline) if deadline > limit_ms ->
-                Ok(Breach(
-                  path: file.path,
-                  line: syntax.line_of(file.text, call.function.start),
-                  rule: "asks for a deadline of "
-                    <> int.to_string(deadline)
-                    <> " ms, over the runner's limit of "
-                    <> int.to_string(limit_ms)
-                    <> " ms",
-                ))
+              Ok(deadline) if deadline > limit_ms -> {
+                let function =
+                  syntax.enclosing(functions:, offset: call.function.start)
+                let allowed_up_to =
+                  list.find(long, fn(row) {
+                    row.path == file.path && row.function == function
+                  })
+                  |> result.try(fn(row) { list.key_find(part_limits, row.part) })
+                  |> result.unwrap(limit_ms)
+                case deadline > allowed_up_to {
+                  True ->
+                    Ok(Breach(
+                      path: file.path,
+                      line: syntax.line_of(file.text, call.function.start),
+                      rule: "asks for a deadline of "
+                        <> int.to_string(deadline)
+                        <> " ms, over its limit of "
+                        <> int.to_string(allowed_up_to)
+                        <> " ms (the runner's, or its part's for a test in `long_tests`)",
+                    ))
+                  False -> Error(Nil)
+                }
+              }
               Ok(_) | Error(Nil) -> Error(Nil)
             }
           Some(_) | None -> Error(Nil)
