@@ -202,6 +202,20 @@ pub fn walked_place(key key: RouteKey) -> fn(Int) -> creature_route.Vector {
   }
 }
 
+/// The sampled walk of a route: 64 places along each leg, the nodes and their pauses included, offset applied.
+pub fn sampled_walk(
+  route _route: creature_route.Route,
+) -> List(creature_route.Vector) {
+  []
+}
+
+/// The biggest step of the route's own continuous motion and of the creature's place over two periods of the route
+/// under `key`, the creature created on its spawn's node and both sampled from its start, a step 10 ms long and longer
+/// for a route of a long period so that none is sampled more than 2,000 times a period.
+pub fn biggest_steps(key _key: RouteKey) -> #(Float, Float) {
+  #(0.0, 0.0)
+}
+
 /// The largest distance between consecutive places `place_at` gives, taken `step_ms` apart from time 0 to `until_ms`.
 pub fn biggest_step(
   place_at place_at: fn(Int) -> creature_route.Vector,

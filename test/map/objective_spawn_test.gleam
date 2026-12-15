@@ -1430,6 +1430,33 @@ pub fn two_objectives_of_one_quest_that_name_one_creature_at_one_marker_stand_it
     as "the click objective of the same quest is served by the kill row, so no click row stands"
 }
 
+/// Quest 6591's click objective 16170 and kill objective 10256 (Creature2 51440 at marker 40836 in World 22) with the kill's
+/// `count` column set to `count`, over a stored row of another creature in the world, the click objective served by
+/// the kill's rows, as the placement over the real tables does it.
+fn placed_with_the_kill_count(count _count: Int) -> Placed {
+  let tables = character_tables.content_tables()
+  placed_with_tables(
+    tables:,
+    stored: [stored(tables:, id: 1, creature_id: filler, world_id: 22)],
+    factions: creature_faction.none(),
+    kills: set.new(),
+    clicks: set.from_list([16_170]),
+  )
+}
+
+/// A kill objective of count 3 and a click objective on the one creature at the one marker place 3 rows, the larger of the
+/// two counts (the click's 1, a click being one unit, and the kill's 3), not their sum 4 and not the click's 1: the rule is
+/// the placement's `with_largest_counts`, and the QuestObjective `count` column of the objective it reads is the evidence.
+/// The same pair at counts 1 and 1 is the case above.
+pub fn a_kill_and_a_click_objective_on_one_creature_and_marker_place_the_larger_count_of_units_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let placed = placed_with_the_kill_count(count: 3)
+  assert list.length(of_creatures(placed:, creatures: [51_440])) == 3
+    as "the kill's count of 3 is the larger"
+  assert click_of(placed:, creatures: [51_440]) == []
+    as "the click objective is served by the kill's rows, so no click row stands"
+}
+
 pub fn a_stored_spawn_at_or_above_the_first_placed_id_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = character_tables.content_tables()

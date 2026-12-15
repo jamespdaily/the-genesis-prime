@@ -13,6 +13,8 @@
 //// These tests read the whole files, so they are tagged `world_data` and skipped where either is missing.
 
 import genesis_prime/data/kind/spline_kind
+import genesis_prime/data/table/spline2.{type Spline2}
+import genesis_prime/data/table/spline2_node.{type Spline2Node}
 import genesis_prime/shared/creature/creature_route.{type Route, type Vector}
 import genesis_prime/shared/creature/creature_route_book.{
   type SpawnRoute, RouteKey, SpawnRoute,
@@ -28,6 +30,7 @@ import support/owned_key
 import support/route_notice_support as notice
 import support/route_walk_support as walk
 import support/route_world_data
+import support/sitting_walk_support
 import tools/owned_test
 import unitest
 
@@ -71,6 +74,150 @@ fn along(
     )
     as "the hand-made route is a route"
   route
+}
+
+/// A hand-made route of five stops that turns at each, pausing at the third.
+fn zigzag(curve curve: spline_kind.Kind, offset offset: Vector) -> Route {
+  notice.route(
+    curve:,
+    stops: [
+      #(#(0.0, 0.0, 0.0), 0.0),
+      #(#(20.0, 0.0, 0.0), 0.0),
+      #(#(20.0, 3.0, 20.0), 2.0),
+      #(#(0.0, 3.0, 20.0), 0.0),
+      #(#(0.0, 0.0, 40.0), 0.0),
+    ],
+    mode: 2,
+    speed: 10.0,
+    offset:,
+  )
+}
+
+/// The routes the committed fixture's Spline2 rows make: each spline of four nodes or more, in its type's leg kind, mode 2
+/// at speed 10 and with no offset, named by its id.
+fn fixture_routes() -> List(#(String, Route)) {
+  let #(splines, nodes): #(List(Spline2), List(Spline2Node)) =
+    sitting_walk_support.fixture_rows()
+  list.filter_map(splines, fn(spline) {
+    creature_route.build(
+      curve: spline_kind.kind_of(spline.spline_type),
+      nodes: creature_route_book.ordered_nodes(
+        rows: list.filter(nodes, fn(node) { node.spline_id == spline.id }),
+      ),
+      mode_number: 2,
+      speed: 10.0,
+      offset: #(0.0, 0.0, 0.0),
+    )
+    |> result.map(fn(route) {
+      #("fixture spline " <> int.to_string(spline.id), route)
+    })
+  })
+}
+
+/// The bound (`creature_route.bound`: the sphere around the box of the travelled nodes, grown by a third of the longest leg
+/// for a curve and by the offset's length) holds each of the 64 places sampled along each leg, the nodes and their pauses
+/// included. The routes are hand-made ones of straight and curved legs, with and without an offset, and the committed
+/// fixture's Spline2 rows. The evidence is the curve the decoder draws (`SampleSplinePointWithOffset`, the fact
+/// `movement_command.kind_5.offset_axes`), against which the old sweep over the world database's 3,617 routes found
+/// no place outside the bound.
+pub fn the_bound_of_a_curved_route_contains_every_sampled_walk_place_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let hand_made =
+    list.map(
+      [
+        #("a straight zigzag", spline_kind.Straight, #(0.0, 0.0, 0.0)),
+        #("a curved zigzag", spline_kind.Curved, #(0.0, 0.0, 0.0)),
+        #(
+          "a curved zigzag with an offset",
+          spline_kind.Curved,
+          #(4.0, 0.0, -2.0),
+        ),
+      ],
+      fn(row) { #(row.0, zigzag(curve: row.1, offset: row.2)) },
+    )
+  let routes = list.append(hand_made, fixture_routes())
+  assert list.length(routes) > 3
+    as "the fixture's splines make routes beside the hand-made ones"
+  list.each(routes, fn(named) {
+    let #(name, route) = named
+    let bound = creature_route.bound(route:)
+    let places = walk.sampled_walk(route:)
+    assert places != [] as { name <> " is sampled" }
+    list.each(places, fn(place) {
+      assert notice.spaced(place, bound.centre) <=. bound.radius +. 0.001
+        as {
+          name
+          <> ": a place of the walk, "
+          <> string.inspect(place)
+          <> ", lies outside the bound"
+        }
+    })
+  })
+}
+
+/// A sphere around the box of the travelled nodes that reaches only the farthest node, not the curve's reach, would not hold
+/// the walk of the curved zigzag: some sampled place is beyond it. The expected radius is computed from the route's own nodes.
+pub fn a_node_only_sphere_would_not_hold_the_walk_of_one_curved_route_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let route = zigzag(curve: spline_kind.Curved, offset: #(0.0, 0.0, 0.0))
+  let centre = creature_route.bound(route:).centre
+  let nodes_only =
+    list.fold(creature_route.travelled(route:), 0.0, fn(most, node) {
+      float.max(most, notice.spaced(node, centre))
+    })
+  assert list.any(walk.sampled_walk(route:), fn(place) {
+    notice.spaced(place, centre) >. nodes_only +. 0.001
+  })
+    as "the curve of the zigzag leaves a sphere through its nodes"
+}
+
+/// A route of data mode 0 or 3 (walked once) is built open, in mode 1 or 4, when the join of its first and last travelled
+/// node is `creature_route_book.open_join` (1 unit) or more, and closed, in mode 2 or 5, when it is less: the client's
+/// walk modes (`SplineWalkModePosition`, `0x1407a3400`) walk a route of mode 2 or 5 from its last point back to its
+/// first, so an open one would jump. The place of a creature created on its spawn's node moves at most as far in a
+/// step as the route's own continuous motion does, plus 0.001.
+pub fn a_one_way_route_of_mode_0_or_3_is_open_when_its_end_is_beyond_the_join_distance_and_closed_when_not_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(
+    [
+      #(0, 100.0, 1),
+      #(0, 1.0, 1),
+      #(0, 0.99, 2),
+      #(3, 100.0, 4),
+      #(3, 1.0, 4),
+      #(3, 0.99, 5),
+    ],
+    fn(row) {
+      let #(data_mode, length, expected_mode) = row
+      let name =
+        "mode "
+        <> int.to_string(data_mode)
+        <> " with an end "
+        <> float.to_string(length)
+        <> " from its start"
+      let content =
+        walk.installed(planted: [
+          walk.Planted(
+            ..walk.plain(spawn: 1, mode: data_mode, speed: 10.0),
+            length:,
+          ),
+        ])
+      assert creature_route.mode_of(route: walk.route_of(content:, spawn: 1)).number
+        == expected_mode
+        as { name <> " is built in mode " <> int.to_string(expected_mode) }
+      let #(continuous, walked) =
+        walk.biggest_steps(key: walk.key_of(content:, spawn: 1))
+      assert continuous >. 0.0 as { name <> " moves" }
+      assert walked <=. continuous +. 0.001
+        as {
+          name
+          <> " jumps: its place moved "
+          <> float.to_string(walked)
+          <> " in a step, the route's own motion moves "
+          <> float.to_string(continuous)
+        }
+    },
+  )
 }
 
 /// The offset is the decoder's formula on hand-made routes (M), then on every spawn of the world database: the
