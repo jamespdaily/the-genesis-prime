@@ -12,6 +12,7 @@
 //// the names it started its processes with, and its shells use them, so no
 //// rule holds a process id.
 
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{
   type Address, type CreatureStart, type Now,
@@ -58,7 +59,7 @@ pub type Sent {
 /// values, so it is never called.
 pub fn no_asks(
   _request: step.NoAsk,
-  _deadline_ms: Int,
+  _deadline: Deadline,
   _reply: fn(step.NoAnswer) -> Nil,
 ) -> Result(Sent, Nil) {
   Error(Nil)

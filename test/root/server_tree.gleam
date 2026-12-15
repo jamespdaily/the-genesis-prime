@@ -39,19 +39,35 @@ pub type Outside {
 @external(erlang, "server_tree_ffi", "processes")
 fn walked(root: Pid) -> List(#(Pid, Pid, String, String, String))
 
+@external(erlang, "server_tree_ffi", "pool_processes")
+fn walked_pool(pool: Pid) -> List(#(Pid, Pid, String, String, String))
+
 /// Every process under the supervisor `root` (not `root` itself), found by walking each
 /// child that is a supervisor.
 pub fn members(root root: Pid) -> List(Member) {
-  walked(root)
-  |> list.map(fn(row) {
-    Member(
-      pid: row.0,
-      supervisor: row.1,
-      started_as: row.2,
-      child_id: row.3,
-      registered: row.4,
-    )
-  })
+  walked(root) |> list.map(member_of)
+}
+
+/// Every supervisor the database pool `pool` started, and every process under each. The pool
+/// is pog's `pgo_pool`, no supervisor to walk: its supervisors are the processes it started
+/// and is linked to, found from its links (their member's child id is empty, and their
+/// supervisor is the pool).
+pub fn pool_members(pool pool: Pid) -> List(Member) {
+  walked_pool(pool) |> list.map(member_of)
+}
+
+/// The process registered under `name` on this node, when there is one.
+@external(erlang, "server_tree_ffi", "registered_pid")
+pub fn registered(name: String) -> Result(Pid, Nil)
+
+fn member_of(row: #(Pid, Pid, String, String, String)) -> Member {
+  Member(
+    pid: row.0,
+    supervisor: row.1,
+    started_as: row.2,
+    child_id: row.3,
+    registered: row.4,
+  )
 }
 
 /// The kinds of process in the tree `started` that are no participant of the clock. A

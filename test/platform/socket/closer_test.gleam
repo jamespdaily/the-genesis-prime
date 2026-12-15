@@ -34,7 +34,7 @@ pub fn a_listener_the_closer_cannot_close_is_logged_as_a_warning_with_the_reason
     ask_support.start_on(
       time: driven_time.new(),
       rule: asking_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       with: fn(builder) { supervisor.add(builder, closer.supervised([nobody])) },
     )
   let assert [closer_pid, _listener] =
@@ -84,7 +84,7 @@ pub fn a_listener_whose_supervisor_ends_while_the_close_waits_does_not_stop_the_
     ask_support.start_on(
       time:,
       rule: asking_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       with: fn(builder) {
         supervisor.add(builder, closer.supervised([first.name, second.name]))
       },

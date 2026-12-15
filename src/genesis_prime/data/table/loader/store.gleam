@@ -46,7 +46,6 @@
 import genesis_prime/data/table/loader/tbl_file
 import gleam/bit_array
 import gleam/crypto
-import gleam/erlang/atom.{type Atom}
 import gleam/erlang/reference.{type Reference}
 import gleam/int
 import gleam/list
@@ -636,15 +635,16 @@ pub fn rows(tables tables: Tables, key key: TableKey(row)) -> List(row) {
 /// Writes a content table's value for one id (a world) under the key, once; a
 /// content table keeps one value for each id, read by the maps and creatures of
 /// the world and never queried during play (genesis_prime/root/content/content). Its module
-/// gives `value` the type its reads expect.
+/// gives `value` the type its reads expect. A key that holds a value stops the
+/// caller (`load_key_held`): replacing it would copy the whole of it into every
+/// process that holds it.
 pub fn put_content(
   key key: Key,
   table table: String,
   id id: Int,
   value value: value,
 ) -> Nil {
-  let _ok = persistent_term_put(#(key, ContentTerm(table:, id:)), value)
-  Nil
+  put_stored(key: #(key, ContentTerm(table:, id:)), value:)
 }
 
 /// The value written under the key for the table's id. A reader of an id the
@@ -731,13 +731,10 @@ fn merge_tables(value value: Value, more more: Value) -> Value {
 @external(erlang, "genesis_prime_store_ffi", "drop_tables")
 fn drop_tables_of(names: List(String), value: Value) -> Value
 
-/// Stores the value under the key, once.
+/// Stores the value under the key, once: a key that holds a value stops the
+/// caller.
 @external(erlang, "genesis_prime_store_ffi", "keep")
-fn put_stored(key key: StoredKey, value value: Value) -> Nil
-
-/// OTP's `persistent_term:put/2`, which returns the atom `ok`.
-@external(erlang, "persistent_term", "put")
-fn persistent_term_put(key: #(Key, TermName), value: value) -> Atom
+fn put_stored(key key: StoredKey, value value: value) -> Nil
 
 /// OTP's `persistent_term:get/1`.
 @external(erlang, "persistent_term", "get")

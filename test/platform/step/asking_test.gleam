@@ -15,6 +15,7 @@
 //// time a bound counts), with the margin each states where it sets it.
 
 import genesis_prime/platform/step/asking
+import genesis_prime/platform/step/deadline
 import genesis_prime/platform/step/step.{type Now, Ask, AskId, Now}
 import gleam/erlang/atom
 import gleam/erlang/process
@@ -57,7 +58,7 @@ pub fn a_wait_ends_at_its_deadline_though_other_messages_keep_arriving_test() ->
       target: asking.Service(pid: target),
       parent:,
       kept: asking.no_kept(),
-      deadline_ms: before + 200,
+      deadline: deadline.ending_at(ends_at_ms: before + 200),
       stop_allowance_ms: 0,
     )
   let took = ask_support.monotonic_ms() - before
@@ -106,7 +107,9 @@ pub fn an_exit_of_a_process_that_is_not_the_parent_does_not_end_a_wait_test() ->
           target: asking.Service(pid: target),
           parent:,
           kept: asking.no_kept(),
-          deadline_ms: ask_support.monotonic_ms() + 8000,
+          deadline: deadline.ending_at(
+            ends_at_ms: ask_support.monotonic_ms() + 8000,
+          ),
           stop_allowance_ms: 0,
         )
       process.send(told, Ended(waited: describe(first)))
@@ -117,7 +120,9 @@ pub fn an_exit_of_a_process_that_is_not_the_parent_does_not_end_a_wait_test() ->
           target: asking.Service(pid: target),
           parent:,
           kept: asking.no_kept(),
-          deadline_ms: ask_support.monotonic_ms() + 8000,
+          deadline: deadline.ending_at(
+            ends_at_ms: ask_support.monotonic_ms() + 8000,
+          ),
           stop_allowance_ms: 0,
         )
       process.send(told, Ended(waited: describe(second)))
@@ -197,8 +202,8 @@ pub fn an_asks_deadline_is_the_nodes_time_for_the_input_plus_the_time_the_ask_al
   ]
   list.each(rows, fn(row) {
     let ask = Ask(ask: AskId(1), request: Nil, deadline_ms: row.deadline_ms)
-    assert asking.real_deadline_ms(taken_ms: row.taken_ms, at: row.at, ask:)
-      == row.expected
+    assert asking.real_deadline(taken_ms: row.taken_ms, at: row.at, ask:)
+      == deadline.ending_at(ends_at_ms: row.expected)
       as row.what
   })
 }
@@ -290,7 +295,9 @@ fn wait_each(
           target: wait.target,
           parent:,
           kept:,
-          deadline_ms: ask_support.monotonic_ms() + wait.allows_ms,
+          deadline: deadline.ending_at(
+            ends_at_ms: ask_support.monotonic_ms() + wait.allows_ms,
+          ),
           stop_allowance_ms: wait.allowance_ms,
         )
       let ended_ms = ask_support.monotonic_ms()

@@ -13,6 +13,7 @@
 //// node's own time and assert that at least that much has passed.
 
 import genesis_prime/platform/service/service
+import genesis_prime/platform/step/deadline
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{
   Answer, AskId, Asked, CallerId, CreatureNotStarted, EndedBeforeAnswer,
@@ -84,9 +85,9 @@ pub fn a_service_rule_that_asks_has_its_effects_carried_out_before_the_ask_is_ma
     )
   let setup =
     service_ask_support.setup(
-      directory: fn(request, deadline_ms, reply) {
+      directory: fn(request, deadline, reply) {
         process.send(order, "the ask")
-        inner(request, deadline_ms, reply)
+        inner(request, deadline, reply)
       },
       observed:,
     )
@@ -295,9 +296,9 @@ pub fn a_service_ask_deadline_is_counted_from_the_nodes_time_when_the_services_c
   let time = driven_time.new()
   let setup =
     service_ask_support.setup(
-      directory: fn(request, deadline_ms, reply) {
-        process.send(deadlines, deadline_ms)
-        inner(request, deadline_ms, reply)
+      directory: fn(request, due, reply) {
+        process.send(deadlines, deadline.ends_at_ms(due))
+        inner(request, due, reply)
       },
       observed: process.new_subject(),
     )
@@ -336,9 +337,9 @@ pub fn a_service_ask_deadline_counts_from_the_time_the_step_took_its_input_not_f
   let clock = service_ask_support.new_clock(base)
   let setup =
     service_ask_support.setup(
-      directory: fn(request, deadline_ms, reply) {
-        process.send(deadlines, deadline_ms)
-        inner(request, deadline_ms, reply)
+      directory: fn(request, due, reply) {
+        process.send(deadlines, deadline.ends_at_ms(due))
+        inner(request, due, reply)
       },
       observed: process.new_subject(),
     )
