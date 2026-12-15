@@ -125,10 +125,7 @@ pub fn every_seeded_creature_counts_for_its_objective_and_for_no_other_of_its_qu
   // deadline: the client's whole tables and a migrated database are read once
   use <- owned_test.run(300_000)
   use <- unitest.tag("world_data")
-  use <- whole_data.sweep(needs: [
-    whole_data.client_tables(),
-    whole_data.world_database(),
-  ])
+  use <- whole_data.sweep(needs: [whole_data.route_data()])
   let tables = client_tables.shared()
   let rows = creature_set_support.migrated_rows()
   let sets = creature_set.taken_of(rows:, tables:)
