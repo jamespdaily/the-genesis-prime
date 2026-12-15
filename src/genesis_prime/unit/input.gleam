@@ -28,6 +28,9 @@ pub type Input {
   TimerFired(timer: Timer)
   /// The watch on the unit's map ended: the map's run is over.
   MapEnded
+  /// The map's run ended and the world's stop did not follow within the map-loss grace: the unit
+  /// gives its last report as `MapLost`.
+  MapLost
   /// The watch on the unit's character ended.
   CharacterEnded
   /// The map answered the character's leave: the unit has been taken out and takes nothing more

@@ -170,6 +170,39 @@ pub fn link_settings(settings settings: Settings) -> game_link.Settings {
 pub type Carried =
   unit_carried.Carried
 
+/// The recoveries a connection has made from the loss of its player's map: how many since the
+/// last stable stay, and the time the last one began.
+pub type Recoveries {
+  Recoveries(count: Int, began_ms: Int)
+}
+
+/// A connection that has made no recovery.
+pub const no_recoveries = Recoveries(count: 0, began_ms: 0)
+
+/// The most recoveries from a map's loss a connection makes before it ends with reason 8: this
+/// project's guess.
+pub const max_recoveries = 3
+
+/// The time since the last recovery began after which the count of recoveries restarts: this
+/// project's guess for a stay that is stable.
+pub const stable_stay_ms = 60_000
+
+/// The recoveries after one more begins at `now`, or `Error(Nil)` when the budget is spent: the
+/// count restarts when `stable_stay_ms` have passed since the last recovery began.
+pub fn recovery_begun(
+  recoveries recoveries: Recoveries,
+  now now: Now,
+) -> Result(Recoveries, Nil) {
+  let count = case now.monotonic_ms - recoveries.began_ms >= stable_stay_ms {
+    True -> 0
+    False -> recoveries.count
+  }
+  case count >= max_recoveries {
+    True -> Error(Nil)
+    False -> Ok(Recoveries(count: count + 1, began_ms: now.monotonic_ms))
+  }
+}
+
 /// What an accepted connection keeps.
 pub type Session {
   Session(
@@ -211,6 +244,9 @@ pub type Session {
     /// end was given less time than an ask gets (the server's stop leaves what its deadline
     /// does): the save asked after the unit's report is bounded by it (`ask_deadline_ms`).
     ending_by_ms: Option(Int),
+    /// The recoveries from the loss of the player's map, which outlive each map and unit: the
+    /// connection's process holds them, as the character's state is rebuilt at every join.
+    recoveries: Recoveries,
     status: Status,
   )
 }
@@ -809,6 +845,7 @@ fn carried_save(
           }
         character_rule.SaveDone(then: after_save.Playing)
         | character_rule.SaveDone(then: after_save.Camped)
+        | character_rule.SaveDone(then: after_save.Rejoining(..))
         | character_rule.ToLink(..)
         | character_rule.Draw(..)
         | character_rule.Ends(..)

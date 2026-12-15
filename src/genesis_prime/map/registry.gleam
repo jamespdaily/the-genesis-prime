@@ -54,12 +54,17 @@
 ////   uses it, so watching a map that is not running ends the watch at once, and
 ////   so does `ask_run`.
 //// - **A map ends.** Maps' monitor drops it, so the next find starts it
-////   again, empty. Its players' connections watch it and end.
+////   again, empty. A find that reaches Maps before its monitor's DOWN holds a process that is
+////   no longer alive: it is dropped (`is_alive`) and the map started in its place, so a
+////   player's join after its map crashed never reaches the dead run. The dropped run's monitor
+////   is the only one its DOWN matches, so a DOWN that arrives late never forgets the
+////   replacement. Its players' units end with `MapLost` and their connections join the new run.
 //// - **Maps restarts.** It is the third child under `rest_for_one`, so the
 ////   creature, unit and map supervisors restart with it and every creature,
-////   unit and map ends: a registry that lost its list must not start a second
-////   copy of a running map. Every player's connection ends, and its client
-////   logs in again.
+////   unit and map ends: a registry that lost its list must not start a
+////   second copy of a running map. Every unit ends with `MapEnded` or with no last message (a
+////   map's end seen first waits the map-loss grace of genesis_prime/unit/process for the unit's
+////   `Stopping`; a map that takes longer to stop than the grace ends its unit with `MapLost`), so every player's connection ends or joins a rebuilt map, and its client logs in again.
 //// - **A map starts its creatures while Maps waits.** Maps holds the call that
 ////   starts a map until the map has started, and the map starts its creatures as
 ////   it starts (genesis_prime/unit/creature/creature_supervisor), so a creature
@@ -346,14 +351,26 @@ fn running_maps(state: State) -> List(RunningMap) {
   |> list.map(fn(held) { RunningMap(map: held.0, process: held.1.0) })
 }
 
-/// The running map, or, for `FindOrStart`, the map just started.
+/// The running map, or, for `FindOrStart`, the map just started. A held run that is no longer
+/// alive is dropped first, with its monitor, as its DOWN has not reached Maps yet.
 fn find_in(
   state state: State,
   map map: MapId,
   lookup lookup: Lookup,
 ) -> #(State, Result(MapProcess, Nil)) {
   case dict.get(state.maps, map) {
-    Ok(#(running, _monitor)) -> #(state, Ok(running))
+    Ok(#(running, monitor)) ->
+      case process.is_alive(running.pid) {
+        True -> #(state, Ok(running))
+        False -> {
+          process.demonitor_process(monitor)
+          find_in(
+            state: State(..state, maps: dict.delete(state.maps, map)),
+            map:,
+            lookup:,
+          )
+        }
+      }
     Error(Nil) ->
       case lookup {
         FindOrStart -> start_map(state:, map:)

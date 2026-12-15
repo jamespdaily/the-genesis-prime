@@ -18,7 +18,9 @@
 //// 0x244{0x0241}           ─▶ taken and dropped (genesis_prime/link/dropped)
 //// 0x244{0x038C{0xC0}}     ─▶ camp done             ─▶ store: SavePlace(..), map: Leave(..)
 //// every 60 s (save timer) ─▶ store: SavePlace(..)
-//// the map ends; Sessions: TakenOver ◀─ 0x3DC{0x036A reason}; the connection ends
+//// the map crashes, the unit's last message MapLost ─▶ store: SavePlace(..), then as 0x07DD's join
+////                        ◀─ 0xAD in-world and the entry burst, the connection stays
+//// the world ends or a unit ends silent; Sessions: TakenOver ◀─ 0x3DC{0x036A reason}; the connection ends
 //// ping 0x0, bare          ◀─ pong 0x1, bare
 //// ```
 ////
@@ -169,6 +171,7 @@ pub fn step(
               plays: 0,
               paused: False,
               ending_by_ms: None,
+              recoveries: connection_state.no_recoveries,
               status: NotPlaying,
             )
           settled(
@@ -891,7 +894,8 @@ fn claim_wait_over(
 /// claim timer, then claims the account again from where it is, in character select or in
 /// the world, with the character paused. The player's chat service's: the chat's own. The
 /// player's unit (`unit_watch_ended`): the unit stopped with no last message, so the client is
-/// told the server failed (0x036A reason 8) and the connection ends. A watch this rule did not open,
+/// told the server failed (0x036A reason 8) and the connection ends. A unit whose map crashed
+/// sends `MapLost` first, so the connection stays and joins the rebuilt map (genesis_prime/connection/world). A watch this rule did not open,
 /// or one that ends where the connection holds none, is a bug.
 fn watch_ended(
   session session: Session,

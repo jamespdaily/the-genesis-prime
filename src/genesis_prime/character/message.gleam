@@ -189,6 +189,10 @@ pub type Message {
   Camped(from: UnitAddress, report: Report)
   /// The unit `from` saw its map end: its last report.
   MapEnded(from: UnitAddress, report: Report)
+  /// The unit `from` saw its map end alone, with the world standing: its last report, and what the
+  /// next stay goes on from (`carried`). The character recovers: it saves the report and the
+  /// connection joins the rebuilt map (`after_save.Rejoining`), unless a leave is out.
+  MapLost(from: UnitAddress, carried: Carried, report: Report)
   /// The unit `from` ended, the last message of a unit that had begun: after the map's `Left`
   /// this is the end the leave waits for (the camp goes on to character select, a map change to
   /// its join); with no leave out it is an end with no camp and no map end. `carried` is what
