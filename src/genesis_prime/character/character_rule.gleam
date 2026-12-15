@@ -1339,7 +1339,14 @@ fn ended_without_reading(
   case next {
     character_ask.WarnsAndGoesOn(level:, text:) ->
       case character_ask.saved_then(kind:) {
-        Some(then) -> after_save(state:, then:, lines: [Log(level:, text:)])
+        Some(then) -> {
+          // The store may have committed this save: what it holds is no longer the last
+          // acknowledged one, so no later save is taken for a repeat of that.
+          let saves = character.forget_acknowledged(saves: state.saves)
+          after_save(state: State(..state, saves:), then:, lines: [
+            Log(level:, text:),
+          ])
+        }
         None ->
           panic as "only a save goes on with a warning when it has no answer"
       }

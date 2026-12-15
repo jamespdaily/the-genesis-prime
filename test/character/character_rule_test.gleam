@@ -5583,6 +5583,46 @@ pub fn a_quest_turn_in_clears_the_last_save_so_the_next_equal_save_is_asked_test
   Nil
 }
 
+pub fn a_save_with_no_answer_in_time_clears_the_last_save_so_the_next_equal_save_is_asked_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let here = entered.unit.entered_at
+  let there = moved_to(place: here, x: 100.0)
+  let #(saving, _) =
+    a_periodic_save_at(
+      state: entered.character,
+      rules:,
+      ms: 10_000,
+      report: the_unit_reports(revision: 1, at: here, health: 90),
+    )
+  let saved = acknowledged_at(state: saving, rules:, ms: 10_000)
+  // A save of another place gets no answer in time: the store may have written it, so the
+  // place it holds is no longer the one acknowledged before.
+  let #(moved, outs) =
+    a_periodic_save_at(
+      state: saved,
+      rules:,
+      ms: 40_000,
+      report: the_unit_reports(revision: 2, at: there, health: 90),
+    )
+  assert list.length(saves_asked(outs:)) == 1
+    as "a save of another place is asked"
+  let #(unknown, _) =
+    driver.steps_at(state: moved, rules:, ms: 40_000, messages: [
+      character_message.Answered(outcome: character_ask.NoAnswerInTime),
+    ])
+  let #(_, outs) =
+    a_periodic_save_at(
+      state: unknown,
+      rules:,
+      ms: 70_000,
+      report: the_unit_reports(revision: 3, at: here, health: 90),
+    )
+  assert list.length(saves_asked(outs:)) == 1
+    as "the save of the first place is asked, though its input equals the acknowledged save's"
+  Nil
+}
+
 pub fn a_skipped_save_leaves_the_age_counting_from_the_last_write_and_uses_no_sequence_number_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(entered, rules) = driver.a_player_with(quests: [])
