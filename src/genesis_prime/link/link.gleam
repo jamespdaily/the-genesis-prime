@@ -160,6 +160,8 @@ pub opaque type State {
     /// The unit the character holds the player with, as far as the link knows it: the frames the
     /// character writes wait until that unit has entered.
     unit: Attachment,
+    /// Whether the character answered `Ended`: a cause after it ends the connection at once.
+    character_ended: Bool,
   )
 }
 
@@ -263,6 +265,7 @@ pub fn accepted(
       unhandled_logged: set.new(),
       intents: Intents(numbered: 0, unsettled: None),
       unit: Unattached(named: None, held: []),
+      character_ended: False,
     ),
     [
       Do(
@@ -553,9 +556,11 @@ fn stopped(state state: State) -> #(State, List(Out)) {
 
 /// The one end of the connection, for every cause. While the character holds the player
 /// the character is told to stop, with `within_ms` to save the player's place, and the
-/// link waits for its `Ended`. At `Ending` a second cause is told to the character the same way,
-/// which keeps the first end's notice and the earlier deadline and starts no second save. At any
-/// other stage the link ends the connection at once: the log line, the notice and the stop.
+/// link waits for its `Ended`. At `Ending` before the character answered `Ended`, a second cause
+/// is told to the character the same way, which keeps the first end's notice and the earlier
+/// deadline and starts no second save. After the character answered `Ended` no character is left
+/// to save, and at any other stage the link ends the connection at once: the log line, the
+/// notice and the stop.
 fn ended(
   state state: State,
   ending ending: character_message.Ending,
@@ -568,14 +573,15 @@ fn ended(
       State(..state, stage: Ending(holder:)),
       [ToCharacter(character_message.Stop(ending:, within_ms:))],
     )
-    Ending(..) -> #(state, [
+    Ending(..) if !state.character_ended -> #(state, [
       ToCharacter(character_message.Stop(ending:, within_ms:)),
     ])
     AwaitingHelloReply
     | TakingSessionKey(..)
     | ClaimingSession(..)
     | WaitingToClaim(..)
-    | InCharacterSelect(..) -> #(
+    | InCharacterSelect(..)
+    | Ending(..) -> #(
       state,
       list.flatten([
         case ending.log {
@@ -1306,7 +1312,12 @@ fn character_ended(
   // The end of the connection is not waited on any intent: the character that ended did not
   // settle the one a store failure, a takeover or a stop cut short.
   #(
-    State(..state, stage:, intents: Intents(..state.intents, unsettled: None)),
+    State(
+      ..state,
+      stage:,
+      intents: Intents(..state.intents, unsettled: None),
+      character_ended: True,
+    ),
     list.append(
       case notice {
         Some(reason) -> [write(state:, frame: notice_frame(reason:))]
@@ -1446,6 +1457,7 @@ pub fn staged(
     unhandled_logged: set.new(),
     intents: Intents(numbered: 0, unsettled: None),
     unit: Unattached(named: None, held: []),
+    character_ended: False,
   )
 }
 

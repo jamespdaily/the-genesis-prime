@@ -1698,7 +1698,9 @@ pub fn a_link_that_has_told_the_character_to_stop_takes_no_client_frame_test() -
       ],
       fn(frame) {
         Row(
-          "a frame " <> frame.0 <> " while ending is told to the character as a stop",
+          "a frame "
+            <> frame.0
+            <> " while ending is told to the character as a stop",
           ending,
           ClientSent(frame.1),
           ending,
@@ -1752,6 +1754,25 @@ pub fn the_ended_rows_test() -> Nil {
       )
     })
   run(list.append(ended_rows, stray_rows))
+}
+
+/// A cause after the character's `Ended` ends the connection at once: nothing is left to tell, so
+/// the link stops. A failed write of `Ended`'s notice skips its `Stop` and comes back as a cause
+/// (genesis_prime/platform/socket/shell: a failed write skips the step's later effects), so a
+/// cause told to the character there would leave the connection with no stop at all.
+pub fn a_cause_after_the_character_ended_stops_the_link_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(ended, outs) =
+    game_link.step(
+      at(Ending(holder())),
+      now(),
+      CharacterSent(link_message.Ended(notice: Some(LostUserServer))),
+    )
+  assert outs == [notice(LostUserServer, connection_support.keyed()), stop]
+    as "the character's Ended writes its notice and stops"
+  let #(_, outs) = game_link.step(ended, now(), EndsFor(game_link.PeerClosed))
+  assert outs == [stop]
+    as "the closed socket the failed notice write gives stops the link, for no character is left to save"
 }
 
 pub fn the_sessions_rows_while_playing_test() -> Nil {
