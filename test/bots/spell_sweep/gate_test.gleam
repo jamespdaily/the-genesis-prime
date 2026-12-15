@@ -1,6 +1,6 @@
-//// How a run of the sweep is held to the committed baseline: a spell that does worse than
-//// the baseline fails, one that does better is a line to re-baseline, and a run that is
-//// not whole (a missing spell, a new one, fewer than six classes) fails.
+//// How a run of the sweep is held to the committed baseline: a spell whose result is not the
+//// baseline's and not a rise in rank fails, one that rises is a line to re-baseline, and a run
+//// that is not whole (a missing spell, a new one, fewer than six classes) fails.
 
 import bots/spell_sweep/gate.{type Line, Line, Run}
 import gleam/int
@@ -78,6 +78,64 @@ pub fn gate_refused_to_cast_passes_with_rebaseline_line_test() -> Nil {
   let assert Ok(note) = list.first(verdict.notes)
   assert string_has(note, "re-baseline") && string_has(note, "cast")
     as "the note says to re-baseline and names the new result"
+}
+
+/// The baseline with the spell 3000 of class 3 answering `was`, and the run with it answering
+/// `now`: the verdict of the gate on that one change.
+fn one_spell_changes(was was: String, now now: String) -> gate.Verdict {
+  let baseline =
+    list.map(whole_run(result: "cast"), fn(line) {
+      case line.spell4_id == 3000 {
+        True -> Line(..line, result: was)
+        False -> line
+      }
+    })
+  let run =
+    list.map(baseline, fn(line) {
+      case line.spell4_id == 3000 {
+        True -> Line(..line, result: now)
+        False -> line
+      }
+    })
+  gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
+}
+
+/// A planned spell the server now refuses as unknown ("refused 151" to "refused 4") fails: a
+/// player would meet it, and the answer is not a rise.
+pub fn gate_refusal_to_unknown_spell_fails_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let verdict = one_spell_changes(was: "refused 151", now: "refused 4")
+  let assert [failure] = verdict.failures
+    as "the refusal that became another one is one failure"
+  assert string_has(failure, "3000")
+    && string_has(failure, "refused 151")
+    && string_has(failure, "refused 4")
+    as "the message names the spell and both results"
+  assert verdict.notes == [] as "a failure is not also a note"
+}
+
+/// A spell that was refused and now gets no answer ("refused 51" to "none") fails.
+pub fn gate_refusal_to_no_answer_fails_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let verdict = one_spell_changes(was: "refused 51", now: "none")
+  let assert [failure] = verdict.failures
+    as "the refusal that became silence is one failure"
+  assert string_has(failure, "3000")
+    && string_has(failure, "refused 51")
+    && string_has(failure, "none")
+    as "the message names the spell and both results"
+}
+
+/// A spell the server confirmed and now does not answer ("confirmed" to "none") fails.
+pub fn gate_confirmed_to_no_answer_fails_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let verdict = one_spell_changes(was: "confirmed", now: "none")
+  let assert [failure] = verdict.failures
+    as "the confirmation that became silence is one failure"
+  assert string_has(failure, "3000")
+    && string_has(failure, "confirmed")
+    && string_has(failure, "none")
+    as "the message names the spell and both results"
 }
 
 /// A spell the run lacks and a spell the baseline lacks each fail.
