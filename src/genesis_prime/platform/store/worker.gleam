@@ -468,10 +468,11 @@ fn probed(pool: pog.Connection) -> Probed {
 
 /// What the database recorded of the migrations it ran: its rows, `NoRecord`
 /// when it has no `schema_migration` table (Postgres's `undefined_table`,
-/// 42P01), `NotOnSearchPath` when that error comes though the table exists in the `migration`
-/// schema (the connection's `search_path` setting is missing), or `Unreadable` with the error of any other failure of the read,
-/// since the database answered and what it holds cannot be told. `Error(Nil)`
-/// when the database is away.
+/// 42P01), `NotOnSearchPath` when that error comes while the table exists in the
+/// `migration` schema (the connection's `search_path` setting is missing), or
+/// `Unreadable` with the error of any other failure of the read, since the
+/// database answered and what it holds cannot be told. `Error(Nil)` when the
+/// database is away.
 fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
   case attempt(fn() { sql.list_migrations(pool) }) {
     Ok(rows) ->

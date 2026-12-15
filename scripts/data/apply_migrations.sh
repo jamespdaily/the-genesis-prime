@@ -149,5 +149,6 @@ for name in ${names[@]+"${names[@]}"}; do
   fi
   echo "applying $name"
   sql --single-transaction -f "$folder/$name.sql" -c "$(insert_of "$name")" || exit 1
-  find_record
+  # The record exists from the first file on; it is looked for again only until then.
+  [ "$has_record" = t ] || find_record
 done
