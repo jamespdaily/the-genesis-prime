@@ -407,7 +407,7 @@ pub fn the_unread_focus_uses_are_listed_as_gaps_test() -> Nil {
     list.map(cast_cost.gaps(), fn(entry) { string.lowercase(entry.missing) })
   // What each gap names, and why the server leaves it.
   [
-    #("threshold row", "a Focus cost on a stage's threshold row"),
+    #("per-tick effect row", "a Focus cost on a per-tick effect row"),
     #("focusfinalmultiplier", "FocusFinalMultiplier"),
     #("group member", "a group member's Focus"),
     #("share above 1.0", "a Focus share above 1.0"),
@@ -419,6 +419,8 @@ pub fn the_unread_focus_uses_are_listed_as_gaps_test() -> Nil {
     assert list.any(listed, string.contains(_, needle))
       as { name <> " is stated as a gap where the cost rule enforces it" }
   })
+  assert !list.any(listed, string.contains(_, "stage's threshold row"))
+    as "a Focus cost on a stage's threshold row is read (Spell4Thresholds 418), so no gap names it"
 }
 
 /// Ignite S1 Test, a Spellslinger's: a caster requirement of Focus at least 5 (eval 2).

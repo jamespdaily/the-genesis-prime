@@ -442,8 +442,8 @@ pub fn a_cost_in_a_stage_row_gives_the_result_of_its_vital_test() -> Nil {
   let assert Ok(charged_shot) =
     spell_plan.in_plans(plans:, base: Spell4BaseId(20_684))
   let assert Ok(last) = spell_plan.stage_at(spell: charged_shot, index: 2)
-  assert last.costs == [spell_plan.UnheldCost(result: 167)]
-    as "Spell4CastResult.vital_cost: a cost of 5 in vital 15 (Focus), which no rule of the server holds, gives 167; row 124's own value is 0, which passes"
+  assert last.costs == [spell_plan.RowClassCost(vital: 15, amount: 5)]
+    as "0x1403c0620: a cost of 5 in vital 15 (Focus) on a row is checked against the unit's Focus, as a row cost; row 124's own value is 0, which passes"
   assert list.all(planted(base: 20_684).stages, fn(stage) {
     stage.spell.costs == []
   })
@@ -798,6 +798,77 @@ pub fn a_type_23_cost_stays_unread_test() -> Nil {
     as "0x1403b3320 has a case of its own for type 23, which the server does not read yet: it does not go to the class mechanic's check"
 }
 
+pub fn a_focus_cost_on_a_threshold_row_plans_as_a_row_cost_of_vital_15_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(surge) =
+    spell_tables.ability_planned_alone(
+      tables: fixture_tables.shared(),
+      spell4_id: 43_398,
+    )
+    as "Spell Surge Sustain plans as an ability"
+  let costs_of = fn(index) {
+    let assert Ok(stage) = spell_plan.stage_at(spell: surge, index:)
+      as "Spell Surge Sustain holds the stage"
+    stage.costs
+  }
+  assert costs_of(1) == [spell_plan.RowClassCost(vital: 15, amount: 34)]
+    as "Spell4Thresholds 418 (stage 43401, 900 ms) costs 34 of vital 15 (Focus); CheckThresholdRowCosts 0x1403c0620 reads it as it reads any row's vital"
+  assert costs_of(0) == []
+    as "Spell4Thresholds 417 (stage 43400) costs 25 of vital 19, which the press paid: the stage's own costs hold none"
+  assert surge.costs
+    == [
+      spell_plan.RowClassCost(vital: 19, amount: 25),
+      spell_plan.FocusCost(amount: 55),
+    ]
+    as "the first stage's row cost moves to the press, before the spell's own innate Focus 55 (Spell4 43398)"
+}
+
+/// Charged Shot's first stage (Spell4Thresholds 125) with its first cost column set to
+/// this type and amount; the client's row holds a cost of 0.
+fn charged_shot_with_a_first_row_cost(cost cost: #(Int, Int)) -> Spell {
+  let rows = spell_tables.fixture_rows()
+  let costly =
+    list.map(rows.spell4_thresholds, fn(row) {
+      case row {
+        [planted_table.Integer(125), ..] ->
+          spell_tables.threshold_row(
+            id: 125,
+            parent: 34_718,
+            to_cast: 34_720,
+            order: 0,
+            duration: 0,
+            cost:,
+          )
+        _ -> row
+      }
+    })
+  let assert Ok(plans) =
+    spell_tables.with_loaded(
+      reaching: [#("SpellLevel", 1036)],
+      rows: spell_tables.Rows(..rows, spell4_thresholds: costly),
+      body: fn(tables) { spell_plan.build(tables:) },
+    )
+    as "the planted rows build"
+  let assert Ok(charged_shot) =
+    spell_plan.in_plans(plans:, base: Spell4BaseId(20_684))
+  charged_shot
+}
+
+pub fn a_first_stages_focus_row_is_lifted_to_the_press_like_a_class_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shot = charged_shot_with_a_first_row_cost(cost: #(15, 7))
+  assert list.first(shot.costs)
+    == Ok(spell_plan.RowClassCost(vital: 15, amount: 7))
+    as "a ChargeRelease pays its first stage's row cost at the press (the project's decision, as for a class row), ahead of the ability's own"
+  let assert [stage, ..] = shot.stages as "Charged Shot's charge has stages"
+  assert stage.spell.costs == []
+    as "and the stage it casts at release pays no more"
+  let class_row = charged_shot_with_a_first_row_cost(cost: #(19, 7))
+  assert list.first(class_row.costs)
+    == Ok(spell_plan.RowClassCost(vital: 19, amount: 7))
+    as "a class vital's row cost is lifted the same way"
+}
+
 /// The costs of Charged Shot's third stage (Spell4Thresholds 124) with its first cost
 /// column set to this type and amount; the client's row holds a cost of 0.
 fn last_stage_costs(cost cost: #(Int, Int)) -> List(spell_plan.Cost) {
@@ -856,15 +927,17 @@ pub fn threshold_row_class_costs_read_as_row_class_costs_test() -> Nil {
   assert last_stage_costs(cost: #(5, 3))
     == [spell_plan.SlotCost(slot: 0, amount: 3, result: 50)]
     as "types 5 to 11 on a row stay the slot costs of 0x1403b3320"
-  assert list.map([1, 3, 15], fn(cost_type) {
+  assert list.map([1, 3], fn(cost_type) {
       last_stage_costs(cost: #(cost_type, 3))
     })
     == [
       [spell_plan.UnheldCost(result: 44)],
       [spell_plan.UnheldCost(result: 176)],
-      [spell_plan.UnheldCost(result: 167)],
     ]
-    as "1, 3 and 15 stay the vitals no rule of the server holds"
+    as "1 and 3 stay the vitals no rule of the server holds"
+  assert last_stage_costs(cost: #(15, 3))
+    == [spell_plan.RowClassCost(vital: 15, amount: 3)]
+    as "0x1403c0620 reads vital 15 (Focus) on a row as it reads the class vitals: one row cost"
   assert last_stage_costs(cost: #(16, 3))
     == [spell_plan.SlotCost(slot: 7, amount: 3, result: 177)]
     as "0x140466520 case 0x10: a row's type 16 reads slot 7, the dash energy, and 0x1403d3650 refuses with 177"

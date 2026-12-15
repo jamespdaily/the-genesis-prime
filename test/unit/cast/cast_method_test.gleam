@@ -31,6 +31,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug}
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_plan.{
   type Plans, type Spell, AtFirstGo, CastGate, Spell, Stage,
@@ -49,6 +50,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import shared/combat/rating_support
 import support/channel_support
+import support/fixture_tables
 import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -1222,12 +1224,40 @@ pub fn a_multiphase_cast_cancelled_after_its_0x200_phase_starts_its_cooldown_at_
 /// costs 55 Focus) pressed by an Esper of class 7 who holds 100 Focus, with the abilities of
 /// `cast_support.abilities` after it in the bag (each at its index there plus 1).
 fn surge_scene() -> channel_support.Scene {
-  channel_support.focus_scene(
-    spell: spell_tables.client_spell(spell4_id: 43_398),
-    class_id: 7,
-    focus: 100.0,
-  )
+  surge_scene_holding(focus: 100.0)
+}
+
+/// The same scene with the caster holding this much Focus.
+fn surge_scene_holding(focus focus: Float) -> channel_support.Scene {
+  surge_scene_of(spell: spell_tables.client_spell(spell4_id: 43_398), focus:)
+}
+
+/// Surge Sustain as the server's plans hold it (a pressed ability, its first stage's row
+/// cost lifted to the press), pressed by a caster of class 7 holding 100 Focus.
+fn lifted_surge_scene() -> channel_support.Scene {
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(
+      tables: fixture_tables.shared(),
+      spell4_id: 43_398,
+    )
+    as "Surge Sustain plans as an ability"
+  surge_scene_of(spell:, focus: 100.0)
+}
+
+fn surge_scene_of(
+  spell spell: Spell,
+  focus focus: Float,
+) -> channel_support.Scene {
+  channel_support.focus_scene(spell:, class_id: 7, focus:)
   |> channel_support.with_the_other_abilities
+}
+
+/// The Focus a caster holds.
+fn focus_held(caster caster: cast_state.Caster) -> Float {
+  class_resource.value(
+    resources: caster.resources,
+    slot: class_resource.focus_slot,
+  )
 }
 
 /// A charge opened at 1000 by this caster's press at the target, and its first level
@@ -1282,9 +1312,10 @@ fn assert_charge_closed(
   assert state.current == None as why
 }
 
-/// Surge Sustain charged by `surge_scene`'s press at 1000 with its first level reached at
-/// 1900, then released at 2500 and refused 167: the scene, the state and the caster after the
-/// release, the steps so far and the release's effects.
+/// Surge Sustain charged by a caster holding 80 Focus (80 - 55 = 25 is short of the 34 on
+/// Spell4Thresholds 418) with its first level reached at 1900, then released at 2500 and
+/// refused 167: the scene, the state and the caster after the release, the steps so far and
+/// the release's effects.
 fn surge_release_refused() -> #(
   channel_support.Scene,
   cast_state.State,
@@ -1292,7 +1323,7 @@ fn surge_release_refused() -> #(
   List(Step),
   List(cast_state.Effect),
 ) {
-  let scene = surge_scene()
+  let scene = surge_scene_holding(focus: 80.0)
   let #(state, caster, steps) =
     charged(
       plans: scene.plans,
@@ -1313,11 +1344,111 @@ fn surge_release_refused() -> #(
   #(scene, state, caster, list.append(steps, [#(2500, release)]), release)
 }
 
+/// What the release of Surge Sustain charged by `surge_scene`'s press at 1000 gives, the first
+/// level reached at `level_at` and the release at `release_ms`: the press's effects, the
+/// caster after paying the press, and the release's effects.
+fn surge_released(
+  level_at level_at: Option(Int),
+  release_ms release_ms: Int,
+) -> #(List(cast_state.Effect), cast_state.Caster, List(cast_state.Effect)) {
+  let scene = lifted_surge_scene()
+  let #(state, paid, steps) =
+    charged(
+      plans: scene.plans,
+      caster: scene.caster,
+      bag_index: 0,
+      target: 0,
+      level_at:,
+    )
+  let #(_, release) =
+    support.pressed_in(
+      plans: scene.plans,
+      state:,
+      caster: paid,
+      bag_index: 0,
+      target: 0,
+      at: release_ms,
+    )
+  let assert [#(_, pressed), ..] = steps as "the press is the first step"
+  #(pressed, paid, release)
+}
+
+pub fn surge_sustain_charged_900_ms_releases_and_pays_34_focus_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(pressed, paid, release) =
+    surge_released(level_at: Some(1900), release_ms: 2500)
+  assert list.sort(support.payments(effects: pressed), fn(a, b) {
+      int.compare(a.slot, b.slot)
+    })
+    == [
+      class_resource.Payment(slot: class_resource.focus_slot, amount: 55),
+      class_resource.Payment(slot: 4, amount: 25),
+    ]
+    as "Spell4 43398 costs 55 Focus and Spell4Thresholds 417 costs 25 of vital 19 (slot 4 of class 7), both paid by the press"
+  assert support.refusal_results(effects: release) == []
+    as "Spell4Thresholds 418 costs 34 Focus and the caster holds 45: CheckThresholdRowCosts 0x1403c0620 passes"
+  let steps = [#(1000, pressed), #(2500, release)]
+  let released = lines(trace: trace(steps:))
+  assert list.contains(released, "7fd k2")
+    && list.contains(released, "7f4 k2 p0")
+    as "stage 43401 is cast: confirmed and gone"
+  assert list.drop(released, list.length(released) - 2)
+    == ["814 43398 0", "7fe k1"]
+    as "then the threshold closes and the base cast ends, as for any released charge"
+  assert support.payments(effects: release)
+    == [class_resource.Payment(slot: class_resource.focus_slot, amount: 34)]
+    as "the row's 34 Focus is paid raw at the release (the project's marked guess: the client only checks it)"
+  assert focus_held(caster: cast_cost.after_payments(
+      caster: paid,
+      effects: release,
+    ))
+    == 11.0
+    as "100 - 55 - 34"
+}
+
+pub fn a_release_before_the_first_level_pays_no_focus_on_the_row_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(pressed, paid, release) =
+    surge_released(level_at: None, release_ms: 1500)
+  assert support.refusal_results(effects: release) == []
+    as "stage 43400 (Spell4Thresholds 417, 0 ms) is released"
+  let released =
+    lines(trace: trace(steps: [#(1000, pressed), #(1500, release)]))
+  assert list.contains(released, "7f4 k2 p0")
+    && list.contains(released, "7fd k2")
+    as "the first stage is cast"
+  assert support.payments(effects: release) == []
+    as "row 417 costs no Focus, and its Spell Power was paid by the press"
+  assert focus_held(caster: cast_cost.after_payments(
+      caster: paid,
+      effects: release,
+    ))
+    == 45.0
+    as "100 - 55: no 34 is taken, the row is paid by the stage it names"
+}
+
+pub fn a_release_short_of_the_rows_focus_is_refused_167_and_ends_the_charge_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(_, _, caster, steps, release) = surge_release_refused()
+  assert focus_held(caster:) == 25.0 as "80 - 55 held after the press"
+  assert support.refusal_results(effects: release) == [167]
+    as "Spell4Thresholds 418: 25 is short of 34 and VitalCostResult 0x1403d3650 case 0xf gives 167"
+  assert support.payments(effects: release) == []
+    as "a refused release pays nothing"
+  assert lines(trace: trace(steps:))
+    |> list.drop(1)
+    |> list.reverse
+    |> list.take(3)
+    |> list.reverse
+    == ["7fc 43401 167", "814 43398 0", "7fe k1"]
+    as "the refusal closes the charge as a refused release does (#2230)"
+}
+
 pub fn a_release_the_rule_refuses_closes_the_threshold_and_ends_the_base_cast_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(scene, state, caster, steps, release) = surge_release_refused()
   assert support.refusal_results(effects: release) == [167]
-    as "Spell4Thresholds 418 of Spell4 43398 (stage 43401, 900 ms) costs Focus on its row, which the server holds no cost for: the refusal is 167, and its cost is another issue's"
+    as "Spell4Thresholds 418 of Spell4 43398 (stage 43401, 900 ms) costs 34 Focus on its row, and the caster holds 80 - 55 = 25: the refusal is 167"
   assert_charge_closed(
     steps:,
     state:,
@@ -1450,6 +1581,7 @@ fn silenced(state state: cast_state.State) -> cast_state.State {
 pub fn a_release_refused_for_any_reason_closes_the_threshold_and_ends_the_base_cast_test() -> Nil {
   use <- owned_test.run(60_000)
   let surge = surge_scene()
+  let surge_short = surge_scene_holding(focus: 80.0)
   let silence_bit =
     int.bitwise_shift_left(1, crowd_control_state.to_value(Silence))
   let silence_result =
@@ -1458,12 +1590,12 @@ pub fn a_release_refused_for_any_reason_closes_the_threshold_and_ends_the_base_c
     // Rows of the client's tables.
     Release(
       ..fixture_release(
-        reason: "table row: the unheld Focus cost of a threshold row (Spell4Thresholds 418 of Spell4 43398)",
-        plans: surge.plans,
+        reason: "table row: Focus short on the row (Spell4Thresholds 418 of Spell4 43398 costs 34 Focus), by a caster left with 80 - 55 = 25 after the press",
+        plans: surge_short.plans,
         refusal: "7fc 43401 167",
       ),
       bag_index: 0,
-      caster: surge.caster,
+      caster: surge_short.caster,
       level_at: Some(1900),
       release_ms: 2500,
       base: 43_398,
