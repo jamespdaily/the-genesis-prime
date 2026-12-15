@@ -366,7 +366,7 @@ fn start(
 ) -> ask_support.Server {
   ask_support.start_driven_sending(
     rule:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     wire_recorder: None,
     scripts: ask_support.driven_scripts(driven_time.new()),
     send_deadline_ms:,
@@ -447,7 +447,7 @@ pub fn a_close_between_the_shells_write_for_a_timer_and_its_next_read_reaches_th
   let server =
     ask_support.start_driven(
       rule:,
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: None,
       scripts:,
       registry: None,
@@ -522,7 +522,7 @@ fn serving_scheduled(
   let server =
     ask_support.start_driven(
       rule:,
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: None,
       scripts: scripts_scheduling(scheduler:),
       registry: None,

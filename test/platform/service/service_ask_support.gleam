@@ -5,6 +5,7 @@
 
 import genesis_prime/platform/service/service.{type Call, type Sent}
 import genesis_prime/platform/service/shell as service_shell
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/step.{
   type Address, type Event, type ServiceEffect, type ServiceEvent, type Step,
   Rule,
@@ -32,7 +33,7 @@ pub type Setup {
   Setup(
     /// The ask the rule makes in its `Started` step, with the time it allows.
     start_ask: Option(#(Request, Int)),
-    directory: fn(Request, Int, fn(Answer) -> Nil) -> Result(Sent, Nil),
+    directory: fn(Request, Deadline, fn(Answer) -> Nil) -> Result(Sent, Nil),
     reach: service.Reach(Outgoing),
     time: service_shell.ServiceTime,
     shutdown_ms: Int,
@@ -44,7 +45,8 @@ pub type Setup {
 /// A setup on a driven clock of its own, whose node clock is the real one, that
 /// reaches nothing, no ask at its start and a shutdown time of a second.
 pub fn setup(
-  directory directory: fn(Request, Int, fn(Answer) -> Nil) -> Result(Sent, Nil),
+  directory directory: fn(Request, Deadline, fn(Answer) -> Nil) ->
+    Result(Sent, Nil),
   observed observed: Subject(Observed),
 ) -> Setup {
   Setup(
@@ -171,8 +173,8 @@ pub fn directory(
   peer peer: Option(Name(Call(Message, Outgoing))),
   calls calls: Subject(Request),
   workers workers: Subject(Pid),
-) -> fn(Request, Int, fn(Answer) -> Nil) -> Result(Sent, Nil) {
-  fn(request, _deadline_ms, send_answer) {
+) -> fn(Request, Deadline, fn(Answer) -> Nil) -> Result(Sent, Nil) {
+  fn(request, _deadline, send_answer) {
     process.send(calls, request)
     case request, peer {
       OfGate(message), _ ->

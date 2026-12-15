@@ -153,6 +153,7 @@ import genesis_prime/platform/socket/listener.{Listener}
 import genesis_prime/platform/socket/registry.{type Registry}
 import genesis_prime/platform/socket/script.{type Players, type Scripts}
 import genesis_prime/platform/socket/shell as connection_shell
+import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type ConnectionRule, type Now, LogError}
 import genesis_prime/platform/step/watch
@@ -331,10 +332,9 @@ pub type Served(settings) {
 
 /// How a rule's ask reaches the process it names, and how its answer comes
 /// back as the answer type of every connection rule. It is given the ask's
-/// deadline on the monotonic clock, so a lookup on the way (Maps') ends by
-/// it.
+/// deadline, so a lookup on the way (Maps') ends by it.
 type Directory =
-  fn(Request, Int, fn(Answer) -> Nil) -> Result(Sent, Nil)
+  fn(Request, Deadline, fn(Answer) -> Nil) -> Result(Sent, Nil)
 
 /// Starts the tree. A child that fails more often than the settings'
 /// `tree_restarts` allow (the server's are three times in ten seconds) does not
@@ -419,17 +419,15 @@ fn with_status(
 /// answer type of every connection rule (`FromStore`, `FromHandOff`,
 /// `FromSessions`, `FromMap`). Made once at start; it holds the names, not
 /// the settings.
-fn directory(settings: Settings) -> Directory {
+pub fn directory(settings: Settings) -> Directory {
   let store = settings.store
   let hand_off = settings.hand_off
   let sessions = settings.sessions
   let maps_name = settings.world.maps
-  fn(request: Request, deadline_ms: Int, reply: fn(Answer) -> Nil) {
+  fn(request: Request, due: Deadline, reply: fn(Answer) -> Nil) {
     case request {
       AskStore(request:) ->
-        worker.ask(store, request, deadline_ms, fn(answer) {
-          reply(FromStore(answer))
-        })
+        worker.ask(store, request, due, fn(answer) { reply(FromStore(answer)) })
       AskHandOff(message:) ->
         service.call(hand_off, message, fn(answer) {
           reply(FromHandOff(answer))
@@ -439,7 +437,11 @@ fn directory(settings: Settings) -> Directory {
           reply(FromSessions(answer))
         })
       AskGame(AskMap(map:, message:)) ->
-        world_map_registry.find_or_start(maps_name, map, deadline_ms)
+        world_map_registry.find_or_start(
+          maps_name,
+          map,
+          deadline.ends_at_ms(due),
+        )
         |> result.try(fn(found) {
           service.call_subject(found.subject, message, fn(answer) {
             reply(FromGame(FromMap(answer)))
@@ -451,7 +453,7 @@ fn directory(settings: Settings) -> Directory {
           map:,
           incarnation:,
           message:,
-          deadline_ms:,
+          deadline_ms: deadline.ends_at_ms(due),
           reply: fn(answer) { reply(FromGame(FromMap(answer))) },
         )
       AskGame(AskPresence(folded_name:)) -> {
