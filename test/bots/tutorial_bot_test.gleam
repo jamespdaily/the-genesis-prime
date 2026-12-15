@@ -1269,7 +1269,7 @@ fn projector_run(sources sources: quest_plan.Sources) -> PeerRun {
 /// slot: the words a failed real run reports as the last quest step the bot started.
 /// 10527 with slots 0 and 1 credited opens slot 2 with the press of Creature2 73419
 /// (QuestObjective 21324), which the peer stands beside the player and never answers.
-pub fn a_stuck_press_names_its_quest_the_creature_pressed_and_its_slot_test() -> Nil {
+pub fn a_press_step_that_changes_nothing_names_its_quest_creature_and_slot_test() -> Nil {
   use <- owned_test.run(20_000)
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   tutorial_bot_support.write_frames(

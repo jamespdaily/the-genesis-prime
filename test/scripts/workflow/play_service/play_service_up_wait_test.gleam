@@ -37,8 +37,10 @@ const long_poll = [#("GENESIS_PLAY_POLL_SECONDS", "10")]
 /// line, so the latest measured start must be a whole number of these.
 const late_line_poll_seconds = 18
 
-/// The same poll as the settings the wait reads.
-const late_line_poll = [#("GENESIS_PLAY_POLL_SECONDS", "18")]
+/// The late-line poll as the settings the wait reads.
+fn late_line_poll() -> List(#(String, String)) {
+  [#("GENESIS_PLAY_POLL_SECONDS", int.to_string(late_line_poll_seconds))]
+}
 
 /// How many seconds a fake clock may pass the limit before the wait stops: one
 /// sleep of 10 s and the asks of one round at 0.5 s each, with a second over.
@@ -126,7 +128,7 @@ pub fn a_start_that_says_its_ready_line_within_the_stated_margin_is_waited_for_t
         scene:,
         ready_after: seconds * 1000,
         ask: 0,
-        extra: late_line_poll,
+        extra: late_line_poll(),
       )
     assert number(ran, "code") == 0 as { name <> ": " <> ran.output }
     assert number(ran, "up_seconds") == seconds
@@ -138,13 +140,12 @@ pub fn a_start_that_says_its_ready_line_within_the_stated_margin_is_waited_for_t
 /// does not divide it would see the line later than it was said, and the rows'
 /// `up_seconds` would differ from their seconds. A new measured start, or a new
 /// poll, that breaks this fails here and not in the rows.
-pub fn the_late_line_poll_divides_the_latest_measured_start_test() -> Nil {
+pub fn the_poll_of_the_late_line_rows_divides_each_stated_start_test() -> Nil {
   use <- owned_test.run(60_000)
   assert latest_start_seconds % late_line_poll_seconds == 0
     as "the poll of the late-line rows divides the latest measured start"
-  assert late_line_poll
-    == [#("GENESIS_PLAY_POLL_SECONDS", int.to_string(late_line_poll_seconds))]
-    as "the settings of the rows hold the named poll"
+  assert 2 * latest_start_seconds % late_line_poll_seconds == 0
+    as "the poll of the late-line rows divides twice the latest measured start"
 }
 
 /// A start that never says its line fails at the limit, not before, and the limit
