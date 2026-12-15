@@ -422,6 +422,38 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item sweep",
+      missing: "the character stands 12 yards from the creature it casts at, so the server refuses 105 (out of range) to "
+        <> int.to_string(agree.gap_count(gap: agree.OutOfRange))
+        <> " items whose spell reaches less than 12 yards (targetMaxRange 1 to 8, such as item 12402 with Spell4 1545); the sweep does not move the character into reach, so the answer is the setup's and not a fault the rows show",
+    ),
+    gap.Entry(
+      area: "Item sweep",
+      missing: "the creature the sweep casts at is of no target group, so the server refuses 89 to "
+        <> int.to_string(agree.gap_count(gap: agree.OtherTargetGroup))
+        <> " items whose spell names a cast group (item 12512 with Spell4 27053 and item 5729 with Spell4 5645); the sweep does not choose a creature of the group",
+    ),
+    gap.Entry(
+      area: "Item sweep",
+      missing: "an item earlier in the run taught the schematic that "
+        <> int.to_string(agree.gap_count(gap: agree.SchematicTaught))
+        <> " item's GiveSchematic effect teaches (item 18701 with Spell4 36943), so the server refuses 180; the answer depends on the order of the run",
+    ),
+    gap.Entry(
+      area: "Item sweep",
+      missing: "the server answers \"no target\" to "
+        <> int.to_string(agree.hidden_total())
+        <> " items whose spell is cast at no one, with the item consumed: "
+        <> int.to_string(agree.hidden_count(hidden: agree.LostBuff))
+        <> " have a Proxy effect (type 26), "
+        <> int.to_string(agree.hidden_count(hidden: agree.LostSchematic))
+        <> " a GiveSchematic effect (type 38), "
+        <> int.to_string(agree.hidden_count(hidden: agree.NoEffectRows))
+        <> " no Spell4Effects row and "
+        <> int.to_string(agree.hidden_count(hidden: agree.OtherEffects))
+        <> " other effects; the sweep reads no effect of the cast, so whether the buff or the schematic is given is not checked",
+    ),
+    gap.Entry(
+      area: "Item sweep",
       missing: "an item the supply satchel takes (a crafting material, such as item 15634) is granted into the satchel and not a bag, so the bot has no item to use and lists it as not granted",
     ),
     gap.Entry(

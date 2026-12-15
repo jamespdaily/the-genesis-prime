@@ -33,6 +33,14 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap counts the 285 behind each prerequisite the rows allow"
   assert says(["refuses 28", "5 items", "7 whose rows put 281 first"])
     as "a gap counts the 28 the server gives before a prerequisite of the client's"
+  assert says(["12 yards", "105", "6 items"])
+    as "a gap counts the 105 the character's distance of 12 yards gives"
+  assert says(["89", "2 items", "cast group"])
+    as "a gap counts the 89 the creature outside the spell's target group gives"
+  assert says(["180", "earlier in the run", "schematic"])
+    as "a gap names the 180 an earlier item's schematic gives"
+  assert says(["no target", "684", "316", "245", "119"])
+    as "a gap counts the no target answers by what their spells hold"
   assert says(["ground", "position"])
     as "a gap names the position a ground spell's use carries"
   assert gaps.breaches(entries:) == []

@@ -70,6 +70,11 @@ pub fn gap_count(gap gap: Gap) -> Int {
   list.key_find(gap_counts, gap) |> result.unwrap(0)
 }
 
+/// The number of "no target" answers in the run, of every class.
+pub fn hidden_total() -> Int {
+  list.fold(hidden_counts, 0, fn(total, counted) { total + counted.1 })
+}
+
 /// The count of a class of "no target" answers in the run (0 for a class not counted).
 pub fn hidden_count(hidden hidden: Hidden) -> Int {
   list.key_find(hidden_counts, hidden) |> result.unwrap(0)
