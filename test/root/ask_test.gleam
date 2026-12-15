@@ -620,7 +620,7 @@ fn worker_directory(
   told: process.Subject(Reported),
 ) -> fn(asking_rule.Request, Deadline, fn(asking_rule.Answer) -> Nil) ->
   Result(service.Sent, Nil) {
-  fn(request, _deadline_ms, reply) {
+  fn(request, _deadline, reply) {
     let assert asking_rule.OfStore(_) = request
       as "the rule asks the store only"
     let go = process.new_subject()
@@ -914,7 +914,7 @@ pub fn a_directory_that_got_no_reply_in_time_gives_no_answer_in_time_at_once_and
   let server =
     ask_support.start_driven(
       rule: asking_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) {
+      directory: fn(_request, _deadline, _reply) {
         Ok(service.NoReplyInTime)
       },
       wire_recorder: None,

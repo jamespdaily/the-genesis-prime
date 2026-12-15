@@ -222,7 +222,7 @@ pub fn link_script(
 pub fn directory(
   stand_in stand_in: StandIn,
 ) -> fn(Nil, Deadline, fn(Nil) -> Nil) -> Result(service.Sent, Nil) {
-  fn(_request, _deadline_ms, reply) {
+  fn(_request, _deadline, reply) {
     process.send(stand_in.inbox, Asked(reply:))
     Ok(service.ToService(stand_in.pid))
   }

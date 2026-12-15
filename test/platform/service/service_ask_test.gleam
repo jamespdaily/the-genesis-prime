@@ -85,9 +85,9 @@ pub fn a_service_rule_that_asks_has_its_effects_carried_out_before_the_ask_is_ma
     )
   let setup =
     service_ask_support.setup(
-      directory: fn(request, deadline_ms, reply) {
+      directory: fn(request, deadline, reply) {
         process.send(order, "the ask")
-        inner(request, deadline_ms, reply)
+        inner(request, deadline, reply)
       },
       observed:,
     )

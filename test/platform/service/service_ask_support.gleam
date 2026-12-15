@@ -174,7 +174,7 @@ pub fn directory(
   calls calls: Subject(Request),
   workers workers: Subject(Pid),
 ) -> fn(Request, Deadline, fn(Answer) -> Nil) -> Result(Sent, Nil) {
-  fn(request, _deadline_ms, send_answer) {
+  fn(request, _deadline, send_answer) {
     process.send(calls, request)
     case request, peer {
       OfGate(message), _ ->

@@ -200,7 +200,7 @@ pub fn run_logged(
   run_planned(
     folder:,
     rule:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     with: fn(builder) { builder },
     actions: wire_replay.plan,
   )
@@ -253,7 +253,7 @@ pub fn run_actions(
   run_planned(
     folder:,
     rule:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     with: fn(builder) { builder },
     actions:,
   )
@@ -282,7 +282,7 @@ pub fn run_giving_up(
   run_giving_up_with(
     folder:,
     rule:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     with: fn(builder) { builder },
   )
 }

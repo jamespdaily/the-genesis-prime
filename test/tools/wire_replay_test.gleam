@@ -318,7 +318,7 @@ pub fn a_read_the_client_sends_in_two_parts_is_reassembled_by_the_shell_test() -
     support.run_scripted(
       folder:,
       rule: replay_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       with: fn(builder) { builder },
       actions: fn(_session) { actions },
       scripts: fn(replay) {
@@ -2298,7 +2298,7 @@ pub fn a_shell_that_takes_the_clients_close_and_stays_open_fails_the_replay_afte
   assert support.run_giving_up_with(
       folder:,
       rule: lingering_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) {
+      directory: fn(_request, _deadline, _reply) {
         Ok(service.ToService(silent))
       },
       with: fn(builder) { builder },
@@ -2336,7 +2336,7 @@ pub fn a_listener_killed_under_replay_ends_its_connections_and_the_replay_fails_
     support.run_scripted(
       folder:,
       rule: replay_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       with: fn(builder) { builder },
       actions: held_back,
       scripts: fn(replay) { replay.scripts },
@@ -3107,7 +3107,7 @@ pub fn the_client_does_not_fire_a_timer_while_the_link_is_between_its_clock_call
   assert support.run_scripted(
       folder:,
       rule: replay_rule.rule(),
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       with: fn(builder) { builder },
       actions: wire_replay.plan,
       scripts: asking_quiet_in_the_step(_, seen:),

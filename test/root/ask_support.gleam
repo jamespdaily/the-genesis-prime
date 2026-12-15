@@ -181,7 +181,7 @@ pub fn start_driven_telling(
   start_with(
     connection: driven_settings(
       rule:,
-      directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+      directory: fn(_request, _deadline, _reply) { Error(Nil) },
       wire_recorder: None,
       scripts:,
       send_deadline_ms: beyond_the_test_ms,
@@ -594,12 +594,12 @@ pub fn directory(
   store store: Option(Name(factory_supervisor.Message(Job, Nil))),
   sent sent: fn(service.Sent) -> Nil,
 ) -> fn(Request, Deadline, fn(Answer) -> Nil) -> Result(service.Sent, Nil) {
-  fn(request, deadline_ms, reply) {
+  fn(request, deadline, reply) {
     let reached = case request, store {
       OfGate(message), _ ->
         service.call(gate, message, fn(answer) { reply(FromGate(answer)) })
       OfStore(request), Some(name) ->
-        worker.ask(name, request, deadline_ms, fn(answer) {
+        worker.ask(name, request, deadline, fn(answer) {
           reply(FromStore(answer))
         })
       OfStore(_), None -> Error(Nil)
@@ -708,7 +708,7 @@ pub fn started_listener(time time: driven_time.Time) -> Server {
   start_on(
     time:,
     rule: asking_rule.rule(),
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
     with: fn(builder) { builder },
   )
 }

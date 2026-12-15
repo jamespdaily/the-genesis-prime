@@ -72,7 +72,7 @@ fn start(
     time:,
     registry:,
     sessions:,
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
+    directory: fn(_request, _deadline, _reply) { Error(Nil) },
   )
 }
 
@@ -598,7 +598,7 @@ fn asked_through(
   replies: process.Subject(fn(Nil) -> Nil),
   target: Pid,
 ) -> fn(Nil, Deadline, fn(Nil) -> Nil) -> Result(service.Sent, Nil) {
-  fn(_request, _deadline_ms, reply) {
+  fn(_request, _deadline, reply) {
     process.send(replies, reply)
     Ok(service.ToService(pid: target))
   }
