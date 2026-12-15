@@ -52,10 +52,11 @@ import unitest
 pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw the variable"
   let database = database_support.new_database(on: database_support.shared())
@@ -157,10 +158,11 @@ fn placed_over_the_real_ground() -> RealPlacement {
 pub fn a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_ring_band_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let RealPlacement(rows:, markers:, grounds:, ..) =
     placed_over_the_real_ground()
   let on_surface_rings =
@@ -215,10 +217,11 @@ pub fn a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_
 pub fn a_ring_creature_of_a_marker_off_the_ground_keeps_the_markers_height_over_the_real_ground_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let RealPlacement(rows:, markers:, grounds:, ..) =
     placed_over_the_real_ground()
   let off_the_ground_rings =
@@ -269,10 +272,11 @@ fn centre_rows_of(
 pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let RealPlacement(rows:, markers:, grounds:, ..) =
     placed_over_the_real_ground()
   let at_centres =
@@ -305,10 +309,11 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
 pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let RealPlacement(rows:, stands:, grounds:, ..) =
     placed_over_the_real_ground()
   let has_no_read = fn(row: Row) {
@@ -356,10 +361,11 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
 pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let RealPlacement(rows:, ..) = placed_over_the_real_ground()
   let too_close =
     list.group(rows, fn(row: Row) { #(row.world_id, row.creature_id) })
@@ -393,10 +399,11 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
 pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let RealPlacement(rows:, markers:, ..) = placed_over_the_real_ground()
   let cases = [
     #(32_779, 34, 0.5),
@@ -504,10 +511,11 @@ fn asks_of_the_client(tables tables: table_store.Tables) -> List(Ask) {
 pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
-  use <- unitest.guard(terrain_support.real_folder_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+    whole_data.real_ground(),
+  ])
   let RealPlacement(rows:, stored:, ..) = placed_over_the_real_ground()
   let tables = client_tables.with_content_tables()
   let asks = asks_of_the_client(tables:)

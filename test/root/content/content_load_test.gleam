@@ -1300,10 +1300,11 @@ pub fn the_real_routes_load_into_the_book_beside_their_spawns_and_the_manifest_h
   // deadline: the import and the load of the whole world, shared with the test above
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(world_content_support.present())
-  use <- unitest.guard(route_world_data.world_data_present())
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_content(),
+    whole_data.route_data(),
+  ])
   let content = world_content_support.world_content()
   let book = creature_route_book.stored(key: content.key)
   let in_file = list.length(route_world_data.lines_of(file: "spawn_spline.tsv"))
@@ -1439,16 +1440,14 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   // deadline: about 20 s measured: the import, the client's tables and the load over the real ground
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(whole_data.requested())
-  use <- unitest.guard(client_tables.present())
-  use <- unitest.guard(world_content_support.present())
   // The terms below were counted over the spawn.tsv the pin names; a republished file
-  // is not checked against them, so this test skips on it until the pin and the terms
+  // is not checked against them, so this test fails on it until the pin and the terms
   // are redone together.
-  use <- unitest.guard(
-    world_content_support.spawn_file_sha256()
-    == world_content_support.pinned_spawn_sha256,
-  )
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_content(),
+    whole_data.spawn_file_pin(),
+  ])
   let content = world_content_support.world_content()
   let key = content.key
   let world = content_spawn.world(key:, world_id: 426)
