@@ -18,6 +18,7 @@ import bots/vendor_sweep/gate
 import genesis_prime/character/vendor/vendor.{type Stocked}
 import genesis_prime/data/gap
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/shared_item.{type SharedItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
 import gleam/list
 import gleam/result
@@ -106,31 +107,34 @@ fn row_of(
       let buy = answer.buy(answer: bought, credits_before: credits, shown:)
       let credits = answer.credits_after(answer: bought, before: credits)
       case buy, bought.added {
-        answer.Bought(..), [added, ..] -> {
-          let place =
-            ItemPlace(
-              location: added.item.location,
-              bag_index: added.item.bag_index,
-            )
-          let #(sold, have) =
-            item_bot.sell(
-              game: seat.game,
-              have:,
-              place:,
-              quantity: added.item.stack_count,
-            )
-          let sell = answer.sale(answer: sold, credits_before: credits)
-          let credits = answer.credits_after(answer: sold, before: credits)
-          let have = case sell {
-            answer.Sold(..) -> have
-            _ -> item_bot.delete(game: seat.game, have:, place:).1
-          }
-          #(Row(expected:, buy:, sell:), have, credits)
-        }
+        answer.Bought(..), [added, ..] ->
+          sell_stack(seat:, expected:, buy:, added: added.item, have:, credits:)
         _, _ -> #(Row(expected:, buy:, sell: NotTried), have, credits)
       }
     }
   }
+}
+
+/// Sells the whole stack the buy brought, and deletes it when the vendor does not take it, so
+/// the bag has room for the next row.
+fn sell_stack(
+  seat seat: Seat,
+  expected expected: Expected,
+  buy buy: Answer,
+  added added: SharedItem,
+  have have: BitArray,
+  credits credits: Int,
+) -> #(Row, BitArray, Int) {
+  let place = ItemPlace(location: added.location, bag_index: added.bag_index)
+  let #(sold, have) =
+    item_bot.sell(game: seat.game, have:, place:, quantity: added.stack_count)
+  let sell = answer.sale(answer: sold, credits_before: credits)
+  let credits = answer.credits_after(answer: sold, before: credits)
+  let have = case sell {
+    answer.Sold(..) -> have
+    _ -> item_bot.delete(game: seat.game, have:, place:).1
+  }
+  #(Row(expected:, buy:, sell:), have, credits)
 }
 
 /// The gate's line of each row; the first offered row of the vendor is the sample the real
