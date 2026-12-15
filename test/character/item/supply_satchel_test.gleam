@@ -203,7 +203,9 @@ pub fn a_count_always_fits_sixteen_bits_test() -> Nil {
         as "reader 0x14008ddc0 reads 16 bits"
       assert added.stored + added.returned == held + count
       assert added.stored >= held as "an add never lowers a count"
-      assert added.stored > held || count == 0 || added.stored >= limit
+      assert added.stored > held
+        || count == 0
+        || added.stored >= int.min(limit, supply_satchel.largest_count)
         as "an add that has room adds"
     },
   )

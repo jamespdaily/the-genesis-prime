@@ -1204,6 +1204,7 @@ fn joining_a_play(
           rest_experience:,
           currencies:,
           standings:,
+          materials:,
           bind_point: bind_point.held,
         )
       case

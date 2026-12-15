@@ -17,6 +17,7 @@ import genesis_prime/data/message/owned_title_entry.{type OwnedTitleEntry}
 import genesis_prime/data/message/owned_title_update.{OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{OwnedTitles}
 import genesis_prime/data/message/path_experience.{PathExperience}
+import genesis_prime/data/message/supply_satchel_update.{SupplySatchelUpdate}
 import genesis_prime/data/message/unit_dialog_open.{UnitDialogOpen}
 import genesis_prime/data/message/vendor_item.{VendorItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems, VendorItems}
@@ -186,15 +187,29 @@ pub fn generic_error_frame(code code: Int) -> Frame {
 /// 0x0199 with the count a material of the supply satchel holds now: the client stores the
 /// count and shows a loot toast for a rise of it (`opcode.0x199`, handler `0x1403c0d70`).
 pub fn supply_satchel_update_frame(
-  material_id _material_id: Int,
-  stack_count _stack_count: Int,
+  material_id material_id: Int,
+  stack_count stack_count: Int,
 ) -> Frame {
-  Frame(message_id: 0x0199, body: <<>>)
+  let body =
+    bit_stream.must(
+      SupplySatchelUpdate(material_id:, stack_count:),
+      supply_satchel_update.encode,
+    )
+  Frame(message_id: supply_satchel_update.message_id, body:)
 }
 
 /// One 0x0199 for each material whose count the changes alter, none for an unchanged count.
 pub fn supply_satchel_frames(
-  changes _changes: List(store.MaterialChange),
+  changes changes: List(store.MaterialChange),
 ) -> List(Frame) {
-  []
+  list.filter_map(changes, fn(change) {
+    case change.after == change.held {
+      True -> Error(Nil)
+      False ->
+        Ok(supply_satchel_update_frame(
+          material_id: change.material_id,
+          stack_count: change.after,
+        ))
+    }
+  })
 }

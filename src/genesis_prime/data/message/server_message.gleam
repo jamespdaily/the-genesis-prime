@@ -168,6 +168,9 @@ import genesis_prime/data/message/spell_threshold_opened.{
   type SpellThresholdOpened,
 }
 import genesis_prime/data/message/spell_update.{type SpellUpdate}
+import genesis_prime/data/message/supply_satchel_update.{
+  type SupplySatchelUpdate,
+}
 import genesis_prime/data/message/tradeskill_update.{type TradeskillUpdate}
 import genesis_prime/data/message/unit_cc_state_applied.{type UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{type UnitCcStateEnded}
@@ -342,6 +345,7 @@ pub type ServerMessage {
   FriendshipTypeChanged(message: FriendshipTypeChanged)
   OwnedTitles(message: OwnedTitles)
   OwnedTitleUpdate(message: OwnedTitleUpdate)
+  SupplySatchelUpdate(message: SupplySatchelUpdate)
   UnitTitle(message: UnitTitle)
   RewardTracksReload(message: RewardTracksReload)
   RewardRotation(message: RewardRotation)
@@ -711,6 +715,13 @@ pub fn decode(
     0x018B -> decoded(body, message_id, owned_titles.decode, OwnedTitles)
     0x018A ->
       decoded(body, message_id, owned_title_update.decode, OwnedTitleUpdate)
+    0x0199 ->
+      decoded(
+        body,
+        message_id,
+        supply_satchel_update.decode,
+        SupplySatchelUpdate,
+      )
     0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
@@ -893,6 +904,7 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipTypeChanged(..) -> "friendship_type_changed"
     OwnedTitles(..) -> "owned_titles"
     OwnedTitleUpdate(..) -> "owned_title_update"
+    SupplySatchelUpdate(..) -> "supply_satchel_update"
     UnitTitle(..) -> "unit_title"
     RewardTracksReload(..) -> "reward_tracks_reload"
     RewardRotation(..) -> "reward_rotation"

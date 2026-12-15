@@ -26,6 +26,9 @@
 ////   (`0x1403e1400`, `opcode.0x25e.safe_body`).
 //// - **The 15 currencies** are what the character holds, credits first
 ////   (genesis_prime/character/item/currency, `opcode.0x25e`).
+//// - **The supply satchel's counts** are the character's saved counts by material id: 512 values
+////   of 16 bits, the count of material i at index i (genesis_prime/character/item/supply_satchel,
+////   `opcode.0x25e`).
 //// - **The reputations** are the character's saved standings, by faction id
 ////   (genesis_prime/character/reputation_standing, `0x1403cab70`).
 //// - **Sent as 0 or empty**, each the client's value for a character with none of
@@ -34,11 +37,12 @@
 ////   elder points, the periodic elder points, the attribute points, the bonus AMP
 ////   power, the bonus ability tier points, no unlocked AMPs (the client's list
 ////   holds at most 54), no pets, the bind point, the PvP flag time
-////   left (0 is no flag), the supply satchel, the gear score, no PvP server, no
+////   left (0 is no flag), the gear score, no PvP server, no
 ////   character entitlements and the matching word, which the client's code gives
 ////   no use.
 
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/player_character_state.{PlayerCharacterState}
@@ -46,7 +50,7 @@ import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{type ClassId, ClassId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store.{type Character}
+import genesis_prime/platform/store/store.{type Character, type HeldMaterial}
 import genesis_prime/shared/spell/class_resource
 import gleam/list
 import gleam/result
@@ -80,8 +84,8 @@ pub fn item_proficiencies(
 }
 
 /// 0x025E for the character at its class with its `experience`, the `rest_experience` pool
-/// (the word the client's GetRestXp reads, `opcode.0x25e`), `currencies` and `standings`, the
-/// class's item proficiencies, the client's start values, and every other field 0 or empty.
+/// (the word the client's GetRestXp reads, `opcode.0x25e`), `currencies`, `standings` and the
+/// supply satchel's `materials`, the class's item proficiencies, the client's start values, and every other field 0 or empty.
 pub fn frame(
   tables tables: table_store.Tables,
   character character: Character,
@@ -89,6 +93,7 @@ pub fn frame(
   rest_experience rest_experience: Int,
   currencies currencies: Currencies,
   standings standings: Standings,
+  materials materials: List(HeldMaterial),
   bind_point bind_point: Int,
 ) -> Frame {
   let body =
@@ -116,7 +121,7 @@ pub fn frame(
         attribute_points: 0,
         pvp_flag_time_left_ms: 0,
         unlocked_amps: [],
-        supply_satchel_counts: <<0:size(8192)>>,
+        supply_satchel_counts: supply_satchel.counts_bytes(held: materials),
         gear_score: 0,
         is_pvp_server: 0,
         matching_map_mask: 0,
