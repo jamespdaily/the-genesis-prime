@@ -19,7 +19,6 @@ import gleam/set
 import shared/creature/spawn_support
 import support/fixture_tables
 import support/language_file_support
-import tools/open_wait
 import tools/owned_test
 
 /// Creature2 24066 (an Outbreak Squirg critter) holds name text 203078, 51597 (an Augmented
@@ -248,15 +247,18 @@ pub fn a_timed_out_reader_is_killed_test() -> Nil {
   let result =
     creature_names.read_within(
       file: "/folder/en-US.bin",
-      within_ms: 100,
+      within_ms: 1000,
       reader: fn() {
         process.send(pids, process.self())
         process.receive_forever(process.new_subject())
       },
     )
   assert result
-    == Error(creature_names.TimedOut(file: "/folder/en-US.bin", within_ms: 100))
-  let reader = open_wait.received(from: pids, what: "the reader's pid")
+    == Error(creature_names.TimedOut(file: "/folder/en-US.bin", within_ms: 1000))
+  // The reader sends its pid as its first act, so it is in the mailbox once the deadline has
+  // passed; a reader that never ran in the whole deadline fails here and does not hang the test.
+  let assert Ok(reader) = process.receive(pids, within: 5000)
+    as "the reader started within the deadline"
   assert !process.is_alive(reader)
     as "the reader is dead when read_within returns"
 }
