@@ -6,16 +6,20 @@
 //// - a creature the file holds no text for has no name, so the plan falls back to its
 ////   description;
 //// - a file that is missing, refused, or holds a name that is not UTF-16 is a failure that says
-////   so.
+////   so;
+//// - a read that never answers is ended at its deadline, and a reader that dies gives no
+////   answer: each is a failure that names the file, and the caller lives.
 
 import genesis_prime/data/language_file
 import genesis_prime/root/content/creature_names
 import genesis_prime/shared/creature/spawn
 import gleam/dict
+import gleam/erlang/process
 import gleam/set
 import shared/creature/spawn_support
 import support/fixture_tables
 import support/language_file_support
+import tools/open_wait
 import tools/owned_test
 
 /// Creature2 24066 (an Outbreak Squirg critter) holds name text 203078, 51597 (an Augmented
@@ -175,4 +179,82 @@ pub fn text_id_0_is_not_looked_up_in_the_file_test() -> Nil {
   }
   assert result == Ok(creature_names.Names(named: dict.new(), lacking: []))
     as "a file that holds a text under id 0 still gives a creature of text id 0 no name"
+}
+
+const never_in_a_test_ms = 3_600_000
+
+pub fn a_normal_read_returns_the_names_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let result = {
+    use file <- language_file_support.with_texts(texts: [
+      #(squirg_text, "Outbreak Squirg{p:Outbreak Squirg}"),
+    ])
+    creature_names.read(
+      file:,
+      tables: fixture_tables.shared(),
+      named: set.from_list([51_597]),
+      spawn_rows: [spawn_of(number: 1, creature_id: 24_066)],
+    )
+  }
+  assert result
+    == Ok(
+      creature_names.Names(
+        named: dict.from_list([#(24_066, "Outbreak Squirg{p:Outbreak Squirg}")]),
+        lacking: [#(51_597, spiderling_text)],
+      ),
+    )
+    as "the name the file holds comes back, and the creature whose text it lacks is counted"
+}
+
+pub fn a_name_read_that_never_answers_fails_at_the_deadline_with_the_file_named_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let result =
+    creature_names.read_within(
+      file: "/folder/en-US.bin",
+      within_ms: 100,
+      reader: fn() { process.receive_forever(process.new_subject()) },
+    )
+  let assert Error(creature_names.TimedOut(file:, within_ms:) as failure) =
+    result
+    as "a reader that blocks is a timeout"
+  assert file == "/folder/en-US.bin"
+  assert within_ms == 100
+  assert creature_names.describe(failure:)
+    == "the client's text file /folder/en-US.bin gave no names within 0.1 seconds, so its read was ended"
+}
+
+pub fn a_reader_that_crashes_is_a_failure_not_a_crash_of_the_caller_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let result =
+    creature_names.read_within(
+      file: "/folder/en-US.bin",
+      within_ms: never_in_a_test_ms,
+      reader: fn() {
+        process.kill(process.self())
+        process.receive_forever(process.new_subject())
+      },
+    )
+  let assert Error(creature_names.ReaderEnded(file:) as failure) = result
+    as "a reader that dies is a failure"
+  assert file == "/folder/en-US.bin"
+  assert creature_names.describe(failure:)
+    == "the reader of the client's text file /folder/en-US.bin ended before it answered"
+  assert process.is_alive(process.self()) as "the caller lives"
+}
+
+pub fn a_timed_out_reader_is_killed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let pids = process.new_subject()
+  let _ =
+    creature_names.read_within(
+      file: "/folder/en-US.bin",
+      within_ms: 100,
+      reader: fn() {
+        process.send(pids, process.self())
+        process.receive_forever(process.new_subject())
+      },
+    )
+  let reader = open_wait.received(from: pids, what: "the reader's pid")
+  assert !process.is_alive(reader)
+    as "the reader is dead when read_within returns"
 }

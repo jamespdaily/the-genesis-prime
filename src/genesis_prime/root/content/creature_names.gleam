@@ -19,6 +19,10 @@ pub type Failure {
   File(failure: language_file.ReadFailure)
   /// The file holds a name text that is not UTF-16.
   Text(creature_id: Int, text_id: Int, refusal: language_file.Refusal)
+  /// The reader gave no answer within `within_ms`, so it was ended.
+  TimedOut(file: String, within_ms: Int)
+  /// The reader ended without an answer.
+  ReaderEnded(file: String)
 }
 
 /// The names read: each creature's name by its Creature2 id, and the creatures whose name text
@@ -39,6 +43,7 @@ pub fn describe(failure failure: Failure) -> String {
       <> int.to_string(creature_id)
       <> ": "
       <> language_file.describe(refusal:)
+    TimedOut(..) | ReaderEnded(..) -> ""
   }
 }
 
@@ -52,9 +57,23 @@ pub fn read(
   spawn_rows spawn_rows: List(Row),
 ) -> Result(Names, Failure) {
   let ids = creature_attack_guess.name_ids(tables:, named:, spawn_rows:)
-  let reply = process.new_subject()
-  process.spawn(fn() { process.send(reply, names_in(file:, ids:)) })
-  process.receive_forever(reply)
+  read_within(file:, within_ms: reader_deadline_ms, reader: fn() {
+    names_in(file:, ids:)
+  })
+}
+
+/// How long the name read may take before it is ended: the server's own guess.
+pub const reader_deadline_ms = 60_000
+
+/// The answer of `reader`, run in a process of its own that is ended at `within_ms`, for the
+/// text file `file`.
+pub fn read_within(
+  file file: String,
+  within_ms within_ms: Int,
+  reader reader: fn() -> Result(Names, Failure),
+) -> Result(Names, Failure) {
+  let _ = #(file, within_ms, reader)
+  panic as "stub"
 }
 
 /// The names of the creatures `ids` gives (Creature2 id to name text id) from the language file
