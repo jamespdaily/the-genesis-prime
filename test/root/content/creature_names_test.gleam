@@ -245,7 +245,7 @@ pub fn a_reader_that_crashes_is_a_failure_not_a_crash_of_the_caller_test() -> Ni
 pub fn a_timed_out_reader_is_killed_test() -> Nil {
   use <- owned_test.run(60_000)
   let pids = process.new_subject()
-  let _ =
+  let result =
     creature_names.read_within(
       file: "/folder/en-US.bin",
       within_ms: 100,
@@ -254,6 +254,8 @@ pub fn a_timed_out_reader_is_killed_test() -> Nil {
         process.receive_forever(process.new_subject())
       },
     )
+  assert result
+    == Error(creature_names.TimedOut(file: "/folder/en-US.bin", within_ms: 100))
   let reader = open_wait.received(from: pids, what: "the reader's pid")
   assert !process.is_alive(reader)
     as "the reader is dead when read_within returns"
