@@ -665,7 +665,8 @@ pub type QuestsOfCharactersOfAccountsNamedRow {
 /// The quests recorded for the characters of the accounts with these login names,
 /// in the order of their characters and quest ids, with every column the fixture
 /// of a recorded session keeps (genesis_prime/platform/recording/fixture). A row of a
-/// state but 1 and 2 has no active entry, so its active columns are NULL. Only a
+/// state but 1 and 2 has no active entry, so its active columns and its two arrays of objects
+/// counted are NULL. Only a
 /// completed row (state 3) has a time (`character_quest_completed_has_a_time`):
 /// `completed_at_microseconds` is its Unix time in whole microseconds, the
 /// column's own precision, and 0 for a row of another state, since squirrel cannot
@@ -718,7 +719,8 @@ pub fn quests_of_characters_of_accounts_named(
   "-- The quests recorded for the characters of the accounts with these login names,
 -- in the order of their characters and quest ids, with every column the fixture
 -- of a recorded session keeps (genesis_prime/platform/recording/fixture). A row of a
--- state but 1 and 2 has no active entry, so its active columns are NULL. Only a
+-- state but 1 and 2 has no active entry, so its active columns and its two arrays of objects
+-- counted are NULL. Only a
 -- completed row (state 3) has a time (`character_quest_completed_has_a_time`):
 -- `completed_at_microseconds` is its Unix time in whole microseconds, the
 -- column's own precision, and 0 for a row of another state, since squirrel cannot

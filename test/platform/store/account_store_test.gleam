@@ -8008,7 +8008,7 @@ fn stored_slots(
 
 /// The quest rows the table holds for the character, in quest id order, with their versions:
 /// the quest, its state, whether it has a completed time, the time left of the quest and how
-/// many objects it has counted.
+/// many objects it has counted (a row not active holds NULL and counts none).
 fn stored_quests(
   store store: Store,
   character_id character_id: Int,
@@ -8017,7 +8017,7 @@ fn stored_quests(
     store:,
     character_id:,
     table: "character_quest",
-    columns: "quest_id, state::int, completed_at is not null, quest_ms_left, cardinality(used_spawn)",
+    columns: "quest_id, state::int, completed_at is not null, quest_ms_left, coalesce(cardinality(used_spawn), 0)",
     order: "quest_id",
     row: {
       use quest_id <- decode.field(1, decode.int)

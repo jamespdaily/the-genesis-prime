@@ -5,8 +5,9 @@
 -- (`character_quest_completed_has_a_time`): `completed_at` is its whole Unix seconds,
 -- and 0 for a row of another state, which the decode does not read, since squirrel
 -- cannot type a timestamptz or a computed column that may be NULL. The objects the
--- quest's objectives have counted are the two arrays `used_objective` and `used_spawn`,
--- empty for a row that has none.
+-- quest's objectives have counted are the two arrays `used_objective` and `used_spawn`: set
+-- for an active row, empty while it has counted none, and NULL for any other row
+-- (`character_quest_active_has_its_used_objects`).
 select
   quest_id,
   state::int as state,

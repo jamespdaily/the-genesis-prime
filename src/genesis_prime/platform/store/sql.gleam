@@ -2770,8 +2770,9 @@ pub type LoadQuestLogRow {
 /// (`character_quest_completed_has_a_time`): `completed_at` is its whole Unix seconds,
 /// and 0 for a row of another state, which the decode does not read, since squirrel
 /// cannot type a timestamptz or a computed column that may be NULL. The objects the
-/// quest's objectives have counted are the two arrays `used_objective` and `used_spawn`,
-/// empty for a row that has none.
+/// quest's objectives have counted are the two arrays `used_objective` and `used_spawn`: set
+/// for an active row, empty while it has counted none, and NULL for any other row
+/// (`character_quest_active_has_its_used_objects`).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -2822,8 +2823,9 @@ pub fn load_quest_log(
 -- (`character_quest_completed_has_a_time`): `completed_at` is its whole Unix seconds,
 -- and 0 for a row of another state, which the decode does not read, since squirrel
 -- cannot type a timestamptz or a computed column that may be NULL. The objects the
--- quest's objectives have counted are the two arrays `used_objective` and `used_spawn`,
--- empty for a row that has none.
+-- quest's objectives have counted are the two arrays `used_objective` and `used_spawn`: set
+-- for an active row, empty while it has counted none, and NULL for any other row
+-- (`character_quest_active_has_its_used_objects`).
 select
   quest_id,
   state::int as state,
@@ -3940,7 +3942,8 @@ pub type SavePlaceRow {
 /// (`gone` and `put`, both reading `saved`), so a stale save changes and deletes no
 /// entry, and a quest row the log leaves out takes its entries with it; a row's
 /// entries are the whole set, so a save with fewer replaces the stored ones. A row
-/// that holds none (a quest not active) has two empty arrays. The statement runs after
+/// that is not active has NULL in both, and an active row has two arrays, empty while it has
+/// counted none (`character_quest_active_has_its_used_objects`). The statement runs after
 /// lock_character_for_save.sql in one transaction: a statement takes its snapshot
 /// before it waits for a row another save holds, so without the lock a save that
 /// waited would delete or keep quest rows by the log the earlier save had not yet
@@ -4052,7 +4055,8 @@ pub fn save_place(
 -- (`gone` and `put`, both reading `saved`), so a stale save changes and deletes no
 -- entry, and a quest row the log leaves out takes its entries with it; a row's
 -- entries are the whole set, so a save with fewer replaces the stored ones. A row
--- that holds none (a quest not active) has two empty arrays. The statement runs after
+-- that is not active has NULL in both, and an active row has two arrays, empty while it has
+-- counted none (`character_quest_active_has_its_used_objects`). The statement runs after
 -- lock_character_for_save.sql in one transaction: a statement takes its snapshot
 -- before it waits for a row another save holds, so without the lock a save that
 -- waited would delete or keep quest rows by the log the earlier save had not yet
