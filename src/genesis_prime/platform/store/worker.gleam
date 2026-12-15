@@ -2967,7 +2967,10 @@ fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
           objective_ms_left:,
           kill_mask:,
           used: list.map(
-            list.zip(row.used_objective, row.used_spawn),
+            list.zip(
+              option.unwrap(row.used_objective, []),
+              option.unwrap(row.used_spawn, []),
+            ),
             fn(entry) { UsedSpawn(objective_index: entry.0, spawn_id: entry.1) },
           ),
         ))

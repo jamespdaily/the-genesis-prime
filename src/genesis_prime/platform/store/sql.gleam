@@ -2758,8 +2758,8 @@ pub type LoadQuestLogRow {
     quest_ms_left: Option(Int),
     objective_ms_left: Option(List(Int)),
     kill_mask: Option(List(Int)),
-    used_objective: List(Int),
-    used_spawn: List(Int),
+    used_objective: Option(List(Int)),
+    used_spawn: Option(List(Int)),
   )
 }
 
@@ -2794,8 +2794,11 @@ pub fn load_quest_log(
       decode.optional(decode.list(decode.int)),
     )
     use kill_mask <- decode.field(9, decode.optional(decode.list(decode.int)))
-    use used_objective <- decode.field(10, decode.list(decode.int))
-    use used_spawn <- decode.field(11, decode.list(decode.int))
+    use used_objective <- decode.field(
+      10,
+      decode.optional(decode.list(decode.int)),
+    )
+    use used_spawn <- decode.field(11, decode.optional(decode.list(decode.int)))
     decode.success(LoadQuestLogRow(
       quest_id:,
       state:,
