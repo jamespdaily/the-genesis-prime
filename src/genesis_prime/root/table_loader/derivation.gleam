@@ -4,6 +4,7 @@
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/experience
+import genesis_prime/character/generic_unlock
 import genesis_prime/character/loot_take
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -142,8 +143,11 @@ import gleam/set.{type Set}
 /// - The Skyplot plots: the seven HousingPlotInfo rows of that property, each with the plug and
 ///   build the house plot is sent with, whose missing rows fail the load
 ///   (genesis_prime/character/residence/skyplot_plots).
+/// - The entries of each GenericUnlockSet row, whose scope other than 0, entry count other than one
+///   or entry without a row fails the load (genesis_prime/character/generic_unlock).
 pub fn all() -> List(store.Derivation) {
   [
+    generic_unlock.derivation(),
     spell_tier.derivation(),
     appearance.derivation(),
     loadout.derivation(left_out: abilities_left_out),

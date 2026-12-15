@@ -1144,6 +1144,7 @@ pub fn request(
         session_epoch:,
         item:,
         learn: [],
+        unlock: [],
       )
   })
 }

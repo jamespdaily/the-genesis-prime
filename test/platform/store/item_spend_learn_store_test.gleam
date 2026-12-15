@@ -72,6 +72,7 @@ fn spend(
     stack_count:,
     charges:,
     learn:,
+    unlock: [],
   ))
 }
 
@@ -87,6 +88,7 @@ fn delete(
     session_epoch: epoch,
     item:,
     learn:,
+    unlock: [],
   ))
 }
 

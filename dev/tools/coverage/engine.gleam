@@ -643,6 +643,11 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x3ed",
       ),
       Missing(
+        type_number: 0x0400,
+        reason: "a dye's unlock is built for the sets the client's tables hold, each of one account entry: a set with several entries or a character scope is refused when the tables load; a use of a dye that unlocks only part of its set is not asked about, since 0x985 with 3 and the lists 0x983 and 0x984 are not sent; the one item the use takes from the stack is a guess, and an item whose row has no charge to take is answered as invalid",
+        fact_key: "opcode.0x400",
+      ),
+      Missing(
         type_number: 0x0570,
         reason: "the reply 0x56F is not sent, so the player's saved key bindings do not load",
         fact_key: "opcode.0x570",
