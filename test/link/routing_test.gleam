@@ -402,6 +402,34 @@ pub fn routing_table_test() -> Nil {
     as "0x06B2 is not taken outside 0x038C"
 }
 
+pub fn the_two_moves_are_routed_to_the_inventory_after_the_unit_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Both moves are sent inside the 0x038C carrier like every message of the world, by
+  // `SendWorldMessage` (opcode.0x12a, opcode.0x184); the character's rule takes them after the
+  // unit has read its facts, as it takes the item moves of 0x0182.
+  list.each([#(0x012A, "the move in"), #(0x0184, "the move out")], fn(row) {
+    let #(message_id, name) = row
+    assert routing.route(AtWorld, InsideWorldMessage, message_id)
+      == Ok(routing.Inventory)
+      as { name <> " is the inventory's row in the world" }
+    let assert Ok(routed) =
+      routing.placed(arrival: InsideWorldMessage, message_id:)
+      as { name <> " has a row inside the carrier" }
+    assert routed.owner == CharacterAfterUnit
+      as { name <> " is the character's after the unit" }
+    assert routed.reads == [LifeFact]
+      as { name <> " reads the life, as the other item rows do" }
+    assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
+      == Error(Nil)
+      as { name <> " is not taken in character select" }
+    assert routing.route(BeforeHelloReply, InsideWorldMessage, message_id)
+      == Error(Nil)
+      as { name <> " is not taken before the hello reply" }
+    assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
+      as { name <> " is not taken outside 0x038C" }
+  })
+}
+
 pub fn the_rotation_request_is_taken_by_the_character_inside_the_world_only_test() -> Nil {
   use <- owned_test.run(5000)
   // The recording `2026-12-03-select-gear-session` sends the 14 requests inside the 0x038C

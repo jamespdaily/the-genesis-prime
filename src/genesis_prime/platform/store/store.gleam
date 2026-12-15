@@ -937,6 +937,31 @@ pub type ItemsRequest {
     target: HeldItem,
     count: Int,
   )
+  /// Moves `count` of the stack `item` into the supply satchel, all or none: one statement that
+  /// lowers the stack's count by `count` (deleting the row when none is left) while the row is
+  /// held as `item` holds it, and sets the material of `material` to its `after` while the
+  /// satchel holds its `held`. Answered by `ItemsSaved`.
+  MoveToSatchel(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    item: HeldItem,
+    count: Int,
+    material: MaterialChange,
+  )
+  /// Moves material out of the supply satchel into the bags, all or none: one statement that sets
+  /// the material of `material` to its `after` while the satchel holds its `held`, raises each
+  /// stack of `grow` and makes a stack of the Item2 `item2_id` for each of `make`. Answered by
+  /// `Bought` with `amount` the satchel's count of the material after the move, and the rows made.
+  MoveFromSatchel(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    material: MaterialChange,
+    item2_id: Item2Id,
+    grow: List(StackGrowth),
+    make: List(NewStack),
+  )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
   /// this request too, with the TradeskillSchematic2 ids `learn` the use teaches (empty for

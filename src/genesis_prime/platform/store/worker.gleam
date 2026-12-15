@@ -108,16 +108,17 @@ import genesis_prime/platform/store/store.{
   FriendshipRefused, FriendshipSaved, Friendships, HealthRefused, HeldCurrency,
   HeldItem, Ignore, Info, InfoNotFound, ItemMade, ItemWords, Items,
   ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
-  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveItems,
-  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewNameBreaksRule,
-  NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter, NotHeld,
-  NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
-  ReadInfo, RemoveFriendship, RenameCharacter, Renamed, RetypeFriendship, Rival,
-  SaveAchievements, SaveBindPoint, SavePlace, SaveRefused, SaveTradeskills,
-  SchematicRefused, Schematics, Select, SellToVendor, SetAccountCurrency,
-  SetCurrency, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
-  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
-  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
+  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveFromSatchel,
+  MoveItems, MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
+  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
+  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
+  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
+  SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
+  Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
+  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnlockPath, UnsetItem,
+  UsedSpawn, World,
 }
 import gleam/bool
 import gleam/erlang/process.{type Name}
@@ -1133,6 +1134,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         learn:,
         unlock:,
       )
+    MoveToSatchel(..) | MoveFromSatchel(..) -> Ok(ItemsNotSaved)
     BuyFromVendor(
       account_id:,
       character_id:,
