@@ -1,5 +1,5 @@
 -module(server_tree_ffi).
--export([processes/1]).
+-export([processes/1, pool_processes/1, registered_pid/1]).
 
 %% Every process under the supervisor `Root` (not `Root`): the supervisors and
 %% the workers they run, found by reading `supervisor:which_children/1` of each
@@ -15,6 +15,53 @@
 -spec processes(pid()) -> [{pid(), pid(), binary(), binary(), binary()}].
 processes(Root) ->
     walk(Root, []).
+
+%% The supervisors a pool started and the processes under them: pog's pool is a `pgo_pool`
+%% gen_server, which `which_children` crashes, and it starts its `pgo_pool_sup` from its own
+%% init, so that is a process linked to the pool whose parent (first of its `$ancestors`) is the
+%% pool, by pid or by the name it is registered as. The processes are the ones `processes`
+%% gives, each with the pool as its supervisor; the child id of those linked to the pool is
+%% empty, since the pool is no supervisor and has none.
+-spec pool_processes(pid()) -> [{pid(), pid(), binary(), binary(), binary()}].
+pool_processes(Pool) ->
+    Parents = [Pool | [Name || {registered_name, Name} <- [process_info(Pool, registered_name)]]],
+    {links, Links} = process_info(Pool, links),
+    lists:foldl(
+      fun(Linked, Found) when is_pid(Linked) ->
+              case {started_as(Linked), parent(Linked)} of
+                  {<<"supervisor:", _/binary>> = Started, Parent} ->
+                      case lists:member(Parent, Parents) of
+                          true ->
+                              walk(Linked, [{Linked, Pool, Started, <<>>, registered(Linked)} | Found]);
+                          false -> Found
+                      end;
+                  _ -> Found
+              end;
+         (_Port, Found) -> Found
+      end,
+      [],
+      Links).
+
+%% The process registered under the name `Name` (text), as the Gleam `Result`; a name that is no
+%% atom of this node is registered by no process.
+-spec registered_pid(binary()) -> {ok, pid()} | {error, nil}.
+registered_pid(Name) ->
+    try whereis(binary_to_existing_atom(Name)) of
+        Pid when is_pid(Pid) -> {ok, Pid};
+        undefined -> {error, nil}
+    catch
+        error:badarg -> {error, nil}
+    end.
+
+parent(Pid) ->
+    case process_info(Pid, dictionary) of
+        {dictionary, Dictionary} ->
+            case proplists:get_value('$ancestors', Dictionary) of
+                [Parent | _] -> Parent;
+                _ -> none
+            end;
+        undefined -> none
+    end.
 
 walk(Supervisor, Seen) ->
     lists:foldl(

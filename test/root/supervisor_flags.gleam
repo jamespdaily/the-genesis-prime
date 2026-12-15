@@ -16,3 +16,9 @@ pub type Flags {
 /// caller with a message.
 @external(erlang, "supervisor_flags_ffi", "read")
 pub fn read(supervisor: Pid) -> Flags
+
+/// The restart intensity and the period of the running `simple_one_for_one` supervisor with
+/// this pid (a factory supervisor, as pgo's connection supervisor is), whose strategy `Flags`
+/// has no variant for; any supervisor of another strategy stops the caller with a message.
+@external(erlang, "supervisor_flags_ffi", "read_factory")
+pub fn read_factory(supervisor: Pid) -> #(Int, Int)
