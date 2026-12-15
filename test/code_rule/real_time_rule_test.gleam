@@ -1876,11 +1876,6 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       ),
       #("gate_part_runs_on_fresh_databases_test", "vendor-sweep", True),
       #(
-        "every_creature2_row_summons_the_same_after_the_drop_test",
-        "real-tables",
-        True,
-      ),
-      #(
         "the_committed_files_are_what_the_generator_makes_from_the_client_test",
         "client-suite",
         True,
@@ -1902,6 +1897,11 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         True,
       ),
       #("every_bind_place_names_a_world_row_test", "world-data", True),
+      #(
+        "every_creature2_row_summons_the_same_after_the_drop_test",
+        "world-data",
+        True,
+      ),
     ]
     as "the ten tests over the runner's limit are listed, each in its part, with a CI time over it"
   assert list.all(real, fn(row) { row.reason != "" })
@@ -1912,7 +1912,6 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       "bot-measure-exile",
       "bot-measure-dominion",
       "vendor-sweep",
-      "real-tables",
       "client-suite",
       "world-data",
     ]
@@ -1940,10 +1939,18 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
     let assert Ok(#(_, limit)) =
       list.find(limits, fn(entry) { entry.0 == row.part })
       as { row.function <> " is in a part with no limit of its own" }
-    assert limit <= row.ci_ms * 3
+    // The header of part_limits in `check`: three times the longest test the part lists.
+    let longest =
+      list.fold(real, 0, fn(most, other) {
+        case other.part == row.part {
+          True -> int.max(most, other.ci_ms)
+          False -> most
+        }
+      })
+    assert limit <= longest * 3
       as {
         row.part
-        <> "'s limit is not over three times its listed test's time on CI"
+        <> "'s limit is not within three times its longest listed test's time on CI"
       }
     assert limit > row.ci_ms
       as { row.part <> "'s limit is not over its listed test's time on CI" }

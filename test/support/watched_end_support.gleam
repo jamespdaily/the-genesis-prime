@@ -5,6 +5,9 @@
 import genesis_prime/platform/step/step
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid}
+import gleam/list
+import support/event_wait
+import support/mailbox_support
 import tools/open_wait
 
 /// How the watched process ends.
@@ -51,4 +54,18 @@ pub fn target(way: Way) -> #(Pid, fn() -> Nil) {
     Unheld -> fn() { Nil }
   }
   #(target, end)
+}
+
+/// Waits until a process holds a monitor on the target, for every way but `Unheld`, whose
+/// address finds no process. A monitor signal and an exit signal sent by other processes have no
+/// order between them, so a monitor set after `end` ran may find the target gone and give the
+/// reason `noproc`, which is told as `Crashed` and not as the stop `Shutdown` asks for.
+pub fn until_watched(target: Pid, way: Way) -> Nil {
+  case way {
+    Unheld -> Nil
+    Kill | Shutdown | Panic ->
+      event_wait.until("a process watches the target", fn() {
+        !list.is_empty(mailbox_support.monitored_by(target))
+      })
+  }
 }
