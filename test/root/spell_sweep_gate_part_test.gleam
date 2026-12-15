@@ -29,7 +29,7 @@ pub fn gate_part_runs_on_fresh_database_and_skips_without_client_test() -> Nil {
   let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
   let run =
     spell_sweep_support.gate_run(runs: spell_sweep_support.run_of(
-      faction_id: 166,
+      faction_id: spell_sweep_support.gate_faction,
     ))
   let verdict = gate.compare(baseline:, run:)
   list.each(verdict.notes, io.println)
@@ -50,7 +50,10 @@ pub fn gate_part_wall_time_is_measured_test() -> Nil {
   let #(runs, took_ms) =
     spell_sweep.timed(fn() {
       list.map(gate.classes, fn(class_id) {
-        spell_sweep_support.run_class(class_id:, faction_id: 166)
+        spell_sweep_support.run_class(
+          class_id:,
+          faction_id: spell_sweep_support.gate_faction,
+        )
       })
     })
   assert list.length(runs) == 6 as "the six classes ran"

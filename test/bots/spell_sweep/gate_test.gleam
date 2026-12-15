@@ -193,7 +193,11 @@ pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
   list.each(gate.classes, fn(class_id) {
     let held = list.filter(lines, fn(line) { line.class_id == class_id })
     assert list.length(held) == 28 as "28 lines for the class"
-    let rows = spell_sweep_support.expectations(class_id:, faction_id: 166)
+    let rows =
+      spell_sweep_support.expectations(
+        class_id:,
+        faction_id: spell_sweep_support.gate_faction,
+      )
     assert list.sort(
         list.map(held, fn(line) { line.spell4_id }),
         by: int.compare,

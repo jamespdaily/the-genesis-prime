@@ -6,7 +6,7 @@
 1	33802	refused 51	-
 1	57694	refused 51	-
 1	61053	no target	-
-1	32351	no target	-
+1	32351	cast	sample
 1	32132	no target	-
 1	54342	no target	-
 1	38964	refused 4	-
@@ -14,7 +14,7 @@
 1	57248	effect	-
 1	38787	refused 51	-
 1	54475	refused 285	-
-1	32358	cast	sample
+1	32358	cast	-
 1	32129	refused 151	-
 1	32320	effect	-
 1	32342	no target	-
@@ -41,11 +41,11 @@
 2	41477	refused 151	-
 2	41864	refused 151	-
 2	44471	no target	-
-2	51605	no target	-
+2	51605	cast	-
 2	41543	refused 4	-
 2	42894	no target	-
 2	41341	effect	-
-2	41623	no target	-
+2	41623	cast	-
 2	42803	effect	-
 2	52133	refused 51	-
 2	41429	no target	-
@@ -68,14 +68,14 @@
 3	32814	refused 151	-
 3	36233	refused 4	-
 3	36821	effect	-
-3	33359	no target	-
+3	33359	effect	-
 3	36009	no target	-
 3	33140	confirmed	-
 3	33081	effect	-
 3	32815	refused 4	-
 3	32999	refused 51	-
 3	33257	refused 51	-
-3	32943	no target	-
+3	32943	cast	sample
 3	33270	no target	-
 3	33345	refused 51	-
 3	32819	no target	-
@@ -94,7 +94,7 @@
 4	70975	refused 151	-
 4	41551	effect	-
 4	70757	no target	-
-4	41470	no target	-
+4	41470	cast	-
 4	29888	effect	-
 4	42338	no target	-
 4	41926	effect	-

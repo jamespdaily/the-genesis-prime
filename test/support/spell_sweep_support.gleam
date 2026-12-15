@@ -20,6 +20,11 @@ import support/login_support
 /// The level the sweep's characters are made at: the bag then holds every ability of the class.
 pub const level = 50
 
+/// The faction the gate's run and the baseline are taken at: the ring's creature 73492 is
+/// hostile to the Exile (167) only, so the Targeted abilities reach a hostile creature there
+/// and the baseline can show a lost effect.
+pub const gate_faction = 167
+
 /// What one class's sweep gave.
 pub type ClassRun {
   ClassRun(
