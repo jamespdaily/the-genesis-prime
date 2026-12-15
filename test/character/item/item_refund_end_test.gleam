@@ -19,12 +19,15 @@ import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/store/store
+import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
+import shared/item/item_charge_support
 import support/character_rule_driver_support as driver
 import support/facts_support
+import support/fixture_tables
 import tools/owned_test
 
 /// The Unix milliseconds the tests' firings are taken at.
@@ -192,4 +195,51 @@ pub fn a_refund_end_for_a_stack_already_sold_or_moved_sends_nothing_test() -> Ni
     assert !asks_the_store(outs) as { why <> ": nothing is written" }
     assert after.items == state.items as { why <> ": no item changes" }
   })
+}
+
+/// A load closes in memory the refund that ended at or before the entry (`0x1403d8bc0`, bit 3 of
+/// the flags), so that the entry, which sends it a window of 0, does not also send a 0x567 for it
+/// when the item timer is set (`item_refund.ends_at`): the stack that ended is held with bit 3
+/// set, the stack still inside its window and the stack that holds none are held as saved.
+pub fn an_entry_after_a_refunds_end_holds_it_closed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = fixture_tables.shared()
+  let held = fn(guid, bag_index, until) {
+    let item =
+      item_charge_support.held(
+        guid:,
+        item2: 14_838,
+        location: 1,
+        bag_index:,
+        count: 3,
+        charges: 1,
+      )
+    store.HeldItem(
+      ..item,
+      words: store.ItemWords(
+        ..item.words,
+        refund: option.map(until, fn(until_unix_ms) {
+          store.Refund(until_unix_ms:, unit_price: 67, currency_type_id: 1)
+        }),
+      ),
+    )
+  }
+  let entry =
+    item_charge_support.entry_of(
+      tables:,
+      held: [
+        held(901, 40, Some(now_unix_ms() - 1)),
+        held(902, 41, Some(now_unix_ms() + 60_000)),
+        held(903, 42, None),
+      ],
+      unset: [],
+    )
+  assert list.filter_map(entry.items, fn(item) {
+      case item.item_guid >= 901 && item.item_guid <= 903 {
+        True -> Ok(#(item.item_guid, item_refund.forfeited(words: item.words)))
+        False -> Error(Nil)
+      }
+    })
+    == [#(901, True), #(902, False), #(903, False)]
+    as "only the stack whose window ended before the entry is held closed"
 }

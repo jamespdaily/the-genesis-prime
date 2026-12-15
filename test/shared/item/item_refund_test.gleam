@@ -398,3 +398,31 @@ pub fn item_added_and_held_item_frames_carry_the_same_refund_fields_test() -> Ni
     )
   assert shared_item_of(without).refund_window_ms == 0 as "no offer is window 0"
 }
+
+pub fn a_load_closes_only_the_refunds_that_ended_at_or_before_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // #(why, the saved flags byte, the refund's end, the flags byte the load gives)
+  list.each(
+    [
+      #("an end after the load", 0, Some(1001), 0),
+      #("an end at the load", 0, Some(1000), 8),
+      #("an end before the load", 0, Some(999), 8),
+      #("an end before the load, other bits kept", 1, Some(999), 9),
+      #("no refund", 1, None, 1),
+    ],
+    fn(row) {
+      let #(why, flags, until, expected) = row
+      let refund = case until {
+        Some(moment) -> refund_until(moment)
+        None -> None
+      }
+      let assert [loaded] =
+        item_refund.marked_at_load(
+          items: [stack_with(words: refundable(refund:, item_flags: flags))],
+          now_unix_ms: 1000,
+        )
+        as "one item in, one item out"
+      assert loaded.words.item_flags == expected as { "0x1403d8bc0: " <> why }
+    },
+  )
+}

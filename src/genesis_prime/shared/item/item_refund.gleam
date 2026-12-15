@@ -123,6 +123,32 @@ pub fn ends_at(words words: ItemWords) -> Option(Int) {
   }
 }
 
+/// The items as a load holds them: each stack whose window ended at `now_unix_ms` or earlier
+/// has bit 3 set in memory, so that the entry, which sends such a stack a window of 0, does not
+/// also send it a 0x567 when the connection's timer is set (`ends_at`).
+pub fn marked_at_load(
+  items items: List(HeldItem),
+  now_unix_ms now_unix_ms: Int,
+) -> List(HeldItem) {
+  list.map(items, fn(item) {
+    case ends_at(words: item.words) {
+      Some(moment) if moment <= now_unix_ms -> forfeit(item:)
+      _ -> item
+    }
+  })
+}
+
+/// The item with bit 3 of its flags set.
+fn forfeit(item item: HeldItem) -> HeldItem {
+  HeldItem(
+    ..item,
+    words: ItemWords(
+      ..item.words,
+      item_flags: int.bitwise_or(item.words.item_flags, no_refund_bit),
+    ),
+  )
+}
+
 /// Whether two stacks may join: only when they hold the same open refund or neither holds one.
 /// Two stacks with different refunds are swapped instead (the client has one deadline for each
 /// stack).
@@ -155,16 +181,7 @@ pub fn closed_at(
 ) -> List(HeldItem) {
   list.filter_map(items, fn(item) {
     case ends_at(words: item.words) {
-      Some(moment) if moment <= now_unix_ms ->
-        Ok(
-          HeldItem(
-            ..item,
-            words: ItemWords(
-              ..item.words,
-              item_flags: int.bitwise_or(item.words.item_flags, no_refund_bit),
-            ),
-          ),
-        )
+      Some(moment) if moment <= now_unix_ms -> Ok(forfeit(item:))
       _ -> Error(Nil)
     }
   })
