@@ -82,15 +82,7 @@ fn row_faults(row row: Row) -> List(String) {
   let expected = row.expected
   let buy_word = expect.buy_word(expected:)
   let sale_word = expect.sale_word(expected:)
-  let buy_faults = case answer.word(answer: row.buy) == buy_word {
-    False -> [
-      "buy: the client says "
-      <> buy_word
-      <> ", the server "
-      <> describe(row.buy),
-    ]
-    True -> []
-  }
+  let buy_faults = word_fault(what: "buy", word: buy_word, answer: row.buy)
   case buy_word {
     "bought" ->
       list.flatten([
@@ -117,9 +109,27 @@ fn row_faults(row row: Row) -> List(String) {
     _ ->
       list.flatten([
         buy_faults,
-        absent_faults(what: "refund sale", answer: row.refund),
-        absent_faults(what: "sale", answer: row.sell),
+        word_fault(what: "refund sale", word: "not offered", answer: row.refund),
+        word_fault(what: "sale", word: "not offered", answer: row.sell),
       ])
+  }
+}
+
+/// The fault of an answer whose word is not the client's.
+fn word_fault(
+  what what: String,
+  word word: String,
+  answer answer: Answer,
+) -> List(String) {
+  case answer.word(answer:) == word {
+    True -> []
+    False -> [
+      what
+      <> ": the client says "
+      <> word
+      <> ", the server "
+      <> describe(answer),
+    ]
   }
 }
 
@@ -176,29 +186,9 @@ fn sale_faults(
   answer answer: Answer,
   due due: Int,
 ) -> List(String) {
-  case answer.word(answer:) == word {
-    False -> [
-      what
-      <> ": the client says "
-      <> word
-      <> ", the server "
-      <> describe(answer),
-    ]
-    True ->
-      case answer {
-        answer.Sold(gained:) -> credits_fault(what:, due:, got: gained)
-        _ -> []
-      }
-  }
-}
-
-/// A row the window does not list has no refund and no sale.
-fn absent_faults(what what: String, answer answer: Answer) -> List(String) {
-  case answer {
-    NotOffered -> []
-    answer -> [
-      what <> ": the client says not offered, the server " <> describe(answer),
-    ]
+  case word_fault(what:, word:, answer:), answer {
+    [], answer.Sold(gained:) -> credits_fault(what:, due:, got: gained)
+    faults, _ -> faults
   }
 }
 
@@ -222,15 +212,7 @@ pub fn sweep(
     Error(Nil) -> {
       let refused = answer.window_refusal(answer: opening)
       #(
-        list.map(expected, fn(each) {
-          Row(
-            expected: each,
-            buy: refused,
-            stacked: 0,
-            refund: NotTried,
-            sell: NotTried,
-          )
-        }),
+        list.map(expected, fn(each) { untried(expected: each, buy: refused) }),
         have,
       )
     }
@@ -247,6 +229,11 @@ pub fn sweep(
   }
 }
 
+/// A row with no stack bought or sold: the buy's answer and nothing tried after it.
+fn untried(expected expected: Expected, buy buy: Answer) -> Row {
+  Row(expected:, buy:, stacked: 0, refund: NotTried, sell: NotTried)
+}
+
 /// One row's buy, refund and sale, the bytes read beyond them and the credits the character holds
 /// after.
 fn row_of(
@@ -259,9 +246,7 @@ fn row_of(
   case answer.offered(window:, item2_id: expected.item2_id) {
     Error(missing) -> #(
       Row(
-        expected:,
-        buy: missing,
-        stacked: 0,
+        ..untried(expected:, buy: missing),
         refund: NotOffered,
         sell: NotOffered,
       ),
@@ -275,40 +260,22 @@ fn row_of(
         answer.Bought(..), Ok(added) -> {
           let #(refund, have, credits) =
             sell_stack(seat:, added:, have:, credits:)
+          let row =
+            Row(..untried(expected:, buy:), stacked: added.stack_count, refund:)
           case refund {
             answer.Sold(..) ->
               sell_after_window(
                 seat:,
                 listed:,
                 expected:,
-                row: Row(
-                  expected:,
-                  buy:,
-                  stacked: added.stack_count,
-                  refund:,
-                  sell: NotTried,
-                ),
+                row:,
                 have:,
                 credits:,
               )
-            _ -> #(
-              Row(
-                expected:,
-                buy:,
-                stacked: added.stack_count,
-                refund:,
-                sell: NotTried,
-              ),
-              have,
-              credits,
-            )
+            _ -> #(row, have, credits)
           }
         }
-        _, _ -> #(
-          Row(expected:, buy:, stacked: 0, refund: NotTried, sell: NotTried),
-          have,
-          credits,
-        )
+        _, _ -> #(untried(expected:, buy:), have, credits)
       }
     }
   }

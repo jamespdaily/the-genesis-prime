@@ -82,21 +82,23 @@ pub fn item_rows() -> List(ItemRow) {
   stored().1
 }
 
-/// The expectation of every `vendor_item` row, from the client's raw rows.
+/// The expectation of every `vendor_item` row, from the client's raw rows, built once for the run.
 pub fn expectations() -> List(Expected) {
-  let assert Ok(rows) =
-    expect.of_rows(
-      tables: client_tables.shared(),
-      vendors: stored().0,
-      rows: item_rows(),
-    )
-    as "every stock row names rows the client's tables hold"
-  rows
+  database_support.once("vendor_sweep_expectations", fn() {
+    let assert Ok(rows) =
+      expect.of_rows(
+        tables: client_tables.shared(),
+        vendors: stored().0,
+        rows: item_rows(),
+      )
+      as "every stock row names rows the client's tables hold"
+    rows
+  })
 }
 
 /// The faction of the character that stands by a vendor: the Dominion's (166) for a vendor of
-/// the Dominion (170), the Exile's (167) for one of the Exile (171). A vendor of any other faction stops the
-/// run, since no friendly faction is known for it.
+/// the Dominion (170), the Exile's (167) for one of the Exile (171). A vendor of any other
+/// faction stops the run, since no friendly faction is known for it.
 pub fn friendly_faction(vendor_faction vendor_faction: Int) -> Int {
   case vendor_faction {
     170 -> 166

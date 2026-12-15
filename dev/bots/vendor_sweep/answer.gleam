@@ -76,8 +76,8 @@ pub fn buy(
   }
 }
 
-/// The answer a sale's messages make: `credits_before` held. A generic error or a 0x56A refuses; credits
-/// that rose by what the Buyback entry says the vendor paid is sold; any other move is a
+/// The answer a sale's messages make: `credits_before` held. A generic error or a 0x56A refuses;
+/// credits that rose by what the Buyback entry says the vendor paid is sold; any other move is a
 /// mismatch, naming the rise and the entry's amount; no message at all is no answer.
 pub fn sale(
   answer answer: item_bot.Answer,
