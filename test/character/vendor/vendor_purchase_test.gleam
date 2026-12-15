@@ -455,7 +455,8 @@ pub fn a_bought_stack_is_stamped_with_a_deadline_and_its_unit_price_test() -> Ni
 pub fn a_buy_never_joins_a_held_stack_and_uses_empty_slots_test() -> Nil {
   use <- owned_test.run(10_000)
   // Jim, 2026-12-13: a vendor buy never joins a held stack, for the stack it makes carries a
-  // refund the held one does not. 14838 stacks to 50: slot 1 holds a full stack, slot 3 holds
+  // refund the held one does not, and the client keeps one deadline and one price record for
+  // each held item (`0x140569d30.refund`). 14838 stacks to 50: slot 1 holds a full stack, slot 3 holds
   // 48 and slot 0 is empty; 5 are bought.
   let plain = store.ItemWords(..store.plain_words, charges: 1)
   let items = [
