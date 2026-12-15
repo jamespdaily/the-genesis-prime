@@ -2247,6 +2247,19 @@ pub fn a_missing_language_file_stops_the_load_with_its_path_test() -> Nil {
     as "the start's message names the file"
 }
 
+pub fn the_load_refuses_with_the_file_named_when_the_name_read_times_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let error =
+    content.NamesFailed(creature_names.TimedOut(
+      file: "/folder/en-US.bin",
+      within_ms: creature_names.reader_deadline_ms,
+    ))
+  assert string.contains(content.describe(error:), "/folder/en-US.bin")
+    as "the start's message names the file"
+  assert string.contains(content.describe(error:), "60.0 seconds")
+    as "and the deadline"
+}
+
 pub fn a_refused_language_file_stops_the_load_with_the_reason_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())

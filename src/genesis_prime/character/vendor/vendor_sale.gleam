@@ -122,6 +122,7 @@ import genesis_prime/shared/item/buyback.{
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
 import gleam/bit_array
@@ -276,6 +277,7 @@ pub fn take(
   facts facts: Facts,
   tables tables: table_store.Tables,
   vendors vendors: vendor.Vendors,
+  now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   let wanted = wanted(asked:)
@@ -304,6 +306,7 @@ pub fn take(
         player:,
         facts:,
         tables:,
+        now_unix_ms:,
         logged:,
       )
   }
@@ -337,6 +340,7 @@ fn sold_to(
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   use picked <- result.try(case wanted {
@@ -348,9 +352,10 @@ fn sold_to(
         vendor: window.vendor,
         items:,
         tables:,
+        now_unix_ms:,
         logged:,
       )
-    Junk -> junk(vendor: window.vendor, items:, tables:)
+    Junk -> junk(vendor: window.vendor, items:, tables:, now_unix_ms:)
   })
   case picked {
     Stopped(taken:) -> Ok(taken)
@@ -461,6 +466,7 @@ fn part(
   vendor stock: vendor.Vendor,
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Picked, Refusal) {
   use <- bool.guard(quantity == 0, Ok(stopped(code: no_quantity, logged:)))
@@ -479,7 +485,15 @@ fn part(
         logged:,
       ))
     Ok(item) ->
-      checked(item:, quantity:, label:, vendor: stock, tables:, logged:)
+      checked(
+        item:,
+        quantity:,
+        label:,
+        vendor: stock,
+        tables:,
+        now_unix_ms:,
+        logged:,
+      )
   }
 }
 
@@ -492,6 +506,7 @@ fn checked(
   label label: String,
   vendor stock: vendor.Vendor,
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Picked, Refusal) {
   let Item2Id(raw_id) = item.item2_id
@@ -535,8 +550,19 @@ fn checked(
     item_property.sellable(tables:, item2_id: raw_id)
     |> result.replace_error(no_row),
   )
-  use <- bool.guard(!sellable, Ok(stopped(code: wont_buy, logged:)))
-  use price <- result.try(each_pays(item:, vendor: stock, tables:))
+  // An item with an open refund is sold back whatever its row says: the client's
+  // CheckItemSellable returns before it reads the row's price (`0x1403d6a10`).
+  let refunding = item_refund.is_open(words: item.words, now_unix_ms:)
+  use <- bool.guard(
+    !sellable && !refunding,
+    Ok(stopped(code: wont_buy, logged:)),
+  )
+  use price <- result.try(each_pays(
+    item:,
+    vendor: stock,
+    tables:,
+    now_unix_ms:,
+  ))
   case item.location {
     _ if price.amount == 0 -> Ok(stopped(code: wont_buy, logged:))
     location if location != worn_location && location != inventory_location ->
@@ -564,14 +590,25 @@ fn checked(
   }
 }
 
-/// What the vendor pays for one of the item, in the currency of its price.
+/// What the vendor pays for one of the item, in the currency of its price: the unit price of
+/// its open refund when it has one, else its row's (`0x14041bcc0`: the item's own price
+/// replaces the row's while bit 3 is clear and the price holds an amount).
 fn each_pays(
   item item: HeldItem,
   vendor stock: vendor.Vendor,
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
 ) -> Result(item_price.SellPrice, Refusal) {
-  item_price.sell_price(tables:, item2_id: item.item2_id)
-  |> result.replace_error(NoItemRow(item2_id: item.item2_id))
+  case item_refund.open(words: item.words, now_unix_ms:) {
+    Some(refund) ->
+      Ok(item_price.SellPrice(
+        currency_type_id: refund.currency_type_id,
+        amount: refund.unit_price,
+      ))
+    None ->
+      item_price.sell_price(tables:, item2_id: item.item2_id)
+      |> result.replace_error(NoItemRow(item2_id: item.item2_id))
+  }
   |> result.map(fn(price) {
     item_price.paid(price:, multiplier: stock.sell_multiplier)
   })
@@ -582,11 +619,14 @@ fn junk(
   vendor stock: vendor.Vendor,
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
 ) -> Result(Picked, Refusal) {
   items
   |> list.filter(fn(item) { item.location == inventory_location })
   |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
-  |> list.try_map(fn(item) { junk_stack(item:, vendor: stock, tables:) })
+  |> list.try_map(fn(item) {
+    junk_stack(item:, vendor: stock, tables:, now_unix_ms:)
+  })
   |> result.map(fn(stacks) {
     Picked(
       currency_type_id: currency.credits_type,
@@ -600,6 +640,7 @@ fn junk_stack(
   item item: HeldItem,
   vendor stock: vendor.Vendor,
   tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
 ) -> Result(Option(SoldItem), Refusal) {
   let Item2Id(raw_id) = item.item2_id
   let no_row = NoItemRow(item2_id: item.item2_id)
@@ -611,8 +652,14 @@ fn junk_stack(
     item_property.sellable(tables:, item2_id: raw_id)
     |> result.replace_error(no_row),
   )
-  use <- bool.guard(!sellable, Ok(None))
-  use price <- result.try(each_pays(item:, vendor: stock, tables:))
+  let refunding = item_refund.is_open(words: item.words, now_unix_ms:)
+  use <- bool.guard(!sellable && !refunding, Ok(None))
+  use price <- result.try(each_pays(
+    item:,
+    vendor: stock,
+    tables:,
+    now_unix_ms:,
+  ))
   use <- bool.guard(
     !item_price.is_credit_price(price:) || price.amount == 0,
     Ok(None),

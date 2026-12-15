@@ -107,8 +107,8 @@ pub type RouteKey {
 /// The table name of the book in a content term.
 const book_table = "spawn_route_book"
 
-/// Stores the book under the content key, once (`store.put_content`: a key holds one value for the
-/// life of the VM).
+/// Stores the book under the content key, once (`store.put_content`: a second write under the key
+/// stops the caller).
 pub fn put(key key: Key, book book: RouteBook) -> Nil {
   store.put_content(key:, table: book_table, id: 0, value: book)
 }

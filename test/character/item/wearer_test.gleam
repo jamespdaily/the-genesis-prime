@@ -145,6 +145,7 @@ pub fn the_checker_holds_what_the_character_holds_test() -> Nil {
         charges: 0,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
   assert checker([held], False, [], []).items == [held]

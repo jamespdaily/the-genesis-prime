@@ -823,9 +823,9 @@ fn world(
 /// them. A creature is started by the creature supervisor with the rule of its
 /// spawn, no name, and a reach that sends only its map, through the map's run
 /// (`World.map_tells`), and finds the run that started it by that run's pid. The server's tree and the tests start the world with this
-/// function. A unit's sends to its host (`ToLink`, `ToCharacter`) go where `unit_reach` sends
-/// them; the server's `unit_reach` is `watch_only`, which drops every send, so nothing a unit
-/// tells its host arrives until a host is wired to it.
+/// function. A unit's sends to its host (`ToLink`, `ToCharacter`) go where
+/// `unit_reach` sends them; the server's `unit_reach` sends each to a
+/// connection (`unit_sent_to_a_connection`).
 pub fn add_world(
   tree tree: supervisor.Builder,
   world world: World,

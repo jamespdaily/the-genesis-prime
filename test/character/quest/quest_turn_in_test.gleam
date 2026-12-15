@@ -955,6 +955,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         NewStack(
@@ -966,6 +967,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         NewStack(
@@ -977,6 +979,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -993,6 +996,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
           NewStack(
@@ -1004,6 +1008,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ],
@@ -1036,6 +1041,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         NewStack(
@@ -1047,6 +1053,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         NewStack(
@@ -1058,6 +1065,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         NewStack(
@@ -1069,6 +1077,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
         NewStack(
@@ -1080,6 +1089,7 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1207,6 +1217,7 @@ pub fn a_quest_reward_with_random_stats_is_made_rolled_test() -> Nil {
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1224,6 +1235,7 @@ pub fn a_quest_reward_with_random_stats_is_made_rolled_test() -> Nil {
         charges: 3,
         item_flags: 0,
         expires_at_unix_ms: None,
+        refund: None,
       ),
     )
   let assert quest_turn_in.Saved(items:, rewards:, ..) =
@@ -1515,6 +1527,7 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
             charges: 0,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ]),
@@ -1540,6 +1553,7 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
               charges: 0,
               item_flags: 0,
               expires_at_unix_ms: None,
+              refund: None,
             ),
           ),
         ],
@@ -1585,6 +1599,7 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
             charges:,
             item_flags: 0,
             expires_at_unix_ms: None,
+            refund: None,
           ),
         ),
       ] = one.make
@@ -1600,6 +1615,7 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
           charges:,
           item_flags: 0,
           expires_at_unix_ms: None,
+          refund: None,
         ),
       )
     })

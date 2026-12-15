@@ -9,6 +9,7 @@ import character/world_entry_support
 import genesis_prime/character/item/inventory.{
   type Effect, type Moving, type Taken, Send,
 }
+import genesis_prime/data/message/item_flags_changed
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id.{Item2Id}
@@ -83,16 +84,30 @@ pub fn held_with(
       charges: 0,
       item_flags:,
       expires_at_unix_ms: None,
+      refund: None,
     ),
   )
 }
 
-/// The rule's answer to a 0x182 of the Engineer of the tests, alive and out of combat.
+/// The rule's answer to a 0x182 of the Engineer of the tests, alive and out of combat, at
+/// time 0.
 pub fn take(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
   from from: #(Int, Int),
   to to: #(Int, Int),
+) -> Result(Taken, inventory.Refusal) {
+  take_at(items:, tables:, from:, to:, now_unix_ms: 0)
+}
+
+/// The rule's answer to a 0x182 of the Engineer of the tests, alive and out of combat, at
+/// the time given.
+pub fn take_at(
+  items items: List(HeldItem),
+  tables tables: table_store.Tables,
+  from from: #(Int, Int),
+  to to: #(Int, Int),
+  now_unix_ms now_unix_ms: Int,
 ) -> Result(Taken, inventory.Refusal) {
   inventory.take(
     items:,
@@ -100,10 +115,26 @@ pub fn take(
     tables:,
     wearer: equip_requirement_support.engineer(),
     bag_slots: 0,
+    now_unix_ms:,
     asked: inventory.MoveRequested(ItemMove(
       from: item_place.ItemPlace(location: from.0, bag_index: from.1),
       to: item_place.ItemPlace(location: to.0, bag_index: to.1),
     )),
+  )
+}
+
+/// The held item with a refund (a credit price of 5 for each item) that ends at `until`.
+pub fn refunding(item item: HeldItem, until until: Int) -> HeldItem {
+  HeldItem(
+    ..item,
+    words: store.ItemWords(
+      ..item.words,
+      refund: Some(store.Refund(
+        until_unix_ms: until,
+        unit_price: 5,
+        currency_type_id: 1,
+      )),
+    ),
   )
 }
 
@@ -124,6 +155,20 @@ pub fn moves_of(moving: Moving) -> List(store.ItemMove) {
   let assert inventory.Moved(moves:, ..) = moving.change
     as "a 0x182 onto an empty slot or a different item is saved as moves"
   moves
+}
+
+/// The guid and flags byte of each 0x567 among the frames.
+pub fn flags_in(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == item_flags_changed.message_id {
+      True -> {
+        let assert Ok(changed) = item_flags_changed.decode(frame.body)
+          as "the client's reader reads the 0x567"
+        Ok(#(changed.item_guid, changed.item_flags))
+      }
+      False -> Error(Nil)
+    }
+  })
 }
 
 /// The frames the effects write.
