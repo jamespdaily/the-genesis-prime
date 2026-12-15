@@ -753,11 +753,11 @@ const counted_mask = 0x303
 /// How many of the Item2 the player holds in the counted locations: the sum of the
 /// stacks there (a stack's `stack_count`), which a collect objective takes as its
 /// progress, plus the supply satchel's count of the Item2's material, which the client adds
-/// when the mask holds bit 1 (`0x1403ac840`, `genesis_prime/character/item/supply_satchel`). Locations 8
-/// and 9 are counted as the client counts them. The server places no item there and refuses
-/// a move there (the inventory's 3 to 99 guard), so the count is 0 there on both sides; no
-/// client text names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds them): a
-/// gap, listed in `gaps()`.
+/// when the mask holds bit 1 (`0x1403ac840`, `genesis_prime/character/item/supply_satchel`).
+/// Locations 8 and 9 are counted as the client counts them. The server places no item there
+/// and refuses a move there (the inventory's 3 to 99 guard), so the count is 0 there on both
+/// sides; no client text names what 8 and 9 are (InventoryConstructor `0x1403faa60` builds
+/// them): a gap, listed in `gaps()`.
 pub fn held_count(
   tables tables: table_store.Tables,
   items items: List(HeldItem),

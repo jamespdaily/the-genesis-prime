@@ -126,16 +126,13 @@ pub fn route(
     Ok(material_id) -> {
       let before = held_of(held, material_id)
       let added = add(held: before, count:, limit: limit(tables:))
-      case added.stored == before {
-        True -> Routed(changes: [], returned: count)
-        False ->
-          Routed(
-            changes: [
-              MaterialChange(material_id:, held: before, after: added.stored),
-            ],
-            returned: added.returned,
-          )
+      let changes = case added.stored == before {
+        True -> []
+        False -> [
+          MaterialChange(material_id:, held: before, after: added.stored),
+        ]
       }
+      Routed(changes:, returned: added.returned)
     }
   }
 }

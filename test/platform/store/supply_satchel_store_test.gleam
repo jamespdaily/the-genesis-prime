@@ -33,28 +33,7 @@ const count_check = "character_supply_satchel_count_fits_16_bits"
 
 const material_check = "character_supply_satchel_material_below_512"
 
-/// A saved take of a drop that goes wholly to the satchel: the changes and no stack.
-fn satchel_only(
-  changes changes: List(store.MaterialChange),
-) -> vendor_purchase.Purchase {
-  let tables = character_tables.shared()
-  let assert Ok(Asks(purchase:, ..)) =
-    vendor_purchase.looted(
-      item2_id: Item2Id(stackable),
-      count: 1,
-      materials: [],
-      items: [],
-      currencies: currency.from_held(held: []),
-      tables:,
-      now_unix_ms: 1_745_526_400_000,
-      logged: set.new(),
-    )
-    as "the bags have room for the drop"
-  let purchase = vendor_purchase.rolled(purchase:, tables:, entropy: <<>>)
-  vendor_purchase.Purchase(..purchase, grow: [], make: [], satchel: changes)
-}
-
-/// The same take with a stack made beside the changes.
+/// A saved take of a drop with a stack made beside the changes.
 fn with_a_stack(
   changes changes: List(store.MaterialChange),
 ) -> vendor_purchase.Purchase {
@@ -73,6 +52,13 @@ fn with_a_stack(
     as "the bags have room for the drop"
   let purchase = vendor_purchase.rolled(purchase:, tables:, entropy: <<>>)
   vendor_purchase.Purchase(..purchase, satchel: changes)
+}
+
+/// The same take going wholly to the satchel: the changes and no stack.
+fn satchel_only(
+  changes changes: List(store.MaterialChange),
+) -> vendor_purchase.Purchase {
+  vendor_purchase.Purchase(..with_a_stack(changes:), grow: [], make: [])
 }
 
 fn asked(

@@ -314,6 +314,8 @@ pub opaque type State {
     /// The titles the store holds, as it held them, in title id order: the character keeps them
     /// whole (an id the CharacterTitle table lacks included) and a play's 0x18B is built from them.
     titles: List(store.HeldTitle),
+    /// The crafting materials the supply satchel holds, as the store held them, in material id
+    /// order: the character keeps them whole and a play's 0x25E counts are built from them.
     materials: List(store.HeldMaterial),
     /// The ignored and rival entries the store holds, as it held them, in friendship id order:
     /// the character keeps them whole and a play's 0x3be is built from them.
@@ -383,6 +385,7 @@ pub opaque type State {
     achievements: List(store.HeldAchievement),
     /// The titles the character holds, as the store held them; a map change keeps the stay's own.
     titles: List(store.HeldTitle),
+    /// The supply satchel's counts as the store held them; a map change keeps the stay's own.
     materials: List(store.HeldMaterial),
     /// The ignored and rival entries the character holds, as the store held them; a map change
     /// keeps the stay's own.

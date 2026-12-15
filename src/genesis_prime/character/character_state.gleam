@@ -85,7 +85,8 @@ pub fn item_proficiencies(
 
 /// 0x025E for the character at its class with its `experience`, the `rest_experience` pool
 /// (the word the client's GetRestXp reads, `opcode.0x25e`), `currencies`, `standings` and the
-/// supply satchel's `materials`, the class's item proficiencies, the client's start values, and every other field 0 or empty.
+/// supply satchel's `materials`, the class's item proficiencies, the client's start values, and
+/// every other field 0 or empty.
 pub fn frame(
   tables tables: table_store.Tables,
   character character: Character,
