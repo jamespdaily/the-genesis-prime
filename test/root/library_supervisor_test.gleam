@@ -19,7 +19,6 @@
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{None}
 import gleam/otp/static_supervisor
 import gleam/result
 import gleam/string
@@ -213,14 +212,12 @@ const our_modules = [
   "gleam@otp@static_supervisor", "gleam@otp@factory_supervisor",
 ]
 
+/// One listener started as the server starts it, whose connections run the leaving rule.
 fn started_listener() -> ask_support.Server {
-  ask_support.start_driven(
+  ask_support.start_on(
+    time: driven_time.new(),
     rule: leaving_rule.rule(),
     directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-    wire_recorder: None,
-    scripts: ask_support.driven_scripts(driven_time.new()),
-    registry: None,
-    locate: fn(_address) { Error(Nil) },
     with: fn(builder) { builder },
   )
 }
