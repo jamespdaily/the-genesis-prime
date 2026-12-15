@@ -56,9 +56,9 @@
 //// - **A map ends.** Maps' monitor drops it, so the next find starts it
 ////   again, empty. Its players' connections watch it and end.
 //// - **Maps restarts.** It is the third child under `rest_for_one`, so the
-////   creature, unit and map supervisors restart with it and every
-////   creature, unit and map ends: a registry that lost its list must not start a
-////   second copy of a running map. Every player's connection ends, and its client
+////   creature, unit and map supervisors restart with it and every creature,
+////   unit and map ends: a registry that lost its list must not start a second
+////   copy of a running map. Every player's connection ends, and its client
 ////   logs in again.
 //// - **A map starts its creatures while Maps waits.** Maps holds the call that
 ////   starts a map until the map has started, and the map starts its creatures as
