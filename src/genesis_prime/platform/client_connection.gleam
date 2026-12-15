@@ -342,7 +342,7 @@ pub fn end_for(
   about about: About,
   text text: String,
 ) -> Handled(session, ask) {
-  Done(session, [log(about:, level: LogError, text:), Stop])
+  ended_at_once(session:, about:)(LogError, text)
 }
 
 /// The step of a rule that took bytes or an answer before the connection was
