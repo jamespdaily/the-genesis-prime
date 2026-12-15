@@ -141,7 +141,7 @@ fn asked_within(
       Error(Nil) -> ask_support.monotonic_ms() >= started_ms + wait_ms
     }
   })
-  let asked = case
+  case
     already_there.look(
       from: outcome,
       because: "the wait sent what it took from the mailbox before it ended",
@@ -153,7 +153,6 @@ fn asked_within(
       NoAnswerInTime
     }
   }
-  asked
 }
 
 /// A transaction of the test that holds the row lock of the character, until the release.
