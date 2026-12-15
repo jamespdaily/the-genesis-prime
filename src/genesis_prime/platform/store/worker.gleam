@@ -1134,7 +1134,42 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         learn:,
         unlock:,
       )
-    MoveToSatchel(..) | MoveFromSatchel(..) -> Ok(ItemsNotSaved)
+    MoveToSatchel(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      item:,
+      count:,
+      material:,
+    ) ->
+      move_to_satchel(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        item:,
+        count:,
+        material:,
+      )
+    MoveFromSatchel(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      material:,
+      item2_id:,
+      grow:,
+      make:,
+    ) ->
+      move_from_satchel(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        material:,
+        item2_id:,
+        grow:,
+        make:,
+      )
     BuyFromVendor(
       account_id:,
       character_id:,
@@ -2010,45 +2045,183 @@ fn buy_from_vendor(
     Bought(
       amount: first.amount,
       made: list.filter_map(rows, fn(row) {
-        case
-          row.item_guid,
-          row.location,
-          row.bag_index,
-          row.stack_count,
-          row.random_stats,
-          row.charges,
-          row.item_flags
-        {
-          Some(item_guid),
-            Some(location),
-            Some(bag_index),
-            Some(stack_count),
-            Some(random_stats),
-            Some(charges),
-            Some(item_flags)
-          ->
-            Ok(HeldItem(
-              item_guid:,
-              item2_id:,
-              location:,
-              bag_index:,
-              stack_count:,
-              words: ItemWords(
-                random_stats:,
-                charges:,
-                item_flags:,
-                expires_at_unix_ms: row.expires_at_unix_ms,
-                refund: refund_of(
-                  until_unix_ms: row.refund_until_unix_ms,
-                  unit_price: row.refund_unit_price,
-                  currency_type_id: row.refund_currency_type_id,
-                ),
-              ),
-            ))
-          _, _, _, _, _, _, _ -> Error(Nil)
-        }
+        made_with_refund(
+          item2_id:,
+          item_guid: row.item_guid,
+          location: row.location,
+          bag_index: row.bag_index,
+          stack_count: row.stack_count,
+          random_stats: row.random_stats,
+          charges: row.charges,
+          item_flags: row.item_flags,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+          refund_until_unix_ms: row.refund_until_unix_ms,
+          refund_unit_price: row.refund_unit_price,
+          refund_currency_type_id: row.refund_currency_type_id,
+        )
       }),
     )
+  })
+}
+
+/// The stack of the Item2 `item2_id` a purchase or a move out made, with its refund, from the
+/// columns of the row the statement returned for it; no stack when the row is the one with none
+/// made. (`made_item` is for the statements whose stacks carry no refund.)
+fn made_with_refund(
+  item2_id item2_id: Item2Id,
+  item_guid item_guid: Option(Int),
+  location location: Option(Int),
+  bag_index bag_index: Option(Int),
+  stack_count stack_count: Option(Int),
+  random_stats random_stats: Option(Int),
+  charges charges: Option(Int),
+  item_flags item_flags: Option(Int),
+  expires_at_unix_ms expires_at_unix_ms: Option(Int),
+  refund_until_unix_ms refund_until_unix_ms: Option(Int),
+  refund_unit_price refund_unit_price: Option(Int),
+  refund_currency_type_id refund_currency_type_id: Option(Int),
+) -> Result(HeldItem, Nil) {
+  case
+    item_guid,
+    location,
+    bag_index,
+    stack_count,
+    random_stats,
+    charges,
+    item_flags
+  {
+    Some(item_guid),
+      Some(location),
+      Some(bag_index),
+      Some(stack_count),
+      Some(random_stats),
+      Some(charges),
+      Some(item_flags)
+    ->
+      Ok(HeldItem(
+        item_guid:,
+        item2_id:,
+        location:,
+        bag_index:,
+        stack_count:,
+        words: ItemWords(
+          random_stats:,
+          charges:,
+          item_flags:,
+          expires_at_unix_ms:,
+          refund: refund_of(
+            until_unix_ms: refund_until_unix_ms,
+            unit_price: refund_unit_price,
+            currency_type_id: refund_currency_type_id,
+          ),
+        ),
+      ))
+    _, _, _, _, _, _, _ -> Error(Nil)
+  }
+}
+
+/// A move into the supply satchel: move_to_satchel.sql, answered with `ItemsSaved` when it
+/// lowered or deleted the stack and set the satchel's count.
+fn move_to_satchel(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  item item: store.HeldItem,
+  count count: Int,
+  material material: store.MaterialChange,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.move_to_satchel(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      item.item_guid,
+      item.location,
+      item.bag_index,
+      item.stack_count,
+      count,
+      material.material_id,
+      material.held,
+      material.after,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [_] -> ItemsSaved
+      _ -> panic as "the statement moves one stack or none"
+    }
+  })
+}
+
+/// A move out of the supply satchel: move_from_satchel.sql, answered with `Bought` whose amount
+/// is the satchel's count after the move and whose made stacks are the rows it inserted.
+fn move_from_satchel(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  material material: store.MaterialChange,
+  item2_id item2_id: Item2Id,
+  grow grow: List(store.StackGrowth),
+  make make: List(store.NewStack),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let Item2Id(item2) = item2_id
+  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.move_from_satchel(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      material.material_id,
+      material.held,
+      material.after,
+      item2,
+      list.map(grow, fn(growth) { growth.item_guid }),
+      list.map(grow, fn(growth) { growth.held_count }),
+      list.map(grow, fn(growth) { growth.new_count }),
+      list.map(make, fn(stack) { stack.location }),
+      list.map(make, fn(stack) { stack.bag_index }),
+      list.map(make, fn(stack) { stack.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+      made_words.refund_until_unix_ms,
+      made_words.refund_unit_price,
+      made_words.refund_currency_type_id,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [first, ..] ->
+        Bought(
+          amount: first.amount,
+          made: list.filter_map(rows, fn(row) {
+            made_with_refund(
+              item2_id:,
+              item_guid: row.item_guid,
+              location: row.location,
+              bag_index: row.bag_index,
+              stack_count: row.stack_count,
+              random_stats: row.random_stats,
+              charges: row.charges,
+              item_flags: row.item_flags,
+              expires_at_unix_ms: row.expires_at_unix_ms,
+              refund_until_unix_ms: row.refund_until_unix_ms,
+              refund_unit_price: row.refund_unit_price,
+              refund_currency_type_id: row.refund_currency_type_id,
+            )
+          }),
+        )
+      [] -> ItemsNotSaved
+    }
   })
 }
 

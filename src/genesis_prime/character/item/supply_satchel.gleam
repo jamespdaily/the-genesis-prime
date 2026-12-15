@@ -105,7 +105,10 @@ pub type Routed {
 }
 
 /// The count of a material the character holds, 0 for no row.
-fn held_of(held: List(HeldMaterial), material_id: Int) -> Int {
+pub fn held_of(
+  held held: List(HeldMaterial),
+  material_id material_id: Int,
+) -> Int {
   case list.find(held, fn(material) { material.material_id == material_id }) {
     Ok(material) -> material.count
     Error(Nil) -> 0
@@ -124,7 +127,7 @@ pub fn route(
   case material_of(tables:, item2_id:) {
     Error(Nil) -> Routed(changes: [], returned: count)
     Ok(material_id) -> {
-      let before = held_of(held, material_id)
+      let before = held_of(held:, material_id:)
       let added = add(held: before, count:, limit: limit(tables:))
       let changes = case added.stored == before {
         True -> []
@@ -165,7 +168,7 @@ pub fn counted(
 ) -> Int {
   use <- bool.guard(when: int.bitwise_and(mask, 0x42) == 0, return: 0)
   case material_of(tables:, item2_id:) {
-    Ok(material_id) -> held_of(held, material_id)
+    Ok(material_id) -> held_of(held:, material_id:)
     Error(Nil) -> 0
   }
 }

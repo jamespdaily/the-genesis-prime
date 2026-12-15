@@ -1,7 +1,7 @@
 //// What the client asked of the player's character in the world, read from its
 //// bytes into typed values: chat and whispers, the fanfare of a level, the
 //// ability builder's save, the talk to a unit, the quest messages, the turn-in,
-//// the inventory messages, the vendor's trade, the learn of a tradeskill, the info request and the
+//// the inventory messages, the moves of crafting material, the vendor's trade, the learn of a tradeskill, the info request and the
 //// add of an ignore or rival entry and the unlock of a path. The character's rules take
 //// these values and never the bytes.
 ////
@@ -12,6 +12,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/satchel_move
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
@@ -44,6 +45,8 @@ pub type Intent {
   QuestTurnedIn(turn_in: QuestTurnIn)
   /// 0x0182, 0x017D or 0x0149.
   Inventory(asked: inventory.Asked)
+  /// 0x012A or 0x0184, the move of crafting material into or out of the supply satchel.
+  SatchelMove(asked: satchel_move.Asked)
   /// 0x00BE, the buy from the open vendor.
   Purchase(buy: VendorPurchase)
   /// 0x014F, the take of one loot entry.

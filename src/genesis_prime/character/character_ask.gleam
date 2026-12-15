@@ -13,8 +13,8 @@
 ////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on; for no
 ////                                                answer in time it says whether the place was saved is
 ////                                                unknown, as the store may have committed it
-//// MovingItem, Buying, Selling, Granting, TakingCash, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -120,6 +120,7 @@
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/satchel_move
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -173,6 +174,9 @@ pub type Kind {
     facts: unit_facts.Facts,
     seq: Option(Int),
   )
+  /// A move of crafting material between the bags and the supply satchel the store is asked to
+  /// save (`moving`), made against `facts`, for the client's intent `seq`.
+  MovingSatchel(moving: satchel_move.Moving, facts: unit_facts.Facts, seq: Int)
   /// A buy or buy back the store is asked to save, for the client's intent `seq`, or for none
   /// when a development command gives the items.
   Buying(
@@ -225,11 +229,7 @@ pub type Kind {
   /// The use of the item `item` for its generic unlock: the store is asked to save the item's
   /// `spend` together with the account's `entries`. The frames, the items and the account's
   /// entries wait for the store's answer.
-  UnlockingGeneric(
-    item: HeldItem,
-    spend: item_charge.Spend,
-    entries: List(Int),
-  )
+  UnlockingGeneric(item: HeldItem, spend: item_charge.Spend, entries: List(Int))
   /// The change of the active path the store is asked to make (`change`: the path, the time of
   /// the change and, for a paid change, the Service Token total, from what the character holds
   /// to what it holds after), for the client's intent `seq`: the frames and the character's path,
@@ -315,6 +315,13 @@ pub type Reading {
     moving: inventory.Moving,
     facts: unit_facts.Facts,
     seq: Option(Int),
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a move of crafting material.
+  ReadMovingSatchel(
+    moving: satchel_move.Moving,
+    facts: unit_facts.Facts,
+    seq: Int,
     answer: store.ItemsAnswer,
   )
   /// The answer of the items to a buy or buy back.
@@ -436,6 +443,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     SavingPlace(then:) -> Some(then)
     TurningIn(..)
     | MovingItem(..)
+    | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
     | Granting(..)
@@ -470,6 +478,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     TurningIn(..) | SavingPlace(..) | LeavingMap(..) | Loading | Joining ->
       False
     MovingItem(..)
+    | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
     | Granting(..)
@@ -503,6 +512,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     TurningIn(..)
     | SavingPlace(..)
     | MovingItem(..)
+    | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
     | Granting(..)
@@ -623,6 +633,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadTurnIn(turn_in:, facts:, seq:, answer:) })
     MovingItem(moving:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) })
+    MovingSatchel(moving:, facts:, seq:) ->
+      ExpectsItems(fn(answer) {
+        ReadMovingSatchel(moving:, facts:, seq:, answer:)
+      })
     Buying(purchase:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadBuying(purchase:, facts:, seq:, answer:) })
     Selling(sale:, facts:, seq:) ->
@@ -741,6 +755,7 @@ fn what(kind kind: Kind) -> String {
     TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
     SavingPlace(..) -> "the save of the player's place"
     MovingItem(moving:, ..) -> inventory.not_done(moving.change)
+    MovingSatchel(moving:, ..) -> satchel_move.not_done(change: moving.change)
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
@@ -811,6 +826,7 @@ fn not_asked(kind kind: Kind) -> Next {
     TurningIn(..) ->
       NotAsked(text: what(kind:) <> ": the answer is none a turn-in asked for")
     MovingItem(..) -> asked_for(kind:, asked: "an item change")
+    MovingSatchel(..) -> asked_for(kind:, asked: "a move of crafting material")
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")

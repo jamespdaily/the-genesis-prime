@@ -106,6 +106,8 @@ import genesis_prime/data/message/send_whisper
 import genesis_prime/data/message/sprint
 import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
+import genesis_prime/data/message/supply_satchel_move_in
+import genesis_prime/data/message/supply_satchel_move_out
 import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
@@ -683,6 +685,22 @@ const table = [
   ),
   Row(
     item_delete.message_id,
+    InsideWorldMessage,
+    Inventory,
+    CharacterAfterUnit,
+    [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    supply_satchel_move_in.message_id,
+    InsideWorldMessage,
+    Inventory,
+    CharacterAfterUnit,
+    [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    supply_satchel_move_out.message_id,
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,

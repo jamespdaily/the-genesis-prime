@@ -121,6 +121,12 @@ import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/supply_satchel_move_in.{
+  type SupplySatchelMoveIn,
+}
+import genesis_prime/data/message/supply_satchel_move_out.{
+  type SupplySatchelMoveOut,
+}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
@@ -191,6 +197,8 @@ pub type ClientMessage {
   ItemMove(message: ItemMove)
   ItemSplit(message: ItemSplit)
   ItemDelete(message: ItemDelete)
+  SupplySatchelMoveIn(message: SupplySatchelMoveIn)
+  SupplySatchelMoveOut(message: SupplySatchelMoveOut)
   ActionSetSave(message: ActionSetSave)
   Dash(message: Dash)
   DashPress(message: DashPress)
@@ -343,6 +351,20 @@ pub fn decode(
     0x0182 -> decoded(body, message_id, item_move.decode, ItemMove)
     0x017D -> decoded(body, message_id, item_split.decode, ItemSplit)
     0x0149 -> decoded(body, message_id, item_delete.decode, ItemDelete)
+    0x012A ->
+      decoded(
+        body,
+        message_id,
+        supply_satchel_move_in.decode,
+        SupplySatchelMoveIn,
+      )
+    0x0184 ->
+      decoded(
+        body,
+        message_id,
+        supply_satchel_move_out.decode,
+        SupplySatchelMoveOut,
+      )
     0x00B1 -> decoded(body, message_id, action_set_save.decode, ActionSetSave)
     0x015C -> decoded(body, message_id, dash.decode, Dash)
     0x00DE -> decoded(body, message_id, dash_press.decode, DashPress)
@@ -531,6 +553,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ItemMove(message:) -> item_move.encode(message)
     ItemSplit(message:) -> item_split.encode(message)
     ItemDelete(message:) -> item_delete.encode(message)
+    SupplySatchelMoveIn(message:) -> supply_satchel_move_in.encode(message)
+    SupplySatchelMoveOut(message:) -> supply_satchel_move_out.encode(message)
     ActionSetSave(message:) -> action_set_save.encode(message)
     Dash(message:) -> dash.encode(message)
     DashPress(message:) -> dash_press.encode(message)
@@ -637,6 +661,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     ItemMove(..) -> item_move.message_id
     ItemSplit(..) -> item_split.message_id
     ItemDelete(..) -> item_delete.message_id
+    SupplySatchelMoveIn(..) -> supply_satchel_move_in.message_id
+    SupplySatchelMoveOut(..) -> supply_satchel_move_out.message_id
     ActionSetSave(..) -> action_set_save.message_id
     Dash(..) -> dash.message_id
     DashPress(..) -> dash_press.message_id
@@ -737,6 +763,8 @@ pub fn name(message: ClientMessage) -> String {
     ItemMove(..) -> "item_move"
     ItemSplit(..) -> "item_split"
     ItemDelete(..) -> "item_delete"
+    SupplySatchelMoveIn(..) -> "supply_satchel_move_in"
+    SupplySatchelMoveOut(..) -> "supply_satchel_move_out"
     ActionSetSave(..) -> "action_set_save"
     Dash(..) -> "dash"
     DashPress(..) -> "dash_press"

@@ -545,7 +545,7 @@ pub fn a_move_out_onto_a_bag_stack_of_the_same_item_stacks_there_test() -> Nil {
       material: MaterialChange(material_id: 11, held: 100, after: 70),
       item2_id: Item2Id(omni_plasm),
       grow: [StackGrowth(item_guid: 6, held_count: 240, new_count: 250)],
-      make: [new_stack(index: 1, count: 20)],
+      make: [new_stack(index: 0, count: 20)],
     )
 }
 
