@@ -9,6 +9,7 @@
 import gleam/dynamic/decode
 import gleam/json
 import gleam/list
+import gleam/string
 import root/serving_node
 import simplifile
 import support/recording_support
@@ -35,6 +36,16 @@ fn entry_decoder() -> decode.Decoder(Entry) {
   decode.success(Entry(function:, outcome:, kind:, message:, file:, line:))
 }
 
+/// The line, from 1, of `pub fn NAME` in the source text.
+fn function_line(source: String, name: String) -> Int {
+  let assert Ok(#(index, _)) =
+    string.split(source, "\n")
+    |> list.index_map(fn(line, index) { #(index + 1, line) })
+    |> list.find(fn(row) { string.starts_with(row.1, "pub fn " <> name <> "(") })
+    as "the fixture holds the function"
+  index
+}
+
 pub fn a_planted_hung_test_is_ended_at_the_limit_and_named_in_the_report_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
@@ -59,7 +70,10 @@ pub fn a_planted_hung_test_is_ended_at_the_limit_and_named_in_the_report_test() 
   assert hung.kind == "timeout" as "it failed by its timeout"
   assert hung.message == "Test timed out after 3000ms"
   assert hung.file == "test/support/planted_hang_test.gleam"
-  assert hung.line == 15 as "the line is the hung test's function"
+  let assert Ok(fixture) = simplifile.read(hung.file)
+    as "the fixture the report names is readable"
+  assert hung.line == function_line(fixture, "a_hung_planted_test")
+    as "the line is the hung test's function in the fixture's source"
   let assert Ok(quick) =
     list.find(entries, fn(entry) { entry.function == "a_quick_planted_test" })
     as "the report names the quick test"

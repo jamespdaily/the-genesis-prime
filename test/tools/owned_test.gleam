@@ -1,5 +1,5 @@
 //// Runs a test body in a process the test owns, so what a test started stops
-//// with it. A test's time limits only warn. Every test body runs inside `run`.
+//// with it. A test's deadline only warns; the runner's limit ends a test. Every test body runs inside `run`.
 
 import envoy
 import gleam/bool
@@ -39,8 +39,10 @@ type Event(a) {
 }
 
 /// How long a one-time build may stay open, the body's own build or its wait
-/// for another test's build of the same key, before the test prints a warning.
-const build_limit_ms = 120_000
+/// for another test's build of the same key, before the test prints a warning:
+/// half the runner's limit (`runner_limit_ms`), so the warning is printed
+/// while the test still runs and a test the runner ends has named its build.
+const build_limit_ms = 30_000
 
 /// The runner's limit on one test, in milliseconds (`genesis_prime_test` gives it to
 /// unitest). No test's deadline is over it (`real_time_rule`).
@@ -63,9 +65,10 @@ pub const runner_limit_ms = 60_000
 /// A wait of the body (a read of the server's frames, a poll of a state) has no
 /// limit of its own: it ends with the event it waits for. When the body passes
 /// its deadline, one `check WARNING` line names the waits still open, the
-/// innermost first, and the test goes on with no limit: a machine that runs the
-/// same work slower must not fail a test, and a body that never ends is ended
-/// by the CI job's limit, whose log holds the warning.
+/// innermost first, and the test goes on with no deadline: a machine that runs the
+/// same work slower must not fail a test on its deadline, and a body that never
+/// ends is ended by the runner at its limit (`runner_limit_ms`, or the limit of
+/// its part in `check`), which names the test and whose log holds the warning.
 ///
 /// A body that returns after more than half its deadline prints one
 /// `check WARNING` line with the test's name, the milliseconds of its own work

@@ -12,6 +12,7 @@ import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
 import support/fixture_tables
+import support/item_sweep_support
 import support/literal_area
 import support/module_preload
 import support/spell_tables
@@ -133,15 +134,43 @@ pub fn main() -> Nil {
       })
     }
   }
+  list.each(ahead_phases(arguments), run_ahead_phase)
   unitest.defaults()
   |> unitest.ignored_tags(skipped_tags(get: envoy.get, arguments:))
   |> unitest.timeout(duration.milliseconds(owned_test.runner_limit_ms))
   |> unitest.run
 }
 
-/// The one-time builds a run asks for before the runner starts, by the tag it runs: stubbed.
-pub fn ahead_phases(arguments _arguments: List(String)) -> List(String) {
-  []
+/// The one-time builds a run of one tag makes before the runner starts, as warm-up phases
+/// named by the tag: the runner's limit (`owned_test.runner_limit_ms`) runs the whole time a
+/// test is open, and a build a test pays for is thrown away when the runner ends that test, so
+/// a build that takes most of the limit is made here, as a full run makes its tables, and each
+/// test of the part then runs under the limit by its own work. The item sweep's run (the
+/// items of every spell, 56 s alone) is such a build.
+pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
+  let tags = tags_asked(arguments)
+  list.filter(["item_sweep"], list.contains(tags, _))
+}
+
+/// The tags a run asks for: the argument after each `--tag`.
+fn tags_asked(arguments: List(String)) -> List(String) {
+  case arguments {
+    ["--tag", tag, ..rest] -> [tag, ..tags_asked(rest)]
+    [_, ..rest] -> tags_asked(rest)
+    [] -> []
+  }
+}
+
+fn run_ahead_phase(phase: String) -> Nil {
+  case phase {
+    "item_sweep" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !client_tables.present(), return: Nil)
+        let _run = item_sweep_support.run_of_all()
+        Nil
+      })
+    _ -> Nil
+  }
 }
 
 /// The line a run prints when a warm-up phase ends, which the repeat job reads
@@ -245,25 +274,14 @@ pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_tes
 
 pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {
   use <- owned_test.run(5000)
-  let every_setting = [
-    #("GENESIS_TEST_SKIP_SERIAL", "serial"),
-    #("GENESIS_TEST_SKIP_WORLD_DATA", "world_data"),
-    #("GENESIS_TEST_SKIP_REAL_START", "real_start"),
-    #("GENESIS_TEST_SKIP_BOT_MEASURE", "bot_measure"),
-    #("GENESIS_TEST_SKIP_CLIENT_ROWS", "client_rows"),
-    #("GENESIS_TEST_SKIP_REAL_TABLES", "real_tables"),
-    #("GENESIS_TEST_SKIP_SPELL_SWEEP", "spell_sweep"),
-    #("GENESIS_TEST_SKIP_VENDOR_SWEEP", "vendor_sweep"),
-    #("GENESIS_TEST_SKIP_ITEM_SWEEP", "item_sweep"),
-  ]
   let all_set = fn(_variable) { Ok("1") }
   let none_set = fn(_variable) { Error(Nil) }
   assert skipped_tags(get: all_set, arguments: [])
-    == list.append(list.map(every_setting, fn(row) { row.1 }), ["planted_hang"])
+    == list.append(list.map(skip_settings, fn(row) { row.1 }), ["planted_hang"])
     as "each setting set to 1 skips its tag in the first run, and the planted hang is always skipped"
   assert skipped_tags(get: none_set, arguments: []) == ["planted_hang"]
     as "no setting skips only the planted hang"
-  list.each(every_setting, fn(row) {
+  list.each(skip_settings, fn(row) {
     let only_this = fn(variable) {
       case variable == row.0 {
         True -> Ok("1")

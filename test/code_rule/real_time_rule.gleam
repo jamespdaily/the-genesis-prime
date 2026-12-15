@@ -989,8 +989,8 @@ pub fn long_tests() -> List(LongTest) {
       "test/root/game_wire_quest_test.gleam",
       "twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
       "bot-measure",
-      639_000,
-      "twelve bots on fresh servers one after the other, the part's whole job (run 49585903314)",
+      740_861,
+      "twelve bots on fresh servers one after the other, the part's whole job (run 49633918748)",
     ),
     LongTest(
       "test/root/vendor_sweep_gate_part_test.gleam",
@@ -1030,25 +1030,36 @@ pub fn long_tests() -> List(LongTest) {
   ]
 }
 
-/// The part limits `check` names (`part_limits`, one row of part, milliseconds and reason each).
+/// The part limits `check` names (`part_limits`, one row of part, milliseconds, tests and reason each).
 pub fn part_limits(check_text check_text: String) -> List(#(String, Int)) {
-  let assert Ok(#(_, after)) = string.split_once(check_text, "\npart_limits='")
-    as "check holds its table of part limits"
-  let assert Ok(#(rows, _)) = string.split_once(after, "'")
-    as "the table of part limits ends with a quote"
-  list.map(string.split(rows, "\n"), fn(row) {
-    let assert [part, milliseconds, ..] = string.split(row, " ")
+  list.map(limit_rows(check_text:), fn(row) {
+    let assert [part, milliseconds, ..] = row
     let assert Ok(limit) = int.parse(milliseconds)
       as "a part limit is a number of milliseconds"
     #(part, limit)
   })
 }
 
-/// The tests each part limit of `check` is for: stubbed.
+/// The tests each part limit of `check` is for (the third column of its row, their names
+/// separated by commas), which `check` lets run over 60 s in that part.
 pub fn part_long_tests(
-  check_text _check_text: String,
+  check_text check_text: String,
 ) -> List(#(String, List(String))) {
-  []
+  limit_rows(check_text:)
+  |> list.map(fn(row) {
+    let assert [part, _, tests, ..] = row
+    #(part, string.split(tests, ","))
+  })
+}
+
+/// The rows of `check`'s table of part limits, each split at its spaces into part,
+/// milliseconds, tests and the reason as one text.
+fn limit_rows(check_text check_text: String) -> List(List(String)) {
+  let assert Ok(#(_, after)) = string.split_once(check_text, "\npart_limits='")
+    as "check holds its table of part limits"
+  let assert Ok(#(rows, _)) = string.split_once(after, "'")
+    as "the table of part limits ends with a quote"
+  list.map(string.split(rows, "\n"), fn(row) { string.split(row, " ") })
 }
 
 /// The row over the real tree: the runner's limit, the listed tests and `check`'s part limits.
@@ -1070,52 +1081,109 @@ fn deadline_breaches(
 ) -> List(Breach) {
   let module = syntax.parse(file)
   let functions = syntax.function_starts(module)
-  syntax.calls(module)
-  |> list.filter_map(fn(call) {
-    case call.called {
-      syntax.CalledThroughVariable(variable: "owned_test", label: "run") ->
-        case
-          syntax.argument(
-            arguments: call.arguments,
-            label: "timeout_ms",
-            position: syntax.FirstArgument,
-          )
-        {
-          Some(glance.Int(value:, ..)) ->
-            case int.parse(string.replace(value, "_", "")) {
-              Ok(deadline) if deadline > limit_ms -> {
-                let function =
-                  syntax.enclosing(functions:, offset: call.function.start)
-                let allowed_up_to =
-                  list.find(long, fn(row) {
-                    row.path == file.path && row.function == function
-                  })
-                  |> result.try(fn(row) { list.key_find(part_limits, row.part) })
-                  |> result.unwrap(limit_ms)
-                case deadline > allowed_up_to {
-                  True ->
-                    Ok(Breach(
-                      path: file.path,
-                      line: syntax.line_of(file.text, call.function.start),
-                      rule: "asks for a deadline of "
-                        <> int.to_string(deadline)
-                        <> " ms, over its limit of "
-                        <> int.to_string(allowed_up_to)
-                        <> " ms (the runner's, or its part's for a test in `long_tests`)",
-                    ))
-                  False -> Error(Nil)
+  let deadline_breaches =
+    syntax.calls(module)
+    |> list.filter_map(fn(call) {
+      case call.called {
+        syntax.CalledThroughVariable(variable: "owned_test", label: "run") ->
+          case
+            syntax.argument(
+              arguments: call.arguments,
+              label: "timeout_ms",
+              position: syntax.FirstArgument,
+            )
+          {
+            Some(glance.Int(value:, ..)) ->
+              case int.parse(string.replace(value, "_", "")) {
+                Ok(deadline) if deadline > limit_ms -> {
+                  let function =
+                    syntax.enclosing(functions:, offset: call.function.start)
+                  let allowed_up_to =
+                    list.find(long, fn(row) {
+                      row.path == file.path && row.function == function
+                    })
+                    |> result.try(fn(row) {
+                      list.key_find(part_limits, row.part)
+                    })
+                    |> result.unwrap(limit_ms)
+                  case deadline > allowed_up_to {
+                    True ->
+                      Ok(Breach(
+                        path: file.path,
+                        line: syntax.line_of(file.text, call.function.start),
+                        rule: "asks for a deadline of "
+                          <> int.to_string(deadline)
+                          <> " ms, over its limit of "
+                          <> int.to_string(allowed_up_to)
+                          <> " ms (the runner's, or its part's for a test in `long_tests`)",
+                      ))
+                    False -> Error(Nil)
+                  }
                 }
+                Ok(_) | Error(Nil) -> Error(Nil)
               }
-              Ok(_) | Error(Nil) -> Error(Nil)
-            }
-          Some(_) | None -> Error(Nil)
+            Some(_) | None -> Error(Nil)
+          }
+        syntax.CalledByName(..)
+        | syntax.CalledThroughVariable(..)
+        | syntax.CalledOtherwise -> Error(Nil)
+      }
+    })
+  list.append(deadline_breaches, listed_test_breaches(file:, module:, long:))
+  |> list.sort(fn(a, b) { int.compare(a.line, b.line) })
+}
+
+/// The tag a part's tests carry (`check` runs a part's tag alone): the part's name with `_` for
+/// `-`, except client-suite, whose tests are tagged client_rows.
+pub fn part_tag(part part: String) -> String {
+  case part {
+    "client-suite" -> "client_rows"
+    _ -> string.replace(part, "-", "_")
+  }
+}
+
+/// A test of `long` in this file that is not there, or that does not carry its part's tag: its
+/// part's run would not hold it, and the run would end it at the runner's limit.
+fn listed_test_breaches(
+  file file: SourceFile,
+  module module: glance.Module,
+  long long: List(LongTest),
+) -> List(Breach) {
+  list.filter(long, fn(row) { row.path == file.path })
+  |> list.filter_map(fn(row) {
+    case
+      list.find(module.functions, fn(f) { f.definition.name == row.function })
+    {
+      Error(Nil) ->
+        Ok(Breach(
+          path: file.path,
+          line: 1,
+          rule: row.function
+            <> " is listed in `long_tests` and is not a function of this file",
+        ))
+      Ok(definition) ->
+        case
+          list.flat_map(definition.definition.body, syntax.tags_of)
+          |> list.contains(part_tag(part: row.part))
+        {
+          True -> Error(Nil)
+          False ->
+            Ok(Breach(
+              path: file.path,
+              line: syntax.line_of(
+                file.text,
+                definition.definition.location.start,
+              ),
+              rule: row.function
+                <> " is listed in `long_tests` for the part "
+                <> row.part
+                <> " and does not carry its tag `"
+                <> part_tag(part: row.part)
+                <> "`, so the part's run would not hold it",
+            ))
         }
-      syntax.CalledByName(..)
-      | syntax.CalledThroughVariable(..)
-      | syntax.CalledOtherwise -> Error(Nil)
     }
   })
-  |> list.sort(fn(a, b) { int.compare(a.line, b.line) })
 }
 
 // ── The pong barrier ────────────────────────────────────────────────────────

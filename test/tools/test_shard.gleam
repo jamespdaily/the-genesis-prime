@@ -14,6 +14,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/string
+import support/database_support
 import support/number_support
 
 /// The module's shard of `count`, from 1.
@@ -75,9 +76,13 @@ pub fn heavy_loads(count count: Int) -> List(Float) {
   })
 }
 
-/// Each heavy module with its shard of `count`.
+/// Each heavy module with its shard of `count`, placed once per run: `owner` asks for
+/// it at every test.
 fn heavy_placement(count: Int) -> List(#(String, Int)) {
-  list.map(placement(count), fn(row) { #(row.0, row.1) })
+  database_support.once(
+    "test_shard_heavy_placement_" <> int.to_string(count),
+    fn() { list.map(placement(count), fn(row) { #(row.0, row.1) }) },
+  )
 }
 
 /// Each heavy module with its shard and its seconds, in the order placed.

@@ -65,7 +65,7 @@ pub fn the_deadline_warning_names_the_open_waits_innermost_first_test() -> Nil {
 pub fn the_build_warning_names_the_open_keys_test() -> Nil {
   use <- owned_test.run(10_000)
   assert owned_test.build_warning(test_name: "m:f", open: ["b", "a"])
-    == "check WARNING: test m:f has a one-time build open past 120000 ms: a > b"
+    == "check WARNING: test m:f has a one-time build open past 30000 ms: a > b"
     as "build b opened inside build a, so the keys read outermost first"
 }
 
