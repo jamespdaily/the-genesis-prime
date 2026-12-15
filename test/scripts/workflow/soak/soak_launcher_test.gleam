@@ -350,7 +350,7 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
   use <- owned_test.run(120_000)
   each_row([
     Row(
-      "the copy is createdb -T the source on the host Postgres, the old copy dropped first, and the migrations run on the copy",
+      "the copy is createdb -T the source on the host Postgres, the old copy dropped first, the source's database settings go onto it, and the migrations run on the copy",
       fn(scene) {
         let row = "the copy"
         let ran = run_to_the_copy(scene:, extra: [])
@@ -369,8 +369,25 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
             words: "createdb -h 127.0.0.1 -p 5433 -U postgres -T scratch_source gp_soak_run",
           )
           as { row <> ": the copy is made from the named source" <> seen }
+        let assert Ok(settings) =
+          position(
+            calls:,
+            words: "psql -X -q -v ON_ERROR_STOP=1 -d postgres -f -",
+          )
+          as { row <> ": the source's settings go onto the copy" <> seen }
+        let assert Ok(statements) =
+          simplifile.read(scene.fakes <> "/psql.statements")
+          as { row <> ": the statements the copy's psql was given" <> seen }
+        assert statements
+          == "alter database \"gp_soak_run\" set search_path=public, account, \"character\", content, migration;\n"
+          as { row <> ": its search_path is set on the copy" <> seen }
         let assert Ok(migrate) = position(calls:, words: "migrate gp_soak_run")
           as { row <> ": the migrations run on the copy" <> seen }
+        assert create < settings && settings < migrate
+          as {
+            row
+            <> ": the settings go on after the copy is made and before it is migrated"
+          }
         assert drop < create
           as { row <> ": the old copy goes before the new one is made" }
         assert create < migrate

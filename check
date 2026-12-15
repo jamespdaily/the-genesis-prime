@@ -334,9 +334,10 @@ esac
 # 125 s (119, 123 and 125 s), times 1.25, rounded up.
 budget=${GENESIS_CHECK_BUDGET_SECONDS:-157}
 
-# The same for ./check fast, with a warm build: the slowest of 3 runs on the
-# development Mac, 2026-11-22, was 35 s (35, 35 and 35 s; glinter, 32 to 33 s, is
-# its longest part), rounded up to 5 s.
+# The same for ./check fast, with a warm build: 35 s, set on 2026-11-22 when glinter, 32
+# to 33 s, was its longest part. With the two tag parts at 2 test workers each, three warm
+# runs on 2026-12-15, begun at load under 6 that other work raised to 9, took 36, 38 and 26 s
+# (glinter 21 to 27 s, each tag part 23 to 34 s); before, one run took 49 s.
 fast_budget=${GENESIS_CHECK_FAST_BUDGET_SECONDS:-35}
 
 # The idle window: the check, past three times its budget, is hung when the CPU time of
@@ -1124,20 +1125,28 @@ tagged_part_test() {
 
 # fast_tag_test_run PART: the tests of the tag tag_of_fast_part names alone, in a run of their
 # own beside glinter (the bot-measure part, a part of the full check, runs the same way; the
-# test runner's own file, which names every tag it skips, is left out of the folder). unitest parses every file of its test folder before it picks a tag, so the
+# test runner's own file, which names every tag it skips, is left out of the folder). A fast tag
+# part's run has test_workers module groups at once, as the gleam-test part's does: without the
+# flag unitest runs its modules one after another, and the runs took 38 to 42 s (code-rule-tests,
+# 241 tests) and 21 to 22 s (gap-tests, 69 tests) against 21 s and 16 s with 2 workers, on a warm
+# build, 2026-12-15. The bot-measure part keeps the sequential run. unitest parses every file of
+# its test folder before it picks a tag, so the
 # run reads a folder of symlinks to the files that name the tag (`"TAG"`), which hold every test
 # of it. A run that counts no passed test fails, as a shard's does: a folder that came out
 # empty, or a tag no test carries, must not pass.
 fast_tag_test_run() {
-  local part=$1 tag files status=0
+  local part=$1 tag files status=0 workers=()
   tag=$(tag_of_fast_part "$part")
+  case " $fast_tag_parts " in
+    *" $part "*) workers=(--workers "$test_workers") ;;
+  esac
   files=$(cd test && grep -rl --include='*.gleam' "\"$tag\"" . | sed 's|^\./||' | grep -v '^genesis_prime_test.gleam$' | sort) || return 1
   [ -n "$files" ] || {
     echo "no test file names the tag $tag"
     return 1
   }
   link_test_folder "build/chosen_tests/$part" "$files" || return 1
-  test_run "$part" GENESIS_TEST_DIRECTORY="$shard_folder" -- --tag "$tag" --no-color | tee "$work/$part.run"
+  test_run "$part" GENESIS_TEST_DIRECTORY="$shard_folder" -- --tag "$tag" "${workers[@]}" --no-color | tee "$work/$part.run"
   [ "${PIPESTATUS[0]}" = 0 ] || status=1
   if ! ran_a_test "$work/$part.run"; then
     echo "no test tagged $tag ran: the run counted no passed test"

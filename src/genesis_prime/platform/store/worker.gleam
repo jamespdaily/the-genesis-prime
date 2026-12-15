@@ -69,36 +69,36 @@
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
-////   the `schema_migration` table: `Reached` (`NoRecord`, `Unreadable`) or `Unreached`.
+////   the `schema_migration` table: `Reached` (`NoRecord`, `NotOnSearchPath`, `Unreadable`) or
+////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration.{
-  type Recorded, Migration, NoRecord, Recorded, Unreadable,
+  type Recorded, Migration, NoRecord, NotOnSearchPath, Recorded, Unreadable,
 }
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
-  type AccountId, type AchievementsAnswer, type AchievementsRequest,
-  type ActiveQuest, type Answer, type BindAnswer, type BindRequest,
-  type Character, type CharacterId, type CreateAnswer, type DeleteAnswer,
-  type FindAccountAnswer, type FriendshipType, type FriendshipsAnswer,
-  type FriendshipsRequest, type HeldItem, type ItemFill, type ItemWords,
-  type ItemsAnswer, type ItemsRequest, type ListedCharacter, type MoveAnswer,
-  type MoveRequest, type Naming, type NewCharacter, type NewItem, type QuestRow,
-  type RenameAnswer, type Request, type SchematicsAnswer, type SchematicsRequest,
-  type SelectAnswer, type SelectRequest, type TradeskillsAnswer,
-  type TradeskillsRequest, type UnsetItem, type UsedSpawn, type WorldAnswer,
-  type WorldRequest, AbilityTierRow, Account, AccountFound, AccountId,
-  Achievements, AchievementsAlreadyStored, AchievementsNotHeld,
-  AchievementsRefused, AchievementsSaved, ActionSetRefused, ActionSlotRow,
-  ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind, BindNotHeld,
-  BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath, Character,
-  CharacterCreated, CharacterDeleted, CharacterFound, CharacterLoaded,
+  type AccountId, type AchievementsAnswer, type AchievementsRequest, type Answer,
+  type BindAnswer, type BindRequest, type Character, type CharacterId,
+  type CreateAnswer, type DeleteAnswer, type FindAccountAnswer,
+  type FriendshipType, type FriendshipsAnswer, type FriendshipsRequest,
+  type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
+  type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
+  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
+  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
+  type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
+  type UnsetItem, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
+  AccountFound, AccountId, Achievements, AchievementsAlreadyStored,
+  AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
+  ActionSlotRow, ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind,
+  BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath,
+  Character, CharacterCreated, CharacterDeleted, CharacterFound, CharacterLoaded,
   CharacterNotFound, CharacterRenamed, ChargesFilled, CreateCharacter,
   CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
   Deleted, ExperienceRefused, FillCharges, FindAccount, FindCharacterByName,
@@ -121,6 +121,7 @@ import genesis_prime/platform/store/store.{
   UsedSpawn, World,
 }
 import gleam/bool
+import gleam/dynamic/decode
 import gleam/erlang/process.{type Name}
 import gleam/int
 import gleam/json.{type Json}
@@ -194,7 +195,7 @@ const quest_checks = [
   "character_quest_used_match",
   "character_quest_used_objective_in_six",
   "character_quest_used_spawn_is_positive",
-  "character_quest_used_only_when_active",
+  "character_quest_active_has_its_used_objects",
 ]
 
 /// The checks and the unique key of the character_action_slot table (migration 0049), the
@@ -467,9 +468,11 @@ fn probed(pool: pog.Connection) -> Probed {
 
 /// What the database recorded of the migrations it ran: its rows, `NoRecord`
 /// when it has no `schema_migration` table (Postgres's `undefined_table`,
-/// 42P01), or `Unreadable` with the error of any other failure of the read,
-/// since the database answered and what it holds cannot be told. `Error(Nil)`
-/// when the database is away.
+/// 42P01), `NotOnSearchPath` when that error comes while the table exists in the
+/// `migration` schema (the connection's `search_path` setting is missing), or
+/// `Unreadable` with the error of any other failure of the read, since the
+/// database answered and what it holds cannot be told. `Error(Nil)` when the
+/// database is away.
 fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
   case attempt(fn() { sql.list_migrations(pool) }) {
     Ok(rows) ->
@@ -482,7 +485,22 @@ fn recorded(pool: pog.Connection) -> Result(Recorded, Nil) {
       )
     Error(Unreachable) -> Error(Nil)
     Error(Unexpected(error: pog.PostgresqlError(code: "42P01", ..))) ->
-      Ok(NoRecord)
+      record_missing(pool)
+    Error(Unexpected(error:)) | Error(Refused(error:, ..)) ->
+      Ok(Unreadable(reason: describe_query_error(error)))
+  }
+}
+
+/// Tells a database with no record table (`NoRecord`) from one whose record the connection
+/// cannot see by its plain name (`NotOnSearchPath`), by asking for the table with its schema.
+fn record_missing(pool: pog.Connection) -> Result(Recorded, Nil) {
+  let in_migration_schema =
+    pog.query("select to_regclass('migration.schema_migration') is not null")
+    |> pog.returning(decode.at([0], decode.bool))
+  case attempt(fn() { pog.execute(in_migration_schema, pool) }) {
+    Ok([True]) -> Ok(NotOnSearchPath)
+    Ok(_) -> Ok(NoRecord)
+    Error(Unreachable) -> Error(Nil)
     Error(Unexpected(error:)) | Error(Refused(error:, ..)) ->
       Ok(Unreadable(reason: describe_query_error(error)))
   }
@@ -3090,7 +3108,9 @@ fn rows_json(
 /// read only for state 3, and its active columns only for states 1 and 2, where
 /// the table's checks hold them all (`character_quest_completed_has_a_time`,
 /// `character_quest_active_has_its_entry`). The objects counted are the two arrays that
-/// `character_quest_used_match` holds to one length, read together.
+/// `character_quest_used_match` holds to one length, read together, and
+/// `character_quest_active_has_its_used_objects` holds present for an active row and NULL for
+/// any other.
 fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
   list.map(rows, fn(row) {
     let completed_at = case row.state {
@@ -3104,7 +3124,9 @@ fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
       row.progress,
       row.quest_ms_left,
       row.objective_ms_left,
-      row.kill_mask
+      row.kill_mask,
+      row.used_objective,
+      row.used_spawn
     {
       Some(placeholder_objective_id),
         Some(tracked),
@@ -3112,7 +3134,9 @@ fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
         Some(progress),
         Some(quest_ms_left),
         Some(objective_ms_left),
-        Some(kill_mask)
+        Some(kill_mask),
+        Some(used_objective),
+        Some(used_spawn)
       ->
         Some(ActiveQuest(
           placeholder_objective_id:,
@@ -3122,14 +3146,13 @@ fn quest_rows_of(rows: List(sql.LoadQuestLogRow)) -> List(QuestRow) {
           quest_ms_left:,
           objective_ms_left:,
           kill_mask:,
-          used: list.map(
-            list.zip(row.used_objective, row.used_spawn),
-            fn(entry) { UsedSpawn(objective_index: entry.0, spawn_id: entry.1) },
-          ),
+          used: list.map(list.zip(used_objective, used_spawn), fn(entry) {
+            UsedSpawn(objective_index: entry.0, spawn_id: entry.1)
+          }),
         ))
-      None, None, None, None, None, None, None -> None
-      _, _, _, _, _, _, _ ->
-        panic as "character_quest_active_has_its_entry holds all the active columns or none"
+      None, None, None, None, None, None, None, None, None -> None
+      _, _, _, _, _, _, _, _, _ ->
+        panic as "character_quest_active_has_its_entry and character_quest_active_has_its_used_objects hold all the active columns or none"
     }
     let assert Ok(quest) =
       store.quest_row(
@@ -3193,27 +3216,18 @@ fn quests_json(quests: List(QuestRow)) -> Json {
       ),
       #(
         "used_objective",
-        json.array(used_of(active: active_entry), fn(used) {
-          json.int(used.objective_index)
+        json.nullable(active_entry, fn(active) {
+          json.array(active.used, fn(used) { json.int(used.objective_index) })
         }),
       ),
       #(
         "used_spawn",
-        json.array(used_of(active: active_entry), fn(used) {
-          json.int(used.spawn_id)
+        json.nullable(active_entry, fn(active) {
+          json.array(active.used, fn(used) { json.int(used.spawn_id) })
         }),
       ),
     ])
   })
-}
-
-/// The objects a row's quest has counted: none for a row without an active entry, whose
-/// two arrays are empty, never null (`character_quest_used_only_when_active`).
-fn used_of(active active: Option(ActiveQuest)) -> List(UsedSpawn) {
-  case active {
-    Some(active) -> active.used
-    None -> []
-  }
 }
 
 /// The rows of a character's items as the items they hold, in the order the query gave
