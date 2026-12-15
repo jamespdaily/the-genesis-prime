@@ -83,6 +83,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
+import gleam/string
 import map/map_support
 import support/character_intent_support
 import support/character_rule_driver_support.{type Player, Player, Seen} as driver
@@ -4921,4 +4922,761 @@ pub fn a_leave_already_started_wins_over_a_map_lost_test() -> Nil {
     ])
   assert leave_words(outs) == ["to select"] && done.leaving == None
     as "the camp ends at the map's answer"
+}
+
+// ---- a periodic place save equal to the last acknowledged one is not asked ----
+
+/// The tests' clock `ms` after the entry's: the monotonic clock and the system time move together.
+fn after_ms(ms ms: Int) -> step.Now {
+  let entry = world_entry_support.now()
+  step.Now(
+    monotonic_ms: entry.monotonic_ms + ms,
+    filetime: entry.filetime + ms * 10_000,
+  )
+}
+
+fn steps_at(
+  state state: character.State,
+  rules rules: Rules,
+  ms ms: Int,
+  messages messages: List(character_message.Message),
+) -> #(character.State, List(Out)) {
+  list.fold(messages, #(state, []), fn(so_far, message) {
+    character_rule.step(state: so_far.0, rules:, now: after_ms(ms:), message:)
+  })
+}
+
+/// The save timer fires at `ms` and the unit answers the pull with `report`: the state and the
+/// outs of the report's step.
+fn a_periodic_save_at(
+  state state: character.State,
+  rules rules: Rules,
+  ms ms: Int,
+  report report: unit_report.Report,
+) -> #(character.State, List(Out)) {
+  let #(pulling, _) = steps_at(state:, rules:, ms:, messages: [periodic_save])
+  let assert Some(character.Pulling(request:, ..)) = pulling.pulling
+    as "the timer pulls the unit's report"
+  steps_at(state: pulling, rules:, ms:, messages: [
+    character_message.Reported(from: state.unit, request:, report:),
+  ])
+}
+
+/// The state after the save the character asked is answered as saved.
+fn acknowledged_at(
+  state state: character.State,
+  rules rules: Rules,
+  ms ms: Int,
+) -> character.State {
+  steps_at(state:, rules:, ms:, messages: [the_answer_to_a_save()]).0
+}
+
+/// The save requests the outs ask the store.
+fn saves_asked(outs outs: List(Out)) -> List(store.MoveRequest) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Ask(request: store.Move(request:), kind: character_ask.SavingPlace(..)) ->
+        Ok(request)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Whether a periodic save's report step asked nothing and ended as the rule says a skipped save
+/// ends: the deadline cancelled, `SaveDone(Playing)`, the report held, no pull, no ask, and no
+/// sequence number used.
+fn is_a_skipped_save(
+  before before: character.State,
+  after after: character.State,
+  outs outs: List(Out),
+  report report: unit_report.Report,
+) -> Bool {
+  let assert Some(character.Pulling(request:, ..)) = before.pulling
+    as "the report answers a pull"
+  outs
+  == [
+    character_rule.CancelsReportDeadline(request:),
+    SaveDone(then: after_save.Playing),
+  ]
+  && after.report == Some(report)
+  && after.pulling == None
+  && after.asking == None
+  && after.saves.save_sequence == before.saves.save_sequence
+}
+
+/// Whether the periodic save at `ms` of `report` is skipped: nothing is asked.
+fn a_periodic_save_is_skipped_at(
+  state state: character.State,
+  rules rules: Rules,
+  ms ms: Int,
+  report report: unit_report.Report,
+) -> Bool {
+  let #(pulling, _) = steps_at(state:, rules:, ms:, messages: [periodic_save])
+  let #(after, outs) =
+    steps_at(state: pulling, rules:, ms:, messages: [
+      character_message.Reported(
+        from: state.unit,
+        request: pulling.pull_counter,
+        report:,
+      ),
+    ])
+  case saves_asked(outs:) {
+    [] -> is_a_skipped_save(before: pulling, after:, outs:, report:)
+    [_, ..] -> False
+  }
+}
+
+/// The age the last acknowledged save may reach before an equal periodic save is asked again:
+/// 300_000 ms, a server choice (`place_save`).
+const the_age_that_asks_again_ms = 300_000
+
+pub fn an_unchanged_place_save_is_not_asked_until_the_last_write_is_old_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let here = entered.unit.entered_at
+  let first = the_unit_reports(revision: 1, at: here, health: 90)
+  let again = the_unit_reports(revision: 2, at: here, health: 90)
+  let #(saving, outs) =
+    a_periodic_save_at(state: entered.character, rules:, ms: 0, report: first)
+  assert list.length(saves_asked(outs:)) == 1
+    as "no save has been acknowledged: the first save is asked"
+  let saved = acknowledged_at(state: saving, rules:, ms: 0)
+  // The age counts from the last acknowledged write: this server's own choice, a guess.
+  let rows = [
+    #("equal input, 60_000 ms after the last write", 60_000, True),
+    #(
+      "equal input, one millisecond under the age",
+      the_age_that_asks_again_ms - 1,
+      True,
+    ),
+    #("equal input, at the age", the_age_that_asks_again_ms, False),
+    #("equal input, past the age", the_age_that_asks_again_ms + 60_000, False),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, ms, skipped) = row
+    let #(pulling, _) =
+      steps_at(state: saved, rules:, ms:, messages: [periodic_save])
+    let #(after, outs) =
+      steps_at(state: pulling, rules:, ms:, messages: [
+        character_message.Reported(
+          from: entered.unit.address,
+          request: pulling.pull_counter,
+          report: again,
+        ),
+      ])
+    case skipped {
+      True -> {
+        assert is_a_skipped_save(before: pulling, after:, outs:, report: again)
+          as name
+        assert after.saves.save_sequence == saved.saves.save_sequence
+          as { name <> ": no sequence number used" }
+      }
+      False -> {
+        let assert [request] = saves_asked(outs:) as name
+        let store.SavePlace(save_sequence:, ..) = request
+        assert save_sequence == saved.saves.save_sequence + 1 as name
+      }
+    }
+  })
+}
+
+/// The fields of a save by name, as text. The pattern holds every field of `SavePlace` with none
+/// left to `..`, so a field added to the store's request fails to compile here until it is listed
+/// and given a row.
+fn the_fields_of_a_save(
+  request request: store.MoveRequest,
+) -> List(#(String, String)) {
+  let store.SavePlace(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    save_sequence:,
+    saved_at_unix_ms:,
+    place:,
+    health:,
+    experience:,
+    rest_experience:,
+    path_experience:,
+    level:,
+    quests:,
+    action_sets:,
+    daily_login:,
+  ) = request
+  [
+    #("account_id", string.inspect(account_id)),
+    #("character_id", string.inspect(character_id)),
+    #("session_epoch", string.inspect(session_epoch)),
+    #("save_sequence", string.inspect(save_sequence)),
+    #("saved_at_unix_ms", string.inspect(saved_at_unix_ms)),
+    #("place", string.inspect(place)),
+    #("health", string.inspect(health)),
+    #("experience", string.inspect(experience)),
+    #("rest_experience", string.inspect(rest_experience)),
+    #("path_experience", string.inspect(path_experience)),
+    #("level", string.inspect(level)),
+    #("quests", string.inspect(quests)),
+    #("action_sets", string.inspect(action_sets)),
+    #("daily_login", string.inspect(daily_login)),
+  ]
+}
+
+/// The fields of a save that are no input the character holds: who asks and which write it is.
+const the_save_fields_that_name_the_write = [
+  "account_id", "character_id", "session_epoch", "save_sequence",
+  "saved_at_unix_ms",
+]
+
+/// The input fields in which two saves differ.
+fn the_fields_that_differ(
+  one one: store.MoveRequest,
+  other other: store.MoveRequest,
+) -> List(String) {
+  list.zip(
+    the_fields_of_a_save(request: one),
+    the_fields_of_a_save(request: other),
+  )
+  |> list.filter_map(fn(pair) {
+    let #(#(name, held), #(_, now)) = pair
+    case
+      held != now && !list.contains(the_save_fields_that_name_the_write, name)
+    {
+      True -> Ok(name)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// One row of the table of changes: what differs in the second save, in the character before the
+/// first save, in the character after it, and in the report (`place` and `health`).
+type Change {
+  Change(
+    field: String,
+    why: String,
+    before: fn(character.State) -> character.State,
+    after: fn(character.State) -> character.State,
+    place: fn(start_place.Place) -> start_place.Place,
+    health: Int,
+  )
+}
+
+fn a_change(field field: String, why why: String) -> Change {
+  Change(
+    field:,
+    why:,
+    before: fn(state) { state },
+    after: fn(state) { state },
+    place: fn(place) { place },
+    health: 90,
+  )
+}
+
+pub fn a_place_save_differing_in_any_one_field_is_asked_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let progress_of = fn(first) {
+    let count = quest_support.objective_count(quest_id: 1804)
+    quest_support.accepted(quest_id: 1804, progress: [
+      first,
+      ..list.repeat(0, count - 1)
+    ])
+  }
+  let in_log = fn(rows) {
+    fn(state: character.State) {
+      State(..state, quests: quest_support.log_of(rows:))
+    }
+  }
+  let a_spellslinger = fn(rows) {
+    fn(state: character.State) {
+      let judged =
+        limited.judged_with_rows(
+          tables: character_tables.shared(),
+          class_id: limited.spellslinger,
+          level: 10,
+          rows:,
+        )
+      State(..state, action_sets: judged.saved)
+    }
+  }
+  let slots = limited.rows_of(set: 0, ids: limited.ids_a)
+  let changes = [
+    Change(..a_change(field: "place", why: "the unit moved"), place: fn(place) {
+      moved_to(place:, x: 100.0)
+    }),
+    Change(..a_change(field: "health", why: "the unit was hurt"), health: 40),
+    Change(
+      ..a_change(field: "experience", why: "a kill gave experience"),
+      after: fn(state) { State(..state, experience: state.experience + 100) },
+    ),
+    Change(
+      ..a_change(field: "rest_experience", why: "the rested pool changed"),
+      after: fn(state) {
+        State(..state, rest_experience: state.rest_experience + 50)
+      },
+    ),
+    Change(
+      ..a_change(field: "path_experience", why: "a path gained experience"),
+      after: fn(state) {
+        State(
+          ..state,
+          path_experience: store.PathExperience(
+            ..state.path_experience,
+            explorer: state.path_experience.explorer + 10,
+          ),
+        )
+      },
+    ),
+    Change(
+      ..a_change(field: "level", why: "the character rose a level"),
+      after: fn(state) {
+        State(
+          ..state,
+          loaded: store.Character(..state.loaded, level: state.loaded.level + 1),
+        )
+      },
+    ),
+    Change(
+      ..a_change(field: "quests", why: "a quest row's progress changed"),
+      before: in_log([progress_of(0)]),
+      after: in_log([progress_of(1)]),
+    ),
+    Change(
+      ..a_change(field: "action_sets", why: "an action slot changed"),
+      before: a_spellslinger(limited.with_rows(slots:, tiers: [], amps: [])),
+      after: a_spellslinger(
+        limited.with_rows(
+          slots: limited.rows_of(set: 0, ids: limited.ids_b),
+          tiers: [],
+          amps: [],
+        ),
+      ),
+    ),
+    Change(
+      ..a_change(field: "action_sets", why: "an ability tier changed"),
+      before: a_spellslinger(limited.with_rows(slots:, tiers: [], amps: [])),
+      after: a_spellslinger(
+        limited.with_rows(slots:, tiers: [#(0, 20_684, 2)], amps: []),
+      ),
+    ),
+    Change(
+      ..a_change(field: "action_sets", why: "an AMP was taken"),
+      before: a_spellslinger(limited.with_rows(slots:, tiers: [], amps: [])),
+      after: a_spellslinger(
+        limited.with_rows(slots:, tiers: [], amps: [#(0, 220)]),
+      ),
+    ),
+    Change(
+      ..a_change(field: "daily_login", why: "a login day was claimed"),
+      after: fn(state) {
+        State(
+          ..state,
+          daily_login: store.HeldDailyLogin(
+            login_days: 1,
+            streak: 1,
+            last_login_day: 1,
+            claimed_through: 1,
+          ),
+        )
+      },
+    ),
+  ]
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let first_ms = 10_000
+  let second_ms = 40_000
+  let the_differing_save = fn(
+    change: Change,
+    player: Player,
+    rules: Rules,
+    unchanged_is_skipped: Bool,
+  ) {
+    let here = player.unit.entered_at
+    let first = the_unit_reports(revision: 1, at: here, health: 90)
+    let #(saving, outs) =
+      a_periodic_save_at(
+        state: change.before(player.character),
+        rules:,
+        ms: first_ms,
+        report: first,
+      )
+    let assert [held] = saves_asked(outs:)
+      as { change.why <> ": the first save is asked" }
+    let saved = acknowledged_at(state: saving, rules:, ms: first_ms)
+    assert a_periodic_save_is_skipped_at(
+        state: saved,
+        rules:,
+        ms: second_ms,
+        report: the_unit_reports(revision: 2, at: here, health: 90),
+      )
+      == unchanged_is_skipped
+      as { change.why <> ": with nothing changed the same save is skipped" }
+    let #(_, outs) =
+      a_periodic_save_at(
+        state: change.after(saved),
+        rules:,
+        ms: second_ms,
+        report: the_unit_reports(
+          revision: 2,
+          at: change.place(here),
+          health: change.health,
+        ),
+      )
+    let assert [asked] = saves_asked(outs:)
+      as { change.why <> ": the changed save is asked" }
+    assert the_fields_that_differ(one: held, other: asked) == [change.field]
+      as { change.why <> ": it differs from the held save in this field alone" }
+    list.map(the_fields_of_a_save(request: held), fn(field) { field.0 })
+  }
+  let the_fields =
+    list.map(changes, fn(change) {
+      the_differing_save(change, entered, rules, True)
+    })
+    |> list.flatten
+    |> list.unique
+  // A running timed quest's time left falls with the clock: nothing else differs.
+  use tables <- quest_support.with_time_limits(limits: [#(1872, 60_000)])
+  let #(timed, timed_rules) =
+    driver.a_player_in(tables:, level: 1, quests: [
+      quest_support.timed(1872, progress: [], quest_ms_left: 0),
+    ])
+  let running =
+    Change(
+      ..a_change(field: "quests", why: "a running timed quest's time left fell"),
+      health: 90,
+    )
+  // Its time left falls with the clock, so even with nothing changed the second save differs.
+  let _ = the_differing_save(running, timed, timed_rules, False)
+  let fields_with_a_row =
+    list.map([running, ..changes], fn(change) { change.field })
+  assert list.sort(
+      list.unique(list.append(
+        the_save_fields_that_name_the_write,
+        fields_with_a_row,
+      )),
+      string.compare,
+    )
+    == list.sort(the_fields, string.compare)
+    as "every field of the save is a row or names the write: a new field has no row until it is given one"
+}
+
+/// The request a pull out of `state` waits on.
+fn the_request_of_the_pull(state state: character.State) -> Int {
+  let assert Some(character.Pulling(request:, ..)) = state.pulling
+    as "a pull is out"
+  request
+}
+
+/// What each save the outs ask leads to.
+fn what_the_saves_asked_lead_to(
+  outs outs: List(Out),
+) -> List(after_save.AfterSave) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Ask(request: store.Move(..), kind: character_ask.SavingPlace(then:)) ->
+        Ok(then)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_save_that_ends_or_warns_is_asked_even_when_equal_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let unit = entered.unit.address
+  let here = entered.unit.entered_at
+  let first = the_unit_reports(revision: 1, at: here, health: 90)
+  let again = the_unit_reports(revision: 2, at: here, health: 90)
+  let #(saving, _) =
+    a_periodic_save_at(
+      state: entered.character,
+      rules:,
+      ms: 10_000,
+      report: first,
+    )
+  let saved = acknowledged_at(state: saving, rules:, ms: 10_000)
+  assert a_periodic_save_is_skipped_at(
+    state: saved,
+    rules:,
+    ms: 40_000,
+    report: again,
+  )
+    as "the periodic save of the same input, 30_000 ms after the last write, is skipped"
+  let lost = after_save.Leaving(notice: Some(disconnect_reason.LostUserServer))
+  let leaving = after_save.Leaving(notice: None)
+  let rejoining = after_save.Rejoining(place: again.place, health: again.health)
+  let at = fn(state, messages) {
+    steps_at(state:, rules:, ms: 40_000, messages:)
+  }
+  let rows = [
+    #("a camp", after_save.Camped, fn() {
+      at(saved, [character_message.Camped(from: unit, report: again)]).1
+    }),
+    #("a logout", leaving, fn() {
+      let #(pulling, _) = at(saved, [character_message.Save(then: leaving)])
+      at(pulling, [
+        character_message.Reported(
+          from: unit,
+          request: the_request_of_the_pull(state: pulling),
+          report: again,
+        ),
+      ]).1
+    }),
+    #("a map lost, which the host rejoins", rejoining, fn() {
+      at(saved, [a_map_lost(from: unit, report: again)]).1
+    }),
+    #(
+      "a report that is late: the report held is saved with a warning",
+      after_save.Playing,
+      fn() {
+        let #(pulling, _) = at(saved, [periodic_save])
+        at(pulling, [
+          character_message.ReportLate(request: the_request_of_the_pull(
+            state: pulling,
+          )),
+        ]).1
+      },
+    ),
+    #(
+      "a report that never came: the place the player entered at is saved with a warning",
+      after_save.Playing,
+      fn() {
+        let #(pulling, _) =
+          steps_at(state: entered.character, rules:, ms: 10_000, messages: [
+            periodic_save,
+          ])
+        let #(entry_saving, _) =
+          steps_at(state: pulling, rules:, ms: 10_000, messages: [
+            character_message.ReportLate(request: the_request_of_the_pull(
+              state: pulling,
+            )),
+          ])
+        let entry_saved =
+          acknowledged_at(state: entry_saving, rules:, ms: 10_000)
+        let #(pulling, _) = at(entry_saved, [periodic_save])
+        at(pulling, [
+          character_message.ReportLate(request: the_request_of_the_pull(
+            state: pulling,
+          )),
+        ]).1
+      },
+    ),
+    #("a unit that ended while the player played", lost, fn() {
+      at(saved, [driver.unit_ended(unit)]).1
+    }),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, then, outs) = row
+    let outs = outs()
+    assert what_the_saves_asked_lead_to(outs:) == [then]
+      as {
+        name <> ": asked, though its input equals the last acknowledged save's"
+      }
+  })
+}
+
+/// The answer the store gives a place save.
+fn a_save_answered(
+  answer answer: store.MoveAnswer,
+) -> character_message.Message {
+  character_message.Answered(
+    outcome: character_ask.Answered(answer: store.ForMove(answer:)),
+  )
+}
+
+pub fn the_last_save_is_set_only_by_a_place_saved_answer_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let here = entered.unit.entered_at
+  let there = moved_to(place: here, x: 100.0)
+  let at_here = fn(revision) {
+    the_unit_reports(revision:, at: here, health: 90)
+  }
+  let at_there = fn(revision) {
+    the_unit_reports(revision:, at: there, health: 90)
+  }
+  let answers = [
+    #("PlaceSaved", store.PlaceSaved, True),
+    #("NothingSaved", store.NothingSaved, False),
+    #("PlaceRefused", store.PlaceRefused(constraint: "a_check"), False),
+    #("QuestLogRefused", store.QuestLogRefused(constraint: "a_check"), False),
+    #("ActionSetRefused", store.ActionSetRefused(constraint: "a_check"), False),
+    #("HealthRefused", store.HealthRefused, False),
+    #("ExperienceRefused", store.ExperienceRefused, False),
+  ]
+  list.each(answers, fn(row) {
+    let #(name, answer, sets_it) = row
+    // No save was acknowledged before: the answer to the first save decides whether the equal
+    // save that follows is skipped.
+    let #(saving, _) =
+      a_periodic_save_at(
+        state: entered.character,
+        rules:,
+        ms: 10_000,
+        report: at_here(1),
+      )
+    let answered =
+      steps_at(state: saving, rules:, ms: 10_000, messages: [
+        a_save_answered(answer:),
+      ]).0
+    assert a_periodic_save_is_skipped_at(
+        state: answered,
+        rules:,
+        ms: 40_000,
+        report: at_here(2),
+      )
+      == sets_it
+      as {
+        name
+        <> ": the answer to the first save sets the last save only when it is PlaceSaved"
+      }
+    // A save was acknowledged before: another answer leaves it as it was.
+    let acknowledged =
+      acknowledged_at(
+        state: a_periodic_save_at(
+          state: entered.character,
+          rules:,
+          ms: 10_000,
+          report: at_here(1),
+        ).0,
+        rules:,
+        ms: 10_000,
+      )
+    let #(moved, outs) =
+      a_periodic_save_at(
+        state: acknowledged,
+        rules:,
+        ms: 40_000,
+        report: at_there(2),
+      )
+    assert list.length(saves_asked(outs:)) == 1
+      as { name <> ": a save of another place is asked" }
+    let answered =
+      steps_at(state: moved, rules:, ms: 40_000, messages: [
+        a_save_answered(answer:),
+      ]).0
+    assert a_periodic_save_is_skipped_at(
+        state: answered,
+        rules:,
+        ms: 70_000,
+        report: at_here(3),
+      )
+      == !sets_it
+      as {
+        name
+        <> ": a save equal to the last acknowledged is skipped unless the answer made another place the last"
+      }
+  })
+}
+
+pub fn a_quest_turn_in_clears_the_last_save_so_the_next_equal_save_is_asked_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(dorian, rules, facts) =
+    dorian_support.a_player_at_dorian(tables: character_tables.shared())
+  let report = fn(revision) {
+    the_unit_reports(revision:, at: dorian.unit.entered_at, health: 90)
+  }
+  let #(saving, _) =
+    a_periodic_save_at(
+      state: dorian.character,
+      rules:,
+      ms: 10_000,
+      report: report(1),
+    )
+  let saved = acknowledged_at(state: saving, rules:, ms: 10_000)
+  assert a_periodic_save_is_skipped_at(
+    state: saved,
+    rules:,
+    ms: 40_000,
+    report: report(2),
+  )
+    as "without a turn-in the equal save is skipped"
+  // The turn-in writes the place, the health and the daily login the character held, with no
+  // check against the last save: the last acknowledged save no longer says what the store holds.
+  let #(turning, outs) =
+    steps_at(state: saved, rules:, ms: 20_000, messages: [
+      character_message.Forwarded(
+        seq: 1,
+        intent: character_intent_support.turn_in_of(quest_id: 10_520),
+        facts:,
+      ),
+    ])
+  let #(turning, _) = case outs {
+    [character_rule.Draw(count:)] ->
+      steps_at(state: turning, rules:, ms: 20_000, messages: [
+        character_message.Drawn(entropy: dorian_support.zeros(count:)),
+      ])
+    _ -> #(turning, outs)
+  }
+  assert turning.asking != None as "the turn-in is asked"
+  let #(after, _) =
+    steps_at(state: turning, rules:, ms: 20_000, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(answer: store.ForItems(
+          answer: store.ItemsNotSaved,
+        )),
+      ),
+    ])
+  let #(_, outs) =
+    a_periodic_save_at(state: after, rules:, ms: 40_000, report: report(3))
+  assert list.length(saves_asked(outs:)) == 1
+    as "the save after the turn-in is asked, though its input equals the acknowledged save's"
+  Nil
+}
+
+pub fn a_skipped_save_leaves_the_age_counting_from_the_last_write_and_uses_no_sequence_number_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(entered, rules) = driver.a_player_with(quests: [])
+  let here = entered.unit.entered_at
+  let report = fn(revision) {
+    the_unit_reports(revision:, at: here, health: 90)
+  }
+  let #(saving, _) =
+    a_periodic_save_at(
+      state: entered.character,
+      rules:,
+      ms: 0,
+      report: report(1),
+    )
+  let saved = acknowledged_at(state: saving, rules:, ms: 0)
+  let sequence = saved.saves.save_sequence
+  // The save timer fires every 60_000 ms: four ticks are skipped, the fifth is 300_000 ms after
+  // the write and is asked, numbered with the next number after the write's.
+  let ticks = [1, 2, 3, 4]
+  let skipped =
+    list.fold(ticks, saved, fn(state, tick) {
+      let ms = tick * 60_000
+      let #(pulling, _) =
+        steps_at(state:, rules:, ms:, messages: [periodic_save])
+      let #(after, outs) =
+        steps_at(state: pulling, rules:, ms:, messages: [
+          character_message.Reported(
+            from: entered.unit.address,
+            request: the_request_of_the_pull(state: pulling),
+            report: report(1 + tick),
+          ),
+        ])
+      assert is_a_skipped_save(
+        before: pulling,
+        after:,
+        outs:,
+        report: report(1 + tick),
+      )
+        as { "tick " <> string.inspect(tick) <> " is skipped" }
+      assert after.saves.save_sequence == sequence
+        as { "tick " <> string.inspect(tick) <> " uses no sequence number" }
+      after
+    })
+  let #(fifth, outs) =
+    a_periodic_save_at(state: skipped, rules:, ms: 300_000, report: report(6))
+  let assert [store.SavePlace(save_sequence:, ..)] = saves_asked(outs:)
+    as "the tick 300_000 ms after the last write is asked"
+  assert save_sequence == sequence + 1
+    as "it is numbered with the number after the last write's"
+  assert fifth.saves.save_sequence == sequence + 1
+  // Once it is acknowledged the age counts from it.
+  let renewed = acknowledged_at(state: fifth, rules:, ms: 300_000)
+  assert a_periodic_save_is_skipped_at(
+    state: renewed,
+    rules:,
+    ms: 360_000,
+    report: report(7),
+  )
+    as "the next tick is skipped: the age counts from the write that was asked"
 }
