@@ -119,7 +119,8 @@ import gleam/string
 /// 259 with the spell sweep: ten tests of the six classes' bots, each reading one sweep of the 168 abilities (the sweep runs once per process) for a different claim of the bot's answers: seats, rows, caster answers, targeted answers, cast times, second presses, the two factions, the ground spells and the gate part. Each claim is about what the server writes to a bot's socket on a real connection, which no layer below holds.
 /// 265 with the vendor sweep: six tests of a bot beside the seven vendors, each on a real connection: the 21-item stock of Supplier Ingavak bought and sold at the prices the client's formula gives, a character with no credits refused each buy, a Dominion character at a vendor of its own faction, a Dominion character refused the window of an Exile vendor, the Buyback list the sales leave, and the gate part that holds the 150 stock rows to the baseline.
 /// 264 with the cut of the real-node test of a stuck bot's report: the report's words are a pure function (`root/unreached_report`) tested on its own, so no real node is needed to prove them.
-pub const ceiling = 264
+/// 267 with the pins of the supervisors Ranch and the server tree start: a listener's four Ranch supervisors and its connection supervisor are started only by `listener.supervised` under a real listener, which no layer below holds, so one test pins their flags, one pins that none outside the table is there, and one reads every supervisor of the whole started tree, including the three listeners' and the pool's, against the pinned table.
+pub const ceiling = 267
 
 /// A function that starts the server's listener or application.
 pub type Starter {

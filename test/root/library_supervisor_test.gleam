@@ -17,6 +17,7 @@
 ////   upgrade or a changed flag is a visible decision.
 
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/otp/static_supervisor
@@ -133,6 +134,25 @@ fn missing(
   })
 }
 
+/// A strategy as OTP names it.
+fn strategy_name(strategy: static_supervisor.Strategy) -> String {
+  case strategy {
+    static_supervisor.OneForOne -> "one_for_one"
+    static_supervisor.OneForAll -> "one_for_all"
+    static_supervisor.RestForOne -> "rest_for_one"
+  }
+}
+
+/// A supervisor's flags as a phrase: its strategy, its restarts and its seconds.
+fn described(strategy: String, intensity: Int, period: Int) -> String {
+  strategy
+  <> " "
+  <> int.to_string(intensity)
+  <> " restarts in "
+  <> int.to_string(period)
+  <> " s"
+}
+
 /// A line for each supervisor in `found` whose flags differ from its pin, naming it, what it
 /// holds, what it is pinned to and why.
 fn changed(
@@ -156,7 +176,19 @@ fn changed(
         let held = supervisor_flags.read(pid)
         case held == flags {
           True -> Error(Nil)
-          False -> Ok(line(string.inspect(held), string.inspect(flags)))
+          False ->
+            Ok(line(
+              described(
+                strategy_name(held.strategy),
+                held.intensity,
+                held.period,
+              ),
+              described(
+                strategy_name(flags.strategy),
+                flags.intensity,
+                flags.period,
+              ),
+            ))
         }
       }
       Factory(intensity:, period:) -> {
@@ -164,7 +196,10 @@ fn changed(
         case held == #(intensity, period) {
           True -> Error(Nil)
           False ->
-            Ok(line(string.inspect(held), string.inspect(#(intensity, period))))
+            Ok(line(
+              described("simple_one_for_one", held.0, held.1),
+              described("simple_one_for_one", intensity, period),
+            ))
         }
       }
       NoRestarts -> Error(Nil)
