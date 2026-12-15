@@ -76,9 +76,11 @@ def legs() -> list[tuple[str, bool]]:
 
 class CheckWorkflowTest(unittest.TestCase):
     def test_every_part_of_the_full_check_has_a_leg_and_the_gleam_test_legs_are_every_shard_of_one_count(self):
-        parts = [part for part in script_variable("full_parts") if part != "literal-area"]
+        # A part that another part runs as a prerequisite has no leg of its own (migrations, run by squirrel),
+        # and a leg may name several parts (the fast ones format and fact-checker, one leg).
+        parts = [part for part in script_variable("full_parts") if part not in ("literal-area", "migrations")]
         names = [name for name, _ in legs()]
-        self.assertEqual(sorted(name for name in names if not name.startswith("gleam-test ")),
+        self.assertEqual(sorted(word for name in names if not name.startswith("gleam-test ") for word in name.split()),
                          sorted(part for part in parts if part != "gleam-test"),
                          "a leg for each part of ./check, none for literal-area (it is reported inside the legs that record a peak)")
         shards = [re.fullmatch(r"gleam-test (\d+)/(\d+)", name) for name in names if name.startswith("gleam-test ")]
@@ -86,6 +88,12 @@ class CheckWorkflowTest(unittest.TestCase):
         counts = {int(shard.group(2)) for shard in shards}
         self.assertEqual(len(counts), 1, "one count of shards")
         self.assertEqual(sorted(int(shard.group(1)) for shard in shards), list(range(1, counts.pop() + 1)))
+
+    def test_the_merged_fast_leg_is_marked_fast_so_a_light_change_still_runs_it(self):
+        merged = [(name, fast) for name, fast in legs() if " " in name and not name.startswith("gleam-test ")]
+        self.assertEqual(merged, [("format fact-checker", True)])
+        words = [word for name, fast in legs() if fast for word in name.split()]
+        self.assertEqual(words, script_variable("fast_parts"), "every fast part runs on a light change, in one leg or its own")
 
     def test_a_failed_leg_does_not_cancel_the_other_legs(self):
         self.assertRegex(job("part"), r"(?m)^    strategy:\n      fail-fast: false$")
@@ -122,13 +130,37 @@ class CheckWorkflowTest(unittest.TestCase):
         tests = next(index for index, each in enumerate(tools) if field(each, "name") == "Tests of the scripts")
         self.assertGreater(tools.index(step), tests, "it runs after the tests of the scripts")
 
-    def test_only_the_gleam_build_leg_saves_the_build_cache(self):
+    def restore_step(self) -> str:
+        found = steps(without_comments(TOOLCHAIN.read_text()), indent=4)
+        return step_named(found, "Restore the Gleam build")
+
+    def test_the_gleam_cache_key_ends_with_the_commit_and_the_restore_prefix_is_the_key_without_it(self):
+        restore = self.restore_step()
+        key = field(restore, "key")
+        self.assertTrue(key.endswith("-${{ github.sha }}"), "a key that holds only the manifests is never new, so no run saves a newer build: " + key)
+        self.assertEqual(field(restore, "restore-keys"), key[: -len("${{ github.sha }}")],
+                         "a run with no cache of its own commit restores the newest build of the same manifests, OTP and image")
+
+    def test_the_restore_prefix_holds_the_manifest_hash_the_otp_version_and_the_image(self):
+        prefix = field(self.restore_step(), "restore-keys")
+        for part in ("${{ runner.os }}", "${{ env.IMAGE_OS }}", "${{ env.OTP_VERSION }}", "${{ hashFiles('manifest.toml', 'gleam.toml') }}"):
+            self.assertIn(part, prefix, "a build of other dependencies, another OTP or another image must not restore")
+        self.assertTrue(prefix.startswith("gleam-build-") and prefix.endswith("-"), prefix)
+
+    def test_the_gleam_build_leg_saves_the_cache_on_a_pull_request_and_a_push_and_no_other_leg_saves(self):
         saves = [step for step in steps(job("part")) if "actions/cache/save" in step]
         self.assertEqual(len(saves), 1, saves)
-        self.assertIn("matrix.name == 'gleam-build'", field(saves[0], "if"))
+        condition = field(saves[0], "if")
+        self.assertIn("matrix.name == 'gleam-build'", condition, "no other leg saves")
+        self.assertNotIn("github.event_name", condition, "a pull request saves as a push does")
+        self.assertEqual(field(saves[0], "key"), "${{ steps.toolchain.outputs.gleam-cache-key }}")
+        output = field(without_comments(TOOLCHAIN.read_text()).split("outputs:")[1].split("gleam-cache-key:")[1], "value")
+        self.assertEqual(output, "${{ steps.gleam.outputs.cache-primary-key }}")
+        self.assertTrue(field(self.restore_step(), "key").endswith("-${{ github.sha }}"),
+                        "the key the leg saves under is new for each commit, so each pull request push saves")
 
     def test_a_light_change_runs_only_the_fast_legs_and_the_gate_passes(self):
-        self.assertEqual([name for name, fast in legs() if fast], script_variable("fast_parts"),
+        self.assertEqual([word for name, fast in legs() if fast for word in name.split()], script_variable("fast_parts"),
                          "the legs a light change runs are the parts of ./check fast")
         scope = job("scope")
         self.assertIn("pull_request", field(scope, "if"), "a push to main has no changed files to read, so every leg runs")

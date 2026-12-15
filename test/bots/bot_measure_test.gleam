@@ -328,6 +328,84 @@ pub fn the_twelve_rows_are_the_enabled_start_4_race_1_sex_1_creation_rows_test()
     as "each row has a key of its own"
 }
 
+/// The two halves of the measure, each with the faction's number and its name in the keys.
+const halves = [#(167, "Exile"), #(166, "Dominion")]
+
+pub fn the_two_halves_hold_every_bot_row_once_six_of_each_faction_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
+  let exile = bot_measure.half(rows:, faction_id: 167)
+  let dominion = bot_measure.half(rows:, faction_id: 166)
+  assert list.length(exile) == 6 && list.length(dominion) == 6
+    as "each half is six rows"
+  assert list.all(exile, fn(row) { row.faction_id == 167 })
+    && list.all(dominion, fn(row) { row.faction_id == 166 })
+    as "a half holds the rows of its faction only"
+  assert list.sort(list.append(exile, dominion), fn(left, right) {
+      int.compare(left.creation_id, right.creation_id)
+    })
+    == rows
+    as "the two halves are the twelve rows, each once"
+  list.each([exile, dominion], fn(half) {
+    assert list.map(half, fn(row) { row.class_id }) == [1, 2, 3, 4, 5, 7]
+      as "a half holds each of the six classes once"
+  })
+}
+
+pub fn a_half_holds_the_baseline_rows_and_the_medic_of_its_own_faction_only_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
+  let baseline = committed_baseline()
+  list.each(halves, fn(half) {
+    let #(faction_id, name) = half
+    let half_rows = bot_measure.half(rows:, faction_id:)
+    let kept = bot_measure.restrict(runs: baseline, to: half_rows)
+    assert list.length(kept) == 6
+      as { name <> " keeps six rows of the baseline" }
+    assert list.all(kept, fn(run) { string.ends_with(run.key, " " <> name) })
+      as { name <> " keeps no baseline row of the other faction" }
+    assert list.map(kept, fn(run) { run.key })
+      == list.map(half_rows, fn(row) { row.key })
+      as { name <> " keeps the baseline row of each of its rows, in order" }
+    let medics = list.filter(half_rows, fn(row) { row.class_id == 4 })
+    assert list.map(medics, fn(row) { row.key }) == ["Medic " <> name]
+      as { name <> " holds the medic of its own faction and no other" }
+    assert list.any(kept, fn(run) { run.key == "Medic " <> name })
+      as { name <> " keeps its medic's baseline row" }
+  })
+}
+
+pub fn the_blocked_lines_of_a_half_count_its_own_rows_and_equal_the_baselines_lines_of_those_rows_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
+  let baseline = committed_baseline()
+  list.each(halves, fn(half) {
+    let #(faction_id, name) = half
+    let kept =
+      bot_measure.restrict(
+        runs: baseline,
+        to: bot_measure.half(rows:, faction_id:),
+      )
+    let lines = bot_measure.blocked_table(bot_measure.blocked_by(kept))
+    assert lines != [] as { name <> " has blocked lines" }
+    list.each(lines, fn(line) {
+      assert string.contains(line, "\trows ")
+        && string.contains(line, " of 6\t")
+        as { name <> " counts its own six rows: " <> line }
+    })
+    let by_name =
+      list.filter(baseline, fn(run) { string.ends_with(run.key, " " <> name) })
+    assert lines == bot_measure.blocked_table(bot_measure.blocked_by(by_name))
+      as { name <> " has the lines of the baseline's rows of its faction" }
+    let other = case name {
+      "Exile" -> "Dominion"
+      _ -> "Exile"
+    }
+    assert !list.any(lines, string.contains(_, other))
+      as { name <> " names no row of the other faction" }
+  })
+}
+
 pub fn a_run_that_stopped_nowhere_is_finished_only_at_the_routes_last_checkpoint_test() -> Nil {
   use <- owned_test.run(5000)
   let last =

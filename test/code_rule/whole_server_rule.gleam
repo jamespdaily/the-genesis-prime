@@ -128,7 +128,8 @@ import gleam/string
 /// 268 with the moves of crafting material between the bags and the supply satchel: a player holding a stack of Omni-Plasm sends the client's 0x012A to move part of it into the satchel and the 0x0184 to move some out onto the stack, is answered with the 0x017F of the stack and the 0x0199 of the satchel, each after the save, and finds the count in the 0x025E of the next login. No layer below holds the socket, the store's one statement for the items and the count, and the relog together.
 /// 269 with the socket shell's end kind: a rule that watches a process is given the end as the DOWN reason says (a stop is `Stopped`, a kill, a crash and an unheld target are `Crashed`), and the socket shell exists only under a listener's connection, which no layer below holds.
 /// 275 with the item sweep: five tests and the check part's test, each of a bot that gives itself items with `!item` and uses them (0x943) on a real connection: one item's reply read and the bag empty after, a whole run that never fills the bag, a refusal that names its result, the sample line of each answer kind, and the whole run's answers held to the client's rows; the sixth is the check part's run of every item against its baseline. No layer below holds the socket, the development command's grant, the server's reply frames and the bag the next grant needs.
-pub const ceiling = 275
+/// 276 with the bot measure's two halves: the one test of twelve bots is two tests of six, the Exile rows and the Dominion rows, so each runs in a leg of its own and the wall time of the measure is the longer half. The bots play on real connections to a server of their own, which no layer below holds.
+pub const ceiling = 276
 
 /// A function that starts the server's listener or application.
 pub type Starter {

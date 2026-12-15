@@ -371,6 +371,21 @@ pub fn rows(creations creations: List(CharacterCreation)) -> List(Row) {
   })
 }
 
+/// The rows of one faction, in the order of `rows`.
+pub fn half(rows rows: List(Row), faction_id faction_id: Int) -> List(Row) {
+  let _ = #(rows, faction_id)
+  []
+}
+
+/// The runs whose key is the key of one of `rows`, in the order of `runs`.
+pub fn restrict(
+  runs runs: List(Measured),
+  to rows: List(Row),
+) -> List(Measured) {
+  let _ = #(runs, rows)
+  []
+}
+
 /// The checkpoints of the route of this name; none for a name no faction's route has.
 fn route_named(name name: String) -> List(Checkpoint) {
   [exile_route_record(), dominion_route_record()]
