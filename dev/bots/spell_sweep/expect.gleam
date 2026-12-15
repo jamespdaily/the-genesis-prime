@@ -121,10 +121,7 @@ pub fn of_choices(
       effect_types: dict.get(effects, row.id) |> result.unwrap([]),
       caster_prerequisite_id: row.prerequisite_id_caster_cast,
       target_prerequisite_id: row.prerequisite_id_target_cast,
-      resource_gated: row.innate_cost_type0 != 0
-        || row.innate_cost_type1 != 0
-        || row.caster_innate_requirement0 != 0
-        || row.caster_innate_requirement1 != 0,
+      resource_gated: resource_gated(row:),
       surges: set.contains(surgers, row.id),
       cast_method: base.cast_method,
       second_press: second_press_of(
@@ -143,6 +140,19 @@ pub const unbuilt_cast_method = 10
 /// The result of a Focus cost the bot cannot pay (`0x1403b3320` case 0xe): the other costs
 /// are refused 50 + the vital slot, 51 to 57.
 const focus_cost_result = 167
+
+/// Whether the spell costs a resource or asks the caster for one: the client may refuse its cast
+/// with a result of `resource_refusals`.
+pub fn resource_gated(row row: spell4.Spell4) -> Bool {
+  row.innate_cost_type0 != 0
+  || row.innate_cost_type1 != 0
+  || row.caster_innate_requirement0 != 0
+  || row.caster_innate_requirement1 != 0
+}
+
+/// The results a cost the bot cannot pay or a requirement it does not meet is refused with:
+/// 50 + the vital slot (51 to 57) and the Focus cost's 167.
+pub const resource_refusals = [51, 52, 53, 54, 55, 56, 57, focus_cost_result]
 
 /// The results a press of the ability may be refused with, and no other, when the bot meets
 /// everything else: 151 for a caster prerequisite the bot's state does not meet, 281 for a
@@ -163,7 +173,7 @@ pub fn explained_refusals(row row: Expected) -> List(Int) {
       False -> []
     },
     case row.resource_gated {
-      True -> [51, 52, 53, 54, 55, 56, 57, focus_cost_result]
+      True -> resource_refusals
       False -> []
     },
   ])
@@ -199,7 +209,7 @@ fn casters_of(
 
 /// The effectType of each Spell4Effects row of the tier-1 spells, in the order of the rows'
 /// ids, by the spell's id.
-fn effect_types_of(
+pub fn effect_types_of(
   tables tables: table_store.Tables,
   spells spells: Dict(Int, spell4.Spell4),
 ) -> Dict(Int, List(Int)) {
@@ -226,7 +236,7 @@ fn second_press_of(
   cast_method cast_method: Int,
 ) -> Option(CastResult) {
   let groups = group_times_of(tables:, row:)
-  let global = global_time_of(tables:, row:)
+  let global = global_time_of(tables:, row:, kinds: [0])
   let longest = list.fold([row.spell_cool_down, global, ..groups], 0, int.max)
   case
     row.cast_time == 0
@@ -251,7 +261,7 @@ fn second_press_of(
 
 /// The time each cooldown group of the row runs: the SpellCoolDown row's cooldownTime, and for
 /// a row of 0 on a spell with a tag of 1, 2 or 7, the spell's own cooldown (`0x1404823c0`).
-fn group_times_of(
+pub fn group_times_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,
 ) -> List(Int) {
@@ -280,15 +290,18 @@ fn group_times_of(
   })
 }
 
-/// The time the global cooldown runs that a refused-while-running spell holds: the SpellCoolDown
-/// row of `spellCoolDownIdGlobal` for a global cooldown kind of 0, which the client refuses
-/// presses during; 0 for any other kind.
-fn global_time_of(
+/// How long the spell's global cooldown runs once it is cast: the SpellCoolDown row of
+/// `spellCoolDownIdGlobal` when the row's global cooldown kind is one of `kinds`, 0 for any other
+/// kind. The spell sweep passes the kind 0 that the client refuses presses during; the item sweep
+/// the kinds 0 and 1 that start the cooldown.
+pub fn global_time_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,
+  kinds kinds: List(Int),
 ) -> Int {
   use <- bool.guard(
-    when: row.global_cooldown_enum != 0 || row.spell_cool_down_id_global == 0,
+    when: !list.contains(kinds, row.global_cooldown_enum)
+      || row.spell_cool_down_id_global == 0,
     return: 0,
   )
   spell_cool_down.get(

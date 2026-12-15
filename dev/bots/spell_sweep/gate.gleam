@@ -7,7 +7,7 @@
 //// answer is seen, and does not say that an answer is right.
 
 import bots/spell_sweep/answer
-import gleam/dict
+import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/int
 import gleam/list
 import gleam/order
@@ -24,18 +24,8 @@ pub type Run {
   Run(seated: List(Int), lines: List(Line))
 }
 
-/// What the comparison says: failures end the gate, notes are printed.
-pub type Verdict {
-  Verdict(failures: List(String), notes: List(String))
-}
-
 /// The classes the sweep seats, the client's Class ids.
 pub const classes = [1, 2, 3, 4, 5, 7]
-
-/// A line of a baseline file that is not a line of the table.
-pub type BadLine {
-  BadLine(line: String)
-}
 
 /// The text of a file that holds a line of the table on each of its lines: the class, the tier-1
 /// Spell4 id, the result word and `sample` when the real client checks the spell, else `-`,
@@ -80,7 +70,7 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
 
 /// How far a result word goes: a refusal, no answer or a spell not pressed is 0, a press that
 /// found no target 1, a cast or an effect 2.
-fn rank(result result: String) -> Int {
+pub fn rank(result result: String) -> Int {
   case result {
     "cast" | "effect" -> 2
     "no target" -> 1
@@ -105,35 +95,16 @@ pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
       <> " classes were seated",
     ]
   }
-  let in_run = key_by_spell(run.lines)
-  let in_baseline = key_by_spell(baseline)
-  let from_baseline =
-    list.map(baseline, fn(was) {
-      case dict.get(in_run, #(was.class_id, was.spell4_id)) {
-        Error(Nil) -> Verdict([lacks(was, "the run lacks it")], [])
-        Ok(now) -> judge(was:, now:)
-      }
-    })
-  let new_in_run =
-    list.filter_map(run.lines, fn(now) {
-      case dict.has_key(in_baseline, #(now.class_id, now.spell4_id)) {
-        True -> Error(Nil)
-        False -> Ok(lacks(now, "the baseline lacks it"))
-      }
-    })
-  Verdict(
-    failures: list.flatten([
-      not_seated,
-      list.flat_map(from_baseline, fn(verdict) { verdict.failures }),
-      new_in_run,
-    ]),
-    notes: list.flat_map(from_baseline, fn(verdict) { verdict.notes }),
+  sweep_gate.compare(
+    baseline:,
+    run: run.lines,
+    whole: not_seated,
+    key: fn(line: Line) { #(line.class_id, line.spell4_id) },
+    compared: fn(_) { True },
+    judge: fn(was, now) { judge(was:, now:) },
+    run_lacks: fn(was) { lacks(was, "the run lacks it") },
+    baseline_lacks: fn(now) { lacks(now, "the baseline lacks it") },
   )
-}
-
-fn key_by_spell(lines lines: List(Line)) -> dict.Dict(#(Int, Int), Line) {
-  list.map(lines, fn(line) { #(#(line.class_id, line.spell4_id), line) })
-  |> dict.from_list
 }
 
 fn lacks(line line: Line, why why: String) -> String {

@@ -173,7 +173,7 @@ pub fn a_unit_that_ends_removes_its_player_as_a_connection_that_ended_did_test()
     spawns.join(state:, at_ms: 6100, connection: 2, x: 10.0)
   let assert Ok(second_address) = spawns.joined_address(second)
   let #(state, ended) =
-    spawns.feed(state:, at_ms: 6200, event: WatchEnded(watch))
+    spawns.feed(state:, at_ms: 6200, event: WatchEnded(watch, step.Crashed))
   assert !list.contains(kinds(ended), "Left to a unit")
     as "a unit that ended is told nothing"
   assert list.map(spawns.sends(ended), fn(sent) { sent.0 })

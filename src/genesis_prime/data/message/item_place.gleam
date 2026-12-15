@@ -2,8 +2,8 @@
 //// never edited by hand.
 ////
 //// A record inside a message body: a place in the held items as messages
-//// 0x182, 0x17d and 0x149 write it: the location (9 bits) and the bag index
-//// (32 bits). Its fields are listed in `schema.toml` with the client's
+//// 0x182, 0x17d, 0x184 and 0x149 write it: the location (9 bits) and the bag
+//// index (32 bits). Its fields are listed in `schema.toml` with the client's
 //// evidence, and the fact file's `opcode.0x182` names the record.
 
 import genesis_prime/data/message/bit_stream.{

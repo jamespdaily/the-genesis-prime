@@ -45,6 +45,10 @@ import unitest
 /// item the window lists, and the server's answers are held to the committed baseline) are
 /// skipped the same way with `GENESIS_TEST_SKIP_VENDOR_SWEEP=1`, and `./check` runs them in its
 /// vendor-sweep part (`gleam test -- --tag vendor_sweep`).
+/// The tests tagged `item_sweep` (a bot gives itself each item the client gives a spell, uses it,
+/// and the server's answers are held to the committed baseline) are skipped the same way with
+/// `GENESIS_TEST_SKIP_ITEM_SWEEP=1`, and `./check` runs them in its item-sweep part
+/// (`gleam test -- --tag item_sweep`).
 /// The test tagged `client_rows` (the committed client rows against the client's
 /// own tables) is skipped the same way with `GENESIS_TEST_SKIP_CLIENT_ROWS=1`, and
 /// `./check` runs it in its client-suite part (`gleam test -- --tag client_rows`).
@@ -152,6 +156,7 @@ pub fn main() -> Nil {
             "GENESIS_TEST_SKIP_VENDOR_SWEEP",
             tag: "vendor_sweep",
           ),
+          skipped_when_set("GENESIS_TEST_SKIP_ITEM_SWEEP", tag: "item_sweep"),
         ]),
       ),
     ),

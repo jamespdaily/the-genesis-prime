@@ -4,7 +4,8 @@
 //// fails. Rank: bought and sold 2, not offered 1, refused and no answer 0. A line holds three
 //// answers: the buy, the refund sale inside the window and the plain sale after it.
 
-import bots/vendor_sweep/gate.{type Line, BadLine, Line, Run}
+import bots/sweep_gate.{BadLine}
+import bots/vendor_sweep/gate.{type Line, Line, Run}
 import gleam/list
 import gleam/string
 import tools/owned_test
@@ -63,7 +64,7 @@ fn has(text text: String, part part: String) -> Bool {
 }
 
 /// The baseline with the line of Item2 14838 at vendor 28739 changed.
-fn changes(change change: fn(Line) -> Line) -> gate.Verdict {
+fn changes(change change: fn(Line) -> Line) -> sweep_gate.Verdict {
   let run =
     list.map(baseline(), fn(line) {
       case line.creature_id == 28_739 && line.item2_id == 14_838 {
@@ -82,7 +83,7 @@ pub fn gate_equal_run_passes_test() -> Nil {
       baseline: baseline(),
       run: Run(seated: seated(), lines: baseline()),
     )
-  assert verdict == gate.Verdict(failures: [], notes: [])
+  assert verdict == sweep_gate.Verdict(failures: [], notes: [])
     as "nothing changed, so nothing fails and nothing is noted"
 }
 

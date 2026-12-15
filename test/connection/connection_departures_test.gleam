@@ -62,7 +62,7 @@ pub fn a_departure_due_while_the_connection_waits_starts_the_timer_again_test() 
   let #(waiting, _) =
     connection_support.feed(
       state: after_the_yes(),
-      event: WatchEnded(WatchId(1)),
+      event: WatchEnded(WatchId(1), step.Crashed),
     )
   let #(waiting, fired) = departures_support.timer_fires(state: waiting)
   let assert [#(timer, after_ms)] =

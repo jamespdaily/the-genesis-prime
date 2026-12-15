@@ -54,6 +54,7 @@ import support/event_wait
 import support/gate_rule
 import support/mailbox_support
 import support/supervisor_children
+import support/watched_end_support
 import tools/log_capture
 import tools/open_wait
 import tools/owned_test
@@ -352,6 +353,68 @@ pub fn a_watched_process_that_ends_comes_back_once_as_watch_ended_with_the_watch
   Nil
 }
 
+pub fn the_service_shell_gives_a_watch_ended_input_the_end_kind_of_the_down_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A rule that watches a process gets the end as the DOWN reason says: a stop its supervisor
+  // asks for is `Stopped`; a kill, a crash and a target no process holds are `Crashed`.
+  list.each(watched_end_support.ways(), fn(row) {
+    let #(way, expected) = row
+    let #(target, end) = watched_end_support.target(way)
+    let gate = process.new_name("gate")
+    let observed = process.new_subject()
+    let tree =
+      ask_support.start_tree(ask_support.observed_reaching(
+        name: gate,
+        shutdown_ms: 1000,
+        reach: service.Reach(
+          ..service.watch_only(locate: fn(address) {
+            case address, way {
+              Sessions, watched_end_support.Unheld -> Error(Nil)
+              Sessions, _ -> Ok(target)
+              _, _ -> Error(Nil)
+            }
+          }),
+          send: fn(_to, _message) { Error(Nil) },
+          start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
+        ),
+        into: observed,
+        time: driven_time.new(),
+      ))
+    assert ask_support.call_gate(gate, gate_rule.WatchAddress(1, Sessions))
+      == gate_rule.Echoed(1)
+      as "the address is watched"
+    end()
+    assert the_end_seen(observed) == expected
+      as { "the end of a watched process, " <> string.inspect(way) }
+    // An unheld target is a process that runs on: it ends with the test's answer.
+    process.kill(target)
+    let _reason = ask_support.stop_tree(tree)
+    Nil
+  })
+}
+
+/// The end the gate's shell gave its rule for watch 1.
+fn the_end_seen(
+  observed: Subject(Event(ServiceEvent(gate_rule.Message, step.NoAnswer))),
+) -> step.EndKind {
+  case
+    open_wait.received(from: observed, what: "the end of the watched process")
+  {
+    WatchEnded(watch: WatchId(1), end:) -> end
+    _ -> the_end_seen(observed)
+  }
+}
+
+pub fn a_watch_ended_input_still_records_as_kind_watch_ended_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The recording keeps the kind of an input, not its fields, so a recording made before the
+  // end kind existed replays and one made after it reads the same.
+  list.each([step.Crashed, step.Stopped], fn(end) {
+    assert service_shell.input_kind(WatchEnded(watch: WatchId(1), end:))
+      == wire_recording.WatchEnded
+  })
+}
+
 pub fn a_watch_of_a_target_no_process_holds_ends_as_the_next_input_before_a_message_already_queued_test() -> Nil {
   use <- owned_test.run(30_000)
   assert inputs_when_queued(
@@ -364,7 +427,7 @@ pub fn a_watch_of_a_target_no_process_holds_ends_as_the_next_input_before_a_mess
         caller: CallerId(1),
         message: gate_rule.WatchAddress(1, Sessions),
       )),
-      WatchEnded(watch: WatchId(1)),
+      WatchEnded(watch: WatchId(1), end: step.Crashed),
       OwnEvent(Asked(caller: CallerId(2), message: gate_rule.Echo(2))),
     ]
     as "the rule's inputs are X, then the end of X's watch, then Y: the end is the next input after the step, before the mailbox is read"
@@ -382,8 +445,8 @@ pub fn two_watches_of_targets_no_process_holds_end_in_the_order_opened_before_th
         caller: CallerId(1),
         message: gate_rule.WatchEach([1, 2], Sessions),
       )),
-      WatchEnded(watch: WatchId(1)),
-      WatchEnded(watch: WatchId(2)),
+      WatchEnded(watch: WatchId(1), end: step.Crashed),
+      WatchEnded(watch: WatchId(2), end: step.Crashed),
       OwnEvent(Asked(caller: CallerId(2), message: gate_rule.Echo(3))),
     ]
     as "one step's two watches end in the order opened, both before Y"
@@ -866,7 +929,10 @@ pub fn a_service_given_a_time_takes_each_inputs_now_from_it_test() -> Nil {
   let _answer =
     asked(service, command: clock_rule.WatchAddress(watch: 6, target: Sessions))
   assert took(sink, what: "the end of a watch of no process")
-    == Input(now: the_clocks_now, event: WatchEnded(watch: WatchId(6)))
+    == Input(
+      now: the_clocks_now,
+      event: WatchEnded(watch: WatchId(6), end: step.Crashed),
+    )
     as "the Now of a watch that found no process is the given clock's"
   let _answer =
     asked(
@@ -878,7 +944,10 @@ pub fn a_service_given_a_time_takes_each_inputs_now_from_it_test() -> Nil {
     )
   process.kill(target)
   assert took(sink, what: "the end of a watched process")
-    == Input(now: the_clocks_now, event: WatchEnded(watch: WatchId(7)))
+    == Input(
+      now: the_clocks_now,
+      event: WatchEnded(watch: WatchId(7), end: step.Crashed),
+    )
     as "the Now of the end of a watched process is the given clock's"
   process.send_abnormal_exit(pid, runtime.Shutdown)
   let Input(now:, event:) = took(sink, what: "the stop")
@@ -977,7 +1046,10 @@ pub fn the_clock_of_a_service_is_told_the_kind_of_each_input_test() -> Nil {
       )),
       wire_recording.Answered(outcome: wire_recording.Answer),
     ),
-    #(WatchEnded(watch: WatchId(1)), wire_recording.WatchEnded),
+    #(
+      WatchEnded(watch: WatchId(1), end: step.Crashed),
+      wire_recording.WatchEnded,
+    ),
     #(Stopping(deadline_ms: 5), wire_recording.Stopping),
   ]
   list.each(events, fn(row) {

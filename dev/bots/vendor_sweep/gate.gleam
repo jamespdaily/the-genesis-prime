@@ -7,8 +7,8 @@
 //// a line of it to the client: it holds the server to what it answered then, so a change of
 //// answer is seen, and does not say that an answer is right.
 
+import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/bool
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/order
@@ -36,16 +36,6 @@ pub type Line {
 /// A run: the vendors it seated and the line of each stock row it listed.
 pub type Run {
   Run(seated: List(Int), lines: List(Line))
-}
-
-/// What the comparison says: failures end the gate, notes are printed.
-pub type Verdict {
-  Verdict(failures: List(String), notes: List(String))
-}
-
-/// A line of a baseline file that is not a line of the table.
-pub type BadLine {
-  BadLine(line: String)
 }
 
 /// The text of a file that holds one line of the table on each of its lines, its ten columns
@@ -160,45 +150,20 @@ pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
       <> int.to_string(creature_id)
       <> " is in the baseline and was not seated in the run"
     })
-  let in_run = keyed(run.lines)
-  let in_baseline = keyed(baseline)
-  let verdicts =
-    list.filter(baseline, fn(line) {
-      !list.contains(unseated, line.creature_id)
-    })
-    |> list.map(fn(was) {
-      case dict.get(in_run, row_key(was)) {
-        Ok(now) -> line_verdict(was:, now:)
-        Error(Nil) ->
-          Verdict(
-            failures: [name(was) <> " is missing from the run"],
-            notes: [],
-          )
-      }
-    })
-  let new_failures =
-    list.filter_map(run.lines, fn(now) {
-      case dict.has_key(in_baseline, row_key(now)) {
-        True -> Error(Nil)
-        False -> Ok(name(now) <> " is not in the baseline")
-      }
-    })
-  Verdict(
-    failures: list.flatten([
-      unseated_failures,
-      list.flat_map(verdicts, fn(verdict) { verdict.failures }),
-      new_failures,
-    ]),
-    notes: list.flat_map(verdicts, fn(verdict) { verdict.notes }),
+  sweep_gate.compare(
+    baseline:,
+    run: run.lines,
+    whole: unseated_failures,
+    key: row_key,
+    compared: fn(line: Line) { !list.contains(unseated, line.creature_id) },
+    judge: fn(was, now) { line_verdict(was:, now:) },
+    run_lacks: fn(was) { name(was) <> " is missing from the run" },
+    baseline_lacks: fn(now) { name(now) <> " is not in the baseline" },
   )
 }
 
 fn row_key(line line: Line) -> #(Int, Int, Int) {
   #(line.creature_id, line.position, line.item2_id)
-}
-
-fn keyed(lines lines: List(Line)) -> dict.Dict(#(Int, Int, Int), Line) {
-  list.map(lines, fn(line) { #(row_key(line), line) }) |> dict.from_list
 }
 
 fn name(line line: Line) -> String {

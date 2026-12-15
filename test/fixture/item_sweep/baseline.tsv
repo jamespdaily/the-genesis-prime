@@ -1,0 +1,3091 @@
+446	365	refused 105	kept	sample
+461	28	refused 285	kept	sample
+535	1260	refused 285	kept	-
+629	30518	effect	kept	sample
+665	73	no target	kept	sample
+666	74	refused 285	kept	-
+667	75	refused 285	kept	-
+843	102	refused 285	kept	-
+844	99	refused 285	kept	-
+845	100	refused 285	kept	-
+846	101	refused 285	kept	-
+881	113	effect	kept	-
+903	316	refused 285	kept	-
+981	199	refused 285	kept	-
+1036	303	refused 285	kept	-
+1040	319	refused 285	kept	-
+1041	320	refused 285	kept	-
+1124	322	refused 285	kept	-
+1125	324	refused 105	kept	-
+1180	333	refused 285	kept	-
+1183	335	refused 285	kept	-
+1239	343	refused 285	kept	-
+1240	341	refused 285	kept	-
+1290	347	refused 285	kept	-
+1291	348	refused 285	kept	-
+1296	73	no target	kept	-
+1297	74	refused 285	kept	-
+1298	75	refused 285	kept	-
+1353	360	refused 285	kept	-
+1363	394	effect	kept	-
+1365	396	refused 285	kept	-
+1390	409	effect	kept	-
+1512	430	refused 285	kept	-
+2005	626	refused 285	kept	-
+2038	646	refused 285	kept	-
+2172	790	refused 285	kept	-
+2277	1272	effect	removed	sample
+2278	890	refused 285	kept	-
+2306	933	effect	kept	-
+2377	28	refused 285	kept	-
+2379	1236	refused 285	kept	-
+2395	1072	refused 285	kept	-
+2497	1238	refused 285	kept	-
+2502	1242	refused 285	kept	-
+2509	1274	refused 105	kept	-
+2524	1325	effect	kept	-
+2528	1335	refused 285	kept	-
+2532	1363	refused 285	kept	-
+2779	1450	effect	kept	-
+2817	1527	refused 285	kept	-
+2900	1664	refused 285	kept	-
+2977	1843	effect	kept	-
+2994	1324	effect	removed	-
+3013	1903	effect	kept	-
+3214	2048	refused 285	kept	-
+3293	2560	refused 105	kept	-
+3595	2536	refused 285	kept	-
+3630	2551	effect	removed	-
+3702	2684	effect	kept	-
+3949	5157	no target	removed	sample
+3953	2964	no target	removed	-
+3955	2965	no target	removed	-
+3956	2966	no target	removed	-
+3957	2967	no target	removed	-
+3958	2968	no target	removed	-
+3959	2969	no target	removed	-
+3960	2970	no target	removed	-
+3961	2971	no target	removed	-
+3962	2972	no target	removed	-
+3963	2973	no target	removed	-
+3964	2974	no target	removed	-
+3965	2975	no target	removed	-
+4101	47437	refused 285	kept	-
+4153	3323	no target	removed	-
+4154	3325	no target	removed	-
+4155	3326	no target	removed	-
+4156	3327	no target	removed	-
+4157	3328	no target	removed	-
+4158	3329	no target	removed	-
+4159	3330	no target	removed	-
+4160	3331	no target	removed	-
+4161	3332	no target	removed	-
+4162	3333	no target	removed	-
+4163	3334	no target	removed	-
+4164	3335	no target	removed	-
+4165	3336	no target	removed	-
+4166	3337	no target	removed	-
+4167	3338	no target	removed	-
+4168	3339	no target	removed	-
+4169	3340	no target	removed	-
+4170	3341	no target	removed	-
+4171	3342	no target	removed	-
+4172	3343	no target	removed	-
+4174	3344	no target	removed	-
+4175	3345	no target	removed	-
+4176	3346	no target	removed	-
+4177	3347	no target	removed	-
+4178	3348	no target	removed	-
+4179	3349	no target	removed	-
+4180	3350	no target	removed	-
+4181	3351	no target	removed	-
+4190	3360	no target	removed	-
+4191	3361	no target	removed	-
+4192	3362	no target	removed	-
+4193	3363	no target	removed	-
+4194	3364	no target	removed	-
+4195	3365	no target	removed	-
+4196	3366	no target	removed	-
+4197	3369	no target	removed	-
+4198	3367	no target	removed	-
+4199	3370	no target	removed	-
+4200	3372	no target	removed	-
+4201	3368	no target	removed	-
+4202	3371	no target	removed	-
+4203	3373	no target	removed	-
+4204	3374	no target	removed	-
+4206	3376	no target	removed	-
+4207	3377	no target	removed	-
+4208	3378	no target	removed	-
+4209	3379	no target	removed	-
+4210	3380	no target	removed	-
+4211	3381	no target	removed	-
+4212	3382	no target	removed	-
+4213	3383	no target	removed	-
+4214	3386	no target	removed	-
+4215	3387	no target	removed	-
+4216	3388	no target	removed	-
+4217	3389	no target	removed	-
+4218	3390	no target	removed	-
+4219	3392	no target	removed	-
+4268	3055	refused 28	kept	sample
+4455	3636	refused 285	kept	-
+4480	3656	no target	removed	-
+4481	3657	no target	removed	-
+4482	3658	no target	removed	-
+4483	3659	no target	removed	-
+4484	3660	no target	removed	-
+4485	3661	no target	removed	-
+4486	3662	no target	removed	-
+4487	3663	no target	removed	-
+4488	3664	no target	removed	-
+4489	3665	no target	removed	-
+4490	3666	no target	removed	-
+4491	3667	no target	removed	-
+4492	3668	no target	removed	-
+4493	3669	no target	removed	-
+4494	3670	no target	removed	-
+4495	3671	no target	removed	-
+4496	3672	no target	removed	-
+4497	3673	no target	removed	-
+4498	3674	no target	removed	-
+4499	3675	no target	removed	-
+4500	3676	no target	removed	-
+4501	3677	no target	removed	-
+4502	3678	no target	removed	-
+4503	3679	no target	removed	-
+4685	32695	refused 285	kept	-
+4686	32696	refused 285	kept	-
+4687	32697	refused 285	kept	-
+4723	3931	no target	removed	-
+4730	3792	effect	removed	-
+4877	4145	refused 28	kept	-
+4878	4146	no target	removed	-
+4879	4147	no target	removed	-
+4882	4149	refused 28	kept	-
+4969	3055	effect	removed	-
+5061	4346	refused 28	kept	-
+5484	4878	refused 285	kept	-
+5485	4879	refused 285	kept	-
+5561	5075	refused 28	kept	-
+5564	5351	refused 28	kept	-
+5568	5251	refused 28	kept	-
+5598	5095	refused 28	kept	-
+5599	5373	refused 28	kept	-
+5620	5441	refused 28	kept	-
+5634	5745	refused 28	kept	-
+5636	5093	refused 28	kept	-
+5639	5471	refused 28	kept	-
+5663	5517	refused 28	kept	-
+5664	5526	refused 28	kept	-
+5670	5539	no target	removed	-
+5714	5605	effect	kept	-
+5729	5645	refused 89	kept	sample
+5733	5640	refused 28	kept	-
+5735	5642	refused 28	kept	-
+5738	5677	refused 28	kept	-
+5744	5689	refused 28	kept	-
+5747	5705	refused 28	kept	-
+5756	6781	refused 28	kept	-
+5772	5743	refused 28	kept	-
+5816	5901	refused 28	kept	-
+5819	5901	refused 28	kept	-
+5835	5956	cast	removed	sample
+5842	3056	no target	removed	-
+5843	3147	no target	removed	-
+5855	6035	refused 28	kept	-
+5856	6005	refused 28	kept	-
+5869	6065	refused 28	kept	-
+5870	6080	refused 285	kept	-
+5871	6080	refused 285	kept	-
+5873	6101	refused 28	kept	-
+5894	6144	refused 28	kept	-
+5899	6169	refused 28	kept	-
+5901	6174	refused 28	kept	-
+5903	6213	refused 285	kept	-
+5906	6243	refused 28	kept	-
+5908	6258	refused 28	kept	-
+5910	6273	refused 28	kept	-
+5915	6320	refused 28	kept	-
+5917	6309	refused 28	kept	-
+5921	6333	refused 28	kept	-
+5923	48517	refused 285	kept	-
+5925	6388	refused 28	kept	-
+5934	6459	refused 28	kept	-
+5943	6529	refused 28	kept	-
+5946	6543	refused 28	kept	-
+5949	6547	refused 28	kept	-
+5952	6565	effect	kept	-
+5954	6570	refused 28	kept	-
+5956	6591	refused 28	kept	-
+5959	6626	refused 28	kept	-
+5971	6904	refused 285	kept	-
+6003	7077	refused 285	kept	-
+6016	7102	refused 285	kept	-
+6017	7103	refused 285	kept	-
+6032	7113	refused 285	kept	-
+6038	7150	not sent	-	sample
+6040	7153	refused 285	kept	-
+6041	7152	not sent	-	-
+6043	3755	effect	removed	-
+6044	3754	effect	removed	-
+6067	7439	refused 28	kept	-
+6068	6983	effect	removed	-
+6081	7782	refused 28	kept	-
+6085	8085	effect	removed	-
+6086	8086	effect	removed	-
+6087	8087	effect	removed	-
+6088	8088	effect	removed	-
+6089	8089	effect	removed	-
+6090	8090	effect	removed	-
+6091	8091	effect	removed	-
+6092	8092	effect	removed	-
+6127	7150	not sent	-	-
+6128	7153	refused 285	kept	-
+6129	7152	not sent	-	-
+6130	8126	not sent	-	-
+6131	8123	refused 285	kept	-
+6150	3755	effect	removed	-
+6151	3754	effect	removed	-
+6162	5084	effect	removed	-
+6164	8116	refused 28	kept	-
+6165	8115	refused 28	kept	-
+6166	8117	refused 28	kept	-
+6170	8134	refused 285	kept	-
+6171	8135	refused 285	kept	-
+6172	8136	refused 285	kept	-
+6173	8137	refused 285	kept	-
+6174	8228	refused 285	kept	-
+6176	8143	refused 28	kept	-
+6177	8144	refused 28	kept	-
+6180	7439	refused 28	kept	-
+6182	8300	cast	removed	-
+6189	8160	not sent	-	-
+6193	8182	refused 285	kept	-
+6194	8183	refused 285	kept	-
+6195	8184	refused 285	kept	-
+6196	8186	refused 285	kept	-
+6197	8187	refused 285	kept	-
+6198	8188	refused 285	kept	-
+6199	8189	refused 285	kept	-
+6207	8199	effect	kept	-
+6251	8264	refused 28	kept	-
+6252	8265	refused 28	kept	-
+6254	8277	refused 28	kept	-
+6256	8292	refused 28	kept	-
+6258	8320	refused 28	kept	-
+6267	2060	effect	removed	-
+6268	2061	effect	removed	-
+6269	2062	effect	removed	-
+6270	8412	refused 285	kept	-
+6325	8568	refused 285	kept	-
+6329	1274	refused 105	kept	-
+6374	9755	refused 285	kept	-
+6375	9837	refused 285	kept	-
+6377	10090	refused 285	kept	-
+6384	8199	effect	kept	-
+6392	12178	refused 28	kept	-
+6485	20034	effect	kept	-
+6487	19223	refused 28	kept	-
+6489	20156	refused 28	kept	-
+6508	22090	refused 151	kept	sample
+6509	22091	refused 151	kept	-
+6510	22092	refused 151	kept	-
+6612	22486	refused 285	kept	-
+6639	22511	refused 285	kept	-
+6640	22512	refused 28	kept	-
+6644	22557	effect	kept	-
+6648	22604	refused 28	kept	-
+6654	22609	refused 28	kept	-
+6664	22644	refused 285	kept	-
+6696	22650	refused 285	kept	-
+6752	23253	effect	kept	-
+6753	23192	effect	kept	-
+6755	22868	refused 28	kept	-
+6819	22990	refused 28	kept	-
+6875	23256	effect	kept	-
+6883	23229	refused 28	kept	-
+6887	23279	refused 28	kept	-
+6909	24007	refused 285	kept	-
+6912	24037	refused 28	kept	-
+6914	34776	effect	removed	-
+6915	24097	refused 285	kept	-
+6916	24098	effect	removed	-
+6917	24104	effect	kept	-
+6919	24135	effect	kept	-
+6930	25099	refused 28	kept	-
+6938	24501	refused 28	kept	-
+6939	24523	refused 285	kept	-
+6941	24548	refused 28	kept	-
+6951	24580	refused 28	kept	-
+6953	24656	refused 28	kept	-
+6960	24733	effect	kept	-
+6961	24734	effect	kept	-
+6989	24966	refused 28	kept	-
+6991	24951	refused 28	kept	-
+6992	24952	refused 28	kept	-
+7039	24580	refused 28	kept	-
+7051	25128	effect	kept	-
+7063	25136	effect	removed	-
+7105	25207	refused 28	kept	-
+7116	25196	refused 28	kept	-
+7117	25306	refused 28	kept	-
+7118	25306	refused 28	kept	-
+7119	25306	refused 28	kept	-
+7121	25354	refused 285	kept	-
+7125	25250	refused 28	kept	-
+7127	25252	refused 28	kept	-
+7137	25298	refused 28	kept	-
+7142	25315	refused 28	kept	-
+7146	25333	refused 28	kept	-
+7187	25369	refused 28	kept	-
+7188	25371	refused 28	kept	-
+7189	25375	refused 28	kept	-
+7196	25392	refused 28	kept	-
+7198	25393	refused 28	kept	-
+7199	25399	refused 28	kept	-
+7200	25400	refused 28	kept	-
+7204	25401	effect	kept	-
+7212	25414	effect	kept	-
+7214	25403	refused 28	kept	-
+7218	25458	effect	kept	-
+7220	25463	refused 28	kept	-
+7222	25503	refused 28	kept	-
+7225	25489	refused 28	kept	-
+7226	25506	refused 28	kept	-
+7227	25506	refused 28	kept	-
+7233	25507	refused 28	kept	-
+7249	25560	refused 28	kept	-
+7254	25587	refused 285	kept	-
+7258	25621	confirmed	kept	sample
+7281	25662	refused 28	kept	-
+7300	25703	refused 285	kept	-
+7318	25765	refused 28	kept	-
+7331	25306	refused 28	kept	-
+7359	25803	refused 28	kept	-
+7409	25801	refused 28	kept	-
+8416	25818	refused 28	kept	-
+10618	25882	effect	kept	-
+11527	53307	refused 151	kept	-
+11528	53308	refused 151	kept	-
+11529	53309	refused 151	kept	-
+11530	53310	refused 151	kept	-
+11531	53316	refused 151	kept	-
+11532	53317	refused 151	kept	-
+11533	53311	refused 151	kept	-
+11534	53312	refused 151	kept	-
+11535	53313	refused 151	kept	-
+11536	53314	refused 285	kept	-
+11537	53315	refused 151	kept	-
+11538	53260	refused 151	kept	-
+11539	53264	refused 151	kept	-
+11540	53265	refused 151	kept	-
+11541	53267	refused 151	kept	-
+11542	53283	refused 151	kept	-
+11543	53284	refused 151	kept	-
+11544	53273	refused 151	kept	-
+11545	53276	refused 151	kept	-
+11546	53277	refused 151	kept	-
+11547	53279	refused 285	kept	-
+11548	53280	refused 151	kept	-
+12051	25887	refused 28	kept	-
+12052	25306	refused 28	kept	-
+12181	26073	refused 285	kept	-
+12217	26231	refused 285	kept	-
+12222	26246	refused 28	kept	-
+12227	2666	refused 285	kept	-
+12229	26105	refused 285	kept	-
+12260	26294	effect	kept	-
+12277	26330	refused 28	kept	-
+12288	26361	refused 285	kept	-
+12289	26363	refused 285	kept	-
+12290	26365	refused 285	kept	-
+12294	26381	effect	kept	-
+12300	27791	refused 28	kept	-
+12301	27795	effect	kept	-
+12302	27797	effect	kept	-
+12325	26448	refused 28	kept	-
+12326	26447	refused 28	kept	-
+12329	26465	refused 28	kept	-
+12334	26470	refused 28	kept	-
+12340	26717	effect	kept	-
+12342	27791	effect	kept	-
+12394	26614	refused 28	kept	-
+12397	26576	refused 28	kept	-
+12399	26578	effect	kept	-
+12400	26580	refused 28	kept	-
+12402	1545	refused 105	kept	-
+12419	26593	refused 28	kept	-
+12422	26617	refused 28	kept	-
+12424	26616	refused 285	kept	-
+12435	26636	refused 167	kept	sample
+12436	26640	refused 28	kept	-
+12444	26663	refused 28	kept	-
+12452	26699	refused 28	kept	-
+12477	26797	refused 28	kept	-
+12504	26899	refused 285	kept	-
+12506	25378	refused 28	kept	-
+12512	27053	refused 89	kept	-
+12548	27040	refused 285	kept	-
+12573	27237	refused 28	kept	-
+12631	42389	refused 17	kept	sample
+12632	27373	refused 285	kept	-
+12635	24501	refused 28	kept	-
+12638	27411	refused 285	kept	-
+12639	24501	refused 28	kept	-
+12641	27419	refused 285	kept	-
+12650	27636	refused 285	kept	-
+12651	27634	refused 285	kept	-
+12689	27724	refused 28	kept	-
+12704	27731	refused 28	kept	-
+12759	25726	refused 285	kept	-
+12769	27364	refused 285	kept	-
+12807	28220	refused 285	kept	-
+12828	28283	refused 285	kept	-
+12842	28314	effect	kept	-
+12851	34776	effect	removed	-
+12854	28337	effect	kept	-
+12912	82359	no target	removed	-
+12921	82357	no target	removed	-
+12923	29953	effect	removed	-
+12924	82371	no target	removed	-
+12925	82362	no target	removed	-
+12927	82366	no target	removed	-
+13006	28562	refused 285	kept	-
+13011	28575	no target	removed	-
+13025	36956	no target	removed	-
+13034	28689	no target	removed	-
+13036	28706	effect	removed	-
+13089	29009	effect	kept	-
+13130	53787	refused 285	kept	-
+13234	29733	refused 285	kept	-
+13255	29823	refused 285	kept	-
+13269	82362	no target	removed	-
+13271	26167	refused 285	kept	-
+13360	30051	refused 285	kept	-
+13361	30059	refused 285	kept	-
+13362	30061	refused 285	kept	-
+13363	30062	refused 285	kept	-
+13385	30193	refused 285	kept	-
+14182	32698	refused 285	kept	-
+14197	32699	refused 285	kept	-
+14204	32700	refused 285	kept	-
+14218	30941	refused 285	kept	-
+14427	32703	refused 285	kept	-
+14428	82352	no target	removed	-
+14429	82358	no target	removed	-
+14444	82362	no target	removed	-
+14461	82352	no target	removed	-
+14468	82370	no target	removed	-
+14614	82368	no target	removed	-
+14616	32701	refused 285	kept	-
+14617	82357	no target	removed	-
+14618	82371	no target	removed	-
+14619	82367	no target	removed	-
+14631	82366	no target	removed	-
+14646	82368	no target	removed	-
+14647	82369	no target	removed	-
+14648	82357	no target	removed	-
+14675	31348	refused 285	kept	-
+14724	31561	refused 285	kept	-
+14726	31571	refused 285	kept	-
+14727	31572	refused 285	kept	-
+14786	31835	effect	removed	-
+14792	31848	refused 285	kept	-
+14800	31855	effect	removed	-
+14809	31862	refused 285	kept	-
+14810	31869	effect	removed	-
+14811	31871	effect	removed	-
+14838	34985	effect	removed	-
+14839	34992	effect	removed	-
+14840	34985	effect	removed	-
+14841	34992	effect	removed	-
+14842	35001	effect	removed	-
+14843	35008	cast	removed	-
+14844	35014	effect	removed	-
+14845	34985	effect	removed	-
+14846	34992	effect	removed	-
+14847	35001	effect	removed	-
+14848	35008	cast	removed	-
+14849	35016	effect	removed	-
+14850	35022	refused 285	kept	-
+14851	36557	refused 285	kept	-
+14852	36575	refused 285	kept	-
+14853	36584	refused 285	kept	-
+14854	36590	refused 285	kept	-
+14855	38153	refused 285	kept	-
+14856	35022	refused 285	kept	-
+14857	36557	refused 285	kept	-
+14858	36575	refused 285	kept	-
+14859	36584	refused 285	kept	-
+14860	36590	refused 285	kept	-
+14861	34985	effect	removed	-
+14862	34992	effect	removed	-
+14863	35001	effect	removed	-
+14864	35008	cast	removed	-
+14865	35014	effect	removed	-
+14866	38153	refused 285	kept	-
+14867	35022	refused 285	kept	-
+14868	36557	refused 285	kept	-
+14869	36575	refused 285	kept	-
+14870	36584	refused 285	kept	-
+14871	36590	refused 285	kept	-
+14872	38153	refused 285	kept	-
+14873	35022	refused 285	kept	-
+14874	36557	refused 285	kept	-
+14875	36575	refused 285	kept	-
+14876	36584	refused 285	kept	-
+14877	36590	refused 285	kept	-
+14878	38153	refused 285	kept	-
+14879	35022	refused 285	kept	-
+14880	36557	refused 285	kept	-
+14881	34985	effect	removed	-
+14882	34992	effect	removed	-
+14883	35001	effect	removed	-
+14884	35008	cast	removed	-
+14885	35014	effect	removed	-
+14886	36575	refused 285	kept	-
+14887	36584	refused 285	kept	-
+14890	36590	refused 285	kept	-
+14891	38153	refused 285	kept	-
+14892	35225	refused 151	kept	-
+14893	35181	refused 285	kept	-
+14894	35182	refused 285	kept	-
+14898	35198	refused 285	kept	-
+14900	35210	refused 285	kept	-
+14901	35227	refused 285	kept	-
+14907	35224	refused 285	kept	-
+14908	35144	refused 285	kept	-
+14909	35177	refused 285	kept	-
+14910	35050	effect	removed	-
+14911	39712	effect	removed	-
+14912	35164	effect	removed	-
+14913	35219	effect	removed	-
+14914	39810	refused 285	kept	-
+14915	39768	refused 285	kept	-
+14916	35178	refused 285	kept	-
+14917	35212	refused 285	kept	-
+14918	35146	refused 285	kept	-
+14919	39811	refused 285	kept	-
+14920	39714	effect	removed	-
+14921	35179	refused 285	kept	-
+14922	35220	effect	removed	-
+14923	35121	effect	removed	-
+14924	52552	effect	kept	-
+14925	78926	effect	kept	-
+14926	78921	refused 285	kept	-
+14927	52592	refused 285	kept	-
+14928	52597	refused 285	kept	-
+14929	52598	refused 285	kept	-
+14930	52583	effect	kept	-
+14931	52578	refused 285	kept	-
+14932	78922	refused 285	kept	-
+14933	52593	refused 285	kept	-
+14934	52559	effect	kept	-
+14935	64820	refused 285	kept	-
+14936	52592	refused 285	kept	-
+14937	52594	refused 285	kept	-
+14938	52552	effect	kept	-
+14939	78926	effect	kept	-
+14940	52597	refused 285	kept	-
+14941	52598	refused 285	kept	-
+14942	78921	refused 285	kept	-
+14943	52595	refused 285	kept	-
+14944	52583	effect	kept	-
+14945	52578	refused 285	kept	-
+14946	78922	refused 285	kept	-
+14947	52592	refused 285	kept	-
+14948	52559	effect	kept	-
+14949	52592	refused 285	kept	-
+14950	52593	refused 285	kept	-
+14951	52597	refused 285	kept	-
+14952	52598	refused 285	kept	-
+14953	52552	effect	kept	-
+14954	78926	effect	kept	-
+14955	78921	refused 285	kept	-
+14956	52594	refused 285	kept	-
+14957	52595	refused 285	kept	-
+14958	35094	effect	removed	-
+14959	35124	effect	removed	-
+14960	39768	refused 285	kept	-
+14961	35055	refused 285	kept	-
+14962	36928	refused 285	kept	-
+14963	34985	effect	removed	-
+14964	37095	refused 285	kept	-
+14965	37080	refused 285	kept	-
+14966	37065	refused 285	kept	-
+14967	35111	effect	removed	-
+14968	34992	effect	removed	-
+14969	35001	effect	removed	-
+14970	35134	refused 285	kept	-
+14971	35051	effect	removed	-
+14972	39734	effect	removed	-
+14973	35213	refused 285	kept	-
+14976	35008	cast	removed	-
+14977	35014	effect	removed	-
+15048	32066	not sent	-	-
+15403	32400	refused 285	kept	-
+15483	32709	refused 285	kept	-
+15625	32708	refused 285	kept	-
+15627	32710	refused 285	kept	-
+15629	32711	refused 285	kept	-
+15631	32714	refused 285	kept	-
+15633	32715	refused 285	kept	-
+15634	28671	not granted	-	sample
+15635	32718	refused 285	kept	-
+15641	32719	refused 285	kept	-
+15643	32713	refused 285	kept	-
+15646	32706	refused 285	kept	-
+15648	32712	refused 285	kept	-
+15689	34777	effect	removed	-
+15772	32707	refused 285	kept	-
+16045	70325	effect	removed	-
+16051	42394	refused 17	kept	-
+16083	33811	refused 285	kept	-
+16084	33671	refused 285	kept	-
+17192	82368	no target	removed	-
+17193	82364	no target	removed	-
+17381	82371	no target	removed	-
+17382	82367	no target	removed	-
+17383	82365	no target	removed	-
+17384	82369	no target	removed	-
+17385	82359	no target	removed	-
+17386	82361	no target	removed	-
+17387	82359	no target	removed	-
+17388	82360	no target	removed	-
+17389	82363	no target	removed	-
+17392	82359	no target	removed	-
+17393	82362	no target	removed	-
+17394	82365	no target	removed	-
+17395	82361	no target	removed	-
+17396	82358	no target	removed	-
+17397	82360	no target	removed	-
+17398	82359	no target	removed	-
+17399	82370	no target	removed	-
+17400	82363	no target	removed	-
+17402	82364	no target	removed	-
+17702	42503	effect	removed	-
+17703	42505	effect	removed	-
+17704	42507	effect	removed	-
+17705	42509	effect	removed	-
+17706	42511	effect	removed	-
+17708	42515	effect	removed	-
+17709	42518	effect	removed	-
+17978	35736	refused 17	kept	-
+17979	35837	refused 285	kept	-
+18059	39101	effect	kept	-
+18065	82368	no target	removed	-
+18066	82361	no target	removed	-
+18067	82360	no target	removed	-
+18068	82366	no target	removed	-
+18069	82367	no target	removed	-
+18070	82361	no target	removed	-
+18071	82360	no target	removed	-
+18072	82357	no target	removed	-
+18073	82366	no target	removed	-
+18450	82359	no target	removed	-
+18451	82367	no target	removed	-
+18452	82371	no target	removed	-
+18453	82368	no target	removed	-
+18454	82361	no target	removed	-
+18455	82360	no target	removed	-
+18456	82357	no target	removed	-
+18457	82366	no target	removed	-
+18458	82359	no target	removed	-
+18459	82367	no target	removed	-
+18460	82362	no target	removed	-
+18461	82371	no target	removed	-
+18462	82368	no target	removed	-
+18463	82361	no target	removed	-
+18464	82360	no target	removed	-
+18465	82357	no target	removed	-
+18466	82366	no target	removed	-
+18467	82359	no target	removed	-
+18468	82367	no target	removed	-
+18469	82362	no target	removed	-
+18470	82371	no target	removed	-
+18475	82352	no target	removed	-
+18476	82358	no target	removed	-
+18477	82360	no target	removed	-
+18478	82357	no target	removed	-
+18479	82366	no target	removed	-
+18480	82359	no target	removed	-
+18481	82367	no target	removed	-
+18482	82362	no target	removed	-
+18483	82371	no target	removed	-
+18484	82368	no target	removed	-
+18485	82361	no target	removed	-
+18486	82352	no target	removed	-
+18487	82358	no target	removed	-
+18488	82360	no target	removed	-
+18489	82357	no target	removed	-
+18490	82366	no target	removed	-
+18491	82359	no target	removed	-
+18492	82367	no target	removed	-
+18493	82362	no target	removed	-
+18494	82371	no target	removed	-
+18499	82352	no target	removed	-
+18500	82368	no target	removed	-
+18501	82364	no target	removed	-
+18502	82366	no target	removed	-
+18503	82367	no target	removed	-
+18504	82371	no target	removed	-
+18505	82362	no target	removed	-
+18506	82365	no target	removed	-
+18507	82369	no target	removed	-
+18508	82357	no target	removed	-
+18509	82359	no target	removed	-
+18510	82361	no target	removed	-
+18511	82358	no target	removed	-
+18512	82360	no target	removed	-
+18513	82370	no target	removed	-
+18514	82363	no target	removed	-
+18515	82352	no target	removed	-
+18516	82358	no target	removed	-
+18517	82360	no target	removed	-
+18518	82357	no target	removed	-
+18519	82366	no target	removed	-
+18520	82359	no target	removed	-
+18521	82367	no target	removed	-
+18522	82362	no target	removed	-
+18523	82371	no target	removed	-
+18524	82368	no target	removed	-
+18525	82361	no target	removed	-
+18526	82366	no target	removed	-
+18527	82373	no target	removed	-
+18528	82373	no target	removed	-
+18529	82366	no target	removed	-
+18530	82373	no target	removed	-
+18531	82366	no target	removed	-
+18532	82373	no target	removed	-
+18533	82366	no target	removed	-
+18534	82373	no target	removed	-
+18535	82366	no target	removed	-
+18536	82373	no target	removed	-
+18537	82352	no target	removed	-
+18538	82358	no target	removed	-
+18539	82360	no target	removed	-
+18540	82357	no target	removed	-
+18541	82366	no target	removed	-
+18542	82359	no target	removed	-
+18543	82367	no target	removed	-
+18544	82362	no target	removed	-
+18545	82371	no target	removed	-
+18546	82368	no target	removed	-
+18547	82361	no target	removed	-
+18548	82366	no target	removed	-
+18549	82373	no target	removed	-
+18550	82373	no target	removed	-
+18551	82366	no target	removed	-
+18552	82373	no target	removed	-
+18553	82366	no target	removed	-
+18554	82373	no target	removed	-
+18555	82366	no target	removed	-
+18556	82373	no target	removed	-
+18557	82366	no target	removed	-
+18558	82373	no target	removed	-
+18563	82352	no target	removed	-
+18564	82368	no target	removed	-
+18565	82364	no target	removed	-
+18566	82366	no target	removed	-
+18567	82367	no target	removed	-
+18568	82371	no target	removed	-
+18569	82362	no target	removed	-
+18570	82365	no target	removed	-
+18571	82369	no target	removed	-
+18572	82357	no target	removed	-
+18573	82359	no target	removed	-
+18574	82361	no target	removed	-
+18575	82358	no target	removed	-
+18576	82360	no target	removed	-
+18577	82370	no target	removed	-
+18578	82363	no target	removed	-
+18579	82373	no target	removed	-
+18580	82373	no target	removed	-
+18581	82373	no target	removed	-
+18582	82373	no target	removed	-
+18583	82373	no target	removed	-
+18584	82373	no target	removed	-
+18585	82373	no target	removed	-
+18586	82373	no target	removed	-
+18587	82373	no target	removed	-
+18588	82373	no target	removed	-
+18589	82373	no target	removed	-
+18590	82352	no target	removed	-
+18591	82358	no target	removed	-
+18592	82360	no target	removed	-
+18593	82357	no target	removed	-
+18594	82366	no target	removed	-
+18595	82359	no target	removed	-
+18596	82367	no target	removed	-
+18597	82362	no target	removed	-
+18598	82371	no target	removed	-
+18599	82368	no target	removed	-
+18600	82361	no target	removed	-
+18602	82373	no target	removed	-
+18604	82373	no target	removed	-
+18605	82352	no target	removed	-
+18606	82368	no target	removed	-
+18607	82364	no target	removed	-
+18608	82366	no target	removed	-
+18609	82367	no target	removed	-
+18610	82371	no target	removed	-
+18611	82362	no target	removed	-
+18612	82365	no target	removed	-
+18613	82369	no target	removed	-
+18614	82357	no target	removed	-
+18615	82359	no target	removed	-
+18616	82361	no target	removed	-
+18617	82358	no target	removed	-
+18618	82360	no target	removed	-
+18619	82370	no target	removed	-
+18620	82363	no target	removed	-
+18621	82352	no target	removed	-
+18622	82358	no target	removed	-
+18623	82360	no target	removed	-
+18624	82357	no target	removed	-
+18625	82366	no target	removed	-
+18626	82359	no target	removed	-
+18627	82367	no target	removed	-
+18628	82368	no target	removed	-
+18629	82361	no target	removed	-
+18630	82362	no target	removed	-
+18631	82371	no target	removed	-
+18636	82368	no target	removed	-
+18637	82361	no target	removed	-
+18701	36943	refused 180	kept	sample
+18702	36944	no target	removed	-
+18703	36945	no target	removed	-
+18704	36946	no target	removed	-
+18705	36947	no target	removed	-
+18706	36949	no target	removed	-
+18708	36950	no target	removed	-
+18711	36948	no target	removed	-
+18712	36958	no target	removed	-
+18714	36951	no target	removed	-
+18727	36952	no target	removed	-
+18730	36953	no target	removed	-
+18733	36988	no target	removed	-
+18736	36954	no target	removed	-
+18743	36959	no target	removed	-
+18745	36960	no target	removed	-
+18747	36961	no target	removed	-
+18752	36963	no target	removed	-
+18754	36964	no target	removed	-
+18756	36965	no target	removed	-
+18758	36966	no target	removed	-
+18761	36967	no target	removed	-
+18763	36968	no target	removed	-
+18765	36969	no target	removed	-
+18767	36970	refused 285	kept	-
+18769	36971	refused 285	kept	-
+18771	36972	no target	removed	-
+18774	36973	no target	removed	-
+18776	36974	no target	removed	-
+18778	36975	no target	removed	-
+18780	36976	no target	removed	-
+18782	36977	no target	removed	-
+18785	36978	no target	removed	-
+18787	36979	no target	removed	-
+18789	36980	no target	removed	-
+18791	36981	no target	removed	-
+18793	36982	refused 285	kept	-
+18795	36983	refused 285	kept	-
+18797	36984	no target	removed	-
+18800	36985	no target	removed	-
+18803	36986	no target	removed	-
+18806	36987	no target	removed	-
+18809	36989	no target	removed	-
+18811	36990	no target	removed	-
+18813	36991	no target	removed	-
+18816	36992	no target	removed	-
+18818	36993	no target	removed	-
+18820	36994	no target	removed	-
+18822	36995	no target	removed	-
+18824	36996	refused 285	kept	-
+18827	36997	refused 285	kept	-
+18829	36998	refused 285	kept	-
+18831	36999	refused 285	kept	-
+18833	37000	refused 285	kept	-
+18835	37001	no target	removed	-
+18838	37002	no target	removed	-
+18840	37003	no target	removed	-
+18842	37004	no target	removed	-
+18844	37005	no target	removed	-
+18846	37006	refused 285	kept	-
+18849	37007	refused 285	kept	-
+18851	37008	refused 285	kept	-
+18853	37009	refused 285	kept	-
+18855	37010	refused 285	kept	-
+18857	37011	refused 285	kept	-
+18859	37012	refused 285	kept	-
+18861	37013	no target	removed	-
+18864	37014	no target	removed	-
+18867	37015	no target	removed	-
+18870	37016	no target	removed	-
+18873	37017	no target	removed	-
+18875	37018	no target	removed	-
+18877	37019	refused 285	kept	-
+18880	37020	refused 285	kept	-
+18882	37021	refused 285	kept	-
+18884	37022	refused 285	kept	-
+18886	37023	refused 285	kept	-
+18888	37024	no target	removed	-
+18891	37025	no target	removed	-
+18893	37026	no target	removed	-
+18895	37027	no target	removed	-
+18897	37028	no target	removed	-
+18899	37029	refused 285	kept	-
+18901	37030	refused 285	kept	-
+18903	37031	no target	removed	-
+18906	37032	no target	removed	-
+18909	37033	no target	removed	-
+18912	37034	no target	removed	-
+18915	37035	no target	removed	-
+18917	37036	no target	removed	-
+18919	65474	no target	removed	-
+18922	65475	no target	removed	-
+18924	65476	no target	removed	-
+18926	65477	no target	removed	-
+18928	65479	no target	removed	-
+18930	37042	refused 285	kept	-
+18932	37043	refused 285	kept	-
+18935	36955	no target	removed	-
+18936	36957	no target	removed	-
+18937	36962	no target	removed	-
+19023	42390	refused 17	kept	-
+19024	42391	refused 17	kept	-
+19025	42392	refused 17	kept	-
+19026	42393	refused 17	kept	-
+19173	38474	refused 285	kept	-
+19183	53790	refused 285	kept	-
+20500	39584	effect	removed	-
+20781	39971	effect	removed	-
+20791	34776	effect	removed	-
+21357	41068	refused 151	kept	-
+21361	41094	refused 285	kept	-
+21966	41914	refused 28	kept	-
+21967	41914	refused 28	kept	-
+21969	41936	refused 285	kept	-
+21970	41937	refused 285	kept	-
+21971	41938	refused 285	kept	-
+21972	41940	refused 285	kept	-
+21973	41941	refused 285	kept	-
+22031	65506	effect	removed	-
+22033	65508	effect	removed	-
+22035	65509	effect	removed	-
+22047	82352	no target	removed	-
+22048	82358	no target	removed	-
+22049	82360	no target	removed	-
+22050	82357	no target	removed	-
+22051	82366	no target	removed	-
+22052	82359	no target	removed	-
+22053	82367	no target	removed	-
+22054	82362	no target	removed	-
+22055	82371	no target	removed	-
+22056	82368	no target	removed	-
+22057	82361	no target	removed	-
+22062	37037	no target	removed	-
+22063	37038	no target	removed	-
+22064	37039	no target	removed	-
+22065	37040	no target	removed	-
+22066	37041	no target	removed	-
+22067	42126	refused 285	kept	-
+22068	42128	refused 285	kept	-
+22069	42132	effect	removed	-
+22070	42137	effect	kept	-
+22123	53789	refused 285	kept	-
+22154	42413	refused 17	kept	-
+22155	42414	refused 17	kept	-
+22156	42415	refused 17	kept	-
+22157	42416	refused 17	kept	-
+22158	42407	refused 17	kept	-
+22159	42410	refused 17	kept	-
+22160	42411	refused 17	kept	-
+22161	42412	refused 17	kept	-
+26828	43320	refused 285	kept	-
+27071	43913	refused 285	kept	-
+27587	53240	refused 151	kept	-
+27588	53246	refused 151	kept	-
+27589	53249	refused 151	kept	-
+27590	53251	refused 151	kept	-
+27591	53233	refused 151	kept	-
+27997	35016	effect	removed	-
+28008	45552	effect	removed	-
+28081	45749	effect	removed	-
+28284	45887	refused 285	kept	-
+28717	46054	refused 285	kept	-
+28719	46102	refused 285	kept	-
+28975	46207	refused 285	kept	-
+28976	46209	refused 285	kept	-
+28977	46210	refused 285	kept	-
+28978	46211	refused 285	kept	-
+28991	46230	refused 285	kept	-
+28992	46226	refused 285	kept	-
+28993	46231	refused 285	kept	-
+29002	53788	refused 285	kept	-
+29187	47205	refused 285	kept	-
+29197	47245	refused 285	kept	-
+29503	82352	no target	removed	-
+29504	82366	no target	removed	-
+29505	82357	no target	removed	-
+29506	82358	no target	removed	-
+29507	82364	no target	removed	-
+29508	82361	no target	removed	-
+29509	82358	no target	removed	-
+29510	82362	no target	removed	-
+29511	82371	no target	removed	-
+29512	82358	no target	removed	-
+29513	82360	no target	removed	-
+29514	82370	no target	removed	-
+29515	82352	no target	removed	-
+29516	82368	no target	removed	-
+29517	82363	no target	removed	-
+29518	82352	no target	removed	-
+29519	82359	no target	removed	-
+29520	82367	no target	removed	-
+29521	82357	no target	removed	-
+29522	82359	no target	removed	-
+29523	82357	no target	removed	-
+29524	82359	no target	removed	-
+29525	82357	no target	removed	-
+29526	82359	no target	removed	-
+29527	82368	no target	removed	-
+29529	82352	no target	removed	-
+29530	82368	no target	removed	-
+29531	82363	no target	removed	-
+29532	82358	no target	removed	-
+29533	82361	no target	removed	-
+29534	82360	no target	removed	-
+29535	82364	no target	removed	-
+29536	82357	no target	removed	-
+29537	82359	no target	removed	-
+29538	82362	no target	removed	-
+29539	82366	no target	removed	-
+29540	82367	no target	removed	-
+29541	82371	no target	removed	-
+29542	82352	no target	removed	-
+29543	82357	no target	removed	-
+29544	82366	no target	removed	-
+29545	82368	no target	removed	-
+29546	82352	no target	removed	-
+29547	82359	no target	removed	-
+29548	82367	no target	removed	-
+29549	82363	no target	removed	-
+29550	82358	no target	removed	-
+29551	82362	no target	removed	-
+29552	82371	no target	removed	-
+29553	82369	no target	removed	-
+29554	82358	no target	removed	-
+29555	82364	no target	removed	-
+29556	82365	no target	removed	-
+29557	82361	no target	removed	-
+29558	82358	no target	removed	-
+29559	82360	no target	removed	-
+29560	82370	no target	removed	-
+29561	82359	no target	removed	-
+29616	49412	no target	removed	-
+29617	49413	no target	removed	-
+29618	49414	no target	removed	-
+29619	49415	no target	removed	-
+29620	49416	no target	removed	-
+29621	49417	no target	removed	-
+29622	49419	no target	removed	-
+29623	49421	no target	removed	-
+29624	49422	no target	removed	-
+29625	49423	no target	removed	-
+29626	49424	no target	removed	-
+29627	49425	no target	removed	-
+29628	49426	no target	removed	-
+29630	49428	no target	removed	-
+29631	49429	no target	removed	-
+29632	49430	no target	removed	-
+29633	49431	no target	removed	-
+29634	49432	no target	removed	-
+29635	49433	no target	removed	-
+29636	49434	no target	removed	-
+29637	49435	no target	removed	-
+29638	49436	no target	removed	-
+30495	51585	effect	removed	-
+30496	51597	effect	removed	-
+30497	51598	effect	removed	-
+30498	51599	effect	removed	-
+30499	51600	effect	removed	-
+30510	51674	refused 285	kept	-
+30742	52147	refused 285	kept	-
+30743	52225	effect	removed	-
+30744	52227	effect	removed	-
+31439	52804	effect	removed	-
+31440	52806	effect	removed	-
+31441	52808	effect	removed	-
+31442	52812	effect	removed	-
+31443	52848	refused 285	kept	-
+31445	46911	refused 285	kept	-
+31446	46912	refused 285	kept	-
+31447	46913	refused 285	kept	-
+31448	46914	refused 285	kept	-
+31449	46915	refused 285	kept	-
+31450	46916	refused 285	kept	-
+31451	46917	refused 285	kept	-
+31452	46918	refused 285	kept	-
+31453	46919	refused 285	kept	-
+31454	46964	refused 285	kept	-
+31455	47352	refused 285	kept	-
+31456	49905	refused 285	kept	-
+31457	49909	refused 285	kept	-
+31484	53011	refused 285	kept	-
+31485	53013	refused 285	kept	-
+31486	53014	refused 285	kept	-
+31487	53030	refused 285	kept	-
+31488	53036	effect	removed	-
+31489	53218	effect	removed	-
+31809	53909	effect	removed	-
+31810	53917	effect	removed	-
+31811	53919	effect	removed	-
+31812	53933	effect	removed	-
+32904	54352	refused 285	kept	-
+32986	54663	effect	removed	-
+32987	54660	effect	removed	-
+32988	54665	effect	removed	-
+32989	54667	effect	removed	-
+32990	54745	effect	removed	-
+32991	54747	effect	removed	-
+32992	54750	effect	removed	-
+32993	54752	effect	removed	-
+33000	53252	refused 151	kept	-
+33234	60751	refused 285	kept	-
+33235	52167	effect	kept	-
+34025	53790	refused 285	kept	-
+35235	57805	effect	removed	-
+35236	57808	refused 285	kept	-
+35237	57809	no target	removed	-
+36218	58370	no target	removed	-
+36219	58371	no target	removed	-
+36220	58372	no target	removed	-
+36221	58373	no target	removed	-
+36222	58374	no target	removed	-
+36223	58375	no target	removed	-
+36224	58376	no target	removed	-
+36225	58377	no target	removed	-
+36226	58378	no target	removed	-
+36227	58379	no target	removed	-
+36228	58380	no target	removed	-
+36229	58381	no target	removed	-
+36230	58382	no target	removed	-
+36231	58383	no target	removed	-
+36408	58698	no target	removed	-
+36409	58699	no target	removed	-
+36410	58697	no target	removed	-
+36411	58696	no target	removed	-
+36412	58695	no target	removed	-
+36485	70325	effect	removed	-
+36486	42503	effect	removed	-
+36487	42505	effect	removed	-
+36488	42507	effect	removed	-
+36489	42509	effect	removed	-
+36490	42511	effect	removed	-
+36491	42513	effect	removed	-
+36492	42515	effect	removed	-
+36493	42518	effect	removed	-
+36494	70330	effect	removed	-
+36769	78922	refused 285	kept	-
+36784	52552	effect	kept	-
+36814	52592	refused 285	kept	-
+36832	78921	refused 285	kept	-
+37043	59856	effect	removed	-
+37109	60473	refused 285	kept	-
+37223	60793	refused 285	kept	-
+37257	60832	refused 285	kept	-
+37258	52167	effect	kept	-
+37259	60855	refused 285	kept	-
+37649	34993	effect	removed	-
+37650	78179	effect	removed	-
+38544	63101	refused 285	kept	-
+38556	63140	refused 285	kept	-
+38557	63161	refused 285	kept	-
+38588	63198	refused 285	kept	-
+38589	63205	refused 285	kept	-
+38593	63218	refused 285	kept	-
+38766	63325	refused 285	kept	-
+40391	63709	refused 285	kept	-
+40392	63711	refused 285	kept	-
+40393	63712	refused 285	kept	-
+40394	63714	refused 285	kept	-
+40395	63715	refused 285	kept	-
+40396	63716	refused 285	kept	-
+40397	63717	refused 285	kept	-
+40398	63718	refused 285	kept	-
+40399	63719	refused 285	kept	-
+40400	63720	refused 285	kept	-
+40401	63721	refused 285	kept	-
+40402	63722	refused 285	kept	-
+40403	63723	refused 285	kept	-
+40404	63725	refused 285	kept	-
+40405	63727	refused 285	kept	-
+40406	63728	refused 285	kept	-
+40407	63729	refused 285	kept	-
+40408	63730	refused 285	kept	-
+40409	63731	refused 285	kept	-
+40410	63732	refused 285	kept	-
+40411	63733	refused 285	kept	-
+40412	63734	refused 285	kept	-
+40413	63735	refused 285	kept	-
+40414	63736	refused 285	kept	-
+40415	63737	refused 285	kept	-
+40416	63738	refused 285	kept	-
+40417	63739	refused 285	kept	-
+40418	63740	refused 285	kept	-
+40419	63741	refused 285	kept	-
+40420	63742	refused 285	kept	-
+40421	63743	refused 285	kept	-
+40422	63744	refused 285	kept	-
+40423	63745	refused 285	kept	-
+40424	63746	refused 285	kept	-
+40425	63749	refused 285	kept	-
+40426	63750	refused 285	kept	-
+40427	63751	refused 285	kept	-
+40428	63752	refused 285	kept	-
+40429	63753	refused 285	kept	-
+40430	63754	refused 285	kept	-
+40431	63755	refused 285	kept	-
+40432	63756	refused 285	kept	-
+40433	63757	refused 285	kept	-
+40434	63758	refused 285	kept	-
+40435	63759	refused 285	kept	-
+40436	63760	refused 285	kept	-
+40437	63762	refused 285	kept	-
+40438	63763	refused 285	kept	-
+40439	63764	refused 285	kept	-
+40440	63765	refused 285	kept	-
+40441	63766	refused 285	kept	-
+40442	63767	refused 285	kept	-
+40443	63768	refused 285	kept	-
+40444	63769	refused 285	kept	-
+40445	63770	refused 285	kept	-
+40446	63771	refused 285	kept	-
+40447	63772	refused 285	kept	-
+40448	63773	refused 285	kept	-
+40449	63774	refused 285	kept	-
+40450	63775	refused 285	kept	-
+40451	63776	refused 285	kept	-
+40452	63777	refused 285	kept	-
+40453	63778	refused 285	kept	-
+40454	63779	refused 285	kept	-
+40455	63780	refused 285	kept	-
+40456	63781	refused 285	kept	-
+40457	63782	refused 285	kept	-
+40458	63783	refused 285	kept	-
+40459	63784	refused 285	kept	-
+40460	63785	refused 285	kept	-
+40461	63786	refused 285	kept	-
+40462	63787	refused 285	kept	-
+40463	63788	refused 285	kept	-
+40464	63789	refused 285	kept	-
+40465	63790	refused 285	kept	-
+40686	65448	refused 285	kept	-
+40687	65458	no target	removed	-
+40688	65462	no target	removed	-
+40690	65462	no target	removed	-
+41024	66666	refused 285	kept	-
+41261	67476	refused 285	kept	-
+41262	67478	refused 285	kept	-
+41263	67740	refused 285	kept	-
+41264	67741	refused 285	kept	-
+41265	67742	refused 285	kept	-
+41266	67532	refused 285	kept	-
+41429	69359	effect	removed	-
+41430	69348	refused 285	kept	-
+41431	69357	effect	removed	-
+41432	69361	effect	removed	-
+41433	69363	effect	removed	-
+41434	64891	effect	kept	-
+41435	64893	refused 285	kept	-
+41436	64894	refused 285	kept	-
+41437	64895	effect	kept	-
+41438	64896	refused 285	kept	-
+41439	64899	refused 285	kept	-
+41440	64931	refused 285	kept	-
+41441	64932	refused 285	kept	-
+41442	64934	refused 285	kept	-
+41443	64935	refused 285	kept	-
+41444	64936	refused 285	kept	-
+41445	64941	refused 285	kept	-
+41446	64945	effect	kept	-
+41447	64946	refused 285	kept	-
+41448	64948	refused 285	kept	-
+41449	64951	refused 285	kept	-
+41450	64952	refused 285	kept	-
+41451	64953	refused 285	kept	-
+41452	64954	refused 285	kept	-
+41453	64955	refused 285	kept	-
+41454	64957	refused 285	kept	-
+41455	64959	refused 285	kept	-
+41456	64961	cast	kept	sample
+41457	64962	refused 285	kept	-
+41484	69425	refused 285	kept	-
+41485	69426	refused 285	kept	-
+41486	69427	refused 285	kept	-
+41487	69429	refused 285	kept	-
+41488	69430	refused 285	kept	-
+41489	69431	refused 285	kept	-
+41490	69432	refused 285	kept	-
+41491	69433	refused 285	kept	-
+41492	69434	refused 285	kept	-
+41754	65462	no target	removed	-
+42272	69874	refused 285	kept	-
+42278	69879	refused 285	kept	-
+42280	69944	refused 285	kept	-
+42281	69947	refused 285	kept	-
+42282	69951	refused 285	kept	-
+42283	69953	refused 285	kept	-
+42828	70866	refused 285	kept	-
+42829	70867	refused 285	kept	-
+44113	71063	refused 285	kept	-
+44114	71064	refused 285	kept	-
+44115	71065	refused 285	kept	-
+44116	71066	refused 285	kept	-
+44168	71079	refused 285	kept	-
+44195	71096	no target	removed	-
+44196	71097	no target	removed	-
+44197	71098	no target	removed	-
+44198	71099	no target	removed	-
+44199	71100	no target	removed	-
+44200	71101	no target	removed	-
+44201	71102	no target	removed	-
+44202	71103	no target	removed	-
+44203	71104	no target	removed	-
+44346	71899	refused 285	kept	-
+44385	71359	refused 285	kept	-
+44386	71361	refused 285	kept	-
+44387	71362	refused 285	kept	-
+44388	71363	refused 285	kept	-
+44436	71530	refused 285	kept	-
+44455	71708	refused 285	kept	-
+44456	71716	refused 285	kept	-
+44796	72045	refused 285	kept	-
+44797	72048	refused 285	kept	-
+44798	72046	refused 285	kept	-
+44799	72049	refused 285	kept	-
+44800	72058	refused 285	kept	-
+44834	72147	refused 285	kept	-
+44835	72148	refused 285	kept	-
+44836	72149	refused 285	kept	-
+44837	72151	refused 285	kept	-
+44838	72160	refused 285	kept	-
+44839	72161	refused 285	kept	-
+44840	72162	refused 285	kept	-
+44847	72270	refused 285	kept	-
+44848	72271	refused 285	kept	-
+44849	72272	refused 285	kept	-
+46542	67476	refused 285	kept	-
+46543	67478	refused 285	kept	-
+47479	73186	effect	removed	-
+47480	73189	effect	removed	-
+47563	73294	effect	removed	-
+47564	73297	effect	removed	-
+47565	73299	effect	removed	-
+47566	73302	effect	removed	-
+47567	73304	effect	removed	-
+47568	73306	effect	removed	-
+47569	73308	effect	removed	-
+47570	73310	effect	removed	-
+47571	73312	effect	removed	-
+47572	73314	effect	removed	-
+47573	73316	effect	removed	-
+47786	74452	effect	kept	-
+47787	75083	effect	kept	-
+48132	74900	effect	removed	-
+48133	74901	effect	removed	-
+48134	74903	effect	removed	-
+48135	74904	effect	removed	-
+48136	74905	effect	removed	-
+48137	74856	refused 285	kept	-
+48138	74857	refused 285	kept	-
+48144	74863	refused 285	kept	-
+48145	74864	refused 285	kept	-
+48150	74869	refused 285	kept	-
+48151	74870	refused 285	kept	-
+48156	74874	refused 285	kept	-
+48173	39819	refused 285	kept	-
+48174	39819	refused 285	kept	-
+48175	39819	refused 285	kept	-
+48176	74942	no target	removed	-
+48177	74943	no target	removed	-
+48178	74944	no target	removed	-
+48276	52600	no target	kept	-
+48281	75004	no target	removed	-
+48346	75087	no target	removed	-
+48347	75088	no target	removed	-
+48348	75089	no target	removed	-
+48361	75094	refused 285	kept	-
+48362	75138	refused 285	kept	-
+48363	75139	refused 285	kept	-
+48364	75140	refused 285	kept	-
+48379	75041	effect	removed	-
+48382	75047	effect	removed	-
+48383	75050	effect	removed	-
+48384	75052	effect	removed	-
+48385	75168	refused 285	kept	-
+48386	75164	refused 285	kept	-
+48387	75165	refused 285	kept	-
+48388	75166	refused 285	kept	-
+48852	52578	refused 285	kept	-
+48853	52595	refused 285	kept	-
+48854	78921	refused 285	kept	-
+48855	78922	refused 285	kept	-
+48856	52559	effect	kept	-
+48991	75384	refused 285	kept	-
+49039	83747	no target	removed	-
+49046	83748	no target	removed	-
+49047	83749	no target	removed	-
+49049	52225	effect	removed	-
+49050	52225	effect	removed	-
+49143	79313	confirmed	removed	sample
+49144	79315	confirmed	removed	-
+49145	79316	confirmed	removed	-
+49146	75896	effect	removed	-
+49147	75874	effect	removed	-
+49148	75897	effect	removed	-
+49149	75875	effect	removed	-
+49150	75898	effect	removed	-
+49151	75876	effect	removed	-
+49152	75899	effect	removed	-
+49153	75877	effect	removed	-
+49154	75900	effect	removed	-
+49155	75878	effect	removed	-
+49294	75733	refused 285	kept	-
+49296	60333	refused 285	kept	-
+49297	60338	refused 285	kept	-
+49330	75750	refused 285	kept	-
+49334	35202	refused 285	kept	-
+49335	35136	refused 285	kept	-
+49336	35214	refused 285	kept	-
+49337	35052	effect	removed	-
+49338	39812	refused 285	kept	-
+49339	39768	refused 285	kept	-
+49340	39715	effect	removed	-
+49341	35166	effect	removed	-
+49342	35180	refused 285	kept	-
+49343	35147	refused 285	kept	-
+49344	35080	effect	removed	-
+49345	35221	effect	removed	-
+49348	77545	no target	kept	-
+49352	64832	effect	kept	-
+49353	64820	refused 285	kept	-
+49354	64871	refused 285	kept	-
+49355	35100	effect	removed	-
+49356	35022	refused 285	kept	-
+49357	36557	refused 285	kept	-
+49358	36575	refused 285	kept	-
+49359	36584	refused 285	kept	-
+49360	36590	refused 285	kept	-
+49361	38153	refused 285	kept	-
+49362	35113	effect	removed	-
+49363	35053	effect	removed	-
+49364	39715	effect	removed	-
+49365	35122	effect	removed	-
+49372	34985	effect	removed	-
+49373	34992	effect	removed	-
+49374	35001	effect	removed	-
+49375	35008	cast	removed	-
+49376	35014	effect	removed	-
+49377	75777	refused 285	kept	-
+49425	75795	refused 285	kept	-
+49426	75796	effect	removed	-
+49427	75802	confirmed	removed	-
+49428	75804	confirmed	removed	-
+49429	75815	refused 285	kept	-
+49431	75865	refused 285	kept	-
+49445	75973	effect	removed	-
+49446	78926	effect	kept	-
+49447	35148	refused 285	kept	-
+49449	75970	no target	removed	-
+49450	75971	no target	removed	-
+49451	75974	effect	removed	-
+49452	75976	effect	removed	-
+49453	75978	effect	removed	-
+49454	75980	effect	removed	-
+49455	75982	effect	removed	-
+49456	75984	effect	removed	-
+49457	75986	effect	removed	-
+49458	75988	effect	removed	-
+49459	75990	effect	removed	-
+49468	53790	refused 285	kept	-
+49491	76241	refused 285	kept	-
+49492	76242	refused 285	kept	-
+49493	76243	refused 285	kept	-
+49647	78921	refused 285	kept	-
+49648	78922	refused 285	kept	-
+49649	52592	refused 285	kept	-
+49650	52593	refused 285	kept	-
+49651	52594	refused 285	kept	-
+49652	52595	refused 285	kept	-
+49653	52578	refused 285	kept	-
+49670	76550	effect	kept	-
+49684	76621	no target	removed	-
+49703	76735	refused 285	kept	-
+49818	77268	refused 285	kept	-
+49854	77357	refused 285	kept	-
+49969	67476	refused 285	kept	-
+49970	67476	refused 285	kept	-
+49971	67476	refused 285	kept	-
+49972	67478	refused 285	kept	-
+49973	77501	effect	removed	-
+49974	67476	refused 285	kept	-
+49975	67476	refused 285	kept	-
+49976	67478	refused 285	kept	-
+49977	67478	refused 285	kept	-
+49979	77503	refused 285	kept	-
+49980	77505	effect	removed	-
+49982	67476	refused 285	kept	-
+49983	67476	refused 285	kept	-
+49984	67478	refused 285	kept	-
+49985	67476	refused 285	kept	-
+49986	67476	refused 285	kept	-
+49987	67476	refused 285	kept	-
+49988	67476	refused 285	kept	-
+49989	67478	refused 285	kept	-
+49990	67478	refused 285	kept	-
+49991	67478	refused 285	kept	-
+49992	67478	refused 285	kept	-
+50366	52848	refused 285	kept	-
+50367	53011	refused 285	kept	-
+50368	53013	refused 285	kept	-
+50369	53014	refused 285	kept	-
+50370	53030	refused 285	kept	-
+50371	53036	effect	removed	-
+50372	53218	effect	removed	-
+50373	76621	no target	removed	-
+50374	76621	no target	removed	-
+50375	76621	no target	removed	-
+50376	76621	no target	removed	-
+50380	77733	refused 285	kept	-
+50381	77735	refused 285	kept	-
+50382	77736	refused 285	kept	-
+50383	77737	refused 285	kept	-
+50384	77739	refused 285	kept	-
+50385	77740	refused 285	kept	-
+50386	77741	refused 285	kept	-
+50387	77742	refused 285	kept	-
+50399	77756	refused 285	kept	-
+50400	77757	refused 285	kept	-
+50401	77758	refused 285	kept	-
+50404	77755	refused 285	kept	-
+50507	77850	refused 285	kept	-
+50536	77893	refused 285	kept	-
+50537	77944	refused 285	kept	-
+50540	77893	refused 285	kept	-
+50541	67478	refused 285	kept	-
+50572	78090	refused 285	kept	-
+50573	78091	refused 285	kept	-
+50574	78092	refused 285	kept	-
+50745	67478	refused 285	kept	-
+50746	67476	refused 285	kept	-
+50747	78661	refused 285	kept	-
+50760	78679	refused 285	kept	-
+50761	78681	refused 285	kept	-
+50762	78682	refused 285	kept	-
+53687	78683	refused 285	kept	-
+53688	78684	refused 285	kept	-
+53689	78685	refused 285	kept	-
+53690	78686	refused 285	kept	-
+53691	78687	refused 285	kept	-
+53692	78688	refused 285	kept	-
+53693	78689	refused 285	kept	-
+53694	78690	refused 285	kept	-
+53695	78691	refused 285	kept	-
+53696	78692	refused 285	kept	-
+53697	78693	refused 285	kept	-
+53698	78694	refused 285	kept	-
+53699	78695	refused 285	kept	-
+53700	78696	refused 285	kept	-
+53701	78697	refused 285	kept	-
+53702	78698	refused 285	kept	-
+53703	78699	refused 285	kept	-
+53704	78700	refused 285	kept	-
+53705	78701	refused 285	kept	-
+53706	78702	refused 285	kept	-
+53707	78703	refused 285	kept	-
+53708	78704	refused 285	kept	-
+53709	78705	refused 285	kept	-
+53710	78706	refused 285	kept	-
+53711	78707	refused 285	kept	-
+53712	78709	refused 285	kept	-
+53713	78718	refused 285	kept	-
+53714	78719	refused 285	kept	-
+53715	78720	refused 285	kept	-
+53716	78732	refused 285	kept	-
+53717	78735	refused 285	kept	-
+53718	78733	refused 285	kept	-
+53719	78734	refused 285	kept	-
+53720	78736	refused 285	kept	-
+53721	78743	refused 285	kept	-
+53722	78744	refused 285	kept	-
+53723	78745	refused 285	kept	-
+53724	78746	refused 285	kept	-
+53725	78747	refused 285	kept	-
+53726	78748	refused 285	kept	-
+53727	78749	refused 285	kept	-
+53728	78750	refused 285	kept	-
+53729	78751	refused 285	kept	-
+53730	78752	refused 285	kept	-
+53731	78753	refused 285	kept	-
+53732	78754	refused 285	kept	-
+53733	78755	refused 285	kept	-
+53734	78757	refused 285	kept	-
+53735	78758	refused 285	kept	-
+53736	78759	refused 285	kept	-
+53737	78760	refused 285	kept	-
+53738	78761	refused 285	kept	-
+53739	78762	refused 285	kept	-
+53740	78763	refused 285	kept	-
+53741	78764	refused 285	kept	-
+53742	78765	refused 285	kept	-
+53743	78766	refused 285	kept	-
+53744	78767	refused 285	kept	-
+53745	78768	refused 285	kept	-
+53746	78769	refused 285	kept	-
+53747	78770	refused 285	kept	-
+53748	78771	refused 285	kept	-
+53749	78772	refused 285	kept	-
+53750	78773	refused 285	kept	-
+53751	78774	refused 285	kept	-
+53752	78775	refused 285	kept	-
+53753	78776	refused 285	kept	-
+53754	78777	refused 285	kept	-
+53755	78778	refused 285	kept	-
+53756	78779	refused 285	kept	-
+53757	78780	refused 285	kept	-
+53758	78781	refused 285	kept	-
+53759	78782	refused 285	kept	-
+53760	78783	refused 285	kept	-
+53761	78784	refused 285	kept	-
+53762	78785	refused 285	kept	-
+53763	78786	refused 285	kept	-
+53764	78787	refused 285	kept	-
+53765	78788	refused 285	kept	-
+53766	78789	refused 285	kept	-
+53767	78790	refused 285	kept	-
+53768	78791	refused 285	kept	-
+53769	78792	refused 285	kept	-
+53770	78793	refused 285	kept	-
+53771	78794	refused 285	kept	-
+53772	78795	refused 285	kept	-
+53773	78796	refused 285	kept	-
+53774	78797	refused 285	kept	-
+53775	78798	refused 285	kept	-
+53776	78799	refused 285	kept	-
+53777	78800	refused 285	kept	-
+53778	78801	refused 285	kept	-
+53779	78802	refused 285	kept	-
+53780	78803	refused 285	kept	-
+53781	78804	refused 285	kept	-
+53782	78805	refused 285	kept	-
+53783	78806	refused 285	kept	-
+53784	78807	refused 285	kept	-
+53785	78808	refused 285	kept	-
+53786	78809	refused 285	kept	-
+53787	78810	refused 285	kept	-
+53788	78811	refused 285	kept	-
+53789	78812	refused 285	kept	-
+53790	78813	refused 285	kept	-
+53791	78814	refused 285	kept	-
+53792	78815	refused 285	kept	-
+53793	78816	refused 285	kept	-
+53794	78817	refused 285	kept	-
+53795	78818	refused 285	kept	-
+53796	78819	refused 285	kept	-
+53797	78820	refused 285	kept	-
+53798	78821	refused 285	kept	-
+53799	78822	refused 285	kept	-
+53800	78823	refused 285	kept	-
+53801	78824	refused 285	kept	-
+53802	78825	refused 285	kept	-
+53803	78826	refused 285	kept	-
+53804	78827	refused 285	kept	-
+53805	78828	refused 285	kept	-
+53806	78829	refused 285	kept	-
+53807	78830	refused 285	kept	-
+53808	78831	refused 285	kept	-
+53809	78832	refused 285	kept	-
+53810	78833	refused 285	kept	-
+53811	78834	refused 285	kept	-
+53812	78835	refused 285	kept	-
+53813	78836	refused 285	kept	-
+53814	78837	refused 285	kept	-
+53815	78838	refused 285	kept	-
+53816	78839	refused 285	kept	-
+53817	78840	refused 285	kept	-
+53818	78841	refused 285	kept	-
+53819	78842	refused 285	kept	-
+53820	78843	refused 285	kept	-
+53821	78844	refused 285	kept	-
+53822	78845	refused 285	kept	-
+53823	78846	refused 285	kept	-
+53824	78848	refused 285	kept	-
+53825	78849	refused 285	kept	-
+53826	78850	refused 285	kept	-
+53827	78851	refused 285	kept	-
+53828	78852	refused 285	kept	-
+53829	78854	refused 285	kept	-
+53830	78855	refused 285	kept	-
+53831	78856	refused 285	kept	-
+53832	78857	refused 285	kept	-
+53833	78858	refused 285	kept	-
+53834	78859	refused 285	kept	-
+53835	78860	refused 285	kept	-
+53836	78861	refused 285	kept	-
+53837	78862	refused 285	kept	-
+53838	78863	refused 285	kept	-
+53839	78864	refused 285	kept	-
+53840	78865	refused 285	kept	-
+53841	78870	refused 285	kept	-
+53842	78871	refused 285	kept	-
+53843	78872	refused 285	kept	-
+53844	78873	refused 285	kept	-
+53845	78874	refused 285	kept	-
+53846	78875	refused 285	kept	-
+53847	78876	refused 285	kept	-
+53848	78877	refused 285	kept	-
+53849	78878	refused 285	kept	-
+53850	78879	refused 285	kept	-
+53851	78880	refused 285	kept	-
+53852	78882	refused 285	kept	-
+53853	78883	refused 285	kept	-
+53854	78884	refused 285	kept	-
+53855	78885	refused 285	kept	-
+53856	78887	refused 285	kept	-
+53857	78889	refused 285	kept	-
+53858	78890	refused 285	kept	-
+53859	78891	refused 285	kept	-
+53860	78892	refused 285	kept	-
+53861	78893	refused 285	kept	-
+53862	78894	refused 285	kept	-
+53863	78895	refused 285	kept	-
+53864	78897	refused 285	kept	-
+53865	78898	refused 285	kept	-
+53866	78900	refused 285	kept	-
+53867	78901	refused 285	kept	-
+53868	78902	refused 285	kept	-
+53869	78903	refused 285	kept	-
+53870	78904	refused 285	kept	-
+53871	78905	refused 285	kept	-
+53872	78906	refused 285	kept	-
+53873	78907	refused 285	kept	-
+53874	78908	refused 285	kept	-
+53875	78909	refused 285	kept	-
+53876	78910	refused 285	kept	-
+54409	78388	effect	removed	-
+54410	78394	effect	removed	-
+54411	78395	effect	removed	-
+54412	78396	effect	removed	-
+54413	78397	effect	removed	-
+54678	78921	refused 285	kept	-
+54679	78922	refused 285	kept	-
+54897	78926	effect	kept	-
+54902	52578	refused 285	kept	-
+54907	52559	effect	kept	-
+54912	78921	refused 285	kept	-
+54917	52583	effect	kept	-
+54922	78921	refused 285	kept	-
+54925	78922	refused 285	kept	-
+55147	52552	effect	kept	-
+55148	52583	effect	kept	-
+55149	52559	effect	kept	-
+55150	78926	effect	kept	-
+55151	52578	refused 285	kept	-
+55153	78921	refused 285	kept	-
+55154	52592	refused 285	kept	-
+55155	52594	refused 285	kept	-
+55156	52593	refused 285	kept	-
+55157	78922	refused 285	kept	-
+55158	52594	refused 285	kept	-
+55159	52595	refused 285	kept	-
+55160	78922	refused 285	kept	-
+55161	52592	refused 285	kept	-
+55162	52594	refused 285	kept	-
+55163	52552	effect	kept	-
+55164	52583	effect	kept	-
+55165	52559	effect	kept	-
+55166	78926	effect	kept	-
+55167	52578	refused 285	kept	-
+55169	78921	refused 285	kept	-
+55170	52592	refused 285	kept	-
+55171	52594	refused 285	kept	-
+55172	52593	refused 285	kept	-
+55173	78922	refused 285	kept	-
+55174	52594	refused 285	kept	-
+55175	52595	refused 285	kept	-
+55176	78922	refused 285	kept	-
+55177	52592	refused 285	kept	-
+55178	52593	refused 285	kept	-
+55999	64882	cast	kept	-
+60836	52593	refused 285	kept	-
+60841	52578	refused 285	kept	-
+60842	64820	refused 285	kept	-
+60851	52594	refused 285	kept	-
+60854	52592	refused 285	kept	-
+60856	52595	refused 285	kept	-
+60866	52593	refused 285	kept	-
+60871	52578	refused 285	kept	-
+60872	64820	refused 285	kept	-
+60881	52594	refused 285	kept	-
+60884	52592	refused 285	kept	-
+60886	52595	refused 285	kept	-
+60915	64820	refused 285	kept	-
+60920	52559	effect	kept	-
+60927	52552	effect	kept	-
+60970	78926	effect	kept	-
+61009	78921	refused 285	kept	-
+61010	78922	refused 285	kept	-
+61011	52595	refused 285	kept	-
+61031	64850	effect	kept	-
+61038	52593	refused 285	kept	-
+61064	52592	refused 285	kept	-
+61072	52578	refused 285	kept	-
+61079	64871	refused 285	kept	-
+61119	78922	refused 285	kept	-
+61125	78921	refused 285	kept	-
+61256	64832	effect	kept	-
+61326	64858	refused 285	kept	-
+61327	52595	refused 285	kept	-
+61373	64822	refused 285	kept	-
+61514	83602	refused 285	kept	-
+61522	83572	refused 285	kept	-
+61523	83592	refused 285	kept	-
+61539	83577	refused 285	kept	-
+61545	83615	cast	kept	-
+61571	83614	effect	kept	-
+61712	83608	refused 285	kept	-
+61713	83550	refused 285	kept	-
+61720	83581	refused 285	kept	-
+61723	83576	refused 285	kept	-
+61728	83591	refused 285	kept	-
+61735	83566	refused 285	kept	-
+61747	83615	cast	kept	-
+61766	83599	refused 285	kept	-
+61786	83619	refused 285	kept	-
+62612	67478	refused 285	kept	-
+62613	67476	refused 285	kept	-
+71835	67478	refused 285	kept	-
+71836	67476	refused 285	kept	-
+71837	67478	refused 285	kept	-
+71838	67476	refused 285	kept	-
+71839	67478	refused 285	kept	-
+71840	67476	refused 285	kept	-
+71877	79265	refused 285	kept	-
+71878	79267	refused 285	kept	-
+73494	79308	refused 285	kept	-
+73542	79345	refused 285	kept	-
+73543	79346	refused 285	kept	-
+73544	79347	refused 285	kept	-
+73545	79348	refused 285	kept	-
+73548	79368	refused 285	kept	-
+73549	79369	refused 285	kept	-
+73550	79370	refused 285	kept	-
+73551	79371	refused 285	kept	-
+73552	79372	refused 285	kept	-
+73553	79373	refused 285	kept	-
+73554	79379	refused 285	kept	-
+73555	79416	refused 285	kept	-
+73583	79447	refused 285	kept	-
+73584	79520	no target	kept	-
+73623	79478	refused 285	kept	-
+73624	79468	refused 285	kept	-
+73625	79469	refused 285	kept	-
+73626	79470	refused 285	kept	-
+73627	78921	refused 285	kept	-
+73628	78922	refused 285	kept	-
+73630	79483	effect	kept	-
+73631	79484	effect	kept	-
+73632	79485	effect	kept	-
+73633	79486	effect	kept	-
+73635	79493	no target	removed	-
+73664	79549	no target	kept	-
+73669	79551	refused 285	kept	-
+73670	79552	refused 285	kept	-
+73671	79556	refused 285	kept	-
+73672	52559	refused 17	kept	-
+73673	79564	refused 285	kept	-
+73675	79565	effect	kept	-
+73678	79568	no target	removed	-
+73679	79566	refused 285	kept	-
+73680	79569	refused 285	kept	-
+73681	79570	refused 285	kept	-
+73682	79571	refused 285	kept	-
+73683	79572	refused 285	kept	-
+73684	79573	refused 285	kept	-
+73685	79574	refused 285	kept	-
+73686	79567	refused 285	kept	-
+73687	79601	effect	kept	-
+73688	79602	effect	kept	-
+73689	79603	effect	kept	-
+73690	79604	effect	kept	-
+73691	79605	refused 285	kept	-
+73692	79608	effect	kept	-
+73693	79616	effect	kept	-
+73694	79609	effect	kept	-
+73695	79617	effect	kept	-
+73696	79618	effect	kept	-
+73697	79619	effect	kept	-
+73698	79610	effect	kept	-
+73699	79621	effect	kept	-
+73700	79622	effect	kept	-
+73701	79620	effect	kept	-
+73706	79646	refused 285	kept	-
+73708	72160	refused 285	kept	-
+73709	72161	refused 285	kept	-
+73710	72162	refused 285	kept	-
+73711	79710	no target	removed	-
+73712	79711	effect	kept	-
+73713	79715	refused 285	kept	-
+73715	79718	refused 285	kept	-
+73716	79748	refused 285	kept	-
+73724	79655	refused 285	kept	-
+73763	79828	refused 285	kept	-
+73764	79830	refused 285	kept	-
+73766	79834	refused 285	kept	-
+73830	67476	refused 285	kept	-
+73831	67478	refused 285	kept	-
+74046	79951	refused 151	kept	-
+74047	79952	refused 151	kept	-
+74063	79959	no target	kept	-
+74100	79968	refused 285	kept	-
+74101	79971	refused 285	kept	-
+74102	79973	refused 285	kept	-
+74141	79979	refused 285	kept	-
+74185	64820	refused 285	kept	-
+74186	64871	refused 285	kept	-
+74187	64832	effect	kept	-
+74200	79980	refused 285	kept	-
+74266	77572	effect	removed	-
+74267	77573	effect	removed	-
+74268	77574	effect	removed	-
+74269	77575	effect	removed	-
+74274	80117	refused 285	kept	-
+74276	80223	refused 285	kept	-
+74278	67476	refused 285	kept	-
+74300	80087	effect	removed	-
+74301	80091	effect	removed	-
+74302	80092	effect	removed	-
+74303	80093	effect	removed	-
+74304	80094	effect	removed	-
+74305	80095	effect	removed	-
+74306	80096	effect	removed	-
+74307	79740	effect	removed	-
+74308	79483	effect	removed	-
+74309	79484	effect	removed	-
+74463	80511	refused 285	kept	-
+74464	80523	refused 285	kept	-
+74465	80541	refused 285	kept	-
+74466	80543	refused 285	kept	-
+74702	79478	refused 285	kept	-
+74703	79468	refused 285	kept	-
+74704	79469	refused 285	kept	-
+74705	79470	refused 285	kept	-
+74708	79265	refused 285	kept	-
+74742	81594	refused 285	kept	-
+74747	81644	refused 285	kept	-
+74748	81646	refused 285	kept	-
+74749	81645	refused 285	kept	-
+74928	81719	refused 285	kept	-
+74930	81720	refused 285	kept	-
+74931	81721	refused 285	kept	-
+74935	81727	refused 285	kept	-
+74936	81728	refused 285	kept	-
+74937	81729	refused 285	kept	-
+74938	81730	refused 285	kept	-
+75009	81760	refused 285	kept	-
+75034	81762	refused 285	kept	-
+75035	81766	refused 285	kept	-
+75036	81767	refused 285	kept	-
+75037	81768	refused 285	kept	-
+75039	81789	refused 285	kept	-
+77650	81823	refused 285	kept	-
+77654	81829	effect	removed	-
+77655	81831	refused 151	kept	-
+77656	81832	refused 151	kept	-
+77692	81914	refused 285	kept	-
+77693	81915	refused 285	kept	-
+77694	81916	refused 285	kept	-
+77695	81917	refused 285	kept	-
+77701	81980	refused 285	kept	-
+77702	81981	refused 285	kept	-
+77703	81982	refused 285	kept	-
+77704	81953	refused 285	kept	-
+77705	81983	refused 285	kept	-
+77706	81964	refused 285	kept	-
+77707	81964	refused 285	kept	-
+77708	81964	refused 285	kept	-
+77709	81964	refused 285	kept	-
+77711	82014	refused 285	kept	-
+77712	82016	refused 285	kept	-
+77713	82017	refused 285	kept	-
+77714	82018	refused 285	kept	-
+77715	82019	refused 285	kept	-
+77716	82020	refused 285	kept	-
+77726	82069	effect	removed	-
+77727	82080	refused 285	kept	-
+77728	82081	refused 285	kept	-
+77729	82082	refused 285	kept	-
+77730	82120	refused 285	kept	-
+77731	82118	refused 285	kept	-
+77732	82121	refused 285	kept	-
+77733	82122	refused 285	kept	-
+77734	82124	refused 285	kept	-
+77735	82123	refused 285	kept	-
+77736	82151	refused 285	kept	-
+77737	82152	refused 285	kept	-
+77738	82153	refused 285	kept	-
+77739	82113	refused 285	kept	-
+78076	82138	refused 285	kept	-
+78077	82139	refused 285	kept	-
+78078	82140	refused 285	kept	-
+78079	82141	refused 285	kept	-
+78080	82142	refused 285	kept	-
+78081	82143	refused 285	kept	-
+78082	82144	refused 285	kept	-
+78083	82145	refused 285	kept	-
+78084	82146	refused 285	kept	-
+78085	82147	refused 285	kept	-
+78086	82148	refused 285	kept	-
+78087	82149	refused 285	kept	-
+78088	82150	refused 285	kept	-
+79984	82205	refused 285	kept	-
+80168	52594	refused 285	kept	-
+80188	78922	refused 285	kept	-
+80204	52593	refused 285	kept	-
+80210	52595	refused 285	kept	-
+80341	52559	effect	kept	-
+80351	64825	refused 285	kept	-
+80362	64882	cast	kept	-
+80363	52595	refused 285	kept	-
+80365	64871	refused 285	kept	-
+80370	83545	refused 285	kept	-
+80381	52592	refused 285	kept	-
+80393	52552	effect	kept	-
+80401	64822	refused 285	kept	-
+80402	52583	effect	kept	-
+80454	78921	refused 285	kept	-
+80611	52552	effect	kept	-
+80612	52595	refused 285	kept	-
+80613	52593	refused 285	kept	-
+80707	82250	refused 285	kept	-
+80708	82251	refused 285	kept	-
+80709	82252	refused 285	kept	-
+80711	82249	refused 285	kept	-
+80872	82255	refused 285	kept	-
+80873	82259	refused 285	kept	-
+80874	82008	refused 285	kept	-
+80885	82271	refused 285	kept	-
+81242	81964	refused 285	kept	-
+81243	81964	refused 285	kept	-
+81244	82340	refused 151	kept	-
+81245	82341	refused 285	kept	-
+81266	82352	no target	removed	-
+81267	82352	no target	removed	-
+81268	81728	refused 285	kept	-
+81273	82450	refused 285	kept	-
+81275	82386	effect	removed	-
+81278	82392	refused 285	kept	-
+81279	82394	refused 285	kept	-
+81280	82393	refused 285	kept	-
+81893	82517	refused 285	kept	-
+81907	82373	no target	removed	-
+81908	82373	no target	removed	-
+81909	82373	no target	removed	-
+81910	82373	no target	removed	-
+81911	82373	no target	removed	-
+81912	82373	no target	removed	-
+81913	82373	no target	removed	-
+81914	82373	no target	removed	-
+81915	82373	no target	removed	-
+81916	82373	no target	removed	-
+81917	34985	effect	removed	-
+81918	34985	effect	removed	-
+81919	34985	effect	removed	-
+81920	34985	effect	removed	-
+81921	34985	effect	removed	-
+81922	34985	effect	removed	-
+81923	34985	effect	removed	-
+81924	34985	effect	removed	-
+81925	34985	effect	removed	-
+81926	34985	effect	removed	-
+82569	82609	no target	removed	-
+82570	82611	no target	removed	-
+82571	82612	no target	removed	-
+82572	82613	no target	removed	-
+82573	82614	no target	removed	-
+82574	82615	no target	removed	-
+82575	82616	no target	removed	-
+82576	82617	no target	removed	-
+82577	82618	no target	removed	-
+82578	82619	no target	removed	-
+82579	82620	no target	removed	-
+82580	82621	no target	removed	-
+82581	82622	no target	removed	-
+82582	82623	no target	removed	-
+82583	82624	no target	removed	-
+82584	82625	no target	removed	-
+82585	82626	no target	removed	-
+82586	82627	no target	removed	-
+82587	82628	no target	removed	-
+82588	82629	no target	removed	-
+82589	82630	no target	removed	-
+82590	82631	no target	removed	-
+82591	82632	no target	removed	-
+82592	82633	no target	removed	-
+82593	82634	no target	removed	-
+82594	82635	no target	removed	-
+82595	82636	no target	removed	-
+82596	82637	no target	removed	-
+82597	82638	no target	removed	-
+82598	82639	no target	removed	-
+82599	82640	no target	removed	-
+82600	82641	no target	removed	-
+82601	82642	no target	removed	-
+82602	82643	no target	removed	-
+82603	82644	no target	removed	-
+82604	82645	no target	removed	-
+82605	82646	no target	removed	-
+82606	82647	no target	removed	-
+82607	82648	no target	removed	-
+82608	82649	no target	removed	-
+82609	82650	no target	removed	-
+82610	82651	no target	removed	-
+82611	82652	no target	removed	-
+82612	82653	no target	removed	-
+82613	82654	no target	removed	-
+82614	82655	no target	removed	-
+82615	82656	no target	removed	-
+82616	82657	no target	removed	-
+82617	82658	no target	removed	-
+82618	82659	no target	removed	-
+82619	82660	no target	removed	-
+82620	82661	no target	removed	-
+82621	82662	no target	removed	-
+82622	82663	no target	removed	-
+82623	82664	no target	removed	-
+82624	82665	no target	removed	-
+82625	82666	no target	removed	-
+82626	82667	no target	removed	-
+82627	82668	no target	removed	-
+82628	82669	no target	removed	-
+82629	82670	no target	removed	-
+82630	82671	no target	removed	-
+82631	82672	no target	removed	-
+82632	82673	no target	removed	-
+82633	82674	no target	removed	-
+82634	82675	no target	removed	-
+82635	82676	no target	removed	-
+82636	82677	no target	removed	-
+82637	82678	no target	removed	-
+82638	82679	no target	removed	-
+82639	82680	no target	removed	-
+82640	82681	no target	removed	-
+83603	82752	refused 285	kept	-
+83604	82767	refused 285	kept	-
+83605	82754	refused 285	kept	-
+83606	82758	refused 285	kept	-
+83607	82759	refused 285	kept	-
+83608	82760	refused 285	kept	-
+83613	81964	effect	removed	-
+83614	81964	effect	removed	-
+83619	82823	refused 285	kept	-
+83624	82907	refused 285	kept	-
+83625	81964	refused 285	kept	-
+83626	82833	refused 285	kept	-
+83627	83029	refused 285	kept	-
+83628	82834	refused 285	kept	-
+83629	82835	effect	kept	-
+83633	81964	effect	removed	-
+83635	81964	effect	removed	-
+83637	81964	refused 285	kept	-
+83638	81964	effect	removed	-
+83639	81964	effect	removed	-
+83640	81964	effect	removed	-
+83641	81964	effect	removed	-
+83642	81964	effect	removed	-
+83643	81964	effect	removed	-
+83644	81964	effect	removed	-
+83645	81964	effect	removed	-
+83646	81964	effect	removed	-
+83647	81964	effect	removed	-
+83648	81964	refused 285	kept	-
+83656	82865	refused 285	kept	-
+83657	82862	refused 285	kept	-
+83658	82863	refused 285	kept	-
+83659	82864	refused 285	kept	-
+83662	82919	refused 285	kept	-
+83663	83012	refused 285	kept	-
+83670	79346	refused 285	kept	-
+83671	79347	refused 285	kept	-
+83672	79348	refused 285	kept	-
+83673	65458	no target	removed	-
+83695	82999	refused 285	kept	-
+83697	83028	refused 285	kept	-
+84006	81964	refused 285	kept	-
+84009	81964	refused 285	kept	-
+84015	81964	effect	removed	-
+84017	83050	refused 285	kept	-
+84256	34985	effect	removed	-
+84257	34985	effect	removed	-
+84258	34985	effect	removed	-
+84259	34985	effect	removed	-
+84260	34985	effect	removed	-
+84261	34985	effect	removed	-
+84262	34985	effect	removed	-
+84263	34985	effect	removed	-
+84264	34985	effect	removed	-
+84265	34985	effect	removed	-
+84266	82373	no target	removed	-
+84267	82373	no target	removed	-
+84268	82373	no target	removed	-
+84269	82373	no target	removed	-
+84270	82373	no target	removed	-
+84271	82373	no target	removed	-
+84272	82373	no target	removed	-
+84273	82373	no target	removed	-
+84274	82373	no target	removed	-
+84275	82373	no target	removed	-
+84276	83059	refused 285	kept	-
+84277	83060	refused 285	kept	-
+84278	83061	refused 285	kept	-
+84594	83163	effect	removed	-
+84595	83167	effect	removed	-
+84596	83168	effect	removed	-
+84597	83165	effect	removed	-
+84598	83172	effect	removed	-
+84599	83166	effect	removed	-
+84600	83173	effect	removed	-
+84767	67476	refused 285	kept	-
+84768	67478	refused 285	kept	-
+84827	83212	refused 285	kept	-
+84828	83213	refused 285	kept	-
+84951	83266	effect	removed	-
+84958	81719	refused 285	kept	-
+84959	82271	refused 285	kept	-
+84960	81829	refused 151	kept	-
+84961	82014	refused 285	kept	-
+84962	81727	refused 285	kept	-
+85012	83328	refused 285	kept	-
+85101	83456	effect	kept	-
+85102	83459	effect	removed	-
+85103	83465	effect	removed	-
+85104	83466	effect	removed	-
+85105	83467	effect	removed	-
+85106	83468	effect	removed	-
+85107	83469	effect	removed	-
+85109	83470	refused 285	kept	-
+85110	83475	refused 285	kept	-
+85111	83511	refused 285	kept	-
+85113	83523	refused 285	kept	-
+85114	83524	confirmed	removed	-
+85118	83626	refused 285	kept	-
+85120	83631	refused 285	kept	-
+85121	83635	refused 285	kept	-
+85122	83636	refused 285	kept	-
+85123	83637	refused 285	kept	-
+85124	81964	effect	removed	-
+85125	81964	effect	removed	-
+85126	83638	refused 285	kept	-
+85127	83640	refused 285	kept	-
+85129	83642	refused 285	kept	-
+85130	83644	refused 285	kept	-
+85131	83647	refused 285	kept	-
+85132	83649	refused 285	kept	-
+85135	83657	refused 285	kept	-
+85136	83658	refused 285	kept	-
+85137	83659	refused 285	kept	-
+85138	83662	refused 285	kept	-
+85139	83664	refused 285	kept	-
+85148	83683	refused 285	kept	-
+85245	83686	refused 285	kept	-
+85254	83693	refused 285	kept	-
+85267	83702	refused 285	kept	-
+85293	83704	refused 285	kept	-
+85532	83597	effect	kept	-
+85533	83616	refused 285	kept	-
+85534	83586	refused 285	kept	-
+85543	83566	refused 285	kept	-
+85544	83549	refused 285	kept	-
+85545	83559	refused 285	kept	-
+85663	83563	refused 285	kept	-
+85664	83605	refused 285	kept	-
+85665	83780	effect	kept	-
+85728	65458	no target	removed	-
+85729	65458	no target	removed	-
+85730	65458	no target	removed	-
+85734	83838	no target	removed	-
+85735	83839	no target	removed	-
+85736	83840	no target	removed	-
+85737	83841	no target	removed	-
+85738	83842	no target	removed	-
+85739	83843	no target	removed	-
+85740	83844	no target	removed	-
+85741	83845	no target	removed	-
+85742	83846	no target	removed	-
+85743	83853	no target	removed	-
+85744	83854	no target	removed	-
+85745	83855	no target	removed	-
+85746	83856	no target	removed	-
+85747	83857	no target	removed	-
+85748	83858	no target	removed	-
+85749	83859	no target	removed	-
+85750	83860	no target	removed	-
+85751	83861	no target	removed	-
+85752	83862	no target	removed	-
+85753	83863	no target	removed	-
+85754	83864	no target	removed	-
+85755	83865	no target	removed	-
+85756	83866	no target	removed	-
+85757	83867	no target	removed	-
+85758	83868	no target	removed	-
+85759	83869	no target	removed	-
+85760	83870	no target	removed	-
+85782	83884	refused 285	kept	-
+85787	83885	effect	kept	-
+85816	83893	effect	kept	-
+85818	83894	no target	kept	-
+85819	83898	refused 285	kept	-
+85821	83901	effect	removed	-
+85822	83903	no target	removed	-
+85823	83907	refused 285	kept	-
+85824	65458	no target	removed	-
+85872	83967	refused 285	kept	-
+85913	83977	refused 285	kept	-
+85921	83993	refused 285	kept	-
+85938	83990	refused 285	kept	-
+85951	75865	refused 285	kept	-
+85952	75815	refused 285	kept	-
+85953	82340	refused 151	kept	-
+85954	82341	refused 285	kept	-
+85992	84069	refused 285	kept	-
+85993	84062	refused 285	kept	-
+85994	84063	refused 285	kept	-
+85995	84064	refused 285	kept	-
+85996	84065	refused 285	kept	-
+85997	84066	refused 285	kept	-
+85998	84067	refused 285	kept	-
+86013	84070	refused 151	kept	-
+86014	65458	refused 285	kept	-
+86015	65458	refused 285	kept	-
+86016	65458	refused 285	kept	-
+86017	84082	refused 285	kept	-
+86018	84084	refused 285	kept	-
+86034	84085	refused 285	kept	-
+86035	84086	refused 285	kept	-
+86036	84087	refused 285	kept	-
+86037	84089	refused 285	kept	-
+86038	84092	refused 285	kept	-
+86039	84094	refused 285	kept	-
+86044	84101	refused 285	kept	-
+86045	84104	refused 285	kept	-
+86046	84095	refused 285	kept	-
+86050	84116	refused 285	kept	-
+86061	84133	refused 285	kept	-
+86149	84135	refused 285	kept	-
+86150	84137	refused 285	kept	-
+86167	84150	refused 285	kept	-
+86168	84151	refused 285	kept	-
+86169	84152	refused 285	kept	-
+86193	84165	refused 285	kept	-
+86194	84166	refused 285	kept	-
+86195	84167	refused 285	kept	-
+86196	64955	refused 285	kept	-
+86197	64957	refused 285	kept	-
+86198	84163	refused 285	kept	-
+86199	64934	refused 285	kept	-
+86200	64941	refused 285	kept	-
+86201	64945	effect	kept	-
+86202	64935	refused 285	kept	-
+86203	64962	refused 285	kept	-
+86204	64951	refused 285	kept	-
+86205	64953	refused 285	kept	-
+86207	84185	effect	kept	-
+86208	84197	refused 285	kept	-
+86209	84198	refused 285	kept	-
+86210	84199	refused 285	kept	-
+86212	84236	refused 285	kept	-
+86213	84221	refused 285	kept	-
+86214	84222	refused 285	kept	-
+86215	84223	refused 285	kept	-
+86216	84224	refused 285	kept	-
+86217	84225	refused 285	kept	-
+86218	84226	refused 285	kept	-
+86219	81964	refused 285	kept	-
+86226	84244	refused 285	kept	-
+86227	84245	refused 285	kept	-
+86228	84246	refused 285	kept	-
+86230	72058	refused 285	kept	-
+86244	84243	refused 285	kept	-
+86245	84292	refused 285	kept	-
+86275	84314	refused 285	kept	-
+86304	65458	refused 285	kept	-
+86305	65458	refused 285	kept	-
+86389	81964	refused 285	kept	-
+86390	81964	refused 285	kept	-
+86391	81964	refused 285	kept	-
+86392	84328	refused 285	kept	-
+86459	65458	refused 285	kept	-
+86460	83582	refused 285	kept	-
+86461	65458	refused 285	kept	-
+86462	65458	refused 285	kept	-
+86463	84336	refused 285	kept	-
+86483	34985	effect	removed	-
+86548	83605	refused 285	kept	-
+86549	83609	refused 285	kept	-
+86550	83602	refused 285	kept	-
+86553	84367	refused 285	kept	-
+86554	84370	refused 285	kept	-
+86580	84396	refused 285	kept	-
+86631	79711	effect	removed	-
+86632	79718	refused 285	kept	-
+86638	79711	effect	kept	-
+86639	79718	refused 285	kept	-
+86641	79715	refused 285	kept	-
+86642	85418	refused 285	kept	-
+86643	85420	refused 285	kept	-
+86644	85421	refused 285	kept	-
+86645	85422	refused 285	kept	-
+86649	85442	refused 285	kept	-
+86650	85446	refused 285	kept	-
+86652	81964	effect	removed	-
+86682	85464	refused 285	kept	-
+86703	85492	refused 285	kept	-
+86704	85493	refused 285	kept	-
+86705	85494	refused 285	kept	-
+86706	85495	refused 285	kept	-
+86711	85501	refused 285	kept	-
+86714	85504	refused 285	kept	-
+86715	85506	refused 285	kept	-
+86716	85508	refused 285	kept	-
+86717	85509	refused 285	kept	-
+86743	85564	refused 285	kept	-
+86749	85570	refused 285	kept	-
+86750	85571	refused 285	kept	-
+86751	85572	refused 285	kept	-
+86752	85573	refused 285	kept	-
+86759	85589	refused 285	kept	-
+86761	85596	refused 285	kept	-
+86778	85605	refused 285	kept	-
+86819	85634	refused 285	kept	-
+86820	85635	refused 285	kept	-
+86821	85636	refused 285	kept	-
+86822	85637	refused 285	kept	-
+86877	81964	effect	removed	-
+86885	65458	refused 285	kept	-
+86886	65458	refused 285	kept	-
+86887	65458	refused 285	kept	-
+86888	85650	refused 285	kept	-
+86893	85652	refused 285	kept	-
+86894	85653	refused 285	kept	-
+86895	85654	refused 285	kept	-
+86897	85696	refused 285	kept	-
+86900	65458	refused 285	kept	-
+86901	65458	refused 285	kept	-
+86902	65458	refused 285	kept	-
+86903	85703	refused 285	kept	-
+86904	69427	refused 285	kept	-
+86909	85712	refused 285	kept	-
+86910	85714	refused 285	kept	-
+86911	85716	refused 285	kept	-
+86912	85718	refused 285	kept	-
+86913	85720	refused 285	kept	-
+86914	85722	refused 285	kept	-
+86915	85724	refused 285	kept	-
+86916	85726	refused 285	kept	-
+86920	85736	refused 285	kept	-
+86921	85739	refused 285	kept	-
+86922	85740	refused 285	kept	-
+86923	85741	refused 285	kept	-
+86924	85742	refused 285	kept	-
+87925	85693	refused 285	kept	-
+87939	65458	no target	removed	-
+88969	86830	refused 285	kept	-
+88970	86831	refused 285	kept	-
+88971	86832	refused 285	kept	-
+88972	86835	refused 285	kept	-
+88973	86838	refused 285	kept	-
+88974	86839	refused 285	kept	-
+88975	86840	refused 285	kept	-
+88976	86844	refused 285	kept	-
+88977	86845	refused 285	kept	-
+88978	86846	refused 285	kept	-
+88979	86843	refused 285	kept	-
+88982	86916	refused 285	kept	-
+88985	86944	refused 285	kept	-
+88986	86945	refused 285	kept	-
+88987	86946	refused 285	kept	-
+88988	86947	refused 285	kept	-
+88991	86967	refused 285	kept	-
+89008	86973	refused 285	kept	-
+89013	86989	refused 285	kept	-
+89016	87016	refused 285	kept	-
+89017	87022	refused 285	kept	-
+89026	87038	refused 285	kept	-
+89028	87041	refused 285	kept	-
+89029	87048	refused 285	kept	-
+89030	87055	refused 285	kept	-
+90003	87074	refused 285	kept	-
+90004	87076	refused 285	kept	-
+90005	87100	refused 285	kept	-
+90006	87102	refused 285	kept	-
+90007	82370	no target	removed	-
+90008	82364	no target	removed	-
+90009	87075	refused 285	kept	-
+90010	87068	effect	kept	-
+90017	87095	refused 285	kept	-
+90018	87111	refused 285	kept	-
+90019	87113	refused 285	kept	-
+90020	87128	refused 285	kept	-
+90021	87129	refused 285	kept	-
+90023	87130	refused 285	kept	-
+90061	87141	refused 285	kept	-
+90063	78921	refused 285	kept	-
+90064	64871	refused 285	kept	-
+90065	78922	refused 285	kept	-
+90067	87017	refused 285	kept	-
+90068	87018	refused 285	kept	-
+90069	87019	refused 285	kept	-
+90070	87024	refused 285	kept	-
+90071	87025	refused 285	kept	-
+90072	87026	refused 285	kept	-
+90075	87154	refused 285	kept	-
+90083	87157	refused 285	kept	-
+90084	87160	refused 285	kept	-
+90085	87161	refused 285	kept	-
+90086	87162	refused 285	kept	-
+90087	87163	refused 285	kept	-
+90094	87164	refused 285	kept	-
+90095	87165	refused 285	kept	-
+90096	87166	refused 285	kept	-
+90097	87167	refused 285	kept	-
+90098	87168	refused 285	kept	-
+90099	87169	refused 285	kept	-
+90100	87170	refused 285	kept	-
+90101	87171	refused 285	kept	-
+90102	87172	refused 285	kept	-
+90103	87173	refused 285	kept	-
+90104	87174	refused 285	kept	-
+90105	87175	refused 285	kept	-
+90106	87176	refused 285	kept	-
+90107	87177	refused 285	kept	-
+90108	87178	refused 285	kept	-
+90109	87179	refused 285	kept	-
+90110	87180	refused 285	kept	-
+90111	87181	refused 285	kept	-
+90112	87182	refused 285	kept	-
+90113	87183	refused 285	kept	-
+90114	87184	refused 285	kept	-
+90115	87185	refused 285	kept	-
+90116	87186	refused 285	kept	-
+90117	87187	refused 285	kept	-
+90118	87188	refused 285	kept	-
+90119	87189	refused 285	kept	-
+90120	87190	refused 285	kept	-
+90121	87191	refused 285	kept	-
+90122	87192	refused 285	kept	-
+90123	87193	refused 285	kept	-
+90124	87194	refused 285	kept	-
+90125	87195	refused 285	kept	-
+90126	87196	refused 285	kept	-
+90127	87197	refused 285	kept	-
+90128	87198	refused 285	kept	-
+90129	87199	refused 285	kept	-
+90130	87200	refused 285	kept	-
+90131	87201	refused 285	kept	-
+90132	87202	refused 285	kept	-
+90133	87203	refused 285	kept	-
+90134	87204	refused 285	kept	-
+90135	87205	refused 285	kept	-
+90136	87206	refused 285	kept	-
+90137	87207	refused 285	kept	-
+90159	87209	refused 285	kept	-
+90160	87210	refused 285	kept	-
+90161	87211	refused 285	kept	-
+90162	87213	refused 151	kept	-
+90163	87218	refused 285	kept	-
+90164	87220	refused 285	kept	-
+90165	81964	refused 285	kept	-
+90166	81964	refused 285	kept	-
+90167	87221	refused 285	kept	-
+90168	87222	refused 285	kept	-
+90169	87223	refused 285	kept	-
+90177	79265	refused 285	kept	-
+90286	87369	refused 285	kept	-
+90287	83605	refused 285	kept	-
+90288	87286	refused 285	kept	-
+90289	83780	effect	kept	-
+90290	87280	refused 285	kept	-
+90291	83609	refused 285	kept	-
+90368	65458	refused 285	kept	-
+90369	65458	refused 285	kept	-
+90370	87234	refused 285	kept	-
+90391	87277	refused 285	kept	-
+90395	87279	refused 285	kept	-
+90399	65458	no target	removed	-
+90446	87290	refused 285	kept	-
+90482	87295	refused 285	kept	-
+90483	87296	refused 285	kept	-
+90484	87297	refused 285	kept	-
+90493	87298	confirmed	removed	-
+90494	87299	confirmed	removed	-
+90495	87300	confirmed	removed	-
+90496	87301	effect	removed	-
+90497	87302	confirmed	removed	-
+90498	87303	confirmed	removed	-
+90505	79478	refused 285	kept	-
+90506	79468	refused 285	kept	-
+90507	79469	refused 285	kept	-
+90508	79470	refused 285	kept	-
+90568	87327	refused 285	kept	-
+90570	87360	refused 285	kept	-
+90571	87361	refused 285	kept	-
+90572	87362	refused 285	kept	-
+90573	87363	refused 285	kept	-
+90586	87376	effect	removed	-
+90587	87377	effect	removed	-
+90588	87378	effect	removed	-
+90589	87379	effect	removed	-
+90590	87380	effect	removed	-
+90591	87381	effect	removed	-
+90592	87382	effect	removed	-
+90593	87049	refused 285	kept	-
+90594	87050	refused 285	kept	-
+90595	87051	refused 285	kept	-
+90597	87393	refused 285	kept	-
+90686	67478	refused 285	kept	-
+90776	87417	refused 285	kept	-
+90777	87418	refused 285	kept	-
+90778	87419	refused 285	kept	-
+90779	87420	refused 285	kept	-
+90797	87425	refused 285	kept	-
+90798	87426	refused 285	kept	-
+90799	87427	refused 285	kept	-
+90800	87428	refused 285	kept	-
+90802	67478	refused 285	kept	-
+90828	87436	refused 285	kept	-
+90829	87413	refused 285	kept	-
+90834	87447	refused 285	kept	-
+90835	87448	refused 285	kept	-
+90836	87449	refused 285	kept	-
+90837	87450	refused 285	kept	-
+90838	87453	refused 285	kept	-
+90839	87454	refused 285	kept	-
+90841	87465	refused 285	kept	-
+90843	87469	refused 285	kept	-
+90849	87472	refused 285	kept	-
+90850	87474	refused 285	kept	-
+90948	81964	refused 285	kept	-
+90949	81964	refused 285	kept	-
+90950	81964	refused 285	kept	-
+90951	81964	refused 285	kept	-
+90972	87476	refused 285	kept	-
+91016	87478	refused 285	kept	-
+91119	87484	refused 285	kept	-
+91120	87486	refused 285	kept	-
+91121	87487	refused 285	kept	-
+91142	87512	refused 285	kept	-
+91144	87515	effect	kept	-
+91159	53218	effect	removed	-
+91165	87517	effect	kept	-
+91166	87519	refused 285	kept	-
+91167	87523	effect	removed	-
+91168	87524	effect	removed	-
+91169	87527	refused 285	kept	-
+91170	87526	refused 285	kept	-
+91171	87528	refused 285	kept	-
+91180	63720	refused 285	kept	-
+91181	63721	refused 285	kept	-
+91182	63722	refused 285	kept	-
+91183	63734	refused 285	kept	-
+91184	63735	refused 285	kept	-
+91185	63736	refused 285	kept	-
+91186	63740	refused 285	kept	-
+91187	63741	refused 285	kept	-
+91188	63742	refused 285	kept	-
+91189	63743	refused 285	kept	-
+91190	63744	refused 285	kept	-
+91191	63745	refused 285	kept	-
+91194	67476	refused 285	kept	-
+91195	67478	refused 285	kept	-
+91210	87553	refused 285	kept	-
+91231	87598	refused 285	kept	-
+91232	81964	refused 285	kept	-
+91237	87606	refused 285	kept	-
+91238	87608	refused 285	kept	-
+91239	87609	refused 285	kept	-
+91240	87610	refused 285	kept	-
+91248	87614	refused 285	kept	-
+91249	87615	refused 285	kept	-
+91250	87616	refused 285	kept	-
+91251	65458	refused 285	kept	-
+91276	81964	refused 285	kept	-
+91277	81964	refused 285	kept	-
+91281	87623	refused 285	kept	-
+91282	87624	refused 285	kept	-
+91283	87625	refused 285	kept	-
+91284	87626	refused 285	kept	-
+91334	87638	refused 285	kept	-
+91336	75138	refused 285	kept	-
+91337	75139	refused 285	kept	-
+91338	75140	refused 285	kept	-
+91358	87650	refused 285	kept	-
+91359	87651	refused 285	kept	-
+91360	87652	refused 285	kept	-
+91361	87653	refused 285	kept	-
+91362	87654	refused 285	kept	-
+91363	81964	refused 285	kept	-
+91364	81964	refused 285	kept	-
+91367	87658	refused 285	kept	-
+91368	87660	refused 285	kept	-
+91369	87662	refused 285	kept	-
+91383	87665	refused 285	kept	-
+91384	87666	refused 285	kept	-
+91385	87667	refused 285	kept	-
+91386	87668	refused 285	kept	-
+91390	65458	refused 285	kept	-
+91392	87696	refused 285	kept	-
+91405	87730	refused 285	kept	-
+91414	87771	refused 285	kept	-
+91415	87773	refused 285	kept	-
+91754	64822	refused 285	kept	-
+91755	64820	refused 285	kept	-
+91756	83550	refused 285	kept	-
+91757	83559	refused 285	kept	-
+91758	83599	refused 285	kept	-
+91759	83619	refused 285	kept	-
+91760	83586	refused 285	kept	-
+91761	83605	refused 285	kept	-
+91762	64850	effect	kept	-
+91763	64858	refused 285	kept	-
+91764	83562	refused 285	kept	-
+91765	83614	effect	kept	-
+91766	83577	refused 285	kept	-
+91767	83582	refused 285	kept	-
+91768	83609	refused 285	kept	-
+91769	64882	cast	kept	-
+91770	64832	effect	kept	-
+91771	83602	refused 285	kept	-
+91772	83615	cast	kept	-
+91773	83592	refused 285	kept	-
+91774	83780	effect	kept	-
+91955	81964	refused 285	kept	-
+91963	87802	refused 285	kept	-
+91964	83563	refused 285	kept	-
+91965	83584	refused 285	kept	-
+91966	83549	refused 285	kept	-
+91967	87805	refused 285	kept	-
+91968	87806	refused 285	kept	-
+91969	87807	refused 285	kept	-
+91970	87808	refused 285	kept	-
+91972	87810	refused 285	kept	-
+91973	87814	refused 285	kept	-
+91974	87815	refused 285	kept	-
+91975	87816	refused 285	kept	-
+91976	87818	refused 285	kept	-
+92071	87829	refused 285	kept	-
+92072	83328	refused 285	kept	-
+92073	87851	refused 285	kept	-
+92074	87852	refused 285	kept	-
+92075	87853	refused 285	kept	-
+92076	87854	refused 285	kept	-
+92077	87875	refused 285	kept	-
+92078	87885	refused 285	kept	-
+92092	87888	refused 285	kept	-
+92102	87912	refused 285	kept	-
+92103	87913	refused 285	kept	-
+92104	87914	refused 285	kept	-
+92105	87915	refused 285	kept	-
+92111	65458	refused 285	kept	-
+92112	87916	refused 285	kept	-
+92113	87921	refused 285	kept	-
+92114	83704	refused 285	kept	-
+92129	65458	refused 285	kept	-
+92147	87940	refused 285	kept	-
+92148	87941	refused 285	kept	-
+92149	87942	refused 285	kept	-
+92150	87943	refused 285	kept	-
+92158	87771	refused 285	kept	-
+92159	85724	refused 285	kept	-
+92162	88196	refused 285	kept	-
+92172	88263	refused 285	kept	-
+92173	81964	refused 285	kept	-
+92174	81964	refused 285	kept	-
+92175	88304	refused 285	kept	-
+92176	88305	refused 285	kept	-
+92177	88306	refused 285	kept	-
+92192	88327	refused 285	kept	-
+92193	88328	refused 285	kept	-
+92194	88329	refused 285	kept	-
+92195	88330	refused 285	kept	-
+92263	88355	refused 285	kept	-
+92264	88356	refused 285	kept	-
+92265	88357	refused 285	kept	-
+92272	88367	refused 285	kept	-
+92273	88368	refused 285	kept	-
+92274	88369	refused 285	kept	-
+92275	88370	refused 285	kept	-
+92292	88390	refused 285	kept	-
+92324	65458	refused 285	kept	-
+92325	88394	effect	kept	-
+92326	88395	effect	kept	-
+92327	88396	effect	kept	-
+92328	88397	effect	kept	-
+92329	88398	effect	kept	-
+92330	88399	effect	kept	-
+92331	88400	effect	kept	-
+92332	88401	effect	kept	-
+92333	88402	effect	kept	-
+92334	88403	effect	kept	-
+92369	88408	refused 285	kept	-
+92370	88445	refused 285	kept	-
+92371	88446	refused 285	kept	-
+92372	88447	refused 285	kept	-
+92373	88410	refused 285	kept	-
+92374	88448	refused 285	kept	-
+92375	88449	refused 285	kept	-
+92376	88450	refused 285	kept	-
+92377	88412	refused 285	kept	-
+92378	88451	refused 285	kept	-
+92379	88452	refused 285	kept	-
+92380	88453	refused 285	kept	-
+92381	88414	refused 285	kept	-
+92382	88454	refused 285	kept	-
+92383	88455	refused 285	kept	-
+92384	88456	refused 285	kept	-
+92385	88416	refused 285	kept	-
+92386	88457	refused 285	kept	-
+92387	88458	refused 285	kept	-
+92388	88459	refused 285	kept	-
+92389	88418	refused 285	kept	-
+92390	88460	refused 285	kept	-
+92391	88461	refused 285	kept	-
+92392	88462	refused 285	kept	-
+92393	88420	refused 285	kept	-
+92394	88463	refused 285	kept	-
+92395	88464	refused 285	kept	-
+92396	88465	refused 285	kept	-
+92397	88422	refused 285	kept	-
+92398	88466	refused 285	kept	-
+92399	88467	refused 285	kept	-
+92400	88468	refused 285	kept	-
+92401	88424	refused 285	kept	-
+92402	88469	refused 285	kept	-
+92403	88470	refused 285	kept	-
+92404	88471	refused 285	kept	-
+92405	88426	refused 285	kept	-
+92406	88472	refused 285	kept	-
+92407	88473	refused 285	kept	-
+92408	88474	refused 285	kept	-
+92409	88428	refused 285	kept	-
+92410	88475	refused 285	kept	-
+92411	88476	refused 285	kept	-
+92412	88477	refused 285	kept	-
+92413	88430	refused 285	kept	-
+92414	88478	refused 285	kept	-
+92415	88479	refused 285	kept	-
+92416	88480	refused 285	kept	-
+92417	88432	refused 285	kept	-
+92418	88481	refused 285	kept	-
+92419	88482	refused 285	kept	-
+92420	88483	refused 285	kept	-
+92421	88434	refused 285	kept	-
+92422	88484	refused 285	kept	-
+92423	88485	refused 285	kept	-
+92424	88486	refused 285	kept	-
+92425	88436	refused 285	kept	-
+92426	88487	refused 285	kept	-
+92427	88488	refused 285	kept	-
+92428	88489	refused 285	kept	-
+92429	88438	refused 285	kept	-
+92430	88490	refused 285	kept	-
+92431	88491	refused 285	kept	-
+92432	88492	refused 285	kept	-
+92433	88440	refused 285	kept	-
+92434	88493	refused 285	kept	-
+92435	88494	refused 285	kept	-
+92436	88495	refused 285	kept	-
+92437	88442	refused 285	kept	-
+92438	88496	refused 285	kept	-
+92439	88497	refused 285	kept	-
+92440	88498	refused 285	kept	-
+92441	88444	refused 285	kept	-
+92442	88499	refused 285	kept	-
+92443	88500	refused 285	kept	-
+92444	88501	refused 285	kept	-
+92448	88507	refused 285	kept	-
+92458	88514	refused 285	kept	-
+92459	88510	refused 285	kept	-
+92460	88511	refused 285	kept	-
+92461	88512	refused 285	kept	-
+92463	88516	refused 285	kept	-
+92464	88517	refused 285	kept	-
+92465	88519	refused 285	kept	-
+92471	88524	refused 285	kept	-
+92473	88529	refused 285	kept	-
+92492	88532	refused 285	kept	-
+92493	81964	refused 285	kept	-
+92494	81964	refused 285	kept	-
+92495	88538	refused 285	kept	-
+92496	88539	refused 285	kept	-
+92497	88540	refused 285	kept	-
+92499	81964	refused 285	kept	-
+92500	81964	refused 285	kept	-
+92501	88542	refused 285	kept	-
+92502	88543	refused 285	kept	-
+92503	88544	refused 285	kept	-
+92504	88545	refused 285	kept	-
+92536	88555	refused 285	kept	-
+92537	88556	refused 285	kept	-
+92538	88557	refused 285	kept	-
+92539	88567	refused 285	kept	-
+92541	88594	refused 285	kept	-
+92542	88601	refused 285	kept	-
+92543	88602	refused 285	kept	-
+92544	88603	refused 285	kept	-
+92545	88604	refused 285	kept	-
+92546	65458	refused 285	kept	-
+92549	65458	refused 285	kept	-
+92550	88547	effect	kept	-
+92552	88606	refused 285	kept	-
+92553	88607	refused 285	kept	-
+92554	88608	refused 285	kept	-
+92555	88609	refused 285	kept	-
+92556	81964	refused 285	kept	-
+92557	81964	refused 285	kept	-
+92569	88611	refused 285	kept	-
+92639	88625	refused 285	kept	-
+92640	88627	refused 285	kept	-
+92641	88629	refused 285	kept	-
+92642	81964	refused 285	kept	-
+92643	81964	refused 285	kept	-
+92645	65458	refused 285	kept	-
+92653	65458	refused 285	kept	-
+92660	88634	refused 285	kept	-
+92661	88635	refused 285	kept	-
+92662	88637	refused 285	kept	-
+92663	88639	refused 285	kept	-
+92670	88641	refused 285	kept	-
+92777	65458	refused 285	kept	-
+92778	88643	refused 285	kept	-
+92786	84137	refused 285	kept	-
+92787	84328	refused 285	kept	-
+92788	84336	refused 285	kept	-
+92789	85696	refused 285	kept	-
+92790	85703	refused 285	kept	-
+92791	86989	refused 285	kept	-
+92792	87055	refused 285	kept	-
+92793	87154	refused 285	kept	-
+92794	87157	refused 285	kept	-
+92795	87472	refused 285	kept	-
+92796	87474	refused 285	kept	-
+92797	87476	refused 285	kept	-
+92798	87660	refused 285	kept	-
+92799	87662	refused 285	kept	-
+92823	88647	refused 285	kept	-
+92905	88673	refused 285	kept	-
+92906	88675	refused 285	kept	-
+92907	88677	refused 285	kept	-
+92908	88679	refused 285	kept	-
+92909	88681	refused 285	kept	-
+92910	88683	refused 285	kept	-
+92911	88685	refused 285	kept	-
+92912	88687	refused 285	kept	-
+92913	88689	refused 285	kept	-
+92914	88691	refused 285	kept	-
+92915	88693	refused 285	kept	-
+92916	88695	refused 285	kept	-
+92917	88697	refused 285	kept	-
+92918	88699	refused 285	kept	-
+92919	88701	refused 285	kept	-
+92920	88703	refused 285	kept	-
+92921	88705	refused 285	kept	-
+92922	88707	refused 285	kept	-
+92923	88709	refused 285	kept	-
+92924	88711	refused 285	kept	-
+92925	88713	refused 285	kept	-
+92926	88715	refused 285	kept	-
+92927	88717	refused 285	kept	-
+92928	88719	refused 285	kept	-
+92929	88721	refused 285	kept	-
+92930	88723	refused 285	kept	-
+92931	88725	refused 285	kept	-
+92932	88727	refused 285	kept	-
+92933	88729	refused 285	kept	-
+92934	88731	refused 285	kept	-
+92935	88733	refused 285	kept	-
+92936	88735	refused 285	kept	-
+92937	88737	refused 285	kept	-
+92938	88739	refused 285	kept	-
+92939	88741	refused 285	kept	-
+92940	88743	refused 285	kept	-
+92941	88745	refused 285	kept	-
+92942	88747	refused 285	kept	-
+92943	88749	refused 285	kept	-
+92944	88751	refused 285	kept	-
+92945	88753	refused 285	kept	-
+92946	88755	refused 285	kept	-
+92947	88757	refused 285	kept	-
+92948	88759	refused 285	kept	-
+92949	88761	refused 285	kept	-
+92950	88763	refused 285	kept	-
+92951	88765	refused 285	kept	-
+92952	88767	refused 285	kept	-
+92953	88769	refused 285	kept	-
+92954	88771	refused 285	kept	-
+92955	88773	refused 285	kept	-
+92956	88775	refused 285	kept	-
+92957	88777	refused 285	kept	-
+92958	88779	refused 285	kept	-
+92959	88781	refused 285	kept	-
+92960	88783	refused 285	kept	-
+92961	88785	refused 285	kept	-
+92962	88787	refused 285	kept	-
+92963	88789	refused 285	kept	-
+92964	88791	refused 285	kept	-
+92965	88793	refused 285	kept	-
+92966	88795	refused 285	kept	-
+92967	88797	refused 285	kept	-
+92968	88799	refused 285	kept	-
+92969	88801	refused 285	kept	-
+92970	88803	refused 285	kept	-
+92971	88805	refused 285	kept	-
+92972	88807	refused 285	kept	-
+92973	88809	refused 285	kept	-
+92974	88811	refused 285	kept	-
+92975	88813	refused 285	kept	-
+92976	88815	refused 285	kept	-
+92977	88817	refused 285	kept	-
+92978	88819	refused 285	kept	-
+92979	88821	refused 285	kept	-
+92980	88823	refused 285	kept	-
+92981	88825	refused 285	kept	-
+92982	88827	refused 285	kept	-
+92983	88829	refused 285	kept	-
+92984	88831	refused 285	kept	-
+92985	88833	refused 285	kept	-
+92986	88835	refused 285	kept	-
+92987	88837	refused 285	kept	-
+92988	88839	refused 285	kept	-
+92989	88841	refused 285	kept	-
+92990	88843	refused 285	kept	-
+92991	88845	refused 285	kept	-
+92992	88847	refused 285	kept	-
+92993	88849	refused 285	kept	-
+92994	88851	refused 285	kept	-
+92995	88853	refused 285	kept	-
+92996	88855	refused 285	kept	-
+92997	88857	refused 285	kept	-
+92998	88859	refused 285	kept	-
+92999	88861	refused 285	kept	-
+93000	88863	refused 285	kept	-
+93001	88865	refused 285	kept	-
+93002	88867	refused 285	kept	-
+93003	88869	refused 285	kept	-
+93004	88871	refused 285	kept	-
+93005	88873	refused 285	kept	-
+93006	88875	refused 285	kept	-
+93007	88877	refused 285	kept	-
+93008	88879	refused 285	kept	-

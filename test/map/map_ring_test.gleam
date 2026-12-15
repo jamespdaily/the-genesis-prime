@@ -210,7 +210,11 @@ pub fn a_creature_starting_where_a_ready_player_stands_in_its_ring_is_sent_one_a
   // The creature crashes; its spawn waits its respawn time and starts again with
   // the player still in its ring.
   let #(state, _) =
-    map_spawn_support.feed(state:, at_ms: 7000, event: step.WatchEnded(watch:))
+    map_spawn_support.feed(
+      state:,
+      at_ms: 7000,
+      event: step.WatchEnded(watch:, end: step.Crashed),
+    )
   let #(_, restarted) =
     map_spawn_support.feed(
       state:,
@@ -690,7 +694,7 @@ pub fn the_watch_of_a_stealthed_player_in_a_ring_ending_sends_its_creatures_unwa
     map_spawn_support.feed(
       state:,
       at_ms: 6100,
-      event: step.WatchEnded(watch: player_watch),
+      event: step.WatchEnded(watch: player_watch, end: step.Crashed),
     )
   assert map_spawn_support.creature_sends(ended)
     == [
@@ -712,7 +716,7 @@ pub fn a_ready_player_in_a_ring_that_leaves_or_whose_connection_ends_alive_or_de
       map_spawn_support.feed(
         state:,
         at_ms: 6100,
-        event: step.WatchEnded(watch: player_watch),
+        event: step.WatchEnded(watch: player_watch, end: step.Crashed),
       )
     }),
   ]
