@@ -816,22 +816,24 @@ fn world(
 /// Adds the creature registry, the unit registry, Maps, the creature supervisor, the map
 /// supervisor and the unit supervisor to a `rest_for_one` supervisor, in that order: a
 /// registry's restart ends everything after it, Maps' ends the creatures, the maps and the
-/// units, and the creature supervisor's and the map supervisor's end the maps and the units, so no
-/// map outlives the registries that knew its creatures and units. The unit supervisor comes after
-/// the map supervisor so that a stop ends the units first: each unit gives `MapEnded` while its map's
-/// run still stands, and no unit has to guess from the map's late end whether the world stopped. A unit is started by the unit
-/// supervisor with the rule of its launch, no name, the player's script `players` gives for the
-/// launch's ordinal and `unit_reach`, the base reach of what a unit sends the host. The maps and the creatures take their time from `time`.
+/// units, and the creature supervisor's and the map supervisor's end the maps and the units, so
+/// no map outlives the registries that knew its creatures and units. The unit supervisor comes
+/// after the map supervisor so that a stop ends the units first: each unit gives `MapEnded`
+/// while its map's run still stands, and no unit has to guess from the map's late end whether
+/// the world stopped. A unit is started by the unit supervisor with the rule of its launch, no
+/// name, the player's script `players` gives for the launch's ordinal and `unit_reach`, the
+/// base reach of what a unit sends the host. The maps and the creatures take their time from
+/// `time`.
 /// A map is started by the map supervisor with the rule of its id and
 /// incarnation, the realm and game tables its players' units are built from, the
 /// spawns of its world, no name, and a reach that finds what it watches and
 /// sends to its players' connections (`reach`) and to its creatures, and starts
 /// them. A creature is started by the creature supervisor with the rule of its
 /// spawn, no name, and a reach that sends only its map, through the map's run
-/// (`World.map_tells`), and finds the run that started it by that run's pid. The server's tree and the tests start the world with this
-/// function. A unit's sends to its host (`ToLink`, `ToCharacter`) go where
-/// `unit_reach` sends them; the server's `unit_reach` sends each to a
-/// connection (`unit_sent_to_a_connection`).
+/// (`World.map_tells`), and finds the run that started it by that run's pid. The
+/// server's tree and the tests start the world with this function. A unit's sends
+/// to its host (`ToLink`, `ToCharacter`) go where `unit_reach` sends them; the
+/// server's `unit_reach` sends each to a connection (`unit_sent_to_a_connection`).
 pub fn add_world(
   tree tree: supervisor.Builder,
   world world: World,
