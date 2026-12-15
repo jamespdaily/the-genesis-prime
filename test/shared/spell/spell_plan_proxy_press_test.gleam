@@ -30,6 +30,7 @@
 
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/spell_plan.{type PlanError}
 import gleam/int
@@ -40,6 +41,7 @@ import support/client_tables
 import support/fixture_tables
 import support/planted_table
 import support/spell_tables
+import tools/coverage/proxy_child
 import tools/owned_test
 import unitest
 
@@ -229,7 +231,57 @@ pub fn a_proxy_with_no_base_flag_still_names_a_spell4_id_test() -> Nil {
   )
 }
 
-pub fn a_base_with_no_tier_1_row_fails_the_load_naming_the_base_test() -> Nil {
+// Reads the client's own tables after the planted row, so the second part runs alone in the
+// client-suite part of `./check` (tag `client_rows`).
+pub fn a_proxy_number_with_no_spell4_row_is_refused_and_listed_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("client_rows")
+  let number = 400_000
+  // Kept edit: Spell4Effects 96992 made to name a number no Spell4 row holds, with
+  // dataBits08 0. The client's readers find no spell for it (`FindSpell` `0x1403acd90`); the
+  // refusal is the server's choice.
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 96_992,
+    with: [#("dataBits00", planted_table.Integer(number))],
+    body: fn(tables) {
+      assert child_named(tables:)
+        == Error(spell_plan.NoRow(table: "Spell4", id: number))
+        as "a Proxy with dataBits08 0 whose number has no Spell4 row refuses the plan with NoRow, and is not read as a Spell4Base id"
+    },
+  )
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let report = proxy_child.report(tables:)
+  let refused =
+    list.filter(spell4_effects.all(tables), fn(row) {
+      row.effect_type == 26
+      && row.data_bits08 == 0
+      && row.data_bits00 != 0
+      && spell4.get(tables:, id: Spell4Id(row.data_bits00)) == Error(Nil)
+    })
+  assert refused != []
+    as "the client's rows hold Proxy rows that name no Spell4 row"
+  list.each(refused, fn(row) {
+    assert string.contains(
+      report,
+      "Spell4Effects "
+        <> int.to_string(row.id)
+        <> " (number "
+        <> int.to_string(row.data_bits00)
+        <> ")",
+    )
+      as {
+        "the coverage line lists Proxy "
+        <> int.to_string(row.id)
+        <> ", which names "
+        <> int.to_string(row.data_bits00)
+        <> ", a number with no Spell4 row"
+      }
+  })
+}
+
+pub fn a_proxy_base_without_tier_one_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   let base = 400_000
   // Kept edit: Spell4Effects 96992 made to name, as a Spell4Base, a number no Spell4 row
@@ -277,7 +329,7 @@ pub fn a_base_with_no_tier_1_row_fails_the_load_naming_the_base_test() -> Nil {
   )
 }
 
-pub fn a_base_with_two_tier_1_rows_fails_the_load_naming_both_rows_test() -> Nil {
+pub fn a_proxy_base_with_several_tier_one_rows_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   let base = 400_000
   // Kept edit: Spell4Effects 96992 made to name, as a Spell4Base, a number no Spell4 row

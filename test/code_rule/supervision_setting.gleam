@@ -1,6 +1,7 @@
 //// The supervision-setting rules: every supervisor in `src/` states its
 //// restart limit, and every worker states its shutdown time, so no setting
-//// is a library default nobody chose.
+//// is a library default nobody chose. It reads Gleam source only; the supervisors Ranch and
+//// the pgo pool start are pinned by `test/root/library_supervisor_test.gleam`.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
