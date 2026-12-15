@@ -63,6 +63,11 @@
 ////   (`game_number_loot_counts_are_whole_numbers_of_1_or_more`, migration 0057), in the unit
 ////   `count`. A kill that has a drop list drops `loot_items_per_kill` items, each a pick of the
 ////   list in a stack of `loot_stack_count` (genesis_prime/character/character_rule).
+//// - **The refund window** is a whole number of milliseconds above 0, held by the table
+////   (`game_number_refund_window_ms_is_a_whole_positive_ms`, migration 0083): a stack bought from
+////   a vendor sells back at the price paid until that long after the purchase. The client holds
+////   no length (it counts the window each 0x111 sends, `0x140569d30.refund`), so 2 hours is a
+////   server choice (genesis_prime/shared/item/item_refund).
 //// - **The unit of each name** is the table's: `game_number_name_has_its_unit`, a
 ////   foreign key to `game_number_name`, refuses a row whose unit is not its name's
 ////   and a name nobody listed (migration 0014).
@@ -129,6 +134,9 @@ pub type GameNumbers {
     loot_items_per_kill: Int,
     /// How many of an item one dropped stack holds (migration 0057).
     loot_stack_count: Int,
+    /// How long a stack bought from a vendor can be sold back at the price paid, in whole
+    /// milliseconds (migration 0083).
+    refund_window_ms: Int,
   )
 }
 
@@ -164,6 +172,7 @@ fn expected() -> List(String) {
       "used_object_release_ms",
       "loot_items_per_kill",
       "loot_stack_count",
+      "refund_window_ms",
     ],
     kill_experience_multiplier_names,
   )
@@ -228,6 +237,7 @@ fn ranges_checked(
       used_object_release_ms: float.round(value("used_object_release_ms")),
       loot_items_per_kill: float.round(value("loot_items_per_kill")),
       loot_stack_count: float.round(value("loot_stack_count")),
+      refund_window_ms: float.round(value("refund_window_ms")),
     )
   let checks = [
     #(

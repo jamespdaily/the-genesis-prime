@@ -125,6 +125,7 @@ import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
 import gleam/bool
@@ -258,6 +259,7 @@ pub fn take(
   tables tables: table_store.Tables,
   vendors vendors: Vendors,
   now_unix_ms now_unix_ms: Int,
+  refund_window_ms refund_window_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   case
@@ -283,6 +285,7 @@ pub fn take(
         currencies:,
         tables:,
         now_unix_ms:,
+        refund_window_ms:,
         logged:,
       )
   }
@@ -369,6 +372,7 @@ fn buy_from(
   currencies currencies: Currencies,
   tables tables: table_store.Tables,
   now_unix_ms now_unix_ms: Int,
+  refund_window_ms refund_window_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
   let stocked =
@@ -403,7 +407,16 @@ fn buy_from(
     items_bought:,
     cost: stocked.price * items_bought,
     currency_type_id: currency.credits_type,
-    words: store.ItemWords(..store.plain_words, charges:),
+    words: store.ItemWords(
+      ..store.plain_words,
+      charges:,
+      refund: item_refund.stamped(
+        now_unix_ms:,
+        window_ms: refund_window_ms,
+        unit_price: stocked.price,
+        currency_type_id: currency.credits_type,
+      ),
+    ),
     items:,
     currencies:,
     tables:,
@@ -576,6 +589,8 @@ fn asked(
       limit:,
       wanted: items_bought,
       words: store.ItemWords(..words, expires_at_unix_ms:),
+      now_unix_ms:,
+      joins: kind != Bought,
     )
   {
     Error(Nil) ->

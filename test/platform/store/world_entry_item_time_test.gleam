@@ -11,7 +11,6 @@
 
 import character/world_entry_support
 import genesis_prime/platform/store/store.{type HeldItem}
-import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import shared/item/item_charge_support
@@ -29,17 +28,8 @@ fn entry_unix_ms() -> Int {
 fn sent_times(
   items items: List(HeldItem),
 ) -> List(#(Int, #(Int, Int), Int, Int)) {
-  let character =
-    world_entry_support.character(class: 4, faction: 167, level: 1)
-  let entry =
-    item_charge_support.entry_of(
-      tables: fixture_tables.shared(),
-      held: list.append(world_entry_support.novice_items(character:), items),
-      unset: [],
-    )
-  world_entry_support.items_added(frames: entry.frames)
-  |> list.map(fn(added) {
-    let item = added.held_item.item
+  item_charge_support.sent_items(items:)
+  |> list.map(fn(item) {
     #(
       item.item_guid,
       #(item.location, item.bag_index),
@@ -47,8 +37,6 @@ fn sent_times(
       item.time_left_ms,
     )
   })
-  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
-  |> list.filter(fn(sent) { sent.0 > 7 && sent.0 < 1000 })
 }
 
 pub fn the_entry_sends_each_items_time_left_test() -> Nil {
