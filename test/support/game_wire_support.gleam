@@ -956,6 +956,25 @@ pub fn a_player_of_a_level_at_the_marker_ring(
   level level: Int,
   saved_experience saved_experience: Option(Int),
 ) -> #(game_client.Game, List(Frame), BitArray, Int) {
+  a_player_of_a_faction_at_the_marker_ring(
+    started:,
+    class_id:,
+    faction_id: 167,
+    sixth:,
+    level:,
+    saved_experience:,
+  )
+}
+
+/// The same player of the class and the faction given (166 the Dominion, 167 the Exile).
+pub fn a_player_of_a_faction_at_the_marker_ring(
+  started started: login_support.Started,
+  class_id class_id: Int,
+  faction_id faction_id: Int,
+  sixth sixth: Int,
+  level level: Int,
+  saved_experience saved_experience: Option(Int),
+) -> #(game_client.Game, List(Frame), BitArray, Int) {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
     new_player_at_level(
@@ -980,10 +999,11 @@ pub fn a_player_of_a_level_at_the_marker_ring(
     None -> Nil
   }
   let assert Ok(_) =
-    pog.query("update character set faction_id = 167 where character_id = $1")
+    pog.query("update character set faction_id = $2 where character_id = $1")
     |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(faction_id))
     |> pog.execute(pool)
-    as "the character is an Exile one (faction 167), which Creature2 73492 is hostile to"
+    as "the character is of the faction given; the Exile's (167) is the one Creature2 73492 is hostile to"
   let assert Ok(_) =
     pog.query(
       "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask) values ($1, 10518, 1, 0, true, 31, '{5,1,1,1,2,"

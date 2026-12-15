@@ -100,9 +100,9 @@ busy=$(ps -eo pid=,ppid=,args= | awk -v parent=$PPID -v mark='BUSY_MARK' '$2 == 
 busy_count=$(printf '%s\\n' $busy | grep -c .)
 if [ -n "$busy" ]; then printf '%s\\n' $busy >>"$dir/busy.pids"; fi
 alive() { ls "$dir" | grep -c '^alive\\.'; }
-printf 'start %s seed %s file %s alive %s skip %s%s%s%s%s%s salt %s busy %s\\n' "$ticket" "$seed" "$file" "$(alive)" \\
+printf 'start %s seed %s file %s alive %s skip %s%s%s%s%s%s%s salt %s busy %s\\n' "$ticket" "$seed" "$file" "$(alive)" \\
   "$GENESIS_TEST_SKIP_SERIAL" "$GENESIS_TEST_SKIP_WORLD_DATA" "$GENESIS_TEST_SKIP_REAL_START" \\
-  "$GENESIS_TEST_SKIP_BOT_MEASURE" "$GENESIS_TEST_SKIP_CLIENT_ROWS" "$GENESIS_TEST_SKIP_REAL_TABLES" "$GENESIS_TEST_SEED_SALT" "$busy_count" >>"$dir/starts.log"
+  "$GENESIS_TEST_SKIP_BOT_MEASURE" "$GENESIS_TEST_SKIP_CLIENT_ROWS" "$GENESIS_TEST_SKIP_REAL_TABLES" "$GENESIS_TEST_SKIP_SPELL_SWEEP" "$GENESIS_TEST_SEED_SALT" "$busy_count" >>"$dir/starts.log"
 if [ -n "$PLANT_AT_ONCE" ] && [ "$ticket" -le "$PLANT_AT_ONCE" ]; then
   touch "$dir/arrived.$ticket"
   arrived() { ls "$dir" | grep -c '^arrived\\.'; }
@@ -363,7 +363,7 @@ class RepeatTestsTest(PlantedRepeatCase):
             and any(isinstance(target, ast.Name) and target.id == "SKIP_VARIABLES" for target in node.targets)
         )
         self.assertEqual(list(listed), checked_variables)
-        self.assertEqual({row["skip"] for row in rows}, {"111111"})
+        self.assertEqual({row["skip"] for row in rows}, {"1111111"})
 
     def test_each_run_gets_its_own_salt_and_a_failing_run_prints_the_command_that_repeats_it(self):
         self.commit("change a test file", change=["test/changed_test.gleam"])
