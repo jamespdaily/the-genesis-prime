@@ -8,6 +8,7 @@
 //// answer is seen, and does not say that an answer is right.
 
 import gleam/bool
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/order
@@ -139,13 +140,14 @@ pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
       <> int.to_string(creature_id)
       <> " is in the baseline and was not seated in the run"
     })
-  let held =
+  let in_run = keyed(run.lines)
+  let in_baseline = keyed(baseline)
+  let verdicts =
     list.filter(baseline, fn(line) {
       !list.contains(unseated, line.creature_id)
     })
-  let verdicts =
-    list.map(held, fn(was) {
-      case list.find(run.lines, fn(now) { same_row(was, now) }) {
+    |> list.map(fn(was) {
+      case dict.get(in_run, row_key(was)) {
         Ok(now) -> line_verdict(was:, now:)
         Error(Nil) ->
           Verdict(
@@ -156,7 +158,7 @@ pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
     })
   let new_failures =
     list.filter_map(run.lines, fn(now) {
-      case list.any(baseline, fn(was) { same_row(was, now) }) {
+      case dict.has_key(in_baseline, row_key(now)) {
         True -> Error(Nil)
         False -> Ok(name(now) <> " is not in the baseline")
       }
@@ -171,10 +173,12 @@ pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
   )
 }
 
-fn same_row(a a: Line, b b: Line) -> Bool {
-  a.creature_id == b.creature_id
-  && a.position == b.position
-  && a.item2_id == b.item2_id
+fn row_key(line line: Line) -> #(Int, Int, Int) {
+  #(line.creature_id, line.position, line.item2_id)
+}
+
+fn keyed(lines lines: List(Line)) -> dict.Dict(#(Int, Int, Int), Line) {
+  list.map(lines, fn(line) { #(row_key(line), line) }) |> dict.from_list
 }
 
 fn name(line line: Line) -> String {
@@ -192,26 +196,20 @@ fn name(line line: Line) -> String {
 fn line_verdict(was was: Line, now now: Line) -> Verdict {
   let buy = word_change(what: "buy", was: was.buy, now: now.buy)
   let sell = word_change(what: "sale", was: was.sell, now: now.sell)
-  let spent = case was.buy == now.buy && was.spent != now.spent {
-    True -> [
-      "credits spent "
-      <> int.to_string(was.spent)
-      <> " -> "
-      <> int.to_string(now.spent)
-      <> " (re-baseline by hand)",
-    ]
-    False -> []
-  }
-  let gained = case was.sell == now.sell && was.gained != now.gained {
-    True -> [
-      "credits gained "
-      <> int.to_string(was.gained)
-      <> " -> "
-      <> int.to_string(now.gained)
-      <> " (re-baseline by hand)",
-    ]
-    False -> []
-  }
+  let spent =
+    credits_change(
+      what: "spent",
+      same_word: was.buy == now.buy,
+      was: was.spent,
+      now: now.spent,
+    )
+  let gained =
+    credits_change(
+      what: "gained",
+      same_word: was.sell == now.sell,
+      was: was.gained,
+      now: now.gained,
+    )
   let sample = case was.sample != now.sample {
     True -> ["sample flag changed (re-baseline by hand)"]
     False -> []
@@ -252,6 +250,28 @@ fn line_verdict(was was: Line, now now: Line) -> Verdict {
         <> "; re-baseline to "
         <> string.replace(render_line(line: now), "\t", " | "),
       ])
+  }
+}
+
+/// The failure for credits that differ although the word of the answer is the same; none when
+/// the word changed (the word's own change is the failure then) or the credits are the same.
+fn credits_change(
+  what what: String,
+  same_word same_word: Bool,
+  was was: Int,
+  now now: Int,
+) -> List(String) {
+  case same_word && was != now {
+    True -> [
+      "credits "
+      <> what
+      <> " "
+      <> int.to_string(was)
+      <> " -> "
+      <> int.to_string(now)
+      <> " (re-baseline by hand)",
+    ]
+    False -> []
   }
 }
 
