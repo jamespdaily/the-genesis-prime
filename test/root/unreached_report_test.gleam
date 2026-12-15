@@ -1,0 +1,173 @@
+//// The report a failed real-start test prints of a node that ended before the line it
+//// waited for (`root/unreached_report`). Expected values are the report's own words,
+//// which no client fact fixes: it is a diagnostic for a reader, so each test pins what
+//// a reader needs to find the cause: the status, the quoted text, the last quest step,
+//// the last waits, the seeds, how to repeat the run and the node's last lines.
+
+import gleam/int
+import gleam/list
+import gleam/string
+import root/unreached_report
+import tools/owned_test
+
+/// The text of the report between two of its labels (the label before it, with
+/// its newline, and the label after it), which holds the lines each label heads.
+fn between(
+  report: String,
+  after after: String,
+  before before: String,
+) -> String {
+  let assert Ok(#(_, rest)) = string.split_once(report, after)
+    as { "the report holds " <> after <> ": " <> report }
+  let assert Ok(#(section, _)) = string.split_once(rest, before)
+    as { "the report holds " <> before <> ": " <> report }
+  section
+}
+
+const quest_steps_label = "the last quest step the bot started:\n"
+
+const waits_label = "\nthe last waits the bot named:\n"
+
+const seeds_label = "\nthe seeds the node's listeners issued under "
+
+const last_lines_label = "\nits last lines:\n"
+
+/// The report's last lines.
+fn last_lines_section(report: String) -> String {
+  let assert Ok(#(_, lines)) = string.split_once(report, last_lines_label)
+    as { "the report holds its last lines: " <> report }
+  lines
+}
+
+/// `count` lines, each `prefix` and its number, from 1.
+fn numbered_lines(count: Int, prefix prefix: String) -> List(String) {
+  int.range(from: count, to: 0, with: [], run: list.prepend)
+  |> list.map(fn(number) { prefix <> int.to_string(number) })
+}
+
+pub fn a_report_names_the_exit_status_and_the_wanted_line_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let report =
+    unreached_report.of(status: 1, output: "x", wanted: "scenario passed")
+  assert string.starts_with(
+    report,
+    "the node ended with status 1 before it printed \"scenario passed\"; ",
+  )
+    as report
+  assert string.contains(
+    unreached_report.of(status: 137, output: "x", wanted: "w"),
+    "the node ended with status 137 before it printed \"w\"",
+  )
+    as "the status is the node's own, not always 1"
+}
+
+pub fn a_report_holds_only_the_last_quest_step_the_bot_started_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rows = [
+    #(
+      "several quest steps, a frame read between",
+      "step: 10513: visit a place, slot 0\nstep: 0x262 of a unit of Creature2 1\nstep: 10527: press 73419, slot 2\nstep: 0x262 of a unit of Creature2 73419",
+      "step: 10527: press 73419, slot 2",
+    ),
+    #(
+      "no quest step, only frame reads",
+      "step: 0x262 of a unit of Creature2 1\nsomething else",
+      "",
+    ),
+    #("no step line at all", "", ""),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, output, shown) = row
+    let report = unreached_report.of(status: 1, output:, wanted: "w")
+    assert between(report, after: quest_steps_label, before: waits_label)
+      == shown
+      as { name <> ": " <> report }
+  })
+}
+
+pub fn a_report_holds_the_last_three_waits_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rows = [
+    #(2, ["step: wait 1", "step: wait 2"]),
+    #(3, ["step: wait 1", "step: wait 2", "step: wait 3"]),
+    #(5, ["step: wait 3", "step: wait 4", "step: wait 5"]),
+  ]
+  list.each(rows, fn(row) {
+    let #(count, shown) = row
+    let report =
+      unreached_report.of(
+        status: 1,
+        output: string.join(numbered_lines(count, prefix: "step: wait "), "\n"),
+        wanted: "w",
+      )
+    assert between(report, after: waits_label, before: seeds_label)
+      == string.join(shown, "\n")
+      as { int.to_string(count) <> " waits: " <> report }
+  })
+}
+
+pub fn a_report_holds_the_last_25_lines_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rows = [
+    #(10, 1),
+    #(25, 1),
+    #(40, 16),
+  ]
+  list.each(rows, fn(row) {
+    let #(count, first_shown) = row
+    let report =
+      unreached_report.of(
+        status: 1,
+        output: string.join(numbered_lines(count, prefix: "line "), "\n"),
+        wanted: "w",
+      )
+    let shown =
+      numbered_lines(count, prefix: "line ")
+      |> list.drop(first_shown - 1)
+      |> string.join("\n")
+    assert last_lines_section(report) == shown
+      as { int.to_string(count) <> " lines: " <> report }
+  })
+}
+
+pub fn a_report_holds_the_seed_lines_the_node_printed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let one =
+    "seed connection 1 of the game listener: " <> string.repeat("AB", 32)
+  let two =
+    "seed connection 2 of the game listener: " <> string.repeat("CD", 32)
+  let rows = [
+    #("no seed line", "booting", ""),
+    #("one seed line", "booting\n" <> one <> "\nthe end", one),
+    #("two seed lines", one <> "\nbooting\n" <> two, one <> "\n" <> two),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, output, shown) = row
+    let report = unreached_report.of(status: 1, output:, wanted: "w")
+    assert between(report, after: "):\n", before: last_lines_label) == shown
+      as { name <> ": " <> report }
+  })
+}
+
+pub fn a_report_names_the_salt_and_the_command_that_repeats_the_run_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let rows = [
+    #(
+      "a salt set",
+      "s",
+      "GENESIS_TEST_SEED_SALT: s (repeat it: GENESIS_TEST_SEED_SALT=s gleam test -- test/root/unreached_report_test.gleam):\n",
+    ),
+    #(
+      "no salt",
+      "",
+      "GENESIS_TEST_SEED_SALT: unset (repeat it: gleam test -- test/root/unreached_report_test.gleam):\n",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, salt, shown) = row
+    owned_test.run_under_salt(salt:, timeout_ms: 10_000, body: fn() {
+      let report = unreached_report.of(status: 1, output: "x", wanted: "w")
+      assert string.contains(report, shown) as { name <> ": " <> report }
+    })
+  })
+}

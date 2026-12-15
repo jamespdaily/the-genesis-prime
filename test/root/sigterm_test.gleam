@@ -21,14 +21,15 @@
 ////   program still running then dies after the node's output is closed. A node
 ////   ended by SIGTERM prints no error of that: neither "Failed to eval" nor a
 ////   `badarg`, which `genesis_prime@@main:run` prints for a program that was
-////   killed. The race needs a loaded machine to show, so one test ends several
-////   nodes in a row.
+////   killed. The race needs a loaded machine to show: 50 nodes ended one at a
+////   time on a machine at load 5.6 to 7 printed no such line, so one node is
+////   the test (measured 2026-12-14, `UnreachableDatabase`, on the issue of
+////   the step that made it one).
 //// Each test starts a node of its own (`serving_node`), sends it SIGTERM or
 //// lets it fail, and reads what it printed, the recording it left and how it
 //// ended.
 
 import genesis_prime/platform/recording/wire_recording.{Recording, Server}
-import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
@@ -116,27 +117,22 @@ pub fn sigterm_stops_the_server_through_otp_and_its_recording_ends_with_its_clos
     as "the application's stop callback ran: the stop went through OTP"
 }
 
-/// How many nodes the SIGTERM before the ready line ends in a row.
-const repeated_nodes = 6
-
-/// Each node is ended while its readiness ask still waits on a database that does
+/// The node is ended while its readiness ask still waits on a database that does
 /// not answer.
-pub fn sigterm_before_the_ready_line_ends_each_node_with_status_0_no_ready_line_and_no_error_in_its_output_test() -> Nil {
+pub fn sigterm_before_the_ready_line_ends_the_node_with_status_0_no_ready_line_and_no_error_in_its_output_test() -> Nil {
   use <- owned_test.run(120_000)
-  int.range(from: 1, to: repeated_nodes + 1, with: Nil, run: fn(_, attempt) {
-    use node, folder <- with_node(UnreachableDatabase)
-    assert serving_node.await_output(node, "the tree started")
-      as "the tree started under the application"
-    serving_node.terminate(node)
-    assert serving_node.await_exit(node) == 0
-      as "SIGTERM while the readiness ask waits ends the node with status 0"
-    assert_no_crash(node)
-    assert_no_error_printed(node, "node " <> int.to_string(attempt))
-    assert closed_by(folder) == []
-      as "no connection was made, so no recording is left without its closing line"
-    assert !string.contains(serving_node.output(node), ready_line)
-      as "no ready line is printed for a server that was stopped"
-  })
+  use node, folder <- with_node(UnreachableDatabase)
+  assert serving_node.await_output(node, "the tree started")
+    as "the tree started under the application"
+  serving_node.terminate(node)
+  assert serving_node.await_exit(node) == 0
+    as "SIGTERM while the readiness ask waits ends the node with status 0"
+  assert_no_crash(node)
+  assert_no_error_printed(node, "the node")
+  assert closed_by(folder) == []
+    as "no connection was made, so no recording is left without its closing line"
+  assert !string.contains(serving_node.output(node), ready_line)
+    as "no ready line is printed for a server that was stopped"
 }
 
 pub fn a_sigterm_before_the_tree_starts_ends_the_node_with_status_0_and_no_error_in_its_output_test() -> Nil {
