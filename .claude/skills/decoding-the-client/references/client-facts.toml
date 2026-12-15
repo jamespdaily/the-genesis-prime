@@ -21378,6 +21378,13 @@ proof = "Saved C 0x1403d8cb0.c (8eb22adb6de47956): returns 0 only when both slot
 grade = "fairly sure"
 gap = "Read from the saved C, not run. What a currency-15 slot's marker words stand for (an exchange part or a second part) is not read."
 
+["0x1403d8bc0"]
+name = "ItemReturnTimeLeft"
+statement = "The milliseconds a held item has left to be returned for a refund: the item's refund deadline less the client clock, only while bit 3 of the item's flags byte is clear and the difference is above 0; otherwise 0. Message 0x567 is how the server sets the bit on a held item. Its one caller is the move sender 0x1403c17d0 (the equip confirmation, record 0x1403c17d0.equip_confirm)."
+proof = "Saved C 0x1403d8bc0.c (90c9bd90a6f6a3c3): (~(item+0x80 >> 3) & 1) != 0, then 0 < item+0xec - ReadClientClock() returns item+0xec - ReadClientClock(), else 0. item+0x80 is the flags byte (record opcode.0x111.shared_item_unnamed), item+0xec the deadline set by record 0x140569d30.refund, and bit 3 'no refund' is record opcode.0x567. client_trace.py 0x1403d8bc0: called by 0x1403c17d0 at 0x1403c1989 and 0x1403c1a65."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+
 ["GameFormula.1205"]
 statement = "GameFormula 1205's dataint0 is 7,200,000 (2 hours in ms), its only nonzero value. The client never reads row 1205: no instruction loads its id. It is the only table value equal to 2 hours in ms; GameFormula 1056 dataint02 7200 is an item auction duration (seconds), read under Game.ItemAuction."
 proof = "`gleam run -m tools/table_rows -- GameFormula 1205` (dataint0 = 7200000, all else 0); a scan of all 1,217 GameFormula rows for 7200, 7200000 and 120. llvm-objdump -d --x86-asm-syntax=intel of WildStar64.exe grepped for the immediates 0x4b5 and 0x6ddd00: none (the same scan finds 0x1406a1ec5 mov ecx, 0x420); saved C grep for 0x4b5 and 1205: none. Saved C 0x1406a1e80.c (8eb22adb6de47956): 'Game.ItemAuction', GameFormula 0x420 words with defaults 300, 0x708, 0x1c20, 0xa8c0."
