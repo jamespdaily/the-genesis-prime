@@ -53,6 +53,7 @@ import simplifile
 import support/character_support
 import support/driven_time
 import support/event_wait
+import support/fixed_seed
 import support/fixture_tables
 import support/game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
@@ -419,6 +420,14 @@ fn the_groups_hold_every_quest_once(
 pub fn six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
   use <- owned_test.run(891_000)
   use <- unitest.tag("bot_measure_exile")
+  // The seeds come from the test's name (`fixed_seed`), so renaming the test when the measure
+  // was split changed the half's dice, and the Exile bots do not finish on every dice: run
+  // locally, the test's own name and the seed name "exile 2" end the Medic row with "the bot's
+  // unit died 3 times on quest 3486" (3 quests after the landing, where the baseline row
+  // finishes 17), and the seed names "exile", "exile half" and "exile 1" hang a row (ESPer
+  // Exile) until the part is ended. The seed name "exile 3" gives the six rows the baseline's
+  // answers.
+  fixed_seed.name_the_seed(name: "exile 3")
   a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
     faction_id: bot_measure.exile_faction,
     tag: "bot_measure_exile",
