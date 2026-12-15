@@ -7,8 +7,10 @@
 //// ```
 //// world supervisor (rest_for_one, 3 restarts in 10 s)       permanent
 ////  ├─ creature registry: OTP's pg scope, named               permanent
+////  ├─ unit registry: OTP's pg scope, named                   permanent
 ////  ├─ Maps: this actor, named                               permanent
 ////  ├─ creature supervisor: factory supervisor, named         permanent
+////  ├─ unit supervisor: factory supervisor, named             permanent
 ////  └─ map supervisor: factory supervisor, named              permanent
 ////       └─ one map per MapId: service shell + map rule, unnamed  temporary
 //// ```
@@ -53,9 +55,9 @@
 ////   so does `ask_run`.
 //// - **A map ends.** Maps' monitor drops it, so the next find starts it
 ////   again, empty. Its players' connections watch it and end.
-//// - **Maps restarts.** It is the second child under `rest_for_one`, so the
-////   creature supervisor and the map supervisor restart with it and every
-////   creature and map ends: a registry that lost its list must not start a
+//// - **Maps restarts.** It is the third child under `rest_for_one`, so the
+////   creature, unit and map supervisors restart with it and every
+////   creature, unit and map ends: a registry that lost its list must not start a
 ////   second copy of a running map. Every player's connection ends, and its client
 ////   logs in again.
 //// - **A map starts its creatures while Maps waits.** Maps holds the call that
