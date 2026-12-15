@@ -5,8 +5,8 @@
 import envoy
 
 /// Whether the variable's value asks for the whole-data sweeps: `1` does, anything else, or no variable, does not.
-pub fn wanted(variable _variable: Result(String, Nil)) -> Bool {
-  False
+pub fn wanted(variable variable: Result(String, Nil)) -> Bool {
+  variable == Ok("1")
 }
 
 /// Whether this run asks for the whole-data sweeps (`GENESIS_WHOLE_DATA`); the argument of `unitest.guard` that skips a

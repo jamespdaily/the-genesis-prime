@@ -250,8 +250,9 @@ class NightlyWorkflowTest(unittest.TestCase):
             return [line.strip() for line in step.splitlines() if "echo" in line and "GITHUB_ENV" not in line]
         name = "Unpack the client's data"
         self.assertEqual(
-            [line for line in exported(step_named(mine, name)) if "matrix" not in line],
+            [line for line in exported(step_named(mine, name)) if "ORACLE" not in line],
             [line for line in exported(step_named(theirs, name)) if "matrix" not in line])
+        self.assertIn('echo "GENESIS_NO_ORACLE=1"', step_named(mine, name), "no leg of the nightly builds the oracle")
         self.assertIn("scripts/data/client_data.sh unpack client-data", step_named(mine, name))
 
     def test_the_nightly_fails_where_the_client_data_secret_is_missing(self):

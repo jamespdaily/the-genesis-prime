@@ -92,6 +92,7 @@ import support/fixture_tables
 import support/planted_table.{Float, Integer}
 import support/quest_support
 import support/retail_giver_support as giver_support
+import support/whole_data
 import tools/import_world_data
 import tools/owned_test
 import tools/retail_giver_spawn
@@ -687,6 +688,7 @@ pub fn objectives_whose_markers_are_shared_place_no_two_rows_at_one_place_test()
 pub fn no_two_creatures_the_real_tables_place_stand_at_one_place_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   let tables = client_tables.with_content_tables()
@@ -1433,8 +1435,13 @@ pub fn two_objectives_of_one_quest_that_name_one_creature_at_one_marker_stand_it
 /// Quest 6591's click objective 16170 and kill objective 10256 (Creature2 51440 at marker 40836 in World 22) with the kill's
 /// `count` column set to `count`, over a stored row of another creature in the world, the click objective served by
 /// the kill's rows, as the placement over the real tables does it.
-fn placed_with_the_kill_count(count _count: Int) -> Placed {
-  let tables = character_tables.content_tables()
+fn placed_with_the_kill_count(count count: Int) -> Placed {
+  use changed <- fixture_tables.changed(
+    table: "QuestObjective",
+    id: 10_256,
+    with: [#("count", Integer(count))],
+  )
+  let tables = character_tables.content_over(tables: changed)
   placed_with_tables(
     tables:,
     stored: [stored(tables:, id: 1, creature_id: filler, world_id: 22)],
@@ -1517,6 +1524,7 @@ pub fn a_placed_id_survives_every_change_of_the_real_stored_rows_test() -> Nil {
   // deadline: 11 s measured: the world database is imported and the client's tables placed over once for each change
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   let stored = stored_by_the_world_database()
@@ -1716,6 +1724,7 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
   // deadline: 20 s measured: the world database is imported, and the client's tables placed over and the checklist indexes of every spawn assigned once
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   let stored = stored_by_the_world_database()
@@ -1768,6 +1777,7 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
   // deadline: 20 s measured: the world database is imported and the client's tables placed over once
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   let stored = stored_by_the_world_database()
@@ -1836,6 +1846,7 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
 pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
@@ -2999,6 +3010,7 @@ pub fn the_report_counts_click_targets_test() -> Nil {
 pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
@@ -4113,6 +4125,7 @@ pub fn the_receiver_block_follows_the_collects_and_no_placed_id_moves_test() -> 
 pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
@@ -4226,6 +4239,7 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
@@ -4276,6 +4290,7 @@ pub fn a_stand_whose_creature_has_no_creature2_row_is_reported_not_placed_test()
 pub fn every_creature_the_training_simulations_objectives_and_receivers_name_is_stored_or_placed_test() -> Nil {
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))

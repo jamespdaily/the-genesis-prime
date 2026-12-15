@@ -5,6 +5,7 @@
 //// is under the 2 at which the client lifts a unit to the ground (`unit.ground_lift` of the
 //// client facts).
 
+import data/world/terrain_support
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain
 import genesis_prime/shared/creature/creature_ground_path
@@ -122,7 +123,7 @@ pub fn random_ground_and_places_end_on_the_ground_or_unchanged_test() -> Nil {
   }
 }
 
-/// A ground of 64 chunks 32 units across, each up to 0.75 above the flat (6 raw units of 0.125, `terrain_support.step`), one of
+/// A ground of 64 chunks 32 units across, each up to 3 above the flat (24 raw units of 0.125, `terrain_support.step`), so two neighbours can differ by more than the 1 the path's tolerance keeps,, one of
 /// them missing, and a chord of 55 units (the length the sweep over the retail spawns used) at a random angle from a place
 /// within 2 of the ground, to a place on it: the path's places, read every unit along its legs, are within 2 of the ground,
 /// the reach at which the client lifts a unit to it (`unit.ground_lift`, UpdateUnitWorldMatrix 0x1405b5070). A chord that
@@ -137,8 +138,30 @@ pub fn a_chord_of_55_units_over_ground_with_hills_and_a_hole_stays_within_two_of
     )
     |> result.is_ok
     as "the grid of chunks has ground"
+  // The chord of 55 units from (100, 100) to (155, 100) crosses the step of 3 units at x = 128, where the right half of the
+  // grid stands higher: the walk needs points beside the step.
+  let stepped =
+    support.hills(
+      rises: list.map(terrain_support.span(from: 0, to: 63), fn(index) {
+        case index % 8 >= 4 {
+          True -> 24
+          False -> 0
+        }
+      }),
+      hole: -1,
+    )
+  let stepped_height = fn(x, z) { terrain.height_at(ground: stepped, x:, z:) }
+  let assert Ok(left) = stepped_height(100.0, 100.0)
+  let assert Ok(right) = stepped_height(155.0, 100.0)
+  let across =
+    creature_ground_path.via(
+      height: stepped_height,
+      from: creature_path_support.at(#(100.0, left, 100.0)),
+      to: creature_path_support.at(#(155.0, right, 100.0)),
+    )
+  assert across != [] as "a chord over a step of 3 units is not a straight path"
   use #(rises, hole, spot, angle) <- qcheck.given(qcheck.tuple4(
-    qcheck.fixed_length_list_from(qcheck.bounded_int(from: 0, to: 6), 64),
+    qcheck.fixed_length_list_from(qcheck.bounded_int(from: 0, to: 24), 64),
     qcheck.bounded_int(from: 0, to: 63),
     qcheck.tuple3(
       qcheck.bounded_float(from: 0.0, to: 256.0),

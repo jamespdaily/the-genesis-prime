@@ -92,6 +92,7 @@ import support/planted_table
 import support/retail_giver_support
 import support/route_world_data
 import support/spell_tables
+import support/whole_data
 import support/world_content_support
 import tools/log_capture
 import tools/open_wait
@@ -1299,6 +1300,7 @@ pub fn the_real_routes_load_into_the_book_beside_their_spawns_and_the_manifest_h
   // deadline: the import and the load of the whole world, shared with the test above
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
   use <- unitest.guard(route_world_data.world_data_present())
@@ -1437,6 +1439,7 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   // deadline: about 20 s measured: the import, the client's tables and the load over the real ground
   use <- owned_test.run(600_000)
   use <- unitest.tag("world_data")
+  use <- unitest.guard(whole_data.requested())
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
   // The terms below were counted over the spawn.tsv the pin names; a republished file
