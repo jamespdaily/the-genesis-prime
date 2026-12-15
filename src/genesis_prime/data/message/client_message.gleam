@@ -72,6 +72,9 @@ import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
 import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/data/message/generic_unlock_request.{
+  type GenericUnlockRequest,
+}
 import genesis_prime/data/message/graphics_report.{type GraphicsReport}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
@@ -229,6 +232,7 @@ pub type ClientMessage {
   LootVacuum(message: LootVacuum)
   DailyLoginRewardsRequest(message: DailyLoginRewardsRequest)
   PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest)
+  GenericUnlockRequest(message: GenericUnlockRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -461,6 +465,13 @@ pub fn decode(
         premium_lockbox_key_request.decode,
         PremiumLockboxKeyRequest,
       )
+    0x0400 ->
+      decoded(
+        body,
+        message_id,
+        generic_unlock_request.decode,
+        GenericUnlockRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -567,6 +578,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       daily_login_rewards_request.encode(message)
     PremiumLockboxKeyRequest(message:) ->
       premium_lockbox_key_request.encode(message)
+    GenericUnlockRequest(message:) -> generic_unlock_request.encode(message)
   }
 }
 
@@ -666,6 +678,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     LootVacuum(..) -> loot_vacuum.message_id
     DailyLoginRewardsRequest(..) -> daily_login_rewards_request.message_id
     PremiumLockboxKeyRequest(..) -> premium_lockbox_key_request.message_id
+    GenericUnlockRequest(..) -> generic_unlock_request.message_id
   }
 }
 
@@ -765,6 +778,7 @@ pub fn name(message: ClientMessage) -> String {
     LootVacuum(..) -> "loot_vacuum"
     DailyLoginRewardsRequest(..) -> "daily_login_rewards_request"
     PremiumLockboxKeyRequest(..) -> "premium_lockbox_key_request"
+    GenericUnlockRequest(..) -> "generic_unlock_request"
   }
 }
 

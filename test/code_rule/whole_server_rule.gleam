@@ -119,7 +119,9 @@ import gleam/string
 /// 259 with the spell sweep: ten tests of the six classes' bots, each reading one sweep of the 168 abilities (the sweep runs once per process) for a different claim of the bot's answers: seats, rows, caster answers, targeted answers, cast times, second presses, the two factions, the ground spells and the gate part. Each claim is about what the server writes to a bot's socket on a real connection, which no layer below holds.
 /// 265 with the vendor sweep: six tests of a bot beside the seven vendors, each on a real connection: the 21-item stock of Supplier Ingavak bought and sold at the prices the client's formula gives, a character with no credits refused each buy, a Dominion character at a vendor of its own faction, a Dominion character refused the window of an Exile vendor, the Buyback list the sales leave, and the gate part that holds the 150 stock rows to the baseline.
 /// 264 with the cut of the real-node test of a stuck bot's report: the report's words are a pure function (`root/unreached_report`) tested on its own, so no real node is needed to prove them.
-pub const ceiling = 265
+/// 265 with a dye used on the client's unlock request: a player holding Item2 29004 sends the 0x0400 for it and is answered with the 0x0148 of the used-up dye, the 0x0982 with the set's entry and the 0x0985 result 1 in that order, and finds the entry in the 0x0981 of the next login after a real drop. No layer below holds the socket, the store's commit of the item's removal with the account's entry and the next entry's burst together.
+/// 266 with the refund of a bought item: one test on a real connection (`a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test`) buys a stack, sells it inside its refund window for the refund price, and after the window for the plain sell price; no layer below holds the vendor's 0x111 buy, the refund entry the item record carries and the 0x919 sale together.
+pub const ceiling = 266
 
 /// A function that starts the server's listener or application.
 pub type Starter {

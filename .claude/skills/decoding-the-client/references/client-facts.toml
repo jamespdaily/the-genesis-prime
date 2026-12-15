@@ -21389,3 +21389,72 @@ statement = "The item tooltip shows the refund line when the item has a nonzero 
 proof = "UI/ToolTips/ToolTips.lua lines 2042-2063 (bHasSellPrice from arMonSell), 2065-2071 (CRB_RestockFee), 2073-2088 (minutes = floor(seconds)/60, CRB_Min text 445720 'minute{p:minutes}'). UI/Vendor/Vendor.lua lines 823-858 (HasRestockingFee, Vendor_RestockAlert, GetSellPrice). UI/Character/Character.lua lines 232, 1482-1483. `gleam run -m tools/table_rows -- LocalizedEnum enumName=<key>` for each key and localizedTextId=696928; `client_files.py text 563471 682525 583196 583197 710813 445720 696928`; grep of UI/*.lua for SellbackTimer: none."
 grade = "fairly sure"
 gap = "That Apollo.GetString resolves a key through LocalizedEnum rests on the names matching (as record LocalizedEnum.CRB_Dodged)."
+["opcode.0x400"]
+statement = "Message 0x400 (1024), client to world server: use the generic unlock of a held item. Body: the item's place, its location (9 bits) and its bag index (32 bits), as the item messages 0x149 and 0x182 write it. The client sends it from 0x1404528b0 only when the item's Item2 genericUnlockSetId names a GenericUnlockSet and the set holds at least one entry the account lacks, so it is never sent for an item with no set or a set all of whose entries are held. The client sets no wait for it and has no reader for it."
+proof = "Registered in RegisterMessages 0x14006c290: 0x140078341 lea rcx, [0x140088d70] (writer); 0x140078350 lea r9, [0x140088d60] (sizer); 0x140078365 mov edx, 0x400; 0x14007836d mov r8d, 0x8 (record size); 0x140078357 mov qword ptr [rsp+local_20], 0x0 (the reader slot, empty; 0x140078360 stores the writer in local_28). The writer 0x140088d70 jumps to 0x1400a8c80, the one the item messages share. Sent at 0x1404529f0 mov edx, 0x400 / 0x1404529fa call SendWorldMessage with the place copied from the caller's record (0x1404529e0 mov rax, [r13])."
+grade = "fairly sure"
+gap = "The writer's bit widths are taken from the facts of 0x149 and 0x182, which share it; the instructions of 0x1400a8c80 were not read here."
+
+["opcode.0x981"]
+statement = "Message 0x981 (2433), world server to client: the generic unlocks the account holds. Body: a count (32 bits), then that many 32-bit GenericUnlockEntry ids. The client marks each listed entry as held by the account and ignores one it has no row for. It has no writer for it, and an empty list changes nothing."
+proof = "Registered in RegisterMessages 0x14006c290: 0x140078310 lea rcx, [0x14008eaa0] (reader); 0x140078327 lea r8d, [r9+0x10] (record size 16); 0x14007832e mov edx, 0x981; 0x140078333 mov qword ptr [rsp+local_28], 0x0 (the writer slot, empty). Reader 0x14008eaa0: 0x14008ead2 mov r8d, 0x20 / 0x14008ead8 call ReadBits32 (the count), 0x14008eae9 lea rdx, [rdx*4] / 0x14008eaf1 call AllocateMessageSpace, 0x14008eb08 lea r8, [r8*4] / 0x14008eb10 call ReadBytesAsBits (count 4-byte values). Handler: HandleMessages0981To0985 0x140452670 case 0x981 calls 0x140452d90, which for each id looks up its GenericUnlockEntry row and sets the account flag on the unlock record of its type and object."
+grade = "sure"
+
+["opcode.0x982"]
+statement = "Message 0x982 (2434), world server to client: one generic unlock granted to the account. Body: one GenericUnlockEntry id, 14 bits. The client marks that entry as held by the account and shows nothing itself; the text comes from message 0x985. An id with no row is ignored. It has no writer for it."
+proof = "Registered in RegisterMessages 0x14006c290: 0x1400782df lea rcx, [0x14007a530] (reader); 0x1400782f6 lea r8d, [r9+0x4] (record size 4); 0x1400782fd mov edx, 0x982; 0x140078302 mov qword ptr [rsp+local_28], 0x0 (the writer slot, empty). Reader 0x14007a530: 0x14007a53e mov r8d, 0xe / 0x14007a547 jmp ReadBits32. Handler: HandleMessages0981To0985 0x140452670 case 0x982 looks up the row (0x140201320), finds the unlock record of its type and object (0x140453190, 0x1404532a0) and stores 1 at record word 8 (0x140452e18 in 0x140452d90 does the same for 0x981)."
+grade = "sure"
+
+["opcode.0x985"]
+statement = "Message 0x985 (2437), world server to client: the result of a generic unlock request. Body: one result of 3 bits. 0 shows the floater text 763771 (This unlock has already been acquired.), 1 shows 763783 (Unlock Granted!), 2 shows 763772 (This unlock is invalid.), 3 raises ConfirmPartialUnlock with no value, and 4 to 7 show nothing. The client has no writer for it."
+proof = "Registered in RegisterMessages 0x14006c290: 0x140078378 lea rcx, [ReadBits3Body 0x14007fdc0]; 0x140078393 mov rcx, rbx / 0x140078396 mov edx, 0x985; 0x14007838f lea r8d, [r9+0x4]; no writer. HandleMessages0981To0985 0x140452670 case 0x985 calls 0x140452a30 with the message's value and a flag of 0. 0x140452a30: 0x140452a40 test edx / jz 0x140452a84 (0: mov edx, 0xba77b); 0x140452a44 dec edx / jz 0x140452a7d (1: mov edx, 0xba787); 0x140452a48 dec edx / jz 0x140452a76 (2: mov edx, 0xba77c); 0x140452a4c dec edx / jnz 0x140452abc (4 and up: return); 3 tests r8 (the flag): jz 0x140452abc, so with 0x985's flag of 0 a 3 shows nothing. Texts: en-US ids 763771, 763783 and 763772 (client_files.py text)."
+grade = "sure"
+
+["0x14007a530"]
+statement = "Reads a body of one 14-bit value into a 32-bit field. Messages 0x6b7, 0x7d0 and 0x982 use it, among others."
+proof = "0x14007a538 mov eax, 0x80004005 (null record); 0x14007a53e mov r8d, 0xe / 0x14007a547 jmp ReadBits32. Registered as the reader of 0x982 at 0x1400782df."
+grade = "sure"
+name = "ReadBits14Body"
+
+["0x14008eaa0"]
+statement = "Reads a body of a 32-bit count followed by that many 32-bit values, into the record's count and an array taken from the message space. Messages 0x188, 0x25a, 0x77e, 0x981, 0x983 and 0x984 use it as their reader."
+proof = "0x14008eabd mov eax, 0x80004005 (null record); 0x14008ead2 mov r8d, 0x20 / 0x14008ead8 call ReadBits32; 0x14008eaf1 call AllocateMessageSpace with the count times 4; 0x14008eb08 lea r8, [r8*4] / 0x14008eb10 call ReadBytesAsBits."
+grade = "sure"
+name = "ReadCountedUint32ArrayBody"
+
+["0x1404528b0"]
+statement = "Checks and sends the unlock request of a held item (the caller is UseItem 0x1403998e0), given the item's place and a flag that says the player already confirmed a partial unlock. It returns 2 (invalid) when no item is held at the place (0x1403ac780), the item has no Item2 row or its genericUnlockSetId is 0, or its GenericUnlockSet row is missing, or none of the set's six entries has a row and a record; for the set's entries that have both, it counts those the account or the character holds. It returns 0 (already acquired) when the entries are all held in the set's scope (account scope 0 reads the account flag, character scope 1 the character flag) or the scope is 1 and every entry is held in some scope; 3 (partial) when some but not all are held and the flag is 0; otherwise it sends message 0x400 with the place and returns 4. UseItem passes the result to 0x140452a30, which shows the text for 0, 1 and 2 locally."
+proof = "0x1404528d5 call FUN_1403ac780 (held item at the place); 0x1404528df mov eax, 0x2 for a null item (0x1404528dd), a null Item2 (0x1404528f4) or a zero set id at Item2 + 0x1d8 (0x1404528fe); 0x140452905 call FUN_140201760 (the GenericUnlockSet row, 0 gives 2 at 0x140452912); the loop 0x140452950..0x1404529a6 over six words from set + 8: 0x140452956 call FUN_140201320 (the entry row), 0x14045296a call FUN_1404530f0 (the unlock record by the row's words 0x18 and 0x1c), 0x140452977 inc esi (records found), 0x140452982 inc ebp (record has either flag), 0x140452990 inc ebx (set scope word set + 4 is 0 and the record's word 8 is set), 0x14045299d inc ebx (scope 1 and word 4 set); 0x1404529b6 lea eax, [rsi+2] (none found: 2); 0x1404529ca xor eax, eax (0); 0x1404529d9 mov eax, 0x3 (partial, only when [rsp+0x78] is 0); 0x1404529f0 mov edx, 0x400 / 0x1404529fa call SendWorldMessage, 0x1404529ff mov eax, 0x4. Caller: 0x140399cec call 0x1404528b0 then 0x140399cf8 call 0x140452a30, and UseItem returns 0x16 for a result of 2."
+grade = "fairly sure"
+gap = "What the unlock record's word 0 and the lookup functions 0x1404530f0, 0x140453190 and 0x1404532a0 do beyond their use here is read from their saved C only. UseItem's own checks before it reaches this call are in its record."
+name = "SendGenericUnlock"
+
+["0x140452a30"]
+statement = "Shows the result of a generic unlock request. The result 0, 1 and 2 raise the UI event GenericFloater with the text 763771 (This unlock has already been acquired.), 763783 (Unlock Granted!) and 763772 (This unlock is invalid.); 3 raises ConfirmPartialUnlock with the third argument when it is not zero, and does nothing otherwise; any other result, among them 4 (sent), does nothing. Message 0x985 calls it with a third argument of 0 and UseItem with the result of 0x1404528b0."
+proof = "0x140452a34 mov rcx, [DAT_140c65898] / 0x140452a3e jz 0x140452abc (no game object, nothing); the switch on edx at 0x140452a40..0x140452a4e; 0x140452a50 test r8, r8 / jz 0x140452abc / 0x140452a5f lea rdx, [s_ConfirmPartialUnlock] / 0x140452a71 jmp RaiseUiEvent; 0x140452a76 mov edx, 0xba77c; 0x140452a7d mov edx, 0xba787; 0x140452a84 mov edx, 0xba77b; 0x140452a89 call GetLocalizedText; 0x140452ab0 lea rdx, [s_GenericFloater] / 0x140452ab7 call RaiseUiEvent."
+grade = "sure"
+name = "ShowGenericUnlockResult"
+
+["0x140452d90"]
+statement = "Handles the list of held generic unlocks (message 0x981): for each GenericUnlockEntry id in the list, finds its row and, when there is one, sets the account flag on the unlock record of the row's type and object. An id with no row is skipped. An empty list changes nothing."
+proof = "0x140452da7 cmp dword ptr [rdx], ebx / 0x140452da9 jbe (count 0); 0x140452db4 mov edi, [rax+rbx*4] (the id); 0x140452dca lea rcx, [PTR_u_GenericUnlockEntry] with a table lookup through DAT_140c63840 or the loaded table (0x140452dd3, 0x140452df5); 0x140452df8 test rax / jz 0x140452e1f (no row); 0x140452e08 call FUN_140453190 with row + 0x18 (type), 0x140452e13 call FUN_1404532a0 with row + 0x1c (object); 0x140452e18 mov dword ptr [rax+0x8], 0x1."
+grade = "sure"
+name = "ApplyGenericUnlockList"
+
+["0x140452300"]
+statement = "Seeds the client's unlock records at start: for each GenericUnlockEntry row it creates a record under the row's type and object holding the entry id and both flags clear. A second row with the same type and object is reported as an error. So the client holds a record for every shipped entry before any server message, and 0x1404528b0 finds one for each entry of a set."
+proof = "Saved C 0x140452300.c (8eb22adb6de47956): the row loop over the GenericUnlockEntry table count (0x140452340 .. uVar12 < uVar2); 0x140453190 on row + 0x18 and 0x1404532a0 on row + 0x1c create the record, then word 0 is set to the row's id and the two flags to 0; a record that already exists reports error 0x7e with both entry ids. Caller 0x140451e20 (the object's constructor), called by StartClient at 0x14000d5ea."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile, not from the instructions."
+name = "SeedGenericUnlockRecords"
+
+["GenericUnlockSet.genericUnlockScopeEnum"]
+statement = "The scope of a GenericUnlockSet: 0 means the account holds the entries, 1 means the character does. 0x1404528b0 reads the account flag of the set's entries for a set of scope 0 and the character flag for scope 1. All 251 rows shipped in the client's table have scope 0, and each holds exactly one entry (genericUnlockEntryId00), the other five being 0."
+proof = "Table GenericUnlockSet from $GENESIS_TABLE_DIR (record 32 bytes, 251 rows): columns ID 0, genericUnlockScopeEnum 4, genericUnlockEntryId00..05 at 8 to 28 (table_rows). Rows counted: 251 with scope 0, 251 with one non-zero entry; 0x140452988 test ecx, ecx / 0x14045298e jz and 0x140452992 cmp ecx, 0x1 in 0x1404528b0 read it."
+grade = "sure"
+
+["GenericUnlockEntry.unlockObject"]
+statement = "What a GenericUnlockEntry unlocks: its genericUnlockTypeEnum and unlockObject name the thing. All 251 rows have type 1 and distinct unlockObject values (for the dyes, the Dye id); the client keys its unlock records by the pair, and reports a second entry with the same pair as an error."
+proof = "Table GenericUnlockEntry from $GENESIS_TABLE_DIR (record 32 bytes, 251 rows): columns ID 0, localizedTextIdDescription 4, spriteIcon 8, spritePreview 16, genericUnlockTypeEnum 24, unlockObject 28 (table_rows). Rows counted: 251 with type 1 and 251 distinct objects. 0x140452d90 reads row + 0x18 and + 0x1c."
+grade = "fairly sure"
+gap = "That the unlockObject of a type 1 entry is a Dye id is read from the row for entry 210 (object 394) and its sprite name only; the Dye table was not joined."

@@ -566,6 +566,7 @@ fn loaded_after_rest(
         titles:,
         friendships:,
         daily_login: store.no_daily_login,
+        generic_unlocks: [],
         residence:,
         rest_experience:,
         path_experience:,

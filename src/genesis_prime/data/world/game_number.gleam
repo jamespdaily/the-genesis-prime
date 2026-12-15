@@ -64,7 +64,7 @@
 ////   `count`. A kill that has a drop list drops `loot_items_per_kill` items, each a pick of the
 ////   list in a stack of `loot_stack_count` (genesis_prime/character/character_rule).
 //// - **The refund window** is a whole number of milliseconds above 0, held by the table
-////   (`game_number_refund_window_ms_is_a_whole_positive_ms`, migration 0082): a stack bought from
+////   (`game_number_refund_window_ms_is_a_whole_positive_ms`, migration 0083): a stack bought from
 ////   a vendor sells back at the price paid until that long after the purchase. The client holds
 ////   no length (it counts the window each 0x111 sends, `0x140569d30.refund`), so 2 hours is a
 ////   server choice (genesis_prime/shared/item/item_refund).
@@ -135,7 +135,7 @@ pub type GameNumbers {
     /// How many of an item one dropped stack holds (migration 0057).
     loot_stack_count: Int,
     /// How long a stack bought from a vendor can be sold back at the price paid, in whole
-    /// milliseconds (migration 0082).
+    /// milliseconds (migration 0083).
     refund_window_ms: Int,
   )
 }

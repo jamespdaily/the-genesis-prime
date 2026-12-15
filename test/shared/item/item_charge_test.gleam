@@ -189,6 +189,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
       character_id: store.character_id(42),
       session_epoch: support.epoch(),
       learn: [],
+      unlock: [],
     )
   }
   assert asked(stack, StackLowered(4))
@@ -202,6 +203,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
           stack_count: 4,
           charges: 1,
           learn: [],
+          unlock: [],
         ),
       ),
     )
@@ -217,6 +219,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
           stack_count: 1,
           charges: 98,
           learn: [],
+          unlock: [],
         ),
       ),
     )
@@ -230,6 +233,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
           session_epoch: support.epoch(),
           item: single,
           learn: [],
+          unlock: [],
         ),
       ),
     )

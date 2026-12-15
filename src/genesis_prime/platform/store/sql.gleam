@@ -1784,6 +1784,44 @@ where account_id = $1;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_account_generic_unlocks` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_account_generic_unlocks.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadAccountGenericUnlocksRow {
+  LoadAccountGenericUnlocksRow(generic_unlock_entry_id: Int)
+}
+
+/// The unlock entries an account holds (GenericUnlockEntry ids), in id order. An account that
+/// unlocked nothing has none.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_account_generic_unlocks(
+  db: pog.Connection,
+  account_id: Int,
+) -> Result(pog.Returned(LoadAccountGenericUnlocksRow), pog.QueryError) {
+  let decoder = {
+    use generic_unlock_entry_id <- decode.field(0, decode.int)
+    decode.success(LoadAccountGenericUnlocksRow(generic_unlock_entry_id:))
+  }
+
+  "-- The unlock entries an account holds (GenericUnlockEntry ids), in id order. An account that
+-- unlocked nothing has none.
+select generic_unlock_entry_id
+from account_generic_unlock
+where account_id = $1
+order by generic_unlock_entry_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character.sql`.
 ///
@@ -5125,6 +5163,63 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_20))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `unlock_account_generic_entries` query
+/// defined in `./src/genesis_prime/platform/store/sql/unlock_account_generic_entries.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type UnlockAccountGenericEntriesRow {
+  UnlockAccountGenericEntriesRow(generic_unlock_entry_id: Int)
+}
+
+/// Gives the account `$1` the unlock entries `$2` (GenericUnlockEntry ids), in the same
+/// transaction as the spend of the item that gave them, after the spend statement
+/// (spend_character_item.sql or delete_character_item.sql) matched: the caller runs it only then,
+/// so the item's change and the unlocks are saved together or not at all. An entry the account
+/// holds already is kept (on conflict do nothing), so a retry is safe. An id the table's check
+/// refuses (account_generic_unlock_entry_is_positive) raises, which rolls the whole transaction
+/// back, the spend with it. The rows it returns are the entries it stored.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+/// login that is raising the epoch; the spend statement before it has already checked the epoch.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn unlock_account_generic_entries(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: List(Int),
+) -> Result(pog.Returned(UnlockAccountGenericEntriesRow), pog.QueryError) {
+  let decoder = {
+    use generic_unlock_entry_id <- decode.field(0, decode.int)
+    decode.success(UnlockAccountGenericEntriesRow(generic_unlock_entry_id:))
+  }
+
+  "-- Gives the account `$1` the unlock entries `$2` (GenericUnlockEntry ids), in the same
+-- transaction as the spend of the item that gave them, after the spend statement
+-- (spend_character_item.sql or delete_character_item.sql) matched: the caller runs it only then,
+-- so the item's change and the unlocks are saved together or not at all. An entry the account
+-- holds already is kept (on conflict do nothing), so a retry is safe. An id the table's check
+-- refuses (account_generic_unlock_entry_is_positive) raises, which rolls the whole transaction
+-- back, the spend with it. The rows it returns are the entries it stored.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+-- login that is raising the epoch; the spend statement before it has already checked the epoch.
+insert into account_generic_unlock (account_id, generic_unlock_entry_id)
+select $1, entry
+from unnest($2::int[]) as entry
+on conflict do nothing
+returning generic_unlock_entry_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

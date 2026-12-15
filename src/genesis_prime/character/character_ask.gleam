@@ -54,6 +54,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads the row and the bags the store holds)
+//// UnlockingGeneric an answer of the items ─▶ ReadUnlockingGeneric   (the spend and the entries saved,
+////             not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads the items and the entries the store holds)
 //// Changing    an answer of the items   ─▶ ReadChanging   (the total after or saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -210,6 +216,14 @@ pub type Kind {
   /// stacks of the plain days the bags take. The frames, the bags and the account's row wait for
   /// the store's answer.
   ClaimingDailyLogin(placed: List(store.Placed))
+  /// The use of the item `item` for its generic unlock: the store is asked to save the item's
+  /// `spend` together with the account's `entries`. The frames, the items and the account's
+  /// entries wait for the store's answer.
+  UnlockingGeneric(
+    item: HeldItem,
+    spend: item_charge.Spend,
+    entries: List(Int),
+  )
   /// The change of the active path the store is asked to make (`change`: the path, the time of
   /// the change and, for a paid change, the Service Token total, from what the character holds
   /// to what it holds after), for the client's intent `seq`: the frames and the character's path,
@@ -340,6 +354,13 @@ pub type Reading {
   ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
   /// The answer of the items to a claim of the daily login days.
   ReadClaimingDailyLogin(placed: List(store.Placed), answer: store.ItemsAnswer)
+  /// The answer of the items to the use of an item for its generic unlock.
+  ReadUnlockingGeneric(
+    item: HeldItem,
+    spend: item_charge.Spend,
+    entries: List(Int),
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a change of the active path.
   ReadChanging(
     change: path_window.Change,
@@ -412,6 +433,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
+    | UnlockingGeneric(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -444,6 +466,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
+    | UnlockingGeneric(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -475,6 +498,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
+    | UnlockingGeneric(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -615,6 +639,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadUnlocking(unlock:, seq:, answer:) })
     ClaimingDailyLogin(placed:) ->
       ExpectsItems(fn(answer) { ReadClaimingDailyLogin(placed:, answer:) })
+    UnlockingGeneric(item:, spend:, entries:) ->
+      ExpectsItems(fn(answer) {
+        ReadUnlockingGeneric(item:, spend:, entries:, answer:)
+      })
     Changing(change:, seq:, place:) ->
       ExpectsItems(fn(answer) { ReadChanging(change:, seq:, place:, answer:) })
     Binding(bind_point_id:) ->
@@ -712,6 +740,8 @@ fn what(kind kind: Kind) -> String {
       "the save of the title " <> int.to_string(title_id)
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
     ClaimingDailyLogin(..) -> "the claim of the daily login days"
+    UnlockingGeneric(item:, ..) ->
+      "the generic unlock of the item " <> int.to_string(item.item_guid)
     Changing(change:, ..) -> path_window.change_named(change:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
@@ -771,6 +801,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
+    UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")

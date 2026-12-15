@@ -1112,6 +1112,7 @@ pub fn a_delete_is_saved_then_answered_with_the_destroy_reason_test() -> Nil {
         session_epoch: character_support.epoch(1),
         item: stack,
         learn: [],
+        unlock: [],
       ),
     )
     as "the store is asked for the delete, fenced by the login's epoch and the item as held"

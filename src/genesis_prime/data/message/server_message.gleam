@@ -72,6 +72,11 @@ import genesis_prime/data/message/friendship_type_changed.{
 }
 import genesis_prime/data/message/game_server_handoff.{type GameServerHandoff}
 import genesis_prime/data/message/generic_error.{type GenericError}
+import genesis_prime/data/message/generic_unlock_added.{type GenericUnlockAdded}
+import genesis_prime/data/message/generic_unlock_list.{type GenericUnlockList}
+import genesis_prime/data/message/generic_unlock_result.{
+  type GenericUnlockResult,
+}
 import genesis_prime/data/message/good_contracts.{type GoodContracts}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
@@ -353,6 +358,9 @@ pub type ServerMessage {
   UnitCreatePinata(message: UnitCreatePinata)
   DailyLoginUpdate(message: DailyLoginUpdate)
   AccountOperationResult(message: AccountOperationResult)
+  GenericUnlockList(message: GenericUnlockList)
+  GenericUnlockAdded(message: GenericUnlockAdded)
+  GenericUnlockResult(message: GenericUnlockResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -739,6 +747,17 @@ pub fn decode(
         account_operation_result.decode,
         AccountOperationResult,
       )
+    0x0981 ->
+      decoded(body, message_id, generic_unlock_list.decode, GenericUnlockList)
+    0x0982 ->
+      decoded(body, message_id, generic_unlock_added.decode, GenericUnlockAdded)
+    0x0985 ->
+      decoded(
+        body,
+        message_id,
+        generic_unlock_result.decode,
+        GenericUnlockResult,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -890,6 +909,9 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreatePinata(..) -> "unit_create_pinata"
     DailyLoginUpdate(..) -> "daily_login_update"
     AccountOperationResult(..) -> "account_operation_result"
+    GenericUnlockList(..) -> "generic_unlock_list"
+    GenericUnlockAdded(..) -> "generic_unlock_added"
+    GenericUnlockResult(..) -> "generic_unlock_result"
   }
 }
 
