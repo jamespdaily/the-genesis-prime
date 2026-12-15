@@ -144,6 +144,7 @@ jobs:
           - {name: bot-measure}
           - {name: spell-sweep}
           - {name: vendor-sweep}
+          - {name: item-sweep}
           - {name: real-tables}
           - {name: world-data}
           - {name: migrations}
