@@ -5315,18 +5315,7 @@ fn spend_asked(
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
 ) -> #(State, List(Out)) {
-  let tables = rules.tables
-  let limits =
-    result.try(
-      item_property.stack_limit(tables:, item2_id: item.item2_id.value),
-      fn(stack_limit) {
-        result.map(
-          item_property.max_charges(tables:, item2_id: item.item2_id.value),
-          fn(max_charges) { #(stack_limit, max_charges) },
-        )
-      },
-    )
-  case limits {
+  case spend_of_row(tables: rules.tables, item:) {
     Error(error) -> #(state, [
       Breaks(
         text: "the item row of the spend of the item "
@@ -5335,8 +5324,7 @@ fn spend_asked(
         <> string.inspect(error),
       ),
     ])
-    Ok(#(stack_limit, max_charges)) -> {
-      let spend = item_charge.spend(item:, stack_limit:, max_charges:)
+    Ok(spend) -> {
       case
         item_charge.request(
           spend:,
@@ -5365,6 +5353,22 @@ fn spend_asked(
       }
     }
   }
+}
+
+/// What one use of `item` spends, by the item's row.
+fn spend_of_row(
+  tables tables: table_store.Tables,
+  item item: HeldItem,
+) -> Result(item_charge.Spend, item_property.ItemPropertyError) {
+  use stack_limit <- result.try(item_property.stack_limit(
+    tables:,
+    item2_id: item.item2_id.value,
+  ))
+  use max_charges <- result.map(item_property.max_charges(
+    tables:,
+    item2_id: item.item2_id.value,
+  ))
+  item_charge.spend(item:, stack_limit:, max_charges:)
 }
 
 /// A spend the character answers without a write: the items as they are, in a copy that names
@@ -6459,18 +6463,7 @@ fn generic_unlock_asked(
   item item: HeldItem,
   entries entries: List(Int),
 ) -> #(State, List(Out)) {
-  let tables = rules.tables
-  let limits =
-    result.try(
-      item_property.stack_limit(tables:, item2_id: item.item2_id.value),
-      fn(stack_limit) {
-        result.map(
-          item_property.max_charges(tables:, item2_id: item.item2_id.value),
-          fn(max_charges) { #(stack_limit, max_charges) },
-        )
-      },
-    )
-  case limits {
+  case spend_of_row(tables: rules.tables, item:) {
     Error(error) -> #(state, [
       Breaks(
         text: "the item row of the generic unlock of the item "
@@ -6479,8 +6472,7 @@ fn generic_unlock_asked(
         <> string.inspect(error),
       ),
     ])
-    Ok(#(stack_limit, max_charges)) -> {
-      let spend = item_charge.spend(item:, stack_limit:, max_charges:)
+    Ok(spend) -> {
       case
         item_charge.request(
           spend:,

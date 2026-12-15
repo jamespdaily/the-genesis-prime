@@ -20,7 +20,7 @@
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/generic_unlock_added
@@ -42,6 +42,7 @@ import gleam/list
 import shared/item/item_charge_support
 import support/character_rule_driver_support
 import support/fixture_tables
+import support/path_unlock_support
 import support/planted_table.{Integer}
 import tools/owned_test
 
@@ -135,15 +136,6 @@ fn saved(state state: State, rules rules: Rules) -> #(State, List(Out)) {
   )
 }
 
-fn asks(outs outs: List(Out)) -> List(store.Request) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request:, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 fn frames_of(outs outs: List(Out)) -> List(Frame) {
   character_rule_driver_support.link_frames(outs:)
 }
@@ -207,7 +199,8 @@ pub fn dye_use_grants_every_entry_of_its_set_test() -> Nil {
     as "Item2 91233's set 210 gives its one entry, 210"
   // The request asks the store to give the account the entries together with the spend.
   let #(_, outs) = requesting(state:, rules:, location: in_bags, bag_index: 40)
-  let assert [store.Items(SpendItem(unlock:, ..))] = asks(outs:)
+  let assert [store.Items(SpendItem(unlock:, ..))] =
+    path_unlock_support.asked(outs:)
     as "the request asks the store once, for the spend of the stack"
   assert unlock == [210]
 }
@@ -243,7 +236,7 @@ pub fn dye_use_when_account_already_has_it_sends_already_acquired_test() -> Nil 
   let #(state, rules) = player_holding(items: [held_dye], held: [101])
   let #(after, outs) =
     requesting(state:, rules:, location: in_bags, bag_index: 40)
-  assert asks(outs:) == [] as "the store is not asked"
+  assert path_unlock_support.asked(outs:) == [] as "the store is not asked"
   assert results_of(outs:) == [result_already_acquired]
     as "0x0985 with the result 0, already acquired"
   assert entries_of_frames(outs:) == []
@@ -257,9 +250,10 @@ pub fn dye_use_uses_up_one_from_the_stack_test() -> Nil {
   let #(state, rules) = player_holding(items: [stack], held: [])
   let #(asked, outs) =
     requesting(state:, rules:, location: in_bags, bag_index: 40)
-  assert list.length(asks(outs:)) == 1 as "a stack of 5 asks the store once"
+  assert list.length(path_unlock_support.asked(outs:)) == 1
+    as "a stack of 5 asks the store once"
   let assert [store.Items(SpendItem(item:, stack_count:, unlock:, ..))] =
-    asks(outs:)
+    path_unlock_support.asked(outs:)
     as "a stack of 5 is lowered"
   assert item == stack
   assert stack_count == 4
@@ -282,7 +276,8 @@ pub fn dye_use_uses_up_one_from_the_stack_test() -> Nil {
   let #(state, rules) = player_holding(items: [single], held: [])
   let #(asked, outs) =
     requesting(state:, rules:, location: in_bags, bag_index: 41)
-  let assert [store.Items(DeleteItem(item:, unlock:, ..))] = asks(outs:)
+  let assert [store.Items(DeleteItem(item:, unlock:, ..))] =
+    path_unlock_support.asked(outs:)
     as "the last of a stack is deleted"
   assert item == single
   assert unlock == [101]
@@ -314,7 +309,8 @@ pub fn unlock_request_for_item_without_a_set_is_refused_test() -> Nil {
     let #(after, outs) =
       requesting(state:, rules:, location: in_bags, bag_index:)
     assert results_of(outs:) == [result_invalid] as { name <> ": result 2" }
-    assert asks(outs:) == [] as { name <> ": no store request" }
+    assert path_unlock_support.asked(outs:) == []
+      as { name <> ": no store request" }
     assert after == state as { name <> ": nothing changes" }
     assert character_rule_driver_support.written_ids(outs:)
       == [opcode_unlock_result]
@@ -339,7 +335,8 @@ pub fn unlock_request_beyond_the_clients_item_place_is_refused_test() -> Nil {
       let #(name, location, bag_index) = case_
       let #(after, outs) = requesting(state:, rules:, location:, bag_index:)
       assert frames_of(outs:) == [] as { name <> ": nothing is sent" }
-      assert asks(outs:) == [] as { name <> ": the store is not asked" }
+      assert path_unlock_support.asked(outs:) == []
+        as { name <> ": the store is not asked" }
       assert after == state as { name <> ": nothing changes" }
       assert character_rule_driver_support.warnings(outs:) != []
         as { name <> ": the refusal is logged" }
