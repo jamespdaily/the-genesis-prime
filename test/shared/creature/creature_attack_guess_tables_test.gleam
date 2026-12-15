@@ -765,8 +765,8 @@ pub fn the_11_attackable_species_word_creatures_are_guessed_their_family_spells_
 
 pub fn the_3_attackable_turrets_are_guessed_the_turret_spell_and_no_other_race_267_creature_is_test() -> Nil {
   use <- owned_test.run(300_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let derived = planned_named(tables:)
   let by_race =
