@@ -22,7 +22,6 @@ import gleam/list
 import gleam/otp/static_supervisor
 import gleam/result
 import gleam/string
-import platform/recording/leaving_rule
 import pog
 import root/ask_support
 import root/server_tree.{type Member}
@@ -107,17 +106,27 @@ fn supervisors_of(members: List(Member)) -> List(#(String, process.Pid)) {
   })
 }
 
+/// The modules that run the supervisors in `found`, sorted.
+fn modules_of(found: List(#(String, process.Pid))) -> List(String) {
+  list.map(found, fn(one) { one.0 }) |> list.sort(string.compare)
+}
+
+/// The modules the pins in `table` name, sorted.
+fn pinned_modules(table: List(Pin)) -> List(String) {
+  list.map(table, fn(pin) { pin.module }) |> list.sort(string.compare)
+}
+
+/// The modules among `wanted` that `among` does not hold.
+fn not_in(wanted: List(String), among: List(String)) -> List(String) {
+  list.filter(wanted, fn(module) { !list.contains(among, module) })
+}
+
 /// The modules among `found` that no pin in `table` names.
 fn unlisted(
   found: List(#(String, process.Pid)),
   table: List(Pin),
 ) -> List(String) {
-  list.filter_map(found, fn(one) {
-    case list.any(table, fn(pin) { pin.module == one.0 }) {
-      True -> Error(Nil)
-      False -> Ok(one.0)
-    }
-  })
+  not_in(modules_of(found), pinned_modules(table))
 }
 
 /// The pins in `table` that no supervisor in `found` is run by.
@@ -125,30 +134,29 @@ fn missing(
   found: List(#(String, process.Pid)),
   table: List(Pin),
 ) -> List(String) {
-  list.filter_map(table, fn(pin) {
-    case list.any(found, fn(one) { one.0 == pin.module }) {
-      True -> Error(Nil)
-      False -> Ok(pin.module)
-    }
-  })
+  not_in(pinned_modules(table), modules_of(found))
 }
 
-/// A strategy as OTP names it.
-fn strategy_name(strategy: static_supervisor.Strategy) -> String {
-  case strategy {
+/// A supervisor's flags as its strategy as OTP names it, its restarts and its seconds.
+type Shape =
+  #(String, Int, Int)
+
+fn shape_of(flags: Flags) -> Shape {
+  let strategy = case flags.strategy {
     static_supervisor.OneForOne -> "one_for_one"
     static_supervisor.OneForAll -> "one_for_all"
     static_supervisor.RestForOne -> "rest_for_one"
   }
+  #(strategy, flags.intensity, flags.period)
 }
 
-/// A supervisor's flags as a phrase: its strategy, its restarts and its seconds.
-fn described(strategy: String, intensity: Int, period: Int) -> String {
-  strategy
+/// A shape as a phrase: its strategy, its restarts and its seconds.
+fn described(shape: Shape) -> String {
+  shape.0
   <> " "
-  <> int.to_string(intensity)
+  <> int.to_string(shape.1)
   <> " restarts in "
-  <> int.to_string(period)
+  <> int.to_string(shape.2)
   <> " s"
 }
 
@@ -161,47 +169,30 @@ fn changed(
   list.filter_map(found, fn(one) {
     let #(module, pid) = one
     use pin <- result.try(list.find(table, fn(pin) { pin.module == module }))
-    let line = fn(held: String, pinned: String) {
-      module
-      <> " holds "
-      <> held
-      <> " but is pinned to "
-      <> pinned
-      <> ", because "
-      <> pin.reason
-    }
-    case pin.limit {
-      Static(flags) -> {
-        let held = supervisor_flags.read(pid)
-        case held == flags {
-          True -> Error(Nil)
-          False ->
-            Ok(line(
-              described(
-                strategy_name(held.strategy),
-                held.intensity,
-                held.period,
-              ),
-              described(
-                strategy_name(flags.strategy),
-                flags.intensity,
-                flags.period,
-              ),
-            ))
-        }
-      }
+    use #(held, pinned) <- result.try(case pin.limit {
+      Static(flags) ->
+        Ok(#(shape_of(supervisor_flags.read(pid)), shape_of(flags)))
       Factory(intensity:, period:) -> {
         let held = supervisor_flags.read_factory(pid)
-        case held == #(intensity, period) {
-          True -> Error(Nil)
-          False ->
-            Ok(line(
-              described("simple_one_for_one", held.0, held.1),
-              described("simple_one_for_one", intensity, period),
-            ))
-        }
+        Ok(#(
+          #("simple_one_for_one", held.0, held.1),
+          #("simple_one_for_one", intensity, period),
+        ))
       }
       NoRestarts -> Error(Nil)
+    })
+    case held == pinned {
+      True -> Error(Nil)
+      False ->
+        Ok(
+          module
+          <> " holds "
+          <> described(held)
+          <> " but is pinned to "
+          <> described(pinned)
+          <> ", because "
+          <> pin.reason,
+        )
     }
   })
 }
@@ -212,24 +203,11 @@ const our_modules = [
   "gleam@otp@static_supervisor", "gleam@otp@factory_supervisor",
 ]
 
-/// One listener started as the server starts it, whose connections run the leaving rule.
-fn started_listener() -> ask_support.Server {
-  ask_support.start_on(
-    time: driven_time.new(),
-    rule: leaving_rule.rule(),
-    directory: fn(_request, _deadline_ms, _reply) { Error(Nil) },
-    with: fn(builder) { builder },
-  )
-}
-
 pub fn the_ranch_supervisors_of_each_listener_keep_the_pinned_flags_test() -> Nil {
   use <- owned_test.run(30_000)
-  let server = started_listener()
+  let server = ask_support.started_listener(time: driven_time.new())
   let found = supervisors_of(server_tree.members(root: server.supervisor))
-  assert list.map(found, fn(one) { one.0 })
-    |> list.sort(string.compare)
-    == list.map(ranch_pins(), fn(pin) { pin.module })
-    |> list.sort(string.compare)
+  assert modules_of(found) == pinned_modules(ranch_pins())
     as "a listener holds exactly the four Ranch supervisors and its connection supervisor"
   assert changed(found, ranch_pins()) == []
   ask_support.stop(server)
@@ -237,7 +215,7 @@ pub fn the_ranch_supervisors_of_each_listener_keep_the_pinned_flags_test() -> Ni
 
 pub fn every_supervisor_under_a_listener_is_in_the_pinned_table_test() -> Nil {
   use <- owned_test.run(30_000)
-  let server = started_listener()
+  let server = ask_support.started_listener(time: driven_time.new())
   let found = supervisors_of(server_tree.members(root: server.supervisor))
   assert unlisted(found, ranch_pins()) == []
   let without_acceptors =
@@ -251,10 +229,7 @@ pub fn the_pgo_pool_supervisors_keep_the_pinned_flags_test() -> Nil {
   use <- owned_test.run(30_000)
   let pool = started_pool()
   let found = supervisors_of(server_tree.pool_members(pool: pool))
-  assert list.map(found, fn(one) { one.0 })
-    |> list.sort(string.compare)
-    == list.map(pgo_pins(), fn(pin) { pin.module })
-    |> list.sort(string.compare)
+  assert modules_of(found) == pinned_modules(pgo_pins())
     as "a pool holds exactly the two pgo supervisors"
   assert changed(found, pgo_pins()) == []
 }
