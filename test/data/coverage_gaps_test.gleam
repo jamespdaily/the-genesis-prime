@@ -122,15 +122,11 @@ pub fn the_registry_holds_the_spell_plans_and_the_creatures_entries_test() -> Ni
   })
 }
 
-pub fn the_registry_holds_the_item_refund_and_the_kind_4_point_count_entries_test() -> Nil {
+pub fn the_registry_holds_the_kind_4_point_count_entry_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let entries = gaps.registry()
   let known = [
-    Entry(
-      area: "Item records",
-      missing: "the length of the refund window a bought item gets and the message that asks for a refund: the server writes a refund window of 0 and no refund price, so no item can be refunded",
-    ),
     Entry(
       area: "Movement paths",
       missing: "that a kind 4 command read from the client holds the number of points its path type needs: the codec does not check the count",

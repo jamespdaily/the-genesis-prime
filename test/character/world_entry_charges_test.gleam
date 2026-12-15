@@ -193,6 +193,8 @@ pub fn a_migrated_stack_grows_and_splits_with_its_rows_charges_test() -> Nil {
       limit: 50,
       wanted: 2,
       words: store.ItemWords(..store.plain_words, charges: 1),
+      now_unix_ms: 0,
+      joins: True,
     )
   assert #(
       list.map(grow, fn(growth) {
@@ -232,6 +234,7 @@ pub fn a_migrated_stack_grows_and_splits_with_its_rows_charges_test() -> Nil {
       tables: tables,
       wearer: equip_requirement_support.engineer(),
       bag_slots: 0,
+      now_unix_ms: 0,
       asked: character_intent_support.inventory(
         message_id: item_split.message_id,
         body: character_support.split_body(guid: 20, to: #(1, 2), count: 2),

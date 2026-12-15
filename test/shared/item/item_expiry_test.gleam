@@ -16,6 +16,7 @@
 import character/world_entry_support
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
+import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer.{
   CancelDeadlineTimer, StartDeadlineTimer,
 }
@@ -278,5 +279,89 @@ pub fn the_timer_follows_the_earliest_moment_held_test() -> Nil {
     let #(before, after, now_unix_ms, expected) = row
     assert item_expiry.timer_moved(before:, after:, now_unix_ms:) == expected
       as "the timer is started for the earliest moment held, moved when it changes, cancelled when none is left, and a moment past starts it in 0 ms"
+  })
+}
+
+/// An item of the bag that runs out at `expires` and whose refund ends at `refund` (when bit 3
+/// of its flags is clear, else the refund is closed).
+fn timed_and_refundable(
+  guid guid: Int,
+  expires expires: option.Option(Int),
+  refund refund: option.Option(Int),
+  item_flags item_flags: Int,
+) -> store.HeldItem {
+  let item =
+    item_expiry_support.held(
+      guid:,
+      item2: item_expiry_support.single,
+      location: 1,
+      bag_index: guid,
+      count: 1,
+      expires_at_unix_ms: expires,
+    )
+  store.HeldItem(
+    ..item,
+    words: store.ItemWords(
+      ..item.words,
+      item_flags:,
+      refund: option.map(refund, fn(until) {
+        store.Refund(until_unix_ms: until, unit_price: 67, currency_type_id: 1)
+      }),
+    ),
+  )
+}
+
+pub fn the_next_item_deadline_includes_the_refund_end_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The timer follows the earliest of the moments an item runs out and the ends of the open
+  // refunds: the end of a refund is when the client must be told bit 3 is set (`0x1403d8bc0`).
+  // #(why, the items, the deadline)
+  let cases = [
+    #(
+      "the expiry earlier than the refund end",
+      [timed_and_refundable(1, Some(5000), Some(9000), 0)],
+      Some(5000),
+    ),
+    #(
+      "the refund end earlier than the expiry",
+      [timed_and_refundable(1, Some(9000), Some(5000), 0)],
+      Some(5000),
+    ),
+    #(
+      "the expiry and the refund end together",
+      [timed_and_refundable(1, Some(5000), Some(5000), 0)],
+      Some(5000),
+    ),
+    #(
+      "a refund end and no expiry",
+      [timed_and_refundable(1, None, Some(7000), 0)],
+      Some(7000),
+    ),
+    #(
+      "a refund end in one item and an expiry in another",
+      [
+        timed_and_refundable(1, None, Some(7000), 0),
+        timed_and_refundable(2, Some(6000), None, 0),
+      ],
+      Some(6000),
+    ),
+    #(
+      "the earliest refund end of several",
+      [
+        timed_and_refundable(1, None, Some(7000), 0),
+        timed_and_refundable(2, None, Some(3000), 0),
+      ],
+      Some(3000),
+    ),
+    #(
+      "a refund that bit 3 closed has no end to wait for",
+      [timed_and_refundable(1, None, Some(3000), 8)],
+      None,
+    ),
+    #("no expiry and no refund", [timed_and_refundable(1, None, None, 0)], None),
+  ]
+  list.each(cases, fn(row) {
+    let #(why, items, expected) = row
+    assert item_expiry.next_deadline(items) == expected as why
   })
 }
