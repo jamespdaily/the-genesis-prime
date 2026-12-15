@@ -3,8 +3,11 @@
 //// Buyback entry (0xBA) and the generic error (0x106) that refuses.
 
 import bots/item_bot
+import genesis_prime/data/message/currency_changed.{type CurrencyChanged}
 import genesis_prime/data/message/vendor_item.{type VendorItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
+import gleam/int
+import gleam/list
 
 /// The server's answer to a buy, a sale or the opening of a window.
 pub type Answer {
@@ -26,43 +29,108 @@ pub type Answer {
   NotTried
 }
 
+/// The credits' kind the client's wallet calls credits (`CurrencyChanged.kind` 0, as
+/// `opcode.0x919.credits` states).
+const credits_kind = 0
+
 /// The answer a buy's messages make: `credits_before` held, and `shown` credits due for the
-/// lots bought.
+/// lots bought. A generic error refuses; credits that fell by the shown price with the item
+/// added (a 0x111, or a 0x17F when a stack grew) is bought; any other move is a mismatch; no
+/// message at all is no answer.
 pub fn buy(
-  answer _answer: item_bot.Answer,
-  credits_before _credits_before: Int,
-  shown _shown: Int,
+  answer answer: item_bot.Answer,
+  credits_before credits_before: Int,
+  shown shown: Int,
 ) -> Answer {
-  panic as "the vendor sweep's answer is not built"
+  case answer.generic_errors {
+    [error, ..] -> Refused(code: error.code)
+    [] -> {
+      let paid = credits_before - credits_after(answer:, before: credits_before)
+      let item_came = answer.added != [] || answer.count_changed != []
+      case paid, item_came {
+        0, False -> NoAnswer
+        paid, True if paid == shown -> Bought(spent: paid)
+        paid, _ -> Mismatch(paid:, shown:)
+      }
+    }
+  }
 }
 
-/// The answer a sale's messages make: `credits_before` held.
+/// The answer a sale's messages make: `credits_before` held. A generic error refuses; credits
+/// that rose by what the Buyback entry says the vendor paid is sold; any other move is a
+/// mismatch, naming the rise and the entry's amount; no message at all is no answer.
 pub fn sale(
-  answer _answer: item_bot.Answer,
-  credits_before _credits_before: Int,
+  answer answer: item_bot.Answer,
+  credits_before credits_before: Int,
 ) -> Answer {
-  panic as "the vendor sweep's answer is not built"
+  case answer.generic_errors {
+    [error, ..] -> Refused(code: error.code)
+    [] -> {
+      let gained =
+        credits_after(answer:, before: credits_before) - credits_before
+      let entered = list.map(answer.buyback_added, fn(entry) { entry.amount_1 })
+      case entered {
+        [amount] if amount == gained -> Sold(gained:)
+        [] if gained == 0 -> NoAnswer
+        [amount, ..] -> Mismatch(paid: gained, shown: amount)
+        [] -> Mismatch(paid: gained, shown: 0)
+      }
+    }
+  }
+}
+
+/// The credits the answer's last 0x919 of the credits kind sets, or `before` when it holds none.
+pub fn credits_after(
+  answer answer: item_bot.Answer,
+  before before: Int,
+) -> Int {
+  let credits =
+    list.filter(answer.currencies, fn(told: CurrencyChanged) {
+      told.kind == credits_kind
+    })
+  case list.last(credits) {
+    Ok(told) -> told.total
+    Error(Nil) -> before
+  }
 }
 
 /// The window's row of the item, or `NotOffered`.
 pub fn offered(
-  window _window: VendorItems,
-  item2_id _item2_id: Int,
+  window window: VendorItems,
+  item2_id item2_id: Int,
 ) -> Result(VendorItem, Answer) {
-  panic as "the vendor sweep's answer is not built"
+  case list.find(window.items, fn(row) { row.entry_id == item2_id }) {
+    Ok(row) -> Ok(row)
+    Error(Nil) -> Error(NotOffered)
+  }
 }
 
 /// The credits a bought answer took; 0 for any other.
-pub fn spent(answer _answer: Answer) -> Int {
-  panic as "the vendor sweep's answer is not built"
+pub fn spent(answer answer: Answer) -> Int {
+  case answer {
+    Bought(spent:) -> spent
+    _ -> 0
+  }
 }
 
 /// The credits a sold answer gave; 0 for any other.
-pub fn gained(answer _answer: Answer) -> Int {
-  panic as "the vendor sweep's answer is not built"
+pub fn gained(answer answer: Answer) -> Int {
+  case answer {
+    Sold(gained:) -> gained
+    _ -> 0
+  }
 }
 
 /// The answer as the baseline file holds it.
-pub fn word(answer _answer: Answer) -> String {
-  panic as "the vendor sweep's answer is not built"
+pub fn word(answer answer: Answer) -> String {
+  case answer {
+    Bought(..) -> "bought"
+    Sold(..) -> "sold"
+    Mismatch(..) -> "mismatch"
+    Refused(code:) -> "refused " <> int.to_string(code)
+    WindowRefused(code:) -> "window refused " <> int.to_string(code)
+    NoAnswer -> "no answer"
+    NotOffered -> "not offered"
+    NotTried -> "not tried"
+  }
 }

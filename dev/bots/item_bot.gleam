@@ -87,7 +87,11 @@ pub fn answer_in(frames frames: List(Frame)) -> Answer {
       item_action_failed.message_id,
       item_action_failed.decode,
     ),
-    generic_errors: [],
+    generic_errors: bot_frames.decoded(
+      frames,
+      generic_error.message_id,
+      generic_error.decode,
+    ),
     currencies: bot_frames.decoded(
       frames,
       currency_changed.message_id,
@@ -138,14 +142,24 @@ pub fn open_vendor(
   #(window, have)
 }
 
-/// Right-clicks the unit and reads up to the pong: the window when the server opened one, else
-/// what it wrote instead (a refusal's generic error), and the bytes beyond.
+/// Right-clicks the unit and reads up to the pong: what the server wrote, and its 0x90B when it
+/// opened a window. A request the server refuses is answered by a generic error and a 0x90B
+/// that refuses (`vendor_refused_frame`), which is no window.
 pub fn try_open_vendor(
-  game _game: Game,
-  have _have: BitArray,
-  unit_id _unit_id: Int,
-) -> #(Result(VendorItems, Answer), BitArray) {
-  panic as "the vendor sweep's try to open a window is not built"
+  game game: Game,
+  have have: BitArray,
+  unit_id unit_id: Int,
+) -> #(Answer, Result(VendorItems, Nil), BitArray) {
+  game_client.click(game:, unit_id:, kind: 0x31)
+  let #(answer, have) = read_answer(game:, have:)
+  let window =
+    bot_frames.decoded(
+      answer.frames,
+      vendor_items.message_id,
+      vendor_items.decode,
+    )
+    |> list.find(fn(window) { window.open == 1 && window.refuse == 0 })
+  #(answer, window, have)
 }
 
 /// Buys `quantity` lots of the window's item at its unique id.
