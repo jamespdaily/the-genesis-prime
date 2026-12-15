@@ -2486,6 +2486,7 @@ pub fn the_spend_rows_test() -> Nil {
             stack_count: 4,
             charges: 1,
             learn: [],
+            unlock: [],
           )
         },
       ),
@@ -2501,6 +2502,7 @@ pub fn the_spend_rows_test() -> Nil {
             stack_count: 1,
             charges: 2,
             learn: [],
+            unlock: [],
           )
         },
       ),
@@ -2514,6 +2516,7 @@ pub fn the_spend_rows_test() -> Nil {
             session_epoch: epoch,
             item: item_charge_support.single(charges: 1),
             learn: [],
+            unlock: [],
           )
         },
       ),

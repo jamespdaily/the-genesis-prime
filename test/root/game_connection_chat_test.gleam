@@ -504,6 +504,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             achievements: [],
             titles: [],
             daily_login: store.no_daily_login,
+            generic_unlocks: [],
             friendships: [],
             residence: None,
             rest_experience: 0,

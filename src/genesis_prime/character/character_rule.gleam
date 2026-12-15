@@ -158,6 +158,9 @@ import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
+import genesis_prime/data/message/generic_unlock_request.{
+  type GenericUnlockRequest,
+}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/recall_action.{type RecallAction}
@@ -412,6 +415,7 @@ fn sent_by(
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
+    | character_message.GenericUnlockRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
     | character_message.Credited(..)
@@ -490,6 +494,8 @@ fn taken(
       daily_login_entered(state:, rules:, now:)
     character_message.DailyLoginRequested ->
       daily_login_requested(state:, rules:, now:)
+    character_message.GenericUnlockRequested(request:) ->
+      generic_unlock_requested(state:, rules:, now:, request:)
     character_message.Completing(facts:) ->
       completing(state:, rules:, now:, facts:)
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
@@ -5325,6 +5331,7 @@ fn spend_asked(
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
           learn: teaches,
+          unlock: [],
         )
       {
         Some(request) ->
@@ -6384,4 +6391,14 @@ fn save_report(
     ),
     list.append(before, [Ask(request: store.Move(request:), kind:)]),
   )
+}
+
+/// The client's unlock request for an item (0x0400). Not built yet: nothing happens.
+fn generic_unlock_requested(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  request _request: GenericUnlockRequest,
+) -> #(State, List(Out)) {
+  #(state, [])
 }

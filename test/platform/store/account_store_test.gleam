@@ -1118,6 +1118,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       achievements: [],
       titles: [],
       daily_login: store.no_daily_login,
+      generic_unlocks: [],
       friendships: [],
       residence: None,
       rest_experience: 0,
@@ -1239,6 +1240,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       achievements: [],
       titles: [],
       daily_login: store.no_daily_login,
+      generic_unlocks: [],
       friendships: [],
       residence: None,
       rest_experience: 0,
@@ -2965,6 +2967,7 @@ fn destroy(
         session_epoch: character_support.epoch(epoch),
         item:,
         learn: [],
+        unlock: [],
       ),
     ),
   )
@@ -6557,6 +6560,7 @@ fn spend(
         stack_count:,
         charges:,
         learn: [],
+        unlock: [],
       ),
     ),
   )

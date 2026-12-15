@@ -966,7 +966,14 @@ fn items(
         target:,
         count:,
       )
-    DeleteItem(account_id:, character_id:, session_epoch:, item:, learn:) ->
+    DeleteItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      item:,
+      learn:,
+      unlock: _,
+    ) ->
       delete_item(
         pool:,
         account_id:,
@@ -983,6 +990,7 @@ fn items(
       stack_count:,
       charges:,
       learn:,
+      unlock: _,
     ) ->
       spend_item(
         pool:,
@@ -2566,6 +2574,7 @@ fn load_character(
           _ ->
             panic as "an account's daily login row is unique, so a read returns at most one"
         },
+        generic_unlocks: [],
         saved_health: row.health,
         saved_experience: row.experience,
         items: held.0,
