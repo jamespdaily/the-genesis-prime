@@ -1237,7 +1237,12 @@ fn joining_a_play(
               character:,
               place:,
               moving: False,
-              saves: Saves(session_epoch:, save_sequence: 0),
+              saves: Saves(
+                session_epoch:,
+                save_sequence: 0,
+                asked: None,
+                acknowledged: None,
+              ),
               previous: None,
               saved_health:,
               experience:,

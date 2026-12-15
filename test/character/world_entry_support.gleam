@@ -135,6 +135,15 @@ pub fn now() -> Now {
   Now(monotonic_ms: 0, filetime:)
 }
 
+/// The time `ms` after the tests' entries: the monotonic clock and the system time advance together.
+pub fn after(ms ms: Int) -> Now {
+  let entry = now()
+  Now(
+    monotonic_ms: entry.monotonic_ms + ms,
+    filetime: entry.filetime + ms * 10_000,
+  )
+}
+
 /// The time a character the store saved at the moment of the tests' entries was saved, in Unix
 /// milliseconds: the entry finds no time away, so no rest accrues.
 pub fn saved_at_entry() -> Int {

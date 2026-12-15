@@ -85,28 +85,68 @@ pub fn every_60_seconds_the_last_known_position_is_saved_also_when_no_move_came_
     as "a saved place needs nothing more: the player goes on playing"
   let #(state, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))
+  assert support.asked(taken) == None
+    as "the place is the one the store holds and its write is young: nothing is asked"
+  let #(state, taken) =
+    game_connection_support.feed(
+      game_connection_support.moved_to(state:, x: 1.5, y: 2.5, z: 3.5),
+      OwnEvent(TimerFired(TimerId(2))),
+    )
   assert game_connection_support.ask_request(taken)
     == game_connection_support.save_asked(
       2,
-      game_connection_support.entry_place(),
+      game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
     )
-    as "the second save of the login is numbered 2"
+    as "a move since the last save is in the next, numbered 2: the save that was not asked used no number"
   let #(state, _) =
     game_connection_support.answer(
       state:,
       taken:,
       outcome: game_connection_support.place_saved(),
     )
-  let state =
-    game_connection_support.moved_to(state: state, x: 1.5, y: 2.5, z: 3.5)
   let #(_, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))
-  assert game_connection_support.ask_request(taken)
-    == game_connection_support.save_asked(
-      3,
-      game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
+  assert support.asked(taken) == None
+    as "the place that move saved is the one held: the next equal save is not asked"
+}
+
+// A save the rule does not ask ends as a saved one does: the timer started again, the report's
+// deadline started and cancelled, no ask, no write, and the player goes on playing.
+pub fn a_skipped_periodic_save_keeps_the_connection_in_the_world_and_the_save_timer_running_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, taken) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      OwnEvent(TimerFired(TimerId(2))),
     )
-    as "a move since the last save is in the next"
+  let #(state, _) =
+    game_connection_support.answer(
+      state:,
+      taken:,
+      outcome: game_connection_support.place_saved(),
+    )
+  let #(state, taken) =
+    game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))
+  let report_deadline = state.report_deadline_timer(request: 2)
+  assert support.effects_of(taken)
+    == [
+      OwnEffect(StartTimer(TimerId(2), 60_000)),
+      OwnEffect(StartTimer(report_deadline, 4000)),
+      OwnEffect(CancelTimer(report_deadline)),
+    ]
+    as "the timer starts again at its firing and the report's deadline starts and is cancelled when it comes: nothing else"
+  assert support.asked(taken) == None && support.writes(taken) == []
+    as "no ask is out and nothing is written"
+  let #(state, held) = game_connection_support.read(state, support.ping(4))
+  assert support.writes(held) == [support.pong(4)]
+    as "no ask is out, so the frame is taken at once: the connection is still in the world"
+  let #(_, taken) =
+    game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))
+  assert list.contains(
+    support.effects_of(taken),
+    OwnEffect(StartTimer(TimerId(2), 60_000)),
+  )
+    as "the timer fires again: the next period is skipped too, and the timer goes on"
 }
 
 // Kept: the host takes no frame while its ask is out; the

@@ -92,12 +92,12 @@ fn periodic_wait(
   at ms: Int,
 ) -> #(State, store.Request, List(Out)) {
   let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, at: ms, messages: [
+    driver.steps_at(state: player.character, rules:, ms:, messages: [
       character_message.Timer(timer: character_message.SaveTimer),
     ])
   let assert Some(character.Pulling(request:, ..)) = pulling.pulling
   let #(saving, outs) =
-    driver.steps_at(state: pulling, rules:, at: ms, messages: [
+    driver.steps_at(state: pulling, rules:, ms:, messages: [
       character_message.Reported(
         from: player.unit.address,
         request:,
@@ -106,7 +106,7 @@ fn periodic_wait(
     ])
   let asked = asked_request(outs:)
   let #(waiting, outs) =
-    driver.steps_at(state: saving, rules:, at: ms, messages: [unavailable()])
+    driver.steps_at(state: saving, rules:, ms:, messages: [unavailable()])
   #(waiting, asked, outs)
 }
 
@@ -118,12 +118,12 @@ fn end_wait(
 ) -> #(State, Rules, store.Request) {
   let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
   let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, at: 1000, messages: [
+    driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
       character_message.Save(then: after_save.Leaving(notice: None)),
     ])
   let assert Some(character.Pulling(request:, ..)) = pulling.pulling
   let #(saving, outs) =
-    driver.steps_at(state: pulling, rules:, at: 1000, messages: [
+    driver.steps_at(state: pulling, rules:, ms: 1000, messages: [
       character_message.Reported(
         from: player.unit.address,
         request:,
@@ -132,7 +132,7 @@ fn end_wait(
     ])
   let asked = asked_request(outs:)
   let #(waiting, outs) =
-    driver.steps_at(state: saving, rules:, at: 1000, messages: [unavailable()])
+    driver.steps_at(state: saving, rules:, ms: 1000, messages: [unavailable()])
   assert starts_a_wait(outs:)
     && !list.any(outs, fn(out) {
       case out {
@@ -195,7 +195,7 @@ pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_st
       _ -> 1500
     }
     let #(after, outs) =
-      driver.steps_at(state: waiting, rules:, at:, messages: [message])
+      driver.steps_at(state: waiting, rules:, ms: at, messages: [message])
     assert asks(outs:) == [] && pulls(outs:) == []
       as {
         name <> ": no save is asked and no report is pulled while the end waits"
@@ -211,7 +211,7 @@ pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_st
     assert !cancels_the_wait(outs:) as { name <> ": the end's wait is kept" }
     // The wait's request is still the one that is asked when its timer fires.
     let #(_, fired) =
-      driver.steps_at(state: after, rules:, at: 2000, messages: [
+      driver.steps_at(state: after, rules:, ms: 2000, messages: [
         character_message.SaveRetry,
       ])
     assert asked_request(outs: fired) == request
@@ -253,7 +253,7 @@ pub fn a_new_save_of_any_kind_cancels_the_pending_periodic_retry_and_takes_a_hig
       _ -> 1500
     }
     let #(pulling, outs) =
-      driver.steps_at(state: waiting, rules:, at:, messages: [message])
+      driver.steps_at(state: waiting, rules:, ms: at, messages: [message])
     assert cancels_the_wait(outs:)
       as { name <> ": the new save cancels the timer of the wait" }
     assert !starts_a_wait(outs:)
@@ -263,7 +263,7 @@ pub fn a_new_save_of_any_kind_cancels_the_pending_periodic_retry_and_takes_a_hig
     let assert Some(character.Pulling(request: pulled, ..)) = pulling.pulling
       as { name <> ": the new save pulls the report" }
     let #(_, outs) =
-      driver.steps_at(state: pulling, rules:, at:, messages: [
+      driver.steps_at(state: pulling, rules:, ms: at, messages: [
         character_message.Reported(
           from: player.unit.address,
           request: pulled,

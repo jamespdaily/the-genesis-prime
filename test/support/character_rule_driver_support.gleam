@@ -23,7 +23,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{type LogLevel, LogWarning, Now}
+import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Speaker}
@@ -219,18 +219,19 @@ pub fn steps(
   })
 }
 
-/// `steps` at a monotonic time (the clock the deadlines run on).
+/// What the rule did with the last of a run of messages, all at the time `ms` after the entry
+/// (`world_entry_support.after`): the state it ends in and the outs of that last message.
 pub fn steps_at(
   state state: character.State,
   rules rules: Rules,
-  at ms: Int,
+  ms ms: Int,
   messages messages: List(character_message.Message),
 ) -> #(character.State, List(Out)) {
   list.fold(messages, #(state, []), fn(so_far, message) {
     character_rule.step(
       state: so_far.0,
       rules:,
-      now: Now(monotonic_ms: ms, filetime: world_entry_support.now().filetime),
+      now: world_entry_support.after(ms:),
       message:,
     )
   })
@@ -456,7 +457,15 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
   #(
     State(..entered.character, chat:),
     rules,
-    Revisions(bars: 0, level: 0, quests: 0, items: 0, gear: 0, path: 0, title: 0),
+    Revisions(
+      bars: 0,
+      level: 0,
+      quests: 0,
+      items: 0,
+      gear: 0,
+      path: 0,
+      title: 0,
+    ),
   )
 }
 
