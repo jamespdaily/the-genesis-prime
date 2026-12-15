@@ -659,7 +659,8 @@ class BudgetTest(unittest.TestCase):
 
     # The slowest of 3 full checks on the idle development Mac, with the parts beside
     # each other and 2 test workers, was 125 s, times 1.25, rounded up; the fast
-    # check's slowest of 3 warm runs was 35 s, rounded up to 5 s.
+    # check's budget, 35 s, was set when glinter was its longest part; with 2 test
+    # workers in each tag part it took 27 and 28 s on 2026-12-15.
     FULL_BUDGET = 157
     FAST_BUDGET = 35
 
@@ -2013,7 +2014,7 @@ class BuiltCodeTest(unittest.TestCase):
         self.assertEqual(self.compiles_after_the_build(run.commands), [])
         self.assertEqual(
             sorted(c for c in run.commands if c.startswith("built ")),
-            ["built run -m glinter", "built test -- --tag code_rule --no-color", "built test -- --tag gaps --no-color"])
+            ["built run -m glinter", "built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
 
     def test_a_part_is_started_with_the_packages_built_and_its_arguments_after_extra(self):
         lines = [line for line in shared_run("full").erl.splitlines() if line.endswith("--tag serial --reporter table --no-color")]
