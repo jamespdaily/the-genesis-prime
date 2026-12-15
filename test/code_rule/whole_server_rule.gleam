@@ -117,7 +117,8 @@ import gleam/string
 /// 248 with a rotation test: a level 50 character's play sends the day's rotation essence 0x07CA after the Good contracts, and seven requests of types 0 to 6 sent together are answered with one more, which only a real connection shows in order after the play's own frames, on the hop from the connection to the character and out to the socket.
 /// 249 with the daily login claim: a player who enters the world is sent the 0x096E state, claims with the empty 0x078F, and is answered with the first day's item in the 0x0111, the new 0x096E and the 0x0970 result in that order, then enters again and is sent the saved claim. No layer below holds the real socket, the store's claim transaction and the next entry's burst together.
 /// 259 with the spell sweep: ten tests of the six classes' bots, each reading one sweep of the 168 abilities (the sweep runs once per process) for a different claim of the bot's answers: seats, rows, caster answers, targeted answers, cast times, second presses, the two factions, the ground spells and the gate part. Each claim is about what the server writes to a bot's socket on a real connection, which no layer below holds.
-pub const ceiling = 259
+/// 258 with the cut of the real-node test of a stuck bot's report: the report's words are a pure function (`root/unreached_report`) tested on its own, so no real node is needed to prove them.
+pub const ceiling = 258
 
 /// A function that starts the server's listener or application.
 pub type Starter {
