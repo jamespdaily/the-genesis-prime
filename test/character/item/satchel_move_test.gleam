@@ -37,8 +37,7 @@ import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
-  type HeldItem, type HeldMaterial, HeldMaterial, MaterialChange, NewStack,
-  StackGrowth,
+  type HeldItem, type HeldMaterial, HeldMaterial, MaterialChange, StackGrowth,
 }
 import genesis_prime/shared/item/item_frame
 import gleam/list
@@ -150,15 +149,6 @@ fn made(
   count count: Int,
 ) -> HeldItem {
   vendor_support.in_bag(guid:, item2_id:, index:, count:)
-}
-
-fn new_stack(index index: Int, count count: Int) -> store.NewStack {
-  NewStack(
-    location: 1,
-    bag_index: index,
-    stack_count: count,
-    words: store.plain_words,
-  )
 }
 
 pub fn a_move_in_of_a_material_stack_lowers_the_stack_or_deletes_the_item_and_adds_the_count_test() -> Nil {
@@ -420,7 +410,7 @@ pub fn a_move_out_to_location_300_places_in_the_bags_by_the_buy_rule_test() -> N
       material: MaterialChange(material_id: 11, held: 100, after: 70),
       item2_id: Item2Id(omni_plasm),
       grow: [],
-      make: [new_stack(index: 1, count: 30)],
+      make: [character_support.plain_stack(index: 1, count: 30)],
     )
   assert satchel_move.request(
       moving:,
@@ -436,7 +426,7 @@ pub fn a_move_out_to_location_300_places_in_the_bags_by_the_buy_rule_test() -> N
         material: MaterialChange(material_id: 11, held: 100, after: 70),
         item2_id: Item2Id(omni_plasm),
         grow: [],
-        make: [new_stack(index: 1, count: 30)],
+        make: [character_support.plain_stack(index: 1, count: 30)],
       ),
     )
   let stack = made(guid: 7, item2_id: omni_plasm, index: 1, count: 30)
@@ -545,7 +535,7 @@ pub fn a_move_out_onto_a_bag_stack_of_the_same_item_stacks_there_test() -> Nil {
       material: MaterialChange(material_id: 11, held: 100, after: 70),
       item2_id: Item2Id(omni_plasm),
       grow: [StackGrowth(item_guid: 6, held_count: 240, new_count: 250)],
-      make: [new_stack(index: 0, count: 20)],
+      make: [character_support.plain_stack(index: 0, count: 20)],
     )
 }
 
@@ -596,7 +586,7 @@ pub fn a_move_out_splits_by_the_item_stack_limit_and_refuses_when_the_bags_are_f
       material: MaterialChange(material_id: 11, held: 250, after: 0),
       item2_id: Item2Id(omni_plasm),
       grow: [],
-      make: [new_stack(index: 0, count: 250)],
+      make: [character_support.plain_stack(index: 0, count: 250)],
     )
   // Two stacks: material 252 is an item that stacks to 200, so 250 make 200 and 50.
   let two =
@@ -615,7 +605,10 @@ pub fn a_move_out_splits_by_the_item_stack_limit_and_refuses_when_the_bags_are_f
       material: MaterialChange(material_id: 252, held: 250, after: 0),
       item2_id: Item2Id(slim_stack),
       grow: [],
-      make: [new_stack(index: 0, count: 200), new_stack(index: 1, count: 50)],
+      make: [
+        character_support.plain_stack(index: 0, count: 200),
+        character_support.plain_stack(index: 1, count: 50),
+      ],
     )
   // No room: the bags hold 16 stacks of another item, and the satchel keeps its count.
   assert refused(

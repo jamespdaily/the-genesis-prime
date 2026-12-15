@@ -26,8 +26,8 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{LogError, LogWarning}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type HeldMaterial,
-  type ItemsAnswer, type MaterialChange, type SessionEpoch, HeldItem,
-  MaterialChange, StackGrowth,
+  type ItemsAnswer, type MaterialChange, type SessionEpoch, MaterialChange,
+  StackGrowth,
 }
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
@@ -282,10 +282,10 @@ fn onto_named(
   count count: Int,
   place place: ItemPlace,
 ) -> Result(Option(store.StackGrowth), item_placement.Failure) {
+  use <- bool.guard(when: place.location != in_bags, return: Ok(None))
   let target =
     list.find(items, fn(item) {
       item.location == in_bags
-      && place.location == in_bags
       && item.bag_index == place.bag_index
       && item.bag_index < size
       && item.item2_id == item2_id
@@ -412,16 +412,11 @@ fn moved_in(
   let left = item.stack_count - count
   let #(held, frame) = case left {
     0 -> #(
-      list.filter(items, fn(held) { held.item_guid != item.item_guid }),
+      inventory.without(items:, guid: item.item_guid),
       item_frame.item_removed_frame(guid: item.item_guid, reason: move_reason),
     )
     _ -> #(
-      list.map(items, fn(held) {
-        case held.item_guid == item.item_guid {
-          True -> HeldItem(..held, stack_count: left)
-          False -> held
-        }
-      }),
+      inventory.restacked(items:, guid: item.item_guid, count: left),
       item_frame.count_changed_frame(
         guid: item.item_guid,
         count: left,

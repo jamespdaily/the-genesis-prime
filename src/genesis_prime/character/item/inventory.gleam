@@ -423,7 +423,7 @@ fn take_delete(
 }
 
 /// The items with the stack of the guid holding `count`.
-fn restacked(
+pub fn restacked(
   items items: List(HeldItem),
   guid guid: Int,
   count count: Int,
@@ -448,7 +448,7 @@ fn changed(
 }
 
 /// The items but the one of the guid.
-fn without(items items: List(HeldItem), guid guid: Int) -> List(HeldItem) {
+pub fn without(items items: List(HeldItem), guid guid: Int) -> List(HeldItem) {
   list.filter(items, fn(item) { item.item_guid != guid })
 }
 

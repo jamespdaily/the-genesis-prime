@@ -21,8 +21,7 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type HeldMaterial, Bought,
   CharacterCreated, CharacterLoaded, ForItems, HeldItem, HeldMaterial,
-  ItemsNotSaved, ItemsSaved, MaterialChange, NewItem, NewStack, SaveRefused,
-  StackGrowth,
+  ItemsNotSaved, ItemsSaved, MaterialChange, NewItem, SaveRefused, StackGrowth,
 }
 import gleam/list
 import platform/store/account_store_support.{type Store}
@@ -112,15 +111,6 @@ fn stack_of(
   list.find(items, fn(item) { item.bag_index == index })
 }
 
-fn made_stack(index index: Int, count count: Int) -> store.NewStack {
-  NewStack(
-    location: 1,
-    bag_index: index,
-    stack_count: count,
-    words: store.plain_words,
-  )
-}
-
 pub fn a_saved_move_in_changes_the_item_and_the_satchel_count_together_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
@@ -201,7 +191,7 @@ pub fn a_saved_move_out_makes_the_items_and_lowers_the_count_together_test() -> 
             new_count: 250,
           ),
         ],
-        make: [made_stack(index: 1, count: 10)],
+        make: [character_support.plain_stack(index: 1, count: 10)],
       ),
     )
     as "a move out is answered with the satchel's count and the stacks it made"
@@ -280,7 +270,7 @@ pub fn a_move_with_a_stale_session_epoch_or_a_changed_held_count_changes_nothing
         material: MaterialChange(material_id: 11, held: 30, after: 0),
         item2_id: Item2Id(omni_plasm),
         grow: [],
-        make: [made_stack(index: 2, count: 30)],
+        make: [character_support.plain_stack(index: 2, count: 30)],
       ),
     )
     == ItemsNotSaved
@@ -336,7 +326,7 @@ pub fn a_failed_save_keeps_items_and_counts_and_sends_no_0x199_test() -> Nil {
         material: MaterialChange(material_id: 11, held: 20, after: 0),
         item2_id: Item2Id(omni_plasm),
         grow: [],
-        make: [made_stack(index: 1, count: 20)],
+        make: [character_support.plain_stack(index: 1, count: 20)],
       ),
     ),
   ]
