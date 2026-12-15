@@ -2822,3 +2822,7 @@ SpellLevel	1047	Esper ability, level 6 (the bag of the level 10 Esper)	cast_pres
 SpellLevel	1058	Esper ability, level 5 (the bag of the level 10 Esper)	cast_press_test
 SpellLevel	1082	Esper ability, level 7 (the bag of the level 10 Esper)	cast_press_test
 Spell4GroupList	1298	the row that holds spell group 491, which Proc row 228626 names as its filter	spell_plan_proc_test
+Spell4	36562	Mental Boon's one-point tier (Proxy 76609, child 33258, heal 64373)	spell_plan_union_aim_test
+Spell4	39092	Runes of Protection's tier (Proxy 206357, child 78708, absorb 206315)	spell_plan_union_aim_test
+Spell4	42572	Recursive Matrix's tier (Proxy 125421, child 41841, modifier 209430)	spell_plan_union_aim_test
+Spell4	41369	Barrier's tier (Proxy 92796, child 76767, Interrupt Armor 199194)	spell_plan_union_aim_test

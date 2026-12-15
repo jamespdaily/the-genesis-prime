@@ -903,7 +903,7 @@ fn child_on_each_ally(
   parent parent: Int,
   proxy_row proxy_row: Int,
 ) -> Result(spell_plan.Spell, spell_plan.PlanError) {
-  let tables = client_tables.shared()
+  let tables = fixture_tables.shared()
   use planned <- result.try(
     spell_plan.spell_alone(
       tables:,
