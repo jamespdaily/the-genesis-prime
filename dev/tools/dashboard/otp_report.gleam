@@ -194,7 +194,7 @@ pub fn add_line(
     CapReached -> report
     Whole | LineCut -> {
       let text = report.text <> "\n" <> line
-      case string.byte_size(text) > report_cap_bytes {
+      case bit_array.byte_size(bit_array.from_string(text)) > report_cap_bytes {
         True ->
           Report(
             text: cut_to_bytes(text:, cap_bytes: report_cap_bytes),
@@ -225,7 +225,10 @@ pub fn was_cut(report: Report) -> Bool {
 
 /// The text cut to at most this many bytes, back to a whole character.
 pub fn cut_to_bytes(text text: String, cap_bytes cap_bytes: Int) -> String {
-  use <- bool.guard(when: string.byte_size(text) <= cap_bytes, return: text)
+  use <- bool.guard(
+    when: bit_array.byte_size(bit_array.from_string(text)) <= cap_bytes,
+    return: text,
+  )
   let bytes = bit_array.from_string(text)
   whole_characters(bytes:, size: cap_bytes)
 }
