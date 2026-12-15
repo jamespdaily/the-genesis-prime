@@ -22,6 +22,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import shared/item/item_charge_support
@@ -35,6 +36,28 @@ fn now_unix_ms() -> Int {
   world_entry_support.saved_at_entry()
 }
 
+/// The item given a refund that ends `after_ms` after the firing, and the flags byte
+/// `item_flags`.
+fn with_refund(
+  item item: store.HeldItem,
+  after_ms after_ms: Int,
+  item_flags item_flags: Int,
+) -> store.HeldItem {
+  store.HeldItem(
+    ..item,
+    words: store.ItemWords(
+      ..item.words,
+      item_flags:,
+      expires_at_unix_ms: None,
+      refund: Some(store.Refund(
+        until_unix_ms: now_unix_ms() + after_ms,
+        unit_price: 67,
+        currency_type_id: 1,
+      )),
+    ),
+  )
+}
+
 /// The player's state with its first item holding a refund that ends `after_ms` after the
 /// firing, and the flags byte `item_flags`.
 fn refunding(
@@ -43,20 +66,7 @@ fn refunding(
   item_flags item_flags: Int,
 ) -> #(character.State, store.HeldItem) {
   let assert [first, ..rest] = state.items as "the Novice set is held"
-  let item =
-    store.HeldItem(
-      ..first,
-      words: store.ItemWords(
-        ..first.words,
-        item_flags:,
-        expires_at_unix_ms: None,
-        refund: Some(store.Refund(
-          until_unix_ms: now_unix_ms() + after_ms,
-          unit_price: 67,
-          currency_type_id: 1,
-        )),
-      ),
-    )
+  let item = with_refund(item: first, after_ms:, item_flags:)
   #(character.State(..state, items: [item, ..rest]), item)
 }
 
@@ -150,6 +160,67 @@ pub fn a_due_refund_end_sends_0x567_with_bit_3_and_writes_nothing_test() -> Nil 
     as "a refund that ends a millisecond ahead sends nothing yet"
   assert still.items == waiting.items && item.words.refund != None
     as "and changes no item"
+}
+
+pub fn a_refund_end_sends_the_0x567_of_each_closed_stack_in_guid_order_and_leaves_the_others_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let facts = facts_support.none()
+  // Four stacks held with the highest guid first: the first and the last close together,
+  // the second is still inside its window, the third was forfeited (bit 3 set) before.
+  let assert [one, two, three, four, ..rest] =
+    list.sort(player.character.items, fn(first, second) {
+      int.compare(second.item_guid, first.item_guid)
+    })
+    as "the Novice set holds at least four items"
+  let closing_first = with_refund(item: one, after_ms: 0, item_flags: 0)
+  let waiting = with_refund(item: two, after_ms: 60_000, item_flags: 0)
+  let forfeited = with_refund(item: three, after_ms: 0, item_flags: 8)
+  let closing_last = with_refund(item: four, after_ms: 0, item_flags: 1)
+  let state =
+    character.State(..player.character, items: [
+      closing_first,
+      waiting,
+      forfeited,
+      closing_last,
+      ..rest
+    ])
+  let #(ended, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Expiring(facts:),
+    ])
+  let assert [#(frames, items)] = copies(outs:)
+  assert list.map(frames, fn(each) {
+      let assert Ok(flags) = item_flags_changed.decode(each.1)
+      #(each.0, flags)
+    })
+    == [
+      #(
+        0x0567,
+        ItemFlagsChanged(item_guid: closing_last.item_guid, item_flags: 9),
+      ),
+      #(
+        0x0567,
+        ItemFlagsChanged(item_guid: closing_first.item_guid, item_flags: 8),
+      ),
+    ]
+    as "one 0x567 for each stack that closed, the lowest guid first, and none for the others"
+  assert items == ended.items as "the unit is given the items held"
+  assert ended.items
+    == [
+      store.HeldItem(
+        ..closing_first,
+        words: store.ItemWords(..closing_first.words, item_flags: 8),
+      ),
+      waiting,
+      forfeited,
+      store.HeldItem(
+        ..closing_last,
+        words: store.ItemWords(..closing_last.words, item_flags: 9),
+      ),
+      ..rest
+    ]
+    as "the two that closed hold bit 3, in their places; the open and the forfeited are as they were"
 }
 
 pub fn a_refund_end_for_a_stack_already_sold_or_moved_sends_nothing_test() -> Nil {

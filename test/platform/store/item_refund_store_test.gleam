@@ -171,6 +171,41 @@ pub fn the_refund_columns_are_all_null_or_all_set_and_refuse_a_price_below_one_t
   account_store_support.stop(store)
 }
 
+pub fn a_refund_currency_type_outside_1_to_14_is_refused_by_the_store_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, epoch) = character(store:)
+  let assert ForItems(Bought(made: [stack], ..)) =
+    buy(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      make: made_stacks(stacks: [#(1, None)], count: 5),
+    )
+    as "a purchase makes one stack"
+  let put = fn(currency) {
+    set_refund(
+      store:,
+      guid: stack.item_guid,
+      until: Some(5000),
+      price: Some(67),
+      currency: Some(currency),
+    )
+  }
+  // The wallet holds the types 1 to 14 (character_currency), and the client's reader takes a
+  // type of 15 as a marker, not money (`0x140569d30.refund`, `0x1406756d0`): no other type
+  // is a refund's currency.
+  assert put(1) == Ok(Nil) as "type 1, the lowest the wallet holds"
+  assert put(14) == Ok(Nil) as "type 14, the highest the wallet holds"
+  let money = "character_item_refund_currency_type_is_money"
+  assert put(0) == Error(Constraint(money)) as "type 0 is refused"
+  assert put(15) == Error(Constraint(money))
+    as "type 15, the reader's marker, is refused"
+  assert put(-1) == Error(Constraint(money)) as "a negative type is refused"
+  account_store_support.stop(store)
+}
+
 pub fn buy_from_vendor_writes_the_refund_of_each_new_stack_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)

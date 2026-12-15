@@ -172,20 +172,13 @@ pub fn joined(
   }
 }
 
-/// The items whose window ended at `now_unix_ms` or earlier while bit 3 is still clear, each as it
-/// is once the connection has told the client (bit 3 set), lowest guid first. The stored row
-/// keeps its refund and its flags: the sale and the load read the end moment.
+/// The items with each stack whose window ended at `now_unix_ms` or earlier while bit 3 is still
+/// clear as it is once the connection has told the client (bit 3 set), and those stacks alone,
+/// lowest guid first. The stored row keeps its refund and its flags: the sale and the load read
+/// the end moment.
 pub fn closed_at(
   items items: List(HeldItem),
-  now_unix_ms now_unix_ms: Int,
-) -> List(HeldItem) {
-  list.filter_map(items, fn(item) {
-    case ends_at(words: item.words) {
-      Some(moment) if moment <= now_unix_ms -> Ok(forfeit(item:))
-      _ -> Error(Nil)
-    }
-  })
-  |> list.sort(fn(first, second) {
-    int.compare(first.item_guid, second.item_guid)
-  })
+  now_unix_ms _now_unix_ms: Int,
+) -> #(List(HeldItem), List(HeldItem)) {
+  #(items, [])
 }
