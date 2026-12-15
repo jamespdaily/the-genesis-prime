@@ -5,7 +5,9 @@
 //// and sells for 10, and the sale of a stack inside its window gives back what it cost.
 
 import bots/vendor_sweep.{type Row, Row}
-import bots/vendor_sweep/answer.{Bought, NotOffered, Refused, Sold}
+import bots/vendor_sweep/answer.{
+  Bought, Mismatch, NotOffered, NotTried, Refused, Sold,
+}
 import bots/vendor_sweep/expect.{type Expected, Expected}
 import gleam/list
 import gleam/string
@@ -68,15 +70,45 @@ pub fn a_row_with_the_clients_words_and_credits_is_held_clean_test() -> Nil {
     )
   assert vendor_sweep.off_client(rows: [absent]) == []
     as "an item the client leaves out of the window is not offered, not bought or sold"
+  let unsold =
+    Row(
+      ..clean(),
+      expected: Expected(..stimpack(), sellable: False, sell_due: 0),
+      refund: Refused(code: 23),
+      sell: Refused(code: 23),
+    )
+  assert vendor_sweep.off_client(rows: [unsold]) == []
+    as "an item the vendor does not buy back is refused 23 inside the window and after it"
+  let skipped = Row(..unsold, sell: NotTried)
+  assert vendor_sweep.off_client(rows: [skipped]) != []
+    as "a sale after the window that was not tried is named, whatever the refund said"
 }
 
 /// A buy that took 68 credits where the client's price is 67 is named, with both amounts: the
 /// sweep held 106 of the 150 rows to the server's own price and saw no such difference.
 pub fn a_buy_that_took_other_credits_than_the_clients_price_is_named_test() -> Nil {
   use <- owned_test.run(10_000)
-  let failure = named(row: Row(..clean(), buy: Bought(spent: 68)))
+  let failure = named(row: Row(..clean(), buy: Mismatch(paid: 68, due: 67)))
   assert has(failure, "68") && has(failure, "67") && has(failure, "buy")
     as "the failure names the buy and both amounts"
+}
+
+/// A buy that moved 70 credits where 67 were due is one fault, not five: no stack came and no
+/// sale was tried after it, so the stack and the sales say nothing the buy has not said.
+pub fn a_wrong_buy_is_one_fault_and_not_the_stack_and_sales_after_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let failure =
+    named(
+      row: Row(
+        ..clean(),
+        buy: Mismatch(paid: 70, due: 67),
+        stacked: 0,
+        refund: NotTried,
+        sell: NotTried,
+      ),
+    )
+  assert string.split(failure, "; ") |> list.length == 1
+    as { "one fault: " <> failure }
 }
 
 /// A refund that gave back 66 of the 67 the stack cost is named.
