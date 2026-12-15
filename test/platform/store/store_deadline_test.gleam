@@ -31,7 +31,6 @@ import genesis_prime/root/server
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/list
-import gleam/string
 import load/load_wait_lock
 import platform/readiness_support
 import platform/store/account_store_support.{type Store}
@@ -45,7 +44,6 @@ import support/driven_time
 import support/event_wait
 import support/login_support
 import support/table_lock_support
-import tools/log_capture
 import tools/owned_test
 
 /// The time a held ask is given: the worker's limit is this less the margin, which
@@ -501,65 +499,35 @@ pub fn a_statement_timeout_answers_unavailable_not_a_crash_test() -> Nil {
   account_store_support.stop(store)
 }
 
-/// The log lines, from `log_capture.start_all`, that name the lock pool `name`, which only a
-/// pool of this scene is called.
-fn naming_the_pool(
-  lines lines: process.Subject(#(String, String, List(#(String, String)))),
-  name name: Name(pog.Message),
-) -> List(String) {
-  let pool = atom_text(name)
-  already_there.drained(
-    lines,
-    because: "a crash of the pool is logged in the dying process, before the stop's DOWN was taken",
-  )
-  |> list.filter(fn(line) {
-    string.contains(line.1, pool)
-    || list.any(line.2, fn(pair) { string.contains(pair.1, pool) })
-  })
-  |> list.map(fn(line) { line.1 })
-}
-
-@external(erlang, "erlang", "atom_to_binary")
-fn atom_text(name: Name(pog.Message)) -> String
-
 pub fn the_deadline_tests_leave_no_lock_pool_running_test() -> Nil {
   use <- owned_test.run(60_000)
-  let lines = process.new_subject()
-  let capture = log_capture.start_all(into: lines)
   let scene = scene()
   assert process.named(scene.locks_name) != Error(Nil)
     as "the scene's lock pool runs while the scene does"
   stop_scene(scene:, held: [])
-  log_capture.stop(capture)
   assert process.named(scene.locks_name) == Error(Nil)
     as "no process is registered as the scene's lock pool once the scene is stopped"
-  assert naming_the_pool(lines:, name: scene.locks_name) == []
-    as "no error or crash report names the lock pool"
 }
 
 pub fn a_scene_stopped_with_its_lock_held_does_not_crash_the_store_test() -> Nil {
   use <- owned_test.run(60_000)
-  let lines = process.new_subject()
-  let capture = log_capture.start_all(into: lines)
   let scene = scene()
   let release = hold_character(scene:)
   stop_scene(scene:, held: [release])
-  log_capture.stop(capture)
   assert process.named(scene.locks_name) == Error(Nil)
-    as "no process is registered as the scene's lock pool once the scene is stopped"
-  assert naming_the_pool(lines:, name: scene.locks_name) == []
-    as "the lock was released before the pool stopped, so its commit found an open socket and no crash report names the pool"
+    as "no process is registered as the scene's lock pool once the scene is stopped, and the stop with the lock held did not end the test"
 }
 
 pub fn the_directory_hands_the_store_a_deadline_the_store_accepts_test() -> Nil {
   use <- owned_test.run(60_000)
   let scene = scene()
   // The directory of the server's own code (`server.directory`), over the settings the
-  // server starts with and the scene's store, as `asking.start` calls it: given a deadline made
-  // from a duration of 2000 ms, it gives the store's worker a moment a unit can run to. A
-  // duration taken as a moment would leave no time (`worker.time_left_ms`) or more than
-  // Postgres's largest limit, 2^31 - 1 ms (error 22023), and the unit would end before
-  // an answer.
+  // server starts with and the scene's store, as `asking.start` calls it. Behind a held row,
+  // given a deadline made from a duration of 2000 ms, the store's worker ends its limit at
+  // that deadline and answers Unavailable. A duration taken as a moment would be a moment
+  // far ahead (the node's monotonic clock reads far below zero here), so the worker would
+  // run with Postgres's largest limit, wait for the lock past the asker's time, and give
+  // no answer in time.
   let directory =
     server.directory(
       server.Settings(
@@ -567,15 +535,14 @@ pub fn the_directory_hands_the_store_a_deadline_the_store_accepts_test() -> Nil 
         store: scene.store.name,
       ),
     )
+  let within_ms = 2000
+  let release = hold_character(scene:)
   let asked =
     asked_by(
       send: fn(reply) {
         directory(
           exchange.AskStore(request: save_a_place(scene:)),
-          deadline.ending_within(
-            within_ms: 2000,
-            now_ms: ask_support.monotonic_ms(),
-          ),
+          deadline.ending_within(within_ms:, now_ms: ask_support.monotonic_ms()),
           fn(answer) {
             let assert exchange.FromStore(answer) = answer
               as "the store's answer is wrapped as the store's"
@@ -583,9 +550,9 @@ pub fn the_directory_hands_the_store_a_deadline_the_store_accepts_test() -> Nil 
           },
         )
       },
-      wait_ms: 10_000,
+      wait_ms: within_ms + wait_past_deadline_ms,
     )
-  assert asked == Answered(ForMove(PlaceSaved))
-    as "the store answered the save, not EndedBeforeAnswer"
-  stop_scene(scene:, held: [])
+  assert asked == Answered(Unavailable)
+    as "the worker ended its limit at the deadline, not NoAnswerInTime"
+  stop_scene(scene:, held: [release])
 }

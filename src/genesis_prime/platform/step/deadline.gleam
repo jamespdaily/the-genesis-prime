@@ -1,8 +1,9 @@
 //// The moment an ask ends, on the node's monotonic clock, as a type of its own. The time an
 //// ask allows is a duration (a setting's `ask_deadline_ms`, a helper's `within_ms`); the
 //// deadline is the moment that duration reaches from a start. Both are Int milliseconds, so
-//// a duration given where a moment is needed compiles and is read as a moment near the
-//// clock's zero, long past. The directory takes a `Deadline`, which only a moment
+//// a duration given where a moment is needed compiles and is read as a moment far ahead
+//// (the clock reads far below zero on a node), so a unit runs with Postgres's largest limit
+//// and waits past the asker's time. The directory takes a `Deadline`, which only a moment
 //// (`ending_at`) or a duration with its start (`ending_within`) makes.
 
 /// A moment on the node's monotonic clock, in milliseconds, at which an ask ends.
