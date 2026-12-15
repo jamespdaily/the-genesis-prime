@@ -245,6 +245,13 @@ pub type BuyFromVendorRow {
 /// currency holds 0 of it, so it passes only at a `$6` of 0, and then the statement makes the
 /// row at 0. The account's id is in the statement, as for a load.
 ///
+/// The supply satchel's counts change the same way: each material of the lists `$18` to `$20`
+/// at the same position (a material id, the count the satchel holds of it, the count it holds
+/// after) is written as a row of character_supply_satchel, only while the satchel holds the
+/// count named for each of them (no row is 0), so a request made over a count that is no longer
+/// the satchel's changes nothing. A count or a material the table's checks refuse breaks them at the
+/// statement's end and the statement changes nothing.
+///
 /// The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte and moment it
 /// runs out it was made with; one row with
 /// no stack when none is made. A place that holds an item breaks the table's
@@ -276,6 +283,9 @@ pub fn buy_from_vendor(
   arg_15: List(Int),
   arg_16: List(Int),
   arg_17: List(Int),
+  arg_18: List(Int),
+  arg_19: List(Int),
+  arg_20: List(Int),
 ) -> Result(pog.Returned(BuyFromVendorRow), pog.QueryError) {
   let decoder = {
     use amount <- decode.field(0, decode.int)
@@ -313,6 +323,13 @@ pub fn buy_from_vendor(
 -- currency holds 0 of it, so it passes only at a `$6` of 0, and then the statement makes the
 -- row at 0. The account's id is in the statement, as for a load.
 --
+-- The supply satchel's counts change the same way: each material of the lists `$18` to `$20`
+-- at the same position (a material id, the count the satchel holds of it, the count it holds
+-- after) is written as a row of character_supply_satchel, only while the satchel holds the
+-- count named for each of them (no row is 0), so a request made over a count that is no longer
+-- the satchel's changes nothing. A count or a material the table's checks refuse breaks them at the
+-- statement's end and the statement changes nothing.
+--
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte and moment it
 -- runs out it was made with; one row with
 -- no stack when none is made. A place that holds an item breaks the table's
@@ -325,6 +342,11 @@ with grown as (
   select grow.item_guid, grow.held_count, grow.new_count
   from unnest($8::bigint[], $9::int[], $10::int[])
     as grow (item_guid, held_count, new_count)
+),
+satchel_changes as (
+  select change.material_id, change.held_count, change.new_count
+  from unnest($18::int[], $19::int[], $20::int[])
+    as change (material_id, held_count, new_count)
 ),
 allowed as (
   select character.character_id
@@ -348,6 +370,16 @@ allowed as (
         and held.item2_id = $7
         and held.stack_count = grown.held_count
     ) = (select count(*) from grown)
+    and not exists (
+      select 1
+      from satchel_changes
+      where coalesce((
+        select held.count
+        from character_supply_satchel as held
+        where held.character_id = $1
+          and held.material_id = satchel_changes.material_id
+      ), 0) <> satchel_changes.held_count
+    )
 ),
 spent as (
   insert into character_currency (character_id, currency_type_id, amount)
@@ -365,6 +397,15 @@ raised as (
     and held.character_id = $1
     and exists (select 1 from allowed)
   returning held.item_guid
+),
+satchel as (
+  insert into character_supply_satchel (character_id, material_id, count)
+  select $1, satchel_changes.material_id, satchel_changes.new_count
+  from satchel_changes
+  where exists (select 1 from allowed)
+  on conflict (character_id, material_id) do update
+    set count = excluded.count
+  returning material_id
 ),
 made as (
   insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
@@ -406,6 +447,9 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_15))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_16))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_17))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_20))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -2529,6 +2573,45 @@ select tradeskill_schematic2_id
 from character_schematic
 where character_id = $1
 order by tradeskill_schematic2_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_character_supply_satchel` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_supply_satchel.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterSupplySatchelRow {
+  LoadCharacterSupplySatchelRow(material_id: Int, count: Int)
+}
+
+/// The counts a character's supply satchel holds, in material id order, as the load hands them
+/// to world entry: the material and its count.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_supply_satchel(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterSupplySatchelRow), pog.QueryError) {
+  let decoder = {
+    use material_id <- decode.field(0, decode.int)
+    use count <- decode.field(1, decode.int)
+    decode.success(LoadCharacterSupplySatchelRow(material_id:, count:))
+  }
+
+  "-- The counts a character's supply satchel holds, in material id order, as the load hands them
+-- to world entry: the material and its count.
+select material_id, count
+from character_supply_satchel
+where character_id = $1
+order by material_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))

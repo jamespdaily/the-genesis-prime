@@ -460,8 +460,9 @@ pub type HeldTitle {
 }
 
 /// What a character holds of one crafting material in its supply satchel
-/// (`character_supply_satchel`): the TradeskillMaterial id, below 512, and the count of 1 to 65535
-/// that the client's 0x199 and 0x25E carry in 16 bits. A material with no row holds none.
+/// (`character_supply_satchel`): the TradeskillMaterial id, below 512, and the count of 0 to 65535
+/// that the client's 0x199 and 0x25E carry in 16 bits. A material with no row holds none, and
+/// a row of 0 is a material emptied.
 pub type HeldMaterial {
   HeldMaterial(material_id: Int, count: Int)
 }

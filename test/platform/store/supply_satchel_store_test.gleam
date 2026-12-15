@@ -177,7 +177,9 @@ pub fn a_save_under_a_stale_session_epoch_changes_no_count_test() -> Nil {
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 1)
   let stale = login(store:, account:, character_id: mine)
-  let fresh = login(store:, account:, character_id: mine)
+  let current = login(store:, account:, character_id: mine)
+  assert current > stale
+    as "a later login raises the epoch the first one was told"
   assert asked(
       store:,
       account:,
@@ -191,6 +193,8 @@ pub fn a_save_under_a_stale_session_epoch_changes_no_count_test() -> Nil {
     as "an older login's request is not saved"
   assert loaded(store:, account:, character_id: mine) == []
     as "no count changed"
+  // The load above raised the epoch again, so the request is made under a login of its own.
+  let fresh = login(store:, account:, character_id: mine)
   let assert Bought(..) =
     asked(
       store:,
