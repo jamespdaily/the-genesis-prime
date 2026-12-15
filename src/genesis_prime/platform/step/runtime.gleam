@@ -34,9 +34,17 @@ pub fn down_reason(down: process.Down) -> process.ExitReason {
 /// `{shutdown, _}`, the exits a supervisor asks for; `Crashed` for every other reason.
 pub fn end_kind(reason: process.ExitReason) -> step.EndKind {
   case reason {
-    process.Normal | process.Killed | process.Abnormal(..) -> step.Crashed
+    process.Abnormal(reason:) ->
+      case is_shutdown(reason) {
+        True -> step.Stopped
+        False -> step.Crashed
+      }
+    process.Normal | process.Killed -> step.Crashed
   }
 }
+
+@external(erlang, "genesis_prime_step_runtime_ffi", "is_shutdown")
+fn is_shutdown(reason: Dynamic) -> Bool
 
 /// The monitor of a monitored process or port that ended.
 pub fn down_monitor(down: process.Down) -> process.Monitor {

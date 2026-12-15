@@ -10,9 +10,9 @@
 ////  ├─ unit registry: OTP's pg scope, named                   permanent
 ////  ├─ Maps: this actor, named                               permanent
 ////  ├─ creature supervisor: factory supervisor, named         permanent
-////  ├─ unit supervisor: factory supervisor, named             permanent
-////  └─ map supervisor: factory supervisor, named              permanent
-////       └─ one map per MapId: service shell + map rule, unnamed  temporary
+////  ├─ map supervisor: factory supervisor, named              permanent
+////  │    └─ one map per MapId: service shell + map rule, unnamed  temporary
+////  └─ unit supervisor: factory supervisor, named             permanent
 //// ```
 ////
 //// Find, from the asker's side (the server's directory and `Locate`, in the
@@ -62,15 +62,15 @@
 //// - **Maps restarts.** It is the third child under `rest_for_one`, so the
 ////   creature, unit and map supervisors restart with it and every creature,
 ////   unit and map ends: a registry that lost its list must not start a
-////   second copy of a running map. Every unit ends with `MapEnded` or with no last message (a
-////   map's end seen first waits the map-loss grace of genesis_prime/unit/process for the unit's
-////   `Stopping`; a map that takes longer to stop than the grace ends its unit with `MapLost`), so every player's connection ends or joins a rebuilt map, and its client logs in again.
+////   second copy of a running map. The unit supervisor is after the map supervisor, so it stops first and
+////   every unit ends with `MapEnded` while its map stands, or with no last message when it had not
+////   begun; so every player's connection ends with reason 8 and its client logs in again.
 //// - **A map starts its creatures while Maps waits.** Maps holds the call that
 ////   starts a map until the map has started, and the map starts its creatures as
 ////   it starts (genesis_prime/unit/creature/creature_supervisor), so a creature
 ////   cannot find its run through Maps: it is given the run's pid.
-//// - **The map supervisor restarts alone.** Every map ends; Maps' monitors
-////   drop each, and the next finds start them again.
+//// - **The map supervisor restarts alone.** Every map ends, and so does the unit supervisor after
+////   it: Maps' monitors drop each map, and the next finds start them again.
 //// - **The server stopping.** The world subtree starts before the login and
 ////   game subtrees, so it stops after them: no connection is left asking a
 ////   map that has stopped.

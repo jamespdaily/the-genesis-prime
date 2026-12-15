@@ -19,10 +19,10 @@
 ////  │    ├─ Maps: the registry actor, named              permanent
 ////  │    ├─ creature supervisor: factory supervisor, named  permanent
 ////  │    │    └─ one creature per spawn a player sees in a map run: service shell + creature rule, unnamed  temporary
-////  │    ├─ unit supervisor: factory supervisor, named   permanent
-////  │    │    └─ one unit per stay: service shell + unit rule, unnamed  temporary
-////  │    └─ map supervisor: factory supervisor, named     permanent
-////  │         └─ one map per MapId: service shell + map rule, unnamed  temporary
+////  │    ├─ map supervisor: factory supervisor, named     permanent
+////  │    │    └─ one map per MapId: service shell + map rule, unnamed  temporary
+////  │    └─ unit supervisor: factory supervisor, named   permanent
+////  │         └─ one unit per stay: service shell + unit rule, unnamed  temporary
 ////  ├─ login supervisor (one-for-one, 3 restarts in 10 s)  permanent
 ////  │    ├─ STS listener (6600): a connection shell per client
 ////  │    └─ auth listener (23115): a connection shell per client
@@ -85,17 +85,21 @@
 ////   the map as a new unit after a delay if a player sees the spawn then, and
 ////   every player is told the old unit is gone; a map run that ends ends its
 ////   creatures, which watch it by the pid it started them with. The creature supervisor sits after Maps and before the
-////   map supervisor, so its restart ends every map and every creature, and the
+////   map supervisor, so its restart ends every map, the units with them, and every creature, and the
 ////   registry's, before them all, ends the same; a creature that fails to start
 ////   leaves its spawn empty for the run, with an error line.
 //// - **The units** (genesis_prime/unit/process, `unit/supervisor`, `unit/registry`): the
 ////   unit supervisor starts one unit for each stay when a map's `StartUnit` is carried out; the
 ////   unit registry before Maps finds it by its `Unit` address. A unit is temporary: one that
-////   ends is not restarted, and its host takes the end of its watch. The unit supervisor sits
-////   after the creature supervisor and before the map supervisor, so the restart of the unit
-////   registry, Maps or the creature supervisor ends every map and every unit, and the unit
-////   supervisor's ends every map; each host's connection survives (the game subtree is a
-////   sibling of the world's) and ends its player's stay with reason 8.
+////   ends is not restarted, and its host takes the end of its watch. The unit supervisor is the
+////   world subtree's last child, after the map supervisor: the restart of the unit registry, Maps,
+////   the creature supervisor or the map supervisor ends every map and every unit, and the unit
+////   supervisor's ends every unit and leaves the maps standing. The order is the stop order
+////   reversed: a stop of the subtree ends the units first, each sends `MapEnded` while its map
+////   still runs, and the maps' late ends reach units that have stopped. The restart window
+////   between the stop and the start of the subtree can meet a join that finds no unit supervisor
+////   (`UnitFailedToStart`, answered to the player). Each host's connection survives (the game
+////   subtree is a sibling of the world's) and ends its player's stay with reason 8.
 //// - **The registry** (the `pg` scope) starts with no members, so no
 ////   connection could be found. It is the game subtree's first child under
 ////   `rest_for_one`, so its restart also restarts the game listener: every
@@ -809,11 +813,13 @@ fn world(
   )
 }
 
-/// Adds the creature registry, the unit registry, Maps, the creature supervisor, the unit
-/// supervisor and the map supervisor to a `rest_for_one` supervisor, in that order: a
-/// registry's restart ends everything after it, Maps' ends the creatures, the units and the
-/// maps, and the creature supervisor's and the unit supervisor's end the maps, so no map
-/// outlives the registries that knew its creatures and units. A unit is started by the unit
+/// Adds the creature registry, the unit registry, Maps, the creature supervisor, the map
+/// supervisor and the unit supervisor to a `rest_for_one` supervisor, in that order: a
+/// registry's restart ends everything after it, Maps' ends the creatures, the maps and the
+/// units, and the creature supervisor's and the map supervisor's end the maps and the units, so no
+/// map outlives the registries that knew its creatures and units. The unit supervisor comes after
+/// the map supervisor so that a stop ends the units first: each unit gives `MapEnded` while its map's
+/// run still stands, and no unit has to guess from the map's late end whether the world stopped. A unit is started by the unit
 /// supervisor with the rule of its launch, no name, the player's script `players` gives for the
 /// launch's ordinal and `unit_reach`, the base reach of what a unit sends the host. The maps and the creatures take their time from `time`.
 /// A map is started by the map supervisor with the rule of its id and
@@ -854,21 +860,6 @@ pub fn add_world(
     ),
   )
   |> supervisor.add(
-    unit_supervisor.supervisor(
-      name: world.unit_supervisor,
-      shutdown_ms: world.unit_shutdown_ms,
-      start: fn(start: unit_supervisor.UnitProcessStart) {
-        start_unit_process(
-          world:,
-          unit_settings:,
-          players:,
-          reach: unit_reach,
-          start:,
-        )
-      },
-    ),
-  )
-  |> supervisor.add(
     world_map_registry.map_supervisor(
       name: world.map_supervisor,
       shutdown_ms: world.map_shutdown_ms,
@@ -892,6 +883,21 @@ pub fn add_world(
           found_at: Some(service_shell.ToldThrough(scope: world.map_tells)),
           time:,
         ))
+      },
+    ),
+  )
+  |> supervisor.add(
+    unit_supervisor.supervisor(
+      name: world.unit_supervisor,
+      shutdown_ms: world.unit_shutdown_ms,
+      start: fn(start: unit_supervisor.UnitProcessStart) {
+        start_unit_process(
+          world:,
+          unit_settings:,
+          players:,
+          reach: unit_reach,
+          start:,
+        )
       },
     ),
   )

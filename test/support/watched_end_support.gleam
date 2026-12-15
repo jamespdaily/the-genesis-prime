@@ -5,6 +5,7 @@
 import genesis_prime/platform/step/step
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid}
+import tools/open_wait
 
 /// How the watched process ends.
 pub type Way {
@@ -31,12 +32,16 @@ pub fn ways() -> List(#(Way, step.EndKind)) {
 /// A process to watch, and what ends it the way `way` says. An `Unheld` target is a process
 /// that runs on: its address is the test's to leave unfound.
 pub fn target(way: Way) -> #(Pid, fn() -> Nil) {
-  let go = process.new_subject()
+  let handed = process.new_subject()
   let target =
     process.spawn_unlinked(fn() {
+      // A subject is received from by its own process, so the target makes it and hands it out.
+      let go = process.new_subject()
+      process.send(handed, go)
       process.receive_forever(go)
       panic as "a planted crash of the watched process"
     })
+  let go = open_wait.received(from: handed, what: "the watched process's start")
   let end = case way {
     Kill -> fn() { process.kill(target) }
     Shutdown -> fn() {
