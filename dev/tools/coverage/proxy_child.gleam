@@ -37,10 +37,14 @@ fn spell4_id_and_other_base_id(
   }
 }
 
-/// A Proxy row the plan refuses when it reaches it: dataBits08 0 and a number no Spell4 row
-/// holds, which the client's readers find no spell for (`NoRow` of Spell4).
-fn is_refused(tables tables: store.Tables, row row: Spell4Effects) -> Bool {
-  case spell_plan.proxy_class(tables:, effect: row) {
+/// Whether a Proxy row of this class is refused when the plan reaches it: dataBits08 0 and a
+/// number no Spell4 row holds, which the client's readers find no spell for (`NoRow` of
+/// Spell4).
+fn is_refused(
+  class class: spell_plan.ProxyClass,
+  row row: Spell4Effects,
+) -> Bool {
+  case class {
     spell_plan.ProxyNamesBaseOnly | spell_plan.ProxyNamesNeither ->
       !spell_plan.proxy_names_a_base(effect: row)
     spell_plan.ProxyNumberZero | spell_plan.ProxyNamesSpell4 -> False
@@ -50,18 +54,24 @@ fn is_refused(tables tables: store.Tables, row row: Spell4Effects) -> Bool {
 /// The section's text: the counts of each class, the rows read as a Spell4Base, and the rows
 /// the plan refuses.
 pub fn report(tables tables: store.Tables) -> String {
-  let rows =
-    list.filter(spell4_effects.all(tables), fn(row) { row.effect_type == 26 })
+  let classed =
+    spell4_effects.all(tables)
+    |> list.filter(fn(row) { row.effect_type == 26 })
+    |> list.map(fn(row) { #(row, spell_plan.proxy_class(tables:, effect: row)) })
+  let rows = list.map(classed, fn(entry) { entry.0 })
   let in_class = fn(class) {
-    list.count(rows, fn(row) {
-      spell_plan.proxy_class(tables:, effect: row) == class
-    })
+    list.count(classed, fn(entry) { entry.1 == class })
   }
   let line = fn(label: String, count: Int) {
     "- " <> label <> ": " <> int.to_string(count)
   }
   let refused =
-    list.filter(rows, fn(row) { is_refused(tables:, row:) })
+    list.filter_map(classed, fn(entry) {
+      case is_refused(class: entry.1, row: entry.0) {
+        True -> Ok(entry.0)
+        False -> Error(Nil)
+      }
+    })
     |> list.sort(fn(first, second) { int.compare(first.id, second.id) })
   string.join(
     [
