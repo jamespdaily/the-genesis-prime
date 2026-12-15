@@ -15,9 +15,9 @@ import genesis_prime/platform/store/store.{
   type AccountId, AccountId, BuyFromVendor, ChangePath, CharacterCreated,
   CharacterLoaded, ClaimDailyLogin, CreateCharacter, Created, DeleteItem,
   ForMove, ForSelect, ForWorld, HeldTradeskill, LoadCharacter, LookEntry,
-  MergeItems, Move, MoveItems, NewCharacter, NewItem, SavePlace, Select,
-  SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
-  TurnInQuest, UnlockPath, World,
+  MergeItems, Move, MoveFromSatchel, MoveItems, MoveToSatchel, NewCharacter,
+  NewItem, SavePlace, Select, SellToVendor, SetAccountCurrency, SetCurrency,
+  SpendItem, SplitItem, TurnInQuest, UnlockPath, World,
 }
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
@@ -541,6 +541,10 @@ pub fn own_request(
       SpendItem(..request, account_id:, character_id:, session_epoch:)
     BuyFromVendor(..) ->
       BuyFromVendor(..request, account_id:, character_id:, session_epoch:)
+    MoveToSatchel(..) ->
+      MoveToSatchel(..request, account_id:, character_id:, session_epoch:)
+    MoveFromSatchel(..) ->
+      MoveFromSatchel(..request, account_id:, character_id:, session_epoch:)
     SellToVendor(..) ->
       SellToVendor(..request, account_id:, character_id:, session_epoch:)
     SetCurrency(..) ->

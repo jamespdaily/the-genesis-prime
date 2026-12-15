@@ -27,6 +27,7 @@ import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
+import genesis_prime/character/item/satchel_move
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -135,6 +136,7 @@ pub fn registry() -> List(Entry) {
     item_use.gaps(),
     class_attack.gaps(),
     random_stat.gaps(),
+    satchel_move.gaps(),
     target_group.gaps(),
     combatant.gaps(),
     interaction.gaps(),

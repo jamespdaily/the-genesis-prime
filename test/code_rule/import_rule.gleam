@@ -547,6 +547,7 @@ pub const unit_fact_features = [
   #("character/quest/quest_turn_in", [0x035D]),
   #("character/interaction", [0x07EA, 0x0356]),
   #("character/item/inventory", [0x0182, 0x017D, 0x0149]),
+  #("character/item/satchel_move", [0x012A, 0x0184]),
   #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),
   #("character/loot_take", [0x014F, 0x01AD]),
