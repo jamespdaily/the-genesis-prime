@@ -14,6 +14,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/string
+import support/number_support
 
 /// The module's shard of `count`, from 1.
 pub fn owner(module module: String, count count: Int) -> Int {
@@ -64,7 +65,7 @@ pub fn heavy_modules() -> List(#(String, Float)) {
 /// The seconds of heavy modules each shard of `count` holds, from shard 1.
 pub fn heavy_loads(count count: Int) -> List(Float) {
   let placed = placement(count)
-  list.map(numbers(count), fn(shard) {
+  list.map(number_support.counting(from: 1, count: count), fn(shard) {
     list.fold(placed, 0.0, fn(sum, row) {
       case row.1 == shard {
         True -> sum +. row.2
@@ -88,18 +89,24 @@ fn placement(count: Int) -> List(#(String, Int, Float)) {
       other -> other
     }
   })
-  |> list.fold(#([], list.map(numbers(count), fn(_) { 0.0 })), fn(state, heavy) {
-    let #(placed, loads) = state
-    let shard = least_loaded(loads)
-    let loads =
-      list.index_map(loads, fn(load, index) {
-        case index + 1 == shard {
-          True -> load +. heavy.1
-          False -> load
-        }
-      })
-    #([#(heavy.0, shard, heavy.1), ..placed], loads)
-  })
+  |> list.fold(
+    #(
+      [],
+      list.map(number_support.counting(from: 1, count: count), fn(_) { 0.0 }),
+    ),
+    fn(state, heavy) {
+      let #(placed, loads) = state
+      let shard = least_loaded(loads)
+      let loads =
+        list.index_map(loads, fn(load, index) {
+          case index + 1 == shard {
+            True -> load +. heavy.1
+            False -> load
+          }
+        })
+      #([#(heavy.0, shard, heavy.1), ..placed], loads)
+    },
+  )
   |> fn(state) { list.reverse(state.0) }
 }
 
@@ -120,9 +127,4 @@ fn hash(module: String) -> Int {
   |> list.fold(0, fn(h, codepoint) {
     { 31 * h + string.utf_codepoint_to_int(codepoint) } % 1_000_003
   })
-}
-
-/// 1 to `count`.
-fn numbers(count: Int) -> List(Int) {
-  list.index_map(list.repeat(Nil, count), fn(_, index) { index + 1 })
 }
