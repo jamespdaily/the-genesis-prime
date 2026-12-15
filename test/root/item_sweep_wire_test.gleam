@@ -4,6 +4,7 @@
 //// should answer is the client's, read from its raw rows (`bots/item_sweep/expect`).
 
 import bots/item_sweep
+import bots/item_sweep/agree.{Differs, Gap}
 import bots/item_sweep/answer.{NotGranted, NotSent, Used}
 import bots/item_sweep/gate
 import bots/spell_sweep/answer as spell_answer
@@ -11,6 +12,7 @@ import genesis_prime/character/item/supply_satchel
 import genesis_prime/data/table/id.{Item2Id}
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import gleam/string
 import support/client_tables
 import support/item_sweep_support as support
@@ -132,4 +134,75 @@ pub fn the_sample_line_of_each_answer_kind_is_marked_for_the_real_client_test() 
     let assert [first, ..] = of_word as "the word has a line"
     assert first.sample as { "the sample of " <> word <> " is its first line" }
   })
+}
+
+/// Each answer of the run is held to the client's rows: it agrees with the first refusal they
+/// name (or with a cast where none is certain), or it is in a class of gap the gap text counts.
+/// None differs; the count of each class of gap and of "no target" answers is the count the gap
+/// text states, so a changed server moves a count and fails here.
+pub fn every_answer_agrees_with_the_clients_rows_or_is_in_a_counted_gap_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("item_sweep")
+  use <- unitest.guard(client_tables.present())
+  let run = support.run_of_all()
+  let judged =
+    list.map(run.sweep.rows, fn(row) {
+      #(
+        row,
+        agree.agreement(
+          row: row.expected,
+          answer: row.answer,
+          level: support.level,
+        ),
+      )
+    })
+  let differing =
+    list.filter_map(judged, fn(judged) {
+      case judged.1 {
+        Differs(why:) ->
+          Ok(
+            "item "
+            <> int.to_string({ judged.0 }.expected.item2_id)
+            <> ": "
+            <> why,
+          )
+        _ -> Error(Nil)
+      }
+    })
+  assert differing == []
+    as {
+      "answers the client's rows do not allow:\n"
+      <> string.join(differing, "\n")
+    }
+  let gaps =
+    list.filter_map(judged, fn(judged) {
+      case judged.1 {
+        Gap(gap:) -> Ok(gap)
+        _ -> Error(Nil)
+      }
+    })
+  list.each(agree.gap_counts, fn(counted) {
+    assert list.count(gaps, fn(gap) { gap == counted.0 }) == counted.1
+      as { "the count of " <> string.inspect(counted.0) }
+  })
+  assert list.length(gaps) == sum(list.map(agree.gap_counts, fn(c) { c.1 }))
+    as "every gap is of a counted class"
+  let hidden =
+    list.filter_map(run.sweep.rows, fn(row) {
+      case agree.hidden(row: row.expected, answer: row.answer) {
+        Some(hidden) -> Ok(hidden)
+        _ -> Error(Nil)
+      }
+    })
+  list.each(agree.hidden_counts, fn(counted) {
+    assert list.count(hidden, fn(found) { found == counted.0 }) == counted.1
+      as { "the count of " <> string.inspect(counted.0) }
+  })
+  assert list.length(hidden)
+    == sum(list.map(agree.hidden_counts, fn(c) { c.1 }))
+    as "every \"no target\" answer is of a counted class"
+}
+
+fn sum(numbers numbers: List(Int)) -> Int {
+  list.fold(numbers, 0, int.add)
 }

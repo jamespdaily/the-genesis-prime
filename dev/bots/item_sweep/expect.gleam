@@ -24,6 +24,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_cool_down
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
 import gleam/bool
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/result
@@ -54,6 +55,15 @@ pub type Expected {
     caster_prerequisite_id: Int,
     /// Spell4.prerequisiteIdTargetCast (0 for none; 0 when the spell has no row).
     target_prerequisite_id: Int,
+    /// Spell4.targetMaxRange in yards (0.0 when the spell has no row).
+    target_max_range: Float,
+    /// Spell4Base.targetGroupIdCastGroup: the group a creature must be in for the spell to be
+    /// cast at it (0 for none, and for a spell with no row).
+    cast_group_id: Int,
+    /// The effectType of each of the spell's Spell4Effects rows, in the order of the rows' ids.
+    effect_types: List(Int),
+    /// Whether the spell costs a resource or asks the caster for one (`spell_expect.resource_gated`).
+    resource_gated: Bool,
     /// How long the item's use holds the player: the spell's castTime and channelMaxTime and the
     /// longest of its own cooldown, its global cooldown and its cooldown groups (0 when the
     /// spell has no row).
@@ -75,19 +85,32 @@ pub const no_spell_kind = target_mechanic.Unread(target_type: -1)
 /// Every Item2 row that is not a proxy and whose ItemSpecial names a spell to cast when the item
 /// is activated, in the order of the Item2 table, each from its raw rows.
 pub fn of_tables(tables tables: table_store.Tables) -> List(Expected) {
-  list.filter_map(item2.all(tables), fn(row) {
-    use <- bool.guard(
-      when: int.bitwise_and(row.flags, proxy_flag) != 0,
-      return: Error(Nil),
+  let given =
+    list.filter_map(item2.all(tables), fn(row) {
+      use <- bool.guard(
+        when: int.bitwise_and(row.flags, proxy_flag) != 0,
+        return: Error(Nil),
+      )
+      use special <- result.try(
+        item_special.get(tables:, id: ItemSpecialId(row.item_special_id00))
+        |> result.replace_error(Nil),
+      )
+      case special.spell4_id_on_activate {
+        0 -> Error(Nil)
+        spell4_id -> Ok(#(row, spell4_id))
+      }
+    })
+  let effects =
+    spell_expect.effect_types_of(
+      tables:,
+      spells: list.filter_map(given, fn(item) {
+        spell4.get(tables:, id: Spell4Id(item.1))
+        |> result.map(fn(spell) { #(spell.id, spell) })
+      })
+        |> dict.from_list,
     )
-    use special <- result.try(
-      item_special.get(tables:, id: ItemSpecialId(row.item_special_id00))
-      |> result.replace_error(Nil),
-    )
-    case special.spell4_id_on_activate {
-      0 -> Error(Nil)
-      spell4_id -> Ok(expected_of(tables:, row:, spell4_id:))
-    }
+  list.map(given, fn(item) {
+    expected_of(tables:, row: item.0, spell4_id: item.1, effects:)
   })
 }
 
@@ -95,10 +118,11 @@ fn expected_of(
   tables tables: table_store.Tables,
   row row: item2.Item2,
   spell4_id spell4_id: Int,
+  effects effects: dict.Dict(Int, List(Int)),
 ) -> Expected {
   let spell = spell4.get(tables:, id: Spell4Id(spell4_id))
-  let kind = case spell {
-    Error(Nil) -> no_spell_kind
+  let #(kind, cast_group_id) = case spell {
+    Error(Nil) -> #(no_spell_kind, 0)
     Ok(found) ->
       case
         target_mechanic.rows_of_base(
@@ -106,9 +130,12 @@ fn expected_of(
           base_id: Spell4BaseId(found.spell4_base_id_base_spell),
         )
       {
-        Ok(#(_, mechanics)) -> target_mechanic.of_row(mechanics)
+        Ok(#(base, mechanics)) -> #(
+          target_mechanic.of_row(mechanics),
+          base.target_group_id_cast_group,
+        )
         Error(target_mechanic.NoBaseRow(..))
-        | Error(target_mechanic.NoTargetMechanicsRow(..)) -> no_spell_kind
+        | Error(target_mechanic.NoTargetMechanicsRow(..)) -> #(no_spell_kind, 0)
       }
   }
   Expected(
@@ -128,6 +155,16 @@ fn expected_of(
     target_prerequisite_id: case spell {
       Ok(found) -> found.prerequisite_id_target_cast
       Error(Nil) -> 0
+    },
+    target_max_range: case spell {
+      Ok(found) -> found.target_max_range
+      Error(Nil) -> 0.0
+    },
+    cast_group_id:,
+    effect_types: dict.get(effects, spell4_id) |> result.unwrap([]),
+    resource_gated: case spell {
+      Ok(found) -> spell_expect.resource_gated(row: found)
+      Error(Nil) -> False
     },
     recovery_ms: case spell {
       Ok(found) ->

@@ -121,10 +121,7 @@ pub fn of_choices(
       effect_types: dict.get(effects, row.id) |> result.unwrap([]),
       caster_prerequisite_id: row.prerequisite_id_caster_cast,
       target_prerequisite_id: row.prerequisite_id_target_cast,
-      resource_gated: row.innate_cost_type0 != 0
-        || row.innate_cost_type1 != 0
-        || row.caster_innate_requirement0 != 0
-        || row.caster_innate_requirement1 != 0,
+      resource_gated: resource_gated(row:),
       surges: set.contains(surgers, row.id),
       cast_method: base.cast_method,
       second_press: second_press_of(
@@ -143,6 +140,19 @@ pub const unbuilt_cast_method = 10
 /// The result of a Focus cost the bot cannot pay (`0x1403b3320` case 0xe): the other costs
 /// are refused 50 + the vital slot, 51 to 57.
 const focus_cost_result = 167
+
+/// Whether the spell costs a resource or asks the caster for one: the client may refuse its cast
+/// with a result of `resource_refusals`.
+pub fn resource_gated(row row: spell4.Spell4) -> Bool {
+  row.innate_cost_type0 != 0
+  || row.innate_cost_type1 != 0
+  || row.caster_innate_requirement0 != 0
+  || row.caster_innate_requirement1 != 0
+}
+
+/// The results a cost the bot cannot pay or a requirement it does not meet is refused with:
+/// 50 + the vital slot (51 to 57) and the Focus cost's 167.
+pub const resource_refusals = [51, 52, 53, 54, 55, 56, 57, focus_cost_result]
 
 /// The results a press of the ability may be refused with, and no other, when the bot meets
 /// everything else: 151 for a caster prerequisite the bot's state does not meet, 281 for a
@@ -163,7 +173,7 @@ pub fn explained_refusals(row row: Expected) -> List(Int) {
       False -> []
     },
     case row.resource_gated {
-      True -> [51, 52, 53, 54, 55, 56, 57, focus_cost_result]
+      True -> resource_refusals
       False -> []
     },
   ])
@@ -199,7 +209,7 @@ fn casters_of(
 
 /// The effectType of each Spell4Effects row of the tier-1 spells, in the order of the rows'
 /// ids, by the spell's id.
-fn effect_types_of(
+pub fn effect_types_of(
   tables tables: table_store.Tables,
   spells spells: Dict(Int, spell4.Spell4),
 ) -> Dict(Int, List(Int)) {
