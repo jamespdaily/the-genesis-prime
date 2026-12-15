@@ -1,8 +1,9 @@
-//// The bot measure on the whole server: a bot of each of the twelve class-and-faction
-//// rows plays the tutorial script on a server and clock of its own, then goes on past the
-//// landing through its starting zone's quests, and the table of how far each got (the
-//// checkpoints, then level, last quest and quests finished after the landing) is held to the
-//// committed baseline. The Exile Medic plays the script to the Northern Wilds landing. The
+//// The bot measure on the whole server, in two tests of six rows (one per faction): a bot of
+//// each class-and-faction row of the half plays the tutorial script on a server and clock
+//// of its own, then goes on past the landing through its starting zone's quests, and the
+//// table of how far each got (the checkpoints, then level, last quest and quests finished
+//// after the landing) is held to the committed baseline. The Exile Medic plays the script
+//// to the Northern Wilds landing. The
 //// conditions are the fixture's, not the real world's: the planted world of
 //// `test/fixture/world_data_bot_measure` (the tutorial path's 65 spawn rows and every spawn
 //// row of the landing worlds 426 and 1387, the world database's own), no
