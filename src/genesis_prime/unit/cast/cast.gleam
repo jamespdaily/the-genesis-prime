@@ -559,8 +559,9 @@ fn activation_plan(
 /// The caster's 0x943, the use of an item the client sends from StartItemUseCast
 /// (`opcode.0x943`), decided: the client's cast of the item's spell at the unit
 /// it names. `held_at` says which item the caster holds at a place, `check` is the client's
-/// own checks of the item (genesis_prime/unit/spell/item_use `check`, given the target's
-/// checklist index), `target_of` says what the unit the message names is to the caster's
+/// own checks that come before the spell's (genesis_prime/unit/spell/item_use `check`), and
+/// `late_check` those that come after it (`late_check`, given the target's checklist index),
+/// `target_of` says what the unit the message names is to the caster's
 /// connection, and `in_cast_group` whether the unit is in a TargetGroup (the spell's cast
 /// group, which the client does not test). A use the client would not have sent ends the
 /// connection; one it sends and refuses is refused with its result; one the server has no
@@ -579,14 +580,9 @@ pub fn use_item(
   press press: item_use_message.ItemUse,
   caster caster: Caster,
   held_at held_at: fn(ItemPlace) -> Option(ItemAtPlace),
-  check check: fn(
-    Item2Id,
-    Int,
-    ItemPlace,
-    Option(Int),
-    fn(Int) -> prerequisite.Verdict,
-  ) -> Result(Spell4Id, item_use.Refusal),
-  late_check late_check: fn(Item2Id, Spell4Id, Int, Option(Int)) ->
+  check check: fn(Item2Id, ItemPlace, fn(Int) -> prerequisite.Verdict) ->
+    Result(item_use.Checked, item_use.Refusal),
+  late_check late_check: fn(item_use.Checked, Int, Option(Int)) ->
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
@@ -671,14 +667,9 @@ fn item_used(
   press press: item_use_message.ItemUse,
   caster caster: Caster,
   held_at held_at: fn(ItemPlace) -> Option(ItemAtPlace),
-  check check: fn(
-    Item2Id,
-    Int,
-    ItemPlace,
-    Option(Int),
-    fn(Int) -> prerequisite.Verdict,
-  ) -> Result(Spell4Id, item_use.Refusal),
-  late_check _late_check: fn(Item2Id, Spell4Id, Int, Option(Int)) ->
+  check check: fn(Item2Id, ItemPlace, fn(Int) -> prerequisite.Verdict) ->
+    Result(item_use.Checked, item_use.Refusal),
+  late_check late_check: fn(item_use.Checked, Int, Option(Int)) ->
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
@@ -710,15 +701,7 @@ fn item_used(
       case
         check(
           item,
-          charges,
           press.second_item,
-          // Another player's unit has no checklist index: the client's quest check reads
-          // -1 for it (`0x140398cc0`).
-          case target {
-            activate.Usable(checklist_index:, ..) -> Some(checklist_index)
-            activate.AnotherPlayer -> Some(-1)
-            activate.Unseen -> None
-          },
           activate.checker(
             activations:,
             subject: cast_tick.subject_of(cast:, caster:),
@@ -740,7 +723,7 @@ fn item_used(
               <> int.to_string(prerequisite_type)
               <> ", which the server does not read",
           ))
-        Ok(spell4_id) ->
+        Ok(item_checked) ->
           item_spell_cast(
             cast:,
             caster:,
@@ -754,7 +737,20 @@ fn item_used(
             item:,
             item_cast_of:,
             in_cast_group:,
-            spell4_id: spell4_id.value,
+            spell4_id: item_checked.spell4_id.value,
+            late: fn() {
+              late_check(
+                item_checked,
+                charges,
+                // Another player's unit has no checklist index: the client's quest check
+                // reads -1 for it (`0x140398cc0`).
+                case target {
+                  activate.Usable(checklist_index:, ..) -> Some(checklist_index)
+                  activate.AnotherPlayer -> Some(-1)
+                  activate.Unseen -> None
+                },
+              )
+            },
           )
           |> result.map(fn(checked) {
             case checked {
@@ -762,7 +758,7 @@ fn item_used(
                 ItemChecked(
                   press: ItemPress(
                     client_cast_id:,
-                    spell4_id: spell4_id.value,
+                    spell4_id: item_checked.spell4_id.value,
                     place: press.item,
                     teaches:,
                   ),
@@ -832,6 +828,7 @@ fn item_spell_cast(
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
   spell4_id spell4_id: Int,
+  late late: fn() -> Result(Nil, cast_result.CastResult),
 ) -> Result(#(ActivationChecked, List(Int)), Refusal) {
   let refusal = fn(spell4_id, result) {
     Ok(
@@ -857,20 +854,26 @@ fn item_spell_cast(
       ))
       |> teaching
     shortcut_spell.PlayedOnUser(spell:, teaches:) ->
-      case teaches_nothing_new(teaches:, held: caster.schematics) {
-        True ->
-          refusal(spell4_id, cast_result.SchematicAlreadyKnown) |> teaching
-        False ->
-          item_on_user(
-            cast:,
-            caster:,
-            now_ms:,
-            client_cast_id:,
-            spell:,
-            from: item_cast_of(item),
-          )
-          |> result.map(fn(checked) { #(checked, teaches) })
-      }
+      item_on_user(
+        cast:,
+        caster:,
+        now_ms:,
+        client_cast_id:,
+        spell:,
+        from: item_cast_of(item),
+      )
+      |> after_the_spells_checks(late:, spell4_id:, refusal:)
+      |> result.try(fn(checked) {
+        case checked {
+          ActivationPassed(..) ->
+            case teaches_nothing_new(teaches:, held: caster.schematics) {
+              True -> refusal(spell4_id, cast_result.SchematicAlreadyKnown)
+              False -> Ok(checked)
+            }
+          ActivationAnswered(..) -> Ok(checked)
+        }
+      })
+      |> result.map(fn(checked) { #(checked, teaches) })
     shortcut_spell.OnAUnit ->
       item_on_a_unit(
         cast:,
@@ -883,15 +886,40 @@ fn item_spell_cast(
         activations:,
         in_cast_group:,
         spell4_id:,
+        late:,
         refusal:,
       )
+      |> after_the_spells_checks(late:, spell4_id:, refusal:)
       |> teaching
   }
 }
 
+/// The checks StartItemUseCast makes once the spell's own checks have let the press through
+/// (`item_use.late_check`: charges, level, quest): the answer of `checked` when it is a
+/// refusal, else the first of these that refuses. Nothing is spent before the cast starts,
+/// so a refusal here leaves the state as it was.
+fn after_the_spells_checks(
+  checked checked: Result(ActivationChecked, Refusal),
+  late late: fn() -> Result(Nil, cast_result.CastResult),
+  spell4_id spell4_id: Int,
+  refusal refusal: fn(Int, cast_result.CastResult) ->
+    Result(ActivationChecked, Refusal),
+) -> Result(ActivationChecked, Refusal) {
+  use found <- result.try(checked)
+  case found {
+    ActivationPassed(..) ->
+      case late() {
+        Ok(Nil) -> checked
+        Error(result) -> refusal(spell4_id, result)
+      }
+    ActivationAnswered(..) -> checked
+  }
+}
+
 /// Whether an item that teaches recipes teaches none the player lacks: refused 180
-/// (SchematicAlreadyKnown, Spell4CastResult row 180), before the costs and the spend. The client
-/// never produces 180, so when to send it is the server's choice.
+/// (SchematicAlreadyKnown, Spell4CastResult row 180), after the spell's checks and the
+/// quest's, before the spend. The client never produces 180, so when to send it is the
+/// server's choice.
 fn teaches_nothing_new(
   teaches teaches: List(Int),
   held held: Set(Int),
@@ -963,6 +991,7 @@ fn item_on_a_unit(
   activations activations: activate.Activations,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
   spell4_id spell4_id: Int,
+  late late: fn() -> Result(Nil, cast_result.CastResult),
   refusal refusal: fn(Int, cast_result.CastResult) ->
     Result(ActivationChecked, Refusal),
 ) -> Result(ActivationChecked, Refusal) {
@@ -992,8 +1021,13 @@ fn item_on_a_unit(
       // gates the objectives `by_item` leaves uncounted.
       case target {
         activate.Unseen -> refusal(spell4_id, cast_result.NoTarget)
+        // The server's own 100 comes after the client's quest check, which reads -1 for
+        // another player's unit.
         activate.AnotherPlayer ->
-          refusal(spell4_id, cast_result.TargetIsNotUseable)
+          refusal(spell4_id, case late() {
+            Error(result) -> result
+            Ok(Nil) -> cast_result.TargetIsNotUseable
+          })
         activate.Usable(
           creature_id:,
           spawn_id:,

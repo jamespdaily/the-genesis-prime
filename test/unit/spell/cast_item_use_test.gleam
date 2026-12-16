@@ -169,23 +169,13 @@ fn used_with(
         _, _ -> None
       }
     },
-    check: fn(item, charges, second_item, target_checklist_index, prerequisite) {
-      item_use.check(
-        tables:,
-        item:,
-        charges:,
-        player_level: caster.player.level,
-        quests: caster.quests,
-        second_item:,
-        target_checklist_index:,
-        prerequisite:,
-      )
+    check: fn(item, second_item, prerequisite) {
+      item_use.check(tables:, item:, second_item:, prerequisite:)
     },
-    late_check: fn(item, spell4_id, charges, target_checklist_index) {
+    late_check: fn(checked, charges, target_checklist_index) {
       item_use.late_check(
         tables:,
-        item:,
-        spell4_id:,
+        checked:,
         charges:,
         player_level: caster.player.level,
         quests: caster.quests,
@@ -970,7 +960,11 @@ pub fn an_item_use_spends_only_when_its_cast_starts_test() -> Nil {
         refused: #(0, 22),
       ),
       Refusing(
-        ..grenade_row("a charged item holding none is 25", 25, activate.Unseen),
+        ..grenade_row(
+          "a charged item holding none is 25, once the spell's checks pass: Spell4 1274 is cast at a unit within 1 m",
+          25,
+          shown(creature_id: a_farmhand, metres: 0.5),
+        ),
         held: Some(charged_item),
         caster: standing(level: 50, quests: quest_support.view_of(rows: [])),
         charges: 0,
@@ -2070,7 +2064,7 @@ pub fn an_item_whose_target_prerequisite_fails_is_refused_281_before_its_quest_2
       caster: questless(),
       item: 12_639,
       target: shown(creature_id: 20_794, metres: 10.0),
-      at: 1000,
+      at: 5000,
     ))
   }
   assert pressed(cast_state.new()) == #(24_501, 28)

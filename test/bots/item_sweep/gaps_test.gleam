@@ -29,19 +29,21 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap names the 285 the server answers for a spell it does not build"
   assert says(["285", "1400", "name no refusal"])
     as "a gap counts the 285 where the rows name no refusal"
-  assert says(["285", "72", "272", "15", "prerequisite is not evaluated"])
+  assert says(["285", "72", "273", "18", "prerequisite is not evaluated"])
     as "a gap counts the 285 behind each prerequisite the rows allow"
-  assert says(["refuses 28", "5 items", "7 whose rows put 281 first"])
-    as "a gap counts the 28 the server gives before a prerequisite of the client's"
-  assert says(["12 yards", "105", "6 items"])
+  assert says(["285", "50", "quest's 28", "checks the spell before the quest"])
+    as "a gap counts the 285 where the rows name the quest's 28 first"
+  assert !says(["refuses 28"])
+    as "no gap counts a 28 the server gives before a prerequisite of the client's: it answers them in the client's order"
+  assert says(["12 yards", "105", "11 items"])
     as "a gap counts the 105 the character's distance of 12 yards gives"
-  assert says(["89", "2 items", "cast group"])
+  assert says(["89", "18 items", "cast group"])
     as "a gap counts the 89 the creature outside the spell's target group gives"
   assert says(["180", "earlier in the run", "schematic"])
     as "a gap names the 180 an earlier item's schematic gives"
   assert says(["no target", "684", "316", "245", "119"])
     as "a gap counts the no target answers by what their spells hold"
-  assert says(["ground", "position"])
+  assert says(["ground", "position", "91", "1 item whose rows name a quest"])
     as "a gap names the position a ground spell's use carries"
   assert gaps.breaches(entries:) == []
     as "each sentence holds no change-log word and each entry is whole"

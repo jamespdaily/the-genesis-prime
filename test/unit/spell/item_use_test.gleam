@@ -25,7 +25,7 @@ import genesis_prime/data/message/cast_result.{
 }
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/table/id.{
-  type Spell4Id, Item2Id, ItemSpecialId, Spell4Id,
+  type Item2Id, type Spell4Id, Item2Id, ItemSpecialId, Spell4Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_special
@@ -100,6 +100,38 @@ fn security_log(
   ])
 }
 
+/// The client's checks of an item in its order, as the cast rule runs them: the item's own
+/// (`check`), then, the spell's press check being the cast rule's, the late ones
+/// (`late_check`).
+fn checked_in_full(
+  tables tables: table_store.Tables,
+  item item: Item2Id,
+  charges charges: Int,
+  player_level player_level: Int,
+  quests quests: QuestView,
+  second_item second_item: ItemPlace,
+  target_checklist_index target_checklist_index: option.Option(Int),
+  prerequisite prerequisite: fn(Int) -> prerequisite.Verdict,
+) -> Result(id.Spell4Id, item_use.Refusal) {
+  use checked <- result.try(item_use.check(
+    tables:,
+    item:,
+    second_item:,
+    prerequisite:,
+  ))
+  let spell4_id = checked.spell4_id
+  item_use.late_check(
+    tables:,
+    checked:,
+    charges:,
+    player_level:,
+    quests:,
+    target_checklist_index:,
+  )
+  |> result.map(fn(_) { spell4_id })
+  |> result.map_error(fn(result) { item_use.Declined(spell4_id:, result:) })
+}
+
 fn used(
   tables tables: table_store.Tables,
   item item: Int,
@@ -107,7 +139,7 @@ fn used(
   quests quests: QuestView,
   target target: option.Option(Int),
 ) -> Result(id.Spell4Id, item_use.Refusal) {
-  item_use.check(
+  checked_in_full(
     tables:,
     item: Item2Id(item),
     charges: 0,
@@ -149,7 +181,7 @@ pub fn an_item_casts_the_spell_its_item_special_names_test() -> Nil {
 
 pub fn a_non_proxy_item_still_casts_its_own_spell_test() -> Nil {
   use <- owned_test.run(10_000)
-  assert item_use.check(
+  assert checked_in_full(
       tables: character_tables.shared(),
       item: Item2Id(dep_item),
       charges: 1,
@@ -436,7 +468,7 @@ pub fn a_second_item_place_is_sent_only_for_an_item_on_item_spell_test() -> Nil 
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
   let check = fn(second_item) {
-    item_use.check(
+    checked_in_full(
       tables:,
       item: Item2Id(grenade),
       charges: 0,
@@ -545,7 +577,7 @@ pub fn a_charged_item_is_refused_25_only_at_0_charges_test() -> Nil {
           },
         ]),
       )
-      assert item_use.check(
+      assert checked_in_full(
           tables:,
           item: Item2Id(charged_item),
           charges: row.charges,
@@ -581,7 +613,7 @@ pub fn an_item_prerequisite_is_judged_before_the_level_test() -> Nil {
     #("requiredLevel", Integer(10)),
   ])
   let used_with = fn(verdict) {
-    item_use.check(
+    checked_in_full(
       tables:,
       item: Item2Id(grenade),
       charges: 0,
@@ -613,7 +645,7 @@ pub fn an_item_prerequisite_is_judged_before_the_level_test() -> Nil {
 
 pub fn an_item_with_no_prerequisite_is_not_judged_test() -> Nil {
   use <- owned_test.run(10_000)
-  assert item_use.check(
+  assert checked_in_full(
       tables: character_tables.shared(),
       item: Item2Id(generic_item),
       charges: 0,
@@ -632,7 +664,7 @@ pub fn a_second_item_place_the_client_never_sends_is_refused_whatever_the_level_
   use tables <- fixture_tables.changed(table: "Item2", id: grenade, with: [
     #("requiredLevel", Integer(10)),
   ])
-  assert item_use.check(
+  assert checked_in_full(
       tables:,
       item: Item2Id(grenade),
       charges: 0,
@@ -655,11 +687,18 @@ pub fn the_late_checks_refuse_charges_25_before_level_26_before_the_quest_28_tes
     #("maxCharges", Integer(99)),
     #("requiredLevel", Integer(10)),
   ])
+  let assert Ok(checked) =
+    item_use.check(
+      tables:,
+      item: Item2Id(grenade),
+      second_item: ItemPlace(location: 300, bag_index: 0xffffffff),
+      prerequisite: fn(_) { prerequisite.Passes },
+    )
+    as "the grenade passes the item's own checks"
   let late = fn(charges, level) {
     item_use.late_check(
       tables:,
-      item: Item2Id(grenade),
-      spell4_id: Spell4Id(26_663),
+      checked:,
       charges:,
       player_level: level,
       quests: quest_support.view_of(rows: []),
@@ -674,8 +713,7 @@ pub fn the_late_checks_refuse_charges_25_before_level_26_before_the_quest_28_tes
     as "the level met gives the quest's 28"
   assert item_use.late_check(
       tables:,
-      item: Item2Id(grenade),
-      spell4_id: Spell4Id(26_663),
+      checked:,
       charges: 1,
       player_level: 10,
       quests: grenade_quest_accepted(),
