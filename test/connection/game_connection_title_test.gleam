@@ -76,8 +76,7 @@ pub fn title_grants_the_title_through_the_character_and_a_second_grant_says_so_t
   let #(state, taken) = dev_support.said(state:, text: "!title 1")
   let assert AskStore(
     store.Titles(store.SaveTitle(title_id:, received_unix_seconds:, ..)) as asked,
-  ) =
-    support.ask_request(taken)
+  ) = support.ask_request(taken)
     as "the line asks the store to save the title"
   assert title_id == 1 as "the title the line names"
   assert support.written_ids(taken) == [frame_0x1c2]

@@ -271,11 +271,7 @@ pub type Kind {
   /// (a grant of `!title`, or the title of an achievement earned): the held list and the one 0x18A
   /// wait for the store's answer. `source` says which, and for an achievement the titles that wait
   /// behind this one.
-  SavingTitle(
-    title_id: Int,
-    received_unix_seconds: Int,
-    source: TitleSource,
-  )
+  SavingTitle(title_id: Int, received_unix_seconds: Int, source: TitleSource)
   /// The CharacterTitle `title_id` the store is asked to mark revoked (a `!title revoke`): the
   /// held list and the one 0x18A with the revoked bit wait for the store's answer.
   RevokingTitle(title_id: Int)

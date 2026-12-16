@@ -391,6 +391,13 @@ pub fn a_titles_received_time_and_revoked_flag_round_trip_through_the_store_test
   assert loaded(store:, account:, character_id: mine)
     == [HeldTitle(title_id: 4, revoked: True, received_unix_seconds: received)]
     as "a load gives the flag set and the received time kept"
+  // The load raised the epoch again.
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   assert revoke(store:, account:, character_id: mine, epoch:, title_id: 4)
     == TitleAlreadyStored
     as "a second revoke changes nothing"

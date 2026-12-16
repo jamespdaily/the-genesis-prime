@@ -2124,16 +2124,19 @@ fn titles_left_out_warned(
   now_unix_seconds now_unix_seconds: Int,
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  list.map(title_grant.entries(tables:, held:, now_unix_seconds:).left_out, fn(title) {
-    Warn(
-      text: "a play of character "
-      <> int.to_string(character_number(character))
-      <> " leaves out title "
-      <> int.to_string(title.0)
-      <> " because "
-      <> title_grant.refusal_text(refusal: title.1),
-    )
-  })
+  list.map(
+    title_grant.entries(tables:, held:, now_unix_seconds:).left_out,
+    fn(title) {
+      Warn(
+        text: "a play of character "
+        <> int.to_string(character_number(character))
+        <> " leaves out title "
+        <> int.to_string(title.0)
+        <> " because "
+        <> title_grant.refusal_text(refusal: title.1),
+      )
+    },
+  )
 }
 
 /// 0x856 for a play, and nothing for a join from inside the world. The client keeps the

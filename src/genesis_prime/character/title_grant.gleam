@@ -135,20 +135,28 @@ pub type Revocation {
   AlreadyRevoked
 }
 
-/// What a revoke of the title `title_id` does for a character that owns `owned`.
 pub fn revocation(
-  owned _owned: List(HeldTitle),
-  title_id _title_id: Int,
+  owned owned: List(HeldTitle),
+  title_id title_id: Int,
 ) -> Revocation {
-  NotOwned
+  case list.find(owned, fn(held) { held.title_id == title_id }) {
+    Error(Nil) -> NotOwned
+    Ok(HeldTitle(revoked: True, ..)) -> AlreadyRevoked
+    Ok(_) -> Revokes
+  }
 }
 
 /// The owned set with the title `title_id` marked revoked, or as it was when it is not owned.
 pub fn with_revoked(
   owned owned: List(HeldTitle),
-  title_id _title_id: Int,
+  title_id title_id: Int,
 ) -> List(HeldTitle) {
-  owned
+  list.map(owned, fn(held) {
+    case held.title_id == title_id {
+      True -> HeldTitle(..held, revoked: True)
+      False -> held
+    }
+  })
 }
 
 /// The entries of 0x18B for the owned set, and the ids it leaves out, each with its reason.

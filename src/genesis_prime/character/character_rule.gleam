@@ -5467,7 +5467,7 @@ fn settle_chosen(
 /// A development command's `!title`: the grant of the CharacterTitle `title_id`
 /// (`title_grant.decide`). A title that is granted is asked of the store, with the epoch of the
 /// login as the fence, and is the character's only at the answer (`titles_answered`). A title
-/// the character holds, one the table lacks and one with a lifetime change nothing, are not asked
+/// the character holds and one the table lacks change nothing, and are not asked
 /// of the store, and are told on one system line.
 fn title_chosen(
   state state: State,
@@ -5647,22 +5647,90 @@ fn titles_answered(
   }
 }
 
-/// A development command's `!title revoke`: not built yet.
+/// A development command's `!title revoke` (`title_grant.revocation`): a title the character
+/// owns and that is not revoked is asked of the store, with the epoch of the login as the fence,
+/// and is revoked only at the answer (`title_revoke_answered`). A title the character does not
+/// own, or has revoked already, is not asked of the store and is told on one system line.
 fn title_revoked(
   state state: State,
-  rules _rules: Rules,
-  title_id _title_id: Int,
+  rules rules: Rules,
+  title_id title_id: Int,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let info = Log(level: LogInfo, text: "dev command !title revoke")
+  let named = "title " <> int.to_string(title_id)
+  let told = fn(text) {
+    let #(state, written) =
+      writing(state:, frames: [chat.system_line_frame(text:)])
+    #(state, [info, ..written])
+  }
+  case title_grant.revocation(owned: state.titles, title_id:) {
+    title_grant.Revokes -> {
+      let #(state, asked) =
+        asks_store(
+          state:,
+          request: store.Titles(store.RevokeTitle(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            title_id:,
+          )),
+          kind: character_ask.RevokingTitle(title_id:),
+        )
+      #(state, [info, ..asked])
+    }
+    title_grant.NotOwned -> told(named <> " is not held")
+    title_grant.AlreadyRevoked -> told(named <> " is already revoked")
+  }
 }
 
-/// The store's answer to the revoke of a title: not built yet.
+/// The store's answer to the revoke of a title. A flag the store set, or one an earlier revoke
+/// whose answer was not seen had set, marks the entry revoked: the client is sent 0x18A with the
+/// revoked bit, then one system line. A character a later login holds, a title the store has no
+/// row for, or a value the database refused changes nothing: it is logged and told on one line.
 fn title_revoke_answered(
   state state: State,
-  title_id _title_id: Int,
-  answer _answer: store.TitlesAnswer,
+  title_id title_id: Int,
+  answer answer: store.TitlesAnswer,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let named = "title " <> int.to_string(title_id)
+  let revoke_named = "the revoke of the " <> named
+  let not_revoked = fn(log: Out) {
+    let #(state, written) =
+      writing(state:, frames: [
+        chat.system_line_frame(text: named <> " was not revoked"),
+      ])
+    #(state, [log, ..written])
+  }
+  case answer {
+    store.TitleSaved | store.TitleAlreadyStored -> {
+      let #(state, written) =
+        writing(
+          state: State(
+            ..state,
+            titles: title_grant.with_revoked(owned: state.titles, title_id:),
+          ),
+          frames: [
+            character_frame.revoked_title_frame(title_id:),
+            chat.system_line_frame(text: named <> " revoked"),
+          ],
+        )
+      #(state, written)
+    }
+    store.TitleNotHeld ->
+      not_revoked(not_held_log(named: revoke_named, holder: "a later login"))
+    store.TitleNotOwned ->
+      not_revoked(Log(
+        level: LogWarning,
+        text: revoke_named
+          <> " changed nothing: the store holds no row of the title, which the character owns",
+      ))
+    store.TitleRefused(constraint:) ->
+      not_revoked(refused_log(
+        named: revoke_named,
+        constraint:,
+        undone: "revoked",
+      ))
+  }
 }
 
 /// The player picked the title `title_id` in the character window (0x078E): a title the character

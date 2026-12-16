@@ -716,7 +716,14 @@ fn titles(
         title_id:,
         received_unix_seconds:,
       )
-    store.RevokeTitle(..) -> Ok(store.TitleNotOwned)
+    store.RevokeTitle(account_id:, character_id:, session_epoch:, title_id:) ->
+      title_revoked(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        title_id:,
+      )
     store.SaveShownTitle(account_id:, character_id:, session_epoch:, title_id:) ->
       shown_title_saved(
         pool:,
@@ -757,6 +764,43 @@ fn title_saved(
         sql.SaveCharacterTitlesRow(held: _, stored: 0) ->
           store.TitleAlreadyStored
         sql.SaveCharacterTitlesRow(held: _, stored: _) -> store.TitleSaved
+      }
+    },
+    refused: fn(constraint) { store.TitleRefused(constraint:) },
+  )
+}
+
+/// The revoke of a title: one transaction, the character's row lock and then
+/// revoke_character_titles.sql. A flag set is `TitleSaved`, a row revoked already
+/// `TitleAlreadyStored`, a title the character has no row for `TitleNotOwned`, a character a
+/// later login holds `TitleNotHeld`, and a refusal of a check `TitleRefused`.
+fn title_revoked(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  title_id title_id: Int,
+) -> Result(store.TitlesAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.revoke_character_titles(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        title_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.RevokeCharacterTitlesRow(held: 0, ..) -> store.TitleNotHeld
+        sql.RevokeCharacterTitlesRow(owned: 0, ..) -> store.TitleNotOwned
+        sql.RevokeCharacterTitlesRow(revoked: 0, ..) -> store.TitleAlreadyStored
+        sql.RevokeCharacterTitlesRow(..) -> store.TitleSaved
       }
     },
     refused: fn(constraint) { store.TitleRefused(constraint:) },

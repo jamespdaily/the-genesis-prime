@@ -10,8 +10,9 @@
 ////   the same no-answer as one that was not running.
 
 import genesis_prime/character/character_ask.{
-  Answered, ByDevCommand, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
-  NotAsked, NotRunning, ReadSavingTitle, ReadStore, SavingTitle, StoppedWaiting,
+  Answered, ByDevCommand, EndedBeforeAnswer, Lost, Mapped, Misdirected,
+  NoAnswerInTime, NotAsked, NotRunning, ReadSavingTitle, ReadStore, SavingTitle,
+  StoppedWaiting,
 }
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/store/store

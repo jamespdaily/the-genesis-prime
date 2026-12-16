@@ -14,7 +14,9 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/generic_error.{GenericError}
 import genesis_prime/data/message/leave_world.{LeaveWorld}
 import genesis_prime/data/message/owned_title_entry.{type OwnedTitleEntry}
-import genesis_prime/data/message/owned_title_update.{OwnedTitleUpdate}
+import genesis_prime/data/message/owned_title_update.{
+  type OwnedTitleUpdate, OwnedTitleUpdate,
+}
 import genesis_prime/data/message/owned_titles.{OwnedTitles}
 import genesis_prime/data/message/path_experience.{PathExperience}
 import genesis_prime/data/message/supply_satchel_update.{SupplySatchelUpdate}
@@ -148,11 +150,27 @@ pub fn path_experience_frame(total total: Int) -> Frame {
 /// shows its alert, the text for a title not owned before when the already-owned bit is 0
 /// (`opcode.0x18a`, handler `0x1403ca390`), and the title is not revoked.
 pub fn owned_title_frame(title_id title_id: Int) -> Frame {
-  let body =
-    bit_stream.must(
-      OwnedTitleUpdate(title_id:, already_owned: 0, revoked: 0),
-      owned_title_update.encode,
-    )
+  owned_title_update_frame(update: OwnedTitleUpdate(
+    title_id:,
+    already_owned: 0,
+    revoked: 0,
+  ))
+}
+
+/// 0x18A for a title the character owns and was just stripped of: with the revoked bit set the
+/// client marks the entry it holds revoked, and only an entry it holds (`opcode.0x18a`, handler
+/// `0x1403ca390`), so the already-owned bit is 1 and the alert is the client's text for a lost
+/// title.
+pub fn revoked_title_frame(title_id title_id: Int) -> Frame {
+  owned_title_update_frame(update: OwnedTitleUpdate(
+    title_id:,
+    already_owned: 1,
+    revoked: 1,
+  ))
+}
+
+fn owned_title_update_frame(update update: OwnedTitleUpdate) -> Frame {
+  let body = bit_stream.must(update, owned_title_update.encode)
   Frame(message_id: owned_title_update.message_id, body:)
 }
 
