@@ -48,8 +48,8 @@ const restriction_zone = 141
 
 const listing_zone = 137
 
-/// Where a new character stands: no challenge is listed in it.
-const start_zone = 1100
+/// A zone with a WorldZone row and no challenge in it or in its parents: the log lists nothing there.
+const start_zone = 12
 
 /// Creature2 22499 is in TargetGroup 2390, a group of 2345, the target of challenge 220.
 const target_creature = 22_499
@@ -176,6 +176,15 @@ fn third(of goals: List(Int)) -> Int {
   list.drop(goals, 2) |> list.first |> result.unwrap(0)
 }
 
+/// The ids of the challenge's own frames among those a step writes: the zone's and the
+/// terrain's frames are other rules' and are left out.
+fn challenge_frames(outs outs: List(Out)) -> List(Int) {
+  driver.written_ids(outs:)
+  |> list.filter(fn(id) {
+    id == records_id || id == event_id || id == reward_track_id
+  })
+}
+
 pub fn the_challenge_log_lists_the_zones_challenges_the_way_the_client_reads_them_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
@@ -188,7 +197,7 @@ pub fn the_challenge_log_lists_the_zones_challenges_the_way_the_client_reads_the
     driver.steps(state: entered.character, rules:, messages: [
       driver.a_zone_changed(world_zone_id: restriction_zone, from:),
     ])
-  assert driver.written_ids(outs:) == [records_id]
+  assert challenge_frames(outs:) == [records_id]
     as "entering zone 141 sends one 0xC7: the zone and its parent are the zones the log groups by"
   let records = records_of(outs:)
   assert list.map(records, fn(record) { record.challenge_id }) == expected
@@ -222,8 +231,8 @@ pub fn the_challenge_log_lists_the_zones_challenges_the_way_the_client_reads_the
     driver.steps(state: listed, rules:, messages: [
       driver.a_terrain_ready(world_zone_id: restriction_zone, from:),
     ])
-  assert driver.written_ids(outs:) == []
-    as "the terrain of the zone the log already lists sends nothing"
+  assert challenge_frames(outs:) == []
+    as "the terrain of the zone the log already lists sends no challenge frame"
   // A zone with no challenge clears the list the client holds.
   let #(_, outs) =
     driver.steps(state: listed, rules:, messages: [
@@ -231,18 +240,18 @@ pub fn the_challenge_log_lists_the_zones_challenges_the_way_the_client_reads_the
     ])
   assert events_of(outs:) == [#(0, 13, 0)]
     as "leaving for a zone with none sends kind 13 on id 0, which has no row, and the client empties its records"
-  assert driver.written_ids(outs:) == [event_id]
+  assert challenge_frames(outs:) == [event_id]
   // An empty zone lists none.
   let #(_, outs) =
     driver.steps(state: entered.character, rules:, messages: [
       driver.a_zone_changed(world_zone_id: start_zone, from:),
     ])
-  assert driver.written_ids(outs:) == []
+  assert challenge_frames(outs:) == []
     as "a zone with no challenge sends no 0xC7, and no kind 13 as the client holds none"
 }
 
 pub fn a_challenge_counts_its_tiers_and_ends_with_one_result_and_one_reward_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let #(entered, rules) = driver.a_player_in(tables:, level: 3, quests: [])
   let from = entered.unit.address
@@ -253,7 +262,7 @@ pub fn a_challenge_counts_its_tiers_and_ends_with_one_result_and_one_reward_test
     ])
   let #(started, start) =
     one_step(state: started, rules:, message: chosen(challenge, activate))
-  assert driver.written_ids(outs: start) == [records_id, event_id]
+  assert challenge_frames(outs: start) == [records_id, event_id]
     as "a start sends the active record, then kind 1"
   let assert [record] = records_of(outs: start)
   assert #(record.challenge_id, record.active, record.unlocked)
@@ -326,17 +335,17 @@ pub fn a_challenge_counts_its_tiers_and_ends_with_one_result_and_one_reward_test
     as "a challenge ended by time gives no reward"
   let #(_, twice) =
     driver.steps_at(state: timed, rules:, ms: time_limit_ms, messages: [timer])
-  assert driver.written_ids(outs: twice) == []
+  assert challenge_frames(outs: twice) == []
     as "a second firing of the timer sends nothing: one result"
 }
 
 pub fn a_challenge_choice_out_of_zone_over_its_limit_or_malformed_is_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let #(entered, rules) = driver.a_player_in(tables:, level: 3, quests: [])
   let from = entered.unit.address
   let silent = fn(outs) {
-    driver.written_ids(outs:) == [] && !breaks(outs:) && !driver.ends(outs:)
+    challenge_frames(outs:) == [] && !breaks(outs:) && !driver.ends(outs:)
   }
   // Out of the zone: not listed where the player is, and not in the restriction zone.
   let #(_, outs) =
@@ -364,15 +373,23 @@ pub fn a_challenge_choice_out_of_zone_over_its_limit_or_malformed_is_refused_tes
     driver.steps(state: listed, rules:, messages: [chosen(182, activate)])
   assert silent(outs)
     as "a start of challenge 182, of type 1 and so never listed, gets no frame"
-  // Another challenge is active.
+  // Another challenge is active: zone 36 lists several first-scope challenges restricted to it.
+  let #(in_zone_36, _) =
+    driver.steps(state: entered.character, rules:, messages: [
+      driver.a_zone_changed(world_zone_id: 36, from:),
+    ])
+  let assert [first, second, ..] =
+    in_scope_in(tables:, zones: [36])
+    |> list.filter(fn(id) {
+      let assert Ok(row) = challenge_table.get(tables:, id: id.ChallengeId(id))
+      row.world_zone_id_restriction == 36
+    })
   let #(active, _) =
-    driver.steps(state: listed, rules:, messages: [chosen(challenge, activate)])
-  let others =
-    in_scope_in(tables:, zones: [restriction_zone, listing_zone])
-    |> list.filter(fn(id) { id != challenge })
-  let assert [other, ..] = others
+    driver.steps(state: in_zone_36, rules:, messages: [
+      chosen(first, activate),
+    ])
   let #(_, outs) =
-    driver.steps(state: active, rules:, messages: [chosen(other, activate)])
+    driver.steps(state: active, rules:, messages: [chosen(second, activate)])
   assert silent(outs)
     as "a start while another challenge is active gets no frame"
   // Over its limit: completionCount 1 and one kill for each tier.
@@ -407,7 +424,7 @@ pub fn a_challenge_choice_out_of_zone_over_its_limit_or_malformed_is_refused_tes
   // Malformed: no row, a choice the server never gets, an answer to a share nobody sent.
   let malformed = fn(message) {
     let #(_, outs) = driver.steps(state: listed, rules:, messages: [message])
-    breaks(outs:) && driver.written_ids(outs:) == []
+    breaks(outs:) && challenge_frames(outs:) == []
   }
   assert malformed(chosen(16_000, activate))
     as "a challenge id with no row ends the connection"

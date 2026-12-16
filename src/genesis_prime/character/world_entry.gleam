@@ -173,6 +173,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/bind_point_held
+import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{
   type State as CharacterState, Saves, State as CharacterState,
 }
@@ -1497,6 +1498,14 @@ pub fn joined(
               faction: character.faction_id,
               held: set.new(),
             )
+          // The Challenge log of the zone the character enters.
+          let challenged =
+            challenge.entered_zone(
+              tables:,
+              book: challenge.new(),
+              now_ms: now.monotonic_ms,
+              world_zone_id: start_place.world_zone_id(place),
+            )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
           // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the friendship lists
           // and 0x856 at a play, the quest log, the items, the loadout and the path.
@@ -1560,6 +1569,7 @@ pub fn joined(
                 )),
               ],
               list.map(path_log.frames(paths:), Send),
+              list.map(challenged.frames, Send),
               housing_sent(
                 owner: character_id_number,
                 realm_id:,
@@ -1642,6 +1652,7 @@ pub fn joined(
               loot_holder:,
               achievements_owed: [],
               logged: set.new(),
+              challenges: challenged.book,
             ),
             told: told_after(entry:),
             start:,
@@ -2554,10 +2565,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the mail list (0x5A3): the client's empty inbox needs no message, and the server stores no mail",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the challenge records (0xC7): they need the Challenge table, which the server does not load, and a state of the player's challenges",
     ),
     gap.Entry(
       area: "World entry",

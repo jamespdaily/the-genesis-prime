@@ -44,7 +44,7 @@ fn ids(frames frames: List(Frame)) -> List(Int) {
 }
 
 pub fn a_challenge_plays_on_the_wire_with_the_log_the_update_and_the_result_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
     #("Challenge", challenge, [

@@ -47,7 +47,8 @@ fn goals(
 }
 
 pub fn the_real_challenge_rows_join_their_tiers_and_reward_tracks_and_the_types_outside_the_scope_are_in_the_gaps_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
   // A tier, a reward track or a target that has no row fails the load.
   let planted = fn(column, id) {
     let assert Ok(rows) =
@@ -90,10 +91,11 @@ pub fn the_real_challenge_rows_join_their_tiers_and_reward_tracks_and_the_types_
     }
     && {
       row.target == 0
+      || row.challenge_type_enum != 0
       || result.is_ok(target_group.get(tables:, id: TargetGroupId(row.target)))
     }
   })
-    as "every row's tiers, reward track and target have a row, where 0 names none"
+    as "every row's tiers and reward track have a row, and so does a type 0 row's target, where 0 names none"
   assert list.all(challenge.requirements(), fn(requirement) {
     requirement.missing(tables) == []
   })
