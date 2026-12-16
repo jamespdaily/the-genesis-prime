@@ -48,3 +48,40 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
   assert gaps.breaches(entries:) == []
     as "each sentence holds no change-log word and each entry is whole"
 }
+
+/// The gap that counts the "no target" answers says what the sweep now reads of them: the
+/// child casts a Proxy row gives (315 give them, item 74063 gives none), the recipes of the 245
+/// GiveSchematic rows, the 119 with no effect row and the 4 with other effects, and that the item
+/// is consumed in 676 and kept in 8. It no longer says the sweep reads no effect, and it leaves
+/// open whether retail sends a Proxy's child as its own cast.
+pub fn the_gap_text_states_the_gave_counts_and_676_consumed_8_kept_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let assert [entry] =
+    list.filter(gaps.registry(), fn(entry) {
+      entry.area == "Item sweep"
+      && string.contains(entry.missing, "answers \"no target\"")
+    })
+    as "one gap counts the no target answers"
+  let text = entry.missing
+  list.each(
+    [
+      "684",
+      "315 gave a child cast",
+      "74063",
+      "aims at the area",
+      "245",
+      "119",
+      "676 consumed, 8 kept",
+      "retail",
+    ],
+    fn(part) {
+      assert string.contains(text, part)
+        as { "the gap text names " <> part <> ": " <> text }
+    },
+  )
+  assert !string.contains(text, "73584") && !string.contains(text, "129 s")
+    as "the gap names no second exception and no unmeasured timing"
+  assert !string.contains(text, "reads no effect")
+    as "the sweep reads the effect now"
+}

@@ -132,8 +132,9 @@ import gleam/string
 /// 278 with the bot measure's two halves: the one test of twelve bots is two tests of six, the Exile rows and the Dominion rows, so each runs in a leg of its own and the wall time of the measure is the longer half. The bots play on real connections to a server of their own, which no layer below holds.
 /// 279 with the age limit of a test's wait for a node's output: a node that prints nothing more by its age limit is killed and what it printed is kept, which only a real node shows.
 /// 280 with the opened loot bag: a player holding a bag of Item2 49996 sends the client's 0x015E for it and is answered, after the store saved, with the 0x0148 of the bag and the 0x0111 of the recorded item, both of the reason Salvage, and the store holds the item and not the bag. No layer below holds the socket, the roll's entropy, the store's one commit of the bag's removal with the item and the frames together.
-/// 281 and 282 with the Exile Medic's three-seed bot test and the guardian fight (one Medic against one Crystal Guardian on a server of its own). The bots play on real connections to a server of their own, which no layer below holds.
-pub const ceiling = 282
+/// 281 with the item sweep's gave line: a bot that uses an item whose spell is cast at no one (a Proxy item and a recipe item) and prints the buff or recipe the use gave, each judged by the 0x07ff child cast or the 0x085F the server writes to the bot's socket, which no layer below holds together with the sweep's own grant and use.
+/// 282 and 283 with the Exile Medic's three-seed bot test and the guardian fight (one Medic against one Crystal Guardian on a server of its own). The bots play on real connections to a server of their own, which no layer below holds.
+pub const ceiling = 283
 
 /// A function that starts the server's listener or application.
 pub type Starter {
