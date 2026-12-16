@@ -23,6 +23,7 @@
 ////   30001 and above, and the creatures the fixture holds. The real-data tests are skipped where the
 ////   client's files are absent.
 
+import character/character_loot_support as loot
 import character/quest/dorian_support
 import genesis_prime/character/achievement_earn.{
   type Subject, KilledUnit, LevelReached, ReputationLevel, UsedUnit,
@@ -570,4 +571,47 @@ pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing
       },
     )
   })
+}
+
+pub fn a_creature_used_owes_no_type_2_row_while_a_kill_of_it_does_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed_and_added(
+    added: the_groups(),
+    listed: [
+      achievement_support.group_listing(
+        id: 20_001,
+        group: group_of_beast,
+        value: 1,
+      ),
+    ],
+  )
+  let #(entered, state, rules) =
+    character_rule_driver_support.a_player_holding_achievements(
+      tables:,
+      held: [],
+    )
+  let from = entered.unit.address
+  let #(used, _) =
+    character_rule_driver_support.steps(state:, rules:, messages: [
+      character_rule_driver_support.a_use_of(
+        creature: beast,
+        spawn: 11,
+        by_item: False,
+        from:,
+      ),
+    ])
+  assert used.achievements_owed == []
+    as "the use of a creature a type 2 group holds owes nothing: every type 2 text says kill"
+  let #(_, outs) =
+    character_rule_driver_support.steps(state: used, rules:, messages: [
+      loot.end_of_input(),
+    ])
+  assert list.filter(outs, loot.is_ask) == []
+    as "and the end of the input asks no save of a type 2 row"
+  let #(killed, _) =
+    character_rule_driver_support.steps(state:, rules:, messages: [
+      character_rule_driver_support.a_kill_of(creature: beast, from:),
+    ])
+  assert killed.achievements_owed != []
+    as "while the kill of the same creature is owed"
 }
