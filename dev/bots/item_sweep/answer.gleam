@@ -4,9 +4,13 @@
 //// the item, has the answer of its own.
 
 import bots/item_bot
+import bots/sitting_bot/cast_checks
+import bots/sitting_bot/effects
 import bots/spell_sweep/answer.{type Timed} as spell_answer
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/int
 import gleam/list
+import gleam/string
 
 /// What became of the granted item after the use.
 pub type Item {
@@ -16,6 +20,19 @@ pub type Item {
   CountLowered
   /// Neither came: the item is still held as it was.
   Kept
+}
+
+/// What a use answered "no target" gave: the child casts the server started for the item's spell
+/// and the recipes it taught. Both empty is a use that gave nothing the frames show.
+pub type Gave {
+  Gave(
+    /// The Spell4 ids of the casts rooted at the item's spell that are not the item's own cast, in
+    /// order of id, each once: a periodic Proxy starts its child at each tick, and the number of
+    /// ticks inside the reply window is a timing, not what the use gave.
+    buffs: List(Int),
+    /// The TradeskillSchematic2 ids of the 0x85F frames, in order of id.
+    schematics: List(Int),
+  )
 }
 
 /// The server's answer to the use of an item.
@@ -109,5 +126,56 @@ pub fn describe(answer answer: Answer) -> String {
       "not sent: the item's spell has no Spell4 row, so the client sends no use"
     NotGranted ->
       "not granted: the item is not in the bot's bag (a crafting material goes to the supply satchel)"
+  }
+}
+
+/// What the use gave, for an answer of "no target" only: the frames of the window hold the
+/// child casts rooted at `spell4_id` and the recipes the use taught. Any other answer gave
+/// nothing the sweep reads.
+pub fn gave(
+  answer answer: Answer,
+  spell4_id spell4_id: Int,
+  sent_ms sent_ms: Int,
+  seen seen: List(Timed),
+  frames frames: List(Frame),
+) -> Gave {
+  case answer {
+    Used(cast: spell_answer.NoTargetInReach, ..) -> {
+      let buffs =
+        list.filter_map(seen, fn(timed) {
+          case
+            cast_checks.inside_window(sent_ms:, at_ms: timed.at_ms),
+            timed.effect
+          {
+            True,
+              effects.CastStarted(spell4_id: started, root_spell4_id: root, ..)
+              if root == spell4_id && started != spell4_id
+            -> Ok(started)
+            _, _ -> Error(Nil)
+          }
+        })
+      let schematics =
+        list.flat_map(frames, effects.read_schematic)
+        |> list.map(fn(learned) { learned.tradeskill_schematic2_id })
+      Gave(
+        buffs: list.sort(list.unique(buffs), int.compare),
+        schematics: list.sort(schematics, int.compare),
+      )
+    }
+    _ -> Gave(buffs: [], schematics: [])
+  }
+}
+
+/// What the use gave as the baseline holds it: `buff:` and the child Spell4 ids, `schematic:` and
+/// the TradeskillSchematic2 ids (each list in order of id, the ids joined by `,`), the two joined by
+/// `+` when both are given, or `-` for a use that gave nothing.
+pub fn gave_text(gave gave: Gave) -> String {
+  let ids = fn(ids) { string.join(list.map(ids, int.to_string), ",") }
+  case gave.buffs, gave.schematics {
+    [], [] -> "-"
+    buffs, [] -> "buff:" <> ids(buffs)
+    [], schematics -> "schematic:" <> ids(schematics)
+    buffs, schematics ->
+      "buff:" <> ids(buffs) <> "+schematic:" <> ids(schematics)
   }
 }

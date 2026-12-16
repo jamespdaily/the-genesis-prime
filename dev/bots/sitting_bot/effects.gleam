@@ -36,6 +36,7 @@ import genesis_prime/data/message/damage_type.{type DamageType}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_flags_changed
+import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
@@ -332,6 +333,19 @@ pub fn read_drop(frame frame: Frame) -> List(DropEffect) {
       |> list.map(fn(added) {
         DropGranted(item2_id: added.held_item.item.item_id)
       })
+    _ -> []
+  }
+}
+
+/// The recipes a 0x085F frame teaches, none for any other message.
+pub fn read_schematic(frame frame: Frame) -> List(SchematicLearned) {
+  case frame.message_id {
+    0x085F ->
+      bot_frames.decoded(
+        [frame],
+        schematic_learned.message_id,
+        schematic_learned.decode,
+      )
     _ -> []
   }
 }
