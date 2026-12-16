@@ -103,6 +103,9 @@ import genesis_prime/data/message/login_refused.{type LoginRefused}
 import genesis_prime/data/message/loot_notify.{type LootNotify}
 import genesis_prime/data/message/loot_remove.{type LootRemove}
 import genesis_prime/data/message/loot_taken.{type LootTaken}
+import genesis_prime/data/message/mail_deleted.{type MailDeleted}
+import genesis_prime/data/message/mail_inbox.{type MailInbox}
+import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
@@ -373,6 +376,9 @@ pub type ServerMessage {
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
+  MailInbox(message: MailInbox)
+  MailDeleted(message: MailDeleted)
+  MailResult(message: MailResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -791,6 +797,9 @@ pub fn decode(
         generic_unlock_result.decode,
         GenericUnlockResult,
       )
+    0x05A3 -> decoded(body, message_id, mail_inbox.decode, MailInbox)
+    0x05A7 -> decoded(body, message_id, mail_deleted.decode, MailDeleted)
+    0x05A2 -> decoded(body, message_id, mail_result.decode, MailResult)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -948,6 +957,9 @@ pub fn name(message: ServerMessage) -> String {
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"
+    MailInbox(..) -> "mail_inbox"
+    MailDeleted(..) -> "mail_deleted"
+    MailResult(..) -> "mail_result"
   }
 }
 

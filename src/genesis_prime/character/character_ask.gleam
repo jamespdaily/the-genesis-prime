@@ -95,6 +95,13 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a find wrote nothing; a write may have committed, so
 ////                                                no frame is sent and the next login loads the rows)
+//// FindingMailRecipient, SendingMail, ListingMail, OpeningMail, DeletingMail
+////             an answer of the friendships (the find) or of the mail ─▶ ReadMailRecipient, ReadMailSent,
+////                                        ReadMailListed, ReadMailOpened, ReadMailDeleted
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (a send may have committed, so no frame is sent and the
+////                                                credits held are the ones the next login loads)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -128,6 +135,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/mail/mail
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -287,6 +295,18 @@ pub type Kind {
   /// removal (`change`, which holds the whole request, since the answer carries none of it): the
   /// held list and the client's frames wait for the answer.
   Listing(change: friendship.Change)
+  /// The store is asked for the character the mail `draft` is to (`mail.plan` checked it).
+  FindingMailRecipient(draft: mail.Draft)
+  /// The store is asked to save the mail `draft` from the character `sender_id` and to take its
+  /// cost: the credits held and the client's frames wait for the answer.
+  SendingMail(draft: mail.Draft, sender_id: Int)
+  /// The store is asked for the mails due for the character as the play begins, which become
+  /// the client's inbox (0x05A3) of the realm `own_realm`.
+  ListingMail(own_realm: Int)
+  /// The store is asked to mark the mails the client opened as read.
+  OpeningMail
+  /// The store is asked to remove the mails with these ids, which the client deleted.
+  DeletingMail(mail_ids: List(Int))
   /// The residence a development command settles for the character, which the store is asked to
   /// save: the player stays in the world, and the answer is told as one system line.
   Settling
@@ -421,6 +441,16 @@ pub type Reading {
   ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
   /// The answer of the write of an ignore or rival entry.
   ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
+  /// The answer of the find of the recipient of a mail.
+  ReadMailRecipient(draft: mail.Draft, answer: store.FriendshipsAnswer)
+  /// The answer of the save of a mail.
+  ReadMailSent(draft: mail.Draft, sender_id: Int, answer: store.MailAnswer)
+  /// The answer of the list of the mails due.
+  ReadMailListed(own_realm: Int, answer: store.MailAnswer)
+  /// The answer of the mark of mails read.
+  ReadMailOpened(answer: store.MailAnswer)
+  /// The answer of the removal of mails.
+  ReadMailDeleted(mail_ids: List(Int), answer: store.MailAnswer)
   /// The answer of a saved residence.
   ReadSettling(answer: store.ResidenceAnswer)
 }
@@ -487,6 +517,11 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Informing(..)
     | Finding(..)
     | Listing(..)
+    | FindingMailRecipient(..)
+    | SendingMail(..)
+    | ListingMail(..)
+    | OpeningMail
+    | DeletingMail(..)
     | Settling -> None
   }
 }
@@ -519,6 +554,11 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Informing(..)
     | Finding(..)
     | Listing(..)
+    | FindingMailRecipient(..)
+    | SendingMail(..)
+    | ListingMail(..)
+    | OpeningMail
+    | DeletingMail(..)
     | Settling
     | Summoning(..) -> True
   }
@@ -554,6 +594,11 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Informing(..)
     | Finding(..)
     | Listing(..)
+    | FindingMailRecipient(..)
+    | SendingMail(..)
+    | ListingMail(..)
+    | OpeningMail
+    | DeletingMail(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -604,7 +649,10 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForFriendships(answer:), ExpectsFriendships(read:) ->
           ReadStore(reading: read(answer))
+        store.ForMail(answer:), ExpectsMail(read:) ->
+          ReadStore(reading: read(answer))
         store.ForItems(..), _
+        | store.ForMail(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
@@ -657,6 +705,7 @@ type Expects {
   ExpectsAchievements(read: fn(store.AchievementsAnswer) -> Reading)
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
+  ExpectsMail(read: fn(store.MailAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -721,6 +770,12 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
     Listing(change:) ->
       ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
+    // A stub: the five mail kinds are answered by nothing until the table reads their groups.
+    FindingMailRecipient(..)
+    | SendingMail(..)
+    | ListingMail(..)
+    | OpeningMail
+    | DeletingMail(..) -> ExpectsNone
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
@@ -829,6 +884,11 @@ fn what(kind kind: Kind) -> String {
     Informing(..) -> "the character info lookup"
     Finding(..) -> "the find of a character by name"
     Listing(..) -> "the write of an ignore or rival entry"
+    FindingMailRecipient(..) -> "the find of the recipient of a mail"
+    SendingMail(..) -> "the send of a mail"
+    ListingMail(..) -> "the list of the mails due"
+    OpeningMail -> "the mark of mails read"
+    DeletingMail(..) -> "the removal of mails"
     Settling -> "dev command !settle"
   }
 }
@@ -893,6 +953,12 @@ fn not_asked(kind kind: Kind) -> Next {
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
     Finding(..) -> asked_for(kind:, asked: "a find of a character by name")
     Listing(..) -> asked_for(kind:, asked: "a write of an entry")
+    FindingMailRecipient(..) ->
+      asked_for(kind:, asked: "a find of the recipient of a mail")
+    SendingMail(..) -> asked_for(kind:, asked: "a send of a mail")
+    ListingMail(..) -> asked_for(kind:, asked: "a list of the mails due")
+    OpeningMail -> asked_for(kind:, asked: "a mark of mails read")
+    DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->

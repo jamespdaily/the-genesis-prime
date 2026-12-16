@@ -502,6 +502,8 @@ fn sent_by(
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
     | character_message.Friended(..)
+    | character_message.Mailed(..)
+    | character_message.MailEntered(..)
     | character_message.Presence(..) -> None
   }
 }
@@ -684,6 +686,8 @@ fn taken(
       rotation_asked(state:, rules:, now:, content_type:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_asked(state:, rules:, asked:, own_realm:)
+    character_message.Mailed(asked: _, own_realm: _) -> #(state, [])
+    character_message.MailEntered(own_realm: _) -> #(state, [])
     character_message.Presence(row:, realm:, online:) ->
       presence_read(state:, row:, realm:, online:)
     character_message.MapChange(from:, move:) ->
@@ -1130,6 +1134,11 @@ fn read_store(
       friendship_found(state:, rules:, then:, answer:)
     character_ask.ReadListing(change:, answer:) ->
       friendship_listed(state:, change:, answer:)
+    character_ask.ReadMailRecipient(..)
+    | character_ask.ReadMailSent(..)
+    | character_ask.ReadMailListed(..)
+    | character_ask.ReadMailOpened(..)
+    | character_ask.ReadMailDeleted(..) -> #(state, [])
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
     character_ask.ReadSavingTitle(title_id:, answer:) ->
       titles_answered(state:, title_id:, answer:)
@@ -1418,6 +1427,11 @@ fn read_map(
     | character_ask.Informing(..)
     | character_ask.Finding(..)
     | character_ask.Listing(..)
+    | character_ask.FindingMailRecipient(..)
+    | character_ask.SendingMail(..)
+    | character_ask.ListingMail(..)
+    | character_ask.OpeningMail
+    | character_ask.DeletingMail(..)
     | character_ask.Settling
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
@@ -1845,6 +1859,7 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     chat_tell.ZoneLine(..)
     | chat_tell.RealmLine(..)
     | chat_tell.Heard(..)
+    | chat_tell.MailArrived(..)
     | chat_tell.NotHeard(..) -> []
   }
 }
@@ -1913,6 +1928,8 @@ fn forwarded(
       panic as "the info request is the character's own and is not forwarded by the unit"
     intent_character.Friendship(..) ->
       panic as "the friendship request is the character's own and is not forwarded by the unit"
+    intent_character.Mail(..) ->
+      panic as "the mail request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
     intent_character.TitleShowRequest(..) ->

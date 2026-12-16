@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, TitleShow, GenericUnlock, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, Mail, DailyLogin, TitleShow, GenericUnlock, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -223,6 +223,9 @@ pub type Feature {
   /// to remove one by identity, 0x03C1, or by name, 0x03C2
   /// (genesis_prime/character/friendship/friendship).
   Friendship
+  /// The client's send of a plain mail, 0x0168, its open, 0x0122, and its delete, 0x011E
+  /// (genesis_prime/character/mail/mail).
+  Mail
   /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
   DailyLogin
   /// The client's choice of the title to show, 0x078E (genesis_prime/character/title_grant).

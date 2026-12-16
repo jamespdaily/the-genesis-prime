@@ -19,6 +19,7 @@ import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
@@ -54,6 +55,9 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
+import genesis_prime/data/message/mail_delete.{MailDelete}
+import genesis_prime/data/message/mail_open.{MailOpen}
+import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
@@ -130,6 +134,18 @@ fn rows() -> List(Row) {
       amp_ids: [5],
     )
   let asked = CharacterInfoRequest(kind: 3, realm: 1, character_id: 77)
+  let send =
+    MailSend(
+      recipient_name: "zed qu",
+      recipient_realm_name: "",
+      subject: "Hello",
+      body: "Welcome",
+      gift_amount: 0,
+      cash_on_delivery_amount: 0,
+      delivery_speed: 0,
+      mailbox_unit_id: 0,
+      item_ids: <<0:size(640)>>,
+    )
   let add =
     FriendshipAddRequest(
       target_name: "Ab Cd",
@@ -422,6 +438,27 @@ fn rows() -> List(Row) {
       character.Info(asked:),
       Refused,
       "0x0597, a request for the info of character 77 of realm 1",
+    ),
+    Row(
+      0x0168,
+      bit_stream.must(send, mail_send.encode),
+      character.Mail(asked: mail.Sends(message: send)),
+      Refused,
+      "0x0168, a plain mail to zed qu",
+    ),
+    Row(
+      0x0122,
+      bit_stream.must(MailOpen(mail_ids: [7, 9]), mail_open.encode),
+      character.Mail(asked: mail.Opens(message: MailOpen(mail_ids: [7, 9]))),
+      Refused,
+      "0x0122, the open of mails 7 and 9",
+    ),
+    Row(
+      0x011E,
+      bit_stream.must(MailDelete(mail_ids: [7]), mail_delete.encode),
+      character.Mail(asked: mail.Deletes(message: MailDelete(mail_ids: [7]))),
+      Refused,
+      "0x011E, the delete of mail 7",
     ),
     Row(
       0x03B4,

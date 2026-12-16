@@ -727,6 +727,15 @@ fn character_intent(
           own_realm: session.settings.realm_id,
         ),
       )
+    intent_character.Mail(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Mailed(
+          asked:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
   }
 }
 

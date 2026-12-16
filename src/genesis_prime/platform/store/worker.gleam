@@ -557,6 +557,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Friendships(request:) ->
       friendships(pool, request)
       |> result.map(ForFriendships)
+    store.Mail(request:) ->
+      mail(pool, request)
+      |> result.map(store.ForMail)
     Info(request:) ->
       info(pool, request)
       |> result.map(ForInfo)
@@ -927,6 +930,15 @@ fn friendship_changed(
     _, 0 -> FriendshipMissing
     _, _ -> FriendshipSaved(friendship_id:)
   }
+}
+
+/// Runs one of the player's mail's requests. The statements are not written, so every request
+/// answers that nothing is held.
+fn mail(
+  _pool: Pool,
+  _request: store.MailRequest,
+) -> Result(store.MailAnswer, Nil) {
+  Ok(store.MailNotHeld)
 }
 
 /// Runs the player's bind point's request: one transaction, the character's row lock

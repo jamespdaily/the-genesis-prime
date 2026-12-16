@@ -94,6 +94,9 @@ import genesis_prime/data/message/item_split.{type ItemSplit}
 import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
+import genesis_prime/data/message/mail_delete.{type MailDelete}
+import genesis_prime/data/message/mail_open.{type MailOpen}
+import genesis_prime/data/message/mail_send.{type MailSend}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
@@ -253,6 +256,9 @@ pub type ClientMessage {
   DailyLoginRewardsRequest(message: DailyLoginRewardsRequest)
   PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest)
   GenericUnlockRequest(message: GenericUnlockRequest)
+  MailSend(message: MailSend)
+  MailOpen(message: MailOpen)
+  MailDelete(message: MailDelete)
 }
 
 /// Why a body is not a message the client sends.
@@ -524,6 +530,9 @@ pub fn decode(
         generic_unlock_request.decode,
         GenericUnlockRequest,
       )
+    0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
+    0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
+    0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -639,6 +648,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     PremiumLockboxKeyRequest(message:) ->
       premium_lockbox_key_request.encode(message)
     GenericUnlockRequest(message:) -> generic_unlock_request.encode(message)
+    MailSend(message:) -> mail_send.encode(message)
+    MailOpen(message:) -> mail_open.encode(message)
+    MailDelete(message:) -> mail_delete.encode(message)
   }
 }
 
@@ -745,6 +757,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     DailyLoginRewardsRequest(..) -> daily_login_rewards_request.message_id
     PremiumLockboxKeyRequest(..) -> premium_lockbox_key_request.message_id
     GenericUnlockRequest(..) -> generic_unlock_request.message_id
+    MailSend(..) -> mail_send.message_id
+    MailOpen(..) -> mail_open.message_id
+    MailDelete(..) -> mail_delete.message_id
   }
 }
 
@@ -851,6 +866,9 @@ pub fn name(message: ClientMessage) -> String {
     DailyLoginRewardsRequest(..) -> "daily_login_rewards_request"
     PremiumLockboxKeyRequest(..) -> "premium_lockbox_key_request"
     GenericUnlockRequest(..) -> "generic_unlock_request"
+    MailSend(..) -> "mail_send"
+    MailOpen(..) -> "mail_open"
+    MailDelete(..) -> "mail_delete"
   }
 }
 

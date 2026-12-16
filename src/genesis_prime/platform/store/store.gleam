@@ -606,7 +606,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's tradeskills', the player's achievements',
-/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -619,8 +619,62 @@ pub type Request {
   Titles(request: TitlesRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
+  Mail(request: MailRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
+}
+
+/// What the player's mail asks the store.
+pub type MailRequest {
+  /// A plain mail sent, all or none, in one statement in the transaction that holds the sender's
+  /// row lock: only while the login is the character's current one (`session_epoch`) and the
+  /// character holds exactly `credits_held` credits and at least `cost`, the credits are set to
+  /// `credits_held - cost` and one mail row is inserted for `recipient_id` with the sender
+  /// `character_id`, the `subject` and the `body`, due `deliver_after_seconds` after it is sent.
+  /// Answered by `ForMail` with `MailSent`, `MailNotHeld` or `MailRefused`.
+  SendMail(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    recipient_id: CharacterId,
+    credits_held: Int,
+    cost: Int,
+    subject: String,
+    body: String,
+    deliver_after_seconds: Int,
+  )
+  /// The mail of the character that is due, whoever sent it: a read that takes no lock and
+  /// changes nothing. Answered by `ForMail` with `DueMail`.
+  ListDueMail(character_id: CharacterId)
+  /// Marks each due mail of the character in `mail_ids` read, keeping the time of one that is
+  /// read already, fenced by the epoch as a send is. Another character's id changes nothing.
+  /// Answered by `ForMail` with `MailMarked` or `MailNotHeld`.
+  MarkMailRead(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    mail_ids: List(Int),
+  )
+  /// Deletes each mail of the character in `mail_ids`, fenced by the epoch as a send is.
+  /// Another character's id, and an id deleted already, change nothing. Answered by `ForMail`
+  /// with `MailRemoved` or `MailNotHeld`.
+  DeleteMail(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    mail_ids: List(Int),
+  )
+}
+
+/// A mail row as the recipient's inbox lists it.
+pub type StoredMail {
+  StoredMail(
+    mail_id: Int,
+    sender_id: Option(Int),
+    subject: String,
+    body: String,
+    read: Bool,
+  )
 }
 
 /// What the player's residence asks the store.
@@ -1264,8 +1318,30 @@ pub type Answer {
   ForTitles(answer: TitlesAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
+  ForMail(answer: MailAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
+}
+
+/// What the store answers a `SendMail`, a `ListDueMail`, a `MarkMailRead` and a `DeleteMail`.
+pub type MailAnswer {
+  /// The mail `mail_id` is stored and the character's credits are `credits` after the cost.
+  MailSent(mail_id: Int, credits: Int)
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, the character holds other credits than `credits_held` or fewer than the cost, or
+  /// the account has no such character.
+  MailNotHeld
+  /// The database refused the write for the constraint of this name
+  /// (`character_mail_recipient_exists` when the recipient is gone), so nothing was stored.
+  MailRefused(constraint: String)
+  /// The answer to a list: the character's due mail, ids ascending.
+  DueMail(mails: List(StoredMail))
+  /// The answer to a mark: the ids of the character's due mail the request named, read now or
+  /// before.
+  MailMarked(mail_ids: List(Int))
+  /// The answer to a delete: the ids the request named that the character held and the
+  /// statement deleted.
+  MailRemoved(mail_ids: List(Int))
 }
 
 /// What the store answers a `SettleCharacter`.

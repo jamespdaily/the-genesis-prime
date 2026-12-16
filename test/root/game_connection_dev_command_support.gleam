@@ -93,13 +93,7 @@ pub fn in_world_holding_account_totals(
       reputations: [],
       account_currencies:,
     )
-  support.answer(
-    state:,
-    taken:,
-    outcome: step.Answer(
-      connection_exchange.FromGame(exchange.FromMap(support.map_answer(taken))),
-    ),
-  ).0
+  support.map_took(state:, taken:).0
 }
 
 /// The tests' player of this class, level and experience entered into the real
@@ -167,12 +161,13 @@ fn joined_among_watchers(
     )
   let assert [#(_, answer)] = rule_support.replies(joined)
     as "the map answers the join once"
-  let #(state, _) =
+  let #(state, entered) =
     support.answer(
       state:,
       taken: joining,
       outcome: step.Answer(FromGame(FromMap(answer))),
     )
+  let state = support.inbox_answered(state:, entered:)
   let state =
     list.fold(rule_support.sends(joined), state, fn(state, sent) {
       case sent {

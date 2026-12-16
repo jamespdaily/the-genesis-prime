@@ -20,6 +20,7 @@ import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/client_message.{type ClientMessage}
@@ -300,6 +301,12 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(
         character.Friendship(asked: friendship.AddsByIdentity(message:)),
       )
+    client_message.MailSend(message:) ->
+      ByCharacter(character.Mail(asked: mail.Sends(message:)))
+    client_message.MailOpen(message:) ->
+      ByCharacter(character.Mail(asked: mail.Opens(message:)))
+    client_message.MailDelete(message:) ->
+      ByCharacter(character.Mail(asked: mail.Deletes(message:)))
     client_message.DailyLoginRewardsRequest(..) ->
       ByCharacter(character.DailyLogin)
     client_message.TitleShowRequest(message:) ->

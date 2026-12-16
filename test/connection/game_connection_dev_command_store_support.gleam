@@ -156,6 +156,41 @@ pub fn through_the_store(
         ),
       )
     }
+    store.Mail(store.SendMail(..) as send) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.SendMail(
+          ..send,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.ListDueMail(..)) ->
+      store.Mail(store.ListDueMail(character_id: stored.character_id))
+    store.Mail(store.MarkMailRead(..) as read) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.MarkMailRead(
+          ..read,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.DeleteMail(..) as delete) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.DeleteMail(
+          ..delete,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     store.Titles(store.SaveShownTitle(..) as shown) -> {
       let session_epoch = login_epoch(stored:)
       store.Titles(

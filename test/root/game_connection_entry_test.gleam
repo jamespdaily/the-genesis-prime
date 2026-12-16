@@ -16,6 +16,7 @@
 import bots/game_client
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/mail/mail
 import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
@@ -181,7 +182,11 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       OwnEffect(StartTimer(TimerId(18), 12_800_000)),
     ]
     as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
-  assert support.asked(taken) == None
+  assert game_connection_support.ask_request(taken)
+    == AskStore(mail.inbox_request(
+      character_id: game_connection_support.world_character().character_id,
+    ))
+    as "the entry ends in one ask, the read of the character's due mail, which the burst's joins come before"
   assert !support.stops(taken)
 }
 
