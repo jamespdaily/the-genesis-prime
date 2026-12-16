@@ -1538,6 +1538,11 @@ class LightScopeTest(unittest.TestCase):
         run = scoped_run("other-with-space", lambda case: plant_light_changes(case, ["CLAUDE.md", "src/my file.gleam"]))
         self.assert_every_part(run, "src/my file.gleam")
 
+    def test_a_branch_changing_only_bot_free_files_still_runs_every_part_in_the_local_full_check(self):
+        # The bot filter is for the pull request run only (`./check bot-scope`): a local full check has no nightly behind it.
+        run = scoped_run("bot-free-only", lambda case: plant_light_changes(case, ["test/unit/planted_test.gleam"]))
+        self.assert_every_part(run, "test/unit/planted_test.gleam")
+
     def test_without_a_merge_base_every_part_runs(self):
         def plant(case):
             plant_light_changes(case, ["CLAUDE.md"])
@@ -1639,6 +1644,154 @@ class ScopeModeTest(unittest.TestCase):
         self.assertEqual(run.done.returncode, 2, run.output)
         self.assertIn("usage", run.output.lower())
         self.assertEqual(run.commands, [])
+
+
+def bot_scope_run(key: str, base: str, prepare, **settings: str) -> Run:
+    """A planted `./check bot-scope BASE`, on CI's machine (no client, GITHUB_ACTIONS set)."""
+    return shared_run("bot-scope-" + key, "bot-scope", base, prepare=prepare, GITHUB_ACTIONS="true", **settings)
+
+
+def plant_bot_file_then(change):
+    """A planted repository whose first commit holds src/planted.gleam, a file a bot reads, and `change(case)` on the branch."""
+    def plant(case):
+        (case.repository / "src" / "planted.gleam").write_text("// a bot reads this\n")
+        case.settle()
+        change(case)
+    return plant
+
+
+def rename_the_bot_file(case: PlantedCheckCase) -> None:
+    (case.repository / "test" / "unit").mkdir(parents=True)
+    case.git("mv", "src/planted.gleam", "test/unit/planted_test.gleam")
+    case.git("commit", "-q", "-m", "rename a bot file to a free name")
+
+
+def delete_the_bot_file(case: PlantedCheckCase) -> None:
+    case.git("rm", "-q", "src/planted.gleam")
+    case.git("commit", "-q", "-m", "delete a bot file")
+
+
+def plant_changes_and_failing_ls_files(case: PlantedCheckCase) -> None:
+    plant_failing_git(case)
+    commit_new_file(case, "test/unit/planted_test.gleam")
+    (case.repository / "src" / "planted.gleam").write_text("// not committed\n")
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class BotScopeModeTest(unittest.TestCase):
+    """`./check bot-scope BASE` is how CI's pull request run tells a change no bot reads from any other: it
+    reads the files changed since BASE against the light set and the bot-free set (the test modules no
+    bot test imports), prints the one `scope:` line and ends with 0 when every file is one of them and 1 for
+    any other case. It starts nothing else: no setup check, no part."""
+
+    def test_the_bot_scope_mode_names_a_bot_free_change_by_its_exit_status_and_every_other_case_by_the_reason(self):
+        def plant(*paths):
+            return lambda case: plant_light_changes(case, list(paths))
+
+        runs = "scope: bots run, because the branch changes "
+        # (key, base, prepare, exit status, the line the output holds, why)
+        rows = [
+            ("free", "main", plant("test/unit/planted_test.gleam"), 0, "scope: bot-free", "a test module no bot test imports"),
+            ("light", "main", plant_light_changes, 0, "scope: bot-free", "guidance and tools are bot-free too"),
+            ("free-and-light", "main", plant("test/unit/planted_test.gleam", "CLAUDE.md"), 0, "scope: bot-free", "bot-free and light files together"),
+            ("src", "main", plant("src/planted.gleam"), 1, runs + "src/planted.gleam", "a source file, which every bot imports"),
+            ("mix", "main", plant("test/unit/planted_test.gleam", "src/planted.gleam"), 1, runs + "src/planted.gleam", "one free file and one source file"),
+            ("check", "main", plant("check"), 1, runs + "check", "the check script runs the part"),
+            ("workflow", "main", plant(".github/workflows/check.yml"), 1, runs + ".github/workflows/check.yml", "the workflow is tested by its own run"),
+            ("tool-versions", "main", plant(".tool-versions"), 1, runs + ".tool-versions", "the toolchain the bots are built with"),
+            ("gleam-toml", "main", plant("gleam.toml"), 1, runs + "gleam.toml", "the dependencies the bots are built with"),
+            ("migration", "main", plant("priv/migrations/0001_planted.sql"), 1, runs + "priv/migrations/0001_planted.sql", "the bots' database is built from the migrations"),
+            ("client-table", "main", plant("test/fixture/client_tables/Planted.tsv"), 1, runs + "test/fixture/client_tables/Planted.tsv", "a fixture the bots read, though it sits under test"),
+            ("unknown", "main", plant("planted_folder/planted.txt"), 1, runs + "planted_folder/planted.txt", "a top-level path the list does not name runs the bots"),
+            ("nothing", "HEAD", plant_light_changes, 1, runs + "no file", "no file changed since BASE"),
+            ("bad-base", "no-such-revision", plant_light_changes, 1, "git diff failed", "a base git cannot find: the files are not known"),
+            ("ls-files-fails", "main", plant_changes_and_failing_ls_files, 1, "git ls-files failed", "an untracked source file would be missed"),
+            ("renamed", "main", plant_bot_file_then(rename_the_bot_file), 1, runs + "src/planted.gleam", "a bot file renamed to a free name: git's rename detection would list only the free name"),
+            ("deleted", "main", plant_bot_file_then(delete_the_bot_file), 1, runs + "src/planted.gleam", "a deleted bot file"),
+            ("space", "main", plant("test/unit/planted_test.gleam", "src/my file.gleam"), 1, runs + "src/my file.gleam", "a path with a space is named whole"),
+        ]
+        for key, base, prepare, status, line, why in rows:
+            with self.subTest(why):
+                settings = {"PLANT_GIT_FAILS": "ls-files"} if key == "ls-files-fails" else {}
+                run = bot_scope_run(key, base, prepare, **settings)
+                self.assertEqual(run.done.returncode, status, run.output)
+                self.assertIn(line, run.output)
+                self.assertEqual(scope_line(run.output).count("\n"), 0, "one scope line")
+                self.assertEqual(run.commands, [], "no part and no setup check ran")
+                self.assertNotIn("setup check passed", run.output)
+
+    def test_the_bot_scope_mode_without_a_base_is_refused_with_the_usage_and_starts_no_part(self):
+        run = shared_run("bot-scope-no-base", "bot-scope")
+        self.assertEqual(run.done.returncode, 2, run.output)
+        self.assertIn("usage", run.output.lower())
+        self.assertIn("bot-scope", run.output, "the usage names the mode")
+        self.assertEqual(run.commands, [])
+
+
+# The test a bot-measure part runs, and the paths its bots read while they run: the folders of the fixtures
+# (test/fixture/bot_measure, client_tables and world_data_bot_measure), the migrations, and the scripts that
+# build the bots' database.
+BOT_TEST = "test/root/game_wire_quest_test.gleam"
+BOT_RUNTIME_PATHS = [
+    "test/fixture/bot_measure", "test/fixture/client_tables", "test/fixture/world_data_bot_measure", "priv/migrations",
+    "scripts/data/apply_migrations.sh", "scripts/data/database_settings.sh", "scripts/setup/sha256.sh",
+]
+
+
+def module_file(module: str) -> Path | None:
+    for folder in ("src", "dev", "test"):
+        found = REPOSITORY / folder / (module + ".gleam")
+        if found.exists():
+            return found
+    return None
+
+
+def files_under(path: str) -> list[str]:
+    """The path itself when it is a file, else every file under it."""
+    found = REPOSITORY / path
+    if found.is_dir():
+        return sorted(str(each.relative_to(REPOSITORY)) for each in found.rglob("*") if each.is_file())
+    return [path] if found.is_file() else []
+
+
+def bot_reach() -> list[str]:
+    """Every file of the repository the bot-measure test reaches: the modules it imports, directly or not
+    (src, dev and test), the folders and scripts it reads by path (the list above, and every path of the
+    scripts, priv or test/fixture folders that a module of the closure names in a string)."""
+    seen: set[Path] = set()
+    todo = [REPOSITORY / BOT_TEST]
+    while todo:
+        module = todo.pop()
+        if module in seen:
+            continue
+        seen.add(module)
+        todo.extend(found for name in re.findall(r"(?m)^import ([a-z0-9_/]+)", module.read_text()) if (found := module_file(name)))
+    reach = {str(module.relative_to(REPOSITORY)) for module in seen}
+    paths = list(BOT_RUNTIME_PATHS)
+    for module in seen:
+        paths.extend(re.findall(r'"((?:scripts|priv|test/fixture)/[A-Za-z0-9_./-]*)"', module.read_text()))
+    for path in paths:
+        reach.update(files_under(path.rstrip("/")))
+    return sorted(reach)
+
+
+def bot_free_among(paths: list[str]) -> list[str]:
+    """The paths the check script's own bot-free set holds: its light set, bot-free set and their
+    matchers (the text from `light_set=(` to the comment of history_is_shallow) run in one shell."""
+    text = CHECK.read_text()
+    matchers = text[text.index("light_set=("):text.index("# history_is_shallow")]
+    script = matchers + '\nwhile IFS= read -r path; do if in_bot_free_set "$path"; then echo "$path"; fi; done\n'
+    done = subprocess.run(["bash", "-c", script], input="\n".join(paths) + "\n", capture_output=True, text=True)
+    assert done.returncode == 0 and done.stderr == "", done.stderr
+    return done.stdout.split("\n")[:-1]
+
+
+class BotReachTest(unittest.TestCase):
+    def test_no_file_the_bot_measure_test_reaches_by_import_or_by_a_path_it_reads_is_bot_free(self):
+        reach = bot_reach()
+        for path in (BOT_TEST, "src/genesis_prime/data/table/quest2.gleam", "test/support/database_support.gleam", "test/tools/owned_test.gleam", "priv/migrations/0000_schema_migration.sql", *BOT_RUNTIME_PATHS[4:]):
+            self.assertIn(path, reach, "the closure holds the files it is known to")
+        self.assertEqual(bot_free_among(reach), [], "a file a bot reads changes what the bots do, so the pull request runs them")
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")

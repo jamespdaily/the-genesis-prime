@@ -65,6 +65,19 @@ class CiGateTest(unittest.TestCase):
         full = {"scope": {"result": "success", "outputs": {"light": "false"}}, **jobs(tools="success", part="success")}
         self.assertIn(NOTICE, gate(full).stdout.splitlines(), "a run that ran every part records its tree")
 
+    def test_a_run_that_skipped_only_the_bot_legs_passes_the_gate_and_records_its_tree_as_tested(self):
+        # The bot legs end `success` with every step skipped, and the gate reads only the `light` output of
+        # scope, so the verdict `bot_free` changes nothing: the nightly is the net for the part a run skipped.
+        skipped = {"scope": {"result": "success", "outputs": {"light": "false", "bot_free": "true"}}, **jobs(tools="success", part="success")}
+        done = gate(skipped)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn(NOTICE, done.stdout.splitlines())
+        for name in ("tools", "part"):
+            with self.subTest(name):
+                failed = gate({**skipped, name: {"result": "failure", "outputs": {}}})
+                self.assertEqual(failed.returncode, 1, "a failed job still fails the gate: " + failed.stdout)
+                self.assertNotIn("tested tree", failed.stdout)
+
     def test_the_gate_writes_the_tested_tree_notice_only_after_every_job_succeeded(self):
         passed = gate(jobs(part="success"))
         self.assertEqual(passed.returncode, 0, passed.stderr)
