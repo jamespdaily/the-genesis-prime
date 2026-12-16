@@ -21633,10 +21633,17 @@ name = "FindDiscoveredSchematicFloats"
 
 ["0x140084390"]
 statement = "Reads message 0x41f: a 64-bit invite id, three 32-bit values (the leader's member index, the inviter's member index, the member count), then that many member detail records (0x140082420)."
-proof = "Saved C: ReadUint64, ReadBits32 three times, then a loop of 0xa8-byte records each read by 0x140082420. Registered in 0x14006c290 (saved C line 255). The reader run in the client's own code on vector.opcode.0x41f.body."
+proof = "Saved C 0x140084390.c: ReadUint64 on the first 8 bytes of the message, then 0x140082b00 on the rest (the three 32-bit values and the loop of 0xa8-byte records are in that function). Registered in 0x14006c290 (saved C line 255). The reader run in the client's own code on vector.opcode.0x41f.body."
 grade = "fairly sure"
 gap = "The order of the leader index and the inviter index is read from the handlers 0x140606150 and 0x1406021e0, which use the first as the leader and the second as the inviter."
 name = "ReadGroupInvited"
+
+["0x140082b00"]
+statement = "Reads the group of message 0x41f that follows its invite id: three 32-bit values (the leader's member index, the inviter's member index and the member count), then that many member detail records (0x140082420)."
+proof = "Saved C 0x140082b00.c: ReadBits32 width 32 three times (lines 13 to 15), AllocateMessageSpace of the third value times 0xa8 bytes (line 16), then a loop of that many calls of 0x140082420 on 0xa8-byte records (lines 22 to 31). Called by the reader 0x140084390 (saved C line 15), which reads the invite id before it."
+grade = "fairly sure"
+gap = "The order of the leader index and the inviter index is read from the handlers 0x140606150 and 0x1406021e0, not from this reader."
+name = "ReadGroupInvitedMembers"
 
 ["0x1400845c0"]
 statement = "Reads message 0x41d: a 64-bit value, a wide text, a 5-bit result."
