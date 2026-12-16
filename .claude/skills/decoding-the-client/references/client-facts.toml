@@ -20253,7 +20253,7 @@ grade = "sure"
 
 ["vector.opcode.0x3bb.body"]
 statement = "Message 0x3bb's body read by the client: invite id 0x0102030405060708 is the 64 bits 0807060504030201 (8 bytes), which the reader takes whole."
-proof = "The client's own reader through scripts/client_oracle.py check 0x3bb on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 0, bits_read 64, total_bits 64, id 955. The reader the client ran, 0x1400806f0, reads one 64-bit value, the layout of opcode.0x3bb; test/data/message/friendship_message_vector_test.gleam asserts the bytes against the codec."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3bb on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 0, bits_read 64, total_bits 64, id 955. The reader the client ran is 0x1400806f0 and reads one 64-bit value, the layout of opcode.0x3bb; test/data/message/friendship_message_vector_test.gleam asserts the bytes against the codec."
 grade = "sure"
 
 ["vector.opcode.0x3c9.body"]
