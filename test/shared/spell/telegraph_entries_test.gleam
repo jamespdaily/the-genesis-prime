@@ -28,6 +28,7 @@ import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/shared/spell/telegraph_entries.{
   type Opening, type Placed, Placed,
 }
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
@@ -385,22 +386,41 @@ pub fn a_target_rows_entries_name_the_target_and_its_place_at_the_start_test() -
     as "a target row names nothing without a target, and never the caster"
 }
 
+pub fn draws_of_groups_the_links_once_and_gives_the_same_draws_for_every_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let by_spell = telegraph_entries.draws_by_spell(tables)
+  let spells =
+    list.map(spell4_telegraph.all(tables), fn(link) { link.spell4_id })
+    |> list.unique
+  assert spells != [] as "the fixture holds spells with telegraph rows"
+  list.each(spells, fn(spell4_id) {
+    assert dict.get(by_spell, spell4_id)
+      == Ok(telegraph_entries.draws_of(tables:, spell4_id: Spell4Id(spell4_id)))
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> ": the grouped draws are the draws of the spell alone"
+      }
+  })
+  assert list.sort(dict.keys(by_spell), int.compare)
+    == list.sort(spells, int.compare)
+    as "a spell with a telegraph row has an entry, and nothing else has"
+}
+
 pub fn every_spells_entries_fit_the_wire_counts_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The 0x7ff's counts are 8 bits (`opcode.0x7ff`): no spell of the client's table makes
   // more than 255 entries in either list, with a creature and a target both placed.
-  let tables = client_tables.shared()
-  let spells =
-    list.map(spell4_telegraph.all(tables), fn(link) { link.spell4_id })
-    |> list.unique
+  let draws_by_spell = telegraph_entries.draws_by_spell(client_tables.shared())
   let counts =
-    list.map(spells, fn(spell4_id) {
+    list.map(dict.to_list(draws_by_spell), fn(held) {
+      let #(spell4_id, draws) = held
       let opening =
-        opening_on_target(
-          tables:,
-          spell4_id:,
-          place: standing(yaw: 0.0),
+        telegraph_entries.opening_of(
+          draws:,
+          caster: Placed(unit_id: unit, place: standing(yaw: 0.0)),
           target: option.Some(Placed(unit_id: 50, place: standing(yaw: 0.0))),
         )
       #(

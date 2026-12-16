@@ -50,12 +50,20 @@ pub fn a_shard_runs_only_the_modules_of_its_list_and_the_shards_hold_every_modul
 
 pub fn the_heaviest_modules_are_placed_first_on_the_shard_with_the_least_load_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The measured seconds of the ten heaviest modules, greedily placed (heaviest
+  // The measured seconds of the thirty heaviest modules, greedily placed (heaviest
   // first, equal seconds by name, each on the shard of least load so far, a tie on
-  // the lower number), hold 203.4, 181.6 and 224.0 s over three shards.
+  // the lower number) after the seconds the hashed modules hold on each shard, hold
+  // 379.9, 481.8 and 369.2 s over three shards, and the shards' totals sit within
+  // 2% of their mean (1022.1, 1022.7 and 1003.8 s).
   let loads = test_shard.heavy_loads(count: 3)
-  assert list.map(loads, float.to_precision(_, 1)) == [203.4, 181.6, 224.0]
-  assert list.length(test_shard.heavy_modules()) == 10
+  assert list.map(loads, float.to_precision(_, 1)) == [379.9, 481.8, 369.2]
+  assert list.length(test_shard.heavy_modules()) == 30
+  let totals = test_shard.total_loads(count: 3)
+  let mean = list.fold(totals, 0.0, float.add) /. 3.0
+  list.each(totals, fn(total) {
+    assert float.absolute_value(total -. mean) <. mean *. 0.02
+      as "each shard's total seconds are within 2% of the mean"
+  })
 }
 
 pub fn a_module_keeps_its_shard_when_others_are_added_test() -> Nil {

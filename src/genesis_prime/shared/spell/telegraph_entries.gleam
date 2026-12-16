@@ -47,6 +47,7 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/spell/spell_effect
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam_community/maths
@@ -134,6 +135,27 @@ pub fn draws_of(
 ) -> List(Draw) {
   spell4_telegraph.all(tables)
   |> list.filter(fn(link) { link.spell4_id == spell4_id.value })
+  |> draws_from(tables:)
+}
+
+/// The draws of every spell that has a Spell4Telegraph row, by the spell's id, each the draws
+/// `draws_of` gives that spell: the links are grouped once, where a `draws_of` for each of
+/// many spells reads all the links for each.
+pub fn draws_by_spell(
+  tables tables: table_store.Tables,
+) -> Dict(Int, List(Draw)) {
+  spell4_telegraph.all(tables)
+  |> list.group(fn(link) { link.spell4_id })
+  // `list.group` lists each group's links last first.
+  |> dict.map_values(fn(_, links) { draws_from(list.reverse(links), tables:) })
+}
+
+/// The draws of a spell's Spell4Telegraph rows, in their order.
+fn draws_from(
+  links: List(spell4_telegraph.Spell4Telegraph),
+  tables tables: table_store.Tables,
+) -> List(Draw) {
+  links
   |> list.filter_map(fn(link) {
     telegraph_damage.get(
       tables:,

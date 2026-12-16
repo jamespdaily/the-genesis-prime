@@ -139,8 +139,10 @@ pub fn a_group_named_twice_in_one_item_never_gives_the_same_row_twice_test() -> 
 pub fn a_rolled_word_is_one_the_client_accepts_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
+  // Each root is looked up once, not for each of the 2000 rolls.
+  let bracer = fixture_tables.root("Item2", bracer)
+  let shield = fixture_tables.root("Item2", shield)
   let rolled = fn(item2_id, seed) {
-    let item2_id = fixture_tables.root("Item2", item2_id)
     let #(_, entropy) =
       seeded(seed:, bytes: random_stat.roll_bytes(tables:, item2_id:))
     let word = random_stat.roll(tables:, item2_id:, entropy:)

@@ -11083,16 +11083,15 @@ fn broken_casts(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
 /// The breaches of "each 0x7f9 comes with one marked state in its step, and a cast is broken
 /// once" over the operations on a turret watched by players 2, 5 and 8, each `FireAll`
 /// firing every timer the creature started. `marks_in` counts the marked states of a step,
-/// which the harness check plants.
+/// which the harness check plants. The turret is the one `turret_started` gives, started once
+/// by the caller: the walk reads it and does not change it.
 fn unpaired_breaks(
-  armor armor: creature_combat.InterruptArmor,
+  from start: State,
   ops ops: List(BreakOp),
   marks_in marks_in: fn(QuietServiceStep(creature.Outgoing)) -> Int,
 ) -> List(String) {
-  let #(state, _) =
-    turret_in(kinds: spawn_support.turret_kinds(), viewers: [2, 5, 8], armor:)
   let #(_, _, _, _, found) =
-    list.fold(ops, #(state, [], 0, [], []), fn(held, op) {
+    list.fold(ops, #(start, [], 0, [], []), fn(held, op) {
       let #(state, pending, at_ms, broken, found) = held
       let at_ms = at_ms + 100
       let #(state, taken) = case op {
@@ -11177,8 +11176,18 @@ fn marked_states(taken: QuietServiceStep(creature.Outgoing)) -> Int {
   list.length(list.filter(marks_of(taken), option.is_some))
 }
 
+/// The turret watched by players 2, 5 and 8, with this armor.
+fn turret_started(armor armor: creature_combat.InterruptArmor) -> State {
+  let #(state, _) =
+    turret_in(kinds: spawn_support.turret_kinds(), viewers: [2, 5, 8], armor:)
+  state
+}
+
 pub fn over_random_strikes_each_break_marks_exactly_one_answer_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The three turrets are started once, not for each of the property's runs.
+  let starts =
+    list.map([0, 1, 2], fn(armor) { turret_started(armor_of_run(armor)) })
   use #(armor, numbers) <- qcheck.given(qcheck.tuple2(
     qcheck.bounded_int(0, 2),
     qcheck.generic_list(
@@ -11186,8 +11195,10 @@ pub fn over_random_strikes_each_break_marks_exactly_one_answer_test() -> Nil {
       qcheck.bounded_int(from: 1, to: 40),
     ),
   ))
+  let assert Ok(start) = list.drop(starts, armor) |> list.first
+    as "the armor of a run is 0, 1 or 2"
   assert unpaired_breaks(
-      armor: armor_of_run(armor),
+      from: start,
       ops: list.map(numbers, break_op_of),
       marks_in: marked_states,
     )
@@ -11199,7 +11210,7 @@ pub fn the_harness_names_a_break_whose_state_is_not_marked_test() -> Nil {
   use <- owned_test.run(5000)
   // The planted bug: no step marks anything.
   assert unpaired_breaks(
-      armor: creature_combat.NoArmor,
+      from: turret_started(creature_combat.NoArmor),
       ops: [Approach(2), FireAll, StunBy(2)],
       marks_in: fn(_) { 0 },
     )
