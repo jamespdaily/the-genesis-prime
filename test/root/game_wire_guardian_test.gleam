@@ -39,6 +39,12 @@ import tools/owned_test
 /// The Medic's bag: the Spell4Base of the level-1 abilities at bag index 0, 1 and 2.
 const medics_bag = [#(0, 38_201), #(1, 16_322), #(2, 26_543)]
 
+/// Where the new player stands: the character's place (`new_player_at_level`) is x 1.5, y 2.5 and
+/// z 3.5, and the spawn is placed before the player exists, so the test asserts it after entry.
+const player_x = 1.5
+
+const player_z = 3.5
+
 /// The server's `aggro_range`, in metres.
 const aggro_range_metres = 10.0
 
@@ -75,7 +81,7 @@ pub fn the_medic_plan_kills_a_difficulty_4_tank_guardian_before_it_kills_the_med
     as "the Medic's bag has a plan"
   let killer = plan.killer
   let time = driven_time.new()
-  let guardian_z = 2.5 -. killer.stand_metres
+  let guardian_z = player_z -. killer.stand_metres
   let started =
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
@@ -90,7 +96,7 @@ pub fn the_medic_plan_kills_a_difficulty_4_tank_guardian_before_it_kills_the_med
                 health: 476,
                 health_source: unit_fields.Recorded,
                 id: SpawnId(1),
-                place: beast_place(x: 1.5, z: guardian_z),
+                place: beast_place(x: player_x, z: guardian_z),
               ),
             ],
             respawn_ms: 1000,
@@ -117,10 +123,12 @@ pub fn the_medic_plan_kills_a_difficulty_4_tank_guardian_before_it_kills_the_med
   let medic = game_client.unit_create_player_in(frames: entry).unit_id
   let own =
     game_client.placed_at(unit: game_client.unit_create_player_in(frames: entry))
+  assert own.0 == player_x && own.2 == player_z
+    as "the Medic stands where the guardian's place was worked out from"
   game_client.face(
     game:,
     yaw: game_client.yaw_toward(from: #(own.0, own.2), target: #(
-      1.5,
+      player_x,
       guardian_z,
     )),
     clock: 100,
