@@ -13,8 +13,19 @@
 ////   exception row and no 0x100: the client sends it from the salvage confirm button, and the
 ////   server gives it no effect.
 
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/salvage
+import genesis_prime/data/table/salvage_exception
+import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import gleam/int
+import gleam/list
+import gleam/result
+import gleam/set
+import pog
+import tools/coverage/play_row
 
 /// What the measure found, each count of Item2 rows.
 pub type Report {
@@ -34,22 +45,89 @@ pub type Report {
   )
 }
 
-/// The measure over the loaded tables and the recorded contents.
-pub fn measure(
-  tables _tables: store.Tables,
-  contents _contents: BagContents,
-) -> Report {
-  Report(
-    flag_bit_0_items: 0,
-    refused_by_the_client: 0,
-    key_items: 0,
-    with_a_record: 0,
-    without_a_record: 0,
-    salvage_row_items: 0,
+/// The row of the measure for the play database, or why it cannot be measured.
+pub fn report(tables tables: store.Tables, pool pool: play_row.Pool) -> String {
+  play_row.report(
+    pool:,
+    what: "loot bag",
+    reads: "read the recorded bag contents",
+    tables: "loot_bag_content table",
+    row: fn(db) { row(db:, tables:) },
   )
 }
 
+/// The row from the database's recorded contents over the client's tables.
+pub fn row(
+  db db: pog.Connection,
+  tables tables: store.Tables,
+) -> Result(String, pog.QueryError) {
+  use rows <- result.map(content_loot_bag_content.rows(db))
+  case loot_bag_content.select(rows:, tables:) {
+    Ok(contents) -> render(report: measure(tables:, contents:))
+    Error(_) ->
+      "Loot bags: the recorded contents name an item the client lacks, so the server's load fails"
+  }
+}
+
+/// The measure over the loaded tables and the recorded contents.
+pub fn measure(
+  tables tables: store.Tables,
+  contents contents: BagContents,
+) -> Report {
+  let bit_0 =
+    list.filter(salvage_exception.all(tables), fn(row) {
+      int.bitwise_and(row.flags, 1) != 0
+      && item2.get(tables:, id: Item2Id(row.item2_id)) != Error(Nil)
+    })
+  let named_bit_0 = set.from_list(list.map(bit_0, fn(row) { row.item2_id }))
+  let #(refused, rest) =
+    list.partition(bit_0, fn(row) {
+      is_refused(tables:, item2_id: row.item2_id)
+    })
+  let #(keys, openable) =
+    list.partition(rest, fn(row) { int.bitwise_and(row.flags, 4) != 0 })
+  let with_a_record =
+    list.count(openable, fn(row) {
+      result.is_ok(loot_bag_content.get(contents:, bag_item2_id: row.item2_id))
+    })
+  let types =
+    set.from_list(list.map(salvage.all(tables), fn(row) { row.item2_type_id }))
+  Report(
+    flag_bit_0_items: list.length(bit_0),
+    refused_by_the_client: list.length(refused),
+    key_items: list.length(keys),
+    with_a_record:,
+    without_a_record: list.length(openable) - with_a_record,
+    salvage_row_items: list.count(item2.all(tables), fn(row) {
+      set.contains(types, row.item2_type_id)
+      && !set.contains(named_bit_0, row.id)
+      && int.bitwise_and(row.flags, 0x100) == 0
+    }),
+  )
+}
+
+fn is_refused(tables tables: store.Tables, item2_id item2_id: Int) -> Bool {
+  case item2.get(tables:, id: Item2Id(item2_id)) {
+    Ok(row) -> int.bitwise_and(row.flags, 0x100) != 0
+    Error(Nil) -> False
+  }
+}
+
 /// The report as the lines of the measure's output.
-pub fn render(report _report: Report) -> String {
-  ""
+pub fn render(report report: Report) -> String {
+  let openable =
+    report.flag_bit_0_items - report.refused_by_the_client - report.key_items
+  "Loot bags (SalvageException rows of flags bit 0, the client's right-click salvage): "
+  <> int.to_string(report.with_a_record)
+  <> " of "
+  <> int.to_string(openable)
+  <> " Item2 rows have a record of their contents, "
+  <> int.to_string(report.without_a_record)
+  <> " have no record (the server refuses and keeps the bag; a marked guess)\n"
+  <> int.to_string(report.key_items)
+  <> " Item2 rows need a key (flags bit 2): the server does not model the keys and refuses them with 0x20\n"
+  <> int.to_string(report.refused_by_the_client)
+  <> " Item2 rows are refused by the client itself (Item2 flags 0x100)\n"
+  <> int.to_string(report.salvage_row_items)
+  <> " Item2 rows are of a type a Salvage row names: the client sends them from the salvage confirm, and the server gives them no effect"
 }

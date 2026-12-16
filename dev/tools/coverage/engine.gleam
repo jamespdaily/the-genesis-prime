@@ -603,6 +603,11 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x12b",
       ),
       Missing(
+        type_number: 0x015E,
+        reason: "an item the client's SalvageException row opens on a right-click gives one item of the retail record of its contents, the record's drop chance as the weight; a bag with no record (1117 Item2 rows) is refused and kept, and the 3 key items (91285, 91286, 92775) are refused with 0x20 since the keys 74335 and 74313 are not modelled; an item only a Salvage row allows has no effect, since its salvage by the Salvage table is not built",
+        fact_key: "opcode.0x15e",
+      ),
+      Missing(
         type_number: 0x078F,
         reason: "the claim gives the waiting days: a plain day goes to the bags, one item for each day, and a milestone day is kept for the account, which the player cannot see or take because the account inventory's messages (0x96D, 0x975) are not built; a day that has a prerequisite is kept without the check, the premium lockbox key (0x79E) is not handled, and the update always tells the key status Disabled",
         fact_key: "opcode.0x78f",

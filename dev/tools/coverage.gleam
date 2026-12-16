@@ -77,7 +77,9 @@
 //// database (PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE); when it cannot be
 //// read the tool says so and goes on.
 ////
-//// It ends with the row for loot (tools/coverage/loot): how many of the play database's
+//// It ends with the row for loot (tools/coverage/loot), followed by the row for loot bags
+//// (tools/coverage/loot_bag: how many of the items the client salvages on a right-click have a
+//// recorded content, how many need a key and how many only a Salvage row allows): how many of the play database's
 //// fighting creatures with a solo rank have a drop list and how many have none, then the
 //// gaps the lists leave, the row for routes (tools/coverage/route): how many of the play
 //// database's spawns have a route, how many of those walk, and the gaps the walking leaves,
@@ -145,6 +147,7 @@ import tools/coverage/gaps
 import tools/coverage/giver_class
 import tools/coverage/item_use
 import tools/coverage/loot
+import tools/coverage/loot_bag
 import tools/coverage/measurement.{type Measurement, Measured}
 import tools/coverage/named_unreached
 import tools/coverage/play_row
@@ -238,6 +241,8 @@ pub fn main() -> Nil {
       io.println(spawns)
       io.println("")
       io.println(loot.report(tables:, pool:))
+      io.println("")
+      io.println(loot_bag.report(tables:, pool:))
       io.println("")
       io.println(route.report(pool:))
       io.println("")
