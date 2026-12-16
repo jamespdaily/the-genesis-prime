@@ -75,7 +75,7 @@ pub type ChatItemRecord {
 pub fn write(writer writer: Writer, record record: ChatItemRecord) -> Writer {
   writer
   |> bit_stream.write_unsigned("item_guid", record.item_guid, 64)
-  |> bit_stream.write_unsigned("item_id", record.item_id, 32)
+  |> bit_stream.write_unsigned("item_id", record.item_id, 18)
   |> bit_stream.write_unsigned("character_id", record.character_id, 64)
   |> bit_stream.write_unsigned("field_4", record.field_4, 64)
   |> bit_stream.write_unsigned("field_5", record.field_5, 32)
@@ -91,7 +91,7 @@ pub fn write(writer writer: Writer, record record: ChatItemRecord) -> Writer {
 /// Reads the record from the stream, and the stream after it.
 pub fn read(reader: Reader) -> Result(#(ChatItemRecord, Reader), DecodeError) {
   use #(item_guid, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
-  use #(item_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(item_id, reader) <- result.try(bit_stream.read_unsigned(reader, 18))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(field_4, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(field_5, reader) <- result.try(bit_stream.read_unsigned(reader, 32))

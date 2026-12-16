@@ -53,6 +53,8 @@ import genesis_prime/data/message/chat_channel_result.{
   NotInGroup,
 }
 import genesis_prime/data/message/chat_format.{type ChatFormat}
+import genesis_prime/data/message/chat_format_item_guid
+import genesis_prime/data/message/chat_format_item_record
 import genesis_prime/data/message/chat_item_record.{type ChatItemRecord}
 import genesis_prime/data/message/chat_line.{ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
@@ -601,15 +603,88 @@ fn line_sent(
   }
 }
 
-/// The formats a line is told to its readers with and the item records the speaker's own 0x1c2
-/// carries, for the links of the line to items `items` the speaker holds.
+/// The formats a line is told to its readers with, and the item records the speaker's own 0x1c2
+/// carries, for the links of the line to the items `items` the speaker holds.
+///
+/// A link the client's text makes is a type 9 format, which a reader's client looks up among the
+/// reader's own items and shows as plain text when it is not held (`0x140409330`, case 9). Each
+/// is told as a type 8 format whose record builds the link without a lookup (`0x1404112e0`), and
+/// the speaker's 0x1c2 carries the same record, which its client rewrites the kept line's type 9
+/// format by (`0x140403400`, opcode.0x1c2). A type 9 link of a guid the speaker does not hold is
+/// dropped from what readers are told and gets no record: this is the server's choice, with
+/// bezgelor's drop as the lead, because a reader's client would look the guid up among its own
+/// items and could show the reader's own item for a guid that collides. Formats of every other
+/// type are as the speaker sent them.
 fn linked(
   formats formats: List(ChatFormat),
   items items: List(store.HeldItem),
 ) -> #(List(ChatFormat), List(ChatItemRecord)) {
-  let _ = formats
-  let _ = items
-  #([], [])
+  let #(told, records) =
+    list.fold(formats, #([], []), fn(kept, format) {
+      let #(told, records) = kept
+      case format {
+        chat_format.ItemGuid(chat_format_item_guid.ChatFormatItemGuid(
+          start:,
+          end:,
+          item_guid:,
+        )) ->
+          case list.find(items, fn(item) { item.item_guid == item_guid }) {
+            Ok(item) -> {
+              let record = item_record(item)
+              #(
+                [
+                  chat_format.ItemRecord(
+                    chat_format_item_record.ChatFormatItemRecord(
+                      start:,
+                      end:,
+                      item: record,
+                    ),
+                  ),
+                  ..told
+                ],
+                [record, ..records],
+              )
+            }
+            Error(Nil) -> kept
+          }
+        chat_format.Kind0(..)
+        | chat_format.Kind1(..)
+        | chat_format.Kind2(..)
+        | chat_format.Kind3(..)
+        | chat_format.ItemId(..)
+        | chat_format.QuestId(..)
+        | chat_format.ArticleId(..)
+        | chat_format.FilterMask(..)
+        | chat_format.ItemRecord(..)
+        | chat_format.NavigationPoint(..)
+        | chat_format.Kind11(..) -> #([format, ..told], records)
+      }
+    })
+  #(list.reverse(told), list.reverse(records))
+}
+
+/// The record of a held item a link carries (`ReadChatItemRecord` 0x140085790): the guid, the
+/// Item2 id and the random-stat word as message 0x111 carries them
+/// (opcode.0x111.shared_item_random_stats), so the link shows the item as the speaker's bag does.
+/// The character id is 0, which `BuildChatItemLink` 0x1404112e0 reads as no name lookup. The
+/// rune slots, the 4 + 3x10-bit value, the level-scaling input, the category-143 id and both
+/// lists are what 0x111 sends for an item with none, and the client's code reads no use of
+/// fields 7 and 9 (chat_format_item_record.random_stats).
+fn item_record(item: store.HeldItem) -> ChatItemRecord {
+  chat_item_record.ChatItemRecord(
+    item_guid: item.item_guid,
+    item_id: item.item2_id.value,
+    character_id: 0,
+    field_4: item.words.random_stats,
+    field_5: 0,
+    field_6: 0,
+    field_7: 0,
+    field_8: 0,
+    field_9: 0,
+    field_10: 0,
+    list_a: [],
+    list_b: [],
+  )
 }
 
 /// What a `!` line on Say does when the setting is on: nothing is told to the
