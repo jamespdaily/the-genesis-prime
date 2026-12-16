@@ -340,8 +340,7 @@ pub fn lookup_flood_past_held_limit_ends_the_connection_test() -> Nil {
       taken: past,
       outcome: game_connection_support.place_saved(),
     )
-  assert support.stops(saved)
-    as "once the place is saved, the connection stops"
+  assert support.stops(saved) as "once the place is saved, the connection stops"
 }
 
 /// The connection after `frames` of `one` are read, `per_read` in each read, none of which may
@@ -396,34 +395,11 @@ pub fn short_request_body_ends_the_connection_test() -> Nil {
     #("one byte", <<1>>),
     #("80 bits", ten),
   ]
-  list.each(short, fn(row) {
-    let #(what, body) = row
-    let #(state, taken) =
-      game_connection_support.read(
-        game_connection_support.in_world(),
-        request_with_body(body:),
-      )
-    assert game_connection_support.ask_request(taken)
-      == game_connection_support.save_asked(
-        1,
-        game_connection_support.entry_place(),
-      )
-      as {
-        what
-        <> ": a request the client's reader refuses ends the connection, the player's place saved first"
-      }
-    assert support.writes(taken) == [] && !support.stops(taken)
-    assert list.length(support.logs_of(step: taken, level: LogError)) == 1
-      as "and one error line says what the client did"
-    let #(_, ended) =
-      game_connection_support.answer(
-        state:,
-        taken:,
-        outcome: game_connection_support.place_saved(),
-      )
-    assert support.effects_of(ended) == [step.Stop]
-      as { what <> ": nothing is written to a client that is no client" }
-  })
+  game_connection_support.assert_short_bodies_end_the_connection(
+    name: "0x0597",
+    bodies: short,
+    frame: fn(body) { request_with_body(body:) },
+  )
   // The control: the same frame with the whole 82 bits is a lookup.
   let #(_, taken) =
     game_connection_support.read(

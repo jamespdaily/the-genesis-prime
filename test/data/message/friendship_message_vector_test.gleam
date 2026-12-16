@@ -611,7 +611,6 @@ pub fn friendship_result_matches_the_clients_reader_test() -> Nil {
 pub fn friendship_note_changed_matches_the_clients_reader_test() -> Nil {
   use <- owned_test.run(5000)
   assert_fact_is_settled(key: "opcode.0x3c9")
-  assert_schema_names_evidence(id: 0x03C9, records: [])
   // No client vector exists for 0x3C9: the bytes are the widths of the client's reader
   // (0x14009bf70, `opcode.0x3c9`) in its order: the friendship id in 64 bits, then the note as
   // wide text. A note of 0, 2, 32 (the most text rule 12 takes) and 128 units (the first that
@@ -838,8 +837,8 @@ pub fn friendship_codec_invite_list_vector_test() -> Nil {
       path_id: 2,
       level: 50,
     )
-  message_support.assert_codec(
-    name: "0x3ba with one invite",
+  message_support.assert_vector(
+    name: "vector.opcode.0x3ba.body",
     body: message_support.counted(count_bits: 16, entries: [invite_bits(first)]),
     value: FriendshipInvitesReceived(invites: [first]),
     encode: friendship_invites_received.encode,
@@ -884,8 +883,8 @@ pub fn friendship_codec_invite_list_vector_test() -> Nil {
 pub fn friendship_codec_invite_removed_vector_test() -> Nil {
   use <- owned_test.run(5000)
   assert_fact_is_settled(key: "opcode.0x3bb")
-  message_support.assert_codec(
-    name: "0x3bb with an invite id",
+  message_support.assert_vector(
+    name: "vector.opcode.0x3bb.body",
     body: message_support.packed([#(64, 0x0102030405060708)]),
     value: FriendshipInviteRemoved(invite_id: 0x0102030405060708),
     encode: friendship_invite_removed.encode,

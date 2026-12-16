@@ -49,7 +49,7 @@ import genesis_prime/data/message/friendship_removed.{FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{FriendshipResult}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{LogError}
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{type AccountId}
 import gleam/bit_array
 import gleam/int
@@ -457,31 +457,11 @@ pub fn game_connection_friendship_bad_bytes_test() -> Nil {
     )
   let assert Ok(whole) = friendship_add_request.encode(message)
     as "the request encodes"
-  let assert Ok(cut) = bit_array.slice(whole, 0, bit_array.byte_size(whole) - 1)
-    as "the whole body is more than a byte"
-  let short = [
-    #("an empty body", <<>>),
-    #("one byte", <<1>>),
-    #("the body without its last byte", cut),
-  ]
-  list.each(short, fn(row) {
-    let #(what, body) = row
-    let #(state, taken) =
-      support.read(state: support.in_world(), bytes: request_with_body(body:))
-    assert support.ask_request(taken)
-      == support.save_asked(sequence: 1, place: support.entry_place())
-      as {
-        what
-        <> ": a request the client's reader refuses ends the connection, the player's place saved first"
-      }
-    assert rule_support.writes(taken) == [] && !rule_support.stops(taken)
-    assert list.length(rule_support.logs_of(step: taken, level: LogError)) == 1
-      as "and one error line says what the client did"
-    let #(_, ended) =
-      support.answer(state:, taken:, outcome: support.place_saved())
-    assert rule_support.effects_of(ended) == [step.Stop]
-      as { what <> ": nothing is written to a client that is no client" }
-  })
+  support.assert_short_bodies_end_the_connection(
+    name: "0x03B4",
+    bodies: support.short_bodies(whole:),
+    frame: fn(body) { request_with_body(body:) },
+  )
   // The control: the same frame whole is a find of the name.
   let #(_, taken) =
     support.read(
@@ -532,38 +512,11 @@ pub fn game_connection_friend_bad_bytes_test() -> Nil {
     let name = "0x" <> int.to_base16(message_id)
     assert list.contains(game_connection.taken_message_ids(), message_id)
       as { name <> " has a row: the connection takes the frame" }
-    let assert Ok(cut) =
-      bit_array.slice(whole, 0, bit_array.byte_size(whole) - 1)
-      as "the whole body is more than a byte"
-    let short = [
-      #("an empty body", <<>>),
-      #("one byte", <<1>>),
-      #("the body without its last byte", cut),
-    ]
-    list.each(short, fn(row) {
-      let #(what, body) = row
-      let #(state, taken) =
-        support.read(
-          state: support.in_world(),
-          bytes: support.keyed_world_message(message_id:, body:),
-        )
-      assert support.ask_request(taken)
-        == support.save_asked(sequence: 1, place: support.entry_place())
-        as {
-          name
-          <> " with "
-          <> what
-          <> ": a body the client's reader refuses ends the connection, the player's place saved first"
-        }
-      assert rule_support.writes(taken) == [] && !rule_support.stops(taken)
-      assert list.length(rule_support.logs_of(step: taken, level: LogError))
-        == 1
-        as "and one error line says what the client did"
-      let #(_, ended) =
-        support.answer(state:, taken:, outcome: support.place_saved())
-      assert rule_support.effects_of(ended) == [step.Stop]
-        as { name <> ": nothing is written to a client that is no client" }
-    })
+    support.assert_short_bodies_end_the_connection(
+      name:,
+      bodies: support.short_bodies(whole:),
+      frame: fn(body) { support.keyed_world_message(message_id:, body:) },
+    )
     // The control: the same frame whole is taken. The invite answer is logged as unhandled; the
     // note is built: the player lists no character 1234, so the one answer is the 0x03C4 of the
     // result "no entry", and nothing is asked or ended.

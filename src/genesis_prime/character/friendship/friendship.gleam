@@ -313,56 +313,59 @@ pub fn plan(
   own own: store.CharacterId,
   held held: List(store.HeldFriendship),
 ) -> Plan {
-  case asked, type_number(asked:) {
-    SetsNote(message:), _ -> set_note(message:, own_realm:, held:)
-    _, Ok(number) ->
-      plan_marked(asked:, number:, own_realm:, realm_name:, own:, held:)
-    _, Error(Nil) -> not_built(asked:)
+  case asked {
+    SetsNote(message:) -> set_note(message:, own_realm:, held:)
+    AnswersInvite(..) -> not_built(asked:)
+    AddByName(message:) ->
+      with_mark(asked:, number: message.friendship_type, then: fn(mark) {
+        add_by_name(message:, mark:, own_realm:, realm_name:)
+      })
+    AddsByIdentity(message:) ->
+      with_mark(asked:, number: message.friendship_type, then: fn(mark) {
+        add_by_identity(message:, mark:, own_realm:, own:, held:)
+      })
+    RemoveByName(message:) ->
+      with_mark(asked:, number: message.friendship_type, then: fn(mark) {
+        remove_by_name(message:, mark:, own_realm:, realm_name:)
+      })
+    RemoveByIdentity(message:) ->
+      with_mark(asked:, number: message.friendship_type, then: fn(mark) {
+        remove_by_identity(message:, mark:, own_realm:, held:)
+      })
   }
 }
 
-/// The plan of a request that names a type: the add by name, the add by identity and the two
-/// removals.
-fn plan_marked(
+/// The plan of a request that names a type the server holds, or the log line of a type it does
+/// not (the type is 4 bits, so the client can send any of 0 to 15).
+fn with_mark(
   asked asked: Asked,
   number number: Int,
+  then then: fn(Mark) -> Plan,
+) -> Plan {
+  case mark_of(number:) {
+    Ok(mark) -> then(mark)
+    Error(Nil) -> unhandled(asked:, number:, handles: all_types)
+  }
+}
+
+/// The types of the client's number the server adds and removes, as a log line says them.
+const all_types = "0 (friend), 1 (ignore) and 3 (rival)"
+
+/// The add by name. A friend added by name is an invite, which the server does not carry out yet.
+fn add_by_name(
+  message message: FriendshipAddRequest,
+  mark mark: Mark,
   own_realm own_realm: Int,
   realm_name realm_name: String,
-  own own: store.CharacterId,
-  held held: List(store.HeldFriendship),
 ) -> Plan {
-  case mark_of(number:), asked {
-    Ok(_), AnswersInvite(..) | Ok(_), SetsNote(..) -> not_built(asked:)
-    Error(Nil), _ -> unhandled(asked:, number:)
-    // The add by name of a friend is an invite, which the server does not carry out yet.
-    Ok(Friend), AddByName(..) -> unhandled(asked:, number:)
-    Ok(mark), AddsByIdentity(message:) -> {
-      let request = Request(name: "", mark:, note: message.note, own_realm:)
-      use <- bool.guard(
-        when: note_refused(note: message.note),
-        return: Settled(effects: refuse(request:, refusal: InvalidNote)),
+  case mark {
+    Friend ->
+      unhandled(
+        asked: AddByName(message:),
+        number: message.friendship_type,
+        handles: "1 (ignore) and 3 (rival)",
       )
-      use <- bool.guard(
-        when: message.realm_id != own_realm,
-        return: Settled(effects: refuse(request:, refusal: RealmNotFound)),
-      )
-      use <- bool.guard(
-        when: message.character_id > largest_character_id,
-        return: Settled(effects: refuse(request:, refusal: PlayerNotFound)),
-      )
-      case
-        after_the_find(
-          request:,
-          own:,
-          other: store.character_id(number: message.character_id),
-          held:,
-        )
-      {
-        Refused(effects:) -> Settled(effects:)
-        Write(change:) -> WriteAtOnce(change:)
-      }
-    }
-    Ok(mark), AddByName(message:) -> {
+    Ignore | Rival -> {
       let request =
         Request(
           name: message.target_name,
@@ -381,39 +384,75 @@ fn plan_marked(
         realm_name:,
       )
     }
-    Ok(mark), RemoveByName(message:) -> {
-      let request = Request(name: message.name, mark:, note: "", own_realm:)
-      named(
-        request:,
-        sent_realm: message.realm_name,
-        then: RemoveAs(request:),
-        realm_name:,
-      )
-    }
-    Ok(mark), RemoveByIdentity(message:) -> {
-      // The client's message names no name and no note: the 0x03C4 of a refusal carries none.
-      let request = Request(name: "", mark:, note: "", own_realm:)
-      use <- bool.guard(
-        when: message.realm_id != own_realm,
-        return: Settled(effects: not_held(request:)),
-      )
-      case held_removal(request:, other: message.character_id, held:) {
-        Ok(change) -> WriteAtOnce(change:)
-        Error(effects) -> Settled(effects:)
-      }
-    }
   }
 }
 
-/// The client's number for the kind of entry the request names (`opcode.0x3b4.type_values`,
-/// `opcode.0x3c1.senders`, `opcode.0x3b3`): the 4 bits can hold any of 0 to 15.
-fn type_number(asked asked: Asked) -> Result(Int, Nil) {
-  case asked {
-    AddByName(message:) -> Ok(message.friendship_type)
-    AddsByIdentity(message:) -> Ok(message.friendship_type)
-    RemoveByIdentity(message:) -> Ok(message.friendship_type)
-    RemoveByName(message:) -> Ok(message.friendship_type)
-    AnswersInvite(..) | SetsNote(..) -> Error(Nil)
+/// The add by identity: the note, the realm and the id, then the entries the player holds.
+fn add_by_identity(
+  message message: FriendshipAddByIdentity,
+  mark mark: Mark,
+  own_realm own_realm: Int,
+  own own: store.CharacterId,
+  held held: List(store.HeldFriendship),
+) -> Plan {
+  let request = Request(name: "", mark:, note: message.note, own_realm:)
+  use <- bool.guard(
+    when: note_refused(note: message.note),
+    return: Settled(effects: refuse(request:, refusal: InvalidNote)),
+  )
+  use <- bool.guard(
+    when: message.realm_id != own_realm,
+    return: Settled(effects: refuse(request:, refusal: RealmNotFound)),
+  )
+  use <- bool.guard(
+    when: message.character_id > largest_character_id,
+    return: Settled(effects: refuse(request:, refusal: PlayerNotFound)),
+  )
+  case
+    after_the_find(
+      request:,
+      own:,
+      other: store.character_id(number: message.character_id),
+      held:,
+    )
+  {
+    Refused(effects:) -> Settled(effects:)
+    Write(change:) -> WriteAtOnce(change:)
+  }
+}
+
+/// The removal by name: the realm and the name, then a find.
+fn remove_by_name(
+  message message: FriendshipRemoveByName,
+  mark mark: Mark,
+  own_realm own_realm: Int,
+  realm_name realm_name: String,
+) -> Plan {
+  let request = Request(name: message.name, mark:, note: "", own_realm:)
+  named(
+    request:,
+    sent_realm: message.realm_name,
+    then: RemoveAs(request:),
+    realm_name:,
+  )
+}
+
+/// The removal by identity. The client's message names no name and no note: the 0x03C4 of a
+/// refusal carries none.
+fn remove_by_identity(
+  message message: FriendshipRemoveByIdentity,
+  mark mark: Mark,
+  own_realm own_realm: Int,
+  held held: List(store.HeldFriendship),
+) -> Plan {
+  let request = Request(name: "", mark:, note: "", own_realm:)
+  use <- bool.guard(
+    when: message.realm_id != own_realm,
+    return: Settled(effects: not_held(request:)),
+  )
+  case held_removal(request:, other: message.character_id, held:) {
+    Ok(change) -> WriteAtOnce(change:)
+    Error(effects) -> Settled(effects:)
   }
 }
 
@@ -444,7 +483,11 @@ fn what_of(asked asked: Asked) -> String {
 
 /// The request is logged as unhandled and the connection goes on: the type is not one the server
 /// adds or removes.
-fn unhandled(asked asked: Asked, number number: Int) -> Plan {
+fn unhandled(
+  asked asked: Asked,
+  number number: Int,
+  handles handles: String,
+) -> Plan {
   Settled(effects: [
     Log(
       level: LogWarning,
@@ -453,14 +496,7 @@ fn unhandled(asked asked: Asked, number number: Int) -> Plan {
         <> " of the type "
         <> int.to_string(number)
         <> " is unhandled: the server handles only the types "
-        <> case asked {
-        AddByName(..) -> "1 (ignore) and 3 (rival)"
-        AddsByIdentity(..)
-        | AnswersInvite(..)
-        | RemoveByIdentity(..)
-        | RemoveByName(..)
-        | SetsNote(..) -> "0 (friend), 1 (ignore) and 3 (rival)"
-      },
+        <> handles,
     ),
   ])
 }
