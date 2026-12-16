@@ -5,6 +5,9 @@ import genesis_prime/character/chat/chat.{type Chat}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_format.{type ChatFormat}
+import genesis_prime/data/message/chat_item_record.{
+  type ChatItemRecord, ChatItemRecord,
+}
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
@@ -254,5 +257,26 @@ pub fn held(
   store_data.HeldItem(
     ..item,
     words: store_data.ItemWords(..item.words, random_stats:),
+  )
+}
+
+/// The record a link to the held item `item` carries, stated here from the client's reader and
+/// not taken from the server's code: the guid and the Item2 id, the random-stat word as message
+/// 0x111 carries it (`opcode.0x111.shared_item_random_stats`), and 0 or empty in every field the
+/// server has no value for.
+pub fn item_record(item: store_data.HeldItem) -> ChatItemRecord {
+  ChatItemRecord(
+    item_guid: item.item_guid,
+    item_id: item.item2_id.value,
+    character_id: 0,
+    field_4: item.words.random_stats,
+    field_5: 0,
+    field_6: 0,
+    field_7: 0,
+    field_8: 0,
+    field_9: 0,
+    field_10: 0,
+    list_a: [],
+    list_b: [],
   )
 }

@@ -829,27 +829,8 @@ fn item_link(
   chat_format.ItemRecord(chat_format_item_record.ChatFormatItemRecord(
     start:,
     end:,
-    item: item_record(item),
+    item: chat_support.item_record(item),
   ))
-}
-
-/// The record the server writes for a held item: the guid, the Item2 id and the random-stat word
-/// as the 0x111 carries them (`opcode.0x111.shared_item_random_stats`); the others are 0.
-fn item_record(item: store.HeldItem) -> chat_item_record.ChatItemRecord {
-  chat_item_record.ChatItemRecord(
-    item_guid: item.item_guid,
-    item_id: item.item2_id.value,
-    character_id: 0,
-    field_4: item.words.random_stats,
-    field_5: 0,
-    field_6: 0,
-    field_7: 0,
-    field_8: 0,
-    field_9: 0,
-    field_10: 0,
-    list_a: [],
-    list_b: [],
-  )
 }
 
 /// A Say line "see [Sword] now" with `formats`, taken by a speaker whose character holds `items`.
@@ -902,7 +883,8 @@ pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -
   let assert [Said(line:, ..)] = said_to_the_map(effects)
   assert line.formats == [item_link(start: 4, end: 11, item: sword)]
     as "the server's choice, with bezgelor's drop as the lead: a type 9 link of a guid the speaker does not hold is dropped, because the reader's client would look the guid up among its own items (0x140409330 case 9) and could show the reader's own item for a guid that collides; the text stays and shows as plain text"
-  assert chat_support.accepted(effects).items == [item_record(sword)]
+  assert chat_support.accepted(effects).items
+    == [chat_support.item_record(sword)]
     as "0x140403400: a dropped link has no record, and the speaker's own client keeps its type 9 link, which shows as plain text for a guid it does not hold"
   let effects =
     say_linking(formats: [guid_link(start: 0, end: 3, guid: 41)], items: [])
@@ -924,8 +906,8 @@ pub fn chat_link_the_speakers_own_line_carries_the_item_records_test() -> Nil {
       items: [sword, shield],
     )
   assert chat_support.accepted(effects).items
-    == [item_record(shield), item_record(sword), item_record(sword)]
-    as "opcode.0x1c2, 0x140403400: the accept carries one item record for each rewritten link, in the order of the links, and the client rewrites each type 9 format of the kept line by the GUID of a record"
+    == [chat_support.item_record(shield), chat_support.item_record(sword)]
+    as "opcode.0x1c2, 0x140403400: the accept carries one item record for each distinct guid linked, in the order of first link, because the client rewrites each type 9 format of the kept line by the first record of its GUID"
   let assert [Said(line:, ..)] = said_to_the_map(effects)
   assert list.length(line.formats) == 3
     as "each link is told to the readers as a type 8 format"
@@ -2292,6 +2274,92 @@ pub fn a_whisper_to_oneself_writes_0x1c8_and_0x1c2_in_one_step_with_no_watch_tes
   assert line_frame.message_id == chat_line.message_id
   let assert Ok(accept) = chat_line_accepted.decode(accept_frame.body)
   assert accept.name == "Ab Cd" && accept.chat_message_id == 3
+}
+
+/// A whisper "see [Sword] now" to `target` with slot 3, whose formats are `formats`, from a
+/// speaker whose character holds `items`.
+fn whisper_linking(
+  target target: String,
+  formats formats: List(ChatFormat),
+  items items: List(store.HeldItem),
+) -> #(Chat, List(chat.Effect)) {
+  let assert Ok(body) =
+    send_whisper.encode(SendWhisper(
+      target_name: bit_stream.utf16_units(target),
+      target_realm_name: [],
+      text: bit_stream.utf16_units("see [Sword] now"),
+      formats:,
+      chat_message_id: 3,
+      account: 0,
+    ))
+    as "the whisper fits its fields"
+  take_holding(
+    message_id: send_whisper.message_id,
+    chat: a_chat(),
+    body:,
+    dev_commands: False,
+    items:,
+  )
+}
+
+pub fn chat_link_a_whisper_to_another_player_tells_a_held_item_as_item_data_and_answers_with_its_record_test() -> Nil {
+  use <- owned_test.run(5000)
+  let sword =
+    chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
+  let #(chat, effects) =
+    whisper_linking(
+      target: "Cd Ef",
+      formats: [guid_link(start: 4, end: 11, guid: 77)],
+      items: [chat_support.held(guid: 5, item2_id: 99, random_stats: 0), sword],
+    )
+  let assert chat_tell.Whisper(line:, ..) = the_whisper(effects)
+  assert line.formats == [item_link(start: 4, end: 11, item: sword)]
+    as "0x140409330: the target's client looks a type 9 link up among the target's own items, so a whisper's link to the speaker's item is told as the type 8 a line's is"
+  let #(_, answer) = chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef"))
+  let assert [chat.Unwatch(..), chat.Send(frame)] = answer
+  let assert Ok(accept) = chat_line_accepted.decode(frame.body)
+  assert accept.items == [chat_support.item_record(sword)]
+    as "opcode.0x1c2, 0x140403400: the speaker's own client rewrites the kept whisper's type 9 format by the record of its guid, so the answer carries the record"
+}
+
+pub fn chat_link_a_whisper_to_oneself_shows_the_item_data_and_the_accept_carries_its_record_test() -> Nil {
+  use <- owned_test.run(5000)
+  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let #(_, effects) =
+    whisper_linking(
+      target: "ab cd",
+      formats: [guid_link(start: 4, end: 11, guid: 77)],
+      items: [sword],
+    )
+  let assert [chat.Send(line_frame), chat.Send(accept_frame)] = effects
+  let assert Ok(line) = chat_line.decode(line_frame.body)
+  assert line.formats == [item_link(start: 4, end: 11, item: sword)]
+    as "0x140409330: the line shown to the speaker is the one a target is shown, with the type 8 link"
+  let assert Ok(accept) = chat_line_accepted.decode(accept_frame.body)
+  assert accept.items == [chat_support.item_record(sword)]
+    as "opcode.0x1c2, 0x140403400: the accept carries the record"
+}
+
+pub fn chat_link_a_whisper_naming_an_item_the_speaker_does_not_hold_drops_the_link_test() -> Nil {
+  use <- owned_test.run(5000)
+  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let unheld = [guid_link(start: 0, end: 3, guid: 41)]
+  let #(chat, effects) =
+    whisper_linking(target: "Cd Ef", formats: unheld, items: [sword])
+  let assert chat_tell.Whisper(line:, ..) = the_whisper(effects)
+  assert line.formats == []
+    as "the server's choice that a line's link of a guid not held is dropped, with bezgelor's drop as the lead: the target's client would look the guid up among the target's own items"
+  let #(_, answer) = chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef"))
+  let assert [chat.Unwatch(..), chat.Send(frame)] = answer
+  let assert Ok(accept) = chat_line_accepted.decode(frame.body)
+  assert accept.items == [] as "a dropped link has no record"
+  let #(_, own) =
+    whisper_linking(target: "ab cd", formats: unheld, items: [sword])
+  let assert [chat.Send(line_frame), chat.Send(accept_frame)] = own
+  let assert Ok(shown) = chat_line.decode(line_frame.body)
+  let assert Ok(own_accept) = chat_line_accepted.decode(accept_frame.body)
+  assert shown.formats == [] && own_accept.items == []
+    as "a whisper to oneself drops it the same way"
 }
 
 pub fn a_whisper_that_fails_the_line_rules_is_refused_with_0x1d3_on_the_whisper_channel_test() -> Nil {

@@ -11,7 +11,6 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_format
 import genesis_prime/data/message/chat_format_item_guid.{ChatFormatItemGuid}
 import genesis_prime/data/message/chat_format_item_record.{ChatFormatItemRecord}
-import genesis_prime/data/message/chat_item_record.{ChatItemRecord}
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/platform/step/step.{
@@ -173,21 +172,7 @@ pub fn game_connection_chat_item_link_reaches_a_second_player_test() -> Nil {
   use <- owned_test.run(10_000)
   let sword =
     chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
-  let record =
-    ChatItemRecord(
-      item_guid: 77,
-      item_id: 1234,
-      character_id: 0,
-      field_4: 0x0123456789ABCD,
-      field_5: 0,
-      field_6: 0,
-      field_7: 0,
-      field_8: 0,
-      field_9: 0,
-      field_10: 0,
-      list_a: [],
-      list_b: [],
-    )
+  let record = chat_support.item_record(sword)
   // The speaker's connection holds the sword and links it by its guid.
   let #(_, said) =
     game_connection_support.read(
