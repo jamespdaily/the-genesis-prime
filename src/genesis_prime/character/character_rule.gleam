@@ -3862,7 +3862,10 @@ fn turn_in_answered(
           ),
           quests: turn_in.log,
         )
-      let #(state, joined) = auto_recipes_joined(state:, rules:)
+      let #(state, joined) = case turn_in.tradeskills {
+        [] -> #(state, False)
+        _ -> auto_recipes_joined(state:, rules:)
+      }
       let #(state, items_out, items_wait) = case
         items != held_before || joined
       {

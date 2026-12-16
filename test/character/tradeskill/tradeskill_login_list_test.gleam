@@ -344,7 +344,7 @@ pub fn the_login_list_names_only_the_learned_recipes_whose_flags_bit_0_is_clear_
   )
 }
 
-pub fn a_character_entering_at_tier_3_holds_its_auto_recipes_and_a_recipe_item_for_one_sends_nothing_test() -> Nil {
+pub fn a_character_entering_at_tier_3_holds_its_auto_recipes_and_learning_one_is_already_known_test() -> Nil {
   use <- owned_test.run(60_000)
   // Tradeskill 16 at 2160 experience is tier 3. The committed rows give it 270 (tier 1) and 2966
   // (tier 2) with flags bit 0; the two rows added are tier 3 and tier 4 with flags 1.
@@ -373,7 +373,7 @@ pub fn a_character_entering_at_tier_3_holds_its_auto_recipes_and_a_recipe_item_f
       schematic: tier_3,
     )
     == schematic_book.AlreadyKnown
-    as "a recipe item for one of them is told nothing and saved nowhere: the set holds it"
+    as "learning one of them is told nothing and saved nowhere: the set holds it"
 }
 
 pub fn a_stored_recipe_row_of_an_auto_recipe_is_not_told_twice_and_not_saved_again_test() -> Nil {

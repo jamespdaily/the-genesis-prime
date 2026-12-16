@@ -21,10 +21,13 @@
 ////   the set holds is told nothing, and the client's list appends with no check for a duplicate
 ////   (0x140003460), so a second frame would double its entry.
 //// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and the row's vectorX and
-////   vectorY: the client's own Lua documentation of a schematic names them its position on the
-////   crafting map, and the table holds non-zero values on the 507 variant rows and 0.0 on the
-////   base rows. The client's reader of the two floats was not traced; they stay open in the
-////   schema (`opcode.0x85f`, 0x1403b6760).
+////   vectorY. The client stores the two floats with the recipe in the discovered list of the
+////   tradeskill (0x1403b6760). The one reader found, 0x14059e9a0 (line 392), first sets a pair of
+////   floats from the row's own vectorX and vectorY (words 0x14 and 0x15), and then (line 514), for
+////   a row whose flag word 8 has bit 2 set and whose id is in the list the caller passes, replaces
+////   that pair with the stored entry's two floats when 0x1405e5f20 finds one. So the frame's floats
+////   stand where the row's vectorX and vectorY would. What that function does with the pair
+////   afterwards is open: its saved C reads it nowhere after line 514.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -175,7 +178,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Crafting recipes",
-      missing: "what the client does with the two floats of the learned-recipe message (0x85F): the server writes the schematic row's vectorX and vectorY, and no reader of the floats was traced",
+      missing: "what the client does with the two floats of the learned-recipe message (0x85F): the server writes the schematic row's vectorX and vectorY, because 0x14059e9a0 takes the row's pair first and replaces it with the stored pair (line 514, via 0x1405e5f20) for a row with bit 2 of its flag word 8 and an id in the list its caller passes; where that pair goes after line 514 is not traced",
     ),
     gap.Entry(
       area: "Crafting recipes",

@@ -21583,3 +21583,17 @@ statement = "Message 0x15e (350), client to world server: salvage an item. Body:
 proof = "Registration 0x14006c290.c (73a2c399c3faf4ef) line 346: (0x15e, 0x10, LAB_140088fd0, FUN_140088fe0, 0, 0). Writer 0x140088fe0 (8eb22adb6de47956): FUN_1400a8c80 (the location, as messages 0x149 and 0x166) then 64 bits from record +8. Sender 0x1403c152d mov edx, 0x15e; a grep of the saved C (73a2c399c3faf4ef) for 'SendWorldMessage(...,0x15e,' finds only 0x1403c1460.c."
 grade = "fairly sure"
 gap = "The location writer's bit widths are not re-read here; the 0x149 record's reading of 0x1400a8c80 applies. The server's reply is not decoded."
+
+["0x14059e9a0"]
+statement = "Builds the Lua tables of a tradeskill's schematics for the crafting UI: per schematic row its nSchematicId, bIsKnown, bIsUndiscovered and the discovery fields, with the tradeskill's own fVectorX and fVectorY. For each schematic row it first sets a pair of floats from the row's vectorX and vectorY, and, for a row whose flag word at offset 0x20 has bit 2 set and whose id is in the list the caller passes, replaces the pair with the two floats stored for that id in the tradeskill's discovered list (0x1405e5f20), when that finds one."
+proof = "Saved C 0x14059e9a0.c (73a2c399c3faf4ef): line 392 local_1a8 = the row's words 0x14 and 0x15 (offsets 0x50 and 0x54, vectorX and vectorY by `gleam run -m tools/table_rows -- TradeskillSchematic2 --columns`); lines 397 to 514 the branch on bit 2 of word 8 and on the id being in the caller's list (uVar21, set at lines 290 to 300 by a walk of param_6's list), whose else arm calls 0x1405e5f20 with &local_1a8 as its output; the strings L\"nSchematicId\" (line 328), L\"bIsKnown\" (369), L\"bIsUndiscovered\" and L\"fDiscoveryAngle\" are pushed in the same loop."
+grade = "fairly sure"
+gap = "Where the pair in local_1a8 goes after line 514 is not read: the saved C holds no other use of local_1a8 or of the word after it, so the decompiler may have dropped one. The loop's fields were not all matched to the Lua names. Reading the function's instructions for a use of the stack slot would settle it."
+name = "PushTradeskillSchematicTables"
+
+["0x1405e5f20"]
+statement = "Finds a schematic's two floats in the discovered list of a tradeskill's entry in the character's state (the 12-byte entries 0x1403b6760 appends for a 0x85f): given the tradeskill state, a TradeskillSchematic2 id and an output pair, writes the entry's two floats to the pair and returns 1, or returns 0 and writes nothing when there is no entry."
+proof = "Saved C 0x1405e5f20.c (8eb22adb6de47956): 0x140245c00 (no argument) gives a tradeskill row; the walk of the state's entries matches the row's id word at +8; the entry's list at +0x58 with count at +0x60 is walked in steps of 3 words comparing the first with the id argument; a match stores words 1 and 2 as *param_3 and zeroes param_3[1] and returns 1; the end of the list returns 0. The entry layout is the one 0x1403b6760 writes for a 0x85f (record opcode.0x85f)."
+grade = "fairly sure"
+gap = "Which tradeskill 0x140245c00 returns (it takes no argument in the saved C) is not read."
+name = "FindDiscoveredSchematicFloats"

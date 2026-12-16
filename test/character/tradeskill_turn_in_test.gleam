@@ -25,6 +25,8 @@ import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldTradeskill}
+import genesis_prime/shared/unit/copy
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None}
 import gleam/set
@@ -230,7 +232,7 @@ pub fn a_server_completed_quest_gives_its_tradeskill_experience_test() -> Nil {
   assert updates_of(frames:) == [#(1, 109, 1)] as "and sends the 0x0860"
 }
 
-pub fn a_quest_reward_tier_raise_adds_the_new_tiers_recipes_and_a_later_item_learn_of_one_sends_nothing_test() -> Nil {
+pub fn a_quest_reward_tier_raise_adds_the_new_tiers_recipes_and_a_later_learn_of_one_sends_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   // Tradeskill 1's tier 2 starts at 270 experience (TradeskillTier row 2): 262 plus the 9 of row
   // 2471 reaches it. The two rows added are tier 2 recipes of tradeskill 1, one with flags 1
@@ -265,9 +267,19 @@ pub fn a_quest_reward_tier_raise_adds_the_new_tiers_recipes_and_a_later_item_lea
     as "the turn-in tells the new entries with one 0x0860 each"
   assert set.contains(state.schematics, own)
     as "the raise to tier 2 adds the tier 2 recipe the client learns itself"
+  assert list.any(outs, fn(out) {
+    case out {
+      character_rule.ToUnit(unit_message.Copy(
+        change: copy.ItemsChanged(schematics:, ..),
+        ..,
+      )) -> set.contains(schematics, own) && !set.contains(schematics, manual)
+      _ -> False
+    }
+  })
+    as "the unit is given the set with the new auto recipe in an items copy, so it refuses an item that teaches only that recipe"
   assert !set.contains(state.schematics, manual)
     as "a tier 2 recipe with flags 0 is not added"
-  // A recipe item for the own recipe is told nothing and asks the store for nothing.
+  // A learn of the own recipe is told nothing and asks the store for nothing.
   let #(state, outs) =
     driver.steps(state:, rules: asked.rules, messages: [
       character_message.Learn(from: state.unit, tradeskill_schematic2_id: own),
