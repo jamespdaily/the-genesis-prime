@@ -28,6 +28,7 @@ import genesis_prime/data/message/item_use.{ItemUse} as use_message
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id, UnitRaceId}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{LogWarning}
@@ -2039,8 +2040,13 @@ pub fn an_item_whose_caster_prerequisite_fails_is_refused_151_before_its_quest_2
     as "in combat Prerequisite 390 fails: 151 comes before the quest's 28"
 }
 
-pub fn an_item_whose_target_prerequisite_fails_is_refused_281_before_its_quest_28_test() -> Nil {
+pub fn an_item_whose_spells_target_prerequisite_fails_for_the_caster_is_refused_281_before_its_quest_28_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The server checks the spell's target prerequisite (Spell4.prerequisiteIdTargetCast)
+  // against the caster, for an item used at a unit as for any press that names no subject.
+  // The client checks it on the target's unit (CheckCastAndPrerequisites `0x1403ace00`, on
+  // `FindUnit` of the press's target), so this test pins the order 281 before 28 only, and the
+  // subject is a known difference from the client.
   use tables <- fixture_tables.changed(table: "Spell4", id: 26_663, with: [
     #("prerequisiteIdTargetCast", Integer(624)),
   ])
@@ -2057,7 +2063,7 @@ pub fn an_item_whose_target_prerequisite_fails_is_refused_281_before_its_quest_2
   assert thrown(20) == #(26_663, 28)
     as "the target prerequisite met and quest 4743 not held: ItemQuestRequirementsNotMet (28)"
   assert thrown(19) == #(26_663, 281)
-    as "the target prerequisite failing: PrereqTargetCast (281) comes before the quest's 28"
+    as "the caster failing the target prerequisite: PrereqTargetCast (281) comes before the quest's 28"
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
@@ -2075,7 +2081,7 @@ pub fn an_item_whose_target_prerequisite_fails_is_refused_281_before_its_quest_2
     as "Item2 12639's spell 24501 has target prerequisite 14539, type 15 comparison 2 (not under a cast of 24501): it holds, and quest 3769 objective 0 is not held: 28"
   assert pressed(support.under_a_cast_of(spell4_id: 24_501, at: 500))
     == #(24_501, 281)
-    as "under a live cast of 24501 Prerequisite 14539 fails: 281 comes before the quest's 28"
+    as "with the caster under a live cast of 24501 Prerequisite 14539 fails: 281 comes before the quest's 28 (the client reads the target unit's state here, not the caster's)"
 }
 
 pub fn an_item_on_cooldown_is_refused_15_before_its_quest_28_test() -> Nil {
@@ -2181,11 +2187,15 @@ pub fn an_item_with_no_charges_left_is_refused_25_after_the_spells_checks_test()
     as "StartItemUseCast refuses ItemCharges (25) once the spell's checks pass"
 }
 
-pub fn an_item_above_the_players_level_is_refused_26_after_the_spells_checks_test() -> Nil {
-  use <- owned_test.run(10_000)
+pub fn an_item_above_the_players_level_is_refused_26_before_the_target_and_caster_prerequisite_checks_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Prerequisite 624 (the player's level at least 20) as the grenade spell's caster
+  // prerequisite fails at level 19 together with the item's level 30.
   use tables <- fixture_tables.changes(edits: [
     #("Item2", generic_item, [#("requiredLevel", Integer(30))]),
     #("Spell4", 1545, [#("spellCoolDown", Integer(5000))]),
+    #("Spell4", 26_663, [#("prerequisiteIdCasterCast", Integer(624))]),
+    #("Item2", grenade, [#("requiredLevel", Integer(30))]),
   ])
   let target = shown(creature_id: a_farmhand, metres: 4.0)
   let state =
@@ -2216,7 +2226,44 @@ pub fn an_item_above_the_players_level_is_refused_26_after_the_spells_checks_tes
       at: 3000,
     ))
     == #(1545, 26)
-    as "StartItemUseCast refuses ItemTooHighLevel (26) once the spell's checks pass"
+    as "CheckCastCaster refuses ItemTooHighLevel (26) after the cooldown and the costs"
+  let thrown = fn(level) {
+    refusal_of(taken: use_item_in(
+      tables:,
+      state: cast_state.new(),
+      caster: standing(level:, quests: quest_support.view_of(rows: [])),
+      item: grenade,
+      target: shown(creature_id: a_slaver_shack, metres: 10.0),
+      at: 1000,
+    ))
+  }
+  assert thrown(19) == #(26_663, 26)
+    as "the level (26) is refused inside CheckCastCaster, before CheckCastAndPrerequisites tests the caster prerequisite 624, which also fails at level 19: not 151"
+  assert thrown(30) == #(26_663, 28)
+    as "at level 30 both hold and quest 4743 is not held: 28"
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  let assert Ok(row) = item2.get(tables: real, id: Item2Id(7227))
+    as "Item2 7227 is in the client's tables"
+  assert row.required_level > 1
+    as "Item2 7227 has a required level a player can be below"
+  assert refusal_of(taken: use_item_in(
+      tables: real,
+      state: cast_state.new(),
+      caster: cast_state.Caster(
+        ..standing(
+          level: row.required_level - 1,
+          quests: quest_support.view_of(rows: []),
+        ),
+        in_combat: True,
+      ),
+      item: 7227,
+      target: activate.Unseen,
+      at: 1000,
+    ))
+    == #(25_506, 26)
+    as "Item2 7227 below its level and in combat, where its spell's caster prerequisite 390 also fails: 26, not 151"
 }
 
 pub fn an_unbuilt_item_spell_is_refused_285_before_the_quest_28_test() -> Nil {
