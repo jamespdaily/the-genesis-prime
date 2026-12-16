@@ -19,6 +19,7 @@ import gleam/list
 import gleam/option.{Some}
 import support/client_tables
 import support/spell_sweep_support.{type ClassRun}
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -55,8 +56,8 @@ fn planned(row row: spell_sweep.Row) -> Bool {
 /// of 29 slots: the class's 28 abilities and the Recall item.
 pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let runs = spell_sweep_support.run_of(faction_id: dominion)
   assert list.map(runs, fn(run) { run.class_id }) == gate.classes
     as "a character of each of the six classes was seated"
@@ -75,8 +76,8 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
 /// listed as not pressable (2, the Ground abilities).
 pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let rows = rows_of(runs: spell_sweep_support.run_of(faction_id: dominion))
   assert list.length(rows) == 168
     as "168 rows: one for each of the 28 abilities of the 6 classes"
@@ -101,8 +102,8 @@ pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
 /// that struck no one, never no answer and never a refusal.
 pub fn sweep_caster_spells_answer_inside_window_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let rows =
     list.filter(
       rows_of(runs: spell_sweep_support.run_of(faction_id: dominion)),
@@ -138,8 +139,8 @@ fn answered(answer: answer.Answer) -> Bool {
 /// a cast start or a go, and pressed with no target they are refused NoTarget (91).
 pub fn sweep_targeted_spells_answer_at_creature_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let rows =
     list.filter(
       rows_of(runs: spell_sweep_support.run_of(faction_id: dominion)),
@@ -164,8 +165,8 @@ pub fn sweep_targeted_spells_answer_at_creature_test() -> Nil {
 /// lasts after the last go holds the cast open, as Bio Shell's does for 1000 ms.)
 pub fn sweep_cast_time_within_table_wait_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let rows =
     list.filter(
       rows_of(runs: spell_sweep_support.run_of(faction_id: dominion)),
@@ -193,8 +194,8 @@ pub fn sweep_cast_time_within_table_wait_test() -> Nil {
 /// kind the table gives: group, then own, then global.
 pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let rows =
     list.filter(
       rows_of(runs: spell_sweep_support.run_of(faction_id: dominion)),
@@ -222,8 +223,8 @@ pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
 /// a Dominion press finds no one in reach.
 pub fn sweep_factions_166_and_167_equal_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let table = fn(faction_id) {
     spell_sweep_support.gate_run(runs: spell_sweep_support.run_of(faction_id:)).lines
     |> list.map(fn(line) {
@@ -245,8 +246,8 @@ pub fn sweep_factions_166_and_167_equal_test() -> Nil {
 /// so the sweep sends no 0x9A for it.
 pub fn sweep_never_presses_ground_spell_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let runs = spell_sweep_support.run_of(faction_id: dominion)
   let ground =
     list.filter(rows_of(runs:), fn(row) {
@@ -272,8 +273,8 @@ pub fn sweep_never_presses_ground_spell_test() -> Nil {
 /// doctored to a longer cooldown lengthens the wait by as much.
 pub fn sweep_waits_come_from_raw_tables_test() -> Nil {
   use <- owned_test.run(900_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   list.each(gate.classes, fn(class_id) {
     let abilities: List(Expected) =

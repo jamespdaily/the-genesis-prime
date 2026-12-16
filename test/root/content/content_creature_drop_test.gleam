@@ -37,12 +37,14 @@ import genesis_prime/shared/creature/creature_drop.{Drop, DropList}
 import genesis_prime/shared/item/item_property
 import gleam/list
 import gleam/string
+import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/retail_drops_support as support
+import support/whole_data
 import tools/coverage/loot
 import tools/owned_test
 import unitest
@@ -497,14 +499,11 @@ fn stand_ins_held(
   })
 }
 
-pub fn loaded_drops_hold_no_stand_in_test() -> Nil {
-  use <- owned_test.run(300_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.with_content_tables()
+/// A list of the deprecated items of the play report and one plain item, and a list of one deprecated
+/// item, loaded over the tables: the deprecated rows are left out and no loaded list holds one.
+fn loaded_drops_hold_no_stand_in(tables tables: store.Tables) -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   without_the_xenobreeder(database:)
-  // A list of the deprecated items of the play report and one plain item, and a list of one deprecated item.
   content_support.change(
     database:,
     sql: "insert into creature_drop_list (creature_id, kills, page_url, captured, source) values (28739, 20, 'u', '20170902095552', 'server_choice'), (10125, 20, 'u', '20170902095552', 'server_choice');
@@ -533,6 +532,35 @@ join (values
     as "the plain item keeps its recorded weight and the four deprecated items are out"
   assert creature_drop.get(lists:, creature_id: 10_125) == Error(Nil)
     as "a list of one deprecated item is no list"
+}
+
+pub fn loaded_drops_hold_no_stand_in_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  loaded_drops_hold_no_stand_in(tables: client_tables.with_content_tables())
+}
+
+/// Item2 flags 0x4000 is a proxy row (`item_property.is_deprecated`, the flag `FillItemInfo`
+/// 0x1404445d0 gives the joined flags 0x10004 for). The four deprecated rows are of the play report of
+/// 2026-12-09 (the Warped Iron Breastplate is 7343) and are fixture rows beside the plain 14838.
+pub fn a_drop_list_item_with_item2_flags_0x4000_is_left_out_over_five_fixture_rows_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let tables = character_tables.content_tables()
+  let deprecated =
+    list.map([7343, 27_601, 27_602, 27_663], fn(id) {
+      fixture_tables.root(table: "Item2", id:)
+    })
+  assert list.all(deprecated, fn(id) {
+    item_property.is_deprecated(tables:, item: Item2Id(id))
+  })
+    as "the four rows have Item2 flags 0x4000"
+  assert !item_property.is_deprecated(
+    tables:,
+    item: Item2Id(fixture_tables.root(table: "Item2", id: 14_838)),
+  )
+    as "14838 is a plain item"
+  loaded_drops_hold_no_stand_in(tables:)
 }
 
 /// Three lists over the fixture: 28739 holds the deprecated 12078 beside a plain item, 10125 holds

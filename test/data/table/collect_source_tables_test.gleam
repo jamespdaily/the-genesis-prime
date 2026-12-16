@@ -46,6 +46,7 @@ import support/content_support
 import support/database_support
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/whole_data
 import tools/coverage/collect_class
 import tools/owned_test
 import unitest
@@ -252,8 +253,8 @@ fn startable_quests(
 pub fn stand_in_collect_objectives_unobtainable_test() -> Nil {
   // deadline: the client's whole tables and a migrated database are read once
   use <- owned_test.run(600_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.every_table()
   let database = database_support.new_database(on: database_support.shared())
   let startable = startable_quests(tables:, database:)
