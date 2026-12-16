@@ -21653,3 +21653,27 @@ statement = "The client's table entry of a Challenge row, built at start-up by 0
 proof = "Saved C 0x14048cb50.c (8eb22adb6de47956): entry word 10 (offset 0x28) counts the tier rows found and words 0xb..0xd hold their count columns. The 643 Challenge rows name tier ids only in positions 00, then 01, then 02 (211 rows one tier, 40 two, 392 three), every named id has a row (ChallengeTier has 1684 rows) and each row's counts rise with its tier: python over `gleam run -m tools/table_rows -- Challenge` and `-- ChallengeTier` of 2026-12-16."
 grade = "fairly sure"
 gap = "none"
+
+["vector.opcode.0xc6.body"]
+statement = "Message 0xc6's body read by the client: challenge id 4000 (14 bits), kind 9 (5 bits) and value 1 (32 bits) are the 51 bits a04f0a00000000 (7 bytes), accepted whole by the client's reader with 5 bits left over in the last byte."
+proof = "client_oracle.py check 0xc6 a04f0a00000000 of 2026-12-16 (the client's own reader ReadMessage00C6Body run under unicorn: widths 14, 5 and 32, ACCEPTED whole, 51 of 56 bits read). The oracle confirms the widths and the total, not which field a value lands in; the fields' meaning is in opcode.0xc6."
+grade = "fairly sure"
+gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
+
+["vector.opcode.0xc7.body"]
+statement = "Message 0xc7's body read by the client: a count of 1 (32 bits) and one record, the challenge id 4000 (14 bits), type 0 (4 bits), nine 32-bit words 1 to 9, four 1-bit flags 1, 1, 0 and 0, six 32-bit words 10, 20, 30, 40, 50 and 60, and three 32-bit goals 5, 10 and 15, are the 630 bits 01000000a00f04000000080000000c0000001000000014000000180000001c00000020000000240000008c0200000005000080070000000a0000800c0000000f00004001000080020000c003000000 (79 bytes), accepted whole by the client's reader. The empty list is 00000000 (4 bytes, 32 bits)."
+proof = "client_oracle.py check 0xc7 on both bodies of 2026-12-16 (ReadMessage00C7Body under unicorn: ACCEPTED whole, 630 of 632 bits and 32 of 32 bits). The oracle confirms the widths and the total, not which field a value lands in; the record's layout is in challenge.record."
+grade = "fairly sure"
+gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
+
+["vector.opcode.0xa9.body"]
+statement = "Message 0xa9's body read by the client: challenge id 4000 (14 bits) and the sharing player's id 7 (32 bits) are the 46 bits a0cf01000000 (6 bytes), accepted whole by the client's reader with 2 bits left over in the last byte."
+proof = "client_oracle.py check 0xa9 a0cf01000000 of 2026-12-16 (ReadMessage00A9Body under unicorn: widths 14 and 32, ACCEPTED whole, 46 of 48 bits read). The oracle confirms the widths and the total, not the meaning of the second value; that is in opcode.0xa9."
+grade = "fairly sure"
+gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
+
+["vector.opcode.0xaa.body"]
+statement = "Message 0xaa's body read by the client: challenge id 4000 (14 bits) is the 14 bits a00f (2 bytes), accepted whole by the client's reader with 2 bits left over in the last byte."
+proof = "client_oracle.py check 0xaa a00f of 2026-12-16 (ReadMessage00AABody under unicorn: one width of 14, ACCEPTED whole, 14 of 16 bits read)."
+grade = "fairly sure"
+gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
