@@ -39,6 +39,8 @@ IN_USE" (default a roomy server) or "fail", which prints psql's own refusal and 
   at least PLANT_CORES busy processes use 20% of a core or more beside it (a process that sleeps
   does not count): the planted stand-in for a test that fails only on a busy
   machine (a real load average takes a minute to rise and the shared machine's own load moves it);
+- a file named *no_match* prints "No tests matched file <file>" and exits 1, as unitest does
+  for a file with no test function (a support module named *_test.gleam);
 - a file named *all_skipped* prints "0 passed, no failures, 3 skipped", as unitest does
   for a file whose tests are all skipped.
 
@@ -175,6 +177,9 @@ case "$file" in
       echo "   $file:12"
       exit 1
     fi ;;
+  *no_match*)
+    echo "No tests matched file $file"
+    exit 1 ;;
   *all_skipped*)
     echo "0 passed, no failures, 3 skipped"
     echo "Finished in 0 nanoseconds"
@@ -326,6 +331,14 @@ class RepeatTestsTest(PlantedRepeatCase):
         )
         self.assertIn("not repeated: test/all_skipped_test.gleam", done.stdout)
         self.assertIn("all 8 runs passed", done.stdout, "a run of 0 tests is not counted as passed")
+
+    def test_a_file_unitest_reports_no_tests_matched_is_not_repeated_and_does_not_fail_the_job(self):
+        self.commit("change a support module named like a test", add=["test/tools/helper_no_match_test.gleam"])
+        done = self.run_script(GENESIS_REPEAT_RUNS="4", GENESIS_REPEAT_AT_ONCE="1")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        files = [row["file"] for row in self.starts()]
+        self.assertEqual(files, ["test/tools/helper_no_match_test.gleam"], "it is started once, then no more")
+        self.assertIn("not repeated: test/tools/helper_no_match_test.gleam", done.stdout)
 
     def test_it_refuses_to_start_when_the_message_queues_are_not_kept_off_the_heap(self):
         self.commit("change a test file", change=["test/changed_test.gleam"])
