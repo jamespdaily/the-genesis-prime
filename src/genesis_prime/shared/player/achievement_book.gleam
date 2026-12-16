@@ -147,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one) and 54 (the character's level): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
+      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 7 (a checklist of achievements, ticked by one of them completing in the same batch), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 9 (a checklist of items, ticked by the character gaining one), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one), 54 (the character's level) and 80 (a checklist of items, ticked by the character consuming one): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
     ),
     gap.Entry(
       area: "Achievements",
@@ -195,11 +195,39 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
+      missing: "progress of types 1, 2, 5, 7, 8, 9, 16, 42, 44, 54 and 80 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes, the items a gain and a use owe and the slots a learn or a spend of a recipe owes and the metas an achievement completing owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose prerequisite names the prerequisite type 193 or 290, which the gate cannot read: the 10 rows behind type 290 are never ticked, and the 32 rows behind an or of type 193 and a level are ticked only at a level their other condition holds at, otherwise they are logged once as unread",
+      missing: "type 5 progress of the 5 rows behind the world prime level (Achievements 7181, 7182, 7183, 7184 and 7186, Prerequisite 44587: type 290 equal to 1): the server tells every player a world prime level of 0, so they never tick; the 5 rows behind Prerequisite 44676 (type 290, at most the level, value 0; Achievements 4738, 4739, 4740, 4741 and 4743) tick; the 32 rows behind an or of type 193 and another condition, which the client never passes (an empty check), tick only while the other condition holds, and a prerequisite the gate cannot read is logged once as unread",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "effect 92 (Spell4Effects effectType 92, named AchievementAdvance in the client's enum of effect types at 0x140c34140): no client code reads it and no cast plays it, so the server advances no achievement by a spell",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 7 progress of the 41 checklist rows of 5 achievements that list a guild achievement (Achievements 4144, 4146, 5860, 7028 and 7194): the earn rule refuses a guild achievement, so a slot that lists one never ticks; 4 of the 5 are guild rows themselves, and the fifth, Achievement 7194, is a listed meta that lists 6 guild achievements, so it can never complete",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 7 progress of the 2 checklist rows of objectId 0 (Achievements 1813 and 1814, bit 1): the client drops a row of objectId 0, so they are no slots and each of the two achievements needs one slot less",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 9 progress of the 1 row that names no Item2 row (Achievement 3375, bit 0): no item event names it, so it never ticks",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 80 progress of the 4 rows of objectId 0 (Achievements 2619 and 6958: bits 0, 1 and 2 of the first, bit 0 of the second): the client drops a row of objectId 0, so they are no slots and each of the two achievements needs fewer slots",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes (of the 175 rows that name an Item2 row): the server has no crafting, so it cannot make these items, and a character holds one only if it comes from another source; a slot ticks only when the character uses the item up (a spend of its charge or a generic unlock), and the pairing of a use with consuming is a marked guess",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 9 and type 80 progress of an item the character already holds at world entry: the held items are not read against the slots, so an item held at world entry ticks nothing, and only a gain or a use during play does; a gain is any step that raises an item's held stacks, a marked guess as no retail record pairs a message with the type",
     ),
     gap.Entry(
       area: "Achievements",
@@ -232,6 +260,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Achievements",
       missing: "type 6 progress of the quests a character completed before the earn rule: they are not backfilled, so a quest completed earlier ticks no slot",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 7 progress of the achievements a character completed before the earn rule: they are not backfilled, and a meta reads only the completions of its own batch, so a meta that lists one never holds its bit, and a character who completed every achievement a meta lists before the earn rule never completes the meta",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 9 and type 80 slots that the client's item cache leaves out: the client counts a slot only when its item cache (filled by the loader at 0x1404422f0) holds the item, and this server names a slot by its Item2 row alone, so it may need more slots than the client counts for the 358 checklist rows that name an Item2 row (183 of type 9, 175 of type 80); which Item2 rows the loader refuses is not read",
     ),
     gap.Entry(
       area: "Achievements",

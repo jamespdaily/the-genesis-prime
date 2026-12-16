@@ -107,6 +107,11 @@ pub type Message {
   /// (genesis_prime/character/title_grant `decide`), the store saves it, and the client is sent
   /// the title as one owned title once the store has answered.
   TitleGranted(title_id: Int)
+  /// A development command's `!title revoke`: the CharacterTitle `title_id` is taken back when the
+  /// character owns it and it is not revoked (genesis_prime/character/title_grant `revocation`),
+  /// the store sets its revoked flag, and the client is sent 0x18A with the revoked bit once the
+  /// store has answered.
+  TitleRevoked(title_id: Int)
   /// The player picked the title `title_id` (0 for none) in the character window, 0x078E
   /// (genesis_prime/character/title_grant `can_show`). The character saves a title it may show and
   /// copies it to the unit at the store's answer.

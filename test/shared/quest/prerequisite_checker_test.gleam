@@ -158,8 +158,11 @@ pub fn every_condition_of_the_nine_types_is_decided_test() -> Nil {
     142,
     143,
     167,
+    193,
+    203,
     214,
     246,
+    290,
     295,
   ]
   let every_condition =

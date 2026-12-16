@@ -36,14 +36,15 @@ const frame_0x1c2 = 0x01C2
 const frame_0x1c8 = 0x01C8
 
 /// The ask of a `!title 1` line of the tests' player: the account, character and epoch the tests'
-/// connection holds (account 7, character 42, epoch 1).
-fn title_asked() -> Request {
+/// connection holds (account 7, character 42, epoch 1), and the time the line was taken at.
+fn title_asked(received_unix_seconds received_unix_seconds: Int) -> Request {
   AskStore(
     store.Titles(store.SaveTitle(
       account_id: store.AccountId(7),
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
       title_id: 1,
+      received_unix_seconds:,
     )),
   )
 }
@@ -73,8 +74,9 @@ pub fn title_grants_the_title_through_the_character_and_a_second_grant_says_so_t
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let state = store_support.entered(stored:)
   let #(state, taken) = dev_support.said(state:, text: "!title 1")
-  let assert AskStore(store.Titles(store.SaveTitle(title_id:, ..)) as asked) =
-    support.ask_request(taken)
+  let assert AskStore(
+    store.Titles(store.SaveTitle(title_id:, received_unix_seconds:, ..)) as asked,
+  ) = support.ask_request(taken)
     as "the line asks the store to save the title"
   assert title_id == 1 as "the title the line names"
   assert support.written_ids(taken) == [frame_0x1c2]
@@ -109,7 +111,8 @@ pub fn title_grants_the_title_through_the_character_and_a_second_grant_says_so_t
       request: World(LoadCharacter(stored.account, stored.character_id, 0)),
     )
     as "the next login loads the character"
-  assert found == [HeldTitle(title_id: 1, revoked: False)]
+  assert found
+    == [HeldTitle(title_id: 1, revoked: False, received_unix_seconds:)]
     as "and finds the title the command saved"
   account_store_support.stop(stored.store)
 }
@@ -131,8 +134,13 @@ pub fn title_while_the_store_gives_no_answer_ends_the_connection_with_reason_8_t
           state: support.in_world_with_dev_commands(),
           text: "!title 1",
         )
-      assert support.ask_request(taken) == title_asked()
+      let assert AskStore(store.Titles(store.SaveTitle(
+        received_unix_seconds:,
+        ..,
+      ))) = support.ask_request(taken)
         as "the line asks the store to save the title"
+      assert support.ask_request(taken) == title_asked(received_unix_seconds:)
+        as "the line asks the store to save the title, received when the line was taken"
       let #(state, answer) = support.answer(state:, taken:, outcome:)
       assert support.ask_request(answer)
         == support.save_asked(1, support.entry_place())

@@ -399,7 +399,7 @@ fn movement_interval_frame() -> Frame {
     bit_stream.must(
       MovementSendInterval(
         world_difficulty: prerequisite.world_difficulty,
-        world_prime_level: 0,
+        world_prime_level: prerequisite.world_prime_level,
         world_flags: 0,
         interval_milliseconds: movement_send_interval_ms,
       ),
