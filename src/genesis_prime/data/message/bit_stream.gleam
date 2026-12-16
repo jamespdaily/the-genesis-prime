@@ -774,7 +774,7 @@ pub fn read_array_like(
   like like: List(a),
   read_item read_item: fn(Reader) -> Result(#(b, Reader), DecodeError),
 ) -> Result(#(List(b), Reader), DecodeError) {
-  read_items(reader:, remaining: list.length(like), read_item:, built: [])
+  read_array_counted(reader:, count: list.length(like), read_item:)
 }
 
 /// Reads as many unsigned values of `bits` bits each as the list `like` holds.
