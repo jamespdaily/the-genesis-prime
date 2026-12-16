@@ -194,9 +194,8 @@ pub fn counter_listing(
 /// client holds the count in word A and needs `value` of them.
 pub fn group_listing(id id: Int, group group: Int, value value: Int) -> Listed {
   Listed(
-    ..typed_listing(id:, type_id: group_counter_type, objects: []),
-    value:,
-    object_id: group,
+    ..counter_listing(id:, creature: group, value:),
+    achievement_type_id: group_counter_type,
   )
 }
 
