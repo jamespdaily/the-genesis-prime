@@ -397,6 +397,37 @@ fn talked_to(
   }
 }
 
+/// A kind of click that opens a window on a creature, for the one check they share.
+pub type Click {
+  TalkClick
+  VendorClick
+  TrainerClick
+}
+
+/// Why the shared check refuses a click, or the refusal of the kind's own row check.
+pub type ClickRefused(own) {
+  ClickNotShown
+  ClickNotACreature
+  ClickDead
+  ClickHostile
+  ClickTooFar
+  ClickOwn(refused: own)
+}
+
+/// The unit the player may click for this kind of click, or why not: the check every kind
+/// that opens a window on a creature shares, with the kind's own row check as `own`.
+pub fn click_check(
+  click _click: Click,
+  unit_id _unit_id: Int,
+  player _player: interaction_player.Player,
+  facts _facts: Facts,
+  tables _tables: table_store.Tables,
+  reach _reach_check: ReachCheck,
+  own _own: fn(unit_facts.Talkable) -> Result(Nil, own),
+) -> Result(unit_facts.Talkable, ClickRefused(own)) {
+  panic as "the one click check is not built yet"
+}
+
 /// The shown creature or static object the player may click: alive and not Hostile to the
 /// player, the checks the client's click makes before any kind's own (`0x1403e85d0.interaction_check`).
 fn clickable(
