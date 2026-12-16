@@ -686,6 +686,17 @@ pub type FriendshipsRequest {
     session_epoch: SessionEpoch,
     friendship_id: Int,
   )
+  /// Gives the character's entry `friendship_id` the note `note`, in place: one statement, in the
+  /// transaction that holds the character's row lock, fenced by the epoch as an add is. Another
+  /// character's entry is none the character has; a note the table refuses answers
+  /// `FriendshipRefused`. Answered by `ForFriendships`.
+  SetFriendshipNote(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    friendship_id: Int,
+    note: String,
+  )
 }
 
 /// What a character info lookup asks the store.
