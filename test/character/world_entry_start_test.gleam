@@ -36,6 +36,7 @@ fn origin() -> world_entry.Origin {
     unrelayed_logged: set.from_list([4]),
     sprint_setting: 0,
     seed: <<1, 2, 3>>,
+    stay: 1,
     ordinal: 1,
     stamp: world_entry_support.now(),
   )

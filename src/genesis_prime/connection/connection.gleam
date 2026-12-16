@@ -169,6 +169,7 @@ pub fn step(
                 moving: False,
               ),
               plays: 0,
+              starts: 0,
               paused: False,
               ending: None,
               recoveries: connection_state.no_recoveries,
