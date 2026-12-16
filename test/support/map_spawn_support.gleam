@@ -565,7 +565,8 @@ pub fn creatures_told(
       | step.Maps
       | step.Map(..)
       | step.CharacterNamed(..)
-      | step.ZoneChannel(..) -> Error(Nil)
+      | step.ZoneChannel(..)
+      | step.RealmChannel(..) -> Error(Nil)
     }
   })
 }

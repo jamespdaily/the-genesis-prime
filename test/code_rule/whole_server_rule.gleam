@@ -135,7 +135,8 @@ import gleam/string
 /// 281 with the item sweep's gave line: a bot that uses an item whose spell is cast at no one (a Proxy item and a recipe item) and prints the buff or recipe the use gave, each judged by the 0x07ff child cast or the 0x085F the server writes to the bot's socket, which no layer below holds together with the sweep's own grant and use.
 /// 282 with the guardian fight (one Medic against one Crystal Guardian on a server of its own). The bot plays on a real connection to a server of its own, which no layer below holds.
 /// 283 and 284 with the spell sweep's Caster-kind lines: one test holds the 22 abilities that found no unit at the baseline's first form to the answer cast or effect, one holds every line that still answers no target to a reason from the client's rows. Each reads the run of the six classes' bots on a real connection to the ring's creature, which no layer below holds.
-pub const ceiling = 284
+/// 285 with the chat channels: two bots on a real connection are each joined to every channel the server serves, and a Trade line of one reaches the other, which no layer below holds.
+pub const ceiling = 285
 
 /// A function that starts the server's listener or application.
 pub type Starter {

@@ -751,7 +751,8 @@ fn deliver(
     | step.Unit(..)
     | step.Creature(..)
     | step.CharacterNamed(..)
-    | step.ZoneChannel(..) -> Nil
+    | step.ZoneChannel(..)
+    | step.RealmChannel(..) -> Nil
   }
   let _delivered = running.settings.reach.send(to, message)
   running

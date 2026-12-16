@@ -23,13 +23,13 @@ import bots/sitting_bot/hunt
 import bots/sitting_bot/loot
 import bots/sitting_bot/seat_rule.{type Place, Place}
 import bots/socket_read
+import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/language_file
 import genesis_prime/data/message/cast_ability
-import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
@@ -65,6 +65,7 @@ import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/sql as store_sql
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/root/server
+import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_spawn
@@ -2838,18 +2839,10 @@ fn seated_on(
       unit_id: checked_bot_unit_id,
       place: frame_place(),
     ),
-    message_support.encoded_frame(
-      0x01BC,
-      chat_channel_joined.encode(ChatChannelJoined(
-        channel_type: 9,
-        channel_id: 1,
-        name: "",
-        unread_4: 0,
-        custom_channel_slot: 0,
-        unread_6: 0,
-      )),
-    ),
-    ..list.map(items, fn(item) { loadout_support.added(item:) })
+    ..list.append(
+      list.map(chat_channel.joined(), chat.joined_frame),
+      list.map(items, fn(item) { loadout_support.added(item:) }),
+    )
   ]
   sitting_bot.sitting_in(
     game:,

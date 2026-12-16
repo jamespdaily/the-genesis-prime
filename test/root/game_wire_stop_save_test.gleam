@@ -204,7 +204,7 @@ pub fn a_stop_while_a_turn_in_waits_keeps_the_turn_in_test() -> Nil {
   game_wire_support.send_play(game:, character_id:)
   let #(_entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
       && list.any(game_client.creatures_created_in(frames:), fn(unit) {
         unit.creature_id == 74_812
       })

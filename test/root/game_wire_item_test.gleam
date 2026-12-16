@@ -155,7 +155,7 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
       && list.length(game_client.creatures_created_in(frames:)) >= 2
     })
   assert credits_in_entry(frames: entry) == credits_before_the_buy
@@ -543,7 +543,7 @@ pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test(
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
       && list.length(game_client.creatures_created_in(frames:)) >= 1
     })
   let assert Ok(vendor) =

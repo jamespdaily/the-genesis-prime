@@ -162,7 +162,8 @@ fn started(
               | step.Connection(..)
               | step.Creature(..)
               | step.CharacterNamed(..)
-              | step.ZoneChannel(..) -> reach.send(to, outgoing)
+              | step.ZoneChannel(..)
+              | step.RealmChannel(..) -> reach.send(to, outgoing)
             }
           },
           start_unit: fn(outgoing) {
@@ -245,7 +246,8 @@ fn locate(
     | step.Map(..)
     | step.Creature(..)
     | step.CharacterNamed(..)
-    | step.ZoneChannel(..) -> Error(Nil)
+    | step.ZoneChannel(..)
+    | step.RealmChannel(..) -> Error(Nil)
   }
 }
 

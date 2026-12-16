@@ -136,7 +136,7 @@ fn play(
   game_client.send(game:, message_id: 0x07DD, body: play_body)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      has_message(frames, 0x01BC) && has_message(frames, 0x035C)
+      game_client.entry_ended(frames) && has_message(frames, 0x035C)
     })
   let tables = client_tables.shared()
   let assert Ok(landing) =

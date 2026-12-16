@@ -104,6 +104,7 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
     == [
       OwnEffect(step.LeaveGroup(step.CharacterNamed("ab cd"))),
       OwnEffect(step.LeaveGroup(game_connection_support.zone_group(4961))),
+      OwnEffect(step.LeaveGroup(step.RealmChannel(33))),
       OwnEffect(CancelTimer(TimerId(2))),
       OwnEffect(CancelTimer(TimerId(10))),
       OwnEffect(CancelTimer(TimerId(11))),

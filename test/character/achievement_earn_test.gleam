@@ -1410,8 +1410,18 @@ pub fn a_creature_ticks_every_type_5_slot_naming_it_test() -> Nil {
                 list.any(one_kill_rows, fn(row) {
                   row.id == achievement_id && row.object_id == creature_id
                 })
-              assert in_a_slot || in_a_counter
-                as "and a slot of it names the creature, or a type 1 row of one kill does"
+              let in_a_meta =
+                list.any(ids, fn(listed_id) {
+                  list.any(
+                    achievement_earn.slots_of(
+                      tables: real,
+                      subject: achievement_earn.Achievement(listed_id),
+                    ),
+                    fn(slot) { slot.achievement_id == achievement_id },
+                  )
+                })
+              assert in_a_slot || in_a_counter || in_a_meta
+                as "and a slot of it names the creature, or a type 1 row of one kill does, or it is a meta that lists an achievement the kill completed"
             })
             ids
           },
@@ -1766,11 +1776,11 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
   let rows =
     achievement_support.prerequisite_of_type(
       rows: fixture_tables.rows(),
-      id: 900_193,
-      type_id: 193,
+      id: 900_005,
+      type_id: 5,
     )
   let rows =
-    achievement_support.prerequisite_of_type(rows:, id: 900_290, type_id: 290)
+    achievement_support.prerequisite_of_type(rows:, id: 900_006, type_id: 5)
   let rows =
     achievement_support.listed_rows(rows:, listed: [
       Listed(
@@ -1778,14 +1788,14 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
           beast,
           dagun,
         ]),
-        prerequisite_id_server: 900_193,
+        prerequisite_id_server: 900_005,
       ),
       Listed(
         ..achievement_support.creature_listing(id: 20_002, creatures: [
           beast,
           dagun,
         ]),
-        prerequisite_id_server: 900_290,
+        prerequisite_id_server: 900_006,
       ),
       achievement_support.creature_listing(id: 20_003, creatures: [beast]),
     ])
@@ -1799,7 +1809,7 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
     )
   assert earned.changes
     == [achievement_support.completed(id: 20_003, word_a: 1)]
-    as "the rows behind types 193 and 290 tick nothing; the row with no prerequisite ticks"
+    as "the rows behind a type 5 prerequisite tick nothing; the row with no prerequisite ticks"
   let unread_of = fn(achievement_id, prerequisite_id, prerequisite_type) {
     achievement_earn.Unread(
       achievement_id:,
@@ -1811,7 +1821,7 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
     )
   }
   assert earned.unread
-    == [unread_of(20_001, 900_193, 193), unread_of(20_002, 900_290, 290)]
+    == [unread_of(20_001, 900_005, 5), unread_of(20_002, 900_006, 5)]
     as "each is reported with the type the server cannot read, which is not an unmet condition"
   let assert [first, ..] = earned.unread
   assert string.contains(
@@ -1836,22 +1846,20 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
     == 32
     as "32 of them behind type 193"
   // Level 10 is outside every level the 193 rows' other condition holds at: the windows 17 to 23,
-  // 22 to 28, 32 to 38 and 38 to 42, and level 50.
+  // 22 to 28, 32 to 38 and 38 to 42, and level 50. Both types are read: the 193 never holds (an
+  // empty check in the client), and 290 reads the world prime level the server tells (0).
   let asker = achievement_support.exile(level: 10)
-  list.each(behind_unread, fn(row) {
-    let earned = batch_of_row(tables: real, slots:, row:, asker:)
-    assert !list.contains(achievement_support.changed_ids(earned:), row.id)
-      as "no creature of it ticks it at level 10"
-    assert list.any(earned.unread, fn(unread) {
-      unread.achievement_id == row.id
-      && case unread.failure {
-        quest.PrerequisiteUnread(gap: quest.PrerequisiteType(prerequisite_type:)) ->
-          prerequisite_type == 193 || prerequisite_type == 290
-        _ -> False
-      }
+  let ticked_at_10 =
+    list.filter(behind_unread, fn(row) {
+      let earned = batch_of_row(tables: real, slots:, row:, asker:)
+      assert earned.unread == [] as "neither type is reported as unread"
+      list.contains(achievement_support.changed_ids(earned:), row.id)
     })
-      as "and it is reported with the type it could not read"
-  })
+  assert list.map(ticked_at_10, fn(row) { row.id })
+    == [4738, 4739, 4740, 4741, 4743]
+    as "at level 10 only the 5 rows behind type 290 at most the level 0 tick"
+  assert list.all(ticked_at_10, behind(tables: real, row: _, types: [290]))
+    as "and they are behind type 290"
   let levels = list.index_map(list.repeat(Nil, 50), fn(_, index) { index + 1 })
   let ticks_at_some_level = fn(row: achievement.Achievement) {
     list.any(levels, fn(level) {
@@ -1875,16 +1883,14 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
     })
   }
   let can_tick = list.filter(behind_unread, ticks_at_some_level)
-  assert list.length(can_tick) == 32
-    as "32 of the 42 tick at some level from 1 to 50, as one of the other conditions of their or holds"
-  assert list.all(can_tick, behind(tables: real, row: _, types: [193]))
-    as "they are the 32 behind type 193"
+  assert list.length(can_tick) == 37
+    as "37 of the 42 tick at some level from 1 to 50: the 32 whose or holds by its other condition, and the 5 at most level 0"
   let never =
     list.filter(behind_unread, fn(row) { !list.contains(can_tick, row) })
-  assert list.length(never) == 10
-    as "the other 10 tick at no level from 1 to 50"
+  assert list.map(never, fn(row) { row.id }) == [7181, 7182, 7183, 7184, 7186]
+    as "the other 5 tick at no level from 1 to 50: they ask the world prime level to be 1"
   assert list.all(never, behind(tables: real, row: _, types: [290]))
-    as "they are the 10 behind type 290"
+    as "they are behind type 290"
   let in_window =
     list.filter(behind_unread, on_prerequisite(row: _, prerequisite_id: 18_938))
   assert list.length(in_window) == 2
@@ -1899,10 +1905,7 @@ pub fn a_row_behind_an_unread_prerequisite_type_ticks_only_where_an_other_condit
       )
     assert list.contains(achievement_support.changed_ids(earned:), row.id)
       as "inside the window the other condition holds, so the row ticks"
-    assert list.all(earned.unread, fn(unread) {
-      unread.achievement_id != row.id
-    })
-      as "and an or that one condition decides is not reported"
+    assert earned.unread == [] as "and nothing is reported as unread"
   })
 }
 

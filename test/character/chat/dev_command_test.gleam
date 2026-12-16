@@ -21,10 +21,11 @@ import genesis_prime/character/chat/dev_command.{
   ItemHasNoRow, ItemIsAProxy, ItemTakesAnItem2IdAndACount, LevelOutOfRange,
   LevelTakesAWholeNumber, Named, NoQuest2Row, PathExperience,
   PathExperienceTakesAWholeNumber, PositionOutsideTheBox,
-  QuestTakesAQuest2IdAndDone, RaiseToExperience, RaiseToLevel, Settle,
-  SettleTakesNoWords, SummonLevelIsNotAWholeNumber, SummonTakesACreature2Id,
-  Title, TitleTakesAWholeNumber, UnknownCommand, WorldHasNoRow,
-  WorldLocation2HasNoRow, WorldZoneHasNoRow,
+  QuestTakesAQuest2IdAndDone, RaiseToExperience, RaiseToLevel, RevokeTitle,
+  Settle, SettleTakesNoWords, SummonLevelIsNotAWholeNumber,
+  SummonTakesACreature2Id, Title, TitleRevokeTakesAWholeNumber,
+  TitleTakesAWholeNumber, UnknownCommand, WorldHasNoRow, WorldLocation2HasNoRow,
+  WorldZoneHasNoRow,
 }
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/account_currency_type
@@ -351,6 +352,42 @@ pub fn title_with_anything_but_one_whole_number_is_refused_with_a_system_line_te
   )
   assert dev_command.describe(refusal: TitleTakesAWholeNumber)
     == "!title takes one whole number, a CharacterTitle id, as !title 12"
+    as "the line the player reads names the command and what it takes"
+}
+
+pub fn a_revoke_line_with_one_whole_number_parses_to_its_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #("!title revoke 5", Ok(RevokeTitle(id: 5)), "the id is one whole number"),
+      #(
+        "!title revoke 5  ",
+        Ok(RevokeTitle(id: 5)),
+        "spaces after the number hold no word",
+      ),
+      #(
+        "!title revoke 0",
+        Ok(RevokeTitle(id: 0)),
+        "0 parses; the rule finds no such title held",
+      ),
+    ],
+    fn(row) {
+      assert parsed(row.0) == row.1 as row.2
+    },
+  )
+  list.each(
+    [
+      #("!title revoke", "no argument"),
+      #("!title revoke 5x", "a letter in the number"),
+      #("!title revoke 5 6", "two numbers"),
+      #("!title revoke -5", "a sign is no digit"),
+    ],
+    fn(row) {
+      assert parsed(row.0) == Error(TitleRevokeTakesAWholeNumber) as row.1
+    },
+  )
+  assert dev_command.describe(refusal: TitleRevokeTakesAWholeNumber)
+    == "!title revoke takes one whole number, a CharacterTitle id, as !title revoke 12"
     as "the line the player reads names the command and what it takes"
 }
 

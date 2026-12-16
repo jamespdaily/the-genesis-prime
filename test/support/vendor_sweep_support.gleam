@@ -237,7 +237,7 @@ fn sweep_vendor(
   game_wire_support.send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
       && list.length(game_client.creatures_created_in(frames:)) >= 1
     })
   let assert Ok(unit) =

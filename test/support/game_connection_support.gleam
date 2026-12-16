@@ -14,6 +14,7 @@ import genesis_prime/connection/state.{type Settings, Settings} as connection_st
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/create_character.{CreateCharacter}
@@ -103,6 +104,7 @@ import genesis_prime/platform/store/store.{
   Unavailable,
 }
 import genesis_prime/root/server
+import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat
@@ -1522,12 +1524,33 @@ pub fn chat_line_with(
   text text: String,
   message_id message_id: Int,
 ) -> BitArray {
+  chat_line_on(type_id:, channel_id: 0, text:, message_id:)
+}
+
+/// A 0x1c3 on the channel (type, id) inside 0x038C, as the client sends it.
+pub fn chat_line_on(
+  type_id type_id: Int,
+  channel_id channel_id: Int,
+  text text: String,
+  message_id message_id: Int,
+) -> BitArray {
+  chat_line_formatted(type_id:, channel_id:, text:, formats: [], message_id:)
+}
+
+/// `chat_line_on` with these formats over the text.
+pub fn chat_line_formatted(
+  type_id type_id: Int,
+  channel_id channel_id: Int,
+  text text: String,
+  formats formats: List(ChatFormat),
+  message_id message_id: Int,
+) -> BitArray {
   let assert Ok(body) =
     send_chat_line.encode(SendChatLine(
       channel_type: type_id,
-      channel_id: 0,
+      channel_id:,
       text: bit_stream.utf16_units(text),
-      formats: [],
+      formats:,
       chat_message_id: message_id,
     ))
   world_message(message_id: send_chat_line.message_id, body:)
@@ -3591,6 +3614,21 @@ pub fn an_answer_from_a_player(
       outcome:,
     )),
   )
+}
+
+/// The chat tells of a step: the address each goes to and what it says, in the order of the
+/// step's effects.
+pub fn chat_tells(
+  taken: ConnectionStep(Request),
+) -> List(#(step.Address, chat_tell.Tell)) {
+  list.filter_map(support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.Tell(to:, request: AskGame(TellChat(tell:)))) ->
+        Ok(#(to, tell))
+      OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
+        Error(Nil)
+    }
+  })
 }
 
 /// What a step tells other processes: the address and the request, in the order told.

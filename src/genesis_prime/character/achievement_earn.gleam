@@ -1,6 +1,6 @@
 //// The rule that ticks the checklists of quests (type 6), of creatures killed (type 5), of zones
-//// entered (type 8), of creatures used (type 16) and of recipes learned (type 44) that events
-//// name, and completes the counters of one kill (type 1), of a TargetGroup (type 2), of a level
+//// entered (type 8), of creatures used (type 16), of recipes learned (type 44), of achievements
+//// completed (type 7, a meta), of items gained (type 9) and of items used up (type 80) that events name, and completes the counters of one kill (type 1), of a TargetGroup (type 2), of a level
 //// (type 54) and of a reputation level (type 42) that the events name.
 ////
 //// ```
@@ -12,21 +12,40 @@
 ////       tick the bits; every named slot set ─▶ the entry is complete, with the time
 //// ```
 ////
-//// - **A slot** is an AchievementChecklist row of a type 5, 6, 8, 16 or 44 achievement with a bit
+//// - **A slot** is an AchievementChecklist row of a type 5, 6, 7, 8, 9, 16, 44 or 80 achievement with a bit
 ////   below 32 and the first row of a bit, as the client builds them (`BuildAchievementRecords`
-////   `0x1406431b0`: types 5, 6, 8 and 16 are class 1 by `ClassifyAchievementType` `0x1406428d0`
+////   `0x1406431b0`: types 5, 6, 7, 8, 9, 16 and 80 are class 1 by `ClassifyAchievementType` `0x1406428d0`
 ////   and drop a row whose objectId is 0; type 44 is class 5 and keeps it), and named as the
 ////   client names it (`NameAchievementChecklistSlot` `0x14048c100`): a type 5 or type 16 slot names
 ////   the Creature2 row of its objectId, so a number no Creature2 row holds names none; a type 8
 ////   slot names the WorldZone row of its objectId, so a number no WorldZone row holds names none;
 ////   a type 44 slot names the TradeskillSchematic2 row of its objectId, so a number no such row
 ////   holds names none, and the row's name text plays no part (`Achievement.type44.checklist` in
-////   `client-facts.toml`); a type 6 slot names its objectId. The number of named slots is the
-////   needed count of the row (`0x14048c320`); the value column is not read.
+////   `client-facts.toml`); a type 7 slot names the Achievement row of its objectId, so a number no
+////   Achievement row holds names none; a type 6 slot names its objectId; a type 9 or type 80 slot
+////   is named here by the Item2 row of its objectId, so a number no Item2 row holds names none,
+////   which is open: the client first looks the item up in its item cache (`FUN_140444550` on
+////   `DAT_140c658f0`, filled by the loader `0x1404422f0`) and counts the slot only when the
+////   cache holds it, and which Item2 rows the loader leaves out is not read. The number of named
+////   slots is the needed count of the row (`0x14048c320`); the value column is not read.
 //// - **What names a slot** is a subject: a quest, a creature killed, a zone entered, a creature
 ////   used or a recipe learned. The tables number the five apart, so a creature numbered as a quest
 ////   names no type 6 slot, nor the quest a type 5 slot, a creature killed names no type 16 slot,
 ////   nor a creature used a type 5 slot, and a recipe numbered as a creature names no type 5 slot.
+//// - **A meta** (type 7) lists achievements. An achievement that completes ticks the slot of each
+////   meta that lists it, in the same batch: the changes of one round are the events of the next
+////   (`earned_by`), so a meta that completes ticks the meta that lists it, and the order of the
+////   events changes nothing. The meta's gate is the usual one. That a completed achievement ticks
+////   its meta, and that it does so in the batch that completes it, are guesses of this server: the
+////   client holds no rule for what raises a checklist's progress. A meta that lists a guild
+////   achievement never ticks that slot, as a guild row is refused; a meta of a character who
+////   completed a listed achievement before the server earned it does not hold its bit (the
+////   completed entries are not read when a meta is ticked).
+//// - **A checklist of items** (type 9 gained, type 80 used up) is ticked by `ItemGained` and
+////   `ItemUsed`. The caller owes a gain to an Item2 whose held stacks grew in a step and a use to an
+////   item a spend or a generic unlock took; an item the character already held at world entry owes
+////   nothing, and a craft owes nothing as the server has no crafting. That a gain ticks type 9 and
+////   a use ticks type 80 are guesses of this server (the texts are the lead).
 //// - **That a kill ticks a type 5 slot, that entering a zone ticks a type 8 slot, that using a
 ////   creature ticks a type 16 slot and that learning a recipe ticks a type 44 slot** are guesses of
 ////   this server: the client holds no rule for what raises a checklist's progress (bezgelor's
@@ -78,17 +97,23 @@
 ////   two events are the character's own is a guess of this server.
 //// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the
 ////   server holds no guild's list. A hidden row (flags bit 2) ticks like any other.
+//// - **A title** is named by `Achievement.characterTitleId` (228 rows; 226 are not a guild's):
+////   the entries a batch completes name the titles to grant (`titles_of`), which the character
+////   asks the store for after the answer to the save of the entries.
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the slots
 ////   and the counters of each subject and the bits of each achievement's slots.
 
 import genesis_prime/character/quest/quest
+import genesis_prime/character/title_grant
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/id.{
-  AchievementId, Creature2Id, Faction2Id, TradeskillSchematic2Id, WorldZoneId,
+  AchievementId, Creature2Id, Faction2Id, Item2Id, TradeskillSchematic2Id,
+  WorldZoneId,
 }
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/world_zone
@@ -138,6 +163,18 @@ const use_checklist_type = 16
 /// a row of objectId 0 is kept.
 const schematic_checklist_type = 44
 
+/// The type of the achievements that are checklists of achievements (a meta): class 1 for the
+/// client, like the other checklists, so a row of objectId 0 is dropped.
+const meta_checklist_type = 7
+
+/// The type of a checklist of items gained: a slot is named by an Item2 row here (the client's
+/// item cache may hold fewer items, see the module doc), and the client drops a row whose objectId
+/// is 0 (class 1, `BuildAchievementRecords` `0x1406431b0`).
+const item_gain_checklist_type = 9
+
+/// The type of a checklist of items used up, built and named as type 9 is.
+const item_use_checklist_type = 80
+
 /// The first bit of a checklist's word A that no slot has: the word holds 32 slots.
 const slot_bit_limit = 32
 
@@ -182,6 +219,12 @@ pub type Subject {
   /// The reputation level the character holds with a Faction2 after a gain: a type 42 row of this
   /// faction and a level at or below it is met.
   ReputationLevel(faction2_id: Int, level: Int)
+  /// An achievement completed: a type 7 slot that names it is ticked.
+  Achievement(achievement_id: Int)
+  /// An item gained, by its Item2 row: a type 9 slot that names it is ticked.
+  ItemGained(item2_id: Int)
+  /// An item consumed, by its Item2 row: a type 80 slot that names it is ticked.
+  ItemUsed(item2_id: Int)
 }
 
 /// What a counted row waits for: a creature a TargetGroup holds, killed; a kill of one
@@ -360,7 +403,13 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
           held_faction == faction2_id && reached >= level
         InGroup(..) | KillOf(..) | LevelAtLeast(..) -> False
       }
-    Quest(..) | Zone(..) | UsedCreature(..) | Schematic(..) -> False
+    Quest(..)
+    | Zone(..)
+    | UsedCreature(..)
+    | Schematic(..)
+    | Achievement(..)
+    | ItemGained(..)
+    | ItemUsed(..) -> False
   }
 }
 
@@ -415,8 +464,10 @@ fn kill_counters(tables tables: table_store.Tables) -> List(#(Subject, Slot)) {
 
 /// What a slot of an achievement of this type names, when it names anything: a type 5 or type 16
 /// slot names a Creature2 row, a type 8 slot a WorldZone row, a type 44 slot a TradeskillSchematic2
-/// row (`NameAchievementChecklistSlot` `0x14048c100`; the row's name text is not read); a type 6
-/// slot, a quest. A slot of any other type, or one whose row is missing, names nothing.
+/// row, a type 7 slot an Achievement row (`NameAchievementChecklistSlot` `0x14048c100`; the row's
+/// name text is not read); a type 6 slot, a quest. A type 9 or type 80 slot is taken to name an
+/// Item2 row, which is open (the module doc). A slot of any other type, or one whose row is
+/// missing, names nothing.
 fn named_subject(
   tables tables: table_store.Tables,
   type_id type_id: Int,
@@ -434,6 +485,15 @@ fn named_subject(
       tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(object_id))
       |> result.replace(Schematic(tradeskill_schematic2_id: object_id))
     _ if type_id == quest_checklist_type -> Ok(Quest(quest_id: object_id))
+    _ if type_id == meta_checklist_type ->
+      achievement.get(tables:, id: AchievementId(object_id))
+      |> result.replace(Achievement(achievement_id: object_id))
+    _ if type_id == item_gain_checklist_type ->
+      item2.get(tables:, id: Item2Id(object_id))
+      |> result.replace(ItemGained(item2_id: object_id))
+    _ if type_id == item_use_checklist_type ->
+      item2.get(tables:, id: Item2Id(object_id))
+      |> result.replace(ItemUsed(item2_id: object_id))
     _ -> Error(Nil)
   }
 }
@@ -520,6 +580,9 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     Creature(creature_id:) | UsedCreature(creature_id:) -> Ok(creature_id)
     Zone(world_zone_id:) -> Ok(world_zone_id)
     Schematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
+    Achievement(achievement_id: number)
+    | ItemGained(item2_id: number)
+    | ItemUsed(item2_id: number) -> Ok(number)
     KilledUnit(..) | LevelReached(..) | ReputationLevel(..) -> Error(Nil)
   }
 }
@@ -557,6 +620,70 @@ fn slot_bits(
 /// achievement, in ascending achievement id, whatever the order of the subjects or how many of
 /// one achievement's slots they name.
 pub fn earned_by(
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAchievement),
+  subjects subjects: List(Subject),
+  asker asker: quest.Asker,
+  now_filetime now_filetime: Int,
+) -> Earned {
+  cascade(
+    tables:,
+    held:,
+    subjects:,
+    asker:,
+    now_filetime:,
+    so_far: Earned(changes: [], unread: []),
+  )
+}
+
+/// The rounds of a batch: the events of a round earn their changes, and each achievement a round
+/// completes is an event of the next round that names the metas listing it, read from the entries
+/// as the changes so far leave them. A complete entry is never changed again, so each achievement
+/// completes in one round at most and the rounds end.
+fn cascade(
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAchievement),
+  subjects subjects: List(Subject),
+  asker asker: quest.Asker,
+  now_filetime now_filetime: Int,
+  so_far so_far: Earned,
+) -> Earned {
+  let round =
+    earned_round(
+      tables:,
+      held: applied(held:, changes: so_far.changes),
+      subjects:,
+      asker:,
+      now_filetime:,
+    )
+  let so_far =
+    Earned(
+      changes: applied(held: so_far.changes, changes: round.changes),
+      unread: list.append(so_far.unread, round.unread),
+    )
+  case
+    list.filter_map(round.changes, fn(change) {
+      case change.completed_filetime != 0 {
+        True -> Ok(Achievement(achievement_id: change.achievement_id))
+        False -> Error(Nil)
+      }
+    })
+  {
+    [] -> so_far
+    completed ->
+      cascade(
+        tables:,
+        held:,
+        subjects: completed,
+        asker:,
+        now_filetime:,
+        so_far:,
+      )
+  }
+}
+
+/// What the events of one round earn, with the entries the character holds before it.
+fn earned_round(
   tables tables: table_store.Tables,
   held held: List(store.HeldAchievement),
   subjects subjects: List(Subject),
@@ -637,6 +764,70 @@ pub fn applied(
   list.filter(held, fn(entry) { !list.contains(changed, entry.achievement_id) })
   |> list.append(changes)
   |> list.sort(fn(a, b) { int.compare(a.achievement_id, b.achievement_id) })
+}
+
+/// An achievement that names a title: the earned achievement and the CharacterTitle its
+/// `characterTitleId` names.
+pub type EarnedTitle {
+  EarnedTitle(achievement_id: Int, title_id: Int)
+}
+
+/// The titles the achievements completed by `changes` name, split by the table and the held set.
+pub type Titled {
+  /// The titles to grant, one for each title id, in ascending achievement id.
+  Titled(
+    grants: List(EarnedTitle),
+    /// The titles no CharacterTitle row holds: the earn grants nothing and is logged once each.
+    missing: List(EarnedTitle),
+  )
+}
+
+/// The titles the achievements that `changes` completed name, `Achievement.characterTitleId`
+/// (a guild's row is not one the client holds, so it names none): a title the table lacks is
+/// `missing`, a title the character owns already (revoked or not) is left out, and a title two
+/// achievements of one earn name is granted for the first of them. Both lists are in ascending
+/// achievement id. Marked guesses of the server: it grants the title at the completion (the client
+/// has no rule that does, and only the 0x18A and 0x18B handlers add to its set), and a revoked title
+/// earned again stays revoked with nothing sent (the client's 0x18A add path would clear the flag).
+/// A play asks it of every achievement it holds, so a title lost after its achievement was saved
+/// is granted at the next play.
+pub fn titles_of(
+  tables tables: table_store.Tables,
+  owned owned: List(store.HeldTitle),
+  changes changes: List(store.HeldAchievement),
+) -> Titled {
+  let named =
+    list.filter_map(changes, fn(entry) {
+      use <- bool.guard(when: entry.completed_filetime == 0, return: Error(Nil))
+      use row <- result.try(achievement.get(
+        tables:,
+        id: AchievementId(entry.achievement_id),
+      ))
+      use <- bool.guard(
+        when: !achievement_book.is_listed(row:) || row.character_title_id == 0,
+        return: Error(Nil),
+      )
+      Ok(EarnedTitle(
+        achievement_id: entry.achievement_id,
+        title_id: row.character_title_id,
+      ))
+    })
+    |> list.sort(fn(a, b) { int.compare(a.achievement_id, b.achievement_id) })
+  let #(_, grants, missing) =
+    list.fold(named, #(set.new(), [], []), fn(so_far, source) {
+      let #(seen, grants, missing) = so_far
+      use <- bool.guard(
+        when: set.contains(seen, source.title_id),
+        return: so_far,
+      )
+      let seen = set.insert(seen, source.title_id)
+      case title_grant.decide(tables:, owned:, title_id: source.title_id) {
+        title_grant.Granted -> #(seen, [source, ..grants], missing)
+        title_grant.AlreadyOwned -> #(seen, grants, missing)
+        title_grant.NoSuchTitle -> #(seen, grants, [source, ..missing])
+      }
+    })
+  Titled(grants: list.reverse(grants), missing: list.reverse(missing))
 }
 
 /// A sentence that says which tick the gate held back because it could not read a prerequisite,

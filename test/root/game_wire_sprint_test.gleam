@@ -73,7 +73,7 @@ pub fn entry_out_of_combat_at_setting_2_sends_the_cast_and_property_100_1_5_test
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
     })
   let #(after, _) = read_settled(time:, game:, have:)
   let frames = list.append(entry, after)
@@ -123,7 +123,7 @@ pub fn combat_entry_sends_0x7fe_and_property_100_1_0_test() -> Nil {
   // The entry is read whole: `read_entry_kept` leaves out the casts written after 0x61.
   let #(burst, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
     })
   let #(acted, first_have) = read_settled(time:, game:, have:)
   let entered = list.append(burst, acted)

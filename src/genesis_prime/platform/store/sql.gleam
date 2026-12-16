@@ -2666,11 +2666,15 @@ order by material_id;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LoadCharacterTitlesRow {
-  LoadCharacterTitlesRow(title_id: Int, revoked: Bool)
+  LoadCharacterTitlesRow(
+    title_id: Int,
+    revoked: Bool,
+    received_unix_seconds: Int,
+  )
 }
 
 /// The titles a character owns, in title id order, as the load hands them to world entry: the
-/// title and whether it is revoked.
+/// title, whether it is revoked and when it was received (unix seconds).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -2682,12 +2686,17 @@ pub fn load_character_titles(
   let decoder = {
     use title_id <- decode.field(0, decode.int)
     use revoked <- decode.field(1, decode.bool)
-    decode.success(LoadCharacterTitlesRow(title_id:, revoked:))
+    use received_unix_seconds <- decode.field(2, decode.int)
+    decode.success(LoadCharacterTitlesRow(
+      title_id:,
+      revoked:,
+      received_unix_seconds:,
+    ))
   }
 
   "-- The titles a character owns, in title id order, as the load hands them to world entry: the
--- title and whether it is revoked.
-select title_id, revoked
+-- title, whether it is revoked and when it was received (unix seconds).
+select title_id, revoked, received_unix_seconds
 from character_title
 where character_id = $1
 order by title_id;
@@ -4021,6 +4030,96 @@ select
   |> pog.execute(db)
 }
 
+/// A row you get from running the `revoke_character_titles` query
+/// defined in `./src/genesis_prime/platform/store/sql/revoke_character_titles.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type RevokeCharacterTitlesRow {
+  RevokeCharacterTitlesRow(held: Int, owned: Int, revoked: Int)
+}
+
+/// One title taken back from a character: the character `$1` of the account `$2` has the revoked
+/// flag of its title `$4` set. It changes only while the character is still held by the login that
+/// asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql). A row that is revoked already stays as it is, so a revoke asked again
+/// changes nothing; the received time is never touched.
+/// The account's id is in the statement, as for a load.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1), how many
+/// rows of the title the character owned before the statement (`owned`, 0 or 1) and how many it
+/// revoked (`revoked`, 0 or 1): held 0 is a character another login holds, owned 0 a title the
+/// character has no row for, and owned 1 with revoked 0 a title revoked already.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn revoke_character_titles(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(RevokeCharacterTitlesRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use owned <- decode.field(1, decode.int)
+    use revoked <- decode.field(2, decode.int)
+    decode.success(RevokeCharacterTitlesRow(held:, owned:, revoked:))
+  }
+
+  "-- One title taken back from a character: the character `$1` of the account `$2` has the revoked
+-- flag of its title `$4` set. It changes only while the character is still held by the login that
+-- asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql). A row that is revoked already stays as it is, so a revoke asked again
+-- changes nothing; the received time is never touched.
+-- The account's id is in the statement, as for a load.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1), how many
+-- rows of the title the character owned before the statement (`owned`, 0 or 1) and how many it
+-- revoked (`revoked`, 0 or 1): held 0 is a character another login holds, owned 0 a title the
+-- character has no row for, and owned 1 with revoked 0 a title revoked already.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+existing as (
+  select character_title.title_id
+  from character_title
+  join allowed on allowed.character_id = character_title.character_id
+  where character_title.title_id = $4::int
+),
+written as (
+  update character_title
+  set revoked = true
+  from allowed
+  where character_title.character_id = allowed.character_id
+    and character_title.title_id = $4::int
+    and not character_title.revoked
+  returning 1
+)
+select
+  (select count(*) from allowed)::int as held,
+  (select count(*) from existing)::int as owned,
+  (select count(*) from written)::int as revoked;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_bind_point` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_bind_point.sql`.
 ///
@@ -4210,7 +4309,7 @@ pub type SaveCharacterTitlesRow {
   SaveCharacterTitlesRow(held: Int, stored: Int)
 }
 
-/// One title stored for a character: the character `$1` of the account `$2` gets the title `$4`
+/// One title stored for a character: the character `$1` of the account `$2` gets the title `$4`, received at `$5` (unix seconds),
 /// unless it owns it already. It changes only while the character is still held by the login that
 /// asks, that is while its `session_epoch` ($3) is still the one that login was told
 /// (load_character.sql). A row that exists stays as it is, so a title saved again stores
@@ -4233,6 +4332,7 @@ pub fn save_character_titles(
   character_account_id: Int,
   character_session_epoch: Int,
   arg_4: Int,
+  arg_5: Int,
 ) -> Result(pog.Returned(SaveCharacterTitlesRow), pog.QueryError) {
   let decoder = {
     use held <- decode.field(0, decode.int)
@@ -4240,7 +4340,7 @@ pub fn save_character_titles(
     decode.success(SaveCharacterTitlesRow(held:, stored:))
   }
 
-  "-- One title stored for a character: the character `$1` of the account `$2` gets the title `$4`
+  "-- One title stored for a character: the character `$1` of the account `$2` gets the title `$4`, received at `$5` (unix seconds),
 -- unless it owns it already. It changes only while the character is still held by the login that
 -- asks, that is while its `session_epoch` ($3) is still the one that login was told
 -- (load_character.sql). A row that exists stays as it is, so a title saved again stores
@@ -4261,8 +4361,8 @@ with allowed as (
     and character.session_epoch = $3
 ),
 written as (
-  insert into character_title (character_id, title_id)
-  select allowed.character_id, $4::int
+  insert into character_title (character_id, title_id, received_unix_seconds)
+  select allowed.character_id, $4::int, $5::bigint
   from allowed
   on conflict (character_id, title_id) do nothing
   returning 1
@@ -4276,6 +4376,7 @@ select
   |> pog.parameter(pog.int(character_account_id))
   |> pog.parameter(pog.int(character_session_epoch))
   |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

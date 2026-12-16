@@ -192,10 +192,22 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       "achievement progress of every type but",
       "1 (a counter of kills, completed by the one kill of a creature)",
     ),
+    #(
+      "achievement progress of every type but",
+      "7 (a checklist of achievements, ticked by one of them completing in the same batch)",
+    ),
+    #(
+      "achievement progress of every type but",
+      "9 (a checklist of items, ticked by the character gaining one)",
+    ),
+    #(
+      "achievement progress of every type but",
+      "80 (a checklist of items, ticked by the character consuming one)",
+    ),
     #("type 1, type 2 and type 5 progress of a group", "gets nothing"),
     #("type 8 and type 16 progress of a group", "gets nothing"),
     #(
-      "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash",
+      "progress of types 1, 2, 5, 7, 8, 9, 16, 42, 44, 54 and 80 that a crash",
       "repeats nothing",
     ),
     #("type 1 progress of Achievement 2606", "no kill of its creature ticks it"),
@@ -220,13 +232,50 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       "86 of the 95 creatures the type 1 rows name have no spawn row",
     ),
     #(
-      "type 5 progress of the 42 rows",
-      "the 10 rows behind type 290 are never ticked",
+      "type 5 progress of the 5 rows behind the world prime level",
+      "Achievements 7181, 7182, 7183, 7184 and 7186",
     ),
     #(
-      "type 5 progress of the 42 rows",
-      "the 32 rows behind an or of type 193 and a level",
+      "type 5 progress of the 5 rows behind the world prime level",
+      "the 32 rows behind an or of type 193 and another condition",
     ),
+    #(
+      "type 7 progress of the 41 checklist rows of 5 achievements that list a guild achievement",
+      "4 of the 5 are guild rows themselves",
+    ),
+    #(
+      "type 7 progress of the 41 checklist rows of 5 achievements that list a guild achievement",
+      "Achievement 7194, is a listed meta that lists 6 guild achievements, so it can never complete",
+    ),
+    #(
+      "type 7 progress of the achievements a character completed before the earn rule",
+      "a meta reads only the completions of its own batch",
+    ),
+    #(
+      "type 9 and type 80 slots that the client's item cache leaves out",
+      "which Item2 rows the loader refuses is not read",
+    ),
+    #(
+      "type 7 progress of the 2 checklist rows of objectId 0",
+      "Achievements 1813 and 1814",
+    ),
+    #(
+      "type 9 progress of the 1 row that names no Item2 row",
+      "Achievement 3375",
+    ),
+    #(
+      "type 80 progress of the 4 rows of objectId 0",
+      "Achievements 2619 and 6958",
+    ),
+    #(
+      "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes",
+      "the server has no crafting",
+    ),
+    #(
+      "type 9 and type 80 progress of an item the character already holds",
+      "ticks nothing",
+    ),
+    #("effect 92", "no cast plays it"),
     #("type 5 progress in play", "so a kill of them cannot happen in play"),
     #("type 16 progress in play", "offers no spell click"),
     #(
@@ -284,6 +333,9 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
       "8 (a checklist of zones, ticked by a report of the zone or of a zone inside it)",
       "16 (a checklist of creatures, ticked by the player's own use of one, a click)",
       "44 (a checklist of recipes, ticked by the character learning one)",
+      "7 (a checklist of achievements, ticked by one of them completing in the same batch)",
+      "9 (a checklist of items, ticked by the character gaining one)",
+      "80 (a checklist of items, ticked by the character consuming one)",
       "2 (a counter of creatures a TargetGroup holds, killed)",
       "54 (the character's level)",
       "42 (the character's reputation level with a faction)",
@@ -300,11 +352,11 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
         "whose answer was not seen",
       ),
       #(
-        "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash",
+        "progress of types 1, 2, 5, 7, 8, 9, 16, 42, 44, 54 and 80 that a crash",
         "a save the store refuses is not tried again",
       ),
       #(
-        "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash",
+        "progress of types 1, 2, 5, 7, 8, 9, 16, 42, 44, 54 and 80 that a crash",
         "a recipe is learned once, so the slot it owed stays unset",
       ),
       #("type 44 progress of the 24 rows", "exactly 1"),
