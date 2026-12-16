@@ -291,7 +291,7 @@ pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
     name: _,
     options: "",
   ))
-  database_support.sweep(on: shared)
+  let swept = database_support.sweep(on: shared)
   let exists = database_support.database_exists(on: shared, name: _)
   let dead_left = exists(dead)
   let kept = [exists(own), exists(alive), exists(foreign)]
@@ -307,6 +307,7 @@ pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
   })
   assert dead_left == False
     as "the database of a run that ended was not dropped"
+  assert swept >= 1 as "the sweep counted the database of the run that ended"
   assert kept == [True, True, True]
     as "a database of this run, of a live pid or of no run was dropped"
 }
@@ -331,8 +332,7 @@ pub fn the_shared_build_returns_while_the_leftover_sweep_is_still_running_test()
         process.sleep_forever()
       },
     )
-  let assert Ok(sweeper) = process.receive(sweeps, 10_000)
-    as "the sweep did not start"
+  let sweeper = open_wait.received(from: sweeps, what: "the sweep to start")
   assert process.is_alive(sweeper)
     as "the sweep is still running when the build has returned"
   let copy = database_support.new_database(on: probe)
