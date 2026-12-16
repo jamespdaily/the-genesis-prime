@@ -96,9 +96,13 @@ pub fn await_output_before(
   text text: String,
   age_ms age_ms: Int,
 ) -> Bool {
-  let _not_waited = #(node, text, age_ms)
-  True
+  open_wait.named("the node to print \"" <> text <> "\" before it is old", fn() {
+    printed_before(node, text, age_ms)
+  })
 }
+
+@external(erlang, "serving_node_ffi", "await_output_before")
+fn printed_before(node: Node, text: String, age_ms: Int) -> Bool
 
 @external(erlang, "serving_node_ffi", "await_output")
 fn printed(node: Node, text: String) -> Bool

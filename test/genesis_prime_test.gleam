@@ -155,7 +155,7 @@ pub fn main() -> Nil {
 /// world-data part (210 s on a CI run, which the part's first test paid for).
 pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
   let tags = tags_asked(arguments)
-  list.filter(["item_sweep", "world_data"], list.contains(tags, _))
+  list.filter(["item_sweep", "world_data", "real_start"], list.contains(tags, _))
 }
 
 /// The tags a run asks for: the argument after each `--tag`.
@@ -193,6 +193,11 @@ fn run_ahead_phase(phase: String) -> Nil {
         let _selection = world_content_support.selection()
         Nil
       })
+    "real_start" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !client_tables.present(), return: Nil)
+        build_the_real_start_tables()
+      })
     _ -> Nil
   }
 }
@@ -200,7 +205,9 @@ fn run_ahead_phase(phase: String) -> Nil {
 /// The tables the real-start part's opening test opens: the run's database template and the
 /// client's server tables.
 pub fn build_the_real_start_tables() -> Nil {
-  panic as "the real-start phase builds nothing"
+  let _shared = database_support.shared()
+  let _tables = client_tables.shared()
+  Nil
 }
 
 /// The line a run prints when a warm-up phase ends, which the repeat job reads
