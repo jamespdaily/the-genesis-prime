@@ -131,7 +131,9 @@ pub fn a_test_whose_body_crashed_is_listed_as_ended_test() -> Nil {
 fn progress_lines_so_far(file: String) -> List(List(String)) {
   case simplifile.read(file) {
     Ok(_) -> progress_lines(file)
-    Error(_) -> []
+    Error(simplifile.Enoent) -> []
+    Error(other) ->
+      panic as { "the progress file failed to read: " <> string.inspect(other) }
   }
 }
 

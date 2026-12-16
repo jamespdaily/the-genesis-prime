@@ -10,7 +10,9 @@
 ////
 //// A line is appended with one write, so the tests of one VM, and the runs of one
 //// part, share the file. A test that crashes or fails still ends: `owned_test.run`
-//// writes the end line after the body's process is gone, whatever ended it.
+//// writes the end line after the body's process is gone, whatever ended it. A test
+//// the runner ends at its limit is killed with `run`'s own process, so the reaper
+//// `run` started writes its end line once it has ended the body.
 
 /// Appends the start line of the test `name` (`module:function`) to `file` and gives
 /// the id its end line carries.

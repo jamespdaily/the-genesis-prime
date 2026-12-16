@@ -205,7 +205,7 @@ fn run_salted(
       process.sleep_forever()
     })
   let monitor = process.monitor(worker)
-  let reaper = start_reaper(caller: process.self(), worker:)
+  let reaper = start_reaper(caller: process.self(), worker:, listed:)
   let started = monotonic_milliseconds()
   let #(outcome, own_left) =
     wait(
@@ -273,11 +273,12 @@ fn run_salted(
 }
 
 /// A process that, when the caller ends before `process.kill` stops it, ends the body's
-/// process and erases its terms: the caller of a test the runner killed (its limit
-/// passed) cannot do it.
+/// process, erases its terms and writes the test's end line when it is `listed`: the
+/// caller of a test the runner killed (its limit passed) cannot do any of it.
 fn start_reaper(
   caller caller: process.Pid,
   worker worker: process.Pid,
+  listed listed: Option(#(String, String)),
 ) -> process.Pid {
   process.spawn_unlinked(fn() {
     let selector =
@@ -289,6 +290,10 @@ fn start_reaper(
     process.kill(worker)
     wait_until_dead(worker)
     owned_key.erase_left(worker)
+    case listed {
+      Some(#(file, id)) -> test_progress.ended(file, id)
+      None -> Nil
+    }
   })
 }
 
