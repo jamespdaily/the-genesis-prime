@@ -1,7 +1,7 @@
 //// The rest's side of the claim made again with the player in the world: the link tells
 //// the character `Pause` when Sessions ends and `Resume` when the claim is answered
 //// (`genesis_prime/connection/world`, `genesis_prime/connection/state`). A table
-//// of `Session -> Handled` rows. Expected values come from these places: the six timers
+//// of `Session -> Handled` rows. Expected values come from these places: the seven timers
 //// of the stay are the ones the guard test `the_save_timer_is_cancelled_while_the_connection_
 //// claims_again_and_started_on_the_claim_test` sees cancelled (2, 10, 11, 13 and 17) and
 //// started again (the save timer's period is `place_save.save_period_ms`); with the claim's ask out
@@ -86,7 +86,8 @@ fn not_playing() -> Session {
   game_connection_support.session_in(status: NotPlaying)
 }
 
-/// The six timers of the stay, the save timer first.
+/// The six timers of the stay, the save timer first. The save retry's timer (19) is no stay timer:
+/// the character's rule cancels a periodic wait and keeps an end's.
 const stay_timers = [2, 10, 11, 13, 17, 18]
 
 /// A timer of the connection that is no timer of the stay: a cast's, a strike's.

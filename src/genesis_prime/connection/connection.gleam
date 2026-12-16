@@ -170,7 +170,7 @@ pub fn step(
               ),
               plays: 0,
               paused: False,
-              ending_by_ms: None,
+              ending: None,
               recoveries: connection_state.no_recoveries,
               status: NotPlaying,
             )
@@ -272,10 +272,9 @@ fn heard(
     Bytes(bytes:) ->
       case
         client_connection.hold(
-          session:,
           held: session.pending,
           bytes:,
-          about: connection_state.about_of(session),
+          ended: limit_end(session:, now:),
         )
       {
         Error(handled) -> settled(handled:, now:)
@@ -326,9 +325,12 @@ fn input_settled(
 }
 
 /// Whether an ask is in flight, so the frames after the one that asked wait: the link's
-/// (`game_link.asking`) or the rest's.
+/// (`game_link.asking`) or the rest's. A connection whose end has begun takes no more frames,
+/// whether its save waits for the unit's report, for the store or for its retry timer: what the
+/// client sends then is not heard.
 fn asking(session: Session) -> Bool {
   game_link.asking(session.linking)
+  || session.ending != None
   || case session.status {
     Waiting(..) -> True
     InWorld(..) | NotPlaying -> False
@@ -361,11 +363,10 @@ fn flow(
     },
     charged: fn(session) {
       client_connection.charge(
-        session:,
         link: session.link,
         now:,
-        about: connection_state.about_of(session),
         relinked: fn(link) { Session(..session, link:) },
+        ended: limit_end(session:, now:),
       )
     },
     asking:,
@@ -392,6 +393,23 @@ fn handle(
     Settled(handled:) -> handled
     Inside(inner:) -> inner_message(session:, now:, inner:)
     Broken(text:) -> broken(session:, now:, text:)
+  }
+}
+
+/// The end of a client that passed a limit (the rate or the held bytes): through the one end of
+/// the connection, so a player in the world has its place saved first, and nothing is written to
+/// a client that is no client.
+fn limit_end(
+  session session: Session,
+  now now: Now,
+) -> fn(step.LogLevel, String) -> exchange.Handled(Session) {
+  fn(level, text) {
+    connection_state.end_with(
+      session:,
+      now:,
+      ending: character_message.Ending(log: Some(#(level, text)), notice: None),
+      within_ms: session.settings.ask_deadline_ms,
+    )
   }
 }
 
@@ -856,6 +874,10 @@ fn timer_due(
   case timer {
     _ if timer == connection_state.save_timer ->
       connection_world.save_due(session:, now:)
+    _ if timer == connection_state.save_retry_timer ->
+      connection_world.save_retry_due(session:, now:)
+    _ if timer == connection_state.end_deadline_timer ->
+      connection_state.end_deadline_due(session:)
     _ if timer == connection_state.quest_reset_timer ->
       connection_world.quest_reset_due(session:, now:)
     _ if timer == connection_state.daily_login_timer ->

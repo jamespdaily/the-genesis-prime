@@ -173,15 +173,13 @@ pub fn ordinal(link link: Link) -> Int {
 /// input that takes it, against the connection's rate: the session with the
 /// link that has paid for it (`relinked`), or the end of the connection when
 /// the bucket holds less than one, with a warning and nothing written to a
-/// client that sends faster than any client does. The end saves no place, where a
-/// broken frame's end saves first: a client past the rate is no client, and the
-/// last 60 s save stands, which is all a crash of the connection's process leaves.
+/// client that sends faster than any client does. The end is the rule's own (`ended`, given the
+/// level and the words of the log line), so a rule that holds a player saves its place first.
 pub fn charge(
-  session session: session,
   link link: Link,
   now now: Now,
-  about about: About,
   relinked relinked: fn(Link) -> session,
+  ended ended: fn(step.LogLevel, String) -> Handled(session, ask),
 ) -> Result(session, Handled(session, ask)) {
   let allowance = link.allowance
   let capacity = allowance.bucket.burst * 1000
@@ -205,16 +203,7 @@ pub fn charge(
         ),
       ))
     False ->
-      Error(
-        Done(session, [
-          log(
-            about:,
-            level: LogWarning,
-            text: "the client sent faster than the rate allows",
-          ),
-          Stop,
-        ]),
-      )
+      Error(ended(LogWarning, "the client sent faster than the rate allows"))
   }
 }
 
@@ -230,20 +219,18 @@ fn held_limit() -> Int {
 
 /// The bytes a rule holds after a read of `bytes` is added to the `held` it
 /// had, or the end of the connection when that is more than `held_limit`,
-/// with an error and nothing written to a client that is no client. Like the rate's
-/// end (`charge`), it saves no place.
+/// with an error and nothing written to a client that is no client. Like the rate's end
+/// (`charge`), it ends as the rule's `ended` does.
 pub fn hold(
-  session session: session,
   held held: BitArray,
   bytes bytes: BitArray,
-  about about: About,
+  ended ended: fn(step.LogLevel, String) -> Handled(session, ask),
 ) -> Result(BitArray, Handled(session, ask)) {
   use <- bool.guard(
     when: bit_array.byte_size(held) + bit_array.byte_size(bytes) > held_limit(),
-    return: Error(end_for(
-      session:,
-      about:,
-      text: "the client sent more bytes than the server holds for it",
+    return: Error(ended(
+      LogError,
+      "the client sent more bytes than the server holds for it",
     )),
   )
   Ok(<<held:bits, bytes:bits>>)
@@ -340,6 +327,14 @@ pub fn unhandled_line(
   ))
 }
 
+/// The end of a rule that holds no player: the log line and the stop at once.
+pub fn ended_at_once(
+  session session: session,
+  about about: About,
+) -> fn(step.LogLevel, String) -> Handled(session, ask) {
+  fn(level, text) { Done(session, [log(about:, level:, text:), Stop]) }
+}
+
 /// The client broke the protocol: an error log line and the end of the
 /// connection, with nothing written to a client that is no client.
 pub fn end_for(
@@ -347,7 +342,7 @@ pub fn end_for(
   about about: About,
   text text: String,
 ) -> Handled(session, ask) {
-  Done(session, [log(about:, level: LogError, text:), Stop])
+  ended_at_once(session:, about:)(LogError, text)
 }
 
 /// The step of a rule that took bytes or an answer before the connection was

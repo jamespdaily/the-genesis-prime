@@ -25,7 +25,8 @@ import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/map/message.{SeenBy}
 import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/step/step.{
-  type ConnectionStep, LogError, OwnEvent, PeerClosed, TimerFired, TimerId,
+  type ConnectionStep, LogError, LogWarning, OwnEvent, PeerClosed, TimerFired,
+  TimerId,
 }
 import genesis_prime/platform/store/store.{ForMove, HealthRefused}
 import genesis_prime/shared/unit/unit_fields
@@ -170,9 +171,11 @@ pub fn a_save_the_database_refused_for_the_health_is_an_error_and_the_player_goe
       taken:,
       outcome: step.Answer(FromStore(ForMove(HealthRefused))),
     )
-  let assert [line] = support.logs(taken)
+  let assert [line, given_up] = support.logs(taken)
   assert line.level == LogError
     as "the rule never asks to keep a health below 0, so a refusal is a bug"
+  assert given_up.level == LogWarning
+    as "and the periodic save is given up with a warning, for a refusal is never asked again"
   assert !support.stops(taken)
   let #(_, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(2))))

@@ -128,6 +128,29 @@ pub fn carried_out(
   }
 }
 
+/// A stop that shortened the budget of an end whose save waits to be asked again, to a time
+/// the wait does not fit in, takes the retry now, for its timer would fire after the bound: the
+/// same save is asked again at once with the time left, and the end is given up only when no
+/// time is left (`character_rule` `retry_due`), with the notice the end held.
+fn stopped(
+  handled handled: exchange.Handled(Session),
+  now now: Now,
+) -> exchange.Handled(Session) {
+  case handled {
+    Continue(session, lines) ->
+      case connection_state.end_retry_out_of_time(session:, now:) {
+        True ->
+          case connection_world.save_retry_due(session:, now:) {
+            Continue(session, due) -> Continue(session, list.append(lines, due))
+            Done(session, due) -> Done(session, list.append(lines, due))
+            Asking(..) as asking -> asking
+          }
+        False -> handled
+      }
+    Asking(..) | Done(..) -> handled
+  }
+}
+
 /// A message for the character, taken by the rest.
 fn to_character(
   session session: Session,
@@ -138,7 +161,10 @@ fn to_character(
     character_message.Start(holder:, request:) ->
       connection_entry.started(session:, now:, holder:, request:)
     character_message.Stop(ending:, within_ms:) ->
-      connection_state.end_with(session:, now:, ending:, within_ms:)
+      stopped(
+        handled: connection_state.end_with(session:, now:, ending:, within_ms:),
+        now:,
+      )
     character_message.Pause -> connection_world.paused(session:, now:)
     character_message.Resume -> connection_world.claimed_again(session:, now:)
     character_message.Forwarded(..)
@@ -177,6 +203,7 @@ fn to_character(
     | character_message.Fired(..)
     | character_message.MapChange(..)
     | character_message.Save(..)
+    | character_message.SaveRetry
     | character_message.Applied(..)
     | character_message.Chatted(..)
     | character_message.Told(..)
