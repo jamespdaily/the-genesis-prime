@@ -240,12 +240,7 @@ pub type Kind {
   /// The opening of the loot bag `bag`: the store is asked to remove it (or lower its stack to
   /// `bag_after`) and give the item `yield` as `placed`. The frames and the items wait for the
   /// store's answer.
-  OpeningBag(
-    bag: HeldItem,
-    bag_after: Int,
-    yield: Int,
-    placed: store.Placed,
-  )
+  OpeningBag(bag: HeldItem, bag_after: Int, yield: Int, placed: store.Placed)
   /// The change of the active path the store is asked to make (`change`: the path, the time of
   /// the change and, for a paid change, the Service Token total, from what the character holds
   /// to what it holds after), for the client's intent `seq`: the frames and the character's path,

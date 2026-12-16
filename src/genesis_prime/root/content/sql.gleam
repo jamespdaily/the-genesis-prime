@@ -460,6 +460,46 @@ order by name;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_loot_bag_contents` query
+/// defined in `./src/genesis_prime/root/content/sql/load_loot_bag_contents.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadLootBagContentsRow {
+  LoadLootBagContentsRow(bag_item2_id: Int, item2_id: Int, drops: Int)
+}
+
+/// Every row of the loot bags' contents, in bag and item order: the bag's Item2, an item it gave
+/// and how many recorded openings gave it.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_loot_bag_contents(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadLootBagContentsRow), pog.QueryError) {
+  let decoder = {
+    use bag_item2_id <- decode.field(0, decode.int)
+    use item2_id <- decode.field(1, decode.int)
+    use drops <- decode.field(2, decode.int)
+    decode.success(LoadLootBagContentsRow(bag_item2_id:, item2_id:, drops:))
+  }
+
+  "-- Every row of the loot bags' contents, in bag and item order: the bag's Item2, an item it gave
+-- and how many recorded openings gave it.
+select
+  bag_item2_id,
+  item2_id,
+  drops
+from loot_bag_content
+order by bag_item2_id, item2_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_objective_sets` query
 /// defined in `./src/genesis_prime/root/content/sql/load_objective_sets.sql`.
 ///

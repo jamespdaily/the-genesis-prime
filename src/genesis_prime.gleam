@@ -62,6 +62,7 @@ import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
@@ -73,7 +74,6 @@ import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/server
 import genesis_prime/root/sitting
 import genesis_prime/root/table_loader/server_table
-import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/registry as unit_registry
 import gleam/erlang/application as erlang_application
@@ -895,7 +895,7 @@ fn game(
       zone_welcomes: content_zone_welcome.zone_welcomes(key: spawns),
       vendors: content_vendor.vendors(key: spawns),
       drops: content_creature_drop.lists(key: spawns),
-      bag_contents: loot_bag_content.none(),
+      bag_contents: content_loot_bag_content.contents(key: spawns),
       creature_sets: content_creature_set.sets(key: spawns),
       numbers: content_game_number.numbers(key: spawns),
       visibility: content_spawn.visibility(key: spawns),

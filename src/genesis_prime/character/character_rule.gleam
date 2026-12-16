@@ -1053,7 +1053,16 @@ fn read_store(
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(state:, now:, item:, spend:, entries:, answer:)
     character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
-      loot_bag_answered(state:, rules:, now:, bag:, bag_after:, yield:, placed:, answer:)
+      loot_bag_answered(
+        state:,
+        rules:,
+        now:,
+        bag:,
+        bag_after:,
+        yield:,
+        placed:,
+        answer:,
+      )
     character_ask.ReadChanging(change:, seq:, place:, answer:) ->
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->

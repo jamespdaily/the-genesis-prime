@@ -35,9 +35,9 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_drop.{type DropLists}
-import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}

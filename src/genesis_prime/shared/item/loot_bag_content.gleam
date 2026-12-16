@@ -14,10 +14,13 @@
 //// - **A row naming an Item2 the client's table lacks** stops the load, naming
 ////   `loot_bag_content`, the bag and the item.
 
-import genesis_prime/data/content/refusal.{type Refusal}
+import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowName}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/creature/creature_drop.{type Drop}
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 
 /// The table's name in a refusal.
@@ -52,17 +55,44 @@ pub fn bags(contents contents: BagContents) -> List(Int) {
   dict.keys(contents.by_bag)
 }
 
-/// The contents of the rows over the client's tables, or every refusal.
+/// The contents of the rows over the client's tables, or every refusal: a row whose bag or whose
+/// item the tables lack has no Item2 row. The rows are in bag then item order, as the load's
+/// query gives them.
 pub fn select(
   rows rows: List(Row),
-  tables _tables: table_store.Tables,
+  tables tables: table_store.Tables,
 ) -> Result(BagContents, List(Refusal)) {
-  let by_bag =
-    list.group(rows, fn(row) { row.bag_item2_id })
-    |> dict.map_values(fn(_, rows) {
-      list.map(list.reverse(rows), fn(row) {
-        creature_drop.Drop(item2_id: row.item2_id, weight: row.drops)
+  let refusals =
+    list.flat_map(rows, fn(row) {
+      list.filter_map([row.bag_item2_id, row.item2_id], fn(item2_id) {
+        case item2.get(tables:, id: Item2Id(item2_id)) {
+          Ok(_) -> Error(Nil)
+          Error(Nil) ->
+            Ok(Refusal(
+              table:,
+              row: RowName(
+                int.to_string(row.bag_item2_id)
+                <> "/"
+                <> int.to_string(row.item2_id),
+              ),
+              rule: "Item2 "
+                <> int.to_string(item2_id)
+                <> " has no row in the client's table",
+            ))
+        }
       })
     })
-  Ok(BagContents(by_bag:))
+  case refusals {
+    [] -> {
+      let by_bag =
+        list.group(rows, fn(row) { row.bag_item2_id })
+        |> dict.map_values(fn(_, rows) {
+          list.map(list.reverse(rows), fn(row) {
+            creature_drop.Drop(item2_id: row.item2_id, weight: row.drops)
+          })
+        })
+      Ok(BagContents(by_bag:))
+    }
+    refusals -> Error(refusals)
+  }
 }
