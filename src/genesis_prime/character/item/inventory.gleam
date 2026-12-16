@@ -194,6 +194,9 @@ pub const player_busy = 2
 /// 5 DbFailure.
 pub const db_failure = 5
 
+/// 27 Item_InventoryFull: the code of an item the bags have no place for.
+pub const inventory_full = 27
+
 /// 30 Item_Unique.
 const item_unique = 30
 

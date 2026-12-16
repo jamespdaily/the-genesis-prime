@@ -21577,3 +21577,9 @@ proof = "Saved C 0x14065d2f0 (8eb22adb6de47956) lines 125 to 175 of the client_t
 grade = "fairly sure"
 gap = "What the fifth word of the row (the grouping) names and the texts per group were not read."
 name = "Lua_GetSupplySatchelItems"
+
+["opcode.0x15e"]
+statement = "Message 0x15e (350), client to world server: salvage an item. Body: the item's 8-byte bag location {location, index}, then its 64-bit guid. Sent only by SalvageItem 0x1403c1460 after CanSalvageItem allows it."
+proof = "Registration 0x14006c290.c (73a2c399c3faf4ef) line 346: (0x15e, 0x10, LAB_140088fd0, FUN_140088fe0, 0, 0). Writer 0x140088fe0 (8eb22adb6de47956): FUN_1400a8c80 (the location, as messages 0x149 and 0x166) then 64 bits from record +8. Sender 0x1403c152d mov edx, 0x15e; a grep of the saved C (73a2c399c3faf4ef) for 'SendWorldMessage(...,0x15e,' finds only 0x1403c1460.c."
+grade = "fairly sure"
+gap = "The location writer's bit widths are not re-read here; the 0x149 record's reading of 0x1400a8c80 applies. The server's reply is not decoded."

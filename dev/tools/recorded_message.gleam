@@ -758,6 +758,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.TitleShowRequest(..)
     | client_message.DailyLoginRewardsRequest(..)
     | client_message.GenericUnlockRequest(..)
+    | client_message.ItemSalvageRequest(..)
     | client_message.PremiumLockboxKeyRequest(..)
     | client_message.PathChangeRequest(..)
     | client_message.PathUnlockRequest(..)

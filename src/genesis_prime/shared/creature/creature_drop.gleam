@@ -93,9 +93,24 @@ pub const pick_bytes = 4
 /// outside the weights, whatever `observed_kills` is. A word of the bytes after the first is
 /// not read. `entropy` holds `pick_bytes`, which the caller drew.
 pub fn pick(list list: DropList, entropy entropy: BitArray) -> Int {
+  chosen(drops: list.drops, total_weight: list.total_weight, entropy:)
+}
+
+/// The item of `drops`, which are not empty, that the first word of `entropy` picks, by the
+/// same rule as `pick` over the sum of their weights.
+pub fn pick_among(drops drops: List(Drop), entropy entropy: BitArray) -> Int {
+  let total_weight = list.fold(drops, 0, fn(sum, drop) { sum + drop.weight })
+  chosen(drops:, total_weight:, entropy:)
+}
+
+fn chosen(
+  drops drops: List(Drop),
+  total_weight total_weight: Int,
+  entropy entropy: BitArray,
+) -> Int {
   case entropy {
     <<word:size(32), _:bits>> ->
-      walked(drops: list.drops, point: word * list.total_weight / word_range)
+      walked(drops:, point: word * total_weight / word_range)
     _ -> panic as "the caller drew pick_bytes of entropy"
   }
 }
