@@ -1468,10 +1468,20 @@ pub fn chat_line_with(
   text text: String,
   message_id message_id: Int,
 ) -> BitArray {
+  chat_line_on(type_id:, channel_id: 0, text:, message_id:)
+}
+
+/// A 0x1c3 on the channel (type, id) inside 0x038C, as the client sends it.
+pub fn chat_line_on(
+  type_id type_id: Int,
+  channel_id channel_id: Int,
+  text text: String,
+  message_id message_id: Int,
+) -> BitArray {
   let assert Ok(body) =
     send_chat_line.encode(SendChatLine(
       channel_type: type_id,
-      channel_id: 0,
+      channel_id:,
       text: bit_stream.utf16_units(text),
       formats: [],
       chat_message_id: message_id,

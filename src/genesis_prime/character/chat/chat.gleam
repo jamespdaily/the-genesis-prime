@@ -273,8 +273,13 @@ fn zone_named_frame(zone: Zone) -> Frame {
   Frame(message_id: chat_zone_named.message_id, body:)
 }
 
-/// 0x1bc giving the client the zone channel: type 9, id 1, an empty name and
+/// 0x1bc giving the client a joined channel: its type, id 1, an empty name and
 /// three zeros (opcode.0x1bc).
+pub fn joined_frame(channel_type channel_type: ChannelType) -> Frame {
+  let _ = channel_type
+  zone_joined_frame()
+}
+
 fn zone_joined_frame() -> Frame {
   let body =
     bit_stream.must(
@@ -671,7 +676,10 @@ fn checked(
         chat_channel.Support | chat_channel.Instance ->
           Error(Refused(result: NoPermissions, unhandled: True))
         chat_channel.Zone -> Ok(Zone)
-        chat_channel.Other(..) -> refused(NoPermissions)
+        chat_channel.ZonePvP
+        | chat_channel.Trade
+        | chat_channel.Nexus
+        | chat_channel.Other(..) -> refused(NoPermissions)
       }
     }
   }
@@ -906,6 +914,7 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         ])
         False -> #(chat, [])
       }
+    chat_tell.RealmLine(..) -> #(chat, [])
     chat_tell.Whisper(whisper:, speaker:, from:, line:) -> #(
       chat,
       list.append(

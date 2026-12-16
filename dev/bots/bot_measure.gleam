@@ -44,7 +44,7 @@ import gleam/string
 
 /// One fact the server's frames can show about how far the script got.
 pub type Checkpoint {
-  /// The 0x1BC that joins the zone channel ends the entry.
+  /// The last 0x1BC that joins a channel ends the entry.
   Entered
   /// A 0x35C told this quest in this state.
   QuestTold(quest_id: Int, state: Int)
@@ -175,7 +175,7 @@ fn shows(
   checkpoint checkpoint: Checkpoint,
 ) -> Bool {
   case checkpoint {
-    Entered -> list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+    Entered -> game_client.entry_ended(frames)
     QuestTold(quest_id:, state:) ->
       list.any(
         bot_frames.decoded(frames, quest_state.message_id, quest_state.decode),
