@@ -994,6 +994,13 @@ pub fn long_tests() -> List(LongTest) {
     ),
     LongTest(
       "test/root/game_wire_quest_test.gleam",
+      "the_exile_medic_row_reaches_the_baseline_quests_on_three_seeds_test",
+      "bot-measure-exile",
+      130_000,
+      "the Medic Exile row alone on three seeds, each on a fresh server: about 35 s a row in a local run, so an estimate until a run of this test on CI is read",
+    ),
+    LongTest(
+      "test/root/game_wire_quest_test.gleam",
       "six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
       "bot-measure-dominion",
       353_000,

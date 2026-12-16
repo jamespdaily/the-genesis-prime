@@ -955,3 +955,38 @@ pub fn every_base_combat_property_is_the_last_creature_level_rows_value_at_its_i
       as "the client reads CreatureLevel for a creature's property only when flags bit 0 is clear (`0x1404585c0`)"
   })
 }
+
+/// The Medic's maximum health at `level` in a Novice set (Medic, Exile), as the player's
+/// life reads it.
+fn medics_health_at(level level: Int) -> Result(Int, Nil) {
+  let tables = fixture_tables.shared()
+  let assert Ok(set) =
+    list.find(novice_tables.sets(), fn(set) {
+      set.class_id == 4 && set.faction_id == 167
+    })
+    as "the Novice sets hold a Medic of faction 167"
+  let _health =
+    gear.max_health(
+      tables:,
+      gear: gear.of_items(tables:, level:, items: held_at(set:, location: 0)),
+      level:,
+    )
+  panic as "stub: the Medic's health is worked out but not returned"
+}
+
+pub fn a_level_3_medics_health_is_the_clients_table_value_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // CreatureLevel row 3 holds unitPropertyValue07 (Health) 342.0863; the Novice Medic set
+  // adds Base Health 600 (`0x14040e3d0`), so the client's maximum is 342.0863 + 600 =
+  // 942.0863, whole 942. (Level 1: 135.97 + 600 = 736, which `gear_test` already holds.)
+  let assert Ok(row) =
+    creature_level.get(
+      tables: fixture_tables.shared(),
+      id: id.CreatureLevelId(3),
+    )
+    as "CreatureLevel has row 3"
+  assert close(value: row.unit_property_value07, to: 342.0863)
+    as "the table's level 3 Health"
+  assert medics_health_at(level: 3) == Ok(942)
+    as "the Medic's level 3 maximum health is the table's 342 plus the set's 600"
+}

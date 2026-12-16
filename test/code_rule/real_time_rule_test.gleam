@@ -1870,6 +1870,11 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         True,
       ),
       #(
+        "the_exile_medic_row_reaches_the_baseline_quests_on_three_seeds_test",
+        "bot-measure-exile",
+        True,
+      ),
+      #(
         "six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
         "bot-measure-dominion",
         True,
@@ -1903,7 +1908,7 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         True,
       ),
     ]
-    as "the ten tests over the runner's limit are listed, each in its part, with a CI time over it"
+    as "the eleven tests over the runner's limit are listed, each in its part, with a CI time over it"
   assert list.all(real, fn(row) { row.reason != "" })
     as "each listed test states its reason"
   let limits = real_time_rule.part_limits(check_text: source.read("check"))

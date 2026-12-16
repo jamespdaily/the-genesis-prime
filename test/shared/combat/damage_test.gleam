@@ -32,12 +32,15 @@ import genesis_prime/shared/combat/damage.{
   Attacker, Attributes, Formula, Known, OfTarget, OnCaster, Parameter, Unread,
   Vitals,
 }
+import genesis_prime/shared/combat/hit.{Blow, Worked}
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/unit_properties
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import qcheck
+import shared/creature/spawn_support
 import support/attacker_support
 import support/fixture_tables
 import support/properties_support
@@ -1288,4 +1291,55 @@ pub fn a_creatures_formula_still_refuses_a_vital_kind_test() -> Nil {
     as "kind 7 is a vital kind and is not read for a creature caster"
   assert damage.creature_unread(formula: one_parameter(kind: 23, factor: 0.5))
     == Some(damage.Unread(parameter_kind: 23))
+}
+
+/// The blows of the Crystal Guardian (Creature2 11925: difficulty 4, archetype 6, no attack
+/// row of its own) at level 3, as the load builds it and `values_of` works them out.
+fn guardians_punch() -> List(hit.Blow) {
+  let guardian = spawn_support.loaded(creature_id: 11_925, level: 3)
+  let _blows =
+    spawn.values_of(
+      spawn: guardian,
+      properties: unit_properties.of_creature(
+        bases: guardian.bases,
+        level: guardian.level,
+      ),
+    ).combat.attack.offence.blows
+  panic as "stub: the guardian's blows are read but not yet returned"
+}
+
+pub fn a_difficulty_4_creatures_unarmed_punch_hits_by_the_clients_effect_184741_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 5649 ("Humanoid Shared Unarmed - Auto Attack #1 - Tier 1") holds two effects:
+  // 184741 with prerequisite 30526 (type 179, comparison 6, object 6: the caster's
+  // Creature2Difficulty is at most 6) and 184777 with prerequisite 30527 (type 179,
+  // comparison 4, object 7). Effect 184741's Strength and Assault Power factors are 0.55
+  // each; 184777's are 0.8, so a difficulty-4 creature strikes by 184741 alone.
+  // CreatureLevel 3 gives unitPropertyValue00 37.0805587768 (0x4214527e) and 35 148.322235
+  // (0x4314527e); Creature2Difficulty 4 multiplies each by 1.66, so Strength is
+  // 61.55372619628906 and Assault Rating 246.21490478515625, whose power (0.25 x rating) is
+  // 61.55372619628906, all as 32-bit floats. GameFormula 712 is 70, 100, 1, 1: the cap is
+  // (3 x 70 + 100) x 0.55 = 170.5, above the stat part 0.55 x 61.5537 + 0.55 x 61.5537 =
+  // 67.709, so the creature's cap does not bite. The effect has no row part, so a hit
+  // is 67.709 cut to 68 and Worked(68).
+  let value =
+    damage.creature_value(
+      formula: client_formula(id: 184_741),
+      creature: creature_of(
+        level: 3,
+        strength: 61.55372619628906,
+        assault_power: 61.55372619628906,
+      ),
+      scaling: damage.CreatureScaling(
+        per_level: 70.0,
+        base: 100.0,
+        overflow: 1.0,
+        divisor: 1.0,
+      ),
+      multiplier: 1.0,
+    )
+  assert value == 68.0
+    as "0.55 x 61.5537 + 0.55 x 61.5537 is 67.709, and the client's stat part (0x140566d40) adds 0.5 and cuts it to 68"
+  assert guardians_punch() == [Blow(184_741, 1, Worked(68), 0, 1.0)]
+    as "the loaded guardian strikes by effect 184741 for 68, not by 184777"
 }

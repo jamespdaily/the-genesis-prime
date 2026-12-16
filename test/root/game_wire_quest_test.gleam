@@ -420,21 +420,56 @@ fn the_groups_hold_every_quest_once(
 pub fn six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
   use <- owned_test.run(891_000)
   use <- unitest.tag("bot_measure_exile")
-  // The seeds come from the test's name (`fixed_seed`), so renaming the test when the measure
-  // was split changed the half's dice. Run locally, every row ends on the seed names "exile",
-  // "exile 1" and "exile half" (193 s, 195 s and 151 s for the six rows), where they once hung a
-  // row (ESPer Exile): a bot killed while it waits for a quest's progress ends with the death
-  // halt. The other dice give other answers than the baseline's: on "exile" and "exile 1" the
-  // Engineer row ends at level 5 for the baseline's 4 and the Medic row at 4 for its 5 ("exile
-  // 1" also takes the Stalker row to 5 for its 4), and on "exile half" the Medic row ends with
-  // "the bot's unit died 3 times on quest 3486", as the test's own name and "exile 2" do
-  // (3 quests after the landing, where the baseline row finishes 17).
-  // The seed name "exile 3" gives the six rows the baseline's answers.
-  fixed_seed.name_the_seed(name: "exile 3")
+  // The seeds come from the test's name (`fixed_seed`), so renaming the test changes the
+  // dice, and a row must reach the baseline's quests on whatever dice the name gives.
   a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
     faction_id: bot_measure.exile_faction,
     tag: "bot_measure_exile",
   )
+}
+
+pub fn the_exile_medic_row_reaches_the_baseline_quests_on_three_seeds_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("bot_measure_exile")
+  let rows =
+    bot_measure.half(
+      rows: bot_measure.rows(creation_table.all(fixture_tables.shared())),
+      faction_id: bot_measure.exile_faction,
+    )
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the committed baseline is readable"
+  let assert Ok(committed) = bot_measure.parse_baseline(text)
+    as "the committed baseline parses"
+  let assert Ok(before) =
+    list.find(bot_measure.restrict(runs: committed, to: rows), fn(row) {
+      row.key == "Medic Exile"
+    })
+    as "the baseline holds the Medic Exile row"
+  // The Medic's dice come from its connection's seed, which the test's name, the seed name and
+  // the connection's ordinal fix. On this test's own name the seeds "exile 1", "exile 4" and
+  // "exile 5" killed the Medic three times on quest 3486 (as did "exile 6" and "exile 7"), while
+  // "exile 2", "exile 3" and the bare name finished; the three that killed are the ones kept.
+  // A lone Medic row stands for the sixth row of a half: each row has its own fresh server.
+  let medic_row = list.filter(rows, fn(row) { row.key == "Medic Exile" })
+  assert list.length(medic_row) == 1 as "the half holds one Medic row"
+  list.each(["exile 1", "exile 4", "exile 5"], fn(name) {
+    fixed_seed.name_the_seed(name:)
+    let assert [#(medic, _)] =
+      run_rows(rows: medic_row, tag: "bot_measure_exile")
+    assert medic.ended == before.ended
+      as {
+        name
+        <> ": the Medic ends as the baseline's row does: "
+        <> string.inspect(medic.ended)
+      }
+    assert medic.level == before.level as { name <> ": the Medic's level" }
+    assert medic.last_quest == before.last_quest
+      as { name <> ": the Medic's last quest" }
+    assert medic.reached == before.reached
+      as { name <> ": the Medic's reached quests" }
+    assert medic.after_landing == before.after_landing
+      as { name <> ": the Medic's quests after the landing" }
+  })
 }
 
 pub fn six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
@@ -444,6 +479,32 @@ pub fn six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reach
     faction_id: bot_measure.dominion_faction,
     tag: "bot_measure_dominion",
   )
+}
+
+/// Each row on a fresh server, one after the other in the order given, with the seconds its
+/// run took printed under the part's tag.
+fn run_rows(
+  rows rows: List(bot_measure.Row),
+  tag tag: String,
+) -> List(
+  #(bot_measure.Measured, Result(quest_plan.Refusals, quest_plan.Reason)),
+) {
+  list.map(rows, fn(row) {
+    let began = timestamp.system_time()
+    let run = run_row(row)
+    let seconds =
+      timestamp.difference(began, timestamp.system_time())
+      |> duration.to_seconds
+    io.println(
+      tag
+      <> " time "
+      <> row.key
+      <> " took "
+      <> float.to_string(float.to_precision(seconds, 1))
+      <> " s",
+    )
+    run
+  })
 }
 
 /// The six rows of one faction, each on a fresh server one after the other, held to the
@@ -459,23 +520,7 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
       faction_id:,
     )
   assert list.length(rows) == 6 as "a half is six rows"
-  let runs =
-    list.map(rows, fn(row) {
-      let began = timestamp.system_time()
-      let run = run_row(row)
-      let seconds =
-        timestamp.difference(began, timestamp.system_time())
-        |> duration.to_seconds
-      io.println(
-        tag
-        <> " time "
-        <> row.key
-        <> " took "
-        <> float.to_string(float.to_precision(seconds, 1))
-        <> " s",
-      )
-      run
-    })
+  let runs = run_rows(rows:, tag:)
   let measured = list.map(runs, fn(run) { run.0 })
   // The check's summary prints each line that starts with the part's tag and a space.
   let assert Ok(table) = bot_measure.table(measured)
