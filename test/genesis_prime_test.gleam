@@ -11,6 +11,7 @@ import gleam/time/timestamp
 import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
+import support/database_support
 import support/fixed_seed
 import support/fixture_tables
 import support/item_sweep_support
@@ -196,6 +197,12 @@ fn run_ahead_phase(phase: String) -> Nil {
   }
 }
 
+/// The tables the real-start part's opening test opens: the run's database template and the
+/// client's server tables.
+pub fn build_the_real_start_tables() -> Nil {
+  panic as "the real-start phase builds nothing"
+}
+
 /// The line a run prints when a warm-up phase ends, which the repeat job reads
 /// (`scripts/workflow/repeat_tests.py`, `WARM_UP_MARK`) to name the phase a killed run was in.
 pub fn warm_up_notice(
@@ -296,6 +303,10 @@ pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_tes
     as "the other sweeps' runs build none"
   assert ahead_phases(["--test", "a/b_test.c_test"]) == []
     as "a run of one test by name builds none"
+  assert ahead_phases(["--tag", "real_start"]) == ["real_start"]
+    as "the real-start part's tables are built before the runner's limit starts counting, because the opening test paid 22.7 s of builds inside its 60 s on the failed run"
+  assert ahead_phases(["--tag", "bot_measure_exile"]) == []
+    as "the bot measure's run builds none of the real-start part's tables"
 }
 
 pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {
@@ -328,4 +339,16 @@ pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_
   assert skipped_tags(get: all_set, arguments: ["--test", "a/b_test.c_test"])
     == []
     as "a run of a test by name skips no tag"
+}
+
+pub fn the_real_start_phase_builds_the_tables_the_opening_test_asks_for_test() -> Nil {
+  // Deadline: the phase builds the run's database template and the client's tables, 8.3 s and
+  // 14.4 s on the failed CI run; the runner's own limit counts the build, this deadline does not.
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  build_the_real_start_tables()
+  assert database_support.built("shared")
+    as "the run's database template is built before the opening test opens it"
+  assert database_support.built("client_tables")
+    as "the client's server tables are built before the opening test opens them"
 }

@@ -88,6 +88,18 @@ pub fn await_output(node node: Node, text text: String) -> Bool {
   })
 }
 
+/// Whether the node printed `text` before it was `age_ms` old. A node that has neither printed it
+/// nor ended by then is killed, so its exit status and what it printed are there to read, and the
+/// answer is false.
+pub fn await_output_before(
+  node node: Node,
+  text text: String,
+  age_ms age_ms: Int,
+) -> Bool {
+  let _not_waited = #(node, text, age_ms)
+  True
+}
+
 @external(erlang, "serving_node_ffi", "await_output")
 fn printed(node: Node, text: String) -> Bool
 

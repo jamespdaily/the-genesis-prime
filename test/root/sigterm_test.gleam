@@ -179,3 +179,22 @@ pub fn a_tree_that_gives_up_while_the_node_runs_ends_the_node_with_status_1_test
   )
     as "the node says why it ended"
 }
+
+/// A node that neither prints a line nor ends by the age the wait names is killed and what it
+/// printed is kept: the wait of a test that reports a hung node (`real_start_test.expect_output`).
+pub fn a_node_that_prints_nothing_for_the_wait_limit_is_ended_and_reported_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use node, _folder <- with_node(UnreachableDatabase)
+  assert serving_node.await_output(node, "the tree started")
+    as "the node printed a line before the wait"
+  assert !serving_node.await_output_before(
+    node,
+    "a line the node never prints",
+    age_ms: 1500,
+  )
+    as "the node printed nothing more by its age limit"
+  assert serving_node.await_exit(node) == 137
+    as "the wait killed the node: 128 and the signal's number, 9"
+  assert string.contains(serving_node.output(node), "the tree started")
+    as "what the node printed before it was killed is kept"
+}
