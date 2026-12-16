@@ -31,7 +31,7 @@ import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/data/table/quest2_reward.{Quest2Reward}
 import genesis_prime/platform/step/step.{LogWarning}
-import genesis_prime/platform/store/store.{HeldTradeskill}
+import genesis_prime/platform/store/store
 import gleam/list
 import gleam/option.{None}
 import gleam/string
@@ -39,13 +39,9 @@ import support/character_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{Integer}
+import support/tradeskill_learn_support
 import support/vendor_support
 import tools/owned_test
-
-/// An active entry of the book.
-fn active(id id: Int, experience experience: Int) -> store.HeldTradeskill {
-  HeldTradeskill(tradeskill_id: id, experience:, active: True)
-}
 
 /// The experience a type 4 row of tier `tier` and percent `amount` gives.
 fn gives(tier tier: Int, amount amount: Int) -> Int {
@@ -67,9 +63,15 @@ pub fn an_experience_reward_of_100_gives_the_tiers_quest_experience_test() -> Ni
   assert quest_tradeskill_reward.rewarded(
       tables:,
       given: [support.reward_row(type_number: 4, object_id: 2, amount: 100)],
-      book: [active(id: 1, experience: 300), active(id: 12, experience: 5)],
+      book: [
+        tradeskill_learn_support.held_active(1, 300),
+        tradeskill_learn_support.held_active(12, 5),
+      ],
     )
-    == Rewarded(changes: [active(id: 1, experience: 372)], left_out: [])
+    == Rewarded(
+      changes: [tradeskill_learn_support.held_active(1, 372)],
+      left_out: [],
+    )
     as "the row adds 72 to the held entry of tradeskill 1 and changes no other entry"
 }
 
@@ -118,7 +120,7 @@ pub fn an_experience_reward_whose_tier_gives_no_quest_experience_changes_nothing
         given: [
           support.reward_row(type_number: 4, object_id: tier, amount: 100),
         ],
-        book: [active(id: tradeskill_id, experience: 50)],
+        book: [tradeskill_learn_support.held_active(tradeskill_id, 50)],
       )
       == Rewarded(changes: [], left_out: [])
       as "no entry changes for a gain of 0"
@@ -128,9 +130,12 @@ pub fn an_experience_reward_whose_tier_gives_no_quest_experience_changes_nothing
   assert quest_tradeskill_reward.rewarded(
       tables:,
       given: [support.reward_row(type_number: 4, object_id: 1, amount: 100)],
-      book: [active(id: 1, experience: 50)],
+      book: [tradeskill_learn_support.held_active(1, 50)],
     )
-    == Rewarded(changes: [active(id: 1, experience: 68)], left_out: [])
+    == Rewarded(
+      changes: [tradeskill_learn_support.held_active(1, 68)],
+      left_out: [],
+    )
     as "a tier with questXp 18 does change the entry: the cases above are the tier's doing"
   // The same through a turn-in: quest 7415's row names tier 52, so the turn-in asks for no entry
   // and the answer sends no 0x0860.
@@ -140,7 +145,7 @@ pub fn an_experience_reward_whose_tier_gives_no_quest_experience_changes_nothing
   ])
   let scene =
     support.Scene(..support.scene(quest_id: 7415), tradeskills: [
-      active(id: 19, experience: 50),
+      tradeskill_learn_support.held_active(19, 50),
     ])
   let #(turn_in, _) = support.asked(scene:, tables:)
   assert turn_in.tradeskills == []
@@ -178,38 +183,47 @@ pub fn experience_is_added_to_the_held_active_entry_and_never_capped_test() -> N
   let row = fn(tier, amount) {
     support.reward_row(type_number: 4, object_id: tier, amount:)
   }
-  assert rewarded([active(id: 1, experience: 100)], [row(1, 100)])
-    == Rewarded(changes: [active(id: 1, experience: 118)], left_out: [])
-    as "18 is added to the 100 held"
-  assert rewarded([active(id: 1, experience: 4_294_967_290)], [row(1, 100)])
+  assert rewarded([tradeskill_learn_support.held_active(1, 100)], [row(1, 100)])
     == Rewarded(
-      changes: [active(id: 1, experience: 4_294_967_308)],
+      changes: [tradeskill_learn_support.held_active(1, 118)],
+      left_out: [],
+    )
+    as "18 is added to the 100 held"
+  assert rewarded([tradeskill_learn_support.held_active(1, 4_294_967_290)], [
+      row(1, 100),
+    ])
+    == Rewarded(
+      changes: [tradeskill_learn_support.held_active(1, 4_294_967_308)],
       left_out: [],
     )
     as "a sum past 4294967295 is kept, never capped (the store's check refuses the row)"
   assert rewarded(
-      [active(id: 1, experience: 0), active(id: 12, experience: 0)],
-      [row(1, 100), row(9, 100), row(2, 50)],
+      [
+        tradeskill_learn_support.held_active(1, 0),
+        tradeskill_learn_support.held_active(12, 0),
+      ],
+      [
+        row(1, 100),
+        row(9, 100),
+        row(2, 50),
+      ],
     )
     == Rewarded(
       changes: [
-        active(id: 1, experience: 54),
-        active(id: 12, experience: 18),
+        tradeskill_learn_support.held_active(1, 54),
+        tradeskill_learn_support.held_active(12, 18),
       ],
       left_out: [],
     )
     as "rows of one tradeskill add into one entry, which keeps the place of its first row: tier 1 and tier 2 of tradeskill 1 give 18 and 36, and tier 9 of 12 gives 18"
-  assert rewarded(
-      [HeldTradeskill(tradeskill_id: 1, experience: 7, active: False)],
-      [
-        row(1, 100),
-      ],
-    )
+  assert rewarded([tradeskill_learn_support.held_inactive(1, 7)], [
+      row(1, 100),
+    ])
     == Rewarded(changes: [], left_out: [])
     as "an inactive entry gains nothing: the client's check refuses such a turn-in before the rule gives anything"
   assert rewarded([], [row(1, 100)]) == Rewarded(changes: [], left_out: [])
     as "a book with no entry of the tradeskill gains nothing"
-  assert rewarded([active(id: 1, experience: 1)], [
+  assert rewarded([tradeskill_learn_support.held_active(1, 1)], [
       support.reward_row(type_number: 3, object_id: 1, amount: 100),
       support.reward_row(type_number: 1, object_id: 1, amount: 100),
       support.reward_row(type_number: 2, object_id: 1, amount: 100),
@@ -239,7 +253,7 @@ pub fn the_refusal_text_names_the_tradeskill_the_reward_needs_test() -> Nil {
   let inactive =
     text_of(
       support.Scene(..support.scene(quest_id: 5084), tradeskills: [
-        HeldTradeskill(tradeskill_id: 1, experience: 40, active: False),
+        tradeskill_learn_support.held_inactive(1, 40),
       ]),
     )
   assert inactive == unheld
@@ -247,7 +261,7 @@ pub fn the_refusal_text_names_the_tradeskill_the_reward_needs_test() -> Nil {
   let other =
     text_of(
       support.Scene(..support.scene(quest_id: 5084), tradeskills: [
-        active(id: 12, experience: 0),
+        tradeskill_learn_support.held_active(12, 0),
       ]),
     )
   assert string.contains(other, "tradeskill 1,")
@@ -268,15 +282,24 @@ pub fn a_type_5_reward_learns_the_tradeskill_with_no_replacement_test() -> Nil {
     quest_tradeskill_reward.rewarded(tables:, given: [grant], book:)
   }
   assert rewarded([])
-    == Rewarded(changes: [active(id: 21, experience: 0)], left_out: [])
+    == Rewarded(
+      changes: [tradeskill_learn_support.held_active(21, 0)],
+      left_out: [],
+    )
     as "a character with no tradeskill learns 21 with no experience"
-  assert rewarded([active(id: 12, experience: 90)])
-    == Rewarded(changes: [active(id: 21, experience: 0)], left_out: [])
+  assert rewarded([tradeskill_learn_support.held_active(12, 90)])
+    == Rewarded(
+      changes: [tradeskill_learn_support.held_active(21, 0)],
+      left_out: [],
+    )
     as "a character with one tradeskill learns 21 beside it and changes no other entry"
   assert rewarded([
-      HeldTradeskill(tradeskill_id: 21, experience: 300, active: False),
+      tradeskill_learn_support.held_inactive(21, 300),
     ])
-    == Rewarded(changes: [active(id: 21, experience: 300)], left_out: [])
+    == Rewarded(
+      changes: [tradeskill_learn_support.held_active(21, 300)],
+      left_out: [],
+    )
     as "a dropped entry of 21 is learned again with the experience it kept"
   assert tradeskill_book.learn(
       book: [],
@@ -284,9 +307,12 @@ pub fn a_type_5_reward_learns_the_tradeskill_with_no_replacement_test() -> Nil {
       tradeskill_id: TradeskillId(21),
       replaced: None,
     )
-    == tradeskill_book.Learned(book: [active(id: 21, experience: 0)], changes: [
-      active(id: 21, experience: 0),
-    ])
+    == tradeskill_book.Learned(
+      book: [tradeskill_learn_support.held_active(21, 0)],
+      changes: [
+        tradeskill_learn_support.held_active(21, 0),
+      ],
+    )
     as "the reward is what the trainer's learn gives"
 }
 
@@ -297,7 +323,10 @@ pub fn a_type_5_reward_of_a_tradeskill_already_active_changes_nothing_test() -> 
   assert quest_tradeskill_reward.rewarded(
       tables:,
       given: [support.reward_row(type_number: 5, object_id: 21, amount: 1)],
-      book: [active(id: 21, experience: 70), active(id: 12, experience: 3)],
+      book: [
+        tradeskill_learn_support.held_active(21, 70),
+        tradeskill_learn_support.held_active(12, 3),
+      ],
     )
     == Rewarded(changes: [], left_out: [])
     as "the entry is held active: no change, and nothing is left out"
@@ -306,9 +335,12 @@ pub fn a_type_5_reward_of_a_tradeskill_already_active_changes_nothing_test() -> 
   assert quest_tradeskill_reward.rewarded(
       tables:,
       given: [support.reward_row(type_number: 5, object_id: 21, amount: 1)],
-      book: [active(id: 12, experience: 3)],
+      book: [tradeskill_learn_support.held_active(12, 3)],
     )
-    == Rewarded(changes: [active(id: 21, experience: 0)], left_out: [])
+    == Rewarded(
+      changes: [tradeskill_learn_support.held_active(21, 0)],
+      left_out: [],
+    )
     as "a book that does not hold 21 learns it"
 }
 
@@ -317,7 +349,10 @@ pub fn a_type_5_reward_with_two_active_tradeskills_is_left_out_with_its_line_tes
   // A marked guess (the row has no giver in the client's tables): the turn-in goes on, the
   // tradeskill is not learned, and the line says why.
   let tables = fixture_tables.shared()
-  let two = [active(id: 12, experience: 5), active(id: 13, experience: 6)]
+  let two = [
+    tradeskill_learn_support.held_active(12, 5),
+    tradeskill_learn_support.held_active(13, 6),
+  ]
   assert quest_tradeskill_reward.rewarded(
       tables:,
       given: [support.reward_row(type_number: 5, object_id: 21, amount: 1)],
@@ -345,7 +380,7 @@ pub fn a_type_5_reward_with_two_active_tradeskills_is_left_out_with_its_line_tes
       ],
       book: [],
     )
-  assert chosen.changes == [active(id: 21, experience: 0)]
+  assert chosen.changes == [tradeskill_learn_support.held_active(21, 0)]
     as "a row left out does not stop the others"
   // The same through a turn-in: Quest2Reward 4138 of quest 7415 made a type 5 row of tradeskill 21.
   use tables <- support.with_changes(changes: [
@@ -368,7 +403,7 @@ pub fn a_type_5_reward_with_two_active_tradeskills_is_left_out_with_its_line_tes
     as "the line names the quest, the tradeskill and the reason, and no issue"
   let with_room = support.Scene(..scene, tradeskills: [])
   let #(learned, _) = support.asked(scene: with_room, tables:)
-  assert learned.tradeskills == [active(id: 21, experience: 0)]
+  assert learned.tradeskills == [tradeskill_learn_support.held_active(21, 0)]
     as "the same turn-in of a character with room learns it"
   let choice =
     Quest2Reward(
@@ -388,8 +423,8 @@ pub fn the_turn_in_request_carries_each_tradeskill_entry_it_changes_test() -> Ni
   use tables <- support.with_changes(changes: [support.receiving(5084)])
   let scene =
     support.Scene(..support.scene(quest_id: 5084), tradeskills: [
-      active(id: 1, experience: 100),
-      active(id: 12, experience: 5),
+      tradeskill_learn_support.held_active(1, 100),
+      tradeskill_learn_support.held_active(12, 5),
     ])
   let #(turn_in, _) = support.asked(scene:, tables:)
   let assert store.Items(store.TurnInQuest(tradeskills:, ..)) =
@@ -407,6 +442,6 @@ pub fn the_turn_in_request_carries_each_tradeskill_entry_it_changes_test() -> Ni
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     )
     as "the request is a turn-in"
-  assert tradeskills == [active(id: 1, experience: 109)]
+  assert tradeskills == [tradeskill_learn_support.held_active(1, 109)]
     as "50 percent of tier 1's 18 is 9, added to the 100 held; the entry of 12 is not in it"
 }

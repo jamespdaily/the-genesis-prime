@@ -18,19 +18,19 @@ import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, ToLink}
+import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{type HeldTradeskill, HeldTradeskill}
+import genesis_prime/platform/store/store.{type HeldTradeskill}
 import gleam/list
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/tradeskill_learn_support
 import tools/owned_test
 
 /// The quest-state frame (`opcode.0x35c`) that closes a turn-in's frames.
@@ -45,11 +45,6 @@ fn two_rows() -> List(#(String, Int, List(#(String, planted_table.Cell)))) {
     quest_turn_in_support.receiving(7415),
     #("Quest2Reward", 2471, [#("quest2Id", Integer(7415))]),
   ]
-}
-
-/// An active entry of the book.
-fn active(id id: Int, experience experience: Int) -> HeldTradeskill {
-  HeldTradeskill(tradeskill_id: id, experience:, active: True)
 }
 
 /// A turn-in the character asked the store to save: the state that waits for the answer, the rules,
@@ -77,50 +72,6 @@ fn asked_from(
   ] = outs
     as "an accepted turn-in asks the store once"
   Asked(state:, rules:, turn_in:, changes: tradeskills)
-}
-
-/// The store's answer that a turn-in is saved: the credits it left the character, no row made.
-fn saved(turn_in turn_in: quest_turn_in.TurnIn) -> character_message.Message {
-  answered_with(
-    answer: store.TurnedIn(
-      credits: turn_in.credits_after,
-      made: [],
-      account_currencies: [],
-    ),
-  )
-}
-
-/// An answer of the store to the ask.
-fn answered_with(
-  answer answer: store.ItemsAnswer,
-) -> character_message.Message {
-  character_message.Answered(
-    outcome: character_ask.Answered(answer: store.ForItems(answer:)),
-  )
-}
-
-/// The frames the outs write, or settle the client's intent with, in order.
-fn frames_of(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      ToLink(link_message.Settled(frames:, ..)) -> frames
-      _ -> []
-    }
-  })
-}
-
-/// What the character does at the message after a turn-in is asked: its state, and every frame
-/// it writes, in order, once the unit applied each copy it was sent.
-fn after(
-  asked asked: Asked,
-  message message: character_message.Message,
-) -> #(State, List(Frame)) {
-  let #(state, outs) =
-    driver.steps(state: asked.state, rules: asked.rules, messages: [message])
-  let #(state, released) =
-    driver.applied_each(state:, rules: asked.rules, outs:)
-  #(state, list.append(frames_of(outs:), frames_of(outs: released)))
 }
 
 /// The 0x0860 entries among the frames as (tradeskill id, experience, active word), in order.
@@ -162,20 +113,28 @@ pub fn a_saved_turn_in_sets_the_tradeskill_book_and_sends_one_0x860_per_changed_
   use <- owned_test.run(60_000)
   use tables <- quest_turn_in_support.with_changes(changes: two_rows())
   let book = [
-    active(id: 1, experience: 100),
-    active(id: 12, experience: 7),
-    active(id: 17, experience: 30),
+    tradeskill_learn_support.held_active(1, 100),
+    tradeskill_learn_support.held_active(12, 7),
+    tradeskill_learn_support.held_active(17, 30),
   ]
   let asked = asked(tables:, book:)
   assert asked.changes
-    == [active(id: 1, experience: 109), active(id: 17, experience: 35)]
+    == [
+      tradeskill_learn_support.held_active(1, 109),
+      tradeskill_learn_support.held_active(17, 35),
+    ]
     as "the request carries the two entries the rows change, whole, in the order of their rows"
-  let #(state, frames) = after(asked:, message: saved(turn_in: asked.turn_in))
+  let #(state, frames) =
+    dorian_support.after(
+      state: asked.state,
+      rules: asked.rules,
+      message: dorian_support.saved(turn_in: asked.turn_in),
+    )
   assert state.tradeskills
     == [
-      active(id: 1, experience: 109),
-      active(id: 12, experience: 7),
-      active(id: 17, experience: 35),
+      tradeskill_learn_support.held_active(1, 109),
+      tradeskill_learn_support.held_active(12, 7),
+      tradeskill_learn_support.held_active(17, 35),
     ]
     as "the answer sets the book: the changed entries in place of the held ones, the other entry as it was"
   assert updates_of(frames:) == [#(1, 109, 1), #(17, 35, 1)]
@@ -201,7 +160,10 @@ pub fn a_saved_turn_in_sets_the_tradeskill_book_and_sends_one_0x860_per_changed_
 pub fn a_turn_in_the_store_did_not_save_changes_no_tradeskill_entry_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- quest_turn_in_support.with_changes(changes: two_rows())
-  let book = [active(id: 1, experience: 100), active(id: 17, experience: 30)]
+  let book = [
+    tradeskill_learn_support.held_active(1, 100),
+    tradeskill_learn_support.held_active(17, 30),
+  ]
   let asked = asked(tables:, book:)
   let refused = [
     #("the store did not save it", store.ItemsNotSaved),
@@ -209,13 +171,21 @@ pub fn a_turn_in_the_store_did_not_save_changes_no_tradeskill_entry_test() -> Ni
   ]
   list.each(refused, fn(row) {
     let #(why, answer) = row
-    let #(state, frames) = after(asked:, message: answered_with(answer:))
+    let #(state, frames) =
+      dorian_support.after(
+        state: asked.state,
+        rules: asked.rules,
+        message: dorian_support.answered_with(answer:),
+      )
     assert state.tradeskills == book
       as { why <> ": the book is as it was (the transaction rolled back)" }
     assert updates_of(frames:) == [] as { why <> ": no 0x0860 is sent" }
   })
   assert asked.changes
-    == [active(id: 1, experience: 109), active(id: 17, experience: 35)]
+    == [
+      tradeskill_learn_support.held_active(1, 109),
+      tradeskill_learn_support.held_active(17, 35),
+    ]
     as "the request carried the changes, so the answers above are the ones that leave them unset"
 }
 
@@ -230,7 +200,7 @@ pub fn a_server_completed_quest_gives_its_tradeskill_experience_test() -> Nil {
     ])
   let owing =
     State(..entered.character, completing: [5084], tradeskills: [
-      active(id: 1, experience: 100),
+      tradeskill_learn_support.held_active(1, 100),
     ])
   let #(waiting, outs) =
     driver.steps(state: owing, rules:, messages: [
@@ -244,10 +214,15 @@ pub fn a_server_completed_quest_gives_its_tradeskill_experience_test() -> Nil {
     _ -> #(waiting, outs)
   }
   let asked = asked_from(state:, rules:, outs:)
-  assert asked.changes == [active(id: 1, experience: 109)]
+  assert asked.changes == [tradeskill_learn_support.held_active(1, 109)]
     as "the request carries the entry the server's completion changes"
-  let #(state, frames) = after(asked:, message: saved(turn_in: asked.turn_in))
-  assert state.tradeskills == [active(id: 1, experience: 109)]
+  let #(state, frames) =
+    dorian_support.after(
+      state: asked.state,
+      rules: asked.rules,
+      message: dorian_support.saved(turn_in: asked.turn_in),
+    )
+  assert state.tradeskills == [tradeskill_learn_support.held_active(1, 109)]
     as "the answer sets the book as a client's turn-in does"
   assert updates_of(frames:) == [#(1, 109, 1)] as "and sends the 0x0860"
 }

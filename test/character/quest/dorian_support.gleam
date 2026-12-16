@@ -5,11 +5,17 @@
 import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Rules, ToLink,
+}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_drop
@@ -149,4 +155,50 @@ pub fn turn_in_of_asked(
       ])
     _ -> #(state, outs)
   }
+}
+
+/// The store's answer that a turn-in is saved: the credits it left the character, no row made.
+pub fn saved(
+  turn_in turn_in: quest_turn_in.TurnIn,
+) -> character_message.Message {
+  answered_with(
+    answer: store.TurnedIn(
+      credits: turn_in.credits_after,
+      made: [],
+      account_currencies: [],
+    ),
+  )
+}
+
+/// An answer of the store to the ask.
+pub fn answered_with(
+  answer answer: store.ItemsAnswer,
+) -> character_message.Message {
+  character_message.Answered(
+    outcome: character_ask.Answered(answer: store.ForItems(answer:)),
+  )
+}
+
+/// The frames the outs write, or settle the client's intent with, in order.
+pub fn frames_of(outs outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> frames
+      ToLink(link_message.Settled(frames:, ..)) -> frames
+      _ -> []
+    }
+  })
+}
+
+/// What the character does at the message after a turn-in is asked: its state, and every frame
+/// it writes, in order, once the unit applied each copy it was sent (the frames a pending copy
+/// holds back are written then).
+pub fn after(
+  state state: State,
+  rules rules: Rules,
+  message message: character_message.Message,
+) -> #(State, List(Frame)) {
+  let #(state, outs) = driver.steps(state:, rules:, messages: [message])
+  let #(state, released) = driver.applied_each(state:, rules:, outs:)
+  #(state, list.append(frames_of(outs:), frames_of(outs: released)))
 }
