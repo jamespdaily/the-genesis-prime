@@ -854,83 +854,65 @@ fn friendships(
       session_epoch:,
       friendship_id:,
       friendship_type:,
-    ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.retype_character_friendship(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          friendship_id,
-          friendship_type_number(friendship_type),
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          friendship_changed(
-            held: row.held,
-            changed: row.retyped,
-            friendship_id:,
+    ) ->
+      changing_one_friendship(
+        pool:,
+        account_id:,
+        character_id:,
+        friendship_id:,
+        statement: fn(connection, character_id, account_id) {
+          sql.retype_character_friendship(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            friendship_id,
+            friendship_type_number(friendship_type),
           )
         },
-        refused: FriendshipRefused,
+        counts: fn(row) { #(row.held, row.retyped) },
       )
-    }
-    RemoveFriendship(account_id:, character_id:, session_epoch:, friendship_id:) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.remove_character_friendship(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          friendship_id,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          friendship_changed(
-            held: row.held,
-            changed: row.removed,
-            friendship_id:,
+    RemoveFriendship(account_id:, character_id:, session_epoch:, friendship_id:) ->
+      changing_one_friendship(
+        pool:,
+        account_id:,
+        character_id:,
+        friendship_id:,
+        statement: fn(connection, character_id, account_id) {
+          sql.remove_character_friendship(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            friendship_id,
           )
         },
-        refused: FriendshipRefused,
+        counts: fn(row) { #(row.held, row.removed) },
       )
-    }
     SetFriendshipNote(
       account_id:,
       character_id:,
       session_epoch:,
       friendship_id:,
       note:,
-    ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.set_character_friendship_note(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          friendship_id,
-          note,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          friendship_changed(
-            held: row.held,
-            changed: row.changed,
-            friendship_id:,
+    ) ->
+      changing_one_friendship(
+        pool:,
+        account_id:,
+        character_id:,
+        friendship_id:,
+        statement: fn(connection, character_id, account_id) {
+          sql.set_character_friendship_note(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            friendship_id,
+            note,
           )
         },
-        refused: FriendshipRefused,
+        counts: fn(row) { #(row.held, row.changed) },
       )
-    }
   }
 }
 
@@ -946,7 +928,34 @@ fn friendship_type_number(friendship_type: FriendshipType) -> Int {
   }
 }
 
-/// The answer to a retype or a remove from its statement's counts: `held` characters found (0 or
+/// The answer to a statement that changes the one entry `friendship_id` of a character, under the
+/// character's row lock: `statement` runs with the character's and the account's numbers, and
+/// `counts` reads the characters it found held (0 or 1) and the entries it changed (0 or 1) from
+/// the row it returns.
+fn changing_one_friendship(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: store.CharacterId,
+  friendship_id friendship_id: Int,
+  statement statement: fn(pog.Connection, Int, Int) ->
+    Result(pog.Returned(row), pog.QueryError),
+  counts counts: fn(row) -> #(Int, Int),
+) -> Result(FriendshipsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    statement(connection, character_id, account_id)
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      let #(held, changed) = counts(row)
+      friendship_changed(held:, changed:, friendship_id:)
+    },
+    refused: FriendshipRefused,
+  )
+}
+
+/// The answer to a retype, a removal or a note from its statement's counts: `held` characters found (0 or
 /// 1) and `changed` entries found (0 or 1).
 fn friendship_changed(
   held held: Int,
