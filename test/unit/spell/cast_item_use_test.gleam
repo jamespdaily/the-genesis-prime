@@ -289,11 +289,25 @@ pub fn use_item_in(
 fn refusal_of(
   taken taken: Result(#(State, List(Effect)), cast_state.Refusal),
 ) -> #(Int, Int) {
+  refusal_answering(taken:, cast_id: clients_cast_id)
+}
+
+/// The answer of the second press, which the client sent with cast id 10.
+fn second_refusal_of(
+  taken taken: Result(#(State, List(Effect)), cast_state.Refusal),
+) -> #(Int, Int) {
+  refusal_answering(taken:, cast_id: 10)
+}
+
+/// `refusal_of` for a use the client sent with the cast id `cast_id`.
+fn refusal_answering(
+  taken taken: Result(#(State, List(Effect)), cast_state.Refusal),
+  cast_id cast_id: Int,
+) -> #(Int, Int) {
   let assert Ok(#(_, effects)) = taken as "an item use that fits is answered"
-  let assert [#(cast_id, spell4_id, result)] = support.refused_with(effects:)
+  let assert [#(answered, spell4_id, result)] = support.refused_with(effects:)
     as "one 0x7fc"
-  assert cast_id == clients_cast_id
-    as "the refusal answers the client's cast id"
+  assert answered == cast_id as "the refusal answers the client's cast id"
   assert list.length(support.writes(effects:)) == 1
     && support.started_timers(effects:) == []
     && support.tells(effects:) == []
@@ -1982,16 +1996,6 @@ fn after_first_press(
   assert support.refused_with(effects:) == []
     as "the first press starts, so the spell's cooldown runs"
   state
-}
-
-/// The answer of the second press, `refusal_of` with the client's cast id 10.
-fn second_refusal_of(
-  taken taken: Result(#(State, List(Effect)), cast_state.Refusal),
-) -> #(Int, Int) {
-  let assert Ok(#(_, effects)) = taken as "the second press is answered"
-  let assert [#(10, spell4_id, result)] = support.refused_with(effects:)
-    as "one 0x7fc for the client's cast id 10"
-  #(spell4_id, result)
 }
 
 pub fn an_item_whose_caster_prerequisite_fails_is_refused_151_before_its_quest_28_test() -> Nil {
