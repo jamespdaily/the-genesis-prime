@@ -453,7 +453,7 @@ pub fn the_set_note(
       friendship_id:,
       note:,
     ),
-    change: friendship.SetNote(name: "", note:, friendship_id:),
+    change: friendship.SetNote(note:, friendship_id:),
   )
 }
 

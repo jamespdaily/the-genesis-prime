@@ -115,7 +115,6 @@ pub fn friendship_rule_set_note_stores_and_answers_test() -> Nil {
     assert held.asking
       == Some(
         character_ask.Listing(change: friendship.SetNote(
-          name: "",
           note: "Hello",
           friendship_id: entry.friendship_id,
         )),

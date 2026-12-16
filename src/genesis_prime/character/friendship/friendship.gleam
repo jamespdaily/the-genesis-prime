@@ -1,5 +1,5 @@
 //// The player's friend, ignore and rival entries about other characters: the client's add by name
-//// (0x03B4), add by identity (0x03B3, which the client's SetType also sends), set of a note
+//// (0x03B4), add by identity (0x03B3, which the client sends for `/friend` with a target), set of a note
 //// (0x03C7) and removal by identity (0x03C1) or by name (0x03C2) are checked, then the store is
 //// asked to find the name, to write the entry or to remove its row, and the answers become the
 //// held list and the frames of the friends window (0x03B5 an entry added, 0x03CB its type
@@ -74,15 +74,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Friend entries",
-      missing: "an add by identity (0x03B3) of the type 0 writes the friend row at once, with no invite and no answer from the other character: the client's own SetType sends the message and its code shows no invite for it, so this is a marked guess; so are the result 5 (FriendshipNotFound) for a note or a removal on a friend the player does not list, the result 1 for an identity of another realm, the limit of 100 entries of a type, and that a removal changes only the player's own entry",
+      missing: "an add by identity (0x03B3) of the type 0 for a character the player does not list: the client sends it for the `/friend` slash command with a target (fact 0x1405e3030), and a friend needs an invite, so the server logs it as unhandled and keeps the connection, with no entry and no refusal for the client. The server's choices, marked guesses, are the result 5 (FriendshipNotFound) for a note or a removal on a friend the player does not list, the result 1 for an identity of another realm, the limit of 100 entries of a type, that a removal changes only the player's own entry, and that a note on a held entry of the type 4 or 8 is set as on any held entry, with no refusal",
     ),
     gap.Entry(
       area: "Ignore and rival by name",
-      missing: "the result for a character already listed as a friend and rival (the type 4) or the type 8: the client's code does not show it, so the server hands the pair to the store, lists the entry as the store holds it and sends no refusal",
+      missing: "the result for a rival asked of a character already listed as a friend, a friend asked of one listed as a rival, and either asked of the type 4 (friend and rival at once) or the type 8: the client's code does not show it, so the server does not write the type 4, hands the pair to the store, lists the entry as the store holds it and sends no refusal; only an ignore becomes a friend, and a friend or rival an ignore, as the client's retype to ignore backs",
     ),
     gap.Entry(
       area: "Ignore and rival by name",
-      missing: "an add by name of the type 0 (friend) or 8 (account friend), and of the types 2, 4 to 7 and 9 to 15, and an add by identity of the types 2, 4 to 8 and 9 to 15: the server logs it as unhandled and keeps the connection, so the client gets no entry and no refusal",
+      missing: "an add by name of the type 0 (friend) or 8 (account friend), and of the types 2, 4 to 7 and 9 to 15, and an add by identity of the types 2, 4 to 8 and 9 to 15 (the type 0 of a character not listed is the line above): the server logs it as unhandled and keeps the connection, so the client gets no entry and no refusal",
     ),
     gap.Entry(
       area: "Ignore and rival by name",
@@ -146,9 +146,9 @@ pub type Change {
   Retype(request: Request, friendship_id: Int)
   /// The held entry `friendship_id` is deleted.
   Remove(request: Request, friendship_id: Int)
-  /// The held entry `friendship_id` gets the note `note`. The 0x03C4 of a refusal carries `name`,
-  /// which the client ignores (`opcode.0x3c4.empty_name`).
-  SetNote(name: String, note: String, friendship_id: Int)
+  /// The held entry `friendship_id` gets the note `note`. The 0x03C4 of a refusal names nobody
+  /// (`opcode.0x3c4.empty_name`).
+  SetNote(note: String, friendship_id: Int)
 }
 
 /// What the rule carries out, in order.
@@ -387,7 +387,11 @@ fn add_by_name(
   }
 }
 
-/// The add by identity: the note, the realm and the id, then the entries the player holds.
+/// The add by identity: a friend of a character the player does not list, then the note, the
+/// realm and the id, then the entries the player holds. The type 0 of a character not listed is
+/// the client's `/friend` with a target (fact 0x1405e3030), which needs an invite: it is logged
+/// as unhandled, as the add by name of the type 0, and nothing is written. That is the server's
+/// choice. A friend of a listed character is the retype of an ignore.
 fn add_by_identity(
   message message: FriendshipAddByIdentity,
   mark mark: Mark,
@@ -396,6 +400,18 @@ fn add_by_identity(
   held held: List(store.HeldFriendship),
 ) -> Plan {
   let request = Request(name: "", mark:, note: message.note, own_realm:)
+  let listed =
+    list.any(held, fn(entry) {
+      entry.other_character_id == message.character_id
+    })
+  use <- bool.guard(
+    when: mark == Friend && !listed,
+    return: unhandled(
+      asked: AddsByIdentity(message:),
+      number: message.friendship_type,
+      handles: "1 (ignore) and 3 (rival), and 0 (friend) of a character the player lists",
+    ),
+  )
   use <- bool.guard(
     when: note_refused(note: message.note),
     return: Settled(effects: refuse(request:, refusal: InvalidNote)),
@@ -528,7 +544,6 @@ fn set_note(
     Error(Nil) -> not_listed
     Ok(entry) ->
       WriteAtOnce(change: SetNote(
-        name: "",
         note: message.note,
         friendship_id: entry.friendship_id,
       ))
@@ -647,7 +662,7 @@ pub fn write_request(
         session_epoch:,
         friendship_id:,
       ))
-    SetNote(note:, friendship_id:, ..) ->
+    SetNote(note:, friendship_id:) ->
       store.Friendships(request: store.SetFriendshipNote(
         account_id:,
         character_id:,
@@ -698,10 +713,12 @@ pub fn found(
 }
 
 /// The checks that need the character found, in order: the character itself, an entry of the
-/// kind already held, a rival on an ignored name, a full list of the kind. An entry held of
-/// another friend, ignore or rival kind is retyped in place, which the limit of the new kind
-/// counts too. The held entries are counted by exact type. An entry of the types 4 and 8 is none
-/// of these, so such a pair goes to the store, which holds one entry per pair (`AlreadyStored`).
+/// kind already held, a rival on an ignored name, a full list of the kind. A friend or rival held
+/// is made an ignore, and an ignore a friend, by a retype in place, which the limit of the new kind
+/// counts too (`retypes`). The held entries are counted by exact type. A rival asked of a held
+/// friend, a friend of a held rival and any kind of an entry of the types 4 and 8 go to the store,
+/// which holds one entry per pair (`AlreadyStored`): the client has the type 4 for a friend and
+/// rival at once, which the server does not write.
 fn after_the_find(
   request request: Request,
   own own: store.CharacterId,
@@ -715,6 +732,10 @@ fn after_the_find(
   let held_mark = case listed {
     Ok(entry) -> mark_of(number: entry.friendship_type)
     Error(Nil) -> Error(Nil)
+  }
+  let retyped = case held_mark {
+    Ok(mark) -> retypes(from: mark, to: request.mark)
+    Error(Nil) -> False
   }
   let is_own = other_number == store.character_id_number(id: own)
   let full =
@@ -731,9 +752,26 @@ fn after_the_find(
       Refused(effects: refuse(request:, refusal: PlayerOnIgnored))
     _, _ if full ->
       Refused(effects: refuse(request:, refusal: full_list(mark: request.mark)))
-    Ok(entry), Ok(_) ->
+    Ok(entry), Ok(_) if retyped ->
       Write(change: Retype(request:, friendship_id: entry.friendship_id))
     _, _ -> Write(change: Add(request:, other:))
+  }
+}
+
+/// Whether the held kind `from` becomes the kind `to` in place: a friend or a rival becomes an
+/// ignore (`opcode.0x3cb.retype_to_ignore`) and an ignore a friend. A friend and rival at once is
+/// the client's type 4, which the server does not write, so the server's choice is that a rival is
+/// not made of a friend nor a friend of a rival.
+fn retypes(from from: Mark, to to: Mark) -> Bool {
+  case from, to {
+    Friend, Ignore | Rival, Ignore | Ignore, Friend -> True
+    Friend, Friend
+    | Friend, Rival
+    | Ignore, Ignore
+    | Ignore, Rival
+    | Rival, Friend
+    | Rival, Rival
+    -> False
   }
 }
 
@@ -831,62 +869,41 @@ pub fn listed(
     }
     Retype(request:, friendship_id:), store.FriendshipSaved(..) -> {
       let to = mark_number(mark: request.mark)
-      Ok(
-        Listed(
-          held: list.map(held, fn(entry) {
-            case entry.friendship_id == friendship_id {
-              True -> store.HeldFriendship(..entry, friendship_type: to)
-              False -> entry
-            }
-          }),
-          effects: [
-            Send(frame: Frame(
-              message_id: friendship_type_changed.message_id,
-              body: bit_stream.must(
-                FriendshipTypeChanged(friendship_id:, friendship_type: to),
-                friendship_type_changed.encode,
-              ),
-            )),
-          ],
-        ),
-      )
+      Ok(updated(
+        held:,
+        friendship_id:,
+        update: fn(entry) { store.HeldFriendship(..entry, friendship_type: to) },
+        frame: Send(frame: Frame(
+          message_id: friendship_type_changed.message_id,
+          body: bit_stream.must(
+            FriendshipTypeChanged(friendship_id:, friendship_type: to),
+            friendship_type_changed.encode,
+          ),
+        )),
+      ))
     }
-    Retype(request:, friendship_id:), store.FriendshipMissing ->
+    SetNote(note:, friendship_id:), store.FriendshipSaved(..) ->
+      Ok(updated(
+        held:,
+        friendship_id:,
+        update: fn(entry) { store.HeldFriendship(..entry, note:) },
+        frame: Send(frame: Frame(
+          message_id: friendship_note_changed.message_id,
+          body: bit_stream.must(
+            FriendshipNoteChanged(friendship_id:, note:),
+            friendship_note_changed.encode,
+          ),
+        )),
+      ))
+    Retype(friendship_id:, ..), store.FriendshipMissing
+    | SetNote(friendship_id:, ..), store.FriendshipMissing
+    ->
       // The entry is gone from the store (the other character was deleted): it leaves the held
-      // list and the client's window, then the request is told as a name no character has.
+      // list and the client's window, then the request is told as a character no one has.
       Ok(
         Listed(held: without(held:, friendship_id:), effects: [
           removed_frame(friendship_id:),
-          ..refuse(request:, refusal: PlayerNotFound)
-        ]),
-      )
-    SetNote(note:, friendship_id:, ..), store.FriendshipSaved(..) ->
-      Ok(
-        Listed(
-          held: list.map(held, fn(entry) {
-            case entry.friendship_id == friendship_id {
-              True -> store.HeldFriendship(..entry, note:)
-              False -> entry
-            }
-          }),
-          effects: [
-            Send(frame: Frame(
-              message_id: friendship_note_changed.message_id,
-              body: bit_stream.must(
-                FriendshipNoteChanged(friendship_id:, note:),
-                friendship_note_changed.encode,
-              ),
-            )),
-          ],
-        ),
-      )
-    SetNote(name:, friendship_id:, ..), store.FriendshipMissing ->
-      // The entry is gone from the store (the other character was deleted): it leaves the held
-      // list and the client's window, then the note is told as a character no one has.
-      Ok(
-        Listed(held: without(held:, friendship_id:), effects: [
-          removed_frame(friendship_id:),
-          result_frame(name:, refusal: PlayerNotFound),
+          result_frame(name: name_of(change:), refusal: PlayerNotFound),
         ]),
       )
     _, store.FriendshipNotHeld ->
@@ -924,6 +941,25 @@ pub fn listed(
   }
 }
 
+/// The held list with the entry `friendship_id` changed by `update`, and the one `frame` that
+/// tells the client of the change.
+fn updated(
+  held held: List(store.HeldFriendship),
+  friendship_id friendship_id: Int,
+  update update: fn(store.HeldFriendship) -> store.HeldFriendship,
+  frame frame: Effect,
+) -> Listed {
+  Listed(
+    held: list.map(held, fn(entry) {
+      case entry.friendship_id == friendship_id {
+        True -> update(entry)
+        False -> entry
+      }
+    }),
+    effects: [frame],
+  )
+}
+
 /// The result for an entry of the kind `mark` already held.
 fn already(mark mark: Mark) -> Refusal {
   case mark {
@@ -938,7 +974,7 @@ fn name_of(change change: Change) -> String {
   case change {
     Add(request:, ..) | Retype(request:, ..) | Remove(request:, ..) ->
       request.name
-    SetNote(name:, ..) -> name
+    SetNote(..) -> ""
   }
 }
 
