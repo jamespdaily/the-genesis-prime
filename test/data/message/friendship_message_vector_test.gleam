@@ -27,11 +27,39 @@
 ////   fails here. The handler 0x1405e16c0 keeps the first text as the note and the second as the
 ////   display name (`opcode.0x3a6`).
 //// - `lua.FriendshipLib.AccountPresenceState`: Available 0, Away 1, Busy 2, Invisible 3.
+//// - The five messages of the invites and the note: `opcode.0x3ba`, reader 0x14009c100 with the
+////   entry reader 0x14009bfd0: a 16-bit count, then per entry an invite id (64 bits), a realm
+////   (14), a character id (64), a 3-bit state (0 shows the invite as new), a float (32 bits, the
+////   days until the invite expires), the note and the character's name (wide texts, in that
+////   order: the Lua builder of the record names them strNote and strCharacterName), a class (14 bits), a
+////   path (3) and a level (8). `opcode.0x3bb`, reader 0x1400806f0: the invite id in 64 bits.
+////   `opcode.0x3bc`, writer 0x14009b750: the invite id in 64 bits, the answer in 3 bits.
+////   `opcode.0x3c7`, writer 0x140086850: the identity (14 + 64 bits), then the note (a wide
+////   text). `opcode.0x3b3`, writer 0x14009b390: the identity, the type in 4 bits, the note.
+////   None of the five has a vector in the fact file, the repository or the recordings of this
+////   server, so their bodies below are the widths of the client's code in its order
+////   (`message_support.packed`), and owe nothing to the codec under test.
 
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/friendship_add_by_identity.{
+  FriendshipAddByIdentity,
+}
 import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
 import genesis_prime/data/message/friendship_added.{FriendshipAdded}
 import genesis_prime/data/message/friendship_entry.{FriendshipEntry}
+import genesis_prime/data/message/friendship_invite.{
+  type FriendshipInvite, FriendshipInvite,
+}
+import genesis_prime/data/message/friendship_invite_answer
+import genesis_prime/data/message/friendship_invite_removed.{
+  FriendshipInviteRemoved,
+}
+import genesis_prime/data/message/friendship_invite_response.{
+  FriendshipInviteResponse,
+}
+import genesis_prime/data/message/friendship_invites_received.{
+  FriendshipInvitesReceived,
+}
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence.{
   Available, Away, Busy, Invisible,
@@ -44,6 +72,7 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 }
 import genesis_prime/data/message/friendship_removed.{FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{FriendshipResult}
+import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
 import gleam/int
@@ -716,4 +745,242 @@ pub fn friendship_texts_keep_non_ascii_and_the_empty_text_test() -> Nil {
     encode: friendship_result.encode,
     decode: friendship_result.decode,
   )
+}
+
+/// The widths of the client's reader for one invite of 0x3BA (0x14009bfd0), in its order.
+fn invite_bits(invite invite: FriendshipInvite) -> List(#(Int, Int)) {
+  list.flatten([
+    [
+      #(64, invite.invite_id),
+      #(14, invite.realm_id),
+      #(64, invite.character_id),
+      #(3, invite.state),
+      #(32, invite.days_until_expiry),
+    ],
+    message_support.wide_text_bits(units: message_support.basic_units(
+      invite.note,
+    )),
+    message_support.wide_text_bits(units: message_support.basic_units(
+      invite.character_name,
+    )),
+    [#(14, invite.class_id), #(3, invite.path_id), #(8, invite.level)],
+  ])
+}
+
+/// The IEEE single-precision bits of 2.5, the days an invite has left in the vector below.
+const two_and_a_half_days = 0x40200000
+
+/// The fact record `key` is in the file, and is no guess.
+fn assert_fact_is_settled(key key: String) -> Nil {
+  assert fact_record.has_record(facts: fact_file.records(), key:)
+    as { "the fact file holds " <> key }
+  assert fact_file.grade_of(record: key) != Ok(Some(fact_record.Guess))
+    as { key <> " is no guess: the decode settled it" }
+}
+
+pub fn friendship_codec_invite_list_vector_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_fact_is_settled(key: "opcode.0x3ba")
+  // An empty list is the count 0, as 0x3be's is.
+  message_support.assert_codec(
+    name: "0x3ba with no invite",
+    body: <<0, 0>>,
+    value: FriendshipInvitesReceived(invites: []),
+    encode: friendship_invites_received.encode,
+    decode: friendship_invites_received.decode,
+  )
+  // One invite with every field a value of its own: the note comes before the name (the note is
+  // the first text the reader reads, the builder's strNote), so a codec that swaps them fails.
+  let first =
+    FriendshipInvite(
+      invite_id: 0x0102030405060708,
+      realm_id: 5,
+      character_id: 1234,
+      state: 0,
+      days_until_expiry: two_and_a_half_days,
+      note: "Hi",
+      character_name: "Zed Qu",
+      class_id: 4,
+      path_id: 2,
+      level: 50,
+    )
+  message_support.assert_codec(
+    name: "0x3ba with one invite",
+    body: message_support.counted(count_bits: 16, entries: [invite_bits(first)]),
+    value: FriendshipInvitesReceived(invites: [first]),
+    encode: friendship_invites_received.encode,
+    decode: friendship_invites_received.decode,
+  )
+  // Two invites at the edges of their widths.
+  let second =
+    FriendshipInvite(
+      invite_id: largest_64_bit_value,
+      realm_id: largest_14_bit_value,
+      character_id: largest_64_bit_value,
+      state: 7,
+      days_until_expiry: 0,
+      note: "",
+      character_name: "A",
+      class_id: largest_14_bit_value,
+      path_id: 7,
+      level: 255,
+    )
+  message_support.assert_codec(
+    name: "0x3ba with two invites at the edges of their widths",
+    body: message_support.counted(count_bits: 16, entries: [
+      invite_bits(first),
+      invite_bits(second),
+    ]),
+    value: FriendshipInvitesReceived(invites: [first, second]),
+    encode: friendship_invites_received.encode,
+    decode: friendship_invites_received.decode,
+  )
+  assert friendship_invites_received.decode(<<0, 0, 0>>)
+    == Error(bit_stream.TrailingBytes(1))
+    as "a byte after the list is left unread"
+  assert friendship_invites_received.encode(
+      FriendshipInvitesReceived(invites: [
+        FriendshipInvite(..first, path_id: 8),
+      ]),
+    )
+    == Error(bit_stream.ValueDoesNotFit(field: "path_id", bits: 3, value: 8))
+    as "a path of 4 bits does not fit the client's 3"
+}
+
+pub fn friendship_codec_invite_removed_vector_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert_fact_is_settled(key: "opcode.0x3bb")
+  message_support.assert_codec(
+    name: "0x3bb with an invite id",
+    body: message_support.packed([#(64, 0x0102030405060708)]),
+    value: FriendshipInviteRemoved(invite_id: 0x0102030405060708),
+    encode: friendship_invite_removed.encode,
+    decode: friendship_invite_removed.decode,
+  )
+  assert friendship_invite_removed.decode(<<1, 2, 3, 4, 5, 6, 7, 8, 9>>)
+    == Error(bit_stream.TrailingBytes(1))
+    as "the client's reader reads the id and nothing else: a byte after it is left unread"
+}
+
+pub fn friendship_codec_invite_response_vector_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert_fact_is_settled(key: "opcode.0x3bc")
+  // The answer is 3 bits: 0 Mutual, 1 Accept, 2 Decline, 3 Ignore
+  // (`lua.FriendshipLib.FriendshipResponse`), and 4 to 7 are values the writer can hold.
+  let answers = [
+    #(0, friendship_invite_answer.Mutual),
+    #(1, friendship_invite_answer.Accept),
+    #(2, friendship_invite_answer.Decline),
+    #(3, friendship_invite_answer.Ignore),
+    #(4, friendship_invite_answer.Other(4)),
+    #(7, friendship_invite_answer.Other(7)),
+  ]
+  list.each(answers, fn(row) {
+    let #(number, answer) = row
+    message_support.assert_codec(
+      name: "0x3bc with the answer " <> int.to_string(number),
+      body: message_support.packed([#(64, 0x0102030405060708), #(3, number)]),
+      value: FriendshipInviteResponse(
+        invite_id: 0x0102030405060708,
+        response: answer,
+      ),
+      encode: friendship_invite_response.encode,
+      decode: friendship_invite_response.decode,
+    )
+  })
+  message_support.assert_codec(
+    name: "0x3bc with the largest invite id",
+    body: message_support.packed([#(64, largest_64_bit_value), #(3, 2)]),
+    value: FriendshipInviteResponse(
+      invite_id: largest_64_bit_value,
+      response: friendship_invite_answer.Decline,
+    ),
+    encode: friendship_invite_response.encode,
+    decode: friendship_invite_response.decode,
+  )
+  assert friendship_invite_response.encode(FriendshipInviteResponse(
+      invite_id: 1,
+      response: friendship_invite_answer.Other(8),
+    ))
+    == Error(bit_stream.ValueDoesNotFit(field: "response", bits: 3, value: 8))
+    as "an answer of 4 bits does not fit the client's 3"
+}
+
+pub fn friendship_codec_note_and_identity_vector_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_fact_is_settled(key: "opcode.0x3c7")
+  assert_fact_is_settled(key: "opcode.0x3b3")
+  // A note of 0, 2, 32 (the most text rule 12 takes) and 128 units (the first that needs the
+  // 15-bit count), after the identity.
+  let notes = ["", "Hi", string.repeat("n", 32), string.repeat("n", 128)]
+  list.each(notes, fn(note) {
+    let units = string.length(note)
+    message_support.assert_codec(
+      name: "0x3c7 with a note of " <> int.to_string(units) <> " units",
+      body: message_support.packed(
+        list.flatten([
+          [#(14, 5), #(64, 1234)],
+          message_support.wide_text_bits(units: message_support.basic_units(
+            note,
+          )),
+        ]),
+      ),
+      value: FriendshipSetNote(realm_id: 5, character_id: 1234, note:),
+      encode: friendship_set_note.encode,
+      decode: friendship_set_note.decode,
+    )
+    // The type comes before the note in 0x3b3, and the writer masks it to 4 bits.
+    int.range(from: 0, to: 16, with: Nil, run: fn(_, friendship_type) {
+      message_support.assert_codec(
+        name: "0x3b3 with the type "
+          <> int.to_string(friendship_type)
+          <> " and a note of "
+          <> int.to_string(units)
+          <> " units",
+        body: message_support.packed(
+          list.flatten([
+            [
+              #(14, largest_14_bit_value),
+              #(64, largest_64_bit_value),
+              #(4, friendship_type),
+            ],
+            message_support.wide_text_bits(units: message_support.basic_units(
+              note,
+            )),
+          ]),
+        ),
+        value: FriendshipAddByIdentity(
+          realm_id: largest_14_bit_value,
+          character_id: largest_64_bit_value,
+          friendship_type:,
+          note:,
+        ),
+        encode: friendship_add_by_identity.encode,
+        decode: friendship_add_by_identity.decode,
+      )
+    })
+  })
+  assert friendship_set_note.encode(FriendshipSetNote(
+      realm_id: 0x4000,
+      character_id: 0,
+      note: "",
+    ))
+    == Error(bit_stream.ValueDoesNotFit(
+      field: "realm_id",
+      bits: 14,
+      value: 0x4000,
+    ))
+    as "a realm of 15 bits does not fit the client's 14"
+  assert friendship_add_by_identity.encode(FriendshipAddByIdentity(
+      realm_id: 0,
+      character_id: 0,
+      friendship_type: 16,
+      note: "",
+    ))
+    == Error(bit_stream.ValueDoesNotFit(
+      field: "friendship_type",
+      bits: 4,
+      value: 16,
+    ))
+    as "a type of 5 bits does not fit the client's 4"
 }

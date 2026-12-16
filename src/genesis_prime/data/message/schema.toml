@@ -4180,6 +4180,79 @@ fields = [
 ]
 
 [[message]]
+id = 0x03BA
+name = "friendship_invites_received"
+direction = "server_to_client"
+evidence = "opcode.0x3ba"
+summary = "the friend invites the character holds: the client keeps each invite it does not hold already (an invite is kept by its id) and raises FriendshipInvitesRecieved; an invite whose state is 0 shows as new in the Lua table, and the Friends window's invite list is built from them"
+fields = [
+  { name = "invites", kind = "array", count_bits = 16, element = "friendship_invite", evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+]
+
+[[record]]
+name = "friendship_invite"
+evidence = "opcode.0x3ba"
+summary = "one invite of the 0x03BA list: the invite's id, the identity of the character who sent it, the character's name, class, path and level, the note it came with, and the days until it expires"
+fields = [
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+  { name = "state", kind = "unsigned", bits = 3, evidence = "opcode.0x3ba", open = "What do the values 1 to 7 of the invite's state mean? The client reads only whether it is 0 (the Lua table's bIsNew) and uses no other value." },
+  { name = "days_until_expiry", kind = "float32", evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+  { name = "class_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+  { name = "path_id", kind = "unsigned", bits = 3, evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+  { name = "level", kind = "unsigned", bits = 8, evidence = "opcode.0x3ba", named_by = "opcode.0x3ba" },
+]
+
+[[message]]
+id = 0x03BB
+name = "friendship_invite_removed"
+direction = "server_to_client"
+evidence = "opcode.0x3bb"
+summary = "the invite with this id is gone: the client raises FriendshipInviteRemoved and deletes the invite from its tables; an id it does not hold changes nothing"
+fields = [
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3bb", named_by = "opcode.0x3bb" },
+]
+
+[[message]]
+id = 0x03BC
+name = "friendship_invite_response"
+direction = "client_to_server"
+evidence = "opcode.0x3bc"
+summary = "the client answers an invite by its id: 0 Mutual (the Accept button of the invite list), 1 Accept, 2 Decline, 3 Ignore (lua.FriendshipLib.FriendshipResponse); the client raises result 7 itself for an id it does not hold and sends nothing, and its writer takes 3 bits, so 4 to 7 can arrive"
+fields = [
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3bc", named_by = "opcode.0x3bc" },
+  { name = "response", kind = "unsigned", bits = 3, evidence = "opcode.0x3bc", named_by = "lua.FriendshipLib.FriendshipResponse", values_type = "FriendshipInviteAnswer", values = [ { value = 0, name = "mutual", evidence = "lua.FriendshipLib.FriendshipResponse" }, { value = 1, name = "accept", evidence = "lua.FriendshipLib.FriendshipResponse" }, { value = 2, name = "decline", evidence = "lua.FriendshipLib.FriendshipResponse" }, { value = 3, name = "ignore", evidence = "lua.FriendshipLib.FriendshipResponse" } ] },
+]
+
+[[message]]
+id = 0x03C7
+name = "friendship_set_note"
+direction = "client_to_server"
+evidence = "opcode.0x3c7"
+summary = "the client sets the note of the entry of the character with this realm and id; the client has checked the note against text rule 12 before it sends, and raises result 10 itself when it fails"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3c7", named_by = "opcode.0x3c7" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3c7", named_by = "opcode.0x3c7" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3c7", named_by = "opcode.0x3c7" },
+]
+
+[[message]]
+id = 0x03B3
+name = "friendship_add_by_identity"
+direction = "client_to_server"
+evidence = "opcode.0x3b3"
+summary = "the client adds the character with this realm and id to its friendship lists, as the type (0 Friend, 1 Ignore, 3 Rival, 8 Account) and a note; the client has checked the note against text rule 12 before it sends, and its writer takes 4 bits of the type, so every type of 0 to 15 can arrive"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3b3", named_by = "opcode.0x3b3" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3b3", named_by = "opcode.0x3b3" },
+  { name = "friendship_type", kind = "unsigned", bits = 4, evidence = "opcode.0x3b3", named_by = "lua.FriendshipLib.CharacterFriendshipType" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3b3", named_by = "opcode.0x3b3" },
+]
+
+[[message]]
 id = 0x018B
 name = "owned_titles"
 direction = "server_to_client"
