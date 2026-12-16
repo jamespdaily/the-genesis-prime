@@ -12,6 +12,10 @@
 ////   the exact request again is refused before any achievement statement runs.
 //// - The character holds no credits, and the turn-in sets them from 0 to 0 and makes no stack,
 ////   so each row below tests the achievements and the quest, not the rewards.
+//// - A turn-in's tradeskill entry is in the same transaction (`TurnInQuest`): the replay and the
+////   stale epoch below carry one, which they leave as the contract says (a replay changes no row,
+////   a refusal rolls it back with the rest). The check on its experience is in
+////   `turn_in_tradeskill_store_test`.
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/platform/store/store.{
@@ -33,6 +37,10 @@ const a_filetime = 134_410_736_000_000_000
 /// The quest the turn-ins complete.
 const quest_id = 10_520
 
+/// A tradeskill entry a turn-in carries: Tradeskill 1 with 40 experience, active.
+const an_entry =
+  store.HeldTradeskill(tradeskill_id: 1, experience: 40, active: True)
+
 /// The one answer of a saved turn-in that holds no credits and makes no stack.
 fn saved() -> store.Answer {
   ForItems(TurnedIn(credits: 0, made: [], account_currencies: []))
@@ -46,6 +54,27 @@ fn turn_in(
   character_id character_id: Int,
   epoch epoch: Int,
   sequence sequence: Int,
+  achievements achievements: List(store.HeldAchievement),
+) -> store.Answer {
+  turn_in_holding(
+    store:,
+    account:,
+    character_id:,
+    epoch:,
+    sequence:,
+    tradeskills: [],
+    achievements:,
+  )
+}
+
+/// `turn_in` that also carries these tradeskill entries.
+fn turn_in_holding(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: Int,
+  epoch epoch: Int,
+  sequence sequence: Int,
+  tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
 ) -> store.Answer {
   account_store_support.ask(
@@ -63,6 +92,7 @@ fn turn_in(
       placed: [],
       reputations: [],
       account_currencies: [],
+      tradeskills:,
       achievements:,
       path_experience: character_support.no_path_experience,
     ),
@@ -145,12 +175,13 @@ pub fn a_stale_epoch_rolls_back_the_quest_and_the_achievement_test() -> Nil {
   let older = login(store:, account:, character_id: mine)
   let epoch = login(store:, account:, character_id: mine)
   assert older < epoch as "the second login raised the epoch"
-  assert turn_in(
+  assert turn_in_holding(
       store:,
       account:,
       character_id: mine,
       epoch: older,
       sequence: 1,
+      tradeskills: [an_entry],
       achievements: [ticked(id: 1059)],
     )
     == ForItems(ItemsNotSaved)
@@ -161,15 +192,22 @@ pub fn a_stale_epoch_rolls_back_the_quest_and_the_achievement_test() -> Nil {
     )
     == []
     as "no achievement row was written"
+  assert account_store_support.tradeskills_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == []
+    as "no tradeskill row was written either: it is rolled back with the rest"
   assert stored(store:, account:, character_id: mine) == #([], [])
     as "and no quest row: the quest and the entries stand or fall together"
   let current = login(store:, account:, character_id: mine)
-  assert turn_in(
+  assert turn_in_holding(
       store:,
       account:,
       character_id: mine,
       epoch: current,
       sequence: 1,
+      tradeskills: [an_entry],
       achievements: [ticked(id: 1059)],
     )
     == saved()
@@ -180,6 +218,12 @@ pub fn a_stale_epoch_rolls_back_the_quest_and_the_achievement_test() -> Nil {
     )
     == [ticked(id: 1059)]
     as "and it writes the entry"
+  assert account_store_support.tradeskills_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == [an_entry]
+    as "and the tradeskill row"
   account_store_support.stop(store)
 }
 
@@ -236,12 +280,13 @@ pub fn a_replayed_turn_in_changes_no_row_test() -> Nil {
   let epoch = login(store:, account:, character_id: mine)
   let entries = [ticked(id: 1059), complete(id: 1060)]
   let request = fn() {
-    turn_in(
+    turn_in_holding(
       store:,
       account:,
       character_id: mine,
       epoch:,
       sequence: 1,
+      tradeskills: [an_entry],
       achievements: entries,
     )
   }
@@ -254,6 +299,12 @@ pub fn a_replayed_turn_in_changes_no_row_test() -> Nil {
     )
     == entries
     as "the replay changed no achievement row"
+  assert account_store_support.tradeskills_of(
+      pool: store.pool,
+      character_id: mine,
+    )
+    == [an_entry]
+    as "and no tradeskill row: the entry is as the first turn-in wrote it"
   assert stored(store:, account:, character_id: mine)
     == #([CompletedRow(quest_id:, at: 1_700_000_000)], entries)
     as "and no quest row"

@@ -348,7 +348,6 @@ pub fn turn_in_still_logs_the_other_left_out_reward_types_test() -> Nil {
       with_row(3, 8, 10),
       "a reward of a currency but credits",
     ),
-    #("type 5, a new tradeskill", with_row(5, 1, 1), "a tradeskill reward"),
     #(
       "type 7 of account currency 0, which has no AccountCurrencyType row",
       with_row(7, 0, 100),

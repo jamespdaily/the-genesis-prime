@@ -343,6 +343,7 @@ pub fn a_turn_in_saves_and_keeps_the_path_experience_test() -> Nil {
         placed: [],
         reputations: [],
         account_currencies: [],
+        tradeskills: [],
         achievements: [],
         path_experience: distinct,
       ),

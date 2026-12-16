@@ -5584,6 +5584,7 @@ fn turn_in_saving(
       placed:,
       reputations:,
       account_currencies:,
+      tradeskills: [],
       achievements: [],
       path_experience: character_support.no_path_experience,
     ),

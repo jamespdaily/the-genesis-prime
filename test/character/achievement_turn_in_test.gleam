@@ -17,14 +17,11 @@ import character/world_entry_support
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, ToLink,
-}
+import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Ends}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store.{type HeldAchievement}
@@ -84,51 +81,6 @@ fn asked(
   asked_from(state:, rules:, outs:)
 }
 
-/// The store's answer that a turn-in is saved: the credits it left the character, no row made.
-fn saved(turn_in turn_in: quest_turn_in.TurnIn) -> character_message.Message {
-  answered_with(
-    answer: store.TurnedIn(
-      credits: turn_in.credits_after,
-      made: [],
-      account_currencies: [],
-    ),
-  )
-}
-
-/// An answer of the store to the ask.
-fn answered_with(
-  answer answer: store.ItemsAnswer,
-) -> character_message.Message {
-  character_message.Answered(
-    outcome: character_ask.Answered(answer: store.ForItems(answer:)),
-  )
-}
-
-/// The frames the outs write, or settle the client's intent with, in order.
-fn frames_of(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      ToLink(link_message.Settled(frames:, ..)) -> frames
-      _ -> []
-    }
-  })
-}
-
-/// What the character does at the message after a turn-in is asked: its state, and every frame
-/// it writes, in order, once the unit applied each copy it was sent (the frames a pending copy
-/// holds back are written then).
-fn after(
-  asked asked: Asked,
-  message message: character_message.Message,
-) -> #(State, List(Frame)) {
-  let #(state, outs) =
-    driver.steps(state: asked.state, rules: asked.rules, messages: [message])
-  let #(state, released) =
-    driver.applied_each(state:, rules: asked.rules, outs:)
-  #(state, list.append(frames_of(outs:), frames_of(outs: released)))
-}
-
 /// The achievement updates among the frames, in order.
 fn updates_of(frames frames: List(Frame)) -> List(AchievementUpdate) {
   world_entry_support.achievement_updates(frames:)
@@ -161,7 +113,12 @@ pub fn a_saved_turn_in_sets_the_held_list_and_sends_0xaf_after_the_quest_frames_
   let asked = asked(tables:, held: [before])
   assert asked.changes == [achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the request carries the tick"
-  let #(state, frames) = after(asked:, message: saved(turn_in: asked.turn_in))
+  let #(state, frames) =
+    dorian_support.after(
+      state: asked.state,
+      rules: asked.rules,
+      message: dorian_support.saved(turn_in: asked.turn_in),
+    )
   assert state.achievements
     == [before, achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the answer sets the held list: the entry the turn-in ticked joins the others, in ascending id"
@@ -191,7 +148,12 @@ pub fn a_turn_in_not_saved_leaves_the_achievements_unchanged_test() -> Nil {
   ]
   list.each(refused, fn(row) {
     let #(why, answer) = row
-    let #(state, frames) = after(asked:, message: answered_with(answer:))
+    let #(state, frames) =
+      dorian_support.after(
+        state: asked.state,
+        rules: asked.rules,
+        message: dorian_support.answered_with(answer:),
+      )
     assert state.achievements == held
       as { why <> ": the held list is as it was (the transaction rolled back)" }
     assert updates_of(frames:) == [] as { why <> ": no 0xAF is sent" }
@@ -227,7 +189,12 @@ pub fn a_server_completed_quest_ticks_like_a_turned_in_one_test() -> Nil {
   let asked = asked_from(state:, rules:, outs:)
   assert asked.changes == [achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the request carries the tick of the quest the server completed"
-  let #(state, frames) = after(asked:, message: saved(turn_in: asked.turn_in))
+  let #(state, frames) =
+    dorian_support.after(
+      state: asked.state,
+      rules: asked.rules,
+      message: dorian_support.saved(turn_in: asked.turn_in),
+    )
   assert state.achievements
     == [before, achievement_support.ticked(id: 20_001, word_a: 1)]
     as "the answer sets the held list as a client's turn-in does"
@@ -245,14 +212,23 @@ pub fn a_turn_in_that_ticks_nothing_sends_no_0xaf_test() -> Nil {
   let plain = asked(tables: fixture_tables.shared(), held: [])
   assert plain.changes == []
     as "the fixture's rows name no slot for quest 10520"
-  let #(_, frames) = after(asked: plain, message: saved(turn_in: plain.turn_in))
+  let #(_, frames) =
+    dorian_support.after(
+      state: plain.state,
+      rules: plain.rules,
+      message: dorian_support.saved(turn_in: plain.turn_in),
+    )
   assert list.any(frames, fn(frame) { frame.message_id == message_0x035c })
     as "the turn-in writes its quest frames"
   assert updates_of(frames:) == [] as "but no 0xAF: nothing was ticked"
   use tables <- achievement_support.with_listed(listed: listed())
   let ticking = asked(tables:, held: [])
   let #(_, frames) =
-    after(asked: ticking, message: saved(turn_in: ticking.turn_in))
+    dorian_support.after(
+      state: ticking.state,
+      rules: ticking.rules,
+      message: dorian_support.saved(turn_in: ticking.turn_in),
+    )
   assert list.length(updates_of(frames:)) == 1
     as "while a turn-in of a quest a type 6 row names sends its 0xAF"
 }
@@ -272,7 +248,12 @@ pub fn an_answer_for_set_slots_or_complete_entries_builds_no_0xaf_test() -> Nil 
     let #(why, held) = row
     let asked = asked(tables:, held:)
     assert asked.changes == [] as { why <> ": the request carries no change" }
-    let #(state, frames) = after(asked:, message: saved(turn_in: asked.turn_in))
+    let #(state, frames) =
+      dorian_support.after(
+        state: asked.state,
+        rules: asked.rules,
+        message: dorian_support.saved(turn_in: asked.turn_in),
+      )
     assert state.achievements == held
       as { why <> ": the held list is as it was" }
     assert updates_of(frames:) == []

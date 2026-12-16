@@ -5,13 +5,21 @@
 import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Rules, ToLink,
+}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import gleam/dict
 import gleam/list
@@ -20,6 +28,7 @@ import shared/creature/spawn_support
 import support/character_intent_support
 import support/character_rule_driver_support.{type Player, Player} as driver
 import support/facts_support
+import support/quest_support
 import support/quest_walker_support
 
 /// A player at Dorian Walker (Creature2 74812) holding quest 10520 Achieved, with his facts: the
@@ -27,6 +36,16 @@ import support/quest_walker_support
 /// the level rises from 1.
 pub fn a_player_at_dorian(
   tables tables: table_store.Tables,
+) -> #(Player, Rules, unit_facts.Facts) {
+  a_player_at_dorian_holding(tables:, quest_id: 10_520, tradeskills: [])
+}
+
+/// A player at Dorian Walker holding quest `quest_id` Achieved and these tradeskill entries. The
+/// tables must have Dorian receive the quest when it is not 10520.
+pub fn a_player_at_dorian_holding(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  tradeskills tradeskills: List(store.HeldTradeskill),
 ) -> #(Player, Rules, unit_facts.Facts) {
   let character =
     store.Character(
@@ -38,10 +57,26 @@ pub fn a_player_at_dorian(
       tables:,
       character:,
       items: world_entry_support.novice_items(character:),
-      quests: [quest_turn_in_support.achieved(quest_id: 10_520)],
+      quests: [quest_turn_in_support.achieved(quest_id:)],
       now: world_entry_support.now(),
     )
-  let entered = Player(character: played, unit:)
+  // The entry re-derives the state of a quest with objectives from the world, so the log (and
+  // the copy of it the unit holds) is set to the Achieved row after it.
+  let log =
+    quest_support.log_of(rows: [quest_turn_in_support.achieved(quest_id:)])
+  let entered =
+    Player(
+      character: State(
+        ..played,
+        tradeskills:,
+        quests: log,
+        sent_quests: copy.Quests(
+          ..played.sent_quests,
+          view: quest_log.view(log:),
+        ),
+      ),
+      unit:,
+    )
   let rules =
     Rules(
       tables:,
@@ -95,11 +130,21 @@ pub fn turn_in_asked(
   rules rules: Rules,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
+  turn_in_of_asked(entered:, rules:, facts:, quest_id: 10_520)
+}
+
+/// `turn_in_asked` for the turn-in of quest `quest_id` at Dorian.
+pub fn turn_in_of_asked(
+  entered entered: Player,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  quest_id quest_id: Int,
+) -> #(State, List(Out)) {
   let #(state, outs) =
     driver.steps(state: entered.character, rules:, messages: [
       character_message.Forwarded(
         seq: 1,
-        intent: character_intent_support.turn_in_of(quest_id: 10_520),
+        intent: character_intent_support.turn_in_of(quest_id:),
         facts:,
       ),
     ])
@@ -110,4 +155,50 @@ pub fn turn_in_asked(
       ])
     _ -> #(state, outs)
   }
+}
+
+/// The store's answer that a turn-in is saved: the credits it left the character, no row made.
+pub fn saved(
+  turn_in turn_in: quest_turn_in.TurnIn,
+) -> character_message.Message {
+  answered_with(
+    answer: store.TurnedIn(
+      credits: turn_in.credits_after,
+      made: [],
+      account_currencies: [],
+    ),
+  )
+}
+
+/// An answer of the store to the ask.
+pub fn answered_with(
+  answer answer: store.ItemsAnswer,
+) -> character_message.Message {
+  character_message.Answered(
+    outcome: character_ask.Answered(answer: store.ForItems(answer:)),
+  )
+}
+
+/// The frames the outs write, or settle the client's intent with, in order.
+pub fn frames_of(outs outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Frames(frames:)) -> frames
+      ToLink(link_message.Settled(frames:, ..)) -> frames
+      _ -> []
+    }
+  })
+}
+
+/// What the character does at the message after a turn-in is asked: its state, and every frame
+/// it writes, in order, once the unit applied each copy it was sent (the frames a pending copy
+/// holds back are written then).
+pub fn after(
+  state state: State,
+  rules rules: Rules,
+  message message: character_message.Message,
+) -> #(State, List(Frame)) {
+  let #(state, outs) = driver.steps(state:, rules:, messages: [message])
+  let #(state, released) = driver.applied_each(state:, rules:, outs:)
+  #(state, list.append(frames_of(outs:), frames_of(outs: released)))
 }

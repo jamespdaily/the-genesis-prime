@@ -149,11 +149,8 @@ pub fn a_character_that_holds_the_tradeskill_is_not_refused_a_fixed_experience_t
   let accepted = client_turn_in(tradeskills: active_1)
   assert list.length(accepted.asked) == 1
     as "a character holding the tier row's tradeskill is not refused: the store is asked to save"
-  assert accepted.warnings
-    == [
-      "quest 5084 has a tradeskill reward the server does not give; the turn-in goes on without it",
-    ]
-    as "the tradeskill reward is left out with its line, and that is the only warning"
+  assert accepted.warnings == []
+    as "the tradeskill experience is given, so no warning is logged"
   // The server's completion of a quest no creature receives.
   let refused = server_completion(tradeskills: [])
   assert refused.asked == []
