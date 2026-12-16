@@ -27,6 +27,11 @@ const refund_amount_kind = 2
 /// the last of either: 1 ConsumeCharge (`Item.CodeEnumItemUpdateReason`).
 pub const consume_charge = 1
 
+/// The reason of the frames that tell the removal of an item opened as a loot bag and the item
+/// it gave: 5 Salvage (`Item.CodeEnumItemUpdateReason`), the reason that raises the client's
+/// "You receive" toast.
+pub const salvage = 5
+
 /// 0x111 for a stored item, added for `reason`: its every stored word goes to the frame
 /// (see `item_added_frame`), and its time left is its moment less `now_unix_ms`.
 pub fn held_item_frame(

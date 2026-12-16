@@ -12,6 +12,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/unit/unit_facts
 import gleam/dict
 import gleam/list
@@ -47,6 +48,7 @@ pub fn a_player_at_dorian(
       tables:,
       numbers: spawn_support.numbers,
       drops: creature_drop.none(),
+      bag_contents: loot_bag_content.none(),
       loadout: entered.unit.loadout,
       account_id: AccountId(7),
       quests: world_entry_support.quest_rules(),

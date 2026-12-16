@@ -163,6 +163,7 @@ import genesis_prime/data/message/disconnect_reason.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/recall_action.{type RecallAction}
@@ -205,6 +206,7 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
@@ -247,6 +249,8 @@ pub type Rules {
     numbers: GameNumbers,
     /// What each creature's death can drop (genesis_prime/shared/creature/creature_drop).
     drops: DropLists,
+    /// What each loot bag with a retail record gives (genesis_prime/shared/item/loot_bag_content).
+    bag_contents: BagContents,
     loadout: Loadout,
     account_id: AccountId,
     /// The realm's name, the one a whisper's realm name must equal.
@@ -431,6 +435,7 @@ fn sent_by(
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
     | character_message.GenericUnlockRequested(..)
+    | character_message.ItemSalvageRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
     | character_message.TitleShowRequested(..)
@@ -513,6 +518,8 @@ fn taken(
       daily_login_entered(state:, rules:, now:)
     character_message.DailyLoginRequested ->
       daily_login_requested(state:, rules:, now:)
+    character_message.ItemSalvageRequested(request:) ->
+      loot_bag_requested(state:, rules:, request:)
     character_message.GenericUnlockRequested(request:) ->
       generic_unlock_requested(state:, rules:, request:)
     character_message.Completing(facts:) ->
@@ -1045,6 +1052,8 @@ fn read_store(
       daily_login_answered(state:, rules:, now:, placed:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(state:, now:, item:, spend:, entries:, answer:)
+    character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
+      loot_bag_answered(state:, rules:, now:, bag:, bag_after:, yield:, placed:, answer:)
     character_ask.ReadChanging(change:, seq:, place:, answer:) ->
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
@@ -1336,6 +1345,7 @@ fn read_map(
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
     | character_ask.UnlockingGeneric(..)
+    | character_ask.OpeningBag(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
@@ -7138,6 +7148,29 @@ fn report_save(
     action_sets: limited_action_set.rows(saved: state.action_sets),
     daily_login: state.daily_login,
   )
+}
+
+/// The client's salvage request for an item (0x015E): the loot bag it opens.
+fn loot_bag_requested(
+  state state: State,
+  rules _rules: Rules,
+  request _request: ItemSalvageRequest,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The store answered the opening of the loot bag `bag`.
+fn loot_bag_answered(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  bag _bag: HeldItem,
+  bag_after _bag_after: Int,
+  yield _yield: Int,
+  placed _placed: store.Placed,
+  answer _answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// The client's unlock request for an item (0x0400), decided by `generic_unlock.decide`. A place

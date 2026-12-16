@@ -1085,6 +1085,23 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         placed:,
         held_days:,
       )
+    store.OpenBag(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      bag:,
+      bag_after:,
+      placed:,
+    ) ->
+      open_bag(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        bag:,
+        bag_after:,
+        placed:,
+      )
     MoveItems(account_id:, character_id:, session_epoch:, moves:) ->
       move_items(pool:, account_id:, character_id:, session_epoch:, moves:)
     SplitItem(account_id:, character_id:, session_epoch:, source:, count:, to:) ->
@@ -1933,6 +1950,19 @@ fn change_path(
       })
       |> items_answer(saved: fn(_) { ItemsSaved })
   }
+}
+
+/// An opened loot bag (`store.OpenBag`): not stored yet, so every request is `ItemsNotSaved`.
+fn open_bag(
+  pool _pool: Pool,
+  account_id _account_id: store.AccountId,
+  character_id _character_id: store.CharacterId,
+  session_epoch _session_epoch: store.SessionEpoch,
+  bag _bag: HeldItem,
+  bag_after _bag_after: Int,
+  placed _placed: store.Placed,
+) -> Result(ItemsAnswer, Nil) {
+  Ok(store.ItemsNotSaved)
 }
 
 /// A split: split_character_item.sql, answered with `ItemMade` and the new

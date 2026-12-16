@@ -35,6 +35,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_drop.{type DropLists}
+import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/player/after_save.{type AfterSave}
@@ -96,6 +97,7 @@ pub type Settings {
     /// (genesis_prime/root/content/creature_drop), which a kill's credit is answered from
     /// (genesis_prime/character/character_rule).
     drops: DropLists,
+    bag_contents: BagContents,
     /// The creature-set value of each creature that has one, from the content load
     /// (genesis_prime/root/content/creature_set), which a kill's credit is tested against
     /// the objectives' type 9 groups with (genesis_prime/character/character_rule).
@@ -674,6 +676,7 @@ pub fn character_rules(
     connection: client_connection.connection(session.link),
     dev_commands: session.settings.game.dev_commands,
     drops: session.settings.drops,
+    bag_contents: session.settings.bag_contents,
     bind_places: session.settings.bind_places,
     ending_by_ms: ending_by_ms(session:),
     quests: character_rule.QuestRules(

@@ -559,6 +559,8 @@ pub fn own_request(
       ChangePath(..request, account_id:, character_id:, session_epoch:)
     ClaimDailyLogin(..) ->
       ClaimDailyLogin(..request, account_id:, character_id:, session_epoch:)
+    store.OpenBag(..) ->
+      store.OpenBag(..request, account_id:, character_id:, session_epoch:)
   }
 }
 
