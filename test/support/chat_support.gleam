@@ -224,7 +224,12 @@ pub fn refused(effects: List(chat.Effect)) -> chat_result.ChatResult {
 
 /// The (channel type, channel id) of each 0x1bc among the effects.
 pub fn joins_written(effects: List(chat.Effect)) -> List(#(Int, Int)) {
-  list.filter_map(frames_of(effects), fn(frame) {
+  joins_in(frames_of(effects))
+}
+
+/// The (channel type, channel id) of each 0x1bc among the frames, in order.
+pub fn joins_in(frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter_map(frames, fn(frame) {
     case frame.message_id == chat_channel_joined.message_id {
       True -> {
         let assert Ok(joined) = chat_channel_joined.decode(frame.body)

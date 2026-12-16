@@ -103,6 +103,7 @@ import genesis_prime/platform/store/store.{
   Unavailable,
 }
 import genesis_prime/root/server
+import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat
@@ -3547,6 +3548,21 @@ pub fn an_answer_from_a_player(
       outcome:,
     )),
   )
+}
+
+/// The chat tells of a step: the address each goes to and what it says, in the order of the
+/// step's effects.
+pub fn chat_tells(
+  taken: ConnectionStep(Request),
+) -> List(#(step.Address, chat_tell.Tell)) {
+  list.filter_map(support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.Tell(to:, request: AskGame(TellChat(tell:)))) ->
+        Ok(#(to, tell))
+      OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
+        Error(Nil)
+    }
+  })
 }
 
 /// What a step tells other processes: the address and the request, in the order told.

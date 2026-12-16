@@ -7,53 +7,19 @@
 //// `test/fixture/client_tables/ChatChannel.tsv`, equal to the real table's flags); the ids
 //// each 0x1bc carries are the server's choice, 1 for each row.
 
-import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_line
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{
-  type ConnectionEvent, type ConnectionStep, type Event, OwnEffect, OwnEvent,
-  Woken,
+  type ConnectionEvent, type Event, OwnEffect, OwnEvent, Woken,
 }
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
-import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
+import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
 import gleam/option.{Some}
+import support/chat_support
 import support/connection_rule_support as support
 import support/game_connection_support
 import tools/owned_test
-
-/// The (channel type, channel id) of each 0x1bc a step writes, in order.
-fn joins_written(taken: ConnectionStep(Request)) -> List(#(Int, Int)) {
-  list.filter_map(game_connection_support.written(taken:), fn(frame) {
-    case frame.message_id == chat_channel_joined.message_id {
-      False -> Error(Nil)
-      True -> {
-        let assert Ok(joined) = chat_channel_joined.decode(frame.body)
-        Ok(#(joined.channel_type, joined.channel_id))
-      }
-    }
-  })
-}
-
-/// The chat tells of a step: the address each goes to and what it says, in order.
-fn chat_tells(
-  taken: ConnectionStep(Request),
-) -> List(#(step.Address, chat_tell.Tell)) {
-  list.filter_map(support.effects_of(taken), fn(effect) {
-    case effect {
-      OwnEffect(step.Tell(
-        to:,
-        request: connection_exchange.AskGame(exchange.TellChat(tell:)),
-      )) -> Ok(#(to, tell))
-      OwnEffect(_)
-      | step.Watch(..)
-      | step.Unwatch(..)
-      | step.Log(..)
-      | step.Stop -> Error(Nil)
-    }
-  })
-}
 
 /// Another player of the tests' map run, under the top zone 4961.
 fn another_speaker() -> chat_tell.Speaker {
@@ -94,7 +60,8 @@ pub fn game_connection_chat_world_entry_channels_test() -> Nil {
     |> list.take(5)
     == [0x01DA, 0x01BC, 0x01BC, 0x01BC, 0x01BC]
     as "0x140404fb1: the zone's name (0x1da) and the Zone join stay as they were, and the other three server-joined rows follow, one 0x1bc for each"
-  assert joins_written(entry) == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]
+  assert chat_support.joins_in(game_connection_support.written(taken: entry))
+    == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]
     as "one 0x1bc for each row of chat_channel.joined, in row order, each with id 1 (the server's choice)"
   assert list.map(chat_channel.joined(), chat_channel.id) == [9, 10, 11, 33]
     as "the rows the server joins are the ChatChannel rows with 0x80 the server serves"
@@ -104,14 +71,16 @@ pub fn game_connection_chat_world_entry_channels_test() -> Nil {
       state,
       game_connection_support.terrain_loaded_message(6009),
     )
-  assert joins_written(first) == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]
+  assert chat_support.joins_in(game_connection_support.written(taken: first))
+    == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]
     as "the client forgets its channels when the world loads, so the first 0xF2 of a stay joins them again"
   let #(_, second) =
     game_connection_support.read(
       state,
       game_connection_support.terrain_loaded_message(6009),
     )
-  assert joins_written(second) == []
+  assert chat_support.joins_in(game_connection_support.written(taken: second))
+    == []
     as "a later 0xF2 of the same stay writes no join"
   // A second map visit of the same connection counts again from the entry.
   let #(again, entry_again) =
@@ -119,14 +88,20 @@ pub fn game_connection_chat_world_entry_channels_test() -> Nil {
       in_character_select: game_connection_support.in_select(),
       character: game_connection_support.world_character(),
     )
-  assert joins_written(entry_again) == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]
+  assert chat_support.joins_in(game_connection_support.written(
+      taken: entry_again,
+    ))
+    == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]
     as "each map visit of a connection is its own entry: four 0x1bc again"
   let #(_, first_again) =
     game_connection_support.read(
       again,
       game_connection_support.terrain_loaded_message(6009),
     )
-  assert list.length(joins_written(first_again)) == 4
+  assert list.length(
+      chat_support.joins_in(game_connection_support.written(taken: first_again)),
+    )
+    == 4
     as "and the first 0xF2 of the visit joins them again"
 }
 
@@ -146,7 +121,7 @@ pub fn game_connection_chat_trade_line_reaches_a_second_player_test() -> Nil {
   assert game_connection_support.written_ids(said) == [0x01C2]
     as "opcode.0x1c2: the speaker's own line is shown by the accept alone"
   let assert [#(to, chat_tell.ZoneLine(speaker:, top_zone_id:, line:))] =
-    chat_tells(said)
+    game_connection_support.chat_tells(said)
     as "one tell to the group of the speaker's top zone"
   assert to == game_connection_support.zone_group(4961)
     && top_zone_id == 4961

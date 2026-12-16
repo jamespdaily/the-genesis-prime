@@ -38,23 +38,6 @@ import tools/owned_test
 
 // ---- chat: the speaker, the reader and the routing ----
 
-/// The chat tells of a step: the address each goes to and what it says, in the
-/// order of the step's effects.
-fn chat_tells(
-  taken: ConnectionStep(Request),
-) -> List(#(step.Address, chat_tell.Tell)) {
-  list.filter_map(support.effects_of(taken), fn(effect) {
-    case effect {
-      OwnEffect(step.Tell(
-        to:,
-        request: connection_exchange.AskGame(exchange.TellChat(tell:)),
-      )) -> Ok(#(to, tell))
-      OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
-        Error(Nil)
-    }
-  })
-}
-
 /// The lines of local chat a step tells the map, in the order of the step's effects: the
 /// unit each names and the line.
 fn said_to_the_map(
@@ -114,7 +97,7 @@ pub fn a_say_line_in_the_world_writes_the_accept_and_tells_the_map_once_test() -
     )
   assert game_connection_support.written_ids(taken) == [0x01C2]
     as "opcode.0x1c2: the speaker's own line is shown by the accept alone"
-  assert chat_tells(taken) == []
+  assert game_connection_support.chat_tells(taken) == []
     && game_connection_support.tells_to_players_but_moves(taken) == []
     as "the speaker tells no viewer's connection: the map's relations name the viewers"
   let assert [#(unit, chat_tell.Said(speaker:, line:))] = said_to_the_map(taken)
