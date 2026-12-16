@@ -4,6 +4,7 @@
 //// refused with the kind the table says, a Targeted spell with no target is refused, and an
 //// ability the plans leave out is refused as unknown.
 
+import bots/game_client
 import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/gate
 import genesis_prime/data/message/cast_result
@@ -388,4 +389,169 @@ pub fn press_past_bag_refused_test() -> Nil {
     assert support.refusal_results(effects:) == [4]
       as "a bag index past the bag is SpellUnknown"
   })
+}
+
+/// What the client's picker names for a target type, written from its table
+/// (`PickCastTarget 0x14055bdc0`): the caster for 0, 2, 6 and 7, the selected unit for 1, 3, 5
+/// and 8, and none for any other.
+fn client_picks(
+  target_type target_type: Int,
+  caster caster: Int,
+  selected selected: Int,
+) -> Int {
+  case target_type {
+    0 | 2 | 6 | 7 -> caster
+    1 | 3 | 5 | 8 -> selected
+    _ -> 0
+  }
+}
+
+/// What the cast tests name in the press of a planned ability: a Targeted one the caster or the
+/// selected unit, any other what the client's picker names.
+fn cast_tests_send(
+  row row: Expected,
+  wanted wanted: Int,
+  sent sent: Int,
+  own own: Int,
+  selected selected: Int,
+) -> Nil {
+  case row.kind {
+    target_mechanic.Targeted -> {
+      assert list.contains([own, selected], sent)
+        as {
+          name_of(row:)
+          <> ": a Targeted press names the player's current target"
+        }
+      Nil
+    }
+    _ -> {
+      assert sent == wanted
+        as {
+          name_of(row:)
+          <> ": the cast tests send what the client's picker names"
+        }
+      Nil
+    }
+  }
+}
+
+/// The target the client sends for each ability of the six classes: the caster's own unit id
+/// for a row of target type 0, 2, 6 or 7, the player's current target for 1, 3, 5 or 8, and none
+/// for any other, and no ability is of cast method 3 (the picker names none for it). The 168
+/// abilities are held to the picker's table by their raw rows, and the planned ones to the
+/// target the cast tests send.
+pub fn the_target_the_client_sends_is_the_casters_own_unit_for_each_caster_kind_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let plans = spell_plan.plans_with_later(tables:)
+  let counted =
+    list.map(gate.classes, fn(class_id) {
+      let #(caster, bag) = caster_of(tables:, class_id:)
+      assert caster.unit_id != 0
+        && caster.unit_id != support.creature_in_sight_unit_id
+        as "the caster's own unit id is neither none nor the creature in sight"
+      let selected = support.creature_in_sight_unit_id
+      list.map(expectations(class_id:), fn(row) {
+        let assert Ok(#(base, mechanics)) =
+          target_mechanic.rows_of_base(
+            tables:,
+            base_id: Spell4BaseId(row.spell4_base_id),
+          )
+          as { name_of(row:) <> " has its base and target mechanic rows" }
+        assert base.cast_method != 3
+          as { name_of(row:) <> " is not of cast method 3, which names none" }
+        let wanted =
+          client_picks(
+            target_type: mechanics.target_type,
+            caster: caster.unit_id,
+            selected:,
+          )
+        assert game_client.picked_target(
+            kind: row.kind,
+            caster: caster.unit_id,
+            selected:,
+          )
+          == wanted
+          as {
+            name_of(row:)
+            <> ": the press names what the client's picker names for target type "
+            <> int.to_string(mechanics.target_type)
+          }
+        case planned(plans:, row:) {
+          False -> Nil
+          True ->
+            cast_tests_send(
+              row:,
+              wanted:,
+              sent: support.target_the_client_sends(
+                caster:,
+                plans:,
+                bag_index: bag_index_of(bag:, row:),
+              ),
+              own: caster.unit_id,
+              selected:,
+            )
+        }
+        row.kind
+      })
+    })
+    |> list.flatten
+  assert list.length(counted) == 168 as "the six classes hold 168 abilities"
+  assert list.contains(counted, target_mechanic.Caster)
+    && list.contains(counted, target_mechanic.Targeted)
+    as "the abilities hold both Caster and Targeted rows"
+  Nil
+}
+
+/// A press of a Caster-kind ability that names the caster's own unit id casts the same as one
+/// that names 0: the same effects, at the caster, with no refusal the 0 press did not give. The
+/// client names the caster's own id (`PickCastTarget 0x14055bdc0`), and the server casts a
+/// Caster, Ground or unread kind at the caster whatever it is named (`press.at_a_unit`).
+pub fn a_caster_kind_press_naming_the_casters_own_id_casts_as_one_naming_0_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let plans = spell_plan.plans_with_later(tables:)
+  let counted =
+    list.map(gate.classes, fn(class_id) {
+      let #(caster, bag) = caster_of(tables:, class_id:)
+      let rows =
+        list.filter(expectations(class_id:), fn(row) {
+          planned(plans:, row:) && row.kind == target_mechanic.Caster
+        })
+      list.each(rows, fn(row) {
+        let bag_index = bag_index_of(bag:, row:)
+        let own =
+          game_client.picked_target(
+            kind: row.kind,
+            caster: caster.unit_id,
+            selected: support.creature_in_sight_unit_id,
+          )
+        assert own == caster.unit_id
+          as { name_of(row:) <> ": the press names the caster's own unit id" }
+        let press = fn(target) {
+          support.pressed_in(
+            plans:,
+            state: cast_state.new(),
+            caster:,
+            bag_index:,
+            target:,
+            at: press_ms,
+          )
+        }
+        let #(_, named_own) = press(own)
+        let #(_, named_none) = press(0)
+        assert named_own == named_none
+          as {
+            name_of(row:)
+            <> ": a press naming the caster's own id casts as one naming 0"
+          }
+      })
+      list.length(rows)
+    })
+  assert int.sum(counted) > 0 as "some planned ability is of a Caster kind"
+  Nil
 }

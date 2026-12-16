@@ -216,30 +216,169 @@ pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
   })
 }
 
-/// The Dominion and the Exile give the same table of abilities: each class lists the same
-/// spells, and the rows no target decides (an ability the plans lack, refused as an unknown
-/// spell, and a Ground ability, not pressable) are the same. The words of the other rows differ
-/// with whom the ring's creature is hostile to: Creature2 73492 is hostile to the Exile only, so
-/// a Dominion press finds no one in reach.
+/// The Caster-kind abilities whose press found no unit at the baseline's first form, when the
+/// sweep named no unit: each is now pressed with the caster's own unit id (the client's picker
+/// `PickCastTarget` 0x14055bdc0 names the caster for the kinds 0, 2, 6 and 7), facing the
+/// creature, and answers "cast" or "effect" because the creature is struck or a proc starts.
+/// Each is a class and a tier-1 Spell4.
+const found_no_unit_before = [
+  #(1, 32_132),
+  #(1, 54_342),
+  #(1, 32_342),
+  #(1, 49_557),
+  #(2, 41_438),
+  #(2, 41_275),
+  #(2, 34_426),
+  #(3, 32_893),
+  #(3, 32_812),
+  #(3, 44_641),
+  #(4, 58_832),
+  #(4, 29_874),
+  #(4, 42_352),
+  #(4, 42_338),
+  #(4, 41_539),
+  #(5, 38_803),
+  #(5, 42_676),
+  #(5, 38_899),
+  #(7, 34_353),
+  #(7, 43_609),
+  #(7, 46_160),
+  #(7, 36_052),
+]
+
+/// The Dominion and the Exile give the same table of abilities, and the same full answer to
+/// each, but where the ring's creature decides it: Creature2 73492 is hostile to the Exile
+/// only, so a press that strikes a hostile unit answers "cast" or "effect" for the Exile where
+/// the Dominion's press found no one. A line may differ only so, the Dominion's word "no target"
+/// or "effect" and the Exile's "cast" or "effect"; the unknown (refused 4) and not pressable
+/// lines and every other word, with its refusal number, are the same for both. The abilities
+/// that found no unit at the baseline's first form are among the lines it decides: the Dominion's
+/// press of each still finds no one, the Exile's strikes the creature.
 pub fn sweep_factions_166_and_167_equal_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let table = fn(faction_id) {
     spell_sweep_support.gate_run(runs: spell_sweep_support.run_of(faction_id:)).lines
-    |> list.map(fn(line) {
-      let fixed = case line.result {
-        "refused 4" | "not pressable" -> line.result
-        _ -> "answered by the target"
-      }
-      #(line.class_id, line.spell4_id, fixed)
-    })
+    |> list.map(fn(line) { #(#(line.class_id, line.spell4_id), line.result) })
   }
   let dominion_table = table(166)
+  let exile_table = table(167)
   assert list.length(dominion_table) == 168
     as "168 abilities are listed for the Dominion"
-  assert dominion_table == table(167)
-    as "168 abilities give the same rows, and the same unknown and not pressable ones, for both factions"
+  assert list.map(dominion_table, fn(entry) { entry.0 })
+    == list.map(exile_table, fn(entry) { entry.0 })
+    as "both factions list the same abilities of the same classes"
+  let pairs = list.zip(dominion_table, exile_table)
+  let differing = list.filter(pairs, fn(pair) { pair.0.1 != pair.1.1 })
+  assert differing != []
+    as "the creature's hostility decides some lines, so the factions differ somewhere"
+  list.each(found_no_unit_before, fn(key) {
+    assert list.any(differing, fn(pair) { pair.0.0 == key })
+      as {
+        "class "
+        <> int.to_string(key.0)
+        <> " Spell4 "
+        <> int.to_string(key.1)
+        <> " answers the Dominion and the Exile alike, though only the Exile is hostile to the creature"
+      }
+  })
+  list.each(differing, fn(pair) {
+    let #(#(class_id, spell4_id), dominion_word) = pair.0
+    let exile_word = pair.1.1
+    assert { dominion_word == "no target" || dominion_word == "effect" }
+      && { exile_word == "cast" || exile_word == "effect" }
+      as {
+        "class "
+        <> int.to_string(class_id)
+        <> " Spell4 "
+        <> int.to_string(spell4_id)
+        <> ": the Dominion's \""
+        <> dominion_word
+        <> "\" and the Exile's \""
+        <> exile_word
+        <> "\" differ by more than the creature's hostility"
+      }
+  })
+}
+
+fn caster_rows_of(
+  runs runs: List(ClassRun),
+) -> List(#(ClassRun, spell_sweep.Row)) {
+  list.flat_map(runs, fn(run) {
+    list.filter_map(run.sweep.rows, fn(row) {
+      case row.expected.kind {
+        target_mechanic.Caster -> Ok(#(run, row))
+        _ -> Error(Nil)
+      }
+    })
+  })
+}
+
+/// At the Exile (167) each Caster-kind ability that found no unit at the baseline's first form
+/// answers "cast" or "effect" now. The lines of each word are counted: the words "cast" and
+/// "effect" hold every one of them, and "no target" and the refusals none.
+pub fn the_caster_lines_that_were_no_target_now_answer_cast_or_effect_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let rows =
+    caster_rows_of(runs: spell_sweep_support.run_of(
+      faction_id: spell_sweep_support.gate_faction,
+    ))
+  let rose =
+    list.filter(rows, fn(entry) {
+      list.contains(found_no_unit_before, #(
+        { entry.0 }.class_id,
+        { entry.1 }.expected.spell4_id,
+      ))
+    })
+  assert list.length(rose) == list.length(found_no_unit_before)
+    as "every one of those abilities is a Caster-kind row of its class"
+  let words =
+    list.map(rose, fn(entry) { answer.word(answer: { entry.1 }.answer) })
+  let count = fn(word) { list.count(words, fn(found) { found == word }) }
+  assert count("cast") + count("effect") == list.length(rose)
+    as {
+      "each Caster-kind line that found no unit before answers cast or effect now: "
+      <> int.to_string(count("cast"))
+      <> " cast, "
+      <> int.to_string(count("effect"))
+      <> " effect, "
+      <> int.to_string(count("no target"))
+      <> " no target, of "
+      <> int.to_string(list.length(rose))
+    }
+}
+
+/// Every Caster-kind line that still answers "no target" at the Exile has a reason from the
+/// client's rows: its first go strikes no unit (a Proxy spell for its children, or a property
+/// of the caster), finds only the caster's allies where the character stands with none, or
+/// selects from an area that does not reach the creature 12 m away. The three Targeted
+/// Esper buffs (32820, 32821 and 32823) are Targeted, not Caster-kind, and are left out.
+pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let rows =
+    list.filter(
+      caster_rows_of(runs: spell_sweep_support.run_of(
+        faction_id: spell_sweep_support.gate_faction,
+      )),
+      fn(entry) { { entry.1 }.answer == answer.NoTargetInReach },
+    )
+  assert rows != [] as "some Caster-kind abilities answer no target"
+  let tables = client_tables.shared()
+  list.each(rows, fn(entry) {
+    let #(run, row) = entry
+    assert spell_sweep_support.why_no_target(
+        tables:,
+        scene: run.scene,
+        spell4_id: row.expected.spell4_id,
+      )
+      != Error(Nil)
+      as { name_of(row:) <> " has a reason to find no unit" }
+  })
 }
 
 /// A Ground ability is listed "not pressable, client sends 0x009B": the schema has no 0x9B,

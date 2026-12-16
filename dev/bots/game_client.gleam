@@ -112,6 +112,7 @@ import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/area.{Point}
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/spell/target_mechanic.{type Kind}
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -437,6 +438,22 @@ pub fn send_world_then_ping(
     ),
     during: "a world message and a ping to the game server",
   )
+}
+
+/// The target unit id the sweep names in the press of a spell of this target mechanic: the
+/// selected unit for a Targeted kind and none (0) for any other. Not yet the client's picker
+/// (`PickCastTarget 0x14055bdc0`), which names the caster's own unit id for a Caster kind.
+pub fn picked_target(
+  kind kind: Kind,
+  caster _caster: Int,
+  selected selected: Int,
+) -> Int {
+  case kind {
+    target_mechanic.Targeted -> selected
+    target_mechanic.Caster
+    | target_mechanic.Ground
+    | target_mechanic.Unread(..) -> 0
+  }
 }
 
 /// Presses the ability held at `bag_index`, as the client's action bar does
