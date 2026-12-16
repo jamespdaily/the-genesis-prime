@@ -29,7 +29,13 @@ import gleam/string
 /// One item's result: the answer to its use, how many items the bag held at most while it was
 /// used, and how many it held after the bot deleted what the use left.
 pub type Row {
-  Row(expected: Expected, answer: Answer, held_peak: Int, held_after: Int)
+  Row(
+    expected: Expected,
+    answer: Answer,
+    gave: answer.Gave,
+    held_peak: Int,
+    held_after: Int,
+  )
 }
 
 /// The player the sweep uses items for: its connection, its own unit, the unit of the creature
@@ -135,25 +141,40 @@ pub fn sweep(
   Sweep(rows: list.reverse(rows), have: bot.have)
 }
 
+/// What a use gave when it gave nothing the frames show.
+const no_gave = answer.Gave(buffs: [], schematics: [])
+
 /// One item: granted, used and cleared away.
 fn row_of(bot bot: Bot, expected expected: Expected) -> #(Bot, Row) {
   use <- bool.guard(when: !expect.casts(row: expected), return: #(
     bot,
-    Row(expected:, answer: NotSent, held_peak: 0, held_after: 0),
+    Row(
+      expected:,
+      answer: NotSent,
+      gave: no_gave,
+      held_peak: 0,
+      held_after: 0,
+    ),
   ))
   let bot = Bot(..bot, held_peak: 0)
   let bot = granted(bot:, item2_id: expected.item2_id)
-  let #(bot, answer) = case
+  let #(bot, reply, gave) = case
     list.find(bot.held, fn(item) { item.item_id == expected.item2_id })
   {
-    Error(Nil) -> #(bot, NotGranted)
+    Error(Nil) -> #(bot, NotGranted, no_gave)
     Ok(item) -> used(bot:, expected:, item:)
   }
   let peak = bot.held_peak
   let bot = cleared(bot:)
   #(
     bot,
-    Row(expected:, answer:, held_peak: peak, held_after: list.length(bot.held)),
+    Row(
+      expected:,
+      answer: reply,
+      gave:,
+      held_peak: peak,
+      held_after: list.length(bot.held),
+    ),
   )
 }
 
@@ -170,12 +191,13 @@ fn granted(bot bot: Bot, item2_id item2_id: Int) -> Bot {
 }
 
 /// The use of the item sent, and the server read in steps of `step_ms` until the answer is whole
-/// or the reply window ends, then once more for the item frames that follow the cast.
+/// or the reply window ends, then once more for the item frames that follow the cast. It gives
+/// the answer and what the use gave.
 fn used(
   bot bot: Bot,
   expected expected: Expected,
   item item: SharedItem,
-) -> #(Bot, Answer) {
+) -> #(Bot, Answer, answer.Gave) {
   let client_cast_id = bot.next_cast_id
   item_bot.use_item(
     game: bot.seat.game,
@@ -199,15 +221,17 @@ fn used(
       heard: Heard(frames: [], seen: []),
     )
   let #(bot, later) = read_now(bot:)
-  let answer =
-    classified(
-      expected:,
-      item:,
-      client_cast_id:,
+  let heard = joined(heard, later)
+  let reply = classified(expected:, item:, client_cast_id:, sent_ms:, heard:)
+  let gave =
+    answer.gave(
+      answer: reply,
+      spell4_id: expected.spell4_id,
       sent_ms:,
-      heard: joined(heard, later),
+      seen: heard.seen,
+      frames: heard.frames,
     )
-  #(waited(bot:, expected:, answer:), answer)
+  #(waited(bot:, expected:, answer: reply), reply, gave)
 }
 
 fn watch(
@@ -360,6 +384,7 @@ pub fn lines(rows rows: List(Row)) -> List(gate.Line) {
       spell4_id: row.expected.spell4_id,
       word: answer.word(answer: row.answer),
       detail: answer.detail(answer: row.answer),
+      gave: answer.gave_text(gave: row.gave),
       sample: is_sample(rows:, row:),
     )
   })

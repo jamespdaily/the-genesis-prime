@@ -26,6 +26,7 @@ pub type Line {
     spell4_id: Int,
     word: String,
     detail: String,
+    gave: String,
     sample: Bool,
   )
 }
@@ -35,9 +36,9 @@ pub type Run {
   Run(seated: Bool, lines: List(Line))
 }
 
-/// The text of a file that holds one line of the table on each of its lines, its five columns
+/// The text of a file that holds one line of the table on each of its lines, its six columns
 /// separated by tabs: the Item2 id, the Spell4 id, the answer's word, what became of the item
-/// (`removed`, `lowered`, `kept` or `-`), and `sample` or `-`.
+/// (`removed`, `lowered`, `kept` or `-`), `sample` or `-`, and what the use gave (`answer.gave_text`).
 pub fn render(lines lines: List(Line)) -> String {
   list.map(lines, fn(line) { render_line(line:) <> "\n" })
   |> string.concat
@@ -54,6 +55,7 @@ fn render_line(line line: Line) -> String {
         True -> "sample"
         False -> "-"
       },
+      line.gave,
     ],
     "\t",
   )
@@ -65,9 +67,14 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
   |> list.filter(fn(line) { line != "" })
   |> list.try_map(fn(line) {
     let bad = BadLine(line:)
-    case string.split(line, "\t") {
-      [item2_id, spell4_id, word, detail, sample]
-        if word != "" && detail != ""
+    // A baseline written before the sixth column holds five: its use gave `-`.
+    let columns = case string.split(line, "\t") {
+      [_, _, _, _, _] as five -> list.append(five, ["-"])
+      other -> other
+    }
+    case columns {
+      [item2_id, spell4_id, word, detail, sample, gave]
+        if word != "" && detail != "" && gave != ""
       -> {
         use item2_id <- result.try(
           int.parse(item2_id) |> result.replace_error(bad),
@@ -80,7 +87,7 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
           "-" -> Ok(False)
           _ -> Error(bad)
         })
-        Ok(Line(item2_id:, spell4_id:, word:, detail:, sample:))
+        Ok(Line(item2_id:, spell4_id:, word:, detail:, gave:, sample:))
       }
       _ -> Error(bad)
     }

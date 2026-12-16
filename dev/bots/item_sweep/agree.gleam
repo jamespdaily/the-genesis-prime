@@ -1,6 +1,6 @@
 //// How the server's answer to the use of an item stands to what the client's rows allow.
 
-import bots/item_sweep/answer.{type Answer, NotGranted, NotSent, Used}
+import bots/item_sweep/answer.{type Answer, type Gave, NotGranted, NotSent, Used}
 import bots/item_sweep/expect.{type Expected}
 import bots/spell_sweep/answer as spell_answer
 import bots/spell_sweep/expect as spell_expect
@@ -26,6 +26,8 @@ pub type Gap {
   OtherTargetGroup
   /// 180: an item earlier in the run taught the same schematic.
   SchematicTaught
+  /// 1: item 74063's spell holds a Proxy effect and the server started no child cast.
+  NoChildCast
   /// The item is not in the bot's bag: the supply satchel took it, so there was nothing to use.
   NotInBag
 }
@@ -57,6 +59,7 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(OtherTargetGroup, 18),
   #(SchematicTaught, 1),
   #(NotInBag, 1),
+  #(NoChildCast, 1),
 ]
 
 /// The number of "no target" answers of each class in the run.
@@ -226,4 +229,13 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
       })
     _ -> None
   }
+}
+
+/// Where what a "no target" use gave stands to the rows of its spell.
+pub fn gave_agreement(
+  row _row: Expected,
+  answer _answer: Answer,
+  gave _gave: Gave,
+) -> Agreement {
+  Agrees
 }

@@ -4,11 +4,12 @@
 //// (`gleam run -m tools/table_rows -- Item2 <ids>`).
 
 import bots/item_sweep/agree.{Agrees, Differs, Gap}
-import bots/item_sweep/answer.{type Answer, Kept, Removed, Used}
+import bots/item_sweep/answer.{type Answer, Gave, Kept, Removed, Used}
 import bots/item_sweep/expect.{type Expected}
 import bots/spell_sweep/answer as spell_answer
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import support/client_tables
 import tools/owned_test
 import unitest
@@ -204,4 +205,61 @@ pub fn a_no_target_answer_is_classed_by_the_effects_its_spell_holds_test() -> Ni
     as "no effect row"
   assert agree.hidden(row: proxy, answer: cast) == None
     as "a cast hides nothing"
+}
+
+/// What a "no target" use gave is held to the rows of its spell: a Proxy row (type 26) must show
+/// a child cast, a GiveSchematic row (type 38) a recipe, and a row with neither gave nothing. A
+/// gave the rows do not hold differs, a Proxy row with no child cast differs, and item 74063's
+/// row (Spell4 79959, one Proxy effect and no child cast on this server) is the one counted
+/// exception. An answer other than "no target" gave nothing to hold.
+pub fn a_proxy_row_with_no_child_cast_and_a_schematic_row_naming_a_schematic_it_lacks_differ_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let none = Used(cast: spell_answer.NoTargetInReach, item: Removed)
+  let judged = fn(item: Int, buffs: List(Int), schematics: List(Int)) {
+    agree.gave_agreement(
+      row: the_item(item:),
+      answer: none,
+      gave: Gave(buffs:, schematics:),
+    )
+  }
+  let differs = fn(judged: agree.Agreement, words: List(String)) {
+    let assert Differs(why:) = judged as "the gave differs from the rows"
+    list.all(words, fn(word) { string.contains(why, word) })
+  }
+  assert the_item(item: 12_912).effect_types |> list.contains(26)
+    as "item 12912's spell holds a Proxy effect"
+  assert judged(12_912, [79_960], []) == Agrees
+    as "a Proxy row with a child cast"
+  assert differs(judged(12_912, [], []), ["Proxy", "no child cast"])
+    as "a Proxy row with no child cast differs"
+  assert differs(judged(12_912, [], [4417]), ["Proxy"])
+    as "a Proxy row that taught a recipe and cast no child differs"
+  let schematic = the_item(item: 13_025)
+  assert list.contains(schematic.effect_types, 38)
+    && !list.contains(schematic.effect_types, 26)
+    as "item 13025's spell holds a GiveSchematic effect and no Proxy"
+  assert judged(13_025, [], [4417]) == Agrees as "a schematic row with a recipe"
+  assert differs(judged(13_025, [], []), ["GiveSchematic", "no recipe"])
+    as "a schematic row that taught nothing differs"
+  assert differs(judged(13_025, [79_960], [4417]), ["buff", "no Proxy"])
+    as "a schematic row that also gave a buff its rows do not hold differs"
+  assert the_item(item: 665).effect_types == []
+    as "item 665's spell holds no effect row"
+  assert judged(665, [], []) == Agrees
+    as "no effect row and nothing given agrees"
+  assert differs(judged(665, [79_960], []), ["buff", "no Proxy"])
+    as "a buff where the rows hold no Proxy effect differs"
+  assert differs(judged(665, [], [4417]), ["recipe", "no GiveSchematic"])
+    as "a recipe where the rows hold no GiveSchematic effect differs"
+  assert judged(74_063, [], []) == Gap(agree.NoChildCast)
+    as "item 74063 is the one Proxy row with no child cast, counted"
+  assert agree.gap_count(gap: agree.NoChildCast) == 1 as "one exception counted"
+  assert agree.gave_agreement(
+      row: the_item(item: 12_912),
+      answer: cast,
+      gave: Gave(buffs: [], schematics: []),
+    )
+    == Agrees
+    as "an answer other than no target gave nothing to hold"
 }

@@ -5,7 +5,7 @@
 
 import bots/item_sweep
 import bots/item_sweep/agree.{Differs, Gap}
-import bots/item_sweep/answer.{NotGranted, Used}
+import bots/item_sweep/answer.{Gave, NotGranted, Used}
 import bots/item_sweep/gate
 import bots/spell_sweep/answer as spell_answer
 import genesis_prime/character/item/supply_satchel
@@ -150,15 +150,25 @@ pub fn every_answer_agrees_with_the_clients_rows_or_is_in_a_counted_gap_test() -
   use <- unitest.guard(client_tables.present())
   let run = support.run_of_all()
   let judged =
-    list.map(run.sweep.rows, fn(row) {
-      #(
-        row,
-        agree.agreement(
-          row: row.expected,
-          answer: row.answer,
-          level: support.level,
+    list.flat_map(run.sweep.rows, fn(row) {
+      [
+        #(
+          row,
+          agree.agreement(
+            row: row.expected,
+            answer: row.answer,
+            level: support.level,
+          ),
         ),
-      )
+        #(
+          row,
+          agree.gave_agreement(
+            row: row.expected,
+            answer: row.answer,
+            gave: row.gave,
+          ),
+        ),
+      ]
     })
   let differing =
     list.filter_map(judged, fn(judged) {
@@ -211,6 +221,58 @@ pub fn every_answer_agrees_with_the_clients_rows_or_is_in_a_counted_gap_test() -
       "every \"no target\" answer is of a counted class; the run holds "
       <> string.inspect(counts_of(hidden))
     }
+}
+
+/// A use answered "no target" shows what it gave. Item 12912's spell holds a Proxy effect and
+/// its use gives the child casts (`buff:`), item 13025's a GiveSchematic effect and its use gives
+/// the recipe (`schematic:`), item 665's no effect row and its use gives `-`. Over every item of
+/// the run the rows that gave a buff, a recipe or nothing are the counts the rows' effect types
+/// and the gap give, and no use gave what its rows do not hold.
+pub fn a_no_target_use_shows_what_it_gave_on_the_real_server_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("item_sweep")
+  use <- unitest.guard(client_tables.present())
+  let run = support.run_of_all()
+  let lines = item_sweep.lines(rows: run.sweep.rows)
+  let line_of = fn(item: Int) {
+    let assert Ok(line) =
+      list.find(lines, fn(line: gate.Line) { line.item2_id == item })
+      as "the run has a line for the item"
+    line
+  }
+  let buff = line_of(12_912)
+  assert buff.word == "no target" && string.starts_with(buff.gave, "buff:")
+    as { "item 12912 (Proxy) gave: " <> buff.word <> " " <> buff.gave }
+  let schematic = line_of(13_025)
+  assert schematic.word == "no target"
+    && string.starts_with(schematic.gave, "schematic:")
+    as {
+      "item 13025 (schematic) gave: " <> schematic.word <> " " <> schematic.gave
+    }
+  let bare = line_of(665)
+  assert bare.word == "no target" && bare.gave == "-"
+    as { "item 665 (no effect row) gave: " <> bare.word <> " " <> bare.gave }
+  let no_target =
+    list.filter(run.sweep.rows, fn(row) {
+      answer.word(answer: row.answer) == "no target"
+    })
+  let count = fn(wanted: fn(answer.Gave) -> Bool) {
+    list.count(no_target, fn(row) { wanted(row.gave) })
+  }
+  assert count(fn(gave) { gave.buffs != [] })
+    == agree.hidden_count(hidden: agree.LostBuff)
+    - agree.gap_count(gap: agree.NoChildCast)
+    as "the rows that gave a buff are the Proxy rows less the one with no child cast"
+  assert count(fn(gave) { gave.schematics != [] })
+    == agree.hidden_count(hidden: agree.LostSchematic)
+    as "the rows that gave a recipe are the GiveSchematic rows"
+  assert count(fn(gave) { gave == Gave(buffs: [], schematics: []) })
+    == agree.hidden_count(hidden: agree.NoEffectRows)
+    + agree.hidden_count(hidden: agree.OtherEffects)
+    + agree.gap_count(gap: agree.NoChildCast)
+    as "the rows that gave nothing are those with no effect row or other effects, and the exception"
+  assert list.length(no_target) == agree.hidden_total()
+    as "the run's no target answers are the counted ones"
 }
 
 fn sum(numbers numbers: List(Int)) -> Int {

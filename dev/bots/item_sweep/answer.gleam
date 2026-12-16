@@ -6,7 +6,9 @@
 import bots/item_bot
 import bots/spell_sweep/answer.{type Timed} as spell_answer
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/int
 import gleam/list
+import gleam/string
 
 /// What became of the granted item after the use.
 pub type Item {
@@ -16,6 +18,18 @@ pub type Item {
   CountLowered
   /// Neither came: the item is still held as it was.
   Kept
+}
+
+/// What a use answered "no target" gave: the child casts the server started for the item's spell
+/// and the recipes it taught. Both empty is a use that gave nothing the frames show.
+pub type Gave {
+  Gave(
+    /// The Spell4 ids of the casts rooted at the item's spell that are not the item's own cast, in
+    /// order of id.
+    buffs: List(Int),
+    /// The TradeskillSchematic2 ids of the 0x85F frames, in order of id.
+    schematics: List(Int),
+  )
 }
 
 /// The server's answer to the use of an item.
@@ -109,5 +123,32 @@ pub fn describe(answer answer: Answer) -> String {
       "not sent: the item's spell has no Spell4 row, so the client sends no use"
     NotGranted ->
       "not granted: the item is not in the bot's bag (a crafting material goes to the supply satchel)"
+  }
+}
+
+/// What the use gave, for an answer of "no target" only: the frames of the window hold the
+/// child casts rooted at `spell4_id` and the recipes the use taught. Any other answer gave
+/// nothing the sweep reads.
+pub fn gave(
+  answer _answer: Answer,
+  spell4_id _spell4_id: Int,
+  sent_ms _sent_ms: Int,
+  seen _seen: List(Timed),
+  frames _frames: List(Frame),
+) -> Gave {
+  Gave(buffs: [], schematics: [])
+}
+
+/// What the use gave as the baseline holds it: `buff:` and the child Spell4 ids, `schematic:` and
+/// the TradeskillSchematic2 ids (each list in order of id, the ids joined by `,`), the two joined by
+/// `+` when both are given, or `-` for a use that gave nothing.
+pub fn gave_text(gave gave: Gave) -> String {
+  let ids = fn(ids) { string.join(list.map(ids, int.to_string), ",") }
+  case gave.buffs, gave.schematics {
+    [], [] -> "-"
+    buffs, [] -> "buff:" <> ids(buffs)
+    [], schematics -> "schematic:" <> ids(schematics)
+    buffs, schematics ->
+      "buff:" <> ids(buffs) <> "+schematic:" <> ids(schematics)
   }
 }

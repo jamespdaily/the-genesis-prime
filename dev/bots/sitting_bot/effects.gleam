@@ -36,6 +36,7 @@ import genesis_prime/data/message/damage_type.{type DamageType}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_flags_changed
+import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
@@ -334,6 +335,11 @@ pub fn read_drop(frame frame: Frame) -> List(DropEffect) {
       })
     _ -> []
   }
+}
+
+/// The recipes a 0x085F frame teaches, none for any other message.
+pub fn read_schematic(frame _frame: Frame) -> List(SchematicLearned) {
+  []
 }
 
 /// The effect a cast message is, and the book after it: a start is kept, an end

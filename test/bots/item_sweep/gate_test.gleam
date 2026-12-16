@@ -18,6 +18,7 @@ fn baseline() -> List(Line) {
       spell4_id: 365,
       word: "cast",
       detail: "removed",
+      gave: "-",
       sample: True,
     ),
     Line(
@@ -25,6 +26,7 @@ fn baseline() -> List(Line) {
       spell4_id: 1272,
       word: "started",
       detail: "kept",
+      gave: "-",
       sample: False,
     ),
     Line(
@@ -32,6 +34,7 @@ fn baseline() -> List(Line) {
       spell4_id: 42_389,
       word: "refused 17",
       detail: "kept",
+      gave: "-",
       sample: True,
     ),
     Line(
@@ -39,6 +42,7 @@ fn baseline() -> List(Line) {
       spell4_id: 7077,
       word: "refused 285",
       detail: "kept",
+      gave: "-",
       sample: False,
     ),
   ]
@@ -139,6 +143,7 @@ pub fn the_gate_passes_the_same_and_fails_a_fall_a_changed_detail_or_a_missing_l
       spell4_id: 9,
       word: "cast",
       detail: "removed",
+      gave: "-",
       sample: False,
     )
   let new =
@@ -157,18 +162,19 @@ pub fn the_gate_passes_the_same_and_fails_a_fall_a_changed_detail_or_a_missing_l
     )
   let assert [failure] = unseated.failures as "no seat is one failure"
   assert has(failure, "not seated") as "the message says the bot was not seated"
-  // The baseline file: five tab columns, `-` where the item is no sample, and what render
-  // writes parses back; a line that is not a line is named.
+  // The baseline file: six tab columns, `-` where the item is no sample and where the use gave
+  // nothing, and what render writes parses back; a line that is not a line is named.
   let text = gate.render(lines: baseline())
   assert gate.parse(text:) == Ok(baseline()) as "what render writes parses back"
   let assert [first, second, ..] = string.split(text, "\n")
-  assert first == "446\t365\tcast\tremoved\tsample"
-    as "five tab columns, the sample column `sample`"
-  assert string.ends_with(second, "\t-") as "`-` where the item is no sample"
+  assert first == "446\t365\tcast\tremoved\tsample\t-"
+    as "six tab columns, the sample column `sample` and the gave column `-`"
+  assert string.ends_with(second, "\t-\t-")
+    as "`-` where the item is no sample and where the use gave nothing"
   let bad = "446\t365\tcast\tremoved"
   assert gate.parse(text: text <> bad <> "\n") == Error(BadLine(line: bad))
     as "a line of four columns is named"
-  let bad_number = "one\t365\tcast\tremoved\t-"
+  let bad_number = "one\t365\tcast\tremoved\t-\t-"
   assert gate.parse(text: bad_number <> "\n")
     == Error(BadLine(line: bad_number))
     as "a column that is no number is named"
@@ -210,6 +216,58 @@ fn baseline_line() -> Line {
     spell4_id: 365,
     word: "cast",
     detail: "removed",
+    gave: "-",
     sample: False,
   )
+}
+
+/// A "no target" use that gave a buff or a recipe is held to it: a baseline line that gave
+/// `buff:` and runs as `-` lost its effect, a changed id list changed it, both fail and name the
+/// two texts. A `-` that becomes a gave is a note to re-baseline, as a rise of the word is. The
+/// baseline written before the sixth column holds five columns, and its lines parse with the gave
+/// `-`.
+pub fn a_lost_or_changed_gave_fails_the_gate_and_a_gave_where_the_baseline_had_none_is_a_note_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let gave_buff =
+    Line(
+      ..baseline_line(),
+      word: "no target",
+      detail: "removed",
+      gave: "buff:79960,79961",
+    )
+  let run = fn(was: Line, now: Line) {
+    gate.compare(baseline: [was], run: Run(seated: True, lines: [now]))
+  }
+  let lost = run(gave_buff, Line(..gave_buff, gave: "-"))
+  let assert [failure] = lost.failures as "a lost buff is one failure"
+  assert has(failure, "item 446")
+    && has(failure, "buff:79960,79961")
+    && has(failure, "gave")
+    as "the failure names the item and the gave the baseline held"
+  assert lost.notes == [] as "a failing line is no note"
+  let changed = run(gave_buff, Line(..gave_buff, gave: "buff:79960"))
+  let assert [failure] = changed.failures as "a changed id list is one failure"
+  assert has(failure, "buff:79960,79961") && has(failure, "buff:79960")
+    as "the failure names both id lists"
+  let swapped = run(gave_buff, Line(..gave_buff, gave: "schematic:41"))
+  assert list.length(swapped.failures) == 1
+    as "a buff that became a recipe is one failure"
+  let same = run(gave_buff, gave_buff)
+  assert same == Verdict(failures: [], notes: [])
+    as "the same gave passes with nothing to say"
+  let none = Line(..gave_buff, gave: "-")
+  let appeared = run(none, gave_buff)
+  assert appeared.failures == []
+    as "a gave where the baseline had none never fails"
+  let assert [note] = appeared.notes as "a new gave is one note"
+  assert has(note, "re-baseline") && has(note, "buff:79960,79961")
+    as "the note says to re-baseline and names the gave"
+  // The file before the sixth column: five columns, and its use gave nothing.
+  let assert Ok([old]) = gate.parse(text: "446\t365\tno target\tremoved\t-\n")
+    as "a five-column line parses"
+  assert old.gave == "-" as "a five-column line gave `-`"
+  let assert Ok([new]) =
+    gate.parse(text: "446\t365\tno target\tremoved\t-\tbuff:1,2\n")
+    as "a six-column line parses"
+  assert new.gave == "buff:1,2" as "a six-column line keeps its gave"
 }

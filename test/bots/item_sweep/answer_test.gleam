@@ -7,7 +7,9 @@ import bots/sitting_bot/effects
 import bots/spell_sweep/answer.{Cast, Confirmed, NoAnswer, Refused, Timed} as spell_answer
 import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
 import genesis_prime/data/message/item_removed.{ItemRemoved}
+import genesis_prime/data/message/schematic_learned.{SchematicLearned}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import gleam/list
 import gleam/option.{Some}
 import support/sitting_effect_support
 import tools/owned_test
@@ -174,4 +176,158 @@ pub fn the_answer_classifier_tells_cast_refusal_285_no_answer_and_item_removed_a
     as "an item the bag did not take has its own word"
   assert answer.detail(answer: NotSent) == "-"
     as "no use, so nothing became of the item"
+}
+
+/// The child spell of the Proxy effect the use's spell holds, and a spell of another cast.
+const child_a = 79_960
+
+const child_b = 79_961
+
+const other_spell = 5000
+
+/// The start of a cast of `child` rooted at `root`, read at the time given.
+fn child_started(
+  child child: Int,
+  root root: Int,
+  at_ms at_ms: Int,
+) -> spell_answer.Timed {
+  Timed(
+    at_ms:,
+    effect: effects.CastStarted(
+      cast_id: server_cast_id + child,
+      spell4_id: child,
+      root_spell4_id: root,
+      parent_spell4_id: root,
+      caster_unit_id: player,
+    ),
+  )
+}
+
+/// The go of the use's own cast with no target row, as a use of a spell cast at no one gets.
+fn empty_go(at_ms at_ms: Int) -> spell_answer.Timed {
+  Timed(
+    at_ms:,
+    effect: sitting_effect_support.cast_went(
+      cast_id: server_cast_id,
+      spell4_id: spell,
+      rows: [],
+    ),
+  )
+}
+
+fn schematic_frame(schematic schematic: Int) -> Frame {
+  let assert Ok(body) =
+    schematic_learned.encode(SchematicLearned(
+      tradeskill_id: 3,
+      tradeskill_schematic2_id: schematic,
+      field_3: 0,
+      field_4: 0,
+    ))
+    as "0x85F encodes"
+  Frame(message_id: schematic_learned.message_id, body:)
+}
+
+/// What the use gave, as the baseline's text, for the frames and the casts the bot read.
+fn gave_of(
+  seen seen: List(spell_answer.Timed),
+  frames frames: List(Frame),
+) -> String {
+  let reply = classified(seen:, frames:)
+  answer.gave_text(gave: answer.gave(
+    answer: reply,
+    spell4_id: spell,
+    sent_ms:,
+    seen:,
+    frames:,
+  ))
+}
+
+/// A use answered "no target" gave the casts the server started for the item's spell after its
+/// empty go: a cast rooted at the spell with a spell of its own is a buff the use gave, and the
+/// text lists the ids in order. A cast of another root is another use's, and the use's own cast
+/// (the spell itself) is no child.
+pub fn a_child_cast_rooted_at_the_items_spell_is_read_as_the_buff_it_gave_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let parent = [started(at_ms: sent_ms + 30), empty_go(at_ms: sent_ms + 40)]
+  assert gave_of(seen: parent, frames: []) == "-"
+    as "an empty go and no child cast gave nothing"
+  let one =
+    list.append(parent, [
+      child_started(child: child_a, root: spell, at_ms: sent_ms + 50),
+    ])
+  assert gave_of(seen: one, frames: []) == "buff:79960"
+    as "a child cast rooted at the item's spell is the buff it gave"
+  let two =
+    list.append(parent, [
+      child_started(child: child_b, root: spell, at_ms: sent_ms + 50),
+      child_started(child: child_a, root: spell, at_ms: sent_ms + 60),
+    ])
+  assert gave_of(seen: two, frames: []) == "buff:79960,79961"
+    as "two children are listed in order of id, whatever order they came"
+  let foreign =
+    list.append(one, [
+      child_started(child: 9000, root: other_spell, at_ms: sent_ms + 70),
+    ])
+  assert gave_of(seen: foreign, frames: []) == "buff:79960"
+    as "a child with another root is not counted"
+  let late =
+    list.append(parent, [
+      child_started(child: child_a, root: spell, at_ms: sent_ms + 100_000),
+    ])
+  assert gave_of(seen: late, frames: []) == "-"
+    as "a child cast read after the reply window is not this use's"
+}
+
+/// A 0x85F the use's reply holds is a recipe the use taught: its TradeskillSchematic2 id, in
+/// order of id when two come, and `-` when none does.
+pub fn a_schematic_frame_is_read_as_the_recipe_the_use_gave_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let parent = [started(at_ms: sent_ms + 30), empty_go(at_ms: sent_ms + 40)]
+  assert gave_of(seen: parent, frames: [removed_frame(guid: item_guid)]) == "-"
+    as "no 0x85F, nothing taught"
+  assert gave_of(seen: parent, frames: [schematic_frame(schematic: 4417)])
+    == "schematic:4417"
+    as "one 0x85F is the recipe it names"
+  assert gave_of(seen: parent, frames: [
+      schematic_frame(schematic: 4500),
+      removed_frame(guid: item_guid),
+      schematic_frame(schematic: 4417),
+    ])
+    == "schematic:4417,4500"
+    as "two recipes are listed in order of id"
+}
+
+/// What a use gave is read for the answer "no target" only: a cast that went on a unit, a
+/// refusal and silence gave nothing the sweep reads, though the frames hold a child cast and a
+/// 0x85F.
+pub fn gave_is_read_only_for_the_no_target_word_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let child = child_started(child: child_a, root: spell, at_ms: sent_ms + 50)
+  let recipe = [schematic_frame(schematic: 4417)]
+  let went_on_a_unit = [started(at_ms: sent_ms + 30), went(at_ms: sent_ms + 40)]
+  assert answer.word(answer: classified(seen: went_on_a_unit, frames: []))
+    == "cast"
+    as "the case is a cast"
+  assert gave_of(seen: [child, ..went_on_a_unit], frames: recipe) == "-"
+    as "a cast gave nothing the sweep reads"
+  assert gave_of(seen: [child, refused(result: 17)], frames: recipe) == "-"
+    as "a refusal gave nothing"
+  assert gave_of(seen: [child], frames: recipe) == "-"
+    as "a started cast with no go gave nothing"
+  let started_only = [started(at_ms: sent_ms + 30), child]
+  assert answer.word(answer: classified(seen: started_only, frames: []))
+    == "started"
+    as "the case is a started cast"
+  assert gave_of(seen: started_only, frames: recipe) == "-"
+    as "a started cast gave nothing"
+  let no_target = [
+    started(at_ms: sent_ms + 30),
+    empty_go(at_ms: sent_ms + 40),
+    child,
+  ]
+  assert answer.word(answer: classified(seen: no_target, frames: []))
+    == "no target"
+    as "the case is no target"
+  assert gave_of(seen: no_target, frames: recipe) == "buff:79960+schematic:4417"
+    as "no target is the one word whose use is read, both kinds joined"
 }
