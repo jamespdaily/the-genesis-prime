@@ -2546,3 +2546,70 @@ pub fn a_no_spawn_creature_with_a_by_name_row_keeps_it_over_a_weapon_look_share_
     == [by_name_support.line(creatures: 0, spawns: 0)]
     as "a creature in the set that holds no row judged HasRow is not counted"
 }
+
+/// The Crystal Guardian (Creature2 11925, faction 311, no weapon) judged over the fixture
+/// tables with these stored retail rows, standing at one hostile spawn.
+fn guardian_planned_with(
+  rows rows: List(creature_auto_attack.Row),
+) -> creature_attack_guess.Derived {
+  planned_with(tables: fixture_tables.shared(), rows:, creatures: [11_925])
+}
+
+pub fn a_creature_with_no_client_attack_link_punches_only_after_weapon_species_and_look_share_find_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 11925 (Crystal Guardian - Northern Wilds - Tank [NW-CBC], difficulty 4,
+  // archetype 6, display group 25523) has no attack in the client's tables. Searched at
+  // the client's tables (all 384, by a column scan for creature-id columns, 40 tables):
+  // - Creature2: spell4IdActivate00 to 03 are 0 (they are activate spells, not attacks),
+  //   itemIdDisplayItemRight is 0, so it holds no weapon; Creature2Action rows of its
+  //   action set 13 are state 0, event 0, action 0, the birth only.
+  // - Creature2OverrideProperties 2812 sets its property 36 to 400.0 (Support Rating), no
+  //   spell. LootSpell, Spell4Base.creature2IdPositionalAoe, PathSoldierActivate,
+  //   PathSoldierSWAT and PathSoldierAssassinate hold no row for 11925.
+  // - Creature2DisplayGroupEntry of group 25523 gives display info 22936, a look and no
+  //   spell. Creature2 rows of group 25523 are 11711 (Living Aquaplasm), 11924 ([PROTOTYPE]
+  //   Frostbite) and 11925.
+  // - Spell4 text names "Crystal Guardian - Ground Slam - Northern Wilds Adv [M]" (45347),
+  //   "Rock Swipe Base" (45348) and "Rock Swipe Proxy" (45349) but no table joins a creature
+  //   to them: a name match, no link.
+  // So the weapon step finds nothing (no weapon), the species word finds nothing, and the
+  // look share finds nothing while no look-mate holds a stored retail set. Only then does
+  // the creature keep the default punch (Spell4 5649), the server's marked guess.
+  let none_found = guardian_planned_with(rows: [])
+  assert none_found.guesses == [] as "no step found an attack"
+  assert none_found.punching
+    == [Punch(creature_id: 11_925, reason: NoRetailGroupMate, spawns: 1)]
+    as "the default punch is kept, for the reason the look share found no mate"
+  assert creature_attack_guess.describe_reason(reason: NoRetailGroupMate) != ""
+    as "and the reason is told, so the punch is a marked guess"
+  // The fixture holds none of the group's other rows (11711 and 11924), so the look share is
+  // tried on the candidate built from the real row of 11925 with two retail mates of its
+  // group that hold the pair the retail records give the Gronyx (Spell4 7267 and 7270,
+  // "Gronyx Auto-Attack #1" and "#2", range 5, no cast time).
+  let gronyx = [7267, 7270]
+  let assert Ok(row) =
+    creature2.get(tables: fixture_tables.shared(), id: Creature2Id(11_925))
+    as "Creature2 11925 is a fixture row"
+  let shared =
+    judged(candidate: creature_attack_guess.candidate_of(
+      name: None,
+      creature: row,
+      tables: fixture_tables.shared(),
+      kill_named: set.new(),
+      named: set.new(),
+      summoned: set.new(),
+      with_attack_row: set.new(),
+      with_any_row: set.new(),
+      spawn_factions: dict.from_list([#(11_925, [hostile_faction])]),
+      retail_by_group: dict.from_list([
+        #(25_523, [#(11_711, gronyx), #(11_924, gronyx)]),
+      ]),
+      factions: creature_faction.none(),
+    ))
+  assert shared.punching == []
+    as {
+      "a look-mate set found first beats the punch: "
+      <> string.inspect(shared.punching)
+    }
+  assert list.map(shared.guesses, fn(guess) { guess.spells }) == [gronyx]
+}

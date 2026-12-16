@@ -517,6 +517,69 @@ fn past_the_landing(
   Measured(..medic(reached: 56), level:, last_quest:, after_landing:, ended:)
 }
 
+/// Every Exile row's run may end on either side of the 4320 XP that level 5 needs
+/// (`XpPerLevel`): the six rows play the same 17 quests for 3619 XP and 33 kills, and end at
+/// 4305 XP with 686 kill XP (level 4) or a few more kills above it (the Medic's 4330, level 5),
+/// so a kill more or less decides between 4 and 5. A marked guess pending Jim's yes: it
+/// weakens the level column of the baseline for the Exile route, by the one rule for every
+/// row of it. Any other gap between levels, and any Dominion row, is a change.
+pub fn an_exile_row_may_end_on_either_side_of_level_5s_xp_and_no_other_gap_may_test() -> Nil {
+  use <- owned_test.run(5000)
+  let classes = [
+    "Warrior Exile",
+    "ESPer Exile",
+    "Spellslinger Exile",
+    "Engineer Exile",
+    "Stalker Exile",
+    "Medic Exile",
+  ]
+  list.each(classes, fn(key) {
+    let at = fn(level) {
+      Measured(
+        ..past_the_landing(
+          level:,
+          last_quest: 3667,
+          after_landing: 17,
+          ended: Finished,
+        ),
+        key:,
+      )
+    }
+    assert bot_measure.compare_row(baseline: at(4), measured: at(5)) == Ok(Nil)
+      as { key <> ": a run ending at level 5 against a baseline of 4 passes" }
+    assert bot_measure.compare_row(baseline: at(5), measured: at(4)) == Ok(Nil)
+      as { key <> ": a run ending at level 4 against a baseline of 5 passes" }
+    assert bot_measure.compare_row(baseline: at(4), measured: at(4)) == Ok(Nil)
+      as { key <> ": the same level passes" }
+    assert bot_measure.compare_row(baseline: at(4), measured: at(3))
+      == Error(bot_measure.Changed(baseline: at(4), measured: at(3)))
+      as { key <> ": a level below the edge is a change" }
+    assert bot_measure.compare_row(baseline: at(5), measured: at(6))
+      == Error(bot_measure.Changed(baseline: at(5), measured: at(6)))
+      as { key <> ": a level above the edge is a change" }
+    assert bot_measure.compare_row(baseline: at(5), measured: at(3))
+      == Error(bot_measure.Changed(baseline: at(5), measured: at(3)))
+      as { key <> ": two levels apart is a change" }
+  })
+  let dominion = fn(level) {
+    Measured(
+      ..past_the_landing(
+        level:,
+        last_quest: 3667,
+        after_landing: 17,
+        ended: Finished,
+      ),
+      key: "Medic Dominion",
+      route: bot_measure.route_name(faction_id: bot_measure.dominion_faction),
+    )
+  }
+  assert bot_measure.compare_row(baseline: dominion(4), measured: dominion(5))
+    == Error(
+      bot_measure.Changed(baseline: dominion(4), measured: dominion(5)),
+    )
+    as "a Dominion row's level is held exactly"
+}
+
 /// A run written as its baseline line and read back.
 fn read_back(run: bot_measure.Measured) -> List(bot_measure.Measured) {
   let assert Ok(line) = bot_measure.baseline_line(run)

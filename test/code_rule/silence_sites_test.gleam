@@ -65,7 +65,7 @@ type Row {
 const no_counts = [0, 0, 0, 0, 0, 0]
 
 /// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
-/// The counts are the totals 15, 2, 6, 11, 1 and 2 (the two calls of `quest_bot.went` are one,
+/// The counts are the totals 16, 2, 6, 11, 1 and 2 (the two calls of `quest_bot.went` are one,
 /// in `went`, and `press` and `use_tool` call it); the class B rows are decisions 1 to 7,
 /// and the shared waits they stand on. The third `settle_answering_controls` of the file's
 /// first count, the read of the shared wait, is now handed to `fight_bot.waited_out` as its
@@ -96,6 +96,7 @@ fn tutorial_rows() -> List(Row) {
     Row("press_answered", ClassB(["waited_for"]), no_counts),
     Row("project", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("depart", ClassA, [1, 0, 0, 1, 0, 0]),
+    Row("rested", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("slay_since", ClassA, [2, 0, 0, 0, 0, 1]),
     Row("destroy_a_turret", Turret, [1, 0, 0, 0, 0, 0]),
     Row("open_and_press", Turret, [5, 0, 6, 0, 0, 1]),
@@ -580,7 +581,7 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
         as reason
     },
   )
-  // The real rows hold the totals the issue counted, but for the shared wait's read: 15 settle,
+  // The real rows hold the totals the issue counted, but for the shared wait's read and the rest after a kill: 16 settle,
   // 2 settle_answering_controls (3 counted, one of them now handed to `fight_bot.waited_out`),
   // 6 turret_settled, 11 reads given to the quest bot (1 of them its went call), and 2 given
   // to the fight bot.
@@ -588,7 +589,7 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
     list.fold(tutorial_rows(), no_counts, fn(total, row) {
       list.map2(total, row.counts, int.add)
     })
-  assert totals == [15, 2, 6, 11, 1, 2]
+  assert totals == [16, 2, 6, 11, 1, 2]
     as "the tutorial bot's rows add up to the calls counted at the start"
   let tutorial =
     SourceFile(path: tutorial_path, text: source.read(tutorial_path))
