@@ -44,53 +44,54 @@ pub fn parse(text text: String) -> Option(#(Int, Int)) {
   }
 }
 
-/// The modules the greedy placement puts first, each with the seconds of its tests in
-/// CI run 49677581161 (the check of the branch that holds the split of the bot measure
-/// and the unitest 2 timings; the summaries' ten slowest modules of each of the three
-/// shards, thirty in all, from the one run so the seconds share a scale). The tail of
-/// the other modules has no measure and goes by hash.
+/// The modules the greedy placement puts first, each with the mean of the seconds of
+/// its tests in CI runs 49677581161 and 49681759187 (the checks of the branch that
+/// holds the split of the bot measure; the ten slowest modules of each of the three
+/// shards in each run; a module in one run's list only takes the least seconds of
+/// that shard's list for the other run). The tail of the other modules has no
+/// measure and goes by hash.
 pub fn heavy_modules() -> List(#(String, Float)) {
   [
-    #("root/content/content_load_test", 104.1),
-    #("character/ability/limited_action_set_test", 71.8),
-    #("character/quest/objective_test", 63.8),
-    #("shared/unit/player_streams_test", 62.3),
-    #("bots/quest_plan_test", 60.1),
-    #("shared/spell/spell_area_test", 59.2),
-    #("shared/creature/spawn_test", 57.4),
-    #("root/game_connection_viewers_test", 53.4),
-    #("shared/spell/table_value_test", 48.8),
-    #("shared/spell/spell_plan_lasting_test", 48.4),
-    #("tools/wire_replay_test", 48.4),
-    #("platform/store/account_store_test", 46.8),
-    #("map/objective_spawn_test", 44.5),
-    #("scripts/data/apply_migrations_test", 43.5),
-    #("root/sigterm_test", 40.9),
-    #("tools/message_codec_test", 40.0),
-    #("root/migration_start_test", 36.4),
-    #("root/unit_take_test", 36.0),
-    #("platform/store/pool_outage_store_test", 35.2),
-    #("character/achievement_earn_test", 34.3),
-    #("character/item/random_stat_test", 32.4),
-    #("priv/migrations/named_schemas_test", 30.7),
-    #("shared/item/item_property_test", 29.6),
-    #("character/quest/quest_turn_in_test", 28.4),
-    #("shared/spell/spell_plan_later_test", 25.2),
-    #("platform/socket/wire_session_test", 21.5),
-    #("map/map_test", 20.8),
-    #("tools/coverage_type_test", 20.7),
-    #("shared/creature/creature_special_test", 19.5),
-    #("bots/sitting_bot_test", 18.7),
+    #("root/content/content_load_test", 96.2),
+    #("shared/unit/player_streams_test", 79.0),
+    #("shared/spell/spell_area_test", 68.1),
+    #("character/ability/limited_action_set_test", 61.6),
+    #("character/quest/objective_test", 59.6),
+    #("bots/quest_plan_test", 55.5),
+    #("shared/creature/spawn_test", 55.4),
+    #("root/game_connection_viewers_test", 49.7),
+    #("tools/wire_replay_test", 47.7),
+    #("shared/spell/table_value_test", 46.8),
+    #("scripts/data/apply_migrations_test", 42.2),
+    #("map/objective_spawn_test", 41.9),
+    #("shared/spell/spell_plan_lasting_test", 41.3),
+    #("platform/store/account_store_test", 39.5),
+    #("root/sigterm_test", 38.8),
+    #("tools/message_codec_test", 37.4),
+    #("platform/store/pool_outage_store_test", 35.1),
+    #("root/unit_take_test", 34.6),
+    #("root/migration_start_test", 34.0),
+    #("character/quest/quest_turn_in_test", 31.6),
+    #("character/achievement_earn_test", 30.3),
+    #("character/item/random_stat_test", 27.3),
+    #("shared/item/item_property_test", 26.9),
+    #("priv/migrations/named_schemas_test", 25.6),
+    #("shared/spell/spell_plan_later_test", 22.9),
+    #("map/map_test", 21.5),
+    #("platform/socket/wire_session_test", 21.1),
+    #("bots/sitting_bot_test", 20.4),
+    #("shared/creature/creature_special_test", 20.0),
+    #("tools/coverage_type_test", 18.9),
   ]
 }
 
-/// The seconds of the hashed modules each shard of `count` held in that run (a shard's
-/// total test time less the seconds of the thirty heavy modules it held): the heavy
+/// The seconds of the hashed modules each shard of `count` held in run 49681759187 (a
+/// shard's total test time less the seconds of the thirty heavy modules it held): the heavy
 /// modules are placed on top of them, so the shards' totals come out level. Only the
 /// split in three is measured; another count starts at 0.
 fn hashed_loads(count: Int) -> List(Float) {
   case count {
-    3 -> [680.8, 848.4, 553.7]
+    3 -> [642.2, 540.9, 634.6]
     _ -> list.map(number_support.counting(from: 1, count: count), fn(_) { 0.0 })
   }
 }

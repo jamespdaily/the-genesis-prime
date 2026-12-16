@@ -53,10 +53,10 @@ pub fn the_heaviest_modules_are_placed_first_on_the_shard_with_the_least_load_te
   // The measured seconds of the thirty heaviest modules, greedily placed (heaviest
   // first, equal seconds by name, each on the shard of least load so far, a tie on
   // the lower number) after the seconds the hashed modules hold on each shard, hold
-  // 446.3, 262.1 and 574.4 s over three shards, and the shards' totals sit within
-  // 2% of their mean (1127.1, 1110.5 and 1128.1 s).
+  // 379.9, 481.8 and 369.2 s over three shards, and the shards' totals sit within
+  // 2% of their mean (1022.1, 1022.7 and 1003.8 s).
   let loads = test_shard.heavy_loads(count: 3)
-  assert list.map(loads, float.to_precision(_, 1)) == [446.3, 262.1, 574.4]
+  assert list.map(loads, float.to_precision(_, 1)) == [379.9, 481.8, 369.2]
   assert list.length(test_shard.heavy_modules()) == 30
   let totals = test_shard.total_loads(count: 3)
   let mean = list.fold(totals, 0.0, float.add) /. 3.0
