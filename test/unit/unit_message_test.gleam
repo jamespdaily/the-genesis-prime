@@ -658,6 +658,7 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.Settle
       | character_message.DailyLoginEntered
       | character_message.DailyLoginRequested
+      | character_message.ChallengeChosen(..)
       | character_message.GenericUnlockRequested(..)
       | character_message.ItemSalvageRequested(..)
       | character_message.PathExperienceAdd(..)

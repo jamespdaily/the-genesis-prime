@@ -306,6 +306,13 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.TitleShowRequest(title_id: message.title_id))
     client_message.GenericUnlockRequest(message:) ->
       ByCharacter(character.GenericUnlock(request: message))
+    client_message.ChallengeChoice(message:) ->
+      ByCharacter(
+        character.ChallengeChoice(
+          challenge_id: message.challenge_id,
+          choice: message.choice,
+        ),
+      )
     client_message.ItemSalvageRequest(message:) ->
       ByCharacter(character.ItemSalvage(request: message))
     client_message.PathUnlockRequest(message:) ->

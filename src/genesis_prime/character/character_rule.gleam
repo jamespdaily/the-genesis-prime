@@ -441,6 +441,7 @@ fn sent_by(
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
+    | character_message.ChallengeChosen(..)
     | character_message.GenericUnlockRequested(..)
     | character_message.ItemSalvageRequested(..)
     | character_message.PathExperienceAdd(..)
@@ -529,6 +530,8 @@ fn taken(
       loot_bag_requested(state:, rules:, request:)
     character_message.GenericUnlockRequested(request:) ->
       generic_unlock_requested(state:, rules:, request:)
+    character_message.ChallengeChosen(challenge_id:, choice:) ->
+      challenge_chosen(state:, rules:, now:, challenge_id:, choice:)
     character_message.Completing(facts:) ->
       completing(state:, rules:, now:, facts:)
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
@@ -1870,6 +1873,8 @@ fn forwarded(
       panic as "the title show request is the character's own and is not forwarded by the unit"
     intent_character.GenericUnlock(..) ->
       panic as "the generic unlock request is the character's own and is not forwarded by the unit"
+    intent_character.ChallengeChoice(..) ->
+      panic as "the challenge choice is the character's own and is not forwarded by the unit"
     intent_character.ItemSalvage(..) ->
       panic as "the salvage request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
@@ -6580,6 +6585,7 @@ fn timer_fired(
         }
       }
     character_message.DailyLoginTimer -> daily_login_due(state:, rules:, now:)
+    character_message.ChallengeTimer -> #(state, [])
     character_message.LootHolderTimer -> {
       let loot_holder.Held(holder:, frames:, moves:) =
         loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
@@ -7599,6 +7605,17 @@ fn generic_unlock_requested(
     generic_unlock.Grants(item:, entries:) ->
       generic_unlock_asked(state:, rules:, item:, entries:)
   }
+}
+
+/// The client's choice about a challenge (0x00C5).
+fn challenge_chosen(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  challenge_id _challenge_id: Int,
+  choice _choice: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// The frame of a 0x0985 with `result`, told to the client alone.

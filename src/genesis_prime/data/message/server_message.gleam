@@ -31,6 +31,12 @@ import genesis_prime/data/message/buyback_added.{type BuybackAdded}
 import genesis_prime/data/message/buyback_list.{type BuybackList}
 import genesis_prime/data/message/buyback_removed.{type BuybackRemoved}
 import genesis_prime/data/message/camp_countdown.{type CampCountdown}
+import genesis_prime/data/message/challenge_event.{type ChallengeEvent}
+import genesis_prime/data/message/challenge_records.{type ChallengeRecords}
+import genesis_prime/data/message/challenge_share_expired.{
+  type ChallengeShareExpired,
+}
+import genesis_prime/data/message/challenge_shared.{type ChallengeShared}
 import genesis_prime/data/message/character_info_full_answer.{
   type CharacterInfoFullAnswer,
 }
@@ -343,6 +349,10 @@ pub type ServerMessage {
   ProfessionsList(message: ProfessionsList)
   AchievementList(message: AchievementList)
   AchievementUpdate(message: AchievementUpdate)
+  ChallengeRecords(message: ChallengeRecords)
+  ChallengeEvent(message: ChallengeEvent)
+  ChallengeShared(message: ChallengeShared)
+  ChallengeShareExpired(message: ChallengeShareExpired)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
   FriendshipAdded(message: FriendshipAdded)
@@ -704,6 +714,18 @@ pub fn decode(
       decoded(body, message_id, achievement_list.decode, AchievementList)
     0x00AF ->
       decoded(body, message_id, achievement_update.decode, AchievementUpdate)
+    0x00C7 ->
+      decoded(body, message_id, challenge_records.decode, ChallengeRecords)
+    0x00C6 -> decoded(body, message_id, challenge_event.decode, ChallengeEvent)
+    0x00A9 ->
+      decoded(body, message_id, challenge_shared.decode, ChallengeShared)
+    0x00AA ->
+      decoded(
+        body,
+        message_id,
+        challenge_share_expired.decode,
+        ChallengeShareExpired,
+      )
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
@@ -918,6 +940,10 @@ pub fn name(message: ServerMessage) -> String {
     ProfessionsList(..) -> "professions_list"
     AchievementList(..) -> "achievement_list"
     AchievementUpdate(..) -> "achievement_update"
+    ChallengeRecords(..) -> "challenge_records"
+    ChallengeEvent(..) -> "challenge_event"
+    ChallengeShared(..) -> "challenge_shared"
+    ChallengeShareExpired(..) -> "challenge_share_expired"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
     FriendshipAdded(..) -> "friendship_added"

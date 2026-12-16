@@ -21650,7 +21650,7 @@ gap = "The values of the type constants (Combat 0, Ability 1, General 2, Item 4,
 
 ["challenge.table_entry"]
 statement = "The client's table entry of a Challenge row, built at start-up by 0x14048cb50 from the Challenge and ChallengeTier tables: the row's id, type, target, flags, reward track, completionCount, the zone restriction, trigger volume, start location, world zone, indicator, texts and target group of the reward pane; the number of ChallengeTier rows found (up to the three the row names, in order) and their count values. A row whose tier id has no ChallengeTier row has fewer tiers."
-proof = "Saved C 0x14048cb50.c (8eb22adb6de47956): entry word 10 (offset 0x28) counts the tier rows found and words 0xb..0xd hold their count columns. The 643 Challenge rows name tier ids only in positions 00, then 01, then 02 (211 rows one tier, 40 two, 392 three), every named id has a row (ChallengeTier has 1684 rows) and each row's counts rise with its tier: python over `gleam run -m tools/table_rows -- Challenge` and `-- ChallengeTier` of 2026-12-16."
+proof = "Saved C 0x14048cb50.c (8eb22adb6de47956): entry word 10 (offset 0x28) counts the tier rows found and words 0xb..0xd hold their count columns. The 643 Challenge rows name tier ids only in positions 00, then 01, then 02 (211 rows one tier, 40 two, 392 three), every named id has a row (ChallengeTier has 1684 rows) and across the named tiers of a row no count falls: 117 named tier rows count 0 and 19 rows hold two equal counts in a row (challenge 356: 4, 5, 5): python over `gleam run -m tools/table_rows -- Challenge` and `-- ChallengeTier` of 2026-12-16."
 grade = "fairly sure"
 gap = "none"
 

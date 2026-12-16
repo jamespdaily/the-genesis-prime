@@ -19,6 +19,7 @@ import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
 import genesis_prime/data/message/choose_realm.{ChooseRealm}
@@ -412,6 +413,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x0167, client_message.VendorSellJunk(message: VendorSellJunk)),
+    #(
+      0x00C5,
+      client_message.ChallengeChoice(message: ChallengeChoice(
+        challenge_id: 220,
+        choice: 1,
+      )),
+    ),
     #(
       0x078F,
       client_message.DailyLoginRewardsRequest(message: DailyLoginRewardsRequest),

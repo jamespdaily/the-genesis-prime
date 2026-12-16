@@ -2843,3 +2843,7 @@ Item2	13366	(an exception item with Item2 flags 0 and no record)	character_loot_
 Item2	92539	(an exception item with Item2 flags 0x100)	character_loot_bag_rule_test
 Item2	447	(an item of a type with Salvage rows and no exception row)	character_loot_bag_rule_test
 Item2	14784	(an item with no exception row and a type with no Salvage row)	character_loot_bag_rule_test
+TargetGroup	2345	the targets of Challenge 220	challenge_test
+TargetGroup	948	the targets of Challenge 19	challenge_test
+TargetGroup	2970	the targets of Challenge 356	challenge_test
+Creature2	22499	the first creature of the first group of Challenge 220 target group (kill test)	challenge_rule_test

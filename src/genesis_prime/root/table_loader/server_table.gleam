@@ -13,6 +13,8 @@ import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/bind_point
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/cc_states
+import genesis_prime/data/table/challenge
+import genesis_prime/data/table/challenge_tier
 import genesis_prime/data/table/character_creation
 import genesis_prime/data/table/character_customization
 import genesis_prime/data/table/character_customization_label
@@ -234,6 +236,8 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/character/reward/reward_rotation).
 /// - RewardRotationEssence: the account currencies a quest reward of rotation essence may give and
 ///   the level each needs (genesis_prime/character/quest/rotation_essence_reward).
+/// - Challenge and ChallengeTier, with TargetGroup and RewardTrack: the challenges the Challenge log
+///   lists for a zone and how a kill counts for one (genesis_prime/character/challenge/challenge).
 /// - RewardTrack and RewardTrackRewards, with Prerequisite, PeriodicQuestGroup and Quest2: the
 ///   Contracts window's two reward tracks, each milestone's reward for a class and faction, and
 ///   the day's Good contract (genesis_prime/character/reward/contract_track,
@@ -257,6 +261,8 @@ pub fn entries() -> List(store.Entry) {
     bind_point.entry(),
     cc_state_additional_data.entry(),
     cc_states.entry(),
+    challenge.entry(),
+    challenge_tier.entry(),
     character_creation.entry(),
     chat_channel.entry(),
     class.entry(),
