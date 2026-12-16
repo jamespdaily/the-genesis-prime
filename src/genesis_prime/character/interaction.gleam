@@ -72,6 +72,11 @@
 ////   `0x1403e85d0.interaction_check`), so the server refuses each as a value the client would
 ////   not send. The reach is the quest kinds' 6.0 plus the 3.0 a request may add
 ////   (`0x140c48150.43`), as for the vendor's.
+//// - **One check serves the kinds that open a window on a creature** (`click_check`): the
+////   shown unit, creature or static object, its life, its disposition, the reach and the
+////   kind's own row check. The vendor's order is the client's CheckInteractionTarget and the
+////   quest and trainer kinds' is the order the click makes its checks in; each kind keeps its
+////   own refusals. The guild registrar's kind 0x46 is the next kind to join it.
 //// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31 and 43 waits for a
 ////   step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
@@ -358,37 +363,40 @@ fn talked_to(
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
 ) -> Result(Talked, Declined) {
-  use talkable <- result.try(clickable(unit_id:, player:, facts:))
-  let unit_facts.Talkable(
-    creature_id:,
-    faction_id:,
-    checklist_index:,
-    place:,
-    hit_radius: unit_radius,
-    ..,
-  ) = talkable
-  let row = spawn.row_of_spawned(tables:, creature_id:)
-  let unit =
-    Unit(
-      creature_id:,
-      faction_id: Faction2Id(faction_id),
-      unit_race_id: creature2.unit_race_id(row),
-      // A talk target is read from a shown unit, which keeps no creature set, so it
-      // carries 0 and no TargetGroup of type 9 holds it
-      // (genesis_prime/shared/creature/creature_set).
-      set_id: 0,
+  use #(talkable, #(talked, row)) <- result.try(
+    click_check(
+      click: TalkClick,
+      unit_id:,
+      player:,
+      facts:,
+      tables:,
+      reach: CheckReach,
+      own: fn(talkable) {
+        let unit_facts.Talkable(creature_id:, faction_id:, checklist_index:, ..) =
+          talkable
+        let row = spawn.row_of_spawned(tables:, creature_id:)
+        let unit =
+          Unit(
+            creature_id:,
+            faction_id: Faction2Id(faction_id),
+            unit_race_id: creature2.unit_race_id(row),
+            // A talk target is read from a shown unit, which keeps no creature set, so it
+            // carries 0 and no TargetGroup of type 9 holds it
+            // (genesis_prime/shared/creature/creature_set).
+            set_id: 0,
+          )
+        let target = talk_targets(unit, checklist_index)
+        use <- bool.guard(
+          when: !target && !creature_quest.gives_or_receives_quest(row),
+          return: Error(NoQuest(unit_id:, creature_id:)),
+        )
+        Ok(#(Talked(target: unit, checklist_index:, counted: target), row))
+      },
     )
-  let target = talk_targets(unit, checklist_index)
-  use <- bool.guard(
-    when: !target && !creature_quest.gives_or_receives_quest(row),
-    return: Error(NoQuest(unit_id:, creature_id:)),
+    |> result.map_error(declined_by(refused: _, unit_id:)),
   )
-  use <- bool.guard(
-    when: !within_reach(player:, tables:, place:, unit_radius:),
-    return: Error(TooFar(unit_id:)),
-  )
-  let talked = Talked(target: unit, checklist_index:, counted: target)
-  use <- bool.guard(when: target, return: Ok(talked))
+  use <- bool.guard(when: talked.counted, return: Ok(talked))
+  let creature_id = talkable.creature_id
   case offers(row) {
     Offered -> Ok(talked)
     NothingToOffer -> Error(NothingOffered(unit_id:, creature_id:))
@@ -414,44 +422,95 @@ pub type ClickRefused(own) {
   ClickOwn(refused: own)
 }
 
-/// The unit the player may click for this kind of click, or why not: the check every kind
-/// that opens a window on a creature shares, with the kind's own row check as `own`.
+/// The unit the player may click for this kind of click, with what the kind's own row check
+/// found, or why not: the check every kind that opens a window on a creature shares. A unit
+/// not in the picture, or another player's, is refused first. The kinds then differ only in
+/// the order of the rest and in whether a static object may be clicked:
+/// - the vendor's order is the client's CheckInteractionTarget (`opcode.0x7ea`): a creature
+///   only, then the row (`own`), alive, the reach, not Hostile;
+/// - the quest and trainer kinds, which the client sends only for a unit that passes each
+///   check (`0x1403e85d0.interaction_check`), are checked alive, not Hostile, the row, the
+///   reach, for a creature or a static object.
+/// `reach` says whether the distance is checked: a trade with a range of its own skips it.
 pub fn click_check(
-  click _click: Click,
-  unit_id _unit_id: Int,
-  player _player: interaction_player.Player,
-  facts _facts: Facts,
-  tables _tables: table_store.Tables,
-  reach _reach_check: ReachCheck,
-  own _own: fn(unit_facts.Talkable) -> Result(Nil, own),
-) -> Result(unit_facts.Talkable, ClickRefused(own)) {
-  panic as "the one click check is not built yet"
-}
-
-/// The shown creature or static object the player may click: alive and not Hostile to the
-/// player, the checks the client's click makes before any kind's own (`0x1403e85d0.interaction_check`).
-fn clickable(
+  click click: Click,
   unit_id unit_id: Int,
   player player: interaction_player.Player,
   facts facts: Facts,
-) -> Result(unit_facts.Talkable, Declined) {
+  tables tables: table_store.Tables,
+  reach reach_check: ReachCheck,
+  own own: fn(unit_facts.Talkable) -> Result(found, own),
+) -> Result(#(unit_facts.Talkable, found), ClickRefused(own)) {
   use fact <- result.try(
-    dict.get(facts.units, unit_id) |> result.replace_error(NotShown(unit_id:)),
+    dict.get(facts.units, unit_id) |> result.replace_error(ClickNotShown),
   )
-  use talkable <- result.try(case fact {
-    unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
-      Ok(talkable)
-    unit_facts.AnotherPlayer -> Error(NotACreature(unit_id:))
+  use talkable <- result.try(case fact, click {
+    unit_facts.Creature(talkable:), _ -> Ok(talkable)
+    unit_facts.Object(talkable:), TalkClick
+    | unit_facts.Object(talkable:), TrainerClick
+    -> Ok(talkable)
+    unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer, _ ->
+      Error(ClickNotACreature)
   })
-  use <- bool.guard(when: !talkable.alive, return: Error(Dead(unit_id:)))
-  use <- bool.guard(
-    when: interaction_player.hostile_to(
-      player:,
-      hostile_to: talkable.hostile_to,
-    ),
-    return: Error(HostileToPlayer(unit_id:)),
-  )
-  Ok(talkable)
+  let alive = fn() {
+    use <- bool.guard(when: !talkable.alive, return: Error(ClickDead))
+    Ok(Nil)
+  }
+  let in_reach = fn() {
+    use <- bool.guard(
+      when: reach_check == CheckReach
+        && !within_reach(
+        player:,
+        tables:,
+        place: talkable.place,
+        unit_radius: talkable.hit_radius,
+      ),
+      return: Error(ClickTooFar),
+    )
+    Ok(Nil)
+  }
+  let not_hostile = fn() {
+    use <- bool.guard(
+      when: interaction_player.hostile_to(
+        player:,
+        hostile_to: talkable.hostile_to,
+      ),
+      return: Error(ClickHostile),
+    )
+    Ok(Nil)
+  }
+  let row = fn() { own(talkable) |> result.map_error(ClickOwn) }
+  case click {
+    VendorClick -> {
+      use found <- result.try(row())
+      use _ <- result.try(alive())
+      use _ <- result.try(in_reach())
+      use _ <- result.try(not_hostile())
+      Ok(#(talkable, found))
+    }
+    TalkClick | TrainerClick -> {
+      use _ <- result.try(alive())
+      use _ <- result.try(not_hostile())
+      use found <- result.try(row())
+      use _ <- result.try(in_reach())
+      Ok(#(talkable, found))
+    }
+  }
+}
+
+/// The reason a click is declined, from the shared check's refusal.
+fn declined_by(
+  refused refused: ClickRefused(Declined),
+  unit_id unit_id: Int,
+) -> Declined {
+  case refused {
+    ClickNotShown -> NotShown(unit_id:)
+    ClickNotACreature -> NotACreature(unit_id:)
+    ClickDead -> Dead(unit_id:)
+    ClickHostile -> HostileToPlayer(unit_id:)
+    ClickTooFar -> TooFar(unit_id:)
+    ClickOwn(declined) -> declined
+  }
 }
 
 /// The tradeskill trainer's window the player may open: the unit is a shown creature or static
@@ -464,22 +523,30 @@ fn trainer_opened(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(tradeskill_trainer.Opened, Declined) {
-  use talkable <- result.try(clickable(unit_id:, player:, facts:))
-  let unit_facts.Talkable(creature_id:, place:, hit_radius: unit_radius, ..) =
-    talkable
-  let column =
-    spawn.row_of_spawned(tables:, creature_id:).trade_skill_id_trainer
-  use <- bool.guard(
-    when: column == 0,
-    return: Error(NotATrainer(unit_id:, creature_id:)),
-  )
-  use <- bool.guard(
-    when: player.level < trainer_level,
-    return: Error(BelowTrainerLevel(unit_id:, level: player.level)),
-  )
-  use <- bool.guard(
-    when: !within_reach(player:, tables:, place:, unit_radius:),
-    return: Error(TooFar(unit_id:)),
+  use #(_, column) <- result.try(
+    click_check(
+      click: TrainerClick,
+      unit_id:,
+      player:,
+      facts:,
+      tables:,
+      reach: CheckReach,
+      own: fn(talkable) {
+        let creature_id = talkable.creature_id
+        let column =
+          spawn.row_of_spawned(tables:, creature_id:).trade_skill_id_trainer
+        use <- bool.guard(
+          when: column == 0,
+          return: Error(NotATrainer(unit_id:, creature_id:)),
+        )
+        use <- bool.guard(
+          when: player.level < trainer_level,
+          return: Error(BelowTrainerLevel(unit_id:, level: player.level)),
+        )
+        Ok(column)
+      },
+    )
+    |> result.map_error(declined_by(refused: _, unit_id:)),
   )
   Ok(tradeskill_trainer.Opened(
     unit_id:,
@@ -524,9 +591,9 @@ pub fn within(
 
 /// The vendor whose window the player may open: the unit is a shown creature that is
 /// alive and has stock, within reach and not Hostile to the player, checked in the order
-/// of the client's CheckInteractionTarget (`opcode.0x7ea`), or the refusal the client's
-/// check would have given. `reach` says whether the distance is checked: a trade with a range
-/// of its own skips it.
+/// of the client's CheckInteractionTarget (`opcode.0x7ea`) by the shared `click_check`, or
+/// the refusal the client's check would have given. `reach` says whether the distance is
+/// checked: a trade with a range of its own skips it.
 pub fn vendor_opened(
   unit_id unit_id: Int,
   player player: interaction_player.Player,
@@ -535,75 +602,69 @@ pub fn vendor_opened(
   vendors vendors: Vendors,
   reach reach_check: ReachCheck,
 ) -> Result(Vendor, VendorRefusal) {
-  use fact <- result.try(
-    dict.get(facts.units, unit_id)
-    |> result.replace_error(VendorRefusal(
-      unit_id:,
-      code: vendor_no_vendor,
-      reason: VendorNotShown,
-      why: "which is not shown in the player's picture",
-    )),
-  )
-  case fact {
-    unit_facts.AnotherPlayer | unit_facts.Object(..) ->
-      Error(VendorRefusal(
+  click_check(
+    click: VendorClick,
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+    reach: reach_check,
+    own: fn(talkable) {
+      let creature_id = talkable.creature_id
+      vendor.get(vendors:, creature_id:)
+      |> result.replace_error(VendorRefusal(
         unit_id:,
         code: vendor_not_a_vendor,
-        reason: VendorNotACreature,
-        why: "which is not a creature",
+        reason: VendorNoStock,
+        why: "whose Creature2 row "
+          <> int.to_string(creature_id.value)
+          <> " has no stock",
       ))
-    unit_facts.Creature(talkable: unit_facts.Talkable(
-      creature_id:,
-      place:,
-      alive:,
-      hit_radius: unit_radius,
-      hostile_to:,
-      ..,
-    )) -> {
-      use stock <- result.try(
-        vendor.get(vendors:, creature_id:)
-        |> result.replace_error(VendorRefusal(
+    },
+  )
+  |> result.map(fn(checked) { checked.1 })
+  |> result.map_error(fn(refused) {
+    case refused {
+      ClickNotShown ->
+        VendorRefusal(
+          unit_id:,
+          code: vendor_no_vendor,
+          reason: VendorNotShown,
+          why: "which is not shown in the player's picture",
+        )
+      ClickNotACreature ->
+        VendorRefusal(
           unit_id:,
           code: vendor_not_a_vendor,
-          reason: VendorNoStock,
-          why: "whose Creature2 row "
-            <> int.to_string(creature_id.value)
-            <> " has no stock",
-        )),
-      )
-      use <- bool.guard(
-        when: !alive,
-        return: Error(VendorRefusal(
+          reason: VendorNotACreature,
+          why: "which is not a creature",
+        )
+      ClickDead ->
+        VendorRefusal(
           unit_id:,
           code: vendor_not_a_vendor,
           reason: VendorDead,
           why: "a dead creature",
-        )),
-      )
-      use <- bool.guard(
-        when: reach_check == CheckReach
-          && !within_reach(player:, tables:, place:, unit_radius:),
-        return: Error(VendorRefusal(
+        )
+      ClickTooFar ->
+        VendorRefusal(
           unit_id:,
           code: vendor_too_far,
           reason: VendorTooFar,
           why: "too far from the player: the client's reach is "
             <> float.to_string(reach)
             <> " between the two edges",
-        )),
-      )
-      use <- bool.guard(
-        when: interaction_player.hostile_to(player:, hostile_to:),
-        return: Error(VendorRefusal(
+        )
+      ClickHostile ->
+        VendorRefusal(
           unit_id:,
           code: vendor_disposition,
           reason: VendorHostile,
           why: "a creature Hostile to the player",
-        )),
-      )
-      Ok(stock)
+        )
+      ClickOwn(refusal) -> refusal
     }
-  }
+  })
 }
 
 /// The answer to a vendor request the client would have refused: the log line, then the

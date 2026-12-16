@@ -774,14 +774,15 @@ pub fn interaction_click_check_table_test() -> Nil {
     one(interaction.ClickTooFar, False, Setup(..base, gap: 20.0), "too far", 17),
   ]
   // The row's flag column unset, one for each kind: no quest, no stock, no trainer column
-  // (Dorian Walker's column is 0).
+  // (Dorian Walker's column is 0). The Virtual Battle Beast (Creature2 73464, Hostile to an Exile
+  // only) gives and receives no quest.
   let flag_unset = fn(kind: Int) {
     case kind {
       37 ->
         one(
           interaction.ClickOwn(Nil),
           True,
-          Setup(..base, quest: False),
+          Setup(..base, creature_id: 73_464, faction: Dominion, quest: False),
           "no quest to give or receive",
           16,
         )
