@@ -144,18 +144,6 @@ fn fought(
   presses presses: Int,
   reads reads: fn(Int) -> List(Frame),
 ) -> Fought {
-  fought_holding(open_for:, presses:, reads:, holding: [])
-}
-
-/// `fought` where the connection holds these frames after the first press's pong and no other
-/// pong (a fight that reads them presses no more), which the fight reads from the socket and
-/// not through its reading.
-fn fought_holding(
-  open_for open_for: Option(Int),
-  presses presses: Int,
-  reads reads: fn(Int) -> List(Frame),
-  holding holding: List(Frame),
-) -> Fought {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let read = process.new_subject()
   let ended = case
@@ -170,10 +158,7 @@ fn fought_holding(
         advance: fn(_) { Nil },
         recharge_ms: 0,
         game: peer.game,
-        have: tutorial_bot_support.wrapped(frames: case pongs(presses:) {
-          [first_pong, ..] if holding != [] -> [first_pong, ..holding]
-          pongs -> pongs
-        }),
+        have: tutorial_bot_support.wrapped(frames: pongs(presses:)),
         caster:,
         target:,
         cast_id: first_cast_id,
@@ -882,49 +867,67 @@ pub fn at_zero_stops_on_the_players_own_death_and_under_final_when_nothing_more_
     go_on(unit_id: target),
     health(unit_id: target, health: 0, dead: 1),
   ]
-  // The caster's own death, read from the connection under `Open`: the wait for the target's
-  // death ends at it, where it waited without end before.
+  // Under `Open` the caster's own death, in a read of the wait, ends the wait for the
+  // target's death, where it waited without end before.
   let open =
-    fought_holding(
+    fought(
+      open_for: Some(open_wait_ms),
+      presses: 2,
+      reads: reads_of(at: [#(1, at_zero), #(5, [death(unit_id: caster)])]),
+    )
+  let assert Went(seen:) = open.ended
+    as "a caster dead in a read of the wait ends the wait for the target's death"
+  assert game_client.dead_in(frames: seen) == [caster]
+    as "the fight's frames hold the caster's death, for the caller's death flow"
+  assert open.presses_sent == 1 && open.reads == 5
+    as "the dead caster presses no more, and the fight stops reading at its death"
+  // Under `Open` a death that never comes is the tool's timeout, after the silence's wait.
+  let open_quiet =
+    fought(
       open_for: Some(open_wait_ms),
       presses: 2,
       reads: reads_of(at: [#(1, at_zero)]),
-      holding: [death(unit_id: caster)],
     )
-  let assert Went(seen:) = open.ended
-    as "a caster dead on the connection ends the wait for the target's death"
-  assert game_client.dead_in(frames: seen) == [caster]
-    as "the fight's frames hold the caster's death, for the caller's death flow"
-  assert open.presses_sent == 1 as "the dead caster presses no more"
-  // Under `Final` the settled read that holds the caster's death ends it the same way.
+  assert open_quiet.ended
+    == Raised(socket_failure.Silent(
+      waiting_for: "the death of unit "
+        <> int.to_string(target)
+        <> " after its health of 0, or of the caster, unit "
+        <> int.to_string(caster),
+      wait_ms: open_wait_ms,
+    ))
+    as "no death within the wait is the tool's timeout"
+  // Under `Final` the press's own settled read holds all the server wrote, so the caster's
+  // death in it ends the wait and the fight reads no more.
   let final_dead =
     fought(
       open_for: None,
       presses: 2,
-      reads: reads_of(at: [#(1, at_zero), #(2, [death(unit_id: caster)])]),
+      reads: reads_of(at: [#(1, list.append(at_zero, [death(unit_id: caster)]))]),
     )
   let assert Went(seen:) = final_dead.ended
     as "a Final read of the caster's death ends the wait for the target's"
   assert game_client.dead_in(frames: seen) == [caster]
-  assert final_dead.presses_sent == 1 as "no second press"
-  // Under `Final` a settled read of nothing is all the server has written: the fight ends on
-  // that read and waits on no socket.
+  assert final_dead.presses_sent == 1 && final_dead.reads == 1
+    as "no second press and no read after the press's own"
+  // Under `Final` that read with no death is all the server has written: the fight ends on
+  // it and waits on no socket.
   let final_quiet =
     fought(open_for: None, presses: 2, reads: reads_of(at: [#(1, at_zero)]))
   let assert Went(seen:) = final_quiet.ended
     as "a Final read of nothing more ends the wait for the target's death"
   assert game_client.dead_in(frames: seen) == []
     as "with no death among the frames"
-  assert final_quiet.reads == 2 && final_quiet.presses_sent == 1
-    as "after one more read and no second press"
-  // The target's own death in that read still ends it as before.
+  assert final_quiet.reads == 1 && final_quiet.presses_sent == 1
+    as "after no read past the press's own and no second press"
+  // The target's own death in a read of the wait ends it under `Open`.
   let target_dies =
     fought(
-      open_for: None,
+      open_for: Some(open_wait_ms),
       presses: 2,
-      reads: reads_of(at: [#(1, at_zero), #(2, [death(unit_id: target)])]),
+      reads: reads_of(at: [#(1, at_zero), #(3, [death(unit_id: target)])]),
     )
   let assert Went(seen:) = target_dies.ended
-    as "the target's death in the wait's read ends it"
-  assert game_client.dead_in(frames: seen) == [target]
+    as "the target's death in a read of the wait ends it"
+  assert game_client.dead_in(frames: seen) == [target] && target_dies.reads == 3
 }

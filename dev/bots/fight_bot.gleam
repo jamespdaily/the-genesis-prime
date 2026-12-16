@@ -426,27 +426,31 @@ pub fn presses_at_most(
     list.any(game_client.health_in(frames: seen), fn(health) {
       health == #(target, 0, True)
     })
-  // The caster died in the press's frames: no more of the target's comes to a dead caster.
-  let caster_died = died_in(frames: seen, unit: caster)
   case dead, at_zero {
     True, _ -> Ok(#(seen, have))
-    False, True if caster_died -> Ok(#(seen, have))
     False, True -> {
-      // The target's death frame, or the caster's own death, or under `Final` the server's
-      // last word: whichever ends the read, the caller judges from what the frames hold.
+      // The target's health is 0 and its death frame is still to come. It never comes when
+      // the caster itself died (`cast.died`, in the server's cast rule, ends the caster's own
+      // casts) or when the server has nothing more to write: the wait ends at the target's
+      // death, the caster's, or under `Final` at once, and the caller judges from the frames.
+      let ended = fn(frames) {
+        died_in(frames:, unit: target) || died_in(frames:, unit: caster)
+      }
       let #(more, have) = case
-        quest_bot.read_for(
+        waited_for_frames(
+          reading:,
           game:,
           have:,
-          read: reading,
           silence:,
-          own: caster,
-          found: fn(more) { died_in(frames: more, unit: target) },
+          found: fn(more) { ended(list.append(seen, more)) },
+          waiting_for: "the death of unit "
+            <> int.to_string(target)
+            <> " after its health of 0, or of the caster, unit "
+            <> int.to_string(caster),
         )
       {
         Ok(read) -> read
-        Error(quest_bot.Died(frames:, have:))
-        | Error(quest_bot.NothingMore(frames:, have:)) -> #(frames, have)
+        Error(Nil) -> #([], have)
       }
       Ok(#(list.append(seen, more), have))
     }

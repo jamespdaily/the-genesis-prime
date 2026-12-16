@@ -107,11 +107,7 @@ fn tutorial_rows() -> List(Row) {
 /// `waited` is the one that raises where the wait ran out.
 fn fight_rows() -> List(Row) {
   [
-    Row(
-      "presses_at_most",
-      ClassB(["waited_for_frames", "quest_bot.read_for"]),
-      no_counts,
-    ),
+    Row("presses_at_most", ClassB(["waited_for_frames"]), no_counts),
     Row("waited_for_frames", ClassB(["waited"]), no_counts),
     Row("waited", ClassB(["waited_out"]), no_counts),
     Row("waited_out", ClassB(["silence.next"]), no_counts),

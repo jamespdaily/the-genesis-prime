@@ -268,7 +268,8 @@ pub type Unmet {
 /// that holds neither `found` nor the death of `own` ends as `NothingMore`. Where the absence
 /// is pending (`Open`) the socket is read until `found` holds or `own` is marked dead, the
 /// wait of the game's own limit. A read that holds the death of `own` without `found` ends as
-/// `Died`: a dead unit's cast writes no more of what it waited for (opcode.0x88c).
+/// `Died`: a dead unit's live casts end with their timers cancelled (`cast.died`, in the server's
+/// cast rule), so they write no more of what it waited for.
 pub fn read_for(
   game game: Game,
   have have: BitArray,

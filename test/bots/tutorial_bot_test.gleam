@@ -739,10 +739,11 @@ fn run_over_peer_until(
         },
         reading: fn(game, have) {
           process.send(reads, Nil)
-          // A read that follows the clock's move is the settled read of the in-process
-          // measure: under `Final` it gives all that the server wrote to the connection
-          // before it (the go of a cast, written once its time has passed), then what
-          // `answer` says to what the bot sent.
+          // Under `Final` a read that follows the clock's move gives all that the peer wrote
+          // to the connection before it (the go of a cast, written once its time has
+          // passed), then what `answer` says to what the bot sent. The in-process measure's
+          // settled read (`game_wire_support.read_settled`) reads the connection at every
+          // read; this harness does so only after a move, which no test here needs more.
           let advanced =
             already_there.drained(
               from: advanced_since_a_read,
@@ -5585,15 +5586,21 @@ pub fn went_with_a_read_holding_the_players_own_death_and_no_progress_frame_retu
     )
     as "a read holding the 0x361 is the cast's answer, dead or not"
   assert list.length(went.progress) == 1
-  // Past the landing the death halt is the death flow's: the press is confirmed and its go
-  // is read as the bot's own death and no 0x361. The bot answers the offer with its choice,
-  // which this server refuses, where it hung in the wait for the 0x361 before.
+  // Past the landing the death halt is the death flow's: the press is confirmed and the
+  // player's death is written to the connection after the press's own read, so it is the
+  // settled read after the clock's move that holds it, with no 0x361 (the bot's own death
+  // halt, `unwent`). The bot answers the offer with its choice, which this server refuses,
+  // where it hung in the wait for the 0x361 before.
   let own = exile_unit()
   let run =
     run_killed_at(
       watching: unwatched(),
       spots: [
-        deadly(unit: 0x2400, kills: 0, through: fn(_, client_cast_id) {
+        deadly(unit: 0x2400, kills: 0, through: fn(peer, client_cast_id) {
+          tutorial_bot_support.write_frames(
+            peer:,
+            frames: dying(own:, cooldown_ms: 0),
+          )
           [
             cast_frame.confirmed_frame(
               client_cast_id:,
@@ -5604,7 +5611,6 @@ pub fn went_with_a_read_holding_the_players_own_death_and_no_progress_frame_retu
                 caster: 0x2001,
               ),
             ),
-            ..dying(own:, cooldown_ms: 0)
           ]
         }),
       ],
