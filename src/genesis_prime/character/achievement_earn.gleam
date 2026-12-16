@@ -182,6 +182,15 @@ pub type Subject {
   /// The reputation level the character holds with a Faction2 after a gain: a type 42 row of this
   /// faction and a level at or below it is met.
   ReputationLevel(faction2_id: Int, level: Int)
+  /// An achievement completed: a type 7 slot that names it is ticked.
+  Achievement(achievement_id: Int)
+  /// An item gained, by its Item2 row: a type 9 slot that names it is ticked.
+  ItemGained(item2_id: Int)
+  /// An item consumed, by its Item2 row: a type 80 slot that names it is ticked.
+  ItemUsed(item2_id: Int)
+  /// An achievement advanced by `count` (the Spell4Effects effect 92): a type 12 counter of a
+  /// value over 0 counts it.
+  Advanced(achievement_id: Int, count: Int)
 }
 
 /// What a counted row waits for: a creature a TargetGroup holds, killed; a kill of one
@@ -360,7 +369,14 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
           held_faction == faction2_id && reached >= level
         InGroup(..) | KillOf(..) | LevelAtLeast(..) -> False
       }
-    Quest(..) | Zone(..) | UsedCreature(..) | Schematic(..) -> False
+    Quest(..)
+    | Zone(..)
+    | UsedCreature(..)
+    | Schematic(..)
+    | Achievement(..)
+    | ItemGained(..)
+    | ItemUsed(..)
+    | Advanced(..) -> False
   }
 }
 
@@ -520,7 +536,11 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     Creature(creature_id:) | UsedCreature(creature_id:) -> Ok(creature_id)
     Zone(world_zone_id:) -> Ok(world_zone_id)
     Schematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
-    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) -> Error(Nil)
+    Achievement(achievement_id: number)
+    | ItemGained(item2_id: number)
+    | ItemUsed(item2_id: number) -> Ok(number)
+    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) | Advanced(..) ->
+      Error(Nil)
   }
 }
 

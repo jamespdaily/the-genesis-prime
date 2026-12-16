@@ -638,6 +638,55 @@ pub fn a_stale_epoch_or_a_refused_save_counts_nothing_and_sends_no_frame_test() 
   )
 }
 
+/// A meta of the type 5 achievement `pair` completes with it, in the same batch: the ask holds
+/// both entries and the one 0xAF carries both; a stale epoch or a refused save saves nothing, so
+/// neither entry is counted and no frame is sent.
+pub fn a_meta_with_slots_in_one_batch_is_one_change_saved_by_one_ask_and_a_stale_epoch_saves_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [
+    pair(),
+    achievement_support.meta_listing(id: 20_003, achievements: [20_001]),
+  ])
+  let later =
+    step.Now(
+      monotonic_ms: 0,
+      filetime: world_entry_support.filetime + 10_000_000,
+    )
+  let asked = asked(tables:, held: [], creatures: [beast, dagun], now: later)
+  let changes = [
+    achievement_support.held(id: 20_001, word_a: 3, completed: later.filetime),
+    achievement_support.held(id: 20_003, word_a: 1, completed: later.filetime),
+  ]
+  assert asked.changes == changes
+    as "the kills complete the type 5 row and, in the same batch, the meta that lists it: one ask, two changes in ascending id"
+  assert asked.state.asking == Some(SavingAchievements(changes:))
+    as "the character waits for the one answer"
+  let #(saved, outs) =
+    after(
+      asked:,
+      message: driver.an_achievements_answer(answer: store.AchievementsSaved),
+    )
+  assert saved.achievements == changes as "the saved answer holds both entries"
+  assert loot.achievement_updates(outs:)
+    == [achievement_support.update_of(entries: changes)]
+    as "and the one 0xAF carries both"
+  list.each(
+    [
+      #("NotHeld (a stale epoch)", store.AchievementsNotHeld),
+      #("Refused", store.AchievementsRefused(constraint: "a_check")),
+    ],
+    fn(row) {
+      let #(name, answer) = row
+      let #(state, outs) =
+        after(asked:, message: driver.an_achievements_answer(answer:))
+      assert state.achievements == []
+        as { name <> ": neither the row nor the meta is counted" }
+      assert loot.achievement_updates(outs:) == []
+        as { name <> ": no frame is sent" }
+    },
+  )
+}
+
 pub fn a_row_behind_an_unread_prerequisite_is_logged_once_and_asks_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows =
