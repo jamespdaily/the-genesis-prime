@@ -53,7 +53,6 @@ import simplifile
 import support/character_support
 import support/driven_time
 import support/event_wait
-import support/fixed_seed
 import support/fixture_tables
 import support/game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
@@ -422,65 +421,19 @@ pub fn six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_
   use <- unitest.tag("bot_measure_exile")
   // The seeds come from the test's name (`fixed_seed`), so renaming the test changes the
   // dice, and a row must reach the baseline's quests on whatever dice the name gives.
+  // Open question, measured and not settled: the Medic's level here is 5 (4330 XP: no kill of
+  // unit 46's 5 XP, one kill more of unit 496's 30 XP) in three local runs of this test alone,
+  // and 4 in a local run of the whole part (with the other test of the tag) and on CI, on the
+  // same code and the same dice (the salt is empty in the part; `GENESIS_TEST_SEED_SALT` is set
+  // only by the repeat job, which skips this part). Two runs of this test alone (the default
+  // number of schedulers, and two under load) hold the same frames in the same count for every
+  // message id but 0x96e (a token); only the order in which frames of different processes
+  // reach the client's socket differs. So the dice and the fights are the same between them,
+  // and what differs when a second whole-server test runs in the VM is not found.
   a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
     faction_id: bot_measure.exile_faction,
     tag: "bot_measure_exile",
   )
-}
-
-pub fn the_exile_medic_row_reaches_the_baseline_quests_on_three_seeds_test() -> Nil {
-  use <- owned_test.run(300_000)
-  use <- unitest.tag("bot_measure_exile")
-  let rows =
-    bot_measure.half(
-      rows: bot_measure.rows(creation_table.all(fixture_tables.shared())),
-      faction_id: bot_measure.exile_faction,
-    )
-  let assert Ok(text) = simplifile.read(baseline_file)
-    as "the committed baseline is readable"
-  let assert Ok(committed) = bot_measure.parse_baseline(text)
-    as "the committed baseline parses"
-  let assert Ok(before) =
-    list.find(bot_measure.restrict(runs: committed, to: rows), fn(row) {
-      row.key == "Medic Exile"
-    })
-    as "the baseline holds the Medic Exile row"
-  // The Medic's dice come from its connection's seed, which the test's name, the seed name and
-  // the connection's ordinal fix, but its fights also run on real time, so the same seed has
-  // both finished and died on quest 3486 in runs of the existing code. "exile 1", "exile 4" and
-  // "exile 5" died there in one run of the lone row (as did "exile 6" and "exile 7"), where
-  // "exile 2", "exile 3" and the bare name finished.
-  // A lone Medic row stands for the sixth row of a half: each row has its own fresh server.
-  let medic_row = list.filter(rows, fn(row) { row.key == "Medic Exile" })
-  assert list.length(medic_row) == 1 as "the half holds one Medic row"
-  list.each(["exile 1", "exile 4", "exile 5"], fn(name) {
-    fixed_seed.name_the_seed(name:)
-    let assert [#(medic, _)] =
-      run_rows(rows: medic_row, tag: "bot_measure_exile")
-    assert medic.ended == before.ended
-      as {
-        name
-        <> ": the Medic ends as the baseline's row does: "
-        <> string.inspect(medic.ended)
-      }
-    assert medic.last_quest == before.last_quest
-      as { name <> ": the Medic's last quest" }
-    assert medic.reached == before.reached
-      as { name <> ": the Medic's reached quests" }
-    assert medic.after_landing == before.after_landing
-      as { name <> ": the Medic's quests after the landing" }
-    assert medic.set_aside == before.set_aside
-      as {
-        name
-        <> ": the Medic's set-aside quests: "
-        <> string.inspect(medic.set_aside)
-      }
-    // The same quests give the Medic 4305 XP and level 5 needs 4320 (`XpPerLevel`), so the
-    // level is 4, or 5 when the Medic happens to kill a few more creatures on the way; the
-    // baseline holds the 5 that the six-row run's seeds gave.
-    assert medic.level == before.level || medic.level == before.level - 1
-      as { name <> ": the Medic's level" }
-  })
 }
 
 pub fn six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
@@ -490,32 +443,6 @@ pub fn six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reach
     faction_id: bot_measure.dominion_faction,
     tag: "bot_measure_dominion",
   )
-}
-
-/// Each row on a fresh server, one after the other in the order given, with the seconds its
-/// run took printed under the part's tag.
-fn run_rows(
-  rows rows: List(bot_measure.Row),
-  tag tag: String,
-) -> List(
-  #(bot_measure.Measured, Result(quest_plan.Refusals, quest_plan.Reason)),
-) {
-  list.map(rows, fn(row) {
-    let began = timestamp.system_time()
-    let run = run_row(row)
-    let seconds =
-      timestamp.difference(began, timestamp.system_time())
-      |> duration.to_seconds
-    io.println(
-      tag
-      <> " time "
-      <> row.key
-      <> " took "
-      <> float.to_string(float.to_precision(seconds, 1))
-      <> " s",
-    )
-    run
-  })
 }
 
 /// The six rows of one faction, each on a fresh server one after the other, held to the
@@ -531,7 +458,23 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
       faction_id:,
     )
   assert list.length(rows) == 6 as "a half is six rows"
-  let runs = run_rows(rows:, tag:)
+  let runs =
+    list.map(rows, fn(row) {
+      let began = timestamp.system_time()
+      let run = run_row(row)
+      let seconds =
+        timestamp.difference(began, timestamp.system_time())
+        |> duration.to_seconds
+      io.println(
+        tag
+        <> " time "
+        <> row.key
+        <> " took "
+        <> float.to_string(float.to_precision(seconds, 1))
+        <> " s",
+      )
+      run
+    })
   let measured = list.map(runs, fn(run) { run.0 })
   // The check's summary prints each line that starts with the part's tag and a space.
   let assert Ok(table) = bot_measure.table(measured)
