@@ -663,7 +663,11 @@ pub fn titles_of(
     |> pog.returning({
       use title_id <- decode.field(0, decode.int)
       use revoked <- decode.field(1, decode.bool)
-      decode.success(store.HeldTitle(title_id:, revoked:))
+      decode.success(store.HeldTitle(
+        title_id:,
+        revoked:,
+        received_unix_seconds: 0,
+      ))
     })
     |> pog.execute(pool)
     as "the title rows were read"

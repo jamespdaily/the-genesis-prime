@@ -182,6 +182,7 @@ fn to_character(
     | character_message.ItemSalvageRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
+    | character_message.TitleRevoked(..)
     | character_message.TitleShowRequested(..)
     | character_message.QuestDone(..)
     | character_message.Spend(..)

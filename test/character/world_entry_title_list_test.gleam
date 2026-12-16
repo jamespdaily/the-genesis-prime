@@ -45,8 +45,8 @@ pub fn the_owned_titles_list_follows_the_achievements_list_in_a_play_and_is_left
   use <- owned_test.run(60_000)
   let #(effects, played, entered) =
     play(held: [
-      HeldTitle(title_id: 1, revoked: False),
-      HeldTitle(title_id: 2, revoked: True),
+      HeldTitle(title_id: 1, revoked: False, received_unix_seconds: 0),
+      HeldTitle(title_id: 2, revoked: True, received_unix_seconds: 0),
     ])
   let frames = support.frames_of(effects:)
   assert support.owned_title_lists(frames:)
@@ -89,11 +89,11 @@ pub fn the_owned_titles_list_follows_the_achievements_list_in_a_play_and_is_left
   // has no row.
   let #(effects, played, entered) =
     play(held: [
-      HeldTitle(title_id: 1, revoked: False),
-      HeldTitle(title_id: 4, revoked: False),
-      HeldTitle(title_id: 46, revoked: False),
-      HeldTitle(title_id: 3, revoked: False),
-      HeldTitle(title_id: 441, revoked: False),
+      HeldTitle(title_id: 1, revoked: False, received_unix_seconds: 0),
+      HeldTitle(title_id: 4, revoked: False, received_unix_seconds: 0),
+      HeldTitle(title_id: 46, revoked: False, received_unix_seconds: 0),
+      HeldTitle(title_id: 3, revoked: False, received_unix_seconds: 0),
+      HeldTitle(title_id: 441, revoked: False, received_unix_seconds: 0),
     ])
   let sent =
     support.owned_title_lists(frames: support.frames_of(effects:))
@@ -131,8 +131,8 @@ pub fn the_owned_titles_list_follows_the_achievements_list_in_a_play_and_is_left
     as "title 441 is logged with its reason, no row"
   let all_out =
     play(held: [
-      HeldTitle(title_id: 5, revoked: False),
-      HeldTitle(title_id: 441, revoked: False),
+      HeldTitle(title_id: 5, revoked: False, received_unix_seconds: 0),
+      HeldTitle(title_id: 441, revoked: False, received_unix_seconds: 0),
     ])
   assert support.owned_title_lists(frames: support.frames_of(effects: all_out.0))
     == []

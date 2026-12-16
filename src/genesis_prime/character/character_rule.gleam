@@ -445,6 +445,7 @@ fn sent_by(
     | character_message.ItemSalvageRequested(..)
     | character_message.PathExperienceAdd(..)
     | character_message.TitleGranted(..)
+    | character_message.TitleRevoked(..)
     | character_message.TitleShowRequested(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
@@ -491,7 +492,9 @@ fn taken(
     character_message.PathExperienceAdd(amount:) ->
       path_gain_chosen(state:, rules:, amount:)
     character_message.TitleGranted(title_id:) ->
-      title_chosen(state:, rules:, title_id:)
+      title_chosen(state:, rules:, now:, title_id:)
+    character_message.TitleRevoked(title_id:) ->
+      title_revoked(state:, rules:, title_id:)
     character_message.TitleShowRequested(title_id:) ->
       title_show_requested(state:, rules:, title_id:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
@@ -1082,8 +1085,23 @@ fn read_store(
     character_ask.ReadListing(change:, answer:) ->
       friendship_listed(state:, change:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
-    character_ask.ReadSavingTitle(title_id:, answer:) ->
-      titles_answered(state:, title_id:, answer:)
+    character_ask.ReadSavingTitle(
+      title_id:,
+      received_unix_seconds:,
+      source:,
+      answer:,
+    ) ->
+      titles_answered(
+        state:,
+        rules:,
+        now:,
+        title_id:,
+        received_unix_seconds:,
+        source:,
+        answer:,
+      )
+    character_ask.ReadRevokingTitle(title_id:, answer:) ->
+      title_revoke_answered(state:, title_id:, answer:)
     character_ask.ReadSavingShownTitle(title_id:, answer:) ->
       title_show_answered(state:, title_id:, answer:)
   }
@@ -1364,6 +1382,7 @@ fn read_map(
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
+    | character_ask.RevokingTitle(..)
     | character_ask.SavingShownTitle(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
@@ -5420,6 +5439,7 @@ fn settle_chosen(
 fn title_chosen(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   title_id title_id: Int,
 ) -> #(State, List(Out)) {
   let info = Log(level: LogInfo, text: "dev command !title")
@@ -5441,15 +5461,18 @@ fn title_chosen(
             character_id: state.character_id,
             session_epoch: state.saves.session_epoch,
             title_id:,
+            received_unix_seconds: unix_seconds_of(now:),
           )),
-          kind: character_ask.SavingTitle(title_id:),
+          kind: character_ask.SavingTitle(
+            title_id:,
+            received_unix_seconds: unix_seconds_of(now:),
+            source: character_ask.ByDevCommand,
+          ),
         )
       #(state, [info, ..asked])
     }
     title_grant.AlreadyOwned -> told(named <> " is already held")
     title_grant.NoSuchTitle -> told(named <> " is no title")
-    title_grant.HasALifetime ->
-      told(named <> " has a lifetime and is not granted")
   }
 }
 
@@ -5459,7 +5482,11 @@ fn title_chosen(
 /// refused, changes nothing: it is logged and told on one system line, and play goes on.
 fn titles_answered(
   state state: State,
+  rules _rules: Rules,
+  now _now: Now,
   title_id title_id: Int,
+  received_unix_seconds received_unix_seconds: Int,
+  source _source: character_ask.TitleSource,
   answer answer: store.TitlesAnswer,
 ) -> #(State, List(Out)) {
   let named = "title " <> int.to_string(title_id)
@@ -5474,7 +5501,11 @@ fn titles_answered(
     writing(
       state: State(
         ..state,
-        titles: title_grant.with_title(owned: state.titles, title_id:),
+        titles: title_grant.with_title(
+          owned: state.titles,
+          title_id:,
+          received_unix_seconds:,
+        ),
       ),
       frames: [
         character_frame.owned_title_frame(title_id:),
@@ -5496,7 +5527,26 @@ fn titles_answered(
           <> constraint
           <> "; nothing was saved",
       ))
+    store.TitleNotOwned -> #(state, [])
   }
+}
+
+/// A development command's `!title revoke`: not built yet.
+fn title_revoked(
+  state state: State,
+  rules _rules: Rules,
+  title_id _title_id: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The store's answer to the revoke of a title: not built yet.
+fn title_revoke_answered(
+  state state: State,
+  title_id _title_id: Int,
+  answer _answer: store.TitlesAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// The player picked the title `title_id` in the character window (0x078E): a title the character
@@ -5509,7 +5559,12 @@ fn title_show_requested(
 ) -> #(State, List(Out)) {
   let named = "title " <> int.to_string(title_id)
   case
-    title_grant.can_show(tables: rules.tables, owned: state.titles, title_id:)
+    title_grant.can_show(
+      tables: rules.tables,
+      owned: state.titles,
+      title_id:,
+      now_unix_seconds: 0,
+    )
   {
     False -> #(state, [
       Log(
@@ -5580,6 +5635,13 @@ fn title_show_answered(
         "the store answered the save of "
           <> named
           <> " as stored already, which it never answers here; nothing changes",
+      )
+    store.TitleNotOwned ->
+      nothing(
+        LogError,
+        "the store answered the save of "
+          <> named
+          <> " as not owned, which it never answers here; nothing changes",
       )
   }
 }

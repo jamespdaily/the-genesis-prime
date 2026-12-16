@@ -1525,7 +1525,12 @@ pub fn joined(
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
-              titles_sent(entry:, tables:, held: titles),
+              titles_sent(
+                entry:,
+                tables:,
+                held: titles,
+                now_unix_seconds: step.unix_milliseconds(now:) / 1000,
+              ),
               generic_unlocks_sent(entry:, entries: generic_unlocks),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
@@ -1657,6 +1662,7 @@ pub fn joined(
                   character:,
                   tables:,
                   held: titles,
+                  now_unix_seconds: step.unix_milliseconds(now:) / 1000,
                 ),
               ]),
             ),
@@ -2080,14 +2086,15 @@ fn achievements_sent(
 /// keeps it (the join handler `0x1403b6de0` clears no title); 0x18B frees every entry the
 /// client holds before it writes its own (`0x140615f20`), so it is a snapshot and an empty one
 /// needs no message. A saved title it leaves out (a row the table lacks, or one with a
-/// lifetime) is logged by `titles_left_out_warned`.
+/// lifetime that has run out) is logged by `titles_left_out_warned`.
 fn titles_sent(
   entry entry: Entry,
   tables tables: table_store.Tables,
   held held: List(store.HeldTitle),
+  now_unix_seconds now_unix_seconds: Int,
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  case title_grant.entries(tables:, held:).sent {
+  case title_grant.entries(tables:, held:, now_unix_seconds:).sent {
     [] -> []
     entries -> [Send(character_frame.owned_titles_frame(entries:))]
   }
@@ -2114,9 +2121,10 @@ fn titles_left_out_warned(
   character character: Character,
   tables tables: table_store.Tables,
   held held: List(store.HeldTitle),
+  now_unix_seconds now_unix_seconds: Int,
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  list.map(title_grant.entries(tables:, held:).left_out, fn(title) {
+  list.map(title_grant.entries(tables:, held:, now_unix_seconds:).left_out, fn(title) {
     Warn(
       text: "a play of character "
       <> int.to_string(character_number(character))

@@ -701,8 +701,15 @@ fn titles(
   request: store.TitlesRequest,
 ) -> Result(store.TitlesAnswer, Nil) {
   case request {
-    store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) ->
+    store.SaveTitle(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      title_id:,
+      received_unix_seconds: _,
+    ) ->
       title_saved(pool:, account_id:, character_id:, session_epoch:, title_id:)
+    store.RevokeTitle(..) -> Ok(store.TitleNotOwned)
     store.SaveShownTitle(account_id:, character_id:, session_epoch:, title_id:) ->
       shown_title_saved(
         pool:,
@@ -3111,7 +3118,11 @@ fn load_character(
           store.HeldMaterial(material_id: row.material_id, count: row.count)
         }),
         titles: list.map(title_rows, fn(row) {
-          store.HeldTitle(title_id: row.title_id, revoked: row.revoked)
+          store.HeldTitle(
+            title_id: row.title_id,
+            revoked: row.revoked,
+            received_unix_seconds: 0,
+          )
         }),
         friendships: list.map(friendship_rows, fn(row) {
           store.HeldFriendship(

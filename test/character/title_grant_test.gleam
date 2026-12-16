@@ -1,21 +1,25 @@
 //// What a grant of a title does (`title_grant.decide`) and what the coverage measure says the
 //// titles leave out (`title_grant.gaps`). Expected values come from these places.
 //// - `0x1403d6d10` (`IsOwnedTitleHeld`): the client holds an entry only until its remaining time
-////   ends when the title's CharacterTitle row has a `lifeTimeSeconds` above 0, and the store keeps
-////   no remaining time, so the grant leaves such a row alone. The rule reads the column of the
-////   table, not a list of ids. The committed rows (`table_rows -- CharacterTitle`): 427 rows, 11
+////   ends when the title's CharacterTitle row has a `lifeTimeSeconds` above 0 (the clock must stay
+////   below the receipt time plus the remaining time, so the end itself is expired). The store keeps
+////   the receipt time, so a grant takes such a row and the 0x18B entry carries the time left
+////   (`opcode.0x18b.remaining_unit`: milliseconds, counted from when the client reads the
+////   message). The rule reads the column of the table, not a list of ids. The committed rows (`table_rows -- CharacterTitle`): 427 rows, 11
 ////   with a lifetime (ids 4, 5, 6, 7, 8, 11, 12, 13, 14, 15 and 46) and 416 without; ids 1, 2 and
 ////   3 have none; the highest id is 440.
 //// - `opcode.0x18a`: the client's entry has a revoked bit, and a revoked title is still an entry
-////   it holds, so a grant of a title the character holds (revoked or not) changes nothing: no step
-////   revokes a title.
+////   it holds, so a grant of a title the character holds (revoked or not) changes nothing, and a
+////   revoke is sent only for a title the character owns and has not had revoked
+////   (`opcode.0x18a.alert_text`: the client marks only a title already in its set).
 //// - The cases are the issue's case table; the names of the outcomes are this project's.
 
 import genesis_prime/character/title_grant.{
-  AlreadyOwned, Granted, HasALifetime, NoSuchTitle,
+  AlreadyOwned, Expired, Granted, NoSuchTitle,
 }
+import genesis_prime/data/message/owned_title_entry.{OwnedTitleEntry}
 import genesis_prime/data/table/character_title
-import genesis_prime/platform/store/store.{HeldTitle}
+import genesis_prime/platform/store/store.{type HeldTitle, HeldTitle}
 import gleam/int
 import gleam/list
 import gleam/string
@@ -32,11 +36,23 @@ pub fn a_grant_is_new_owned_unknown_or_timed_by_the_tables_test() -> Nil {
   }
   assert decide([], 1) == Granted
     as "a title with a row and no lifetime that the character does not own is granted"
-  assert decide([HeldTitle(title_id: 3, revoked: False)], 1) == Granted
+  assert decide(
+      [HeldTitle(title_id: 3, revoked: False, received_unix_seconds: 0)],
+      1,
+    )
+    == Granted
     as "a title is new whatever else the character owns"
-  assert decide([HeldTitle(title_id: 1, revoked: False)], 1) == AlreadyOwned
+  assert decide(
+      [HeldTitle(title_id: 1, revoked: False, received_unix_seconds: 0)],
+      1,
+    )
+    == AlreadyOwned
     as "a title the character owns is not granted again"
-  assert decide([HeldTitle(title_id: 1, revoked: True)], 1) == AlreadyOwned
+  assert decide(
+      [HeldTitle(title_id: 1, revoked: True, received_unix_seconds: 0)],
+      1,
+    )
+    == AlreadyOwned
     as "a revoked entry is an owned one: the grant changes nothing, as no step takes a title back"
   assert decide([], 0) == NoSuchTitle as "id 0 has no CharacterTitle row"
   assert decide([], 441) == NoSuchTitle
@@ -54,13 +70,13 @@ pub fn a_grant_is_new_owned_unknown_or_timed_by_the_tables_test() -> Nil {
   assert list.length(timed) == 11
     as "the table has 11 rows with a lifetime, the count the coverage measure states"
   list.each(timed, fn(row) {
-    assert decide([], row.id) == HasALifetime
+    assert decide([], row.id) == Granted
       as {
         "title "
         <> int.to_string(row.id)
         <> " has a lifetime of "
         <> int.to_string(row.life_time_seconds)
-        <> " seconds, so it is not granted"
+        <> " seconds, which the client counts itself, so it is granted"
       }
   })
   let untimed = list.filter(rows, fn(row) { row.life_time_seconds == 0 })
@@ -80,21 +96,7 @@ pub fn the_title_gaps_are_listed_with_their_reason_test() -> Nil {
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let entered = title_grant.gaps()
   let printed = list.map(gaps.registry(), fn(entry) { entry.missing })
-  let timed =
-    list.filter(character_title.all(character_tables.shared()), fn(row) {
-      row.life_time_seconds > 0
-    })
-    |> list.length
   let rows = [
-    #(
-      "titles with a lifetime (",
-      int.to_string(timed)
-        <> " CharacterTitle rows): a grant refuses them and the entry list leaves them out, since the store keeps no remaining time",
-    ),
-    #(
-      "taking a title back",
-      "nothing sets a saved title's revoked flag, and a grant always sends revoked 0",
-    ),
     #(
       "a shown title that is later revoked or expires",
       "nothing takes it off the unit, so it stays shown until the player chooses again",
@@ -118,8 +120,13 @@ pub fn the_title_gaps_are_listed_with_their_reason_test() -> Nil {
     assert list.contains(printed, entry.missing)
       as { subject <> ": the coverage measure prints it" }
   })
-  assert list.length(entered) == 4
-    as "the titles' gaps are these four: nothing else is left out"
+  assert list.length(entered) == 2
+    as "the titles' gaps are these two: a lifetime and a revoke are no gap now"
+  assert !list.any(entered, fn(entry) {
+    string.contains(entry.missing, "titles with a lifetime")
+    || string.contains(entry.missing, "taking a title back")
+  })
+    as "no gap names a lifetime title or taking a title back: both are built"
   let assert Ok(checker) =
     list.find(printed, fn(line) {
       string.contains(line, "a player's owned titles (type 288)")
@@ -130,4 +137,93 @@ pub fn the_title_gaps_are_listed_with_their_reason_test() -> Nil {
     "the checker reads an empty set while the character holds saved titles",
   )
     as "and says the checker's set is empty while the character holds saved titles"
+}
+
+const received = 1_745_526_400
+
+fn entries_at(
+  held held: List(HeldTitle),
+  now_unix_seconds now_unix_seconds: Int,
+) -> title_grant.Entries {
+  title_grant.entries(
+    tables: character_tables.shared(),
+    held:,
+    now_unix_seconds:,
+  )
+}
+
+pub fn a_lifetime_title_is_sent_with_its_remaining_time_and_left_out_when_expired_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let timed =
+    list.filter(character_title.all(character_tables.shared()), fn(row) {
+      row.life_time_seconds > 0
+    })
+  assert list.map(timed, fn(row) { #(row.id, row.life_time_seconds) })
+    == [
+      #(4, 120),
+      #(5, 15),
+      #(6, 10),
+      #(7, 60),
+      #(8, 300),
+      #(11, 300),
+      #(12, 300),
+      #(13, 300),
+      #(14, 300),
+      #(15, 300),
+      #(46, 600),
+    ]
+    as "the 11 real rows with a lifetime, and their lifeTimeSeconds"
+  list.each(timed, fn(row) {
+    let id = row.id
+    let life = row.life_time_seconds
+    let held = [
+      HeldTitle(title_id: id, revoked: False, received_unix_seconds: received),
+    ]
+    let named = "title " <> int.to_string(id) <> ": "
+    let entry = fn(remaining_ms) {
+      OwnedTitleEntry(
+        title_id: id,
+        revoked: 0,
+        scheduled: 0,
+        remaining_time: remaining_ms,
+      )
+    }
+    assert entries_at(held:, now_unix_seconds: received).sent
+      == [entry(life * 1000)]
+      as { named <> "at the grant the whole lifetime is left, in milliseconds" }
+    assert entries_at(held:, now_unix_seconds: received + life - 1)
+      == title_grant.Entries(sent: [entry(1000)], left_out: [])
+      as { named <> "one second before the end 1000 ms are left" }
+    assert entries_at(held:, now_unix_seconds: received + life)
+      == title_grant.Entries(sent: [], left_out: [#(id, Expired(life))])
+      as {
+        named
+        <> "at the end the title is expired: the client holds it only while its clock is below the end (IsOwnedTitleHeld)"
+      }
+    assert entries_at(held:, now_unix_seconds: received + life + 1)
+      == title_grant.Entries(sent: [], left_out: [#(id, Expired(life))])
+      as { named <> "after the end it is left out and named" }
+  })
+  let revoked = [
+    HeldTitle(title_id: 4, revoked: True, received_unix_seconds: received),
+  ]
+  assert entries_at(held: revoked, now_unix_seconds: received + 20).sent
+    == [
+      OwnedTitleEntry(
+        title_id: 4,
+        revoked: 1,
+        scheduled: 0,
+        remaining_time: 100_000,
+      ),
+    ]
+    as "a revoked title that has time left is sent revoked, with its remaining time"
+  let mixed = [
+    HeldTitle(title_id: 1, revoked: False, received_unix_seconds: 0),
+    HeldTitle(title_id: 4, revoked: False, received_unix_seconds: received),
+  ]
+  assert entries_at(held: mixed, now_unix_seconds: received + 500).sent
+    == [
+      OwnedTitleEntry(title_id: 1, revoked: 0, scheduled: 0, remaining_time: 0),
+    ]
+    as "a title with no lifetime keeps remaining time 0 and no end, whatever the clock says"
 }

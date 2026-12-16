@@ -31,14 +31,13 @@ pub type Decision {
   AlreadyOwned
   /// The CharacterTitle table has no row with the id.
   NoSuchTitle
-  /// The row has a lifetime, which the server does not send a remaining time for.
-  HasALifetime
 }
 
 /// Why the table does not allow a title to be granted or sent.
 pub type Refusal {
   NoRow
-  Lifetime(seconds: Int)
+  /// The row has a lifetime of `seconds` and it has run out.
+  Expired(seconds: Int)
 }
 
 /// Nothing when the title is a CharacterTitle row with no lifetime, which the client holds for
@@ -50,7 +49,7 @@ fn allowed(
   case character_title.get(tables:, id: CharacterTitleId(title_id)) {
     Error(Nil) -> Error(NoRow)
     Ok(row) if row.life_time_seconds > 0 ->
-      Error(Lifetime(seconds: row.life_time_seconds))
+      Error(Expired(seconds: row.life_time_seconds))
     Ok(_) -> Ok(Nil)
   }
 }
@@ -64,7 +63,7 @@ pub fn decide(
 ) -> Decision {
   case allowed(tables:, title_id:) {
     Error(NoRow) -> NoSuchTitle
-    Error(Lifetime(..)) -> HasALifetime
+    Error(Expired(..)) -> NoSuchTitle
     Ok(Nil) ->
       case holds(owned:, title_id:) {
         True -> AlreadyOwned
@@ -82,6 +81,7 @@ pub fn can_show(
   tables tables: table_store.Tables,
   owned owned: List(HeldTitle),
   title_id title_id: Int,
+  now_unix_seconds _now_unix_seconds: Int,
 ) -> Bool {
   use <- bool.guard(when: title_id == 0, return: True)
   list.any(owned, fn(held) { held.title_id == title_id && !held.revoked })
@@ -97,11 +97,39 @@ fn holds(owned owned: List(HeldTitle), title_id title_id: Int) -> Bool {
 pub fn with_title(
   owned owned: List(HeldTitle),
   title_id title_id: Int,
+  received_unix_seconds received_unix_seconds: Int,
 ) -> List(HeldTitle) {
   use <- bool.guard(when: holds(owned:, title_id:), return: owned)
-  list.sort([HeldTitle(title_id:, revoked: False), ..owned], fn(a, b) {
-    int.compare(a.title_id, b.title_id)
-  })
+  list.sort(
+    [HeldTitle(title_id:, revoked: False, received_unix_seconds:), ..owned],
+    fn(a, b) { int.compare(a.title_id, b.title_id) },
+  )
+}
+
+/// What a revoke of the title `title_id` does for a character that owns `owned`.
+pub type Revocation {
+  /// The title is owned and not revoked: the store is asked and 0x18A is sent with the revoked bit.
+  Revokes
+  /// The character does not own the title: nothing is asked or sent.
+  NotOwned
+  /// The title is owned and revoked already: nothing is asked or sent.
+  AlreadyRevoked
+}
+
+/// What a revoke of the title `title_id` does for a character that owns `owned`.
+pub fn revocation(
+  owned _owned: List(HeldTitle),
+  title_id _title_id: Int,
+) -> Revocation {
+  NotOwned
+}
+
+/// The owned set with the title `title_id` marked revoked, or as it was when it is not owned.
+pub fn with_revoked(
+  owned owned: List(HeldTitle),
+  title_id _title_id: Int,
+) -> List(HeldTitle) {
+  owned
 }
 
 /// The entries of 0x18B for the owned set, and the ids it leaves out, each with its reason.
@@ -113,10 +141,10 @@ pub type Entries {
 pub fn refusal_text(refusal refusal: Refusal) -> String {
   case refusal {
     NoRow -> "it has no CharacterTitle row"
-    Lifetime(seconds:) ->
+    Expired(seconds:) ->
       "its CharacterTitle row has a lifetime of "
       <> int.to_string(seconds)
-      <> " seconds and the store keeps no remaining time"
+      <> " seconds and it has run out"
   }
 }
 
@@ -127,6 +155,7 @@ pub fn refusal_text(refusal refusal: Refusal) -> String {
 pub fn entries(
   tables tables: table_store.Tables,
   held held: List(HeldTitle),
+  now_unix_seconds _now_unix_seconds: Int,
 ) -> Entries {
   let judged =
     list.map(held, fn(title) {

@@ -639,6 +639,31 @@ pub fn applied(
   |> list.sort(fn(a, b) { int.compare(a.achievement_id, b.achievement_id) })
 }
 
+/// An achievement that names a title: the earned achievement and the CharacterTitle its
+/// `characterTitleId` names.
+pub type TitleSource {
+  TitleSource(achievement_id: Int, title_id: Int)
+}
+
+/// The titles the achievements completed by `changes` name, split by the table and the held set.
+pub type Titled {
+  /// The titles to grant, one for each title id, in ascending achievement id.
+  Titled(
+    grants: List(TitleSource),
+    /// The titles no CharacterTitle row holds: the earn grants nothing and is logged once each.
+    missing: List(TitleSource),
+  )
+}
+
+/// The titles the entries of `changes` that are complete name. Not built yet.
+pub fn titles_of(
+  tables _tables: table_store.Tables,
+  owned _owned: List(store.HeldTitle),
+  changes _changes: List(store.HeldAchievement),
+) -> Titled {
+  Titled(grants: [], missing: [])
+}
+
 /// A sentence that says which tick the gate held back because it could not read a prerequisite,
 /// for the log.
 pub fn describe(unread unread: Unread) -> String {
