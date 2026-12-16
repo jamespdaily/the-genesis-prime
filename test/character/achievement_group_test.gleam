@@ -31,14 +31,18 @@ import genesis_prime/character/achievement_earn.{
 }
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_rule
+import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
 import genesis_prime/character/reputation_standing
+import genesis_prime/data/message/achievement_update
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/faction2
-import genesis_prime/data/table/id.{AchievementId, Faction2Id}
+import genesis_prime/data/table/id.{AchievementId, Faction2Id, XpPerLevelId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/xp_per_level
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
+import genesis_prime/shared/unit/copy
 import gleam/list
 import gleam/result
 import gleam/string
@@ -595,4 +599,68 @@ pub fn a_creature_used_owes_no_type_2_row_while_a_kill_of_it_does_test() -> Nil 
     ])
   assert killed.achievements_owed != []
     as "while the kill of the same creature is owed"
+}
+
+pub fn a_kill_that_raises_the_level_asks_for_the_level_row_and_its_answer_sends_one_0xaf_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed(listed: [
+    achievement_support.level_listing(id: 20_001, level: 2),
+    achievement_support.level_listing(id: 20_002, level: 3),
+  ])
+  let #(entered, rules) =
+    character_rule_driver_support.a_player_in(tables:, level: 1, quests: [])
+  let assert Ok(second) = xp_per_level.get(tables:, id: XpPerLevelId(2))
+    as "the fixture holds the row of level 2"
+  let state =
+    State(
+      ..entered.character,
+      experience: second.min_xp_for_level - 1,
+      achievements: [],
+    )
+  let from = entered.unit.address
+  let #(killed, event_outs) =
+    character_rule_driver_support.steps(state:, rules:, messages: [
+      character_rule_driver_support.a_kill_of(creature: beast, from:),
+    ])
+  assert killed.loaded.level == 2
+    as "the kill's experience raises the level to 2"
+  assert killed.achievements_owed == [LevelReached(level: 2)]
+    as "the rise owes the level, and the kill's creature, which no row names, owes nothing"
+  assert list.filter(event_outs, loot.is_ask) == []
+    as "a unit's event asks nothing"
+  let #(waiting, outs) =
+    character_rule_driver_support.steps(state: killed, rules:, messages: [
+      loot.end_of_input(),
+    ])
+  let changes = [achievement_support.met(id: 20_001)]
+  assert character_rule_driver_support.achievement_saves(outs:)
+    == [
+      character_rule_driver_support.achievement_ask_for(
+        state: waiting,
+        rules:,
+        changes:,
+      ),
+    ]
+    as "the end of the input asks the store once to save the level 2 row, and not the level 3 row"
+  let #(answered, outs) =
+    character_rule_driver_support.steps(state: waiting, rules:, messages: [
+      character_rule_driver_support.an_achievements_answer(
+        answer: store.AchievementsSaved,
+      ),
+    ])
+  assert answered.achievements == changes as "the answer keeps the entry"
+  assert loot.achievement_updates(outs:) == []
+    as "the 0xAF waits behind the level copy, which the unit has not applied"
+  let #(_, released) =
+    character_rule_driver_support.steps(state: answered, rules:, messages: [
+      character_message.Applied(from:, kind: copy.LevelKind, revision: 1),
+    ])
+  assert list.filter(loot.ids(outs: released), fn(id) {
+      id == achievement_update.message_id
+    })
+    == [achievement_update.message_id]
+    as "the unit's apply of the level releases one 0xAF"
+  assert loot.achievement_updates(outs: released)
+    == [achievement_support.update_of(entries: changes)]
+    as "the one 0xAF holds the level 2 entry"
 }
