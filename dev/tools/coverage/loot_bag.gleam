@@ -43,6 +43,9 @@ pub type Report {
     without_a_record: Int,
     /// Item2 rows of a type a Salvage row names, with no flag-bit-0 exception row and no 0x100.
     salvage_row_items: Int,
+    /// Item2 rows a SalvageException row of flags without bit 0 names, of a type no Salvage row
+    /// names, with no 0x100.
+    exception_only_items: Int,
   )
 }
 
@@ -101,6 +104,7 @@ pub fn measure(
     key_items: list.length(keys),
     with_a_record:,
     without_a_record: list.length(openable) - with_a_record,
+    exception_only_items: 0,
     salvage_row_items: list.count(item2.all(tables), fn(row) {
       set.contains(types, row.item2_type_id)
       && !set.contains(named_bit_0, row.id)

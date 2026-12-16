@@ -180,7 +180,7 @@ Item2	12049	(bag, not stackable, maximum 6)	inventory_test
 Item2	85531	(bag, not stackable, maximum 14)	inventory_test
 Item2	80875	(flags hold 0x10000, cannot be deleted)	inventory_test
 Item2	12769	(chest for Human Spellslinger, Medic-class bit 64)	equip_requirement_test
-Item2	1133	(Medic chest, class 4, flags bit 0)	inventory_test
+Item2	1133	(Medic chest, class 4, flags bit 0; type 1 has Salvage rows from level 5 and the chest's power level is 1)	inventory_test, character_loot_bag_rule_test
 Item2	1229	(chest needing a proficiency the Engineer lacks)	equip_requirement_test
 Item2	73672	(requires world 2979 and level 50 by prerequisite 37283)	equip_requirement_test
 Item2	50770	(chest, level 3)	equip_requirement_test

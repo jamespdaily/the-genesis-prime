@@ -6,6 +6,8 @@
 //// - `table_rows -- Item2`: one of the 1123 rows holds flags 0x100 (the client's CanSalvageItem
 ////   refuses it, 0x1403d67d0), which is not a key item; 52456 rows are of one of the 30 types
 ////   `table_rows -- Salvage` names and have no bit-0 exception row and no 0x100.
+//// - `table_rows -- SalvageException`: 45 rows hold flags 0; each has an Item2 row of a type no
+////   Salvage row names (174, 199, 212, 349, 400 to 403, 449, 453), and none of those holds 0x100.
 //// - The test plants a record for Item2 49996 and 49448, bags of flags 1, and counts the rest
 ////   from the tables on its own.
 
@@ -83,6 +85,22 @@ pub fn bags_without_a_record_are_counted_in_coverage_test() -> Nil {
       && int.bitwise_and(row.flags, 0x100) == 0
     })
   assert report.salvage_row_items == salvage_only
+  // The items a SalvageException row without bit 0 names, of a type no Salvage row names: the
+  // client sends them from the confirm button (the client's FindSalvageRows finds the exception
+  // row), and the server gives them no effect.
+  let exception_only =
+    list.count(salvage_exception.all(tables), fn(row) {
+      case item2.get(tables:, id: Item2Id(row.item2_id)) {
+        Ok(item) ->
+          int.bitwise_and(row.flags, 1) == 0
+          && int.bitwise_and(item.flags, 0x100) == 0
+          && !set.contains(types, item.item2_type_id)
+        Error(Nil) -> False
+      }
+    })
+  assert report.exception_only_items == exception_only
+  assert report.exception_only_items == 45
+    as "the 45 exception rows of flags 0 (types 199, 212, 174, 349, 449, 400 to 403 and 453)"
   assert report.salvage_row_items == 52_456
   // The measure's lines name each count with its unit.
   let text = loot_bag.render(report:)
@@ -93,6 +111,7 @@ pub fn bags_without_a_record_are_counted_in_coverage_test() -> Nil {
       "3 Item2 rows need a key",
       "1 Item2 rows are refused by the client",
       "52456 Item2 rows",
+      "45 Item2 rows are named by a SalvageException row of flags 0",
     ],
     fn(part) {
       assert string.contains(text, part) as { "the lines say: " <> part }

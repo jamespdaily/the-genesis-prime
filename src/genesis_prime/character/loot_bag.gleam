@@ -176,8 +176,8 @@ fn refusal(
   }
   let flags = result.unwrap(exception, 0)
   let required = case item2 {
-    Ok(row) if row.required_level > 0 -> row.required_level
-    _ -> 1
+    Ok(row) -> required_level(row:)
+    Error(Nil) -> 1
   }
   list.find_map(
     [
@@ -205,6 +205,14 @@ fn refusal(
       }
     },
   )
+}
+
+/// The level the client takes an item to require (FillItemInfo 0x1404445d0).
+pub fn required_level(row row: item2.Item2) -> Int {
+  case row.required_level > 0 {
+    True -> row.required_level
+    False -> 1
+  }
 }
 
 /// What an item the client would send does: a bag with a record opens, and any other has no

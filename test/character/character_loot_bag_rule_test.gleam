@@ -7,7 +7,10 @@
 ////   more; the item is the one `0x1403ac780` finds at the place; a held flags byte with bit 4 (0x10,
 ////   `opcode.0x567`: skips the salvage check) shows item error 72 (0x48); then `CanSalvageItem`.
 //// - `0x1403d67d0` (CanSalvageItem), in order: Item2 flags 0x100 gives 0x48; no Salvage row for the
-////   item's Item2Type and no SalvageException row gives 0x48; a level below GameFormula 1034's
+////   item's Item2Type at or below the item's power level (Item2.powerLevel: FillItemInfo 0x1404445d0
+////   puts it in the record at +0x160, and SetItemPowerLevelAndBudgetScale 0x14040d060 copies it to
+////   the properties at +4, which `0x1403c1460` passes as FindSalvageRows' fourth argument) and no
+////   SalvageException row gives 0x48; a level below GameFormula 1034's
 ////   dataint0 (8) and no exception row with bit 0 gives 0x2a; with an exception row, bit 1 (2) gives
 ////   0x2a while the level is below the Item2's requiredLevel (1 for a row of 0), and bit 2 (4) gives
 ////   0x20 unless the player holds Item2 74335 or 74313. The confirm button sends an
@@ -16,7 +19,10 @@
 //// - `tools/table_rows`: Item2 49996 and 49448 (type 449), 37106 (type 450) hold SalvageException
 ////   flags 1; 80876 flags 3 with requiredLevel 5; 92539 flags 1 with Item2 flags 0x101; 91285, 91286
 ////   and 92775 flags 5; 13366 flags 1; 447 (type 15, requiredLevel 50) and 14784 (type 202) hold no
-////   exception row, and Salvage has rows for type 15, not 202.
+////   exception row, and Salvage has rows for type 15, not 202; 447 has power level 52; 1133 (type 1,
+////   power level 1, Item2 flags 1) holds no exception row and Salvage has rows for type 1 from level 5.
+//// - FillItemInfo 0x1404445d0: the record's required level is the Item2's requiredLevel, or 1 when
+////   that is 0 or the Item2's flags hold bit 0.
 //// - `0x56A`: the item error frame (`inventory.failed`); the codes 0x48, 0x2a, 0x20 are the client's
 ////   item error numbers, 27 is Item_InventoryFull and 5 is DbFailure.
 //// - `Item.CodeEnumItemUpdateReason`: Salvage is 5, the reason of the removal and the add.
@@ -29,6 +35,7 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
 import genesis_prime/character/item/inventory
+import genesis_prime/character/loot_bag
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_action_failed
 import genesis_prime/data/message/item_added
@@ -36,6 +43,8 @@ import genesis_prime/data/message/item_count_changed
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_removed
 import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/item2.{Item2}
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store.{
   type HeldItem, ForItems, ItemMade, ItemsNotSaved, ItemsSaved, SaveRefused,
@@ -73,6 +82,10 @@ const salvage_row_only = 447
 
 /// Item2 14784: type 202, no exception row and no Salvage row.
 const neither = 14_784
+
+/// Item2 1133: type 1, which Salvage rows name from level 5, and a power level of 1; no exception
+/// row.
+const below_salvage_rows = 1133
 
 /// Items of the records: 49988 (type 462, stack 99), 20587, 49451 (stack 99), 49378, 49424, 29153
 /// (stack 1).
@@ -348,6 +361,19 @@ pub fn salvage_request_is_refused_for_an_item_the_client_would_not_send_test() -
     guid: 9101,
     code: item_error_unusable,
   )
+  // Item2 1133 is of type 1, whose lowest Salvage row is level 5, and its power level is 1: no
+  // Salvage row is at or below it (the client's FindSalvageRows), so the client refuses with 0x48.
+  let low = bag(guid: 9102, item2: below_salvage_rows, index: 5, count: 1)
+  let #(state, rules) = player(level: 12, items: [low])
+  let #(after, outs) = request_for(state:, rules:, item: low)
+  assert_refused(
+    name: "an item below its type's lowest Salvage row",
+    before: state,
+    after:,
+    outs:,
+    guid: 9102,
+    code: item_error_unusable,
+  )
   // A place with no item is one the client finds none at (CanSalvageItem's 6, never sent).
   let #(after, outs) =
     request_at(state:, rules:, location: in_bags, bag_index: 20, guid: 9101)
@@ -372,6 +398,13 @@ pub fn salvage_request_below_the_level_gate_is_refused_test() -> Nil {
   let #(_, outs) = request_for(state:, rules:, item: gate)
   assert outs |> list.contains(character_rule.Draw(count: 4))
     as "level 5 meets the gate, and the roll is asked for"
+  // The client counts the required level as 1 when the Item2's flags hold bit 0 or the column is 0
+  // (FillItemInfo 0x1404445d0), so the gate of an item with that bit never holds a player back.
+  let assert Ok(row) = item2.get(tables: rules.tables, id: Item2Id(gated))
+  assert loot_bag.required_level(row:) == 5
+  assert loot_bag.required_level(row: Item2(..row, flags: 1)) == 1
+    as "flags bit 0 sets the required level to 1"
+  assert loot_bag.required_level(row: Item2(..row, required_level: 0)) == 1
   // An exception row without bit 1 has no gate: a bag of flags 1 opens at level 3.
   let open = bag(guid: 9102, item2: bag_a, index: 5, count: 1)
   let #(state, rules) = player(level: 3, items: [open])
