@@ -31,7 +31,7 @@ import support/stop_save_support
 import tools/owned_test
 
 pub fn a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_retry_timer_fires_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let shared = database_support.shared()
   let database = database_support.new_database(on: shared)

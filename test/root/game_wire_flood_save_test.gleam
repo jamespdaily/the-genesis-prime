@@ -61,7 +61,7 @@ fn rows(
 }
 
 pub fn a_client_that_floods_after_a_kill_leaves_its_experience_and_quest_rows_in_the_store_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
   ])

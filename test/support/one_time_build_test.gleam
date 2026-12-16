@@ -76,9 +76,15 @@ fn builds() -> List(Build) {
     ),
     Build(family: "\"vendor_sweep_expectations\"", measure: Open),
     Build(family: "\"vendor_sweep_stored_rows\"", measure: Open),
-    Build(family: "\"world_content\"", measure: Open),
-    Build(family: "\"world_content_selection\"", measure: Open),
-    Build(family: "\"world_content_stored_rows\"", measure: Open),
+    Build(family: "\"world_content\"", measure: Ahead(tag: "world_data")),
+    Build(
+      family: "\"world_content_selection\"",
+      measure: Ahead(tag: "world_data"),
+    ),
+    Build(
+      family: "\"world_content_stored_rows\"",
+      measure: Ahead(tag: "world_data"),
+    ),
     Build(family: "key", measure: Open),
   ]
 }
