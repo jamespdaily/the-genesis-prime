@@ -1627,6 +1627,7 @@ class ScopeModeTest(unittest.TestCase):
             ("light", "main", plant_light_changes, 0, "scope: light", "every changed file is in the light set"),
             ("other", "main", plant_other, 1, "scope: every part, because the branch changes src/planted.gleam", "one file is not light"),
             ("workflow", "main", plant_workflow, 1, "scope: every part, because the branch changes .github/workflows/check.yml", "the workflow is tested by its own run"),
+            ("database-settings", "main", lambda case: plant_light_changes(case, ["scripts/data/database_settings.sh"]), 1, "scope: every part, because the branch changes scripts/data/database_settings.sh", "the script the tests' and the bots' database is set up with"),
             ("nothing", "HEAD", plant_light_changes, 1, "scope: every part, because the branch changes no file", "no file changed since BASE"),
             ("bad-base", "no-such-revision", plant_light_changes, 1, "git diff failed", "a base git cannot find: the files are not known"),
         ]
@@ -1671,6 +1672,18 @@ def delete_the_bot_file(case: PlantedCheckCase) -> None:
     case.git("commit", "-q", "-m", "delete a bot file")
 
 
+def plant_test_module_naming(tag: str):
+    """A branch that adds test/unit/planted_test.gleam, a module that names the tag."""
+    def plant(case):
+        case.settle()
+        target = case.repository / "test" / "unit" / "planted_test.gleam"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('pub fn planted_test() {\n  unitest.tag("%s")\n}\n' % tag)
+        case.git("add", "test/unit/planted_test.gleam")
+        case.git("commit", "-q", "-m", "add a test module naming " + tag)
+    return plant
+
+
 def plant_changes_and_failing_ls_files(case: PlantedCheckCase) -> None:
     plant_failing_git(case)
     commit_new_file(case, "test/unit/planted_test.gleam")
@@ -1709,6 +1722,9 @@ class BotScopeModeTest(unittest.TestCase):
             ("renamed", "main", plant_bot_file_then(rename_the_bot_file), 1, runs + "src/planted.gleam", "a bot file renamed to a free name: git's rename detection would list only the free name"),
             ("deleted", "main", plant_bot_file_then(delete_the_bot_file), 1, runs + "src/planted.gleam", "a deleted bot file"),
             ("space", "main", plant("test/unit/planted_test.gleam", "src/my file.gleam"), 1, runs + "src/my file.gleam", "a path with a space is named whole"),
+            ("database-settings", "main", plant("scripts/data/database_settings.sh"), 1, runs + "scripts/data/database_settings.sh", "the script the bots' database is set up with"),
+            ("exile-tag", "main", plant_test_module_naming("bot_measure_exile"), 1, runs + "test/unit/planted_test.gleam", "a test module the bot-measure exile part runs"),
+            ("dominion-tag", "main", plant_test_module_naming("bot_measure_dominion"), 1, runs + "test/unit/planted_test.gleam", "a test module the bot-measure dominion part runs"),
         ]
         for key, base, prepare, status, line, why in rows:
             with self.subTest(why):
@@ -1775,15 +1791,25 @@ def bot_reach() -> list[str]:
     return sorted(reach)
 
 
-def bot_free_among(paths: list[str]) -> list[str]:
-    """The paths the check script's own bot-free set holds: its light set, bot-free set and their
-    matchers (the text from `light_set=(` to the comment of history_is_shallow) run in one shell."""
+def paths_the_check_holds(matcher: str, paths: list[str]) -> list[str]:
+    """The paths that the check script's own MATCHER (a function of the text from `light_set=(` to the
+    comment of history_is_shallow, run in one shell) accepts."""
     text = CHECK.read_text()
     matchers = text[text.index("light_set=("):text.index("# history_is_shallow")]
-    script = matchers + '\nwhile IFS= read -r path; do if in_bot_free_set "$path"; then echo "$path"; fi; done\n'
+    script = matchers + '\nwhile IFS= read -r path; do if %s "$path"; then echo "$path"; fi; done\n' % matcher
     done = subprocess.run(["bash", "-c", script], input="\n".join(paths) + "\n", capture_output=True, text=True)
     assert done.returncode == 0 and done.stderr == "", done.stderr
     return done.stdout.split("\n")[:-1]
+
+
+def bot_free_among(paths: list[str]) -> list[str]:
+    """The paths the bot-free set holds, light set included."""
+    return paths_the_check_holds("in_bot_free_set", paths)
+
+
+def light_among(paths: list[str]) -> list[str]:
+    """The paths the light set holds: CI skips every leg that is not fast for them, the bot legs too."""
+    return paths_the_check_holds("in_light_set", paths)
 
 
 class BotReachTest(unittest.TestCase):
@@ -1792,6 +1818,7 @@ class BotReachTest(unittest.TestCase):
         for path in (BOT_TEST, "src/genesis_prime/data/table/quest2.gleam", "test/support/database_support.gleam", "test/tools/owned_test.gleam", "priv/migrations/0000_schema_migration.sql", *BOT_RUNTIME_PATHS[4:]):
             self.assertIn(path, reach, "the closure holds the files it is known to")
         self.assertEqual(bot_free_among(reach), [], "a file a bot reads changes what the bots do, so the pull request runs them")
+        self.assertEqual(light_among(reach), [], "CI skips the bot legs for a light change whatever the bot-free set says, so no file a bot reads is light")
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")

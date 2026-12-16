@@ -472,6 +472,7 @@ light_set=(
 light_set_except=(
   "scripts/data/apply_migrations.sh|the migrations part runs it"
   "scripts/data/client_data.sh|the tools job runs its test, scripts/data/test_client_data.py"
+  "scripts/data/database_settings.sh|the gleam-test shards and the bots set up their database with it, through test/support/database_support.gleam"
   "scripts/data/test_*.py|the tools job runs it"
   "scripts/workflow/test_*.py|the tools job runs it"
 )
@@ -489,7 +490,6 @@ bot_free_set=(
 bot_free_except=(
   "test/tools/owned_test.gleam|the runner of every test, imported by the bot-measure test"
   "test/root/game_wire_quest_test.gleam|the test the bot-measure parts run"
-  "scripts/data/database_settings.sh|the bots' database is set up with it"
 )
 
 # slash_count PATH: how many `/` PATH holds.
@@ -526,6 +526,16 @@ in_light_set() {
 # entry of bot_free_except names it.
 in_bot_free_set() {
   ! matches_entries "$1" "${bot_free_except[@]}" && { in_light_set "$1" || matches_entries "$1" "${bot_free_set[@]}"; }
+}
+
+# in_bot_free_scope PATH: in_bot_free_set, and not a test module that names a bot-measure tag
+# (`bot_measure_exile`, `bot_measure_dominion`): the bot-measure parts run every test module that
+# does, so a change to or a new one is a change the bots run.
+in_bot_free_scope() {
+  case "$1" in
+    *_test.gleam) [ -f "$1" ] && grep -q 'bot_measure_' "$1" && return 1 ;;
+  esac
+  in_bot_free_set "$1"
 }
 
 # history_is_shallow: succeeds when the repository's history is shallow.
@@ -625,7 +635,7 @@ if [ "$mode" = scope ]; then
   exit 1
 fi
 if [ "$mode" = bot-scope ]; then
-  scope_since "$scope_base" "$scope_base" in_bot_free_set "the bot-free set" "guidance, tools or test modules that no bot reads"
+  scope_since "$scope_base" "$scope_base" in_bot_free_scope "the bot-free set" "guidance, tools or test modules that no bot reads"
   if [ "$scope" = light ]; then
     echo "scope: bot-free, because $scope_why"
     exit 0
