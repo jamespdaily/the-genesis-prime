@@ -49,6 +49,7 @@ fn builds() -> List(Build) {
     Build(family: "\"equip_sweep_records\"", measure: Open),
     Build(family: "\"equip_sweep_requirement\"", measure: Open),
     Build(family: "\"equip_sweep_slot\"", measure: Open),
+    Build(family: "\"fixture_roots\"", measure: Open),
     Build(family: "\"fixture_table_\" <> table", measure: Open),
     Build(family: "\"fixture_tables\"", measure: Measured(4276)),
     Build(family: "\"fixture_tables_reach\"", measure: Open),
@@ -70,6 +71,7 @@ fn builds() -> List(Build) {
     Build(family: "\"spell_tables_fixture_plans\"", measure: Measured(4289)),
     Build(family: "\"spell_tables_plans_with_server_proxies\"", measure: Open),
     Build(family: "\"spell_tables_server_proxies\"", measure: Open),
+    Build(family: "\"strike_tables\"", measure: Open),
     Build(
       family: "\"test_shard_heavy_placement_\" <> int.to_string(count)",
       measure: Open,

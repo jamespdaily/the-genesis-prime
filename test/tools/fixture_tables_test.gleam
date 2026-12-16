@@ -6,9 +6,11 @@ import genesis_prime/data/table/faction2
 import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/loader/tbl_file
+import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/world
+import gleam/bit_array
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -674,4 +676,80 @@ pub fn the_escapes_of_a_text_cell_are_read_back_as_they_are_written_test() -> Ni
       column: "text",
       reason: fixture_rows.BadEscape,
     ))
+}
+
+pub fn the_roots_are_read_once_and_every_call_gives_the_same_roots_test() -> Nil {
+  use <- owned_test.run(5000)
+  let first = fixture_tables.roots()
+  assert first != [] as "the fixture holds roots"
+  assert literal_area.same_term(first, fixture_tables.roots())
+    as "a second call gives the very term the first read, not a second parse of roots.tsv"
+  assert first
+    == {
+      let assert Ok(text) =
+        simplifile.read(fixture_tables.folder <> "/roots.tsv")
+        as "roots.tsv is readable"
+      let assert Ok(parsed) = fixture_rows.parse_roots(text)
+        as "roots.tsv is roots"
+      parsed
+    }
+    as "the roots are the file's roots"
+  let assert [root, ..] = first
+  assert fixture_tables.root(root.table, root.id) == root.id
+    as "a root is named through the one read"
+}
+
+pub fn a_row_added_for_a_test_takes_the_id_after_the_tables_last_row_so_no_slot_is_empty_past_the_table_end_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // A table's file holds one lookup entry per id up to its highest id
+  // (`tbl_file.table_of`), so a row added far past the end makes the file, and
+  // the table a load builds from it, millions of entries longer.
+  list.each(
+    [
+      #(prerequisite.schema, 8237, "Prerequisite's highest id is 44652"),
+      #(spell4.schema, 49_023, "Spell4's highest id is 88569"),
+    ],
+    fn(case_) {
+      let #(schema, copy_of, why) = case_
+      let assert Ok(id) = fixture_tables.next_id(table: schema.table) as why
+      let assert Ok(rows) =
+        fixture_tables.add(
+          rows: fixture_tables.rows(),
+          table: schema.table,
+          copy_of:,
+          id:,
+          with: [],
+        )
+        as why
+      let committed = fixture_tables.committed_rows(schema)
+      let assert Ok(added) = dict.get(rows, schema.table) as why
+      assert list.length(added) == list.length(committed) + 1
+        as { why <> ": one row more" }
+      let grown =
+        bit_array.byte_size({ planted_table.file(schema, added) }.1)
+        - bit_array.byte_size({ planted_table.file(schema, committed) }.1)
+      // One row, one lookup entry and the row's padding; a slot per id of a
+      // gap is 4 bytes or more each.
+      assert grown < 4096
+        as {
+          why
+          <> ": the added row grows the file by "
+          <> int.to_string(grown)
+          <> " bytes"
+        }
+    },
+  )
+}
+
+pub fn the_next_id_of_a_table_is_its_highest_committed_id_plus_one_and_an_unknown_table_is_refused_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The committed rows' highest ids: `table_rows -- Prerequisite` ends at 44652,
+  // `table_rows -- Spell4` at 88569.
+  assert fixture_tables.next_id(table: "Prerequisite") == Ok(44_653)
+    as "Prerequisite's rows end at 44652"
+  assert fixture_tables.next_id(table: "Spell4") == Ok(88_570)
+    as "Spell4's rows end at 88569"
+  assert fixture_tables.next_id(table: "NoSuchTable")
+    == Error(fixture_tables.NoTable(table: "NoSuchTable"))
+    as "a table the fixture lacks is refused by its name"
 }

@@ -146,12 +146,14 @@ fn editable_schema_of(table: String) -> Result(tbl_file.Schema, Refusal) {
 
 /// The roots: the rows the rows are guaranteed to hold.
 pub fn roots() -> List(fixture_rows.Root) {
-  let assert Ok(text) = simplifile.read(folder <> "/roots.tsv")
-    as "the fixture's roots.tsv cannot be read"
-  case fixture_rows.parse_roots(text) {
-    Ok(roots) -> roots
-    Error(refusal) -> panic as fixture_rows.describe(refusal)
-  }
+  database_support.once("fixture_roots", fn() {
+    let assert Ok(text) = simplifile.read(folder <> "/roots.tsv")
+      as "the fixture's roots.tsv cannot be read"
+    case fixture_rows.parse_roots(text) {
+      Ok(roots) -> roots
+      Error(refusal) -> panic as fixture_rows.describe(refusal)
+    }
+  })
 }
 
 /// The id of a root, or why the row is not one.
@@ -477,6 +479,14 @@ pub fn committed_ids(schema: tbl_file.Schema) -> List(Int) {
   list.map(committed_rows(schema), fn(row) { id_of(row:) })
 }
 
+/// The id for a row a test adds to the table: the one after its highest
+/// committed id. A loaded table holds one slot per id up to its highest, so a
+/// far-off id makes every load of the row build a table millions of slots long.
+pub fn next_id(table name: String) -> Result(Int, Refusal) {
+  use rows <- result.map(table(name))
+  list.fold(rows, 0, fn(highest, row) { int.max(highest, id_of(row:)) }) + 1
+}
+
 /// The row with the cells of the named columns replaced.
 pub fn with_cells(
   schema schema: tbl_file.Schema,
@@ -586,11 +596,20 @@ pub fn remove(
 /// for a case whose subject is a refusal of the rows (`on_rows` stops the test
 /// on one).
 pub fn load(rows rows: Rows) -> Result(store.Tables, store.LoadError) {
+  load_deriving(rows:, derivations: derivation.all())
+}
+
+/// The same as `load` with only these derivations run: a test whose reading needs no
+/// derived value skips the whole world's derivations.
+pub fn load_deriving(
+  rows rows: Rows,
+  derivations derivations: List(store.Derivation),
+) -> Result(store.Tables, store.LoadError) {
   edited(
     rows:,
     entries: server_table.entries(),
     requirements: requirement.all(),
-    derivations: derivation.all(),
+    derivations:,
   )
 }
 
@@ -602,7 +621,17 @@ pub fn on_rows(
   reaching roots: List(#(String, Int)),
   body body: fn(store.Tables) -> a,
 ) -> a {
-  case load(rows: closure(rows:, roots:)) {
+  on_rows_deriving(rows:, reaching: roots, derivations: derivation.all(), body:)
+}
+
+/// The same as `on_rows` on a load that runs only these derivations (`load_deriving`).
+pub fn on_rows_deriving(
+  rows rows: Rows,
+  reaching roots: List(#(String, Int)),
+  derivations derivations: List(store.Derivation),
+  body body: fn(store.Tables) -> a,
+) -> a {
+  case load_deriving(rows: closure(rows:, roots:), derivations:) {
     Ok(tables) -> body(tables)
     Error(error) ->
       panic as { "the fixture's tables did not load: " <> store.describe(error) }
@@ -678,8 +707,18 @@ pub fn changes(
   edits edits: List(#(String, Int, List(#(String, Cell)))),
   body body: fn(store.Tables) -> a,
 ) -> a {
+  changes_deriving(edits:, derivations: derivation.all(), body:)
+}
+
+/// The same as `changes` on a load that runs only these derivations: a test whose reading
+/// needs no derived value skips the whole world's derivations.
+pub fn changes_deriving(
+  edits edits: List(#(String, Int, List(#(String, Cell)))),
+  derivations derivations: List(store.Derivation),
+  body body: fn(store.Tables) -> a,
+) -> a {
   case change_all(rows: rows(), edits:) {
-    Ok(rows) -> on_rows(rows:, reaching: [], body:)
+    Ok(rows) -> on_rows_deriving(rows:, reaching: [], derivations:, body:)
     Error(refusal) -> panic as describe(refusal)
   }
 }

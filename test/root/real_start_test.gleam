@@ -179,11 +179,29 @@ fn unreached_report(node node: Node, wanted wanted: String) -> String {
   )
 }
 
+/// The age of the node by which each wait of this file's tests ends, so a node that hangs is
+/// ended and reported before the runner ends the test (`owned_test.runner_limit_ms`).
+pub const node_wait_limit_ms = 50_000
+
 /// Waits for the node to print `text`, and fails the test with the node's report when it
 /// ends first.
 fn expect_output(node node: Node, text text: String) -> Nil {
-  use <- bool.guard(when: serving_node.await_output(node, text), return: Nil)
+  use <- bool.guard(
+    when: serving_node.await_output_before(
+      node,
+      text,
+      age_ms: node_wait_limit_ms,
+    ),
+    return: Nil,
+  )
   panic as unreached_report(node:, wanted: text)
+}
+
+pub fn the_opening_tests_wait_for_the_node_ends_before_the_runner_limit_test() -> Nil {
+  // Deadline: one comparison of two constants; 5 s is far more than 3 times that.
+  use <- owned_test.run(5000)
+  assert node_wait_limit_ms < owned_test.runner_limit_ms
+    as "the node's wait ends, and its report prints, before the runner ends the test at its limit"
 }
 
 /// The numbers after `prefix` on each line of the output that starts with it.

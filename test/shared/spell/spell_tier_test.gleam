@@ -313,6 +313,8 @@ type Edit {
 pub fn a_repeated_tier_a_missing_requirement_row_or_a_level_row_with_no_spell_fails_the_load_naming_it_test() -> Nil {
   use <- owned_test.run(10_000)
   let rows = fixture_tables.rows()
+  // The next id of the table: a loaded table holds a slot per id up to its highest.
+  let assert Ok(next_spell4_id) = fixture_tables.next_id(table: "Spell4")
   list.each(
     [
       Edit(
@@ -320,7 +322,7 @@ pub fn a_repeated_tier_a_missing_requirement_row_or_a_level_row_with_no_spell_fa
           rows:,
           table: "Spell4",
           copy_of: 49_023,
-          id: 9_000_001,
+          id: next_spell4_id,
           with: [],
         ),
         "27638",
