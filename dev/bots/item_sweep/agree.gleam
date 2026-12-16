@@ -47,9 +47,9 @@ pub type Hidden {
 
 /// The number of answers of each class of gap in the run.
 pub const gap_counts: List(#(Gap, Int)) = [
-  #(NotBuilt, 1400),
+  #(NotBuilt, 1402),
   #(NotBuiltBehind(first: 17), 72),
-  #(NotBuiltBehind(first: 151), 273),
+  #(NotBuiltBehind(first: 151), 271),
   #(NotBuiltBehind(first: 281), 18),
   #(NotBuiltBehind(first: 28), 50),
   #(OutOfRange, 11),
@@ -86,7 +86,8 @@ pub fn hidden_count(hidden hidden: Hidden) -> Int {
 /// item asks for more than the bot's level, and the quest check (28) when the item asks for a
 /// quest the bot does not hold. The charges (25) never refuse: the bot is granted the item with
 /// all of its charges. The prerequisites (17, 151, 281) depend on the bot's state, which the
-/// sweep does not evaluate.
+/// sweep does not evaluate, but for a caster prerequisite that asks only for no combat, which
+/// the bot meets (`expect.refusals` leaves its 151 out).
 fn certain(refusals refusals: List(Int)) -> List(Int) {
   list.filter(refusals, fn(result) {
     result == cast_result.to_value(cast_result.ItemTooHighLevel) || result == 28

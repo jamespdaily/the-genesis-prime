@@ -409,7 +409,7 @@ pub fn gaps() -> List(gap.Entry) {
         <> int.to_string(agree.gap_count(gap: agree.NotBuiltBehind(first: 151)))
         <> " whose first refusal is 151 and "
         <> int.to_string(agree.gap_count(gap: agree.NotBuiltBehind(first: 281)))
-        <> " whose first is 281: the prerequisite is not evaluated for the bot, and the server's not-built answer comes before the client's refusal would, so the sweep cannot say whether the client would refuse first",
+        <> " whose first is 281: the prerequisite is not evaluated for the bot (except a caster prerequisite that asks only for no combat, which the bot meets and the rows leave out), and the server's not-built answer comes before the client's refusal would, so the sweep cannot say whether the client would refuse first",
     ),
     gap.Entry(
       area: "Item sweep",

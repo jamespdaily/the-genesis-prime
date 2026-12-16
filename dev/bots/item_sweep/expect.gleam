@@ -14,11 +14,15 @@
 
 import bots/spell_sweep/expect as spell_expect
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/table/id.{ItemSpecialId, Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/id.{
+  ItemSpecialId, PrerequisiteId, Spell4BaseId, Spell4Id,
+}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
+import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
 import gleam/bool
 import gleam/dict
@@ -51,7 +55,7 @@ pub type Expected {
     /// Spell4.prerequisiteIdCasterCast (0 for none; 0 when the spell has no row).
     caster_prerequisite_id: Int,
     /// Whether the caster prerequisite asks only that the caster is out of combat, which the
-    /// bot is.
+    /// bot is, so the client passes it for the bot (`out_of_combat_only`).
     caster_prerequisite_met: Bool,
     /// Spell4.prerequisiteIdTargetCast (0 for none; 0 when the spell has no row).
     target_prerequisite_id: Int,
@@ -152,7 +156,11 @@ fn expected_of(
       Ok(found) -> found.prerequisite_id_caster_cast
       Error(Nil) -> 0
     },
-    caster_prerequisite_met: False,
+    caster_prerequisite_met: case spell {
+      Ok(found) ->
+        out_of_combat_only(tables:, id: found.prerequisite_id_caster_cast)
+      Error(Nil) -> False
+    },
     target_prerequisite_id: case spell {
       Ok(found) -> found.prerequisite_id_target_cast
       Error(Nil) -> 0
@@ -185,6 +193,28 @@ fn expected_of(
   )
 }
 
+/// PrerequisiteType 28, whose comparison 2 passes when the first unit is not in combat
+/// (`Prerequisite.prerequisiteTypeId.28`, `0x1404a3045`).
+const in_combat_type = 28
+
+const not_in_combat = 2
+
+/// Whether the Prerequisite row keeps one condition and it is "not in combat": the one prerequisite
+/// kind whose answer the sweep knows, since the bot stands out of combat when it uses an item. A
+/// row of any other kind, or with a second condition, stays a refusal the rows allow: the bot's
+/// state is not evaluated.
+fn out_of_combat_only(tables tables: table_store.Tables, id id: Int) -> Bool {
+  case prerequisite.get(tables:, id: PrerequisiteId(id)) {
+    Ok(row) ->
+      case game_prerequisite.kept_conditions(row:) {
+        [#(type_id, comparison, _object_id, _value)] ->
+          type_id == in_combat_type && comparison == not_in_combat
+        _ -> False
+      }
+    Error(Nil) -> False
+  }
+}
+
 /// Whether the client sends a use of the item at all: it does when the item's spell has a
 /// row. For an item whose spell has none, UseItem's `FindSpell` finds nothing, the 0x943 block
 /// is skipped, and the use falls to the item's quest, housing decor or generic unlock, else
@@ -204,7 +234,7 @@ pub fn refusals(row row: Expected, level level: Int) -> List(Int) {
       True -> [cast_result.to_value(cast_result.SpellPreRequisites)]
       False -> []
     },
-    case row.caster_prerequisite_id != 0 {
+    case row.caster_prerequisite_id != 0 && !row.caster_prerequisite_met {
       True -> [cast_result.to_value(cast_result.PrereqCasterCast)]
       False -> []
     },
