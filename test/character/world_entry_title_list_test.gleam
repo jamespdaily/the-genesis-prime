@@ -22,6 +22,8 @@ import genesis_prime/platform/store/store.{HeldTitle}
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/string
+import support/achievement_support.{Listed}
+import support/achievement_title_support as titled
 import support/character_tables
 import tools/owned_test
 
@@ -142,4 +144,81 @@ pub fn the_owned_titles_list_follows_the_achievements_list_in_a_play_and_is_left
   let rejoin = support.rejoining_effects(character: played, entered:)
   assert world_entry.warnings_of(effects: rejoin) == []
     as "a join logs no title: it sends none"
+}
+
+pub fn a_play_owes_the_title_of_each_completed_achievement_the_character_lacks_and_a_join_keeps_what_is_owed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Achievement 1 names title 1 (held, revoked), 2 title 2, a guild's 3 title 3, 4 title 9, 5 a
+  // title no row holds, and 6 title 2 again.
+  use tables <- titled.with_titles(
+    listed: [
+      titled.of_creature(id: titled.first, creature: titled.bot),
+      titled.of_creature(id: titled.second, creature: titled.dagun),
+      Listed(
+        ..titled.of_creature(id: titled.third, creature: titled.beast),
+        flags: 4,
+      ),
+      titled.of_creature(id: 20_004, creature: titled.bot),
+      titled.of_creature(id: 20_005, creature: titled.dagun),
+      titled.of_creature(id: 20_006, creature: titled.beast),
+    ],
+    titled: [
+      #(titled.first, 1),
+      #(titled.second, 2),
+      #(titled.third, 3),
+      #(20_004, 9),
+      #(20_005, 9999),
+      #(20_006, 2),
+    ],
+  )
+  let character = support.character(class: 4, faction: 166, level: 3)
+  let play = fn(achievements) {
+    support.entry_with_achievements_and_titles(
+      tables:,
+      character:,
+      achievements:,
+      titles: [
+        HeldTitle(title_id: 1, revoked: True, received_unix_seconds: 5),
+      ],
+    )
+  }
+  let #(effects, played, entered) =
+    play([
+      achievement_support.met(id: titled.first),
+      achievement_support.met(id: titled.second),
+      achievement_support.met(id: titled.third),
+      achievement_support.met(id: 20_004),
+      achievement_support.met(id: 20_005),
+      achievement_support.met(id: 20_006),
+    ])
+  assert played.titles_owed == [2, 9]
+    as "a play owes a title a completed listed achievement names that the character lacks and a row holds, once each, in ascending achievement id: not the held (revoked) title 1, the guild's 3 or the title no row holds"
+  assert support.owned_title_lists(frames: support.frames_of(effects:))
+    |> list.map(fn(message) { message.entries })
+    == [
+      [
+        OwnedTitleEntry(
+          title_id: 1,
+          revoked: 1,
+          scheduled: 0,
+          remaining_time: 0,
+        ),
+      ],
+    ]
+    as "the 0x18B list holds the saved titles only: an owed title is sent in 0x18A when it is saved"
+  let #(rejoined, _, _) = support.rejoined(character: played, entered:)
+  assert rejoined.titles_owed == [2, 9]
+    as "a join from inside the world keeps what the character still owes"
+  let drained = character.State(..played, titles_owed: [])
+  let #(rejoined, _, _) = support.rejoined(character: drained, entered:)
+  assert rejoined.titles_owed == []
+    as "and does not owe what the play's end of an input has taken: a login owes it once"
+  // Achievements part way, or none, owe nothing.
+  let #(_, none, _) =
+    play([
+      achievement_support.ticked(id: titled.second, word_a: 1),
+      achievement_support.met(id: titled.third),
+    ])
+  assert none.titles_owed == []
+    as "an unfinished achievement and a guild's owe nothing"
 }

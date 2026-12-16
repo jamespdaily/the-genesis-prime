@@ -53,7 +53,7 @@ pub fn a_grant_is_new_owned_unknown_or_timed_by_the_tables_test() -> Nil {
       1,
     )
     == AlreadyOwned
-    as "a revoked entry is an owned one: the grant changes nothing, as no step takes a title back"
+    as "a revoked entry is an owned one: the grant changes nothing, as the earn of a revoked title leaves it revoked, the server's own marked guess"
   assert decide([], 0) == NoSuchTitle as "id 0 has no CharacterTitle row"
   assert decide([], 441) == NoSuchTitle
     as "an id past the table's highest has no row"
@@ -102,8 +102,12 @@ pub fn the_title_gaps_are_listed_with_their_reason_test() -> Nil {
       "nothing takes it off the unit, so it stays shown until the player chooses again",
     ),
     #(
-      "a grant of a title the character owns",
-      "the server sends nothing and tells the player the title is held",
+      "a grant of a title the character owns, revoked or not",
+      "the server sends nothing and a development command tells the player the title is held",
+    ),
+    #(
+      "a title whose lifetime ran out is not granted again",
+      "the stored row stays and the server sends no 0x18A for it",
     ),
   ]
   list.each(rows, fn(row) {
@@ -120,8 +124,8 @@ pub fn the_title_gaps_are_listed_with_their_reason_test() -> Nil {
     assert list.contains(printed, entry.missing)
       as { subject <> ": the coverage measure prints it" }
   })
-  assert list.length(entered) == 2
-    as "the titles' gaps are these two: a lifetime and a revoke are no gap now"
+  assert list.length(entered) == 3
+    as "the titles' gaps are these three: a lifetime and a revoke are no gap, a lifetime that ran out is"
   assert !list.any(entered, fn(entry) {
     string.contains(entry.missing, "titles with a lifetime")
     || string.contains(entry.missing, "taking a title back")
@@ -191,6 +195,12 @@ pub fn a_lifetime_title_is_sent_with_its_remaining_time_and_left_out_when_expire
     assert entries_at(held:, now_unix_seconds: received).sent
       == [entry(life * 1000)]
       as { named <> "at the grant the whole lifetime is left, in milliseconds" }
+    assert entries_at(held:, now_unix_seconds: received - 1000).sent
+      == [entry(life * 1000)]
+      as {
+        named
+        <> "a receipt later than the clock, which a clock stepped back makes, leaves the lifetime at most: the client counts the lifetime from the entry it reads"
+      }
     assert entries_at(held:, now_unix_seconds: received + life - 1)
       == title_grant.Entries(sent: [entry(1000)], left_out: [])
       as { named <> "one second before the end 1000 ms are left" }

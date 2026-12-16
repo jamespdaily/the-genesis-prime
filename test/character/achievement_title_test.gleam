@@ -14,14 +14,18 @@
 ////   (`achievement_book.is_listed`), so it grants nothing.
 //// - The real tables: 228 Achievement rows name a title, 2 of them guild rows.
 
+import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/achievement_earn.{TitleSource, Titled}
+import genesis_prime/character/character
 import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{type Rules}
 import genesis_prime/data/message/owned_title_update.{OwnedTitleUpdate}
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/character_title
 import genesis_prime/data/table/id.{CharacterTitleId}
-import genesis_prime/platform/store/store.{HeldTitle, TitleSaved}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store.{HeldTitle, TitleNotHeld, TitleSaved}
 import genesis_prime/shared/player/achievement_book
 import gleam/list
 import gleam/option.{None, Some}
@@ -99,6 +103,18 @@ pub fn an_earned_achievement_grants_its_title_once_and_sends_0x18a_test() -> Nil
   assert second.titles == granted.titles && second.asking == None
     as "and the held titles do not change"
   assert driver.logs(second_outs) == [] as "nothing is logged"
+  // A title the character holds revoked. The client's 0x18A add path would clear the revoked
+  // word of an entry it holds, so that the earn leaves the title revoked and sends nothing is
+  // the server's own marked guess.
+  let revoked = [
+    HeldTitle(title_id: title, revoked: True, received_unix_seconds: 5),
+  ]
+  let #(kept, _, kept_outs) =
+    titled.earned(tables:, titles: revoked, creatures: [titled.bot])
+  assert driver.written_ids(kept_outs) == [frame_0xaf]
+    as "a revoked title is held: the earn tells its achievement and sends no 0x18A"
+  assert titled.title_asks(outs: kept_outs) == [] && kept.titles == revoked
+    as "and it is not asked again, so it stays revoked"
   // Both achievements in one input: the one title is asked once.
   let #(both, both_rules, both_outs) =
     titled.earned(tables:, titles: [], creatures: [titled.bot, titled.dagun])
@@ -227,4 +243,168 @@ pub fn every_real_titled_achievement_names_a_character_title_row_test() -> Nil {
     as "no granted title's row holds a spell to activate (spell4IdActivate)"
   assert list.filter(rows, fn(row) { row.life_time_seconds != 0 }) == []
     as "no granted title's row holds a lifetime"
+}
+
+const second_title = 2
+
+const ninth_title = 9
+
+/// Runs the body on tables where the first achievement names title 1, the second title 2, a
+/// fourth title 9, a guild's third title 3 and a fifth a title no row holds.
+fn naming_titles(body body: fn(table_store.Tables) -> a) -> a {
+  titled.with_titles(
+    listed: [
+      titled.of_creature(id: titled.first, creature: titled.bot),
+      titled.of_creature(id: titled.second, creature: titled.dagun),
+      Listed(
+        ..titled.of_creature(id: titled.third, creature: titled.beast),
+        flags: 4,
+      ),
+      titled.of_creature(id: 20_004, creature: titled.bot),
+      titled.of_creature(id: 20_005, creature: titled.dagun),
+    ],
+    titled: [
+      #(titled.first, title),
+      #(titled.second, second_title),
+      #(titled.third, 3),
+      #(20_004, ninth_title),
+      #(20_005, 9999),
+    ],
+    body:,
+  )
+}
+
+pub fn a_completed_achievement_whose_title_the_character_lacks_is_granted_at_the_first_end_of_an_input_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- naming_titles
+  let #(state, rules) =
+    titled.loaded(
+      tables:,
+      achievements: [
+        achievement_support.met(id: titled.first),
+        achievement_support.met(id: titled.second),
+      ],
+      titles: [],
+    )
+  assert state.titles_owed == [title, second_title]
+    as "the play owes both titles, in ascending achievement id"
+  assert character.owes_completion(state:)
+    as "the connection fires the end of an input for what is owed"
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [loot.end_of_input()])
+  assert titled.title_asks(outs:)
+    == [titled.title_ask(state:, rules:, title_id: title, then: [second_title])]
+    as "the first title is asked with the epoch of the login as the fence, the second behind it"
+  assert state.titles_owed == [] as "and nothing is owed again"
+  // The store saves the first: it is sent at once and the second is asked.
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [
+      titled.a_titles_answer(answer: TitleSaved),
+    ])
+  assert driver.written_ids(outs) == [frame_0x18a]
+    as "opcode.0x18a: the first title is sent, nothing else"
+  assert titled.title_asks(outs:)
+    == [titled.title_ask(state:, rules:, title_id: second_title, then: [])]
+    as "the second title is asked"
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [
+      titled.a_titles_answer(answer: TitleSaved),
+    ])
+  assert driver.written_ids(outs) == [frame_0x18a] as "the second title is sent"
+  assert list.map(state.titles, fn(held) { held.title_id })
+    == [title, second_title]
+    as "the character holds both"
+  assert state.asking == None && driver.logs(outs) == []
+    as "the ask is over and nothing is logged"
+}
+
+pub fn a_title_held_a_missing_row_and_a_guild_row_grant_nothing_at_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- naming_titles
+  let #(state, rules) =
+    titled.loaded(
+      tables:,
+      achievements: [
+        achievement_support.met(id: titled.first),
+        achievement_support.met(id: titled.third),
+        achievement_support.ticked(id: 20_004, word_a: 0),
+        achievement_support.met(id: 20_005),
+      ],
+      titles: [
+        HeldTitle(title_id: title, revoked: True, received_unix_seconds: 5),
+      ],
+    )
+  assert state.titles_owed == []
+    as "a title held (revoked too), a guild's row, a part-way entry and a row the table lacks owe nothing"
+  assert !character.owes_completion(state:) as "so nothing is fired"
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [loot.end_of_input()])
+  assert titled.title_asks(outs:) == [] && state.asking == None
+    as "no title is asked"
+  assert driver.logs(outs) == [] as "and nothing is logged"
+  assert state.titles
+    == [HeldTitle(title_id: title, revoked: True, received_unix_seconds: 5)]
+    as "the held title is as it was, revoked"
+  // The same character with one title it lacks: only that title is asked.
+  let #(state, rules) =
+    titled.loaded(
+      tables:,
+      achievements: [
+        achievement_support.met(id: titled.first),
+        achievement_support.met(id: titled.third),
+        achievement_support.met(id: 20_004),
+        achievement_support.met(id: 20_005),
+      ],
+      titles: [
+        HeldTitle(title_id: title, revoked: True, received_unix_seconds: 5),
+      ],
+    )
+  assert state.titles_owed == [ninth_title]
+    as "the title 9 is the only one the character lacks and a row holds"
+  let #(state, outs) =
+    driver.steps(state:, rules:, messages: [loot.end_of_input()])
+  assert titled.title_asks(outs:)
+    == [titled.title_ask(state:, rules:, title_id: ninth_title, then: [])]
+    as "it is asked alone"
+}
+
+pub fn a_title_the_load_owes_is_asked_once_in_a_login_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- naming_titles
+  let #(state, rules) =
+    titled.loaded(
+      tables:,
+      achievements: [
+        achievement_support.met(id: titled.first),
+        achievement_support.met(id: titled.second),
+      ],
+      titles: [],
+    )
+  let #(asked, _) =
+    driver.steps(state:, rules:, messages: [loot.end_of_input()])
+  assert asked.asking != None as "the first end of an input asks"
+  // Another end of the input while the ask is out asks nothing.
+  let #(waiting, outs) =
+    driver.steps(state: asked, rules:, messages: [loot.end_of_input()])
+  assert titled.title_asks(outs:) == [] && waiting.asking == asked.asking
+    as "no second ask is made while the first is out"
+  // The store holds the character for a later login: nothing is saved, and the title is not
+  // asked again in this login.
+  let #(refused, outs) =
+    driver.steps(state: waiting, rules:, messages: [
+      titled.a_titles_answer(answer: TitleNotHeld),
+    ])
+  assert driver.warnings(outs)
+    == [
+      "the grant of the title 1 changed nothing: a later login holds the character",
+    ]
+    as "the refusal is logged"
+  assert refused.titles == [] && refused.asking == None
+    as "nothing is held and the ask is over"
+  assert !character.owes_completion(state: refused)
+    as "nothing is owed again in this login: the next login owes it"
+  let #(_, outs) =
+    driver.steps(state: refused, rules:, messages: [loot.end_of_input()])
+  assert titled.title_asks(outs:) == []
+    as "a later end of an input asks nothing"
 }

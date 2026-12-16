@@ -369,7 +369,7 @@ pub fn a_revoke_sets_the_flag_and_sends_the_revoked_entry_only_for_an_owned_titl
         outs: sent,
       ))
       == [OwnedTitleUpdate(title_id: 1, already_owned: 1, revoked: 1)]
-      as "opcode.0x18a.alert_text: revoked 1 marks the entry the client holds and shows 'You have lost the title'"
+      as "opcode.0x18a.alert_text: revoked 1 marks the entry the client holds and shows 'You have lost the title'; the client's reader never reads already_owned of a revoke, so 1 is the server's marked guess (open: the client reads any value the same)"
     assert driver.system_lines(sent) == ["title 1 revoked"]
       as "one System line says so"
   })

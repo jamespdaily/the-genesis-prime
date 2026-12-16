@@ -62,6 +62,29 @@ pub fn with_titles(
   fixture_tables.on_rows(rows:, reaching: [], body:)
 }
 
+/// A level 10 Dominion character the store holds these achievement entries and titles for, at a
+/// play: the state the entry builds and the rules over the tables.
+pub fn loaded(
+  tables tables: table_store.Tables,
+  achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
+) -> #(State, Rules) {
+  let character =
+    world_entry_support.character(
+      class: 1,
+      faction: driver.player_faction,
+      level: 10,
+    )
+  let #(_, played, _) =
+    world_entry_support.entry_with_achievements_and_titles(
+      tables:,
+      character:,
+      achievements:,
+      titles:,
+    )
+  #(played, world_entry_support.character_rules(character: played, tables:))
+}
+
 /// A character that holds `titles` and kills `creatures` in one input, up to the store's answer to
 /// the save of the achievements those kills complete (saved): the state it is in, the rules and
 /// what the rule did with that answer.
