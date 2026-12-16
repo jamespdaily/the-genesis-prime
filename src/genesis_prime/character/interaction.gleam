@@ -74,9 +74,9 @@
 ////   (`0x140c48150.43`), as for the vendor's.
 //// - **One check serves the kinds that open a window on a creature** (`click_check`): the
 ////   shown unit, creature or static object, its life, its disposition, the reach and the
-////   kind's own row check. The vendor's order is the client's CheckInteractionTarget and the
-////   quest and trainer kinds' is the order the click makes its checks in; each kind keeps its
-////   own refusals. The guild registrar's kind 0x46 is the next kind to join it.
+////   kind's own row check. The vendor's order is the client's CheckInteractionTarget. The
+////   client sends no click of the quest and trainer kinds that fails a check, so the order of
+////   theirs is the server's own choice; each kind keeps its own refusals.
 //// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31 and 43 waits for a
 ////   step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection

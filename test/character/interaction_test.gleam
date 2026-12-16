@@ -57,6 +57,7 @@ import genesis_prime/shared/unit/unit_news.{
   CreatureAppeared, LookChanged, PropertiesChanged,
 }
 import genesis_prime/unit/exchange.{type Answer, type Message}
+import genesis_prime/unit/sight/shown
 import gleam/int
 import gleam/list
 import gleam/option.{None}
@@ -605,7 +606,8 @@ pub fn the_vendor_checks_left_to_the_client_have_entries_test() -> Nil {
 
 /// What one row of the click check's table sets up: the creature `unit_id` shows, the
 /// player's faction, the gap, whether it is alive, whether the vendor table holds it, and
-/// whether the kind's own row check (a quest, a stock, a trainer column) passes.
+/// whether the kind's own row check (a quest, a stock, a trainer column) passes. `object` shows
+/// the unit as a static object and not a creature.
 type Setup {
   Setup(
     creature_id: Int,
@@ -615,7 +617,22 @@ type Setup {
     alive: Bool,
     stocked: Bool,
     quest: Bool,
+    object: Bool,
   )
+}
+
+/// The picture the setup shows: its unit as a creature, or as a static object.
+fn picture_of(setup: Setup) -> shown.Picture {
+  case setup.object {
+    True ->
+      trainers.object_picture(creature_id: setup.creature_id, gap: setup.gap)
+    False ->
+      trainers.picture(
+        creature_id: setup.creature_id,
+        gap: setup.gap,
+        alive: setup.alive,
+      )
+  }
 }
 
 /// Crafting Trainer Thorpe, a trainer of faction 171 that is Friendly to an Exile and Hostile to
@@ -630,6 +647,7 @@ fn thorpe_in_reach() -> Setup {
     alive: True,
     stocked: True,
     quest: True,
+    object: False,
   )
 }
 
@@ -641,14 +659,7 @@ fn clicked_by_kind(kind kind: Int, setup setup: Setup) -> interaction.Taken {
       kind:,
     )),
     player: trainers.player(faction: setup.faction, level: 10),
-    facts: facts_support.at(
-      picture: trainers.picture(
-        creature_id: setup.creature_id,
-        gap: setup.gap,
-        alive: setup.alive,
-      ),
-      now_ms: 0,
-    ),
+    facts: facts_support.at(picture: picture_of(setup), now_ms: 0),
     tables: character_tables.shared(),
     vendors: vendor_support.stocking(creature_ids: case setup.stocked {
       True -> [setup.creature_id]
@@ -671,14 +682,7 @@ fn checked_by_click(
     click:,
     unit_id: setup.unit_id,
     player: trainers.player(faction: setup.faction, level: 10),
-    facts: facts_support.at(
-      picture: trainers.picture(
-        creature_id: setup.creature_id,
-        gap: setup.gap,
-        alive: setup.alive,
-      ),
-      now_ms: 0,
-    ),
+    facts: facts_support.at(picture: picture_of(setup), now_ms: 0),
     tables: character_tables.shared(),
     reach: interaction.CheckReach,
     own: fn(_) {
@@ -806,6 +810,7 @@ pub fn interaction_click_check_table_test() -> Nil {
   }
   // Two failing conditions, where the vendor's order differs from the other kinds'.
   let far_and_hostile = Setup(..base, faction: Dominion, gap: 20.0)
+  let dead_and_far = Setup(..base, alive: False, gap: 20.0)
   let dead_and_flag_unset = fn(kind: Int) {
     let row = flag_unset(kind)
     Setup(..row.setup, alive: False)
@@ -841,6 +846,8 @@ pub fn interaction_click_check_table_test() -> Nil {
                 62,
               )
           },
+          // Alive is checked before the reach for every kind: the vendor's code is 16 and not 17.
+          one(interaction.ClickDead, False, dead_and_far, "dead", 16),
           case vendor {
             True ->
               one(
@@ -883,19 +890,63 @@ pub fn interaction_click_check_table_test() -> Nil {
         <> int.to_string(kind)
         <> ": the shared check lets a good click by"
       }
-    let opened = clicked_by_kind(kind:, setup: base)
-    case kind, opened.effects, opened.window {
-      37, [interaction.OpenDialog(unit_id:), ..], interaction.Closes -> {
-        assert unit_id == trainers.unit
+    assert_opens(kind:, setup: base)
+    // A static object: the shared check passes it on to the kind's own check for talk and
+    // trainer, and the vendor refuses it as not a creature (the client's CheckInteractionTarget
+    // asks for a creature, `opcode.0x7ea`).
+    let object = Setup(..base, object: True)
+    case vendor {
+      True -> {
+        assert checked_by_click(click:, setup: object, own_fails: False)
+          == Error(interaction.ClickNotACreature)
+          as "the vendor's click on a static object is refused as not a creature"
+        assert_answer(
+          kind:,
+          taken: clicked_by_kind(kind:, setup: object),
+          row: one(
+            interaction.ClickNotACreature,
+            False,
+            object,
+            "not a creature",
+            16,
+          ),
+        )
       }
-      0x31, [interaction.OpenVendor(unit_id:, ..)], interaction.Opens(..) -> {
-        assert unit_id == trainers.unit
+      False -> {
+        assert checked_by_click(click:, setup: object, own_fails: False)
+          == Ok(Nil)
+          as {
+            "kind "
+            <> int.to_string(kind)
+            <> ": a static object goes on to the kind's own check"
+          }
+        assert checked_by_click(click:, setup: object, own_fails: True)
+          == Error(interaction.ClickOwn(Nil))
+          as {
+            "kind "
+            <> int.to_string(kind)
+            <> ": a static object is held to the kind's own check"
+          }
+        assert_opens(kind:, setup: object)
       }
-      43, [], interaction.OpensTrainer(..) -> Nil
-      _, _, _ ->
-        panic as { "kind " <> int.to_string(kind) <> ": a good click opens" }
     }
   })
+}
+
+/// Asserts that a click of `kind` for the setup opens the kind's window on the unit.
+fn assert_opens(kind kind: Int, setup setup: Setup) -> Nil {
+  let opened = clicked_by_kind(kind:, setup:)
+  case kind, opened.effects, opened.window {
+    37, [interaction.OpenDialog(unit_id:), ..], interaction.Closes -> {
+      assert unit_id == trainers.unit
+    }
+    0x31, [interaction.OpenVendor(unit_id:, ..)], interaction.Opens(..) -> {
+      assert unit_id == trainers.unit
+    }
+    43, [], interaction.OpensTrainer(..) -> Nil
+    _, _, _ ->
+      panic as { "kind " <> int.to_string(kind) <> ": a good click opens" }
+  }
 }
 
 /// A vendor's purchase recheck skips the reach (`SkipReach`) where the purchase has a range of
