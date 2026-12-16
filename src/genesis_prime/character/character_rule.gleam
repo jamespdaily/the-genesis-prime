@@ -1852,6 +1852,8 @@ fn forwarded(
       panic as "the title show request is the character's own and is not forwarded by the unit"
     intent_character.GenericUnlock(..) ->
       panic as "the generic unlock request is the character's own and is not forwarded by the unit"
+    intent_character.ItemSalvage(..) ->
+      panic as "the salvage request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
       panic as "the rotation request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->

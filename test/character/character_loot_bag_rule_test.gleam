@@ -10,7 +10,7 @@
 ////   item's Item2Type and no SalvageException row gives 0x48; a level below GameFormula 1034's
 ////   dataint0 (8) and no exception row with bit 0 gives 0x2a; with an exception row, bit 1 (2) gives
 ////   0x2a while the level is below the Item2's requiredLevel (1 for a row of 0), and bit 2 (4) gives
-////   0x20 unless the player holds Item2 74335 or 74313. `0x1405156d0` (the confirm button) sends an
+////   0x20 unless the player holds Item2 74335 or 74313. The confirm button sends an
 ////   item that only a Salvage row allows, at level 8 or more; an exception row's bit 0 is what
 ////   `CanAutoSalvageItem` (0x1403ad020) takes as a right-click salvage.
 //// - `tools/table_rows`: Item2 49996 and 49448 (type 449), 37106 (type 450) hold SalvageException
@@ -411,7 +411,7 @@ pub fn salvage_request_for_a_flagged_item_is_refused_test() -> Nil {
     guid: 9101,
     code: item_error_unusable,
   )
-  // The held flags byte's bit 4 (0x10, 0x1403c14b7) refuses a bag that has a record.
+  // The held flags byte's bit 4 (0x10, SalvageItem 0x1403c1460) refuses a bag that has a record.
   let marked =
     store.HeldItem(
       ..bag(guid: 9102, item2: bag_a, index: 5, count: 1),
