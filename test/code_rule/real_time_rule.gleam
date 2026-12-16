@@ -980,17 +980,24 @@ pub type LongTest {
 }
 
 /// The tests that may ask for a deadline over the runner's limit, each with its longest time on
-/// CI, which `check`'s limit for its part is three times (`part_limits`; the bot test's limit is
-/// the 1500 s wall cap's less). The world-data tests passed under the part's earlier limit of
-/// 150 s and their own time is not reported, so 150 s is their bound.
+/// CI, which `check`'s limit for its part is three times (`part_limits`). The world-data tests
+/// passed under the part's earlier limit of 150 s and their own time is not reported, so
+/// 150 s is their bound.
 pub fn long_tests() -> List(LongTest) {
   [
     LongTest(
       "test/root/game_wire_quest_test.gleam",
-      "twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
-      "bot-measure",
-      740_861,
-      "twelve bots on fresh servers one after the other, the part's whole job (run 49633918748)",
+      "six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
+      "bot-measure-exile",
+      399_000,
+      "six Exile bots on fresh servers one after the other, the part's whole job; the part's time in run 49694548436 (its six rows added up to 385.8 s)",
+    ),
+    LongTest(
+      "test/root/game_wire_quest_test.gleam",
+      "six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
+      "bot-measure-dominion",
+      353_000,
+      "six Dominion bots on fresh servers one after the other, the part's whole job; the part's time in run 49694548436 (its six rows added up to 340.3 s)",
     ),
     LongTest(
       "test/root/vendor_sweep_gate_part_test.gleam",
