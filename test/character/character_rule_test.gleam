@@ -1696,6 +1696,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       placed: [],
       gains: [],
       account_currencies: [],
+      tradeskills: [],
       achievements: [],
     )
   let turning =

@@ -4425,9 +4425,8 @@ fn tradeskill_taken(
         tradeskill_book.learn(
           book: state.tradeskills,
           tables: rules.tables,
-          tradeskill_id: learn.value,
-          replaced_id: option.map(replaced, fn(id) { id.value })
-            |> option.unwrap(0),
+          tradeskill_id: learn,
+          replaced:,
         )
       {
         tradeskill_book.Learned(changes:, ..) ->

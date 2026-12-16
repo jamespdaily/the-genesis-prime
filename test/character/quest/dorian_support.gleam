@@ -28,6 +28,16 @@ import support/quest_walker_support
 pub fn a_player_at_dorian(
   tables tables: table_store.Tables,
 ) -> #(Player, Rules, unit_facts.Facts) {
+  a_player_at_dorian_holding(tables:, quest_id: 10_520, tradeskills: [])
+}
+
+/// A player at Dorian Walker holding quest `quest_id` Achieved and these tradeskill entries. The
+/// tables must have Dorian receive the quest when it is not 10520.
+pub fn a_player_at_dorian_holding(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+) -> #(Player, Rules, unit_facts.Facts) {
   let character =
     store.Character(
       ..world_entry_support.character(class: 5, faction: 167, level: 1),
@@ -38,10 +48,10 @@ pub fn a_player_at_dorian(
       tables:,
       character:,
       items: world_entry_support.novice_items(character:),
-      quests: [quest_turn_in_support.achieved(quest_id: 10_520)],
+      quests: [quest_turn_in_support.achieved(quest_id:)],
       now: world_entry_support.now(),
     )
-  let entered = Player(character: played, unit:)
+  let entered = Player(character: State(..played, tradeskills:), unit:)
   let rules =
     Rules(
       tables:,
@@ -95,11 +105,21 @@ pub fn turn_in_asked(
   rules rules: Rules,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
+  turn_in_of_asked(entered:, rules:, facts:, quest_id: 10_520)
+}
+
+/// `turn_in_asked` for the turn-in of quest `quest_id` at Dorian.
+pub fn turn_in_of_asked(
+  entered entered: Player,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  quest_id quest_id: Int,
+) -> #(State, List(Out)) {
   let #(state, outs) =
     driver.steps(state: entered.character, rules:, messages: [
       character_message.Forwarded(
         seq: 1,
-        intent: character_intent_support.turn_in_of(quest_id: 10_520),
+        intent: character_intent_support.turn_in_of(quest_id:),
         facts:,
       ),
     ])

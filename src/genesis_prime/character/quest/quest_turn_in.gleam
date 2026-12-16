@@ -275,6 +275,7 @@ pub type TurnIn {
     placed: List(store.Placed),
     gains: List(reputation_standing.Gain),
     account_currencies: List(store.AccountCurrencyChange),
+    tradeskills: List(store.HeldTradeskill),
     achievements: List(store.HeldAchievement),
   )
 }
@@ -684,6 +685,7 @@ fn rewarded(
       placed:,
       gains: reputation.gains,
       account_currencies: account_currencies.changes,
+      tradeskills: [],
       achievements: [],
     ),
     list.append(
@@ -1213,6 +1215,7 @@ pub fn request(
     account_currencies: list.sort(turn_in.account_currencies, fn(a, b) {
       int.compare(a.account_currency_type_id, b.account_currency_type_id)
     }),
+    tradeskills: turn_in.tradeskills,
     achievements: turn_in.achievements,
   ))
 }

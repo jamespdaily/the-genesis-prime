@@ -1132,6 +1132,7 @@ pub type ItemsRequest {
     placed: List(Placed),
     reputations: List(HeldReputation),
     account_currencies: List(AccountCurrencyChange),
+    tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
   )
   /// The daily login rewards claimed, all or none, in one transaction that holds the character's

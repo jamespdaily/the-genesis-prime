@@ -1336,6 +1336,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       placed:,
       reputations:,
       account_currencies:,
+      tradeskills: _,
       achievements:,
     ) ->
       turn_in_quest(

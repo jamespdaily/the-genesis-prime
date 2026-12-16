@@ -38,7 +38,7 @@ import genesis_prime/data/message/profession_entry.{
 import genesis_prime/data/message/professions_list.{ProfessionsList}
 import genesis_prime/data/message/tradeskill_update.{TradeskillUpdate}
 import genesis_prime/data/table/id.{
-  TradeskillId, TradeskillSchematic2Id, TradeskillTierId,
+  type TradeskillId, TradeskillId, TradeskillSchematic2Id, TradeskillTierId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
@@ -51,6 +51,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -152,21 +153,20 @@ const most_tradeskills = 2
 const never_taught_flags = 17
 
 /// What a learn of `tradeskill_id` comes to for a character whose book is `book`, naming
-/// `replaced_id` to drop (0 for none). The order follows the window: the row, whether a trainer
-/// teaches it, whether the book already holds it, then the drop and the count.
+/// `replaced` to drop (none for no drop). The order follows the window: the row, whether a
+/// trainer teaches it, whether the book already holds it, then the drop and the count.
 pub fn learn(
   book book: List(store.HeldTradeskill),
   tables tables: table_store.Tables,
-  tradeskill_id tradeskill_id: Int,
-  replaced_id replaced_id: Int,
+  tradeskill_id tradeskill_id: TradeskillId,
+  replaced replaced: Option(TradeskillId),
 ) -> Learn {
-  case taught(tables:, tradeskill_id:) {
+  case taught(tables:, tradeskill_id: tradeskill_id.value) {
     Error(refusal) -> Refused(reason: refusal)
     Ok(Nil) ->
-      case holds(book:, tradeskill_id:) {
+      case holds(book:, tradeskill_id: tradeskill_id.value) {
         True -> AlreadyActive
-        False ->
-          learn_below_or_swap(book:, tables:, tradeskill_id:, replaced_id:)
+        False -> learn_below_or_swap(book:, tables:, tradeskill_id:, replaced:)
       }
   }
 }
@@ -196,22 +196,22 @@ pub fn trainable(row row: tradeskill.Tradeskill) -> Bool {
 fn learn_below_or_swap(
   book book: List(store.HeldTradeskill),
   tables tables: table_store.Tables,
-  tradeskill_id tradeskill_id: Int,
-  replaced_id replaced_id: Int,
+  tradeskill_id tradeskill_id: TradeskillId,
+  replaced replaced: Option(TradeskillId),
 ) -> Learn {
   let counted =
     list.count(book, fn(entry) {
       entry.active
       && result.is_ok(taught(tables:, tradeskill_id: entry.tradeskill_id))
     })
-  let learned = learned_entry(book:, tradeskill_id:)
-  case replaced_id, counted >= most_tradeskills {
-    0, False ->
+  let learned = learned_entry(book:, tradeskill_id: tradeskill_id.value)
+  case replaced, counted >= most_tradeskills {
+    None, False ->
       Learned(book: applied(book:, changes: [learned]), changes: [learned])
-    0, True -> Refused(reason: AtMax)
-    _, False -> Refused(reason: SwapBelowMax)
-    _, True ->
-      case dropped_entry(book:, tables:, tradeskill_id:, replaced_id:) {
+    None, True -> Refused(reason: AtMax)
+    Some(_), False -> Refused(reason: SwapBelowMax)
+    Some(replaced), True ->
+      case dropped_entry(book:, tables:, tradeskill_id:, replaced:) {
         Error(refusal) -> Refused(reason: refusal)
         Ok(dropped) ->
           Learned(book: applied(book:, changes: [dropped, learned]), changes: [
@@ -239,21 +239,21 @@ fn learned_entry(
 fn dropped_entry(
   book book: List(store.HeldTradeskill),
   tables tables: table_store.Tables,
-  tradeskill_id tradeskill_id: Int,
-  replaced_id replaced_id: Int,
+  tradeskill_id tradeskill_id: TradeskillId,
+  replaced replaced: TradeskillId,
 ) -> Result(store.HeldTradeskill, Refusal) {
   use <- bool.guard(
-    when: replaced_id == tradeskill_id,
+    when: replaced == tradeskill_id,
     return: Error(CannotReplaceItself),
   )
   case
     list.find(book, fn(entry) {
-      entry.tradeskill_id == replaced_id && entry.active
+      entry.tradeskill_id == replaced.value && entry.active
     })
   {
     Error(Nil) -> Error(ReplacedNotActive)
     Ok(entry) ->
-      case taught(tables:, tradeskill_id: replaced_id) {
+      case taught(tables:, tradeskill_id: replaced.value) {
         Error(_) -> Error(ReplacedNotTrainable)
         Ok(Nil) -> Ok(store.HeldTradeskill(..entry, active: False))
       }
