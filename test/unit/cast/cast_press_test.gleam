@@ -169,6 +169,7 @@ pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test(
           now_ms: 100_000,
           is_release: False,
           target_subject: None,
+          level_refusal: None,
         )
       assert case verdict {
         cast_state.Accept(..) -> True

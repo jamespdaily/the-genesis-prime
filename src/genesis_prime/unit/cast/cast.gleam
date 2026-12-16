@@ -738,6 +738,10 @@ fn item_used(
             item_cast_of:,
             in_cast_group:,
             spell4_id: item_checked.spell4_id.value,
+            level_refusal: item_use.level_refusal(
+              checked: item_checked,
+              player_level: caster.player.level,
+            ),
             late: fn() {
               late_check(
                 item_checked,
@@ -828,6 +832,7 @@ fn item_spell_cast(
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
   spell4_id spell4_id: Int,
+  level_refusal level_refusal: Option(cast_result.CastResult),
   late late: fn() -> Result(Nil, cast_result.CastResult),
 ) -> Result(#(ActivationChecked, List(Int)), Refusal) {
   let refusal = fn(spell4_id, result) {
@@ -861,6 +866,7 @@ fn item_spell_cast(
         client_cast_id:,
         spell:,
         from: item_cast_of(item),
+        level_refusal:,
       )
       |> after_the_spells_checks(late:, spell4_id:, refusal:)
       |> result.try(fn(checked) {
@@ -886,6 +892,7 @@ fn item_spell_cast(
         activations:,
         in_cast_group:,
         spell4_id:,
+        level_refusal:,
         late:,
         refusal:,
       )
@@ -895,7 +902,8 @@ fn item_spell_cast(
 }
 
 /// The checks StartItemUseCast makes once the spell's own checks have let the press through
-/// (`item_use.late_check`: charges, level, quest): the answer of `checked` when it is a
+/// (`item_use.late_check`: charges, quest; the level, which the client refuses inside the
+/// spell's own checks, is `item_use.level_refusal`, passed to the press check): the answer of `checked` when it is a
 /// refusal, else the first of these that refuses. Nothing is spent before the cast starts,
 /// so a refusal here leaves the state as it was.
 fn after_the_spells_checks(
@@ -937,6 +945,7 @@ fn item_on_user(
   client_cast_id client_cast_id: Int,
   spell spell: Spell,
   from from: PressedFrom,
+  level_refusal level_refusal: Option(cast_result.CastResult),
 ) -> Result(ActivationChecked, Refusal) {
   let spell = cast_press.shortcut_spell_of(spell:)
   let role =
@@ -950,6 +959,7 @@ fn item_on_user(
       spell:,
       role:,
       target_subject: None,
+      level_refusal:,
     )
   {
     Error(taken) -> activation_answered(taken:)
@@ -991,6 +1001,7 @@ fn item_on_a_unit(
   activations activations: activate.Activations,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
   spell4_id spell4_id: Int,
+  level_refusal level_refusal: Option(cast_result.CastResult),
   late late: fn() -> Result(Nil, cast_result.CastResult),
   refusal refusal: fn(Int, cast_result.CastResult) ->
     Result(ActivationChecked, Refusal),
@@ -1076,6 +1087,7 @@ fn item_on_a_unit(
                     effects:,
                     dropped:,
                     limits:,
+                    level_refusal:,
                   )
               }
           }
@@ -1929,6 +1941,7 @@ fn activation_decided(
         effects:,
         dropped:,
         limits:,
+        level_refusal: None,
       )
   }
 }
@@ -1955,6 +1968,7 @@ fn activation_reached(
   effects effects: List(activate.ActivateEffect),
   dropped dropped: activate.Dropped,
   limits limits: spell_plan.Limits,
+  level_refusal level_refusal: Option(cast_result.CastResult),
 ) -> Result(ActivationChecked, Refusal) {
   let spell4_id = spell.spell4_id.value
   let refusal = fn(result) {
@@ -1992,6 +2006,7 @@ fn activation_reached(
         interaction: cast_press.interaction_of(spell:),
         effects:,
         dropped:,
+        level_refusal:,
       )
   }
 }
@@ -2015,6 +2030,7 @@ fn activation_checked(
   interaction interaction: Interaction,
   effects effects: List(activate.ActivateEffect),
   dropped dropped: activate.Dropped,
+  level_refusal level_refusal: Option(cast_result.CastResult),
 ) -> Result(ActivationChecked, Refusal) {
   let activating =
     Activating(
@@ -2036,6 +2052,7 @@ fn activation_checked(
       spell:,
       role: Activation(activating:, interaction:),
       target_subject: None,
+      level_refusal:,
     )
   {
     Error(taken) -> activation_answered(taken:)
@@ -2114,6 +2131,7 @@ fn accepted_press(
       spell:,
       role:,
       target_subject:,
+      level_refusal: None,
     )
   {
     Error(taken) -> answered_press(taken:)
@@ -2145,6 +2163,7 @@ fn press_checked(
   spell spell: Spell,
   role role: Role,
   target_subject target_subject: Option(prerequisite.Subject),
+  level_refusal level_refusal: Option(cast_result.CastResult),
 ) -> Result(Paid, Result(#(State, List(Effect)), Refusal)) {
   let spell4_id = spell.spell4_id.value
   let refusal = fn(result) {
@@ -2164,6 +2183,7 @@ fn press_checked(
       now_ms:,
       is_release: False,
       target_subject:,
+      level_refusal:,
     )
   {
     Refuse(result:) -> refusal(result)
@@ -4860,6 +4880,7 @@ pub fn sprint_started(
       now_ms: now.monotonic_ms,
       is_release: False,
       target_subject: None,
+      level_refusal: None,
     )
   {
     Accept(paid:) ->

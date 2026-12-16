@@ -9,8 +9,9 @@
 //// ```
 ////
 //// The order of the client's checks, UseItem `0x1403998e0`: Item2.prerequisiteId (17), then
-//// `CheckItemSpellCast` `0x14056a070`: the spell's caster and target prerequisites (151, 281),
-//// then `StartItemUseCast` `0x140398cc0`: the charges (25), the level (26) and the quest (28).
+//// `CheckItemSpellCast` `0x14056a070`: the level (26, inside `CheckCastCaster` `0x1403afb10`),
+//// then the spell's caster and target prerequisites (151, 281),
+//// then `StartItemUseCast` `0x140398cc0`: the charges (25) and the quest (28).
 
 import bots/spell_sweep/expect as spell_expect
 import genesis_prime/data/message/cast_result
@@ -234,6 +235,11 @@ pub fn refusals(row row: Expected, level level: Int) -> List(Int) {
       True -> [cast_result.to_value(cast_result.SpellPreRequisites)]
       False -> []
     },
+    // The level is refused in CheckCastCaster, before the spell's prerequisites (`0x1403afb10`).
+    case level < row.required_level {
+      True -> [cast_result.to_value(cast_result.ItemTooHighLevel)]
+      False -> []
+    },
     case row.caster_prerequisite_id != 0 && !row.caster_prerequisite_met {
       True -> [cast_result.to_value(cast_result.PrereqCasterCast)]
       False -> []
@@ -243,10 +249,6 @@ pub fn refusals(row row: Expected, level level: Int) -> List(Int) {
       False -> []
     },
     // The bot is given the item with its charges, so 25 is not a result of this use.
-    case level < row.required_level {
-      True -> [cast_result.to_value(cast_result.ItemTooHighLevel)]
-      False -> []
-    },
     case row.quest_id != 0 {
       True -> [quest_not_met]
       False -> []

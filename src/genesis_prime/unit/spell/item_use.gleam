@@ -8,10 +8,11 @@
 ////   Item2.prerequisiteId (UseItem) fails                           ─▶ 17
 ////                                      is of a type not read       ─▶ UnreadPrerequisite
 ////   the spell's own press check (CheckItemSpellCast `0x14056a070`: 13, 14, 15, the costs,
-////     91, 89, 105, 106, then the caster's prerequisite 151 and the target's 281) is made
-////     by the cast rule, between the two parts of this module (`check`, `late_check`)
+////     then CheckCastCaster's level test, player level below Item2.requiredLevel ─▶ 26
+////     (`level_refusal`), then 91, 89, 105, 106, the caster's prerequisite 151 and the
+////     target's 281) is made by the cast rule, between the two parts of this module
+////     (`check`, `late_check`)
 ////   effective maxCharges above 0 and the item holds none           ─▶ 25
-////   player level below Item2.requiredLevel                         ─▶ 26
 ////   Item2.quest2IdActivationRequired set:
 ////     objective -1 (the quest): state 2 or 3                       ─▶ 29
 ////                               state other than 1                 ─▶ 28
@@ -33,10 +34,13 @@
 ////   for a Targeted one (1, 3, 5 and 8; `0x140551730`).
 ////
 //// - **The order** is the client's (UseItem's prerequisite, then the spell's press check,
-////   then StartItemUseCast's charges, level and quest checks) except that the second place
-////   comes first: a body the client never sends ends the connection whatever else would
-////   refuse it. CheckItemSpellCast, which holds 151 and 281, returns before StartItemUseCast
-////   reaches the level check, so 26 comes after both.
+////   then StartItemUseCast's charges and quest checks) except that the second place comes
+////   first: a body the client never sends ends the connection whatever else would refuse it.
+////   The level (26) is refused inside the spell's press check, in CheckCastCaster
+////   `0x1403afb10` (with an item it tests only the level), after the
+////   cooldown and the costs and before CheckCastTarget `0x1403b0880` (89, 105) and the
+////   prerequisites 151 and 281, so it is not part of `late_check`. The charges (25) and the
+////   quest (28, 29) are refused after the spell's press check.
 ////
 //// - **The charges** are those the server holds for the item (`HeldItem.words.charges`); the
 ////   client's maxCharges is the row's own, or a proxy row's source row's
@@ -149,8 +153,21 @@ pub fn check(
   ))
 }
 
+/// The result the spell's press check refuses an item's use with when the player's level is
+/// below Item2.requiredLevel (26): CheckCastCaster `0x1403afb10`, after the cooldown and the
+/// costs and before the target checks, 151 and 281.
+pub fn level_refusal(
+  checked checked: Checked,
+  player_level player_level: Int,
+) -> Option(CastResult) {
+  case player_level < checked.row.required_level {
+    True -> Some(ItemTooHighLevel)
+    False -> None
+  }
+}
+
 /// The checks StartItemUseCast makes once the spell's own press check has passed: the charges
-/// (25), the level (26) and the quest (28, 29), in that order. `charges` are the charges the
+/// (25) and the quest (28, 29), in that order. `charges` are the charges the
 /// player's item has left. The unit tested for a checklist objective is the checklist index of
 /// the player's target, or `None` when the target is no unit that has one (nothing is tested
 /// then).
@@ -158,16 +175,11 @@ pub fn late_check(
   tables tables: table_store.Tables,
   checked checked: Checked,
   charges charges: Int,
-  player_level player_level: Int,
   quests quests: QuestView,
   target_checklist_index target_checklist_index: Option(Int),
 ) -> Result(Nil, CastResult) {
   use Nil <- result.try(case checked.max_charges > 0 && charges == 0 {
     True -> Error(ItemCharges)
-    False -> Ok(Nil)
-  })
-  use Nil <- result.try(case player_level < checked.row.required_level {
-    True -> Error(ItemTooHighLevel)
     False -> Ok(Nil)
   })
   quest_check(

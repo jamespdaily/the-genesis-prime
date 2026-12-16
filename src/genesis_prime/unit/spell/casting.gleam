@@ -336,7 +336,6 @@ pub fn item_use_message(
           tables:,
           checked:,
           charges:,
-          player_level: caster.player.level,
           quests: caster.quests,
           target_checklist_index:,
         )

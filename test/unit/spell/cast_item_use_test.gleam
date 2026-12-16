@@ -178,7 +178,6 @@ fn used_with(
         tables:,
         checked:,
         charges:,
-        player_level: caster.player.level,
         quests: caster.quests,
         target_checklist_index:,
       )
@@ -1943,7 +1942,7 @@ pub fn pressing_a_known_recipe_is_refused_180_before_cost_and_spend_test() -> Ni
 
 // ---- the order of the item's checks (UseItem `0x1403998e0`, CheckItemSpellCast
 // `0x14056a070`, StartItemUseCast `0x140398cc0`): the item's own prerequisite (17), the
-// spell's whole press check, then charges (25), level (26) and quest (28/29) ----
+// spell's whole press check (which holds the level, 26), then charges (25) and quest (28/29) ----
 
 /// A level 20 player who holds no quest.
 fn questless() -> cast_state.Caster {
@@ -2040,7 +2039,7 @@ pub fn an_item_whose_caster_prerequisite_fails_is_refused_151_before_its_quest_2
     as "in combat Prerequisite 390 fails: 151 comes before the quest's 28"
 }
 
-pub fn an_item_whose_spells_target_prerequisite_fails_for_the_caster_is_refused_281_before_its_quest_28_test() -> Nil {
+pub fn an_item_whose_target_prerequisite_fails_is_refused_281_before_its_quest_28_test() -> Nil {
   use <- owned_test.run(60_000)
   // The server checks the spell's target prerequisite (Spell4.prerequisiteIdTargetCast)
   // against the caster, for an item used at a unit as for any press that names no subject.
@@ -2244,26 +2243,20 @@ pub fn an_item_above_the_players_level_is_refused_26_before_the_target_and_caste
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
-  let assert Ok(row) = item2.get(tables: real, id: Item2Id(7227))
-    as "Item2 7227 is in the client's tables"
-  assert row.required_level > 1
-    as "Item2 7227 has a required level a player can be below"
+  let assert Ok(row) = item2.get(tables: real, id: Item2Id(84_960))
+    as "Item2 84960 is in the client's tables"
+  assert row.required_level == 3
+    as "Item2 84960 holds requiredLevel 3 and its spell 81829 caster prerequisite 38248"
   assert refusal_of(taken: use_item_in(
       tables: real,
       state: cast_state.new(),
-      caster: cast_state.Caster(
-        ..standing(
-          level: row.required_level - 1,
-          quests: quest_support.view_of(rows: []),
-        ),
-        in_combat: True,
-      ),
-      item: 7227,
-      target: activate.Unseen,
+      caster: standing(level: 2, quests: quest_support.view_of(rows: [])),
+      item: 84_960,
+      target: shown(creature_id: a_slaver_shack, metres: 1.0),
       at: 1000,
     ))
-    == #(25_506, 26)
-    as "Item2 7227 below its level and in combat, where its spell's caster prerequisite 390 also fails: 26, not 151"
+    == #(81_829, 26)
+    as "a level 2 player below the item's level 3: 26 comes before the spell's caster prerequisite 38248 (type 129, which the server does not read: a check of it is refused as not built, 285)"
 }
 
 pub fn an_unbuilt_item_spell_is_refused_285_before_the_quest_28_test() -> Nil {
