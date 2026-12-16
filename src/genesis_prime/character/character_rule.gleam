@@ -139,6 +139,7 @@ import genesis_prime/character/item/wearer
 import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
+import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
@@ -676,6 +677,8 @@ fn taken(
         )
       chat_decided(state:, chat:, effects:)
     }
+    character_message.Told(tell: chat_tell.MailArrived(mail:)) ->
+      mail_told(state:, effects: mail.arrived(mail:))
     character_message.Told(tell:) -> {
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
@@ -686,8 +689,14 @@ fn taken(
       rotation_asked(state:, rules:, now:, content_type:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_asked(state:, rules:, asked:, own_realm:)
-    character_message.Mailed(asked: _, own_realm: _) -> #(state, [])
-    character_message.MailEntered(own_realm: _) -> #(state, [])
+    character_message.Mailed(asked:, own_realm:) ->
+      mail_asked(state:, rules:, asked:, own_realm:)
+    character_message.MailEntered(own_realm:) ->
+      asks_store(
+        state:,
+        request: mail.inbox_request(character_id: state.character_id),
+        kind: character_ask.ListingMail(own_realm:),
+      )
     character_message.Presence(row:, realm:, online:) ->
       presence_read(state:, row:, realm:, online:)
     character_message.MapChange(from:, move:) ->
@@ -1134,11 +1143,28 @@ fn read_store(
       friendship_found(state:, rules:, then:, answer:)
     character_ask.ReadListing(change:, answer:) ->
       friendship_listed(state:, change:, answer:)
-    character_ask.ReadMailRecipient(..)
-    | character_ask.ReadMailSent(..)
-    | character_ask.ReadMailListed(..)
-    | character_ask.ReadMailOpened(..)
-    | character_ask.ReadMailDeleted(..) -> #(state, [])
+    character_ask.ReadMailRecipient(draft:, answer:) ->
+      mail_found(state:, rules:, draft:, answer:)
+    character_ask.ReadMailSent(draft:, sender_id:, answer:) ->
+      mail_sent(state:, draft:, sender_id:, answer:)
+    character_ask.ReadMailListed(own_realm:, answer:) ->
+      mail_told_or_ends(
+        state:,
+        effects: mail.listed(own_realm:, answer:),
+        what: "the read of the due mail",
+      )
+    character_ask.ReadMailOpened(answer:) ->
+      mail_told_or_ends(
+        state:,
+        effects: mail.opened(answer:),
+        what: "the mark of mail as read",
+      )
+    character_ask.ReadMailDeleted(mail_ids:, answer:) ->
+      mail_told_or_ends(
+        state:,
+        effects: mail.deleted(mail_ids:, answer:),
+        what: "the delete of mail",
+      )
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
     character_ask.ReadSavingTitle(title_id:, answer:) ->
       titles_answered(state:, title_id:, answer:)
@@ -1251,6 +1277,163 @@ fn friendship_asked(
       )
     friendship.WriteAtOnce(change:) -> friendship_write(state:, rules:, change:)
   }
+}
+
+/// The client asked to send, open or delete mail. The rule answers a request it can judge at
+/// once (a refusal, or an open or delete of no id) with no ask; any other asks the store: the
+/// find of the recipient of a send, the mark of the mail read, or the delete.
+fn mail_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: mail.Asked,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  case mail.plan(asked:, own_realm:, realm_name: rules.realm_name) {
+    mail.Settled(effects:) -> mail_told(state:, effects:)
+    mail.Find(draft:) ->
+      asks_store(
+        state:,
+        request: mail.find_request(draft:),
+        kind: character_ask.FindingMailRecipient(draft:),
+      )
+    mail.MarkRead(mail_ids:) ->
+      asks_store(
+        state:,
+        request: mail.open_request(
+          mail_ids:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.OpeningMail,
+      )
+    mail.Remove(mail_ids:) ->
+      asks_store(
+        state:,
+        request: mail.delete_request(
+          mail_ids:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.DeletingMail(mail_ids:),
+      )
+  }
+}
+
+/// The store's answer to the find of a mail's recipient. The ask ends here: a refusal is told,
+/// and a recipient found is sent the mail, which is the one more ask the send makes.
+fn mail_found(
+  state state: State,
+  rules rules: Rules,
+  draft draft: mail.Draft,
+  answer answer: store.FriendshipsAnswer,
+) -> #(State, List(Out)) {
+  let credits = currency.credits(currencies: state.currencies)
+  let cost = mail.cost(tables: rules.tables)
+  case mail.found(own: state.character_id, credits:, cost:, answer:) {
+    Ok(mail.Refused(effects:)) -> mail_told(state:, effects:)
+    Ok(mail.Deliver(recipient:)) ->
+      asks_store(
+        state:,
+        request: mail.send_request(
+          draft:,
+          recipient:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          credits_held: credits,
+          cost:,
+        ),
+        kind: character_ask.SendingMail(
+          draft:,
+          sender_id: store.character_id_number(id: state.character_id),
+        ),
+      )
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the find of a mail's recipient was answered with none a find has",
+      ),
+    ])
+  }
+}
+
+/// The store's answer to the save of a send. The ask ends here: a mail stored sets the credits
+/// the store left, and the client is told (`mail.sent`).
+fn mail_sent(
+  state state: State,
+  draft draft: mail.Draft,
+  sender_id sender_id: Int,
+  answer answer: store.MailAnswer,
+) -> #(State, List(Out)) {
+  case mail.sent(draft:, sender_id:, answer:) {
+    Ok(mail.Saved(credits:, effects:)) ->
+      mail_told(
+        state: State(
+          ..state,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: currency.credits_type,
+            total: credits,
+          ),
+        ),
+        effects:,
+      )
+    Ok(mail.NotSaved(effects:)) -> mail_told(state:, effects:)
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the save of a mail was answered with none a save has",
+      ),
+    ])
+  }
+}
+
+/// The effects of an answer that is the mail's, told, or the end of the connection for an answer
+/// of the wrong kind, which is a bug of the server.
+fn mail_told_or_ends(
+  state state: State,
+  effects effects: Result(List(mail.Effect), Nil),
+  what what: String,
+) -> #(State, List(Out)) {
+  case effects {
+    Ok(effects) -> mail_told(state:, effects:)
+    Error(Nil) -> #(state, [
+      Ends(level: LogError, text: what <> " was answered with none it asks for"),
+    ])
+  }
+}
+
+/// The log lines, the frames and the chat effects of the mail rule's effects, in that order: the
+/// lines first, as the other rules' effects are, then the frames behind a pending level.
+fn mail_told(
+  state state: State,
+  effects effects: List(mail.Effect),
+) -> #(State, List(Out)) {
+  let logs =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        mail.Log(level:, text:) -> Ok(Log(level:, text:))
+        mail.Send(..) | mail.Chat(..) -> Error(Nil)
+      }
+    })
+  let frames =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        mail.Send(frame:) -> Ok(frame)
+        mail.Log(..) | mail.Chat(..) -> Error(Nil)
+      }
+    })
+  let chats =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        mail.Chat(effect:) -> Ok(Chatted(effect:))
+        mail.Log(..) | mail.Send(..) -> Error(Nil)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.flatten([logs, written, chats]))
 }
 
 /// The store's answer to the find of a name. The ask ends here: a refusal is told, and a character

@@ -770,12 +770,15 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
     Listing(change:) ->
       ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
-    // A stub: the five mail kinds are answered by nothing until the table reads their groups.
-    FindingMailRecipient(..)
-    | SendingMail(..)
-    | ListingMail(..)
-    | OpeningMail
-    | DeletingMail(..) -> ExpectsNone
+    FindingMailRecipient(draft:) ->
+      ExpectsFriendships(fn(answer) { ReadMailRecipient(draft:, answer:) })
+    SendingMail(draft:, sender_id:) ->
+      ExpectsMail(fn(answer) { ReadMailSent(draft:, sender_id:, answer:) })
+    ListingMail(own_realm:) ->
+      ExpectsMail(fn(answer) { ReadMailListed(own_realm:, answer:) })
+    OpeningMail -> ExpectsMail(fn(answer) { ReadMailOpened(answer:) })
+    DeletingMail(mail_ids:) ->
+      ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
