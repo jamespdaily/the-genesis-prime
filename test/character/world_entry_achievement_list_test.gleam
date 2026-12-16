@@ -200,6 +200,11 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       "waits for part-way progress",
     ),
     #("type 1 progress of Achievement 2606", "no kill of its creature ticks it"),
+    #("type 2 progress of the 2 rows", "Achievements 1457 and 2676"),
+    #("type 2 progress of the 2 rows", "name no TargetGroup"),
+    #("type 2 progress of a zone entered", "no TargetGroup holds a zone"),
+    #("type 2 progress in play", "have no spawn row"),
+    #("type 75 progress of the 3 rows", "no single event of credits earned"),
     #(
       "type 1 progress in play",
       "86 of the 95 creatures the type 1 rows name have no spawn row",
@@ -254,6 +259,11 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
       )
     })
     as "the first line names the types that are earned"
+  assert string.contains(
+    first.missing,
+    "75 (credits earned) is not earned, as no single event counts it",
+  )
+    as "type 75 is named as not earned"
   assert !string.contains(first.missing, "type 44 is not earned")
     as "type 44 is earned, so the first line does not say it is not"
   list.each(
@@ -264,6 +274,9 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
       "8 (a checklist of zones, ticked by a report of the zone or of a zone inside it)",
       "16 (a checklist of creatures, ticked by the player's own use of one, a click)",
       "44 (a checklist of recipes, ticked by the character learning one)",
+      "2 (a counter of creatures a TargetGroup holds, killed or used)",
+      "54 (the character's level)",
+      "42 (the character's reputation level with a faction)",
     ],
     fn(earned) {
       assert string.contains(first.missing, earned)

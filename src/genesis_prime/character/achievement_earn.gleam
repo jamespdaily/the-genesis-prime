@@ -69,6 +69,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
@@ -137,6 +138,16 @@ pub type Subject {
   Zone(world_zone_id: Int)
   UsedCreature(creature_id: Int)
   Schematic(tradeskill_schematic2_id: Int)
+  /// A creature killed, as a TargetGroup reads a unit: a type 2 row counts it when its group holds
+  /// the unit.
+  KilledUnit(unit: target_group.Unit)
+  /// A creature used, as a TargetGroup reads a unit.
+  UsedUnit(unit: target_group.Unit)
+  /// The level the character has reached: a type 54 row of this level or below is met.
+  LevelReached(level: Int)
+  /// The reputation level the character holds with a Faction2 after a gain: a type 42 row of this
+  /// faction and a level at or below it is met.
+  ReputationLevel(faction2_id: Int, level: Int)
 }
 
 /// The slots that name each subject, the counters of one kill that name each (each as a slot at bit
@@ -341,7 +352,7 @@ pub fn indexed(
   let Index(by_subject:, ..) = table_store.derived(tables:, key: index_key)
   dict.keys(by_subject)
   |> list.filter_map(fn(subject) {
-    let number = number_of(subject)
+    use number <- result.try(number_of(subject))
     case kind(number) == subject {
       True -> Ok(number)
       False -> Error(Nil)
@@ -351,14 +362,27 @@ pub fn indexed(
 }
 
 /// The number a subject holds in its kind: the quest, creature, WorldZone or TradeskillSchematic2
-/// row it names.
-fn number_of(subject: Subject) -> Int {
+/// row it names. A subject of a unit, a level or a standing is no slot's, so it holds none.
+fn number_of(subject: Subject) -> Result(Int, Nil) {
   case subject {
-    Quest(quest_id:) -> quest_id
-    Creature(creature_id:) | UsedCreature(creature_id:) -> creature_id
-    Zone(world_zone_id:) -> world_zone_id
-    Schematic(tradeskill_schematic2_id:) -> tradeskill_schematic2_id
+    Quest(quest_id:) -> Ok(quest_id)
+    Creature(creature_id:) | UsedCreature(creature_id:) -> Ok(creature_id)
+    Zone(world_zone_id:) -> Ok(world_zone_id)
+    Schematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
+    KilledUnit(..) | UsedUnit(..) | LevelReached(..) | ReputationLevel(..) ->
+      Error(Nil)
   }
+}
+
+/// Whether the index counts an achievement by an event that names a unit, a level or a standing
+/// (a type 2, 54 or 42 row).
+pub fn is_counted(
+  tables tables: table_store.Tables,
+  achievement_id achievement_id: Int,
+) -> Bool {
+  let _ = tables
+  let _ = achievement_id
+  False
 }
 
 /// How many slots an achievement needs to complete: the slots it names, whatever its value

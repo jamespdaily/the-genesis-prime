@@ -38,6 +38,7 @@ import genesis_prime/platform/store/store.{type HeldAchievement, HeldAchievement
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite.{Checker, Factions}
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import support/fixture_tables
@@ -60,6 +61,18 @@ pub const creature_checklist_type = 5
 
 /// The Achievement type of a counter of kills: its objectId is the creature, its value the kills.
 pub const kill_counter_type = 1
+
+/// The Achievement type of a counter of creatures that a TargetGroup holds, killed or used.
+pub const group_counter_type = 2
+
+/// The Achievement type of a checklist-free level row: the player reaches the level.
+pub const level_type = 54
+
+/// The Achievement type of a reputation row: the player reaches the level with a faction.
+pub const standing_type = 42
+
+/// The TargetGroup row of the fixture each added group copies.
+const copied_group = 14_425
 
 /// The WorldZone row of the fixture each added zone copies: a top zone, whose parent the added
 /// zone replaces.
@@ -103,6 +116,7 @@ pub type Listed {
     flags: Int,
     value: Int,
     object_id: Int,
+    object_id_alt: Int,
     prerequisite_id: Int,
     prerequisite_id_server: Int,
     slots: List(Slot),
@@ -118,6 +132,7 @@ pub fn listing(id id: Int, quests quests: List(Int)) -> Listed {
     flags: 0,
     value: 0,
     object_id: 0,
+    object_id_alt: 0,
     prerequisite_id: 0,
     prerequisite_id_server: 0,
     slots: list.map(quests, fn(object_id) {
@@ -175,6 +190,38 @@ pub fn counter_listing(
   )
 }
 
+/// The same, a type 2 achievement of this value whose objectId is this TargetGroup row: the
+/// client holds the count in word A and needs `value` of them.
+pub fn group_listing(id id: Int, group group: Int, value value: Int) -> Listed {
+  Listed(
+    ..typed_listing(id:, type_id: group_counter_type, objects: []),
+    value:,
+    object_id: group,
+  )
+}
+
+/// The same, a type 54 achievement that a character of this level completes: the client's progress
+/// is the player's level and its need is `value`.
+pub fn level_listing(id id: Int, level level: Int) -> Listed {
+  Listed(..typed_listing(id:, type_id: level_type, objects: []), value: level)
+}
+
+/// The same, a type 42 achievement that a character standing at this reputation level with this
+/// Faction2 completes: the client's need is the threshold of the level `objectIdAlt`, its progress
+/// the player's reputation with the faction `objectId`.
+pub fn standing_listing(
+  id id: Int,
+  faction faction: Int,
+  level level: Int,
+) -> Listed {
+  Listed(
+    ..typed_listing(id:, type_id: standing_type, objects: []),
+    value: 1,
+    object_id: faction,
+    object_id_alt: level,
+  )
+}
+
 /// Runs the body on the fixture's tables with these achievements added, built on the body's
 /// heap; the shared tables are not touched.
 pub fn with_listed(
@@ -208,6 +255,10 @@ pub fn with_listed_after(
 pub type Added {
   AddedZone(world_zone_id: Int, parent_zone_id: Int)
   AddedCreature(creature_id: Int)
+  /// A TargetGroup of this type whose data words are these (the other words 0).
+  AddedGroup(target_group_id: Int, type_id: Int, words: List(Int))
+  /// A Prerequisite whose one condition is of this type, which the gate cannot read.
+  AddedPrerequisite(prerequisite_id: Int, type_id: Int)
 }
 
 /// Runs the body on the fixture's tables with these rows added and then these achievements added,
@@ -238,6 +289,24 @@ pub fn with_listed_and_added(
             id: creature_id,
             with: [],
           )
+        AddedPrerequisite(prerequisite_id:, type_id:) ->
+          Ok(prerequisite_of_type(rows:, id: prerequisite_id, type_id:))
+        AddedGroup(target_group_id:, type_id:, words:) ->
+          fixture_tables.add(
+            rows:,
+            table: "TargetGroup",
+            copy_of: copied_group,
+            id: target_group_id,
+            with: [
+              #("type", Integer(type_id)),
+              ..list.index_map(
+                list.append(words, list.repeat(0, 7 - list.length(words))),
+                fn(word, index) {
+                  #("data" <> int.to_string(index), Integer(word))
+                },
+              )
+            ],
+          )
       })
     })
   fixture_tables.on_rows(rows: listed_rows(rows:, listed:), reaching: [], body:)
@@ -264,6 +333,7 @@ pub fn listed_rows(
               #("flags", Integer(one.flags)),
               #("value", Integer(one.value)),
               #("objectId", Integer(one.object_id)),
+              #("objectIdAlt", Integer(one.object_id_alt)),
               #("prerequisiteId", Integer(one.prerequisite_id)),
               #("prerequisiteIdServer", Integer(one.prerequisite_id_server)),
             ],
