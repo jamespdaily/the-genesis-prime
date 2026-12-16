@@ -254,6 +254,21 @@ fn daily_login_decided(
   )
 }
 
+/// The mail inbox's list, asked of the store as the player enters the world
+/// (genesis_prime/character/mail/mail `inbox_request`). It is the last decision of the entry,
+/// because the connection takes no frame while the store's answer is awaited.
+fn mail_entered_decided(
+  handled handled: exchange.Handled(Session),
+  now now: Now,
+) -> exchange.Handled(Session) {
+  use session <- client_connection.then(handled)
+  connection_character.taken(
+    session:,
+    now:,
+    message: character_message.MailEntered(own_realm: session.settings.realm_id),
+  )
+}
+
 /// What the character decides for `message`, after the effects `handled` carried.
 fn decided_by_character(
   handled handled: exchange.Handled(Session),
@@ -1198,6 +1213,7 @@ fn in_the_world(
   |> reset_decided(now:)
   |> daily_login_decided(now:)
   |> then_carried(now:, decided: stay_timers_started(character:, now:))
+  |> mail_entered_decided(now:)
 }
 
 /// The frames among the chat's effects of the entry burst, in order, and the effects that are

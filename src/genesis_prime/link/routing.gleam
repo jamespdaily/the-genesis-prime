@@ -85,6 +85,9 @@ import genesis_prime/data/message/item_salvage_request
 import genesis_prime/data/message/item_split
 import genesis_prime/data/message/item_use
 import genesis_prime/data/message/loot_vacuum
+import genesis_prime/data/message/mail_delete
+import genesis_prime/data/message/mail_open
+import genesis_prime/data/message/mail_send
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
@@ -848,6 +851,16 @@ const table = [
     friendship_add_by_identity.message_id,
     InsideWorldMessage,
     Friendship,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(mail_send.message_id, InsideWorldMessage, Mail, Character, [], [AtWorld]),
+  Row(mail_open.message_id, InsideWorldMessage, Mail, Character, [], [AtWorld]),
+  Row(
+    mail_delete.message_id,
+    InsideWorldMessage,
+    Mail,
     Character,
     [],
     [AtWorld],

@@ -2553,7 +2553,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "World entry",
-      missing: "the mail list (0x5A3): the client's empty inbox needs no message, and the server stores no mail",
+      missing: "the mail list (0x5A3): the stored mail is read after the join, as the character's own ask to the store, so the entry's frames hold none of it",
     ),
     gap.Entry(
       area: "World entry",
