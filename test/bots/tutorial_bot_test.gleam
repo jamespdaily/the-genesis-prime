@@ -609,31 +609,30 @@ type Ending {
   Raised(socket_failure.Failure)
 }
 
-/// What the peer wrote to the connection since the last settled read, opened: the settled read
-/// of the in-process measure holds all that the server wrote before it. A write the test made
-/// is waited for until it arrives (a read of the socket that looks for bytes already on their
-/// way can miss them), and the rest of the socket is drained; with no write made, the read
-/// holds nothing from the socket.
+/// The message id of the game message that `settled_from_the_socket` writes after all the test
+/// wrote; no message of the game has it, and the read takes it out of what it gives.
+const settled_fence = 0x0FFF
+
+/// What the peer wrote to the connection that the bot has not read, opened: the settled read of the
+/// in-process measure holds all that the server wrote before it. The peer ends its writes with a
+/// message of its own id and the read goes on to that message, so every byte written before it has
+/// arrived (a stream keeps its order), whether the bot's own reads took part of it or not, and the
+/// wait ends on the message, never on a time.
 fn settled_from_the_socket(
   peer peer: tutorial_bot_support.Peer,
   game game: Game,
   have have: BitArray,
 ) -> #(List(Frame), BitArray) {
-  case
-    already_there.drained(
-      from: peer.written,
-      because: "the peer's own writes counted themselves, in this process",
-    )
-  {
-    [] -> #([], have)
-    [_, ..] -> {
-      let assert Ok(#(first, have)) =
-        game_client.poll(game:, have:, wait_ms: 5000)
-        as "the write the test made arrives"
-      let #(outers, have) = game_client.drain(game:, have:)
-      #(list.append(first, game_client.opened(game:, outers:)), have)
-    }
-  }
+  tutorial_bot_support.write_frames(peer:, frames: [
+    Frame(message_id: settled_fence, body: <<>>),
+  ])
+  let #(frames, have) =
+    game_client.read_until(game:, have:, found: fn(frames) {
+      list.any(frames, fn(frame) { frame.message_id == settled_fence })
+    })
+  let #(before, fence_and_after) =
+    list.split_while(frames, fn(frame) { frame.message_id != settled_fence })
+  #(list.append(before, list.drop(fence_and_after, 1)), have)
 }
 
 /// What a run over a scripted peer adds to the bot's environment and to its end: where it ends
@@ -729,11 +728,6 @@ fn run_over_peer_until(
   let reads = process.new_subject()
   let advances = process.new_subject()
   let advanced_since_a_read = process.new_subject()
-  // The writes made before the run (the entry) are the bot's own first reads', not a settled read's.
-  already_there.drained(
-    from: peer.written,
-    because: "the peer's own writes counted themselves, in this process",
-  )
   let env =
     tutorial_bot.Env(
       ..tutorial_bot_support.env_with(

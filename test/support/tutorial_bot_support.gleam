@@ -278,15 +278,13 @@ pub fn standing_at(
 }
 
 /// A connection to a peer the test writes to and reads what the client sent from; `sent` holds
-/// the frames taken from the connection; `written` holds a message for each `write_frames` the
-/// test made, so a run can tell that bytes are on their way to the client.
+/// the frames taken from the connection.
 pub type Peer {
   Peer(
     game: Game,
     socket: mug.Socket,
     connection: frame_peer.Connection,
     sent: Subject(Frame),
-    written: Subject(Nil),
     session_key: BitArray,
   )
 }
@@ -306,7 +304,6 @@ pub fn scripted_peer(limit limit: socket_read.Limit) -> Peer {
     socket:,
     connection:,
     sent: process.new_subject(),
-    written: process.new_subject(),
     session_key:,
   )
 }
@@ -336,7 +333,6 @@ pub fn wrapped(frames frames: List(Frame)) -> BitArray {
 
 /// Writes the frames to the client in one send, as `wrapped` makes them.
 pub fn write_frames(peer peer: Peer, frames frames: List(Frame)) -> Nil {
-  process.send(peer.written, Nil)
   frame_peer.write(peer.connection, wrapped(frames:))
 }
 
