@@ -1,4 +1,4 @@
-//// The achievements that count a unit, a level or a standing: type 2 (a creature killed or used
+//// The achievements that count a unit, a level or a standing: type 2 (a creature killed
 //// that a TargetGroup holds), type 54 (a level reached) and type 42 (a reputation level with a
 //// faction), and the part-way counts of the rows that need more than one (`achievement_earn`:
 //// `names`, `earned_by`, `is_counted`). Expected values come from these places.
@@ -11,8 +11,9 @@
 ////   reads word A, so a completed entry of either carries word A 1, word B 0 and the batch's time,
 ////   which is all the client's points need (`SetAchievementEntry` 0x140643f00).
 //// - The event of every type here is a marked guess of the server: the client holds no rule for
-////   what raises a counter. A creature killed or used that the row's TargetGroup holds
-////   (`target_group.contains`, the table's own rule) counts a type 2 row; a character's own level
+////   what raises a counter. A creature killed that the row's TargetGroup holds
+////   (`target_group.contains`, the table's own rule) counts a type 2 row (a creature used counts none: all 90 retail texts of type 2 rows read Kill,
+////   Defeat or Destroy, and bezgelor maps type 2 to kills only); a character's own level
 ////   rise counts a type 54 row; a gain of reputation counts a type 42 row. A zone entered is no
 ////   creature, so no TargetGroup holds it.
 //// - A row of a value of 0 or 1 is met by one event; a row of a value over 1 keeps its count in word A
@@ -26,7 +27,7 @@
 import character/character_loot_support as loot
 import character/quest/dorian_support
 import genesis_prime/character/achievement_earn.{
-  type Subject, KilledUnit, LevelReached, ReputationLevel, UsedUnit,
+  type Subject, KilledUnit, LevelReached, ReputationLevel,
 }
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_rule
@@ -82,11 +83,6 @@ fn killed(
   KilledUnit(unit: quest_plan_support.unit_of(tables:, creature:))
 }
 
-/// The subject of a creature used.
-fn used(tables tables: table_store.Tables, creature creature: Int) -> Subject {
-  UsedUnit(unit: quest_plan_support.unit_of(tables:, creature:))
-}
-
 /// The entries of a batch of subjects taken one at a time, each from the entries the one before
 /// left, by a character who holds these entries: the entries at the end.
 fn after_each(
@@ -126,45 +122,30 @@ pub fn a_subject_a_target_group_holds_completes_a_type_2_row_of_value_0_or_1_tes
     ],
   )
   let asker = achievement_support.exile(level: 10)
-  list.each(
-    [
-      #("a creature killed", killed),
-      #("a creature used", used),
-    ],
-    fn(kind) {
-      let #(what, subject) = kind
-      let earned = fn(creature) {
-        achievement_support.earn_by(
-          tables:,
-          held: [],
-          subjects: [subject(tables, creature)],
-          asker:,
-        )
-      }
-      assert achievement_earn.names(tables:, subject: subject(tables, beast))
-        as { what <> ": a creature a group holds is named" }
-      assert !achievement_earn.names(tables:, subject: subject(tables, bruiser))
-        as { what <> ": a creature no group holds is named by nothing" }
-      assert earned(beast).changes
-        == [
-          achievement_support.completed(id: 20_001, word_a: 1),
-          achievement_support.completed(id: 20_002, word_a: 1),
-        ]
-        as {
-          what
-          <> ": the rows of the beast's group, of value 1 and of value 0, complete with word A 1 and the batch's time"
-        }
-      assert earned(dagun).changes
-        == [achievement_support.completed(id: 20_003, word_a: 1)]
-        as {
-          what <> ": a creature of another group completes that group's row"
-        }
-      assert earned(bruiser).changes == []
-        as { what <> ": a subject outside the groups changes nothing" }
-      assert earned(beast).unread == []
-        as { what <> ": nothing was unreadable" }
-    },
-  )
+  let earned = fn(creature) {
+    achievement_support.earn_by(
+      tables:,
+      held: [],
+      subjects: [killed(tables, creature)],
+      asker:,
+    )
+  }
+  assert achievement_earn.names(tables:, subject: killed(tables, beast))
+    as "a creature killed that a group holds is named"
+  assert !achievement_earn.names(tables:, subject: killed(tables, bruiser))
+    as "a creature killed that no group holds is named by nothing"
+  assert earned(beast).changes
+    == [
+      achievement_support.completed(id: 20_001, word_a: 1),
+      achievement_support.completed(id: 20_002, word_a: 1),
+    ]
+    as "the rows of the beast's group, of value 1 and of value 0, complete with word A 1 and the batch's time"
+  assert earned(dagun).changes
+    == [achievement_support.completed(id: 20_003, word_a: 1)]
+    as "a creature of another group completes that group's row"
+  assert earned(bruiser).changes == []
+    as "a subject outside the groups changes nothing"
+  assert earned(beast).unread == [] as "nothing was unreadable"
   assert achievement_support.earn_by(
       tables:,
       held: [],

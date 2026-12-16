@@ -3116,8 +3116,8 @@ fn collect_owed_by(
   )
 }
 
-/// The subjects an event names, queued behind those owed already, each only when a slot or a
-/// counter of one kill names it: the achievements that name them are ticked at the end of the
+/// The subjects an event names, queued behind those owed already, each only when a slot, a counter
+/// of one kill or a counted row (a group, a count of kills, a level or a standing) names it: the achievements that name them are ticked at the end of the
 /// input (`achievements_started`), as an ask is not the unit's event's to make. A subject nothing
 /// names owes nothing, so an event that names only those fires no completion.
 fn achievements_owed_by(
@@ -3157,7 +3157,6 @@ fn used_creatures(
   case event {
     objective_event.Used(target:, by_item: False, ..) -> [
       achievement_earn.UsedCreature(target.creature_id.value),
-      achievement_earn.UsedUnit(unit: target),
     ]
     objective_event.Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
@@ -3747,9 +3746,11 @@ fn ask_turn_in(
   )
 }
 
-/// The type 6 achievements the turn-in's completion ticks, for the character as the turn-in
-/// leaves it: the log with the quest Completed and the level the experience reaches, which a
-/// prerequisite of an achievement reads (the character's other facts are those it asked with).
+/// The achievements the turn-in's completion ticks: the type 6 slots of the quest, the type 54 rows
+/// of a level it raises to, and the type 42 rows of each standing it gains, for the character as
+/// the turn-in leaves it: the log with the quest Completed and the level the experience reaches,
+/// which a prerequisite of an achievement reads (the character's other facts are those it asked
+/// with).
 fn achievements_earned(
   state state: State,
   rules rules: Rules,

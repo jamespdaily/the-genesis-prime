@@ -57,19 +57,25 @@
 ////   creature token equal to the objectId) is the lead.
 //// - **A counter of creatures a TargetGroup holds** is a type 2 row, class 0 like type 1: its
 ////   need is `value` and its progress word A. Its objectId is a TargetGroup row; a creature
-////   killed or used that the group holds (`target_group.holds`, which reads the creature as a
-////   unit) is one event, and a row whose value is over 1 keeps word A, one more for each event,
-////   until the value; a saved entry with the count so far is replaced whole, as any entry is. The rows with objectId 0 name no group and are not held. That a kill or
-////   a use counts, as one event, is a guess of this server (the text is the lead).
+////   killed that the group holds (`target_group.holds`, which reads the creature as a unit) is
+////   one event, and a row whose value is over 1 keeps word A, one more for each event, until the
+////   value; a saved entry with the count so far is replaced whole, as any entry is. The rows with
+////   objectId 0 name no group and are not held. That a kill counts, as one event, is a guess of
+////   this server (the text is the lead: all 90 retail texts of type 2 rows read Kill, Defeat or
+////   Destroy, and bezgelor maps type 2 to kills only, so a creature used counts no type 2 row).
 //// - **A level row (type 54) and a reputation row (type 42)** are not counters of events: the
 ////   client reads the character's own state, the level against `value` (class 8) and the
 ////   reputation with the Faction2 row of objectId against the reputation threshold of the level
 ////   objectIdAlt, which is the row's need and not `value` (`GetNumNeeded` `0x14048c320` calls
 ////   `0x1407a2950` for type 42; class 4), and neither reads word A (`GetNumCompleted`
-////   `0x14048c3d0`). The server compares levels, the standing's level (`ReputationToLevel`
-////   `0x1407a2a00`, `faction_level.of_reputation`) against objectIdAlt. The server completes the row when the
-////   subject's level or standing level reaches the need, with word A 1. That these two events
-////   are the character's own is a guess of this server.
+////   `0x14048c3d0`). The server compares levels: the standing's level (`ReputationToLevel`
+////   `0x1407a2a00`, `faction_level.of_reputation`) against objectIdAlt. That equals the client's
+////   comparison of reputation against the threshold only for objectIdAlt 6 to 10: `0x1407a2950` returns
+////   the constants at `0x140b7a2d0` to `0x140b7a2e0` for 0 to 4, 0 for 5 and any other level, which
+////   do not line up with the bands of `ReputationToLevel`. All 26 real rows have objectIdAlt 10 (threshold 32000, which
+////   `ReputationToLevel` maps to level 10), and a test holds them to it. The server completes the
+////   row when the subject's level or standing level reaches the need, with word A 1. That these
+////   two events are the character's own is a guess of this server.
 //// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the
 ////   server holds no guild's list. A hidden row (flags bit 2) ticks like any other.
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the slots
@@ -103,7 +109,7 @@ import gleam/set
 /// have no checklist row.
 const kill_counter_type = 1
 
-/// The type of the achievements that count creatures killed or used that a TargetGroup holds:
+/// The type of the achievements that count creatures killed that a TargetGroup holds:
 /// class 0 for the client, so they have no checklist row.
 const group_counter_type = 2
 
@@ -171,8 +177,6 @@ pub type Subject {
   /// A creature killed, as a TargetGroup reads a unit: a type 2 row counts it when its group holds
   /// the unit.
   KilledUnit(unit: target_group.Unit)
-  /// A creature used, as a TargetGroup reads a unit.
-  UsedUnit(unit: target_group.Unit)
   /// The level the character has reached: a type 54 row of this level or below is met.
   LevelReached(level: Int)
   /// The reputation level the character holds with a Faction2 after a gain: a type 42 row of this
@@ -180,7 +184,7 @@ pub type Subject {
   ReputationLevel(faction2_id: Int, level: Int)
 }
 
-/// What a counted row waits for: a creature a TargetGroup holds, killed or used; a kill of one
+/// What a counted row waits for: a creature a TargetGroup holds, killed; a kill of one
 /// creature (a type 1 row of a value over 1); a level; or a reputation level with a faction.
 type Need {
   KillOf(creature_id: Int)
@@ -335,7 +339,7 @@ fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
 /// Whether an event that names this subject meets what a counted row waits for.
 fn meets(need need: Need, subject subject: Subject) -> Bool {
   case subject {
-    KilledUnit(unit:) | UsedUnit(unit:) ->
+    KilledUnit(unit:) ->
       case need {
         InGroup(tree:) -> target_group.holds(tree:, unit:)
         KillOf(..) | LevelAtLeast(..) | StandingAtLeast(..) -> False
@@ -365,8 +369,15 @@ fn counted_by(
   tables tables: table_store.Tables,
   subject subject: Subject,
 ) -> List(Counted) {
+  list.filter(indexed_counted(tables:), fn(row) {
+    meets(need: row.need, subject:)
+  })
+}
+
+/// Every counted row the index holds, in ascending achievement id.
+fn indexed_counted(tables tables: table_store.Tables) -> List(Counted) {
   let Index(counted:, ..) = table_store.derived(tables:, key: index_key)
-  list.filter(counted, fn(row) { meets(need: row.need, subject:) })
+  counted
 }
 
 /// The slots grouped under their subject, each group in the order given.
@@ -478,7 +489,9 @@ pub fn names(
 ) -> Bool {
   slots_of(tables:, subject:) != []
   || counters_of(tables:, subject:) != []
-  || counted_by(tables:, subject:) != []
+  || list.any(indexed_counted(tables:), fn(row) {
+    meets(need: row.need, subject:)
+  })
 }
 
 /// The numbers the index holds one kind of subject under, in ascending order: `kind` is the
@@ -507,8 +520,7 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     Creature(creature_id:) | UsedCreature(creature_id:) -> Ok(creature_id)
     Zone(world_zone_id:) -> Ok(world_zone_id)
     Schematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
-    KilledUnit(..) | UsedUnit(..) | LevelReached(..) | ReputationLevel(..) ->
-      Error(Nil)
+    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) -> Error(Nil)
   }
 }
 
