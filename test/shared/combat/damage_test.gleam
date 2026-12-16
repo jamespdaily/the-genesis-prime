@@ -1297,15 +1297,13 @@ pub fn a_creatures_formula_still_refuses_a_vital_kind_test() -> Nil {
 /// row of its own) at level 3, as the load builds it and `values_of` works them out.
 fn guardians_punch() -> List(hit.Blow) {
   let guardian = spawn_support.loaded(creature_id: 11_925, level: 3)
-  let _blows =
-    spawn.values_of(
-      spawn: guardian,
-      properties: unit_properties.of_creature(
-        bases: guardian.bases,
-        level: guardian.level,
-      ),
-    ).combat.attack.offence.blows
-  panic as "stub: the guardian's blows are read but not yet returned"
+  spawn.values_of(
+    spawn: guardian,
+    properties: unit_properties.of_creature(
+      bases: guardian.bases,
+      level: guardian.level,
+    ),
+  ).combat.attack.offence.blows
 }
 
 pub fn a_difficulty_4_creatures_unarmed_punch_hits_by_the_clients_effect_184741_test() -> Nil {

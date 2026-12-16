@@ -958,20 +958,18 @@ pub fn every_base_combat_property_is_the_last_creature_level_rows_value_at_its_i
 
 /// The Medic's maximum health at `level` in a Novice set (Medic, Exile), as the player's
 /// life reads it.
-fn medics_health_at(level level: Int) -> Result(Int, Nil) {
+fn medics_health_at(level level: Int) -> Result(Int, gear.HealthError) {
   let tables = fixture_tables.shared()
   let assert Ok(set) =
     list.find(novice_tables.sets(), fn(set) {
       set.class_id == 4 && set.faction_id == 167
     })
     as "the Novice sets hold a Medic of faction 167"
-  let _health =
-    gear.max_health(
-      tables:,
-      gear: gear.of_items(tables:, level:, items: held_at(set:, location: 0)),
-      level:,
-    )
-  panic as "stub: the Medic's health is worked out but not returned"
+  gear.max_health(
+    tables:,
+    gear: gear.of_items(tables:, level:, items: held_at(set:, location: 0)),
+    level:,
+  )
 }
 
 pub fn a_level_3_medics_health_is_the_clients_table_value_test() -> Nil {

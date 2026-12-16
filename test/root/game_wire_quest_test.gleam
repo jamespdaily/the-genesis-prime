@@ -446,9 +446,10 @@ pub fn the_exile_medic_row_reaches_the_baseline_quests_on_three_seeds_test() -> 
     })
     as "the baseline holds the Medic Exile row"
   // The Medic's dice come from its connection's seed, which the test's name, the seed name and
-  // the connection's ordinal fix. On this test's own name the seeds "exile 1", "exile 4" and
-  // "exile 5" killed the Medic three times on quest 3486 (as did "exile 6" and "exile 7"), while
-  // "exile 2", "exile 3" and the bare name finished; the three that killed are the ones kept.
+  // the connection's ordinal fix, but its fights also run on real time, so the same seed has
+  // both finished and died on quest 3486 in runs of the existing code. "exile 1", "exile 4" and
+  // "exile 5" died there in one run of the lone row (as did "exile 6" and "exile 7"), where
+  // "exile 2", "exile 3" and the bare name finished.
   // A lone Medic row stands for the sixth row of a half: each row has its own fresh server.
   let medic_row = list.filter(rows, fn(row) { row.key == "Medic Exile" })
   assert list.length(medic_row) == 1 as "the half holds one Medic row"
