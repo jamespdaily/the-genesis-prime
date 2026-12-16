@@ -44,11 +44,11 @@ pub type ChallengeRecord {
     cooldown_remaining_ms: Int,
     /// Open: What does the record's word at offset 0x48 hold? The client stores
     /// it and no reader of the saved C uses it, so the server sends 0.
-    cooldown_total_ms: Int,
+    word_48: Int,
     left_area_remaining_ms: Int,
     /// Open: What does the record's word at offset 0x50 hold? The client stores
     /// it and no reader of the saved C uses it, so the server sends 0.
-    left_area_total_ms: Int,
+    word_50: Int,
     first_tier_goal: Int,
     second_tier_goal: Int,
     third_tier_goal: Int,
@@ -92,21 +92,13 @@ pub fn write(writer writer: Writer, record record: ChallengeRecord) -> Writer {
     record.cooldown_remaining_ms,
     32,
   )
-  |> bit_stream.write_unsigned(
-    "cooldown_total_ms",
-    record.cooldown_total_ms,
-    32,
-  )
+  |> bit_stream.write_unsigned("word_48", record.word_48, 32)
   |> bit_stream.write_unsigned(
     "left_area_remaining_ms",
     record.left_area_remaining_ms,
     32,
   )
-  |> bit_stream.write_unsigned(
-    "left_area_total_ms",
-    record.left_area_total_ms,
-    32,
-  )
+  |> bit_stream.write_unsigned("word_50", record.word_50, 32)
   |> bit_stream.write_unsigned("first_tier_goal", record.first_tier_goal, 32)
   |> bit_stream.write_unsigned("second_tier_goal", record.second_tier_goal, 32)
   |> bit_stream.write_unsigned("third_tier_goal", record.third_tier_goal, 32)
@@ -159,18 +151,12 @@ pub fn read(reader: Reader) -> Result(#(ChallengeRecord, Reader), DecodeError) {
     reader,
     32,
   ))
-  use #(cooldown_total_ms, reader) <- result.try(bit_stream.read_unsigned(
-    reader,
-    32,
-  ))
+  use #(word_48, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(left_area_remaining_ms, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     32,
   ))
-  use #(left_area_total_ms, reader) <- result.try(bit_stream.read_unsigned(
-    reader,
-    32,
-  ))
+  use #(word_50, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(first_tier_goal, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     32,
@@ -203,9 +189,9 @@ pub fn read(reader: Reader) -> Result(#(ChallengeRecord, Reader), DecodeError) {
       active_remaining_ms:,
       active_duration_ms:,
       cooldown_remaining_ms:,
-      cooldown_total_ms:,
+      word_48:,
       left_area_remaining_ms:,
-      left_area_total_ms:,
+      word_50:,
       first_tier_goal:,
       second_tier_goal:,
       third_tier_goal:,
