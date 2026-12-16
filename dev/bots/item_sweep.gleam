@@ -409,19 +409,13 @@ pub fn gaps() -> List(gap.Entry) {
         <> int.to_string(agree.gap_count(gap: agree.NotBuiltBehind(first: 151)))
         <> " whose first refusal is 151 and "
         <> int.to_string(agree.gap_count(gap: agree.NotBuiltBehind(first: 281)))
-        <> " whose first is 281: the prerequisite is not evaluated for the bot, and the server's not-built answer comes before the client's refusal would, so the sweep cannot say whether the client would refuse first",
+        <> " whose first is 281: the prerequisite is not evaluated for the bot (except a caster prerequisite that asks only for no combat, which the bot meets and the rows leave out), and the server's not-built answer comes before the client's refusal would, so the sweep cannot say whether the client would refuse first",
     ),
     gap.Entry(
       area: "Item sweep",
-      missing: "the server refuses 28 to "
-        <> int.to_string(
-        agree.gap_count(gap: agree.LaterRefusal(server: 28, first: 151)),
-      )
-        <> " items whose rows put 151 first and "
-        <> int.to_string(
-        agree.gap_count(gap: agree.LaterRefusal(server: 28, first: 281)),
-      )
-        <> " whose rows put 281 first: the client tests the spell's prerequisites before the quest, the server's use rule tests the quest first, and the prerequisites are not evaluated for the bot, so whether the client's first refusal is 28 or the prerequisite is not settled",
+      missing: "the server answers 285 to "
+        <> int.to_string(agree.gap_count(gap: agree.NotBuiltBehind(first: 28)))
+        <> " items whose first refusal is the quest's 28: the client checks the spell before the quest, so a spell the server does not build answers 285 first and the sweep cannot say whether the spell's own checks would refuse",
     ),
     gap.Entry(
       area: "Item sweep",
@@ -461,7 +455,9 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item sweep",
-      missing: "the use of an item whose spell is cast at the ground carries position 0, 0, 0: the bot has no ground to pick, as the client does by the cursor",
+      missing: "the use of an item whose spell is cast at the ground carries position 0, 0, 0: the bot has no ground to pick, as the client does by the cursor, so the server refuses 91 to "
+        <> int.to_string(agree.gap_count(gap: agree.NoGroundPicked))
+        <> " item whose rows name a quest (item 5733 with Spell4 5640) where the spell's checks come before the quest's 28",
     ),
   ]
 }

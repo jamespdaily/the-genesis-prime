@@ -1092,6 +1092,10 @@ pub fn is_release(resolution resolution: Resolution) -> Bool {
   }
 }
 
+/// The caster's own checks of a press, in the client's order. `level_refusal` is the answer
+/// of an item's level test (`item_use.level_refusal`, CheckCastCaster `0x1403afb10`), which
+/// comes after the cooldown and the costs and before the weapon and the cast conditions
+/// (151, 281); none for a press of no item.
 pub fn verdict(
   cast cast: State,
   caster caster: Caster,
@@ -1099,6 +1103,7 @@ pub fn verdict(
   now_ms now_ms: Int,
   is_release is_release: Bool,
   target_subject target_subject: Option(prerequisite.Subject),
+  level_refusal level_refusal: Option(cast_result.CastResult),
 ) -> Verdict {
   let refused_life = spell_plan.refused_life(spell:, dead: caster.dead)
   use <- bool.guard(
@@ -1158,20 +1163,24 @@ pub fn verdict(
           <> ", which the server does not read",
       )
     None, Ok(paid) ->
-      case
-        cast_cost.lacks_the_weapon(spell:, caster:),
-        cast_cost.longest_left_ms(left:)
-      {
-        True, _ -> Refuse(result: cast_result.WeaponSlot)
-        False, 0 ->
-          cast_tick.cast_conditions(
-            cast:,
-            caster:,
-            spell:,
-            paid:,
-            target_subject:,
-          )
-        False, wait_ms -> Hold(wait_ms:)
+      case level_refusal {
+        Some(result) -> Refuse(result:)
+        None ->
+          case
+            cast_cost.lacks_the_weapon(spell:, caster:),
+            cast_cost.longest_left_ms(left:)
+          {
+            True, _ -> Refuse(result: cast_result.WeaponSlot)
+            False, 0 ->
+              cast_tick.cast_conditions(
+                cast:,
+                caster:,
+                spell:,
+                paid:,
+                target_subject:,
+              )
+            False, wait_ms -> Hold(wait_ms:)
+          }
       }
   }
 }
@@ -1191,7 +1200,15 @@ pub fn verdict_at(
   creature creature: Option(CreatureSeen),
 ) -> Verdict {
   let caster_verdict = fn() {
-    verdict(cast:, caster:, spell:, now_ms:, is_release:, target_subject: None)
+    verdict(
+      cast:,
+      caster:,
+      spell:,
+      now_ms:,
+      is_release:,
+      target_subject: None,
+      level_refusal: None,
+    )
   }
   let then_judged = fn(judge) {
     let found = caster_verdict()

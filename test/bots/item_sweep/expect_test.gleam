@@ -105,6 +105,27 @@ pub fn an_item_with_a_prerequisite_expects_refusal_17_or_a_cast_test() -> Nil {
     as "nothing refuses it, so its use is a cast"
 }
 
+/// Item2 7227's spell (Spell4 25506) holds caster prerequisite 390: one condition, type 28 with
+/// comparison 2, which the client passes for a unit that is out of combat
+/// (`Prerequisite.prerequisiteTypeId.28`, `0x1404a3045`). The bot stands out of combat, so the
+/// rows name no 151 for it: 7227's first refusal is its quest's 28 and 12229's (no quest) is
+/// none. Item 6991's caster prerequisite 3716 is of type 26, which the sweep does not
+/// evaluate: its rows still name 151 first.
+pub fn a_caster_prerequisite_of_not_in_combat_names_no_151_for_the_bot_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  assert the_item(item: 7227).caster_prerequisite_id == 390
+    as "the client's Spell4 25506 holds prerequisiteIdCasterCast 390"
+  assert expect.refusals(row: the_item(item: 7227), level: 50) == [28]
+    as "out of combat passes 390, so the quest's 28 is first"
+  assert expect.refusals(row: the_item(item: 12_229), level: 50) == []
+    as "no quest, so nothing refuses it"
+  assert the_item(item: 6991).caster_prerequisite_id == 3716
+    as "the client's Spell4 of item 6991 holds prerequisiteIdCasterCast 3716"
+  assert expect.refusals(row: the_item(item: 6991), level: 50) == [151, 28]
+    as "a prerequisite the sweep does not evaluate stays a refusal"
+}
+
 /// Item2 4268 holds quest2IdActivationRequired 2018, objective 0: a bot that holds no quest is
 /// refused 28 (ItemQuestRequirementsNotMet, `0x140398cc0`) and never 29 (the quest or its
 /// objective already done). An item with no quest is not refused 28.

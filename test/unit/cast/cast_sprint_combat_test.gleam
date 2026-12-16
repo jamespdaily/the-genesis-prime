@@ -250,6 +250,7 @@ pub fn the_press_checks_its_caster_gates_but_the_verdict_of_1316_is_not_built_wh
       now_ms: 1000,
       is_release: False,
       target_subject: None,
+      level_refusal: None,
     )
   {
     cast_state.NotBuilt(..) -> True
