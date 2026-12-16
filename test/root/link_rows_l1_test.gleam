@@ -127,11 +127,13 @@ fn first_charge_refused(
     [ms, ..rest] ->
       case
         client_connection.charge(
-          session: link,
           link:,
           now: step.Now(monotonic_ms: ms, filetime: 0),
-          about: step.no_one,
           relinked: fn(link) { link },
+          ended: client_connection.ended_at_once(
+            session: link,
+            about: step.no_one,
+          ),
         )
       {
         Ok(link) -> first_charge_refused(link:, index: index + 1, times: rest)
@@ -248,10 +250,9 @@ pub fn the_bytes_held_rows_test() -> Nil {
     let #(name, held, read, refused) = row
     let result =
       client_connection.hold(
-        session: Nil,
         held: <<0:size({ held * 8 })>>,
         bytes: <<0:size({ read * 8 })>>,
-        about: step.no_one,
+        ended: client_connection.ended_at_once(session: Nil, about: step.no_one),
       )
     case result {
       Ok(kept) -> {
@@ -311,11 +312,10 @@ fn frame_flow() -> client_connection.Flow(
     },
     charged: fn(session: Session) {
       client_connection.charge(
-        session:,
         link: session.link,
         now: step.Now(monotonic_ms: 0, filetime: 0),
-        about: step.no_one,
         relinked: fn(link) { Session(..session, link:) },
+        ended: client_connection.ended_at_once(session:, about: step.no_one),
       )
     },
     asking: fn(_) { False },
@@ -809,10 +809,15 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
           [StopsWaiting],
         ),
         #(
-          "the server stopping during an end's save goes on to the end",
+          "the server stopping during an end's save with no time to ask again goes on to the end with a warning",
           saving(lost),
           character_ask.StoppedWaiting,
-          [SaveDone(then: lost)],
+          [
+            warned(
+              "the place was not saved: the server's stop was noted before the ask",
+            ),
+            SaveDone(then: lost),
+          ],
         ),
         #(
           "the server stopping during the leave stops the connection",
@@ -863,9 +868,10 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
     ])
   let assert [
     character_rule.Log(level: LogError, text:),
+    character_rule.Log(level: LogWarning, ..),
     SaveDone(then: after_save.Playing),
   ] = outs
-    as "a place the database refused is an error line naming the constraint, then the player goes on"
+    as "a place the database refused is an error line naming the constraint and a warning that the place was not saved, then the player goes on"
   assert string.contains(text, "character_position_is_finite")
   // An end while an ask is out saves the place only while the player stands
   // in the world with nothing of its own saving it.

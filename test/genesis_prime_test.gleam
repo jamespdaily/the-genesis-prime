@@ -17,6 +17,7 @@ import support/item_sweep_support
 import support/literal_area
 import support/module_preload
 import support/spell_tables
+import support/world_content_support
 import tools/owned_test
 import unitest
 
@@ -149,10 +150,11 @@ pub fn main() -> Nil {
 /// test is open, and a build a test pays for is thrown away when the runner ends that test, so
 /// a build that takes most of the limit is made here, as a full run makes its tables, and each
 /// test of the part then runs under the limit by its own work. The item sweep's run (the
-/// items of every spell, 56 s alone) is such a build.
+/// items of every spell, 56 s alone) is such a build, and so is the world content of the
+/// world-data part (210 s on a CI run, which the part's first test paid for).
 pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
   let tags = tags_asked(arguments)
-  list.filter(["item_sweep"], list.contains(tags, _))
+  list.filter(["item_sweep", "world_data"], list.contains(tags, _))
 }
 
 /// The tags a run asks for: the argument after each `--tag`.
@@ -177,6 +179,17 @@ fn run_ahead_phase(phase: String) -> Nil {
           log: fixed_seed.new_log(),
         )
         let _run = item_sweep_support.run_of_all()
+        Nil
+      })
+    "world_data" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !world_content_support.present(), return: Nil)
+        fixed_seed.enter(
+          name: "world_data_run",
+          salt: fixed_seed.salt(),
+          log: fixed_seed.new_log(),
+        )
+        let _selection = world_content_support.selection()
         Nil
       })
     _ -> Nil
@@ -277,6 +290,8 @@ pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_tes
     as "the first run builds no sweep ahead"
   assert ahead_phases(["--tag", "serial"]) == []
     as "another tag's run builds none"
+  assert ahead_phases(["--tag", "world_data"]) == ["world_data"]
+    as "the world-data part's world content is built before the runner's limit starts counting"
   assert ahead_phases(["--tag", "vendor_sweep"]) == []
     as "the other sweeps' runs build none"
   assert ahead_phases(["--test", "a/b_test.c_test"]) == []

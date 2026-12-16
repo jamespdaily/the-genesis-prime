@@ -50,6 +50,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Faced(..)
     | message.MapChange(..)
     | message.Save(..)
+    | message.SaveRetry
     | message.Applied(..)
     | message.Chatted(..)
     | message.Told(..)
@@ -104,6 +105,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Faced(..)
     | message.MapChange(..)
     | message.Save(..)
+    | message.SaveRetry
     | message.Applied(..)
     | message.Chatted(..)
     | message.Told(..)

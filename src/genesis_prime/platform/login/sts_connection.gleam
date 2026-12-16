@@ -273,10 +273,9 @@ fn read(
   let session = Session(..session, status:)
   case
     client_connection.hold(
-      session:,
       held: session.pending,
       bytes: plain,
-      about: about_of(session),
+      ended: client_connection.ended_at_once(session:, about: about_of(session)),
     )
   {
     Error(handled) ->
@@ -329,11 +328,13 @@ fn flow(
     },
     charged: fn(session) {
       client_connection.charge(
-        session:,
         link: session.link,
         now:,
-        about: about_of(session),
         relinked: fn(link) { Session(..session, link:) },
+        ended: client_connection.ended_at_once(
+          session:,
+          about: about_of(session),
+        ),
       )
     },
     asking: fn(_) { False },

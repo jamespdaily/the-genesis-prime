@@ -38,6 +38,7 @@ import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/player/after_save.{type AfterSave}
+import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/class_resource
@@ -240,10 +241,11 @@ pub type Session {
     /// with the player in the world: the stay's timers are cancelled until `Resume`. Only a
     /// player in the world is paused.
     paused: Bool,
-    /// The node time by which the end in progress must have saved the player's place, when the
-    /// end was given less time than an ask gets (the server's stop leaves what its deadline
-    /// does): the save asked after the unit's report is bounded by it (`ask_deadline_ms`).
-    ending_by_ms: Option(Int),
+    /// The end in progress: the node time by which it must have saved the player's place, and
+    /// the notice of the cause that began it. The save asked after the unit's report is bounded
+    /// by the time (`ask_deadline_ms`), and the end's deadline timer ends the connection at it
+    /// (`end_deadline_due`).
+    ending: Option(EndBegun),
     /// The recoveries from the loss of the player's map, which outlive each map and unit: the
     /// connection's process holds them, as the character's state is rebuilt at every join.
     recoveries: Recoveries,
@@ -338,6 +340,17 @@ pub const loot_holder_timer = TimerId(17)
 /// number is the next free one after `loot_holder_timer`.
 pub const daily_login_timer = TimerId(18)
 
+/// The timer that fires when the place save that got no answer is asked again, while the player
+/// is in the world (genesis_prime/shared/player/save_retry). Its number is the next free one
+/// after `daily_login_timer`.
+pub const save_retry_timer = TimerId(19)
+
+/// The timer that fires when the end in progress has spent its time (`Session.ending`), while the
+/// connection holds a player whose end saves: it gives the end up with the notice of the first
+/// cause, so no lost timer or failed ask leaves the character in the world. Its number is the next
+/// free one after `save_retry_timer`.
+pub const end_deadline_timer = TimerId(20)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -357,8 +370,21 @@ pub fn report_deadline_of(timer timer: TimerId) -> Result(Int, Nil) {
   }
 }
 
+/// The end of a connection that has begun: its first cause's notice stands whatever causes
+/// follow, and the earliest deadline of the causes is its time.
+pub type EndBegun {
+  EndBegun(by_ms: Int, notice: Option(DisconnectReason))
+}
+
+/// The node time by which the end in progress must be over, when one has begun.
+pub fn ending_by_ms(session session: Session) -> Option(Int) {
+  option.map(session.ending, fn(begun) { begun.by_ms })
+}
+
 /// The timers the player's stay in the world runs, which the claim made again and the leaving
-/// of the world cancel and the claim starts again.
+/// of the world cancel and the claim starts again. The save retry's timer is not one of them: the
+/// character's rule alone starts and cancels it (`CancelsSaveRetry`), for an end's wait must run
+/// through a pause and a lost map.
 const stay_timers = [
   save_timer,
   quest_reset_timer,
@@ -474,8 +500,8 @@ pub fn misrouted(
 /// The time a character's ask gets from the time of the input: the settings' deadline, or what
 /// is left of the time the end in progress was given when that is less.
 pub fn ask_deadline_ms(session session: Session, now now: Now) -> Int {
-  case session.ending_by_ms {
-    Some(by_ms) ->
+  case session.ending {
+    Some(EndBegun(by_ms:, ..)) ->
       int.min(session.settings.ask_deadline_ms, by_ms - now.monotonic_ms)
     None -> session.settings.ask_deadline_ms
   }
@@ -543,6 +569,16 @@ pub fn after_save(character character: character.State) -> AfterSave {
     Some(then) -> then
     None ->
       panic as "a connection saves the place only with the character's save out"
+  }
+}
+
+/// Whether the character's save of the place got no answer and waits to be asked again when its
+/// retry timer fires (`character_rule.StartsSaveRetry`): its ask is not out, and it holds the
+/// request.
+pub fn waits_to_ask_again(session session: Session) -> Bool {
+  case character_of(session.status) {
+    Some(character.State(retry: Some(_), asking: None, ..)) -> True
+    Some(_) | None -> False
   }
 }
 
@@ -639,6 +675,7 @@ pub fn character_rules(
     dev_commands: session.settings.game.dev_commands,
     drops: session.settings.drops,
     bind_places: session.settings.bind_places,
+    ending_by_ms: ending_by_ms(session:),
     quests: character_rule.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,
       held_objectives: session.settings.held_objectives,
@@ -808,6 +845,8 @@ fn carried_save(
       case out {
         character_rule.CancelsReportDeadline(request:) ->
           carry(OwnEffect(CancelTimer(timer: report_deadline_timer(request:))))
+        character_rule.CancelsSaveRetry ->
+          carry(OwnEffect(CancelTimer(timer: save_retry_timer)))
         character_rule.StartsReportDeadline(request:) ->
           carry(
             OwnEffect(StartTimer(
@@ -855,6 +894,7 @@ fn carried_save(
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer
+        | character_rule.StartsSaveRetry(..)
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)
         | character_rule.MovesDeadline(..)
@@ -908,34 +948,144 @@ pub fn end_with(
     Some(#(level, text)) -> [log(session:, level:, text:)]
     None -> []
   }
-  case holds_a_player(session.status) {
-    None -> left(session:, lines: reason_line, notice: ending.notice)
-    Some(_) if within_ms <= 0 ->
+  case session.ending, holds_a_player(session.status) {
+    // A second cause while an end is begun: the first end's notice and save stand, the earlier
+    // deadline of the two bounds the end, and this cause only says its line. An end whose
+    // save is out cannot have its ask's deadline moved, so a cause with an earlier deadline
+    // ends the connection at once, as the store's worker is left to the stop's budget, with the
+    // first cause's notice. An end that waits for its report or its retry moves its deadline
+    // timer to the earlier one.
+    Some(EndBegun(by_ms:, notice: first)), _ ->
+      case session.status, now.monotonic_ms + within_ms < by_ms {
+        Waiting(..), True -> left(session:, lines: reason_line, notice: first)
+        InWorld(..), True ->
+          Continue(
+            Session(
+              ..session,
+              ending: Some(EndBegun(
+                by_ms: now.monotonic_ms + within_ms,
+                notice: first,
+              )),
+            ),
+            list.append(reason_line, [
+              OwnEffect(CancelTimer(timer: end_deadline_timer)),
+              OwnEffect(StartTimer(
+                timer: end_deadline_timer,
+                after_ms: int.max(within_ms, 0),
+              )),
+            ]),
+          )
+        Waiting(..), False | InWorld(..), False | NotPlaying, _ ->
+          Continue(session, reason_line)
+      }
+    None, None -> left(session:, lines: reason_line, notice: ending.notice)
+    None, Some(#(_, character, _)) if within_ms <= 0 ->
       left(
         session:,
-        lines: list.append(reason_line, [
-          log(
-            session:,
-            level: LogWarning,
-            text: "the end made no save of the place: no time was left before the stop's deadline",
-          ),
+        lines: list.flatten([
+          reason_line,
+          [
+            log(
+              session:,
+              level: LogWarning,
+              text: "the end made no save of the place: no time was left before the stop's deadline",
+            ),
+          ],
+          unknown_before_the_end(session:, character:),
         ]),
         notice: ending.notice,
       )
-    Some(#(holder, character, entered)) ->
+    None, Some(#(holder, character, entered)) ->
       saving(
         session: Session(
           ..session,
-          ending_by_ms: Some(now.monotonic_ms + within_ms),
+          ending: Some(EndBegun(
+            by_ms: now.monotonic_ms + within_ms,
+            notice: ending.notice,
+          )),
         ),
         now:,
         holder:,
         character:,
         entered:,
         notice: ending.notice,
-        before: reason_line,
+        before: list.append(reason_line, [
+          OwnEffect(StartTimer(timer: end_deadline_timer, after_ms: within_ms)),
+        ]),
         within_ms:,
       )
+  }
+}
+
+/// The end's deadline timer fired: the end has spent its time, with no ask answered that ended
+/// it, so the connection ends with the notice of the cause that began it. A warning says the place
+/// was not saved, or that it is unknown whether it was when an ask of it was out.
+pub fn end_deadline_due(session session: Session) -> exchange.Handled(Session) {
+  case session.ending {
+    None -> Continue(session, [])
+    Some(EndBegun(notice:, ..)) -> {
+      let saved = case character_of(session.status) {
+        Some(character.State(retry: Some(character.Retry(saved:, ..)), ..)) ->
+          saved
+        Some(_) | None -> character_ask.MaybeSaved
+      }
+      left(
+        session:,
+        lines: [
+          log(
+            session:,
+            level: LogWarning,
+            text: character_ask.unsaved_line(
+              saved:,
+              reason: "the end's time was spent before its save was answered",
+            ),
+          ),
+        ],
+        notice:,
+      )
+    }
+  }
+}
+
+/// Whether an end's save waits to be asked again and the end's deadline leaves no more than the
+/// wait between asks: the retry is asked again at once with what time is left (the retry's timer
+/// would fire after the deadline). An end with no time left is given up by its deadline's timer.
+pub fn end_retry_out_of_time(session session: Session, now now: Now) -> Bool {
+  case session.ending, character_of(session.status) {
+    Some(EndBegun(by_ms:, ..)),
+      Some(character.State(
+        retry: Some(character.Retry(then: after_save.Leaving(..), ..)),
+        asking: None,
+        ..,
+      ))
+    -> by_ms - now.monotonic_ms <= save_retry.retry_wait_ms
+    None, _ | Some(_), Some(_) | Some(_), None -> False
+  }
+}
+
+/// The warning of a periodic save whose ask got no answer in time and is waiting to be asked
+/// again, when the end that begins makes no save: the store may have committed it, so the line
+/// says it is unknown whether the place was saved.
+fn unknown_before_the_end(
+  session session: Session,
+  character character: character.State,
+) -> List(Effect(ConnectionEffect(Request))) {
+  case character.retry {
+    Some(character.Retry(
+      saved: character_ask.MaybeSaved,
+      then: after_save.Playing,
+      ..,
+    )) -> [
+      log(
+        session:,
+        level: LogWarning,
+        text: character_ask.unsaved_line(
+          saved: character_ask.MaybeSaved,
+          reason: "the store gave no answer in time",
+        ),
+      ),
+    ]
+    Some(_) | None -> []
   }
 }
 

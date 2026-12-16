@@ -1588,6 +1588,11 @@ pub fn place_saved() -> Outcome(Answer) {
   step.Answer(FromStore(ForMove(PlaceSaved)))
 }
 
+/// The store's answer to a save of the place, whatever it says.
+pub fn move_answered(answer answer: store.MoveAnswer) -> Outcome(Answer) {
+  step.Answer(FromStore(ForMove(answer)))
+}
+
 /// The connection after the client moved the player to x, y, z.
 pub fn moved_to(
   state state: game_connection.State,
@@ -4542,7 +4547,7 @@ pub fn session_in(
     ),
     plays: 0,
     paused: False,
-    ending_by_ms: None,
+    ending: None,
     recoveries: connection_state.no_recoveries,
     status:,
   )
