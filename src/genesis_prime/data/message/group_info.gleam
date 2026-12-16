@@ -2,11 +2,11 @@
 //// never edited by hand.
 ////
 //// A record inside a message body: a group as the client reads it when it
-//// joins: the group id, the flags word, the number of members, the largest
-//// size a group may have, four rule values, the members, the leader's
-//// identity, a realm id and the raid markers. Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's `0x140082950`
-//// names the record.
+//// joins: the group id, the flags word (bit 0 picks the player's slot for the
+//// group), the number of members, the largest size a group may have, four rule
+//// values, the members, the leader's identity, a realm id and the raid
+//// markers. Its fields are listed in `schema.toml` with the client's evidence,
+//// and the fact file's `0x140082950` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -21,6 +21,12 @@ import gleam/result
 pub type GroupInfo {
   GroupInfo(
     group_id: Int,
+    /// Open: Which bits of this flags word besides bit 0 does the client use?
+    /// Bit 0 is read by the handler 0x140602320: with it clear, or with no
+    /// current group, the group becomes the player's current group and
+    /// Group_Join is raised; with it set and a current group, the group takes
+    /// the second slot and Group_Join is not raised. The setter 0x14079eb30
+    /// keeps the whole word and no other bit was traced.
     group_flags: Int,
     max_size: Int,
     /// Open: Which GroupLib loot rule does this 3-bit value select? The reader

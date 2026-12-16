@@ -21784,10 +21784,10 @@ gap = "Read from the saved C; not run on an emulator. What the handler does with
 name = "HandleGroupRequestResult"
 
 ["0x140602320"]
-statement = "Handles message 0x427: makes the group object, keeps its largest size with 0x14079eb90 and raises Group_Join."
-proof = "Saved C of the handler."
+statement = "Handles message 0x427: makes the group object, keeps its largest size with 0x14079eb90 and raises Group_Join. Bit 0 of the group's flags word picks the player's slot for the group. With bit 0 clear, or when the player has no current group, the current group moves to the second slot, the new group becomes the current group and Group_Join is raised. With bit 0 set and a current group, the group held in the second slot is dropped with Group_Left (reason 3), the new group takes the second slot and Group_Join is not raised."
+proof = "Saved C 0x140602320.c: line 20 tests (flags byte & 1) == 0 or the current group (param_1 + 0x40) being 0. That branch copies the current group to the second slot (param_1 + 0x48, line 21, the old second-slot pointer is overwritten with no event) and stores the new group object at +0x40 (line 46). The other branch (lines 62 to 66) calls 0x140602ae0 with the second slot's group id (+0x48 of the held group) and the reason 3 when the slot is held, then stores the new group object at +0x48 (line 91). Group_Join, the markers and 0x140605020 run only when the new group is the one at +0x40 (line 147). The flags word is the one 0x14079eb30 keeps at +8 of the group object; the other bits are not read by this handler."
 grade = "fairly sure"
-gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+gap = "Read from the saved C; not run on an emulator. What the other bits of the flags word mean is not traced."
 name = "HandleGroupJoin"
 
 ["0x1406026e0"]
@@ -22092,7 +22092,7 @@ grade = "sure"
 
 ["vector.opcode.0x427.body"]
 statement = "Message 0x427's body read by the client: the identity realm 7 character 153 and a group (id 11259375, flags 5, largest size 5, rule values 1, 2, 3 and 1, members Aria and Bo, leader identity realm 7 character 73588229205, realm 7 and one marker 1 on unit 85), are the 2308 bits 07402600 00000000 00c07bf3 2a000000 00400100 00800000 00400100 0040341d 00554433 22110000 002f0000 00084100 72006900 6100a640 00200024 93a92a40 02001940 40198080 19c0c019 00011a40 c1015045 34231201 0000d0bc 0a001000 20003000 40005000 60007000 80009000 a000b000 c0003000 10000a00 00000c00 00001e00 00002000 00000400 00002c00 18000000 00000e80 4c000000 00000000 02000000 02218037 00532000 100092c9 54152001 800c20a0 0c40c00c 60e00c80 000da0e0 00a8229a 11890000 00685e05 00080010 00180020 00280030 00380040 00480050 00580060 00180008 00050000 00060000 000f0000 00100000 00020000 0016000c 00010000 00074015 d18c4804 0000c001 10000000 10000000 50050000 00 (289 bytes), which the reader takes back whole."
-proof = "The client's own reader 0x1400844f0 run through scripts/client_oracle.py check 1063 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 2308, total_bits 2312. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+proof = "The client's own reader 0x1400844f0 run through scripts/client_oracle.py check 1063 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 2308, total_bits 2312. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them. The flags word 5 is a test value: its bit 0 is set, and for a player with no current group the handler 0x140602320 still makes the new group the current one (saved C line 20), so the vector is a valid first group."
 grade = "sure"
 
 ["vector.opcode.0x405.body"]

@@ -4821,10 +4821,10 @@ fields = [
 [[record]]
 name = "group_info"
 evidence = "0x140082950"
-summary = "a group as the client reads it when it joins: the group id, the flags word, the number of members, the largest size a group may have, four rule values, the members, the leader's identity, a realm id and the raid markers"
+summary = "a group as the client reads it when it joins: the group id, the flags word (bit 0 picks the player's slot for the group), the number of members, the largest size a group may have, four rule values, the members, the leader's identity, a realm id and the raid markers"
 fields = [
   { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140082950", named_by = "0x140602320" },
-  { name = "group_flags", kind = "unsigned", bits = 32, evidence = "0x140082950", named_by = "0x14079eb30" },
+  { name = "group_flags", kind = "unsigned", bits = 32, evidence = "0x140082950", open = "Which bits of this flags word besides bit 0 does the client use? Bit 0 is read by the handler 0x140602320: with it clear, or with no current group, the group becomes the player's current group and Group_Join is raised; with it set and a current group, the group takes the second slot and Group_Join is not raised. The setter 0x14079eb30 keeps the whole word and no other bit was traced." },
   { name = "member_count", kind = "unsigned", bits = 32, evidence = "0x140082950", named_by = "0x140082950" },
   { name = "max_size", kind = "unsigned", bits = 32, evidence = "0x140082950", named_by = "0x14079eb90" },
   { name = "loot_rule", kind = "unsigned", bits = 3, evidence = "0x140082950", open = "Which GroupLib loot rule does this 3-bit value select? The reader keeps it and no handler use was traced." },
