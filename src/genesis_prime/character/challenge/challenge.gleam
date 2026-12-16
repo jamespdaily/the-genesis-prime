@@ -7,11 +7,12 @@
 //// 0xC5 activate ─▶ listed, in its area, under its limit, nothing else active ─▶ 0xC7 + 0xC6 kind 1
 //// a kill        ─▶ the target group holds the unit ─▶ 0xC7 (the count) + 0xC6 kind 9 for each tier
 ////                  reached, or 0xC7 + 0xC6 kind 8 + the reward track 0x7CD at the last tier
-//// the time limit, abandon, leaving the area ─▶ 0xC6 kind 4, 3 or 5, and no reward
+//// the time limit, abandon, leaving the area ─▶ 0xC7 with active 0, then 0xC6 kind 4, 3 or 5; the
+////                  time limit and leaving the area after a tier add that tier's reward points
 //// ```
 ////
 //// - **The first scope** is a Combat row (challengeTypeEnum 0) with no flags whose tiers all
-////   count above 0. The other rows need a public event, a path, a trigger volume or an item, which
+////   count above 0, that names a target group and has no trigger volume restriction. The other rows need a public event, a path, a trigger volume or an item, which
 ////   this rule does not read (`gaps`).
 //// - **The record** the client reads (`opcode.0xc7`, `challenge.record`): a record replaces the
 ////   challenge's entry; the tier goals are the ChallengeTier counts; a Combat challenge whose
@@ -37,6 +38,7 @@ import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
   ChallengeId, ChallengeTierId, GameFormulaId, RewardTrackId, TargetGroupId,
 }
+import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/target_group as target_group_table
@@ -54,12 +56,10 @@ import gleam/result
 /// duration; the client holds the duration in the record and the row has none.
 pub const time_limit_ms = 300_000
 
-/// The GameFormula row whose first integer is the points a completed challenge adds to its reward
-/// track, and the points when it holds none. A guess: bezgelor's formula for challenge reward
-/// points.
+/// The GameFormula row whose first three integers are the points the first, second and third tier
+/// add to the reward track. A guess: bezgelor's formula for challenge reward points and its
+/// per-tier reading; the load requires the row.
 pub const reward_formula = 1268
-
-const default_reward_points = 100
 
 /// The choices of 0xC5 the client sends (`opcode.0xc5`).
 const activate = 1
@@ -127,10 +127,16 @@ pub fn scope(tables tables: table_store.Tables, row row: Challenge) -> Scope {
   )
   use <- bool.guard(row.challenge_flags != 0, Outside(reason: OfFlags))
   let goals = goals(tables:, row:)
-  case goals == [] || list.any(goals, fn(goal) { goal <= 0 }) {
-    True -> Outside(reason: ZeroTier)
-    False -> First
-  }
+  use <- bool.guard(
+    goals == [] || list.any(goals, fn(goal) { goal <= 0 }),
+    Outside(reason: ZeroTier),
+  )
+  use <- bool.guard(row.target == 0, Outside(reason: NoTarget))
+  use <- bool.guard(
+    row.trigger_volume2_id_restriction != 0,
+    Outside(reason: InTriggerVolume),
+  )
+  First
 }
 
 /// The rows in the first scope whose worldZoneId is the zone or one of its parents, in id order.
@@ -192,6 +198,10 @@ pub fn requirements() -> List(table_store.Requirement) {
           _ -> 0
         }
       },
+    ),
+    formula_requirement.row_present(
+      from_table: "the challenge's reward points",
+      id: reward_formula,
     ),
   ]
 }
@@ -267,12 +277,6 @@ pub type Chosen {
   /// The choice is one the client's own code never sends: the connection ends.
   Malformed(why: String)
   Taken(step: Step)
-}
-
-/// The integers from `from` to `to`, both included; none when `to` is below `from`.
-fn between(from from: Int, to to: Int) -> List(Int) {
-  list.repeat(0, int.max(0, to - from + 1))
-  |> list.index_map(fn(_, index) { from + index })
 }
 
 /// The moment the active challenge runs out, or none.
@@ -363,7 +367,7 @@ fn record_of(
         tier_goal: goal_at(int.min(tiers, list.length(goals) - 1)),
         objective_percent: percent(count),
         tiers_achieved: tiers,
-        last_reward_tier: tiers,
+        last_reward_tier: int.max(0, tiers - 1),
         completion_count: completions,
       )
   }
@@ -418,32 +422,28 @@ fn completed(book book: Book, challenge_id challenge_id: Int) -> Int {
 /// The player entered a zone (the client's report, or the entry): the client's list becomes the
 /// zone's challenges. A list the client held is cleared first (kind 13 on id 0, a row the table
 /// does not have), and the challenge the player had started ends with kind 5 when the zone is
-/// outside its area. A zone whose list is the one the client holds sends nothing.
+/// outside its area (`ended`). A zone whose list is the one the client holds sends nothing.
 pub fn entered_zone(
   tables tables: table_store.Tables,
   book book: Book,
+  owner owner: Owner,
   now_ms now_ms: Int,
   world_zone_id world_zone_id: Int,
 ) -> Step {
   use <- bool.guard(book.zone == Some(world_zone_id), step(book:, frames: []))
   let rows = listed_in(tables:, world_zone_id:)
-  let #(book, left) = case book.active {
+  let Step(book: book, frames: left, unsent: unsent) = case book.active {
     Some(active) ->
       case row_of(tables:, challenge_id: active.challenge_id) {
         Ok(row) ->
           case in_area(tables:, row:, world_zone_id:) {
-            True -> #(book, [])
-            False -> #(Book(..book, active: None), [
-              event_frame(
-                challenge_id: active.challenge_id,
-                kind: kind_left_area,
-                value: 0,
-              ),
-            ])
+            True -> step(book:, frames: [])
+            False ->
+              ended(tables:, book:, owner:, row:, active:, kind: kind_left_area)
           }
-        Error(Nil) -> #(Book(..book, active: None), [])
+        Error(Nil) -> step(book: Book(..book, active: None), frames: [])
       }
-    None -> #(book, [])
+    None -> step(book:, frames: [])
   }
   let clear = case book.listed {
     [] -> []
@@ -455,25 +455,30 @@ pub fn entered_zone(
     [] -> []
     _ -> [records_frame(records: listing(tables:, book:, now_ms:, rows:))]
   }
-  step(book:, frames: list.flatten([left, clear, list_frames]))
+  Step(book:, frames: list.flatten([left, clear, list_frames]), unsent:)
 }
 
-/// The client's 0xC5 choice for a challenge.
+/// The client's 0xC5 choice for a challenge. The share answers 14 and 15 are the client's own
+/// sends for any nonzero id (its Lua calls them), so they get no frame and the connection goes on,
+/// row or not; the other choices need the Challenge row.
 pub fn chosen(
   tables tables: table_store.Tables,
   book book: Book,
+  owner owner: Owner,
   now_ms now_ms: Int,
   challenge_id challenge_id: Int,
   choice choice: Int,
 ) -> Chosen {
+  use <- bool.guard(
+    choice == accept_share || choice == reject_share,
+    Refused(why: "an answer to a share the server never sent"),
+  )
   case row_of(tables:, challenge_id:) {
     Error(Nil) -> Malformed(why: "the challenge has no Challenge row")
     Ok(row) ->
       case choice {
         _ if choice == activate -> activated(tables:, book:, now_ms:, row:)
-        _ if choice == abandon -> abandoned(book:, row:)
-        _ if choice == accept_share || choice == reject_share ->
-          Malformed(why: "an answer to a share the server never sent")
+        _ if choice == abandon -> abandoned(tables:, book:, owner:, row:)
         _ -> Malformed(why: "a choice the client's own code does not send")
       }
   }
@@ -525,32 +530,78 @@ fn activated(
   }
 }
 
-fn abandoned(book book: Book, row row: Challenge) -> Chosen {
+fn abandoned(
+  tables tables: table_store.Tables,
+  book book: Book,
+  owner owner: Owner,
+  row row: Challenge,
+) -> Chosen {
   case book.active {
     Some(active) if active.challenge_id == row.id ->
-      Taken(
-        step: step(book: Book(..book, active: None), frames: [
-          event_frame(challenge_id: row.id, kind: kind_abandoned, value: 0),
-        ]),
-      )
+      Taken(step: ended(
+        tables:,
+        book:,
+        owner:,
+        row:,
+        active:,
+        kind: kind_abandoned,
+      ))
     _ -> Refused(why: "the challenge is not active")
   }
 }
 
-/// The time limit: a firing at or after the active challenge's end ends it with kind 4 and no
-/// reward; a firing before it changes nothing.
-pub fn timer_due(book book: Book, now_ms now_ms: Int) -> Step {
+/// The time limit: a firing at or after the active challenge's end ends it with kind 4 (`ended`);
+/// a firing before it changes nothing.
+pub fn timer_due(
+  tables tables: table_store.Tables,
+  book book: Book,
+  owner owner: Owner,
+  now_ms now_ms: Int,
+) -> Step {
   case book.active {
     Some(active) if now_ms >= active.ends_at_ms ->
-      step(book: Book(..book, active: None), frames: [
-        event_frame(
-          challenge_id: active.challenge_id,
-          kind: kind_ended_by_time,
-          value: 0,
-        ),
-      ])
+      case row_of(tables:, challenge_id: active.challenge_id) {
+        Ok(row) ->
+          ended(tables:, book:, owner:, row:, active:, kind: kind_ended_by_time)
+        Error(Nil) -> step(book: Book(..book, active: None), frames: [])
+      }
     _ -> step(book:, frames: [])
   }
+}
+
+/// The active challenge ends by abandon (kind 3), by the time limit (kind 4) or by leaving the
+/// area (kind 5). The client's 0xC7 handler empties the type's active slot only on a record
+/// whose active word is 0 (the 0xC6 cases 3, 4 and 5 only remove the tracker), so the record goes
+/// first. An abandon shows no tier. The other two show the tiers reached: the client's cases 4
+/// and 5 play the fail sound for 0 and show the success for any other value
+/// (`challenge.record`), and add the points of the tiers reached to the reward track.
+fn ended(
+  tables tables: table_store.Tables,
+  book book: Book,
+  owner owner: Owner,
+  row row: Challenge,
+  active active: Active,
+  kind kind: Int,
+) -> Step {
+  let completions = completed(book:, challenge_id: row.id)
+  let #(shown, tiers) = case kind == kind_abandoned {
+    True -> #(Idle(completions:), 0)
+    False -> #(
+      Ended(count: active.count, tiers: active.tiers, completions:),
+      active.tiers,
+    )
+  }
+  let book = Book(..book, active: None)
+  let #(book, reward, unsent) = rewarded(tables:, book:, owner:, row:, tiers:)
+  Step(
+    book:,
+    frames: [
+      records_frame(records: [record_of(tables:, row:, shown:)]),
+      event_frame(challenge_id: row.id, kind:, value: 0),
+      ..reward
+    ],
+    unsent:,
+  )
 }
 
 /// A kill of a unit: it counts for the active challenge whose target group holds it.
@@ -591,7 +642,9 @@ fn counted(
   let tiers = list.count(goals, fn(goal) { goal <= count })
   let total = list.length(goals)
   let completions = completed(book:, challenge_id: row.id)
-  let reached = between(from: active.tiers, to: tiers - 1)
+  let reached =
+    int.range(from: active.tiers, to: tiers, with: [], run: list.prepend)
+    |> list.reverse
   case tiers >= total {
     False -> {
       let active = Active(..active, count:, tiers:)
@@ -620,7 +673,8 @@ fn counted(
           active: None,
           completions: dict.insert(book.completions, row.id, completions),
         )
-      let #(book, reward, unsent) = rewarded(tables:, book:, owner:, row:)
+      let #(book, reward, unsent) =
+        rewarded(tables:, book:, owner:, row:, tiers:)
       Step(
         book:,
         frames: list.flatten([
@@ -658,20 +712,25 @@ fn counted(
   }
 }
 
-/// The points a completion adds to the challenge's reward track and the 0x7CD that shows the
-/// track; a row with no reward track adds none, and a track whose rewards the tables cannot
-/// give a player is not sent, with the reason for the log.
+/// The points the tiers reached add to the challenge's reward track (the first `tiers` integers
+/// of GameFormula 1268) and the 0x7CD that shows the track; no tier or a row with no reward track
+/// adds none, and a track whose rewards the tables cannot give a player is not sent, with the
+/// reason for the log.
 fn rewarded(
   tables tables: table_store.Tables,
   book book: Book,
   owner owner: Owner,
   row row: Challenge,
+  tiers tiers: Int,
 ) -> #(Book, List(Frame), List(String)) {
-  use <- bool.guard(row.reward_track_id == 0, #(book, [], []))
-  let gained =
+  use <- bool.guard(row.reward_track_id == 0 || tiers <= 0, #(book, [], []))
+  let assert Ok(formula) =
     game_formula.get(tables:, id: GameFormulaId(reward_formula))
-    |> result.map(fn(formula) { formula.dataint0 })
-    |> result.unwrap(default_reward_points)
+    as "GameFormula 1268 is required at load (requirements)"
+  let gained =
+    [formula.dataint0, formula.dataint01, formula.dataint02]
+    |> list.take(tiers)
+    |> int.sum
   let held =
     { dict.get(book.points, row.reward_track_id) |> result.unwrap(0) } + gained
   let book =
@@ -694,15 +753,19 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Challenge log",
-      missing: "the server plays only the Combat rows with no flags whose tiers all count above 0, 113 of the 643 Challenge rows; the others are never listed: 47 rows of type 1, 214 rows of type 2, 5 rows of type 4, 75 rows of type 5 and 16 rows of type 7 need an ability, a public event, a path, an item or a checklist, 153 rows of type 0 with flags set need a trigger volume, a time tier or a start by a kill, and 20 rows of type 0 with a tier that counts 0 hold a tier no count can reach",
+      missing: "the server plays only the Combat rows with no flags whose tiers all count above 0, that name a target group and have no trigger volume restriction, 111 of the 643 Challenge rows; the others are never listed: 47 rows of type 1, 214 rows of type 2, 5 rows of type 4, 75 rows of type 5 and 16 rows of type 7 are of a type whose start and count rule the client's tables do not give, 153 rows of type 0 with flags set hold a flag whose meaning is not read, and 20 rows of type 0 with a tier that counts 0 hold a tier no count can reach; 2 rows of type 0 with no flags and tiers above 0 are left out: a row with no target (row 750) has no kill that counts, and a row with a trigger volume restriction (row 248) needs a position the rule does not read",
     ),
     gap.Entry(
       area: "Challenge log",
-      missing: "a started challenge has no cooldown, no start location and no shared start: a challenge is started at any place of its area, the share choices (0xC5 14 and 15) end the connection, and the shares 0xA9 and 0xAA are never sent; the server's guesses are the 300000 ms time limit, a kill of a unit in the row's target group counting 1, and a leave of the area that ends the challenge at once with no grace time",
+      missing: "a started challenge has no cooldown, no start location and no shared start: a challenge is started at any place of its area, the share choices (0xC5 14 and 15) get no frame and keep the connection, and the shares 0xA9 and 0xAA are never sent; the server's guesses are the 300000 ms time limit, a kill of a unit in the row's target group counting 1, a leave of the area that ends the challenge at once with no grace time, and an end by the time limit or by leaving the area after a tier that shows the success the client's case reads and adds the points of the tiers reached",
     ),
     gap.Entry(
       area: "Challenge log",
-      missing: "completions and reward points are kept only for the stay: a completion limit counts the completions of the stay, the points a completion adds (the first integer of GameFormula 1268, 100 when the row has none, a guess) are shown by one 0x7CD and are lost when the character leaves the map, and the reward track holds no claim of a milestone",
+      missing: "completions and reward points are kept only for the stay: a completion limit counts the completions of the stay, the points of each tier reached (the first, second and third integer of GameFormula 1268 for the first, second and third tier, a guess) are shown by one 0x7CD and are lost when the character leaves the map, and the reward track holds no claim of a milestone",
+    ),
+    gap.Entry(
+      area: "Challenge log",
+      missing: "31 rows of the first scope name a reward track with no reward row (tracks 29, 31, 32, 34): a completion adds their points and sends no 0x7CD, and whether the client accepts an entry with no reward ids is not settled",
     ),
   ]
 }

@@ -6953,7 +6953,9 @@ fn timer_fired(
         now:,
         before: None,
         step: challenge.timer_due(
+          tables: rules.tables,
           book: state.challenges,
+          owner: track_owner(state:),
           now_ms: now.monotonic_ms,
         ),
       )
@@ -7991,6 +7993,7 @@ fn challenge_chosen(
     challenge.chosen(
       tables: rules.tables,
       book: state.challenges,
+      owner: track_owner(state:),
       now_ms: now.monotonic_ms,
       challenge_id:,
       choice:,
@@ -8077,6 +8080,7 @@ fn challenge_entered(
     step: challenge.entered_zone(
       tables: rules.tables,
       book: state.challenges,
+      owner: track_owner(state:),
       now_ms: now.monotonic_ms,
       world_zone_id:,
     ),

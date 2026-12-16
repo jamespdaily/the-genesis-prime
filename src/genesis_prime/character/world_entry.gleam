@@ -193,7 +193,9 @@ import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
-import genesis_prime/character/reward/contract_track.{TrackOwner}
+import genesis_prime/character/reward/contract_track.{
+  type TrackOwner, TrackOwner,
+}
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
@@ -1002,6 +1004,15 @@ fn character_number(character: Character) -> Int {
   store.character_id_number(character.character_id)
 }
 
+/// The character the reward tracks are chosen for.
+fn track_owner(character character: Character) -> TrackOwner {
+  TrackOwner(
+    character_number: character_number(character),
+    class_id: character.class_id.value,
+    faction_id: character.faction_id,
+  )
+}
+
 /// The items by location, then bag index, the order the client is sent them in.
 fn in_sending_order(items: List(store.HeldItem)) -> List(store.HeldItem) {
   list.sort(items, fn(first, second) {
@@ -1223,11 +1234,7 @@ fn joining_a_play(
       case
         contract_track.entries(
           tables:,
-          owner: TrackOwner(
-            character_number: character_number(character),
-            class_id: character.class_id.value,
-            faction_id: character.faction_id,
-          ),
+          owner: track_owner(character:),
           held: reward_tracks.kept,
         )
       {
@@ -1508,6 +1515,7 @@ pub fn joined(
             challenge.entered_zone(
               tables:,
               book: challenge.new(),
+              owner: track_owner(character:),
               now_ms: now.monotonic_ms,
               world_zone_id: start_place.world_zone_id(place),
             )
