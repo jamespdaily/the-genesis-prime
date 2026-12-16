@@ -42,7 +42,7 @@ all the runs together: once it has passed, runs not yet started do not start, an
 of setup less the 300 seconds a run already going at the budget may still take. A run still
 going after GENESIS_REPEAT_RUN_SECONDS (default 300) is killed so the job ends, and is
 reported as a failed run; one whose log has not yet the warm-up notice of every phase (test/genesis_prime_test.gleam
-prints "warm-up done: PHASE after N ms" as each ends) is reported as a warm-up stall in that phase, not as a test that never ended. A file whose every test is skipped (or that has none) runs 0 tests;
+prints "warm-up done: PHASE after N ms" as each ends) is reported as a warm-up stall in that phase, not as a test that never ended. A file whose every test is skipped (or that has none, so unitest says "No tests matched file") runs 0 tests;
 it is reported as "not repeated", never as passed, and its later runs do not start.
 
 Each failing run is printed as soon as it ends: its file, seed, why it failed (failing
@@ -123,6 +123,8 @@ SKIP_VARIABLES = (
 # unitest's status line: "6 passed, no failures", "0 passed, no failures, 12 skipped",
 # "5 passed, 1 failures".
 PASSED_COUNT = re.compile(r"^(\d+) passed, ", re.MULTILINE)
+# unitest's line, with exit status 1, for a file with no test function: a support module named *_test.gleam.
+NO_TESTS_MATCHED = re.compile(r"^\s*No tests matched file ", re.MULTILINE)
 FAILING_TEST = re.compile(r"^\s*\d+\) (\S+) \(", re.MULTILINE)
 FAILURES_MARK = "Failures:"
 EXCERPT_LINES = 60
@@ -273,6 +275,9 @@ def execute(run: Run, logs: Path, seconds: int, without_tests: set[str], deadlin
         except subprocess.TimeoutExpired:
             return Outcome(run, "timed_out", "still going after %d seconds and was killed" % seconds, log)
     if done.returncode != 0:
+        if NO_TESTS_MATCHED.search(log.read_text(errors="replace")):
+            without_tests.add(run.file)
+            return Outcome(run, "no_tests", "", log)
         timed_out = TIMED_OUT.search(log.read_text(errors="replace"))
         if timed_out is not None:
             return Outcome(run, "failed", "a test timed out after %sms" % timed_out.group(1), log)
