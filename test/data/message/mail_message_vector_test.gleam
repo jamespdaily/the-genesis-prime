@@ -43,11 +43,7 @@ import tools/coverage/sent_message
 import tools/owned_test
 
 /// The ten item ids of a send: 80 raw bytes, all 0 for a plain mail.
-const no_items = <<
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
->>
+const no_items = <<0:size(640)>>
 
 /// The bits of a wide text of these characters.
 fn text_bits(text text: String) -> List(#(Int, Int)) {

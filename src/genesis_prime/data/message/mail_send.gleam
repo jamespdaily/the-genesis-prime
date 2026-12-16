@@ -1,5 +1,5 @@
-//// A placeholder for the codec `schema.toml` generates for this message: the type is
-//// the real one and the functions refuse everything.
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
 ////
 //// Message 0x0168 (mail_send), client to server: the client sends a mail: the
 //// recipient's name and realm name, the subject and the message, the gift
@@ -13,6 +13,7 @@
 //// `opcode.0x168` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import gleam/result
 
 /// The message's number.
 pub const message_id = 0x0168
@@ -34,12 +35,62 @@ pub type MailSend {
   )
 }
 
-/// The message's bytes: the codec is not written, so this refuses every message.
-pub fn encode(message _message: MailSend) -> Result(BitArray, EncodeError) {
-  Error(bit_stream.WrongByteCount(field: "mail_send", expected: 0, actual: 0))
+/// The message as the bytes of its body, or the first field that cannot be
+/// written.
+pub fn encode(message: MailSend) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.write_wide_text("recipient_name", message.recipient_name)
+  |> bit_stream.write_wide_text(
+    "recipient_realm_name",
+    message.recipient_realm_name,
+  )
+  |> bit_stream.write_wide_text("subject", message.subject)
+  |> bit_stream.write_wide_text("body", message.body)
+  |> bit_stream.write_unsigned("gift_amount", message.gift_amount, 64)
+  |> bit_stream.write_unsigned(
+    "cash_on_delivery_amount",
+    message.cash_on_delivery_amount,
+    64,
+  )
+  |> bit_stream.write_unsigned("delivery_speed", message.delivery_speed, 2)
+  |> bit_stream.write_unsigned("mailbox_unit_id", message.mailbox_unit_id, 32)
+  |> bit_stream.write_raw_bytes("item_ids", message.item_ids, 80)
+  |> bit_stream.finish
 }
 
-/// The message of a body: the codec is not written, so this refuses every body.
-pub fn decode(body _body: BitArray) -> Result(MailSend, DecodeError) {
-  Error(bit_stream.EndOfData)
+/// The message read from the bytes of a body, or why they are not one.
+pub fn decode(body: BitArray) -> Result(MailSend, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(recipient_name, reader) <- result.try(bit_stream.read_wide_text(reader))
+  use #(recipient_realm_name, reader) <- result.try(bit_stream.read_wide_text(
+    reader,
+  ))
+  use #(subject, reader) <- result.try(bit_stream.read_wide_text(reader))
+  use #(body, reader) <- result.try(bit_stream.read_wide_text(reader))
+  use #(gift_amount, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
+  use #(cash_on_delivery_amount, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    64,
+  ))
+  use #(delivery_speed, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    2,
+  ))
+  use #(mailbox_unit_id, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    32,
+  ))
+  use #(item_ids, reader) <- result.try(bit_stream.read_raw_bytes(reader, 80))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(MailSend(
+    recipient_name:,
+    recipient_realm_name:,
+    subject:,
+    body:,
+    gift_amount:,
+    cash_on_delivery_amount:,
+    delivery_speed:,
+    mailbox_unit_id:,
+    item_ids:,
+  ))
 }

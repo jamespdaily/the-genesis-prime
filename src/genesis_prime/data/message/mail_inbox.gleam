@@ -1,5 +1,5 @@
-//// A placeholder for the codec `schema.toml` generates for this message: the type is
-//// the real one and the functions refuse everything.
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
 ////
 //// Message 0x05A3 (mail_inbox), server to client: mail for the inbox: a flag
 //// that the mail is new (the client raises its new-mail event with it) and the
@@ -9,6 +9,7 @@
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/mail_entry.{type MailEntry}
+import gleam/result
 
 /// The message's number.
 pub const message_id = 0x05A3
@@ -20,12 +21,24 @@ pub type MailInbox {
   MailInbox(new_mail: Int, mails: List(MailEntry))
 }
 
-/// The message's bytes: the codec is not written, so this refuses every message.
-pub fn encode(message _message: MailInbox) -> Result(BitArray, EncodeError) {
-  Error(bit_stream.WrongByteCount(field: "mail_inbox", expected: 0, actual: 0))
+/// The message as the bytes of its body, or the first field that cannot be
+/// written.
+pub fn encode(message: MailInbox) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.write_unsigned("new_mail", message.new_mail, 1)
+  |> bit_stream.write_array("mails", message.mails, 32, mail_entry.write)
+  |> bit_stream.finish
 }
 
-/// The message of a body: the codec is not written, so this refuses every body.
-pub fn decode(body _body: BitArray) -> Result(MailInbox, DecodeError) {
-  Error(bit_stream.EndOfData)
+/// The message read from the bytes of a body, or why they are not one.
+pub fn decode(body: BitArray) -> Result(MailInbox, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(new_mail, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(mails, reader) <- result.try(bit_stream.read_array(
+    reader,
+    32,
+    mail_entry.read,
+  ))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(MailInbox(new_mail:, mails:))
 }
