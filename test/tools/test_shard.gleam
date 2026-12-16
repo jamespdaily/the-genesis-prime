@@ -3,7 +3,8 @@
 //// reports a test of another shard skipped before its body starts.
 ////
 //// The modules of `heavy_modules` are placed first, biggest first (equal seconds by
-//// name), each on the shard with the least seconds so far (a tie to the lower number).
+//// name), each on the shard with the least seconds so far, counting the seconds
+//// `hashed_loads` gives it (a tie to the lower number).
 //// Every other module goes to shard `h mod N + 1`, with `h = (31 * h + byte) mod 1000003`
 //// over its path below `test/` without `.gleam`, so a module keeps its shard when others
 //// are added or removed.
@@ -44,44 +45,60 @@ pub fn parse(text text: String) -> Option(#(Int, Int)) {
 }
 
 /// The modules the greedy placement puts first, each with the seconds of its tests in
-/// CI run 49630557407 (the check of the branch that holds the split of the bot measure's
-/// twelve-row test into two six-row halves; the summary's thirty slowest modules, all from
-/// the one run so the seconds share a scale). The tail of the other modules has no
-/// measure and goes by hash. The thirty split 825.8, 828.9 and 828.4 seconds over
-/// three shards.
+/// CI run 49677581161 (the check of the branch that holds the split of the bot measure
+/// and the unitest 2 timings; the summaries' ten slowest modules of each of the three
+/// shards, thirty in all, from the one run so the seconds share a scale). The tail of
+/// the other modules has no measure and goes by hash.
 pub fn heavy_modules() -> List(#(String, Float)) {
   [
-    #("root/game_connection_viewers_test", 214.3),
-    #("root/content/content_load_test", 174.7),
-    #("bots/quest_plan_test", 154.7),
-    #("character/quest/objective_test", 143.2),
-    #("shared/creature/spawn_summon_test", 137.4),
-    #("shared/creature/spawn_test", 128.7),
-    #("shared/unit/player_streams_test", 128.5),
-    #("platform/store/account_store_test", 117.4),
-    #("shared/spell/spell_area_test", 113.8),
-    #("root/migration_start_test", 101.3),
-    #("shared/spell/table_value_test", 100.2),
-    #("tools/message_codec_test", 79.8),
-    #("shared/item/item_property_test", 78.3),
-    #("shared/spell/spell_plan_lasting_test", 72.9),
-    #("character/quest/quest_turn_in_test", 66.6),
-    #("shared/spell/spell_plan_periodic_proxy_test", 60.6),
-    #("bots/sitting_bot_test", 59.5),
-    #("map/objective_spawn_test", 56.3),
-    #("scripts/data/apply_migrations_test", 53.9),
-    #("root/sigterm_test", 52.3),
-    #("tools/wire_replay_test", 50.9),
-    #("root/unit_take_test", 49.6),
-    #("shared/creature/creature_special_test", 47.5),
-    #("root/game_wire_ability_test", 43.1),
-    #("character/achievement_earn_test", 41.4),
-    #("shared/spell/spell_plan_later_test", 39.8),
-    #("platform/store/pool_outage_store_test", 36.0),
-    #("character/ability/limited_action_set_test", 29.2),
-    #("platform/socket/wire_session_test", 27.7),
-    #("shared/spell/spell_plan_test", 23.5),
+    #("root/content/content_load_test", 104.1),
+    #("character/ability/limited_action_set_test", 71.8),
+    #("character/quest/objective_test", 63.8),
+    #("shared/unit/player_streams_test", 62.3),
+    #("bots/quest_plan_test", 60.1),
+    #("shared/spell/spell_area_test", 59.2),
+    #("shared/creature/spawn_test", 57.4),
+    #("root/game_connection_viewers_test", 53.4),
+    #("shared/spell/table_value_test", 48.8),
+    #("shared/spell/spell_plan_lasting_test", 48.4),
+    #("tools/wire_replay_test", 48.4),
+    #("platform/store/account_store_test", 46.8),
+    #("map/objective_spawn_test", 44.5),
+    #("scripts/data/apply_migrations_test", 43.5),
+    #("root/sigterm_test", 40.9),
+    #("tools/message_codec_test", 40.0),
+    #("root/migration_start_test", 36.4),
+    #("root/unit_take_test", 36.0),
+    #("platform/store/pool_outage_store_test", 35.2),
+    #("character/achievement_earn_test", 34.3),
+    #("character/item/random_stat_test", 32.4),
+    #("priv/migrations/named_schemas_test", 30.7),
+    #("shared/item/item_property_test", 29.6),
+    #("character/quest/quest_turn_in_test", 28.4),
+    #("shared/spell/spell_plan_later_test", 25.2),
+    #("platform/socket/wire_session_test", 21.5),
+    #("map/map_test", 20.8),
+    #("tools/coverage_type_test", 20.7),
+    #("shared/creature/creature_special_test", 19.5),
+    #("bots/sitting_bot_test", 18.7),
   ]
+}
+
+/// The seconds of the hashed modules each shard of `count` held in that run (a shard's
+/// total test time less the seconds of the thirty heavy modules it held): the heavy
+/// modules are placed on top of them, so the shards' totals come out level. Only the
+/// split in three is measured; another count starts at 0.
+fn hashed_loads(count: Int) -> List(Float) {
+  case count {
+    3 -> [680.8, 848.4, 553.7]
+    _ -> list.map(number_support.counting(from: 1, count: count), fn(_) { 0.0 })
+  }
+}
+
+/// The seconds of every module each shard of `count` holds, from shard 1: the heavy
+/// modules and the hashed ones.
+pub fn total_loads(count count: Int) -> List(Float) {
+  list.map2(heavy_loads(count:), hashed_loads(count), float.add)
 }
 
 /// The seconds of heavy modules each shard of `count` holds, from shard 1.
@@ -115,24 +132,18 @@ fn placement(count: Int) -> List(#(String, Int, Float)) {
       other -> other
     }
   })
-  |> list.fold(
-    #(
-      [],
-      list.map(number_support.counting(from: 1, count: count), fn(_) { 0.0 }),
-    ),
-    fn(state, heavy) {
-      let #(placed, loads) = state
-      let shard = least_loaded(loads)
-      let loads =
-        list.index_map(loads, fn(load, index) {
-          case index + 1 == shard {
-            True -> load +. heavy.1
-            False -> load
-          }
-        })
-      #([#(heavy.0, shard, heavy.1), ..placed], loads)
-    },
-  )
+  |> list.fold(#([], hashed_loads(count)), fn(state, heavy) {
+    let #(placed, loads) = state
+    let shard = least_loaded(loads)
+    let loads =
+      list.index_map(loads, fn(load, index) {
+        case index + 1 == shard {
+          True -> load +. heavy.1
+          False -> load
+        }
+      })
+    #([#(heavy.0, shard, heavy.1), ..placed], loads)
+  })
   |> fn(state) { list.reverse(state.0) }
 }
 
