@@ -147,9 +147,15 @@ pub type Zone {
 /// A whisper sent and not yet answered, by the speaker's own number: the slot
 /// the client keeps the line in, the target's name as sent, which 0x1d9 names,
 /// and whether it has a text: an empty whisper is answered only when its target
-/// is not found.
+/// is not found. `items` are the records of the links in it, which the speaker's own 0x1c2 carries
+/// when the target answers.
 pub type PendingWhisper {
-  PendingWhisper(chat_message_id: Int, target_name: List(Int), with_text: Bool)
+  PendingWhisper(
+    chat_message_id: Int,
+    target_name: List(Int),
+    with_text: Bool,
+    items: List(ChatItemRecord),
+  )
 }
 
 /// One player's chat while in the world: who speaks, the channels the server
@@ -336,7 +342,7 @@ pub fn take(
     LineAsked(line:) ->
       line_sent(chat:, sent: line, tables:, dev_commands:, items:)
     WhisperAsked(whisper:) ->
-      whisper_sent(chat:, sent: whisper, realm_name:, connection:)
+      whisper_sent(chat:, sent: whisper, realm_name:, connection:, items:)
   }
 }
 
@@ -355,6 +361,7 @@ fn whisper_sent(
   sent sent: SendWhisper,
   realm_name realm_name: String,
   connection connection: ConnectionId,
+  items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
   let channel_type = case sent.account {
     1 -> chat_channel.AccountWhisper
@@ -385,18 +392,26 @@ fn whisper_sent(
   case target {
     Error(Nil) -> #(chat, [Send(whisper_failed_frame(sent:))])
     Ok(target_name) -> {
+      let #(formats, records) = linked(formats: sent.formats, items:)
       let line =
         Line(
           channel_type: chat_channel.Whisper,
           channel_id: 0,
           text: sent.text,
-          formats: sent.formats,
+          formats:,
         )
       let folded_target = character_name.fold(name: target_name)
       case folded_target == folded(chat) {
-        True -> #(chat, whisper_to_oneself(chat:, sent:, line:))
+        True -> #(chat, whisper_to_oneself(chat:, sent:, line:, records:))
         False ->
-          whisper_to_another(chat:, sent:, line:, folded_target:, connection:)
+          whisper_to_another(
+            chat:,
+            sent:,
+            line:,
+            records:,
+            folded_target:,
+            connection:,
+          )
       }
     }
   }
@@ -409,6 +424,7 @@ fn whisper_to_another(
   chat chat: Chat,
   sent sent: SendWhisper,
   line line: Line,
+  records records: List(ChatItemRecord),
   folded_target folded_target: String,
   connection connection: ConnectionId,
 ) -> #(Chat, List(Effect)) {
@@ -425,6 +441,7 @@ fn whisper_to_another(
           chat_message_id: sent.chat_message_id,
           target_name: sent.target_name,
           with_text: sent.text != [],
+          items: records,
         ),
       ),
     ),
@@ -449,6 +466,7 @@ fn whisper_to_oneself(
   chat chat: Chat,
   sent sent: SendWhisper,
   line line: Line,
+  records records: List(ChatItemRecord),
 ) -> List(Effect) {
   case sent.text {
     [] -> []
@@ -458,14 +476,12 @@ fn whisper_to_oneself(
         speaker: chat.speaker,
         line:,
       )),
-      Send(
-        accepted_as(
-          name: chat.speaker.name,
-          chat:,
-          chat_message_id: sent.chat_message_id,
-          items: [],
-        ),
-      ),
+      Send(accepted_as(
+        name: chat.speaker.name,
+        chat:,
+        chat_message_id: sent.chat_message_id,
+        items: records,
+      )),
     ]
   }
 }
@@ -610,7 +626,8 @@ fn line_sent(
 /// reader's own items and shows as plain text when it is not held (`0x140409330`, case 9). Each
 /// is told as a type 8 format whose record builds the link without a lookup (`0x1404112e0`), and
 /// the speaker's 0x1c2 carries the same record, which its client rewrites the kept line's type 9
-/// format by (`0x140403400`, opcode.0x1c2). A type 9 link of a guid the speaker does not hold is
+/// format by (`0x140403400`, opcode.0x1c2), one record for each distinct guid because the client
+/// takes the first record of a guid. A type 9 link of a guid the speaker does not hold is
 /// dropped from what readers are told and gets no record: this is the server's choice, with
 /// bezgelor's drop as the lead, because a reader's client would look the guid up among its own
 /// items and could show the reader's own item for a guid that collides. Formats of every other
@@ -631,6 +648,14 @@ fn linked(
           case list.find(items, fn(item) { item.item_guid == item_guid }) {
             Ok(item) -> {
               let record = item_record(item)
+              let records = case
+                list.any(records, fn(held: ChatItemRecord) {
+                  held.item_guid == item_guid
+                })
+              {
+                True -> records
+                False -> [record, ..records]
+              }
               #(
                 [
                   chat_format.ItemRecord(
@@ -642,7 +667,7 @@ fn linked(
                   ),
                   ..told
                 ],
-                [record, ..records],
+                records,
               )
             }
             Error(Nil) -> kept
@@ -1104,14 +1129,12 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
       answered(chat:, whisper:, answer: fn(pending) {
         case pending.with_text {
           True -> [
-            Send(
-              accepted_as(
-                name:,
-                chat:,
-                chat_message_id: pending.chat_message_id,
-                items: [],
-              ),
-            ),
+            Send(accepted_as(
+              name:,
+              chat:,
+              chat_message_id: pending.chat_message_id,
+              items: pending.items,
+            )),
           ]
           False -> []
         }
