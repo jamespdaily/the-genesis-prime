@@ -828,7 +828,7 @@ fn what(kind kind: Kind) -> String {
     Joining -> "the map's join"
     Informing(..) -> "the character info lookup"
     Finding(..) -> "the find of a character by name"
-    Listing(..) -> "the write of a friend entry"
+    Listing(..) -> "the write of a friend, ignore or rival entry"
     Settling -> "dev command !settle"
   }
 }
