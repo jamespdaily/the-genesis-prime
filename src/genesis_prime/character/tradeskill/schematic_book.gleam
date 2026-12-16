@@ -7,22 +7,27 @@
 ////                                  ─▶ Learned(0x85F's fields)  the store is asked, then the set and the frame follow
 //// taught(known, tables, recipes) ─▶ the set with the new ones, a 0x85F for each, the ids with no row
 //// judged(tables, stored) ─▶ the set the character enters with, and the ids that lost their row
+//// learned_by_the_client(tables, measured) ─▶ the recipes the client adds for itself at those tiers
 //// ```
 ////
 //// - **The set** is the TradeskillSchematic2 ids the character learned, kept as the store holds them
 ////   (character_schematic) and added to once the store has saved them.
 //// - **A recipe is told when the set lacks it, whether or not the store held it**: the client's
-////   learned list holds what the login list (0x856) names and what a 0x085F told it in this
-////   login, so a recipe the set lacks is one the client lacks (`opcode.0x85f`, 0x1405e4cd0).
-////   A recipe the set holds is told nothing: the set holds only recipes this login told the client
-////   or the entry loaded, which `tradeskill_book.login_list` names to the client or the client
-////   learns for itself at the login (`0x1405e4cd0`), and the client's list appends with no check
-////   for a duplicate (0x140003460), so a second frame would double its entry.
+////   learned list holds what the login list (0x856) names, what it learns for itself and what a
+////   0x085F told it in this login, so a recipe the set lacks is one the client lacks
+////   (`opcode.0x85f`, 0x1405e4cd0). The set holds those the client learns for itself
+////   (`learned_by_the_client`, derived from the book and never stored: the login at each record,
+////   a 0x0860 tier change in `0x1405e52f0`), the ones the entry loaded and the ones told. A recipe
+////   the set holds is told nothing, and the client's list appends with no check for a duplicate
+////   (0x140003460), so a second frame would double its entry.
 //// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and the row's vectorX and
-////   vectorY: the client's own Lua documentation of a schematic names them its position on the
-////   crafting map, and the table holds non-zero values on the 507 variant rows and 0.0 on the
-////   base rows. The client's reader of the two floats was not traced; they stay open in the
-////   schema (`opcode.0x85f`, 0x1403b6760).
+////   vectorY. The client stores the two floats with the recipe in the discovered list of the
+////   tradeskill (0x1403b6760). The one reader found, 0x14059e9a0 (line 392), first sets a pair of
+////   floats from the row's own vectorX and vectorY (words 0x14 and 0x15), and then (line 514), for
+////   a row whose flag word 8 has bit 2 set and whose id is in the list the caller passes, replaces
+////   that pair with the stored entry's two floats when 0x1405e5f20 finds one. So the frame's floats
+////   stand where the row's vectorX and vectorY would. What that function does with the pair
+////   afterwards is open: its saved C reads it nowhere after line 514.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -34,6 +39,7 @@ import genesis_prime/data/table/id.{TradeskillSchematic2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -140,6 +146,25 @@ pub fn judged(
   Judged(known: set.from_list(kept), dropped:)
 }
 
+/// The TradeskillSchematic2 ids the client learns for itself, given the tier it measures for each
+/// tradeskill (`measured`, by tradeskill id): every row with flags bit 0 whose tier is at most the
+/// measured tier of its tradeskill, and none of a tradeskill `measured` lacks (`0x1405e4cd0.auto_learn`
+/// at the login, `0x1405e52f0` at a 0x0860; flags bit 0 is `TradeskillSchematic2.flags.0.counts`).
+pub fn learned_by_the_client(
+  tables tables: table_store.Tables,
+  measured measured: Dict(Int, Int),
+) -> Set(Int) {
+  tradeskill_schematic2.all(tables)
+  |> list.filter(fn(row) {
+    case int.bitwise_and(row.flags, 1), dict.get(measured, row.trade_skill_id) {
+      1, Ok(tier) -> row.tier <= tier
+      _, _ -> False
+    }
+  })
+  |> list.map(fn(row) { row.id })
+  |> set.from_list
+}
+
 /// 0x085F for a recipe learned.
 pub fn frame(message message: SchematicLearned) -> Frame {
   Frame(
@@ -153,7 +178,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Crafting recipes",
-      missing: "what the client does with the two floats of the learned-recipe message (0x85F): the server writes the schematic row's vectorX and vectorY, and no reader of the floats was traced",
+      missing: "what the client does with the two floats of the learned-recipe message (0x85F): the server writes the schematic row's vectorX and vectorY, because 0x14059e9a0 takes the row's pair first and replaces it with the stored pair (line 514, via 0x1405e5f20) for a row with bit 2 of its flag word 8 and an id in the list its caller passes; where that pair goes after line 514 is not traced",
     ),
     gap.Entry(
       area: "Crafting recipes",

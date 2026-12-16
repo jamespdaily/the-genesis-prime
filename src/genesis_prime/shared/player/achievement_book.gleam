@@ -147,7 +147,31 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click) and 44 (a checklist of recipes, ticked by the character learning one): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one) and 54 (the character's level): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 2 progress of the 2 rows that name no TargetGroup: Achievements 1457 and 2676 have objectId 0, so no kill or use ticks them",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 2 progress of a zone entered: a TargetGroup of type 1, 3, 9, 10, 11 or 12 holds a creature, so no TargetGroup holds a zone, and a zone entered ticks no type 2 row",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 2 progress in play: 76 of the 292 type 2 rows that name a TargetGroup (the 292 listed ones with objectId over 0) have no spawn row in the world data the server imported whose unit the group holds (measured on the play database's 11,889 distinct creature and faction pairs of its spawn rows, read as units of creature set 0), so no kill in play completes them; 4 of the 76 hold no Creature2 row at all",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 2 progress of a creature used: a use counts no type 2 row (a marked guess: all 90 retail texts of type 2 rows read Kill, Defeat or Destroy, and bezgelor maps type 2 to kills only), so a type 2 row whose text names a use is never completed",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 42 and type 54 progress of a character already at or past the row's level is missing: a row completes only by a level rise or a reputation gain, so a character at or past the level before the server counted it never completes the row, and at level 50 nothing can rise again, so the rows of value 50 (3386, 4242, 6110, 6113, 7072 and 7157) are never completed; a rise or a gain lost by a refused save or a lost answer is lost for good",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 75 progress of the 3 rows (Achievements 4260, 4276 and 4277, \"Earn N platinum\", counted in copper): there is no single event of credits earned, so no rule counts them",
     ),
     gap.Entry(
       area: "Achievements",
@@ -163,7 +187,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 1 and type 5 progress of a group: a kill ticks only the player the kill's credit names (the killing blow's), a server guess as experience works the same way, so a group member who did not strike the blow gets nothing",
+      missing: "type 1, type 2 and type 5 progress of a group: a kill ticks only the player the kill's credit names (the killing blow's), a server guess as experience works the same way, so a group member who did not strike the blow gets nothing",
     ),
     gap.Entry(
       area: "Achievements",
@@ -171,15 +195,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "progress of types 1, 5, 8, 16 and 44 that a crash or a lost answer loses: the creatures a kill owes, the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
+      missing: "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
     ),
     gap.Entry(
       area: "Achievements",
       missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose prerequisite names the prerequisite type 193 or 290, which the gate cannot read: the 10 rows behind type 290 are never ticked, and the 32 rows behind an or of type 193 and a level are ticked only at a level their other condition holds at, otherwise they are logged once as unread",
-    ),
-    gap.Entry(
-      area: "Achievements",
-      missing: "type 1 progress of a counter of more than one kill: Achievement 3567 (value 50) waits for part-way progress, which no rule writes, so a kill of its creature does not change it",
     ),
     gap.Entry(
       area: "Achievements",

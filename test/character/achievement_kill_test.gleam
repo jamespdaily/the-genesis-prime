@@ -574,6 +574,70 @@ pub fn a_not_held_or_refused_answer_changes_nothing_and_sends_nothing_test() -> 
   )
 }
 
+pub fn a_stale_epoch_or_a_refused_save_counts_nothing_and_sends_no_frame_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A type 2 row of value 2 over a group of the beast, held part way with word A 1: the next kill
+  // would complete it, so the count the answer must not apply is visible.
+  use tables <- achievement_support.with_listed_and_added(
+    added: [
+      achievement_support.AddedGroup(
+        target_group_id: 30_001,
+        type_id: 1,
+        words: [beast],
+      ),
+    ],
+    listed: [
+      achievement_support.group_listing(id: 20_001, group: 30_001, value: 2),
+    ],
+  )
+  let before = achievement_support.ticked(id: 20_001, word_a: 1)
+  let asked =
+    asked(
+      tables:,
+      held: [before],
+      creatures: [beast],
+      now: world_entry_support.now(),
+    )
+  assert asked.changes
+    == [
+      achievement_support.held(
+        id: 20_001,
+        word_a: 2,
+        completed: world_entry_support.filetime,
+      ),
+    ]
+    as "the kill counts the second of two and completes the row, in the ask"
+  list.each(
+    [
+      #(
+        "NotHeld (a stale epoch)",
+        store.AchievementsNotHeld,
+        Log(
+          level: LogWarning,
+          text: "the save of the achievements 20001 changed nothing: a later login holds the character",
+        ),
+      ),
+      #(
+        "Refused",
+        store.AchievementsRefused(constraint: "a_check"),
+        Log(
+          level: LogError,
+          text: "the database refused the save of the achievements 20001 by the constraint a_check; nothing was saved",
+        ),
+      ),
+    ],
+    fn(row) {
+      let #(name, answer, line) = row
+      let #(state, outs) =
+        after(asked:, message: driver.an_achievements_answer(answer:))
+      assert outs == [line] as { name <> ": the line and no frame" }
+      assert state.achievements == [before]
+        as { name <> ": the count stays as it was, word A 1" }
+      assert state.asking == None as { name <> ": the ask is over" }
+    },
+  )
+}
+
 pub fn a_row_behind_an_unread_prerequisite_is_logged_once_and_asks_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows =
