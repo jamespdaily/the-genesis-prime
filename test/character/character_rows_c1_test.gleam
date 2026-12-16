@@ -501,6 +501,7 @@ fn a_camp_and_a_watch_that_ends_answer_each_pending_whisper() -> Nil {
   let assert [
     character_rule.Chatted(chat.LeaveGroup(name)),
     character_rule.Chatted(chat.LeaveGroup(zone)),
+    character_rule.Chatted(chat.LeaveGroup(realm)),
     character_rule.Chatted(chat.Unwatch(first_watch)),
     character_rule.ToLink(link_message.Frames([first])),
     character_rule.Chatted(chat.Unwatch(second_watch)),
@@ -516,6 +517,7 @@ fn a_camp_and_a_watch_that_ends_answer_each_pending_whisper() -> Nil {
       incarnation: driver.speaker().incarnation,
       top_zone_id: driver.top_zone_4961,
     )
+  assert realm == step.RealmChannel(33)
   assert first_watch == step.WatchId(101) && second_watch == step.WatchId(102)
   failed(first, "Cd Ef")
   failed(second, "Gh Ij")

@@ -2277,11 +2277,11 @@ fn depart(
   // The settle reads the entry's writes up to the pong, so the clock moves on only after
   // the connection has written all of them.
   Ok(
-    settle(
-      read_until(bot, what: "0x1bc of the landing", found: fn(frames) {
-        list.any(frames, fn(frame) { frame.message_id == 0x01BC })
-      }),
-    ),
+    settle(read_until(
+      bot,
+      what: "0x1bc of the landing",
+      found: game_client.entry_ended,
+    )),
   )
 }
 

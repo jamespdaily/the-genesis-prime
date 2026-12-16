@@ -1153,7 +1153,7 @@ fn tell(
   request request: request,
 ) -> Nil {
   case to {
-    step.Connection(..) | step.ZoneChannel(..) -> {
+    step.Connection(..) | step.ZoneChannel(..) | step.RealmChannel(..) -> {
       let _delivered = connection.settings.deliver(to, request)
       Nil
     }

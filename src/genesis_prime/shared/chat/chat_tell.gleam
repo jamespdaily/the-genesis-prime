@@ -61,6 +61,10 @@ pub type Tell {
   /// top zone `top_zone_id`. A member whose own run or top zone is another by
   /// now drops it, and so does the speaker's own connection.
   ZoneLine(speaker: Speaker, top_zone_id: Int, line: Line)
+  /// A line on a realm-wide channel, to every member of the channel's
+  /// `RealmChannel` group, in any map or run. The speaker's own connection drops
+  /// it.
+  RealmLine(speaker: Speaker, line: Line)
   /// A whisper, to the connection whose player is named: `whisper` is the
   /// speaker's own number of it, which the replies carry, and `from` the
   /// speaker's connection, which they go to.

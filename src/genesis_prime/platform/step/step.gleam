@@ -300,7 +300,7 @@ pub type ConnectionEffect(request) {
   /// through the way to `to` that the rule's open watch on `to` found, so the
   /// rule watches `to` before it tells; a tell with no such watch, or after the
   /// process has ended, is dropped with a warning, and a rule that must know
-  /// watches it. A `Connection`, a `Unit` and a `ZoneChannel` need no watch: the shell
+  /// watches it. A `Connection`, a `Unit`, a `ZoneChannel` and a `RealmChannel` need no watch: the shell
   /// sends the tell through the registry, to the connection, to the unit's one
   /// member or to every member of the group. The process takes it as `ServiceEvent`'s `Told`.
   Tell(to: Address, request: request)
@@ -312,7 +312,7 @@ pub type ConnectionEffect(request) {
   /// which can be a watch on a connection that is ending.
   TellWatched(watch: WatchId, request: request)
   /// Make this connection's process a member of the registry's group at
-  /// `address`, which only a `CharacterNamed` or a `ZoneChannel` names. The
+  /// `address`, which only a `CharacterNamed`, a `ZoneChannel` or a `RealmChannel` names. The
   /// group holds the process until it leaves it or ends: the registry notices
   /// an end by itself, so a connection that crashes leaves every group it
   /// joined.
@@ -483,6 +483,10 @@ pub type Address {
   /// that each connection joins and leaves by its own effects. A tell to it
   /// goes to every member, and needs no watch.
   ZoneChannel(map: MapId, incarnation: Int, top_zone_id: Int)
+  /// The connections whose players hold the realm-wide chat channel of this
+  /// ChatChannel row (`channel_type`, its row id): a group of the connections'
+  /// registry, joined and left as `ZoneChannel` is, that spans every map and run.
+  RealmChannel(channel_type: Int)
 }
 
 /// One connection, unique for the node's life; the shell picks it when it

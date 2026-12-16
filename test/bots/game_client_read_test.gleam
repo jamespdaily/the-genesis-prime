@@ -150,6 +150,9 @@ pub fn the_innate_passives_cast_is_dropped_only_after_the_0x61_of_an_entry_test(
     bare(0x07FE),
     bare(0x01DA),
     bare(0x01BC),
+    bare(0x01BC),
+    bare(0x01BC),
+    bare(0x01BC),
   ]
   let kept = [
     bare(0x00AD),
@@ -157,6 +160,9 @@ pub fn the_innate_passives_cast_is_dropped_only_after_the_0x61_of_an_entry_test(
     bare(0x07F4),
     bare(0x0061),
     bare(0x01DA),
+    bare(0x01BC),
+    bare(0x01BC),
+    bare(0x01BC),
     bare(0x01BC),
   ]
   // The character writes the daily login window's state after the unit's burst

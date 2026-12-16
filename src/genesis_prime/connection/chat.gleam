@@ -6,9 +6,9 @@
 ////
 //// - **Chat** is a feature of its own (genesis_prime/character/chat/chat): the character keeps its
 ////   chat, and takes 0x1c3 and 0x1d4, the WorldZone id the client reports (0xF2 and 0x63A,
-////   the first 0xF2 of a stay also writes the zone channel's 0x1BC again) and what other
+////   the first 0xF2 of a stay also writes each joined channel's 0x1BC again) and what other
 ////   connections tell it (`SentByChat`). Its effects here are the tells (`TellChat`, to a
-////   `ZoneChannel` and to a whisper's `CharacterNamed`), the watch on a whisper's target and
+////   `ZoneChannel`, the realm's `RealmChannel` and to a whisper's `CharacterNamed`), the watch on a whisper's target and
 ////   the `JoinGroup` and `LeaveGroup` of the player's groups. A line the player says goes to its
 ////   unit as `Say`, whose `TellSay` to the player's map relays it to each viewer for the viewer's
 ////   stay as `SentByLine`, which the unit writes (genesis_prime/unit/sight/unit_sent). The player joins its groups as the entry burst is written and leaves

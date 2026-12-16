@@ -1,0 +1,18 @@
+# Every 0x01BC the server wrote in the sitting 2026-12-02-214834-play-ebf30d2ff89a5d8561dcb93f50f6e8cdbf56f387 (a recording of this server).
+# visit: the connection's map visit, counted from 1; each visit holds the entry burst's 0x01BC and the one the first 0xF2 of the stay brought.
+# record: the frame's record number in the sitting.
+connection	visit	record	channel_type	channel_id	name
+87	1	598	9	1	
+87	1	1257	9	1	
+1290	1	1850	9	1	
+1290	1	2535	9	1	
+1290	2	9261	9	1	
+1290	2	15070	9	1	
+1290	3	17933	9	1	
+1290	3	23419	9	1	
+1290	4	24369	9	1	
+1290	4	29900	9	1	
+38321	1	38406	9	1	
+38321	1	44308	9	1	
+47513	1	47629	9	1	
+47513	1	54090	9	1	

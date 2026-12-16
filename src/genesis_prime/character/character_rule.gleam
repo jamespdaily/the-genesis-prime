@@ -1842,7 +1842,10 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
         tell: chat_tell.NotHeard(whisper:),
       )),
     ]
-    chat_tell.ZoneLine(..) | chat_tell.Heard(..) | chat_tell.NotHeard(..) -> []
+    chat_tell.ZoneLine(..)
+    | chat_tell.RealmLine(..)
+    | chat_tell.Heard(..)
+    | chat_tell.NotHeard(..) -> []
   }
 }
 

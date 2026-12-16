@@ -121,7 +121,7 @@ fn killed_for_a_drop(
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
       && list.length(game_client.creatures_created_in(frames:)) >= 1
     })
   let assert [beast] = game_client.creatures_created_in(frames: entry)

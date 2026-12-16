@@ -120,7 +120,7 @@ pub fn bind_at_the_terminal(time time: driven_time.Time) -> Bound {
   game_wire_support.send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
     })
   let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
   let assert Ok(terminal_id) =
