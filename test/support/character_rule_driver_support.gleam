@@ -172,6 +172,19 @@ pub fn achievement_ask_for(
   )
 }
 
+/// The ask of the end of an input after `state`, as the rule makes it for these changes, or no
+/// ask when there are none.
+pub fn achievement_saves_for(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldAchievement),
+) -> List(Out) {
+  case changes {
+    [] -> []
+    _ -> [achievement_ask_for(state:, rules:, changes:)]
+  }
+}
+
 /// The asks of a step's outs that save achievements.
 pub fn achievement_saves(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {

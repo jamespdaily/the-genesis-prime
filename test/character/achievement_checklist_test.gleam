@@ -496,18 +496,6 @@ fn spent(
   answered
 }
 
-/// The ask of the end of the input after `state`, or none when there are no changes.
-fn saves_for(
-  state state: State,
-  rules rules: character_rule.Rules,
-  changes changes: List(HeldAchievement),
-) -> List(Out) {
-  case changes {
-    [] -> []
-    _ -> [driver.achievement_ask_for(state:, rules:, changes:)]
-  }
-}
-
 fn drained(state state: State, rules rules: character_rule.Rules) -> List(Out) {
   let #(_, outs) = driver.steps(state:, rules:, messages: [loot.end_of_input()])
   driver.achievement_saves(outs:)
@@ -535,7 +523,7 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
   assert gained.achievements_owed == [ItemGained(gained_item)]
     as "a gain of Item2 37649 owes the gain of it, not its use"
   assert drained(state: gained, rules:)
-    == saves_for(state: gained, rules:, changes: [
+    == driver.achievement_saves_for(state: gained, rules:, changes: [
       achievement_support.ticked(id: 20_011, word_a: 1),
     ])
     as "the end of the input saves bit 0 of the type 9 row alone, in one ask"
@@ -544,7 +532,7 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
   assert consumed.achievements_owed == [ItemUsed(used_item)]
     as "the saved spend of Item2 13025 owes the use of it, not the gain"
   assert drained(state: consumed, rules:)
-    == saves_for(state: consumed, rules:, changes: [
+    == driver.achievement_saves_for(state: consumed, rules:, changes: [
       achievement_support.ticked(id: 20_012, word_a: 1),
     ])
     as "the end of the input saves bit 0 of the type 80 row alone, in one ask"

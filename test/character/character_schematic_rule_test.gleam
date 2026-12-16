@@ -571,19 +571,6 @@ fn learned_answer(
   character_message.Answered(Answered(ForSchematics(answer)))
 }
 
-/// The ask of the end of an input after `state`, as the rule makes it for these changes, or no
-/// ask when there are none.
-fn saves_for(
-  state state: State,
-  rules rules: character_rule.Rules,
-  changes changes: List(HeldAchievement),
-) -> List(Out) {
-  case changes {
-    [] -> []
-    _ -> [driver.achievement_ask_for(state:, rules:, changes:)]
-  }
-}
-
 type Owing {
   Owing(
     answer: store.SchematicsAnswer,
@@ -663,7 +650,11 @@ pub fn a_learn_owes_the_schematic_when_the_store_added_it_or_already_held_it_and
       let #(drained, drain) =
         driver.steps(state: answered, rules:, messages: [end_of_input()])
       assert driver.achievement_saves(outs: drain)
-        == saves_for(state: answered, rules:, changes: row.changes)
+        == driver.achievement_saves_for(
+          state: answered,
+          rules:,
+          changes: row.changes,
+        )
         as { row.why <> ": the end of the input saves what is owed" }
       assert drained.achievements_owed == []
         as { row.why <> ": and the queue is empty" }
@@ -754,7 +745,11 @@ pub fn a_spend_that_teaches_two_schematics_owes_each_one_a_slot_names_and_drains
       let #(drained, drain) =
         driver.steps(state: answered, rules:, messages: [end_of_input()])
       assert driver.achievement_saves(outs: drain)
-        == saves_for(state: answered, rules:, changes: row.changes)
+        == driver.achievement_saves_for(
+          state: answered,
+          rules:,
+          changes: row.changes,
+        )
         as { row.why <> ": one ask holds every change" }
       assert drained.achievements_owed == []
         as { row.why <> ": and the queue is empty" }
@@ -810,7 +805,7 @@ pub fn a_schematic_no_slot_names_owes_nothing_and_asks_nothing_test() -> Nil {
     let #(drained, outs) =
       driver.steps(state: after, rules:, messages: [end_of_input()])
     assert driver.achievement_saves(outs:)
-      == saves_for(state: after, rules:, changes:)
+      == driver.achievement_saves_for(state: after, rules:, changes:)
       as { route <> ": the end of the input asks only for what a slot names" }
     assert drained.achievements_owed == [] as route
   }
