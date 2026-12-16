@@ -65,9 +65,11 @@
 ////   the rest as copies (genesis_prime/unit/player/copies).
 //// - **Every effect is an `Out` in the order made**; the host carries each out at once and
 ////   takes the unit's `Applied` before the next input.
-//// - **The achievements of a kill, a zone and a use** are owed here too, and no process waits
-////   for them: the creature a kill's credit names, the zone a report names with the zones above
-////   it (`top_zone.chain`), and the creature a use of its own counts are queued
+//// - **The achievements of a kill, a zone, a use and a level** are owed here too, and no process
+////   waits for them: the creature a kill's credit names (as a creature and as the unit a
+////   TargetGroup holds), the zone a report names with the zones above it (`top_zone.chain`),
+////   the creature a use of its own counts (the same two ways) and the level a rise reaches are
+////   queued
 ////   (`State.achievements_owed`), each only when a slot names it, and the end of the input takes
 ////   the queue after the quests and before the drops, when no ask is out and no draw is being
 ////   answered (`Completing`). The tick is one batch for every subject owed against the entries
@@ -79,6 +81,9 @@
 ////   when the player's own use of the creature made it, never a use by an item, and never the
 ////   quest advance that carries a use. The completion's time is
 ////   the draining input's FILETIME.
+//// - **A turn-in's achievements** are decided with its save (`achievements_earned`): the quest,
+////   the level its experience reaches when it rose, and the reputation level of each faction it
+////   gave reputation to, against the standing the turn-in leaves (`faction_level.of_reputation`).
 //// - **A kill's drop** is decided here, at the character that takes the kill, and no process
 ////   waits for it: a creature with a list owes the killer one pick of it for each item a kill
 ////   drops (`State.loot_owed`), and the end of the input starts the first when nothing else
@@ -1995,6 +2000,14 @@ fn gained(
       rest_experience: progress.rest_experience,
       loaded: store.Character(..state.loaded, level: progress.level),
     )
+  // A rise is the character's own event for the level rows (types 54).
+  let state = case rose {
+    True ->
+      achievements_owed_by(state:, rules:, subjects: [
+        achievement_earn.LevelReached(level: progress.level),
+      ])
+    False -> state
+  }
   let #(state, written) = case rose {
     False -> {
       let #(state, outs) =
@@ -3753,10 +3766,25 @@ fn achievements_earned(
         level: turn_in.credited.progress.level,
       ),
     )
-  achievement_earn.earned(
+  let level = turn_in.credited.progress.level
+  let reached = case level > state.loaded.level {
+    True -> [achievement_earn.LevelReached(level:)]
+    False -> []
+  }
+  let standings =
+    list.map(turn_in.gains, fn(gain) {
+      achievement_earn.ReputationLevel(
+        faction2_id: gain.faction2_id,
+        level: faction_level.of_reputation(reputation: gain.after),
+      )
+    })
+  achievement_earn.earned_by(
     tables: rules.tables,
     held: state.achievements,
-    quest_id: turn_in.quest_id,
+    subjects: [
+      achievement_earn.Quest(quest_id: turn_in.quest_id),
+      ..list.append(reached, standings)
+    ],
     asker: asker_of(state: after, rules:, place: facts.place),
     now_filetime: now.filetime,
   )
