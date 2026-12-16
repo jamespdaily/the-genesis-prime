@@ -586,6 +586,8 @@ pub fn use_item(
     Option(Int),
     fn(Int) -> prerequisite.Verdict,
   ) -> Result(Spell4Id, item_use.Refusal),
+  late_check late_check: fn(Item2Id, Spell4Id, Int, Option(Int)) ->
+    Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
@@ -601,6 +603,7 @@ pub fn use_item(
     caster:,
     held_at:,
     check:,
+    late_check:,
     activations:,
     shortcuts:,
     item_cast_of:,
@@ -675,6 +678,8 @@ fn item_used(
     Option(Int),
     fn(Int) -> prerequisite.Verdict,
   ) -> Result(Spell4Id, item_use.Refusal),
+  late_check _late_check: fn(Item2Id, Spell4Id, Int, Option(Int)) ->
+    Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,

@@ -346,6 +346,17 @@ pub fn item_use_message(
           prerequisite:,
         )
       },
+      late_check: fn(item, spell4_id, charges, target_checklist_index) {
+        item_use.late_check(
+          tables:,
+          item:,
+          spell4_id:,
+          charges:,
+          player_level: caster.player.level,
+          quests: caster.quests,
+          target_checklist_index:,
+        )
+      },
       activations: unit_settings.activations(unit_settings:),
       shortcuts: unit_settings.shortcut_spells(unit_settings:),
       item_cast_of: fn(item) {

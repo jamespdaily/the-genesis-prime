@@ -22,14 +22,13 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/step/step.{LogWarning, Now}
 import genesis_prime/root/server
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
-import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press as cast_press
@@ -453,31 +452,9 @@ fn cannon_clicked(
 }
 
 /// The state of a player under a live cast of Spell4 56662, the spell Prerequisite 23269
-/// names: a cast aimed at the caster, which the cast of the first ability stands in for with
-/// that spell's id, as a spell that leaves the caster free (`free_while_live`), which blocks
-/// no press (`cost.casting`).
+/// names (`support.under_a_cast_of`).
 fn under_a_cast_of_56662(at ms: Int) -> cast_state.State {
-  let #(state, _) =
-    support.pressed_raw(
-      state: cast_state.new(),
-      caster: support.caster(),
-      bag_index: 0,
-      target: 0,
-      at: ms,
-    )
-  cast_state.State(
-    ..state,
-    casts: dict.map_values(state.casts, fn(_, live) {
-      cast_state.Live(
-        ..live,
-        spell: spell_plan.Spell(
-          ..live.spell,
-          spell4_id: Spell4Id(56_662),
-          free_while_live: True,
-        ),
-      )
-    }),
-  )
+  support.under_a_cast_of(spell4_id: 56_662, at: ms)
 }
 
 /// The activations the state holds, by cast id.

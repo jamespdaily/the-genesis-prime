@@ -645,3 +645,42 @@ pub fn a_second_item_place_the_client_never_sends_is_refused_whatever_the_level_
     == Error(NotSentByClient)
     as "a player below the item's level 10 is still sent no second place by the client: the body is not the client's"
 }
+
+/// The grenade with the charges, the level and the quest that StartItemUseCast (`0x140398cc0`)
+/// tests after the spell's press check: the late checks refuse 25 for an item holding no
+/// charge, then 26 for a player below the item's level, then the quest's 28.
+pub fn the_late_checks_refuse_charges_25_before_level_26_before_the_quest_28_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- fixture_tables.changed(table: "Item2", id: grenade, with: [
+    #("maxCharges", Integer(99)),
+    #("requiredLevel", Integer(10)),
+  ])
+  let late = fn(charges, level) {
+    item_use.late_check(
+      tables:,
+      item: Item2Id(grenade),
+      spell4_id: Spell4Id(26_663),
+      charges:,
+      player_level: level,
+      quests: quest_support.view_of(rows: []),
+      target_checklist_index: Some(0),
+    )
+  }
+  assert late(0, 9) == Error(ItemCharges)
+    as "no charge left is 25 before the level's 26 and the quest's 28"
+  assert late(1, 9) == Error(ItemTooHighLevel)
+    as "a charge left gives the level's 26 before the quest's 28 (quest 4743 is not held)"
+  assert late(1, 10) == Error(ItemQuestRequirementsNotMet)
+    as "the level met gives the quest's 28"
+  assert item_use.late_check(
+      tables:,
+      item: Item2Id(grenade),
+      spell4_id: Spell4Id(26_663),
+      charges: 1,
+      player_level: 10,
+      quests: grenade_quest_accepted(),
+      target_checklist_index: Some(0),
+    )
+    == Ok(Nil)
+    as "the quest held, nothing refuses"
+}

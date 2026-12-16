@@ -50,6 +50,7 @@ import gleam/set
 import gleam/string
 import shared/item/item_charge_support
 import shared/quest/prerequisite_support
+import support/client_tables
 import support/fixture_tables
 import support/game_connection_support
 import support/place_support
@@ -57,6 +58,7 @@ import support/planted_table.{Integer}
 import support/quest_support
 import tools/owned_test
 import unit/cast/cast_support as support
+import unitest
 
 pub const grenade = 12_444
 
@@ -177,6 +179,17 @@ fn used_with(
         second_item:,
         target_checklist_index:,
         prerequisite:,
+      )
+    },
+    late_check: fn(item, spell4_id, charges, target_checklist_index) {
+      item_use.late_check(
+        tables:,
+        item:,
+        spell4_id:,
+        charges:,
+        player_level: caster.player.level,
+        quests: caster.quests,
+        target_checklist_index:,
       )
     },
     activations: activate.activations(tables:),
@@ -1917,4 +1930,378 @@ pub fn pressing_a_known_recipe_is_refused_180_before_cost_and_spend_test() -> Ni
     as "with 180 for the item's spell"
   assert after.press_watermark == None && support.started_timers(effects:) == []
     as "it takes no press id and starts nothing, so no spend follows and the item keeps its charge"
+}
+
+// ---- the order of the item's checks (UseItem `0x1403998e0`, CheckItemSpellCast
+// `0x14056a070`, StartItemUseCast `0x140398cc0`): the item's own prerequisite (17), the
+// spell's whole press check, then charges (25), level (26) and quest (28/29) ----
+
+/// A level 20 player who holds no quest.
+fn questless() -> cast_state.Caster {
+  standing(level: 20, quests: quest_support.view_of(rows: []))
+}
+
+/// The second press of item `item` on `state`, which the client sent with cast id 10.
+fn pressed_again(
+  tables tables: table_store.Tables,
+  state state: State,
+  caster caster: cast_state.Caster,
+  item item: Int,
+  charges charges: Int,
+  target target: Target,
+  at ms: Int,
+) -> Result(#(State, List(Effect)), cast_state.Refusal) {
+  used_with(
+    tables:,
+    state:,
+    caster:,
+    held: Some(item),
+    charges:,
+    body: the_body(
+      client_cast_id: 10,
+      item: the_item_place,
+      target_unit_id: its_unit,
+    ),
+    target:,
+    at: ms,
+  )
+  |> result.map(pair_of(used: _, state:, at: ms))
+}
+
+/// The state after the first press of `item` by `caster`, which starts at 1000 ms.
+fn after_first_press(
+  tables tables: table_store.Tables,
+  caster caster: cast_state.Caster,
+  item item: Int,
+  target target: Target,
+) -> State {
+  let assert Ok(#(state, effects)) =
+    use_item_in(
+      tables:,
+      state: cast_state.new(),
+      caster:,
+      item:,
+      target:,
+      at: 1000,
+    )
+    as "the first press is taken"
+  assert support.refused_with(effects:) == []
+    as "the first press starts, so the spell's cooldown runs"
+  state
+}
+
+/// The answer of the second press, `refusal_of` with the client's cast id 10.
+fn second_refusal_of(
+  taken taken: Result(#(State, List(Effect)), cast_state.Refusal),
+) -> #(Int, Int) {
+  let assert Ok(#(_, effects)) = taken as "the second press is answered"
+  let assert [#(10, spell4_id, result)] = support.refused_with(effects:)
+    as "one 0x7fc for the client's cast id 10"
+  #(spell4_id, result)
+}
+
+pub fn an_item_whose_caster_prerequisite_fails_is_refused_151_before_its_quest_28_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Prerequisite 624 (the player's level at least 20) as the grenade spell's caster
+  // prerequisite stands in for the real rows below, so this part runs where the client's
+  // tables are absent.
+  use tables <- fixture_tables.changed(table: "Spell4", id: 26_663, with: [
+    #("prerequisiteIdCasterCast", Integer(624)),
+  ])
+  let thrown = fn(level) {
+    refusal_of(taken: use_item_in(
+      tables:,
+      state: cast_state.new(),
+      caster: standing(level:, quests: quest_support.view_of(rows: [])),
+      item: grenade,
+      target: shown(creature_id: a_slaver_shack, metres: 10.0),
+      at: 1000,
+    ))
+  }
+  assert thrown(20) == #(26_663, 28)
+    as "the caster prerequisite met and quest 4743 not held: StartItemUseCast refuses ItemQuestRequirementsNotMet (28)"
+  assert thrown(19) == #(26_663, 151)
+    as "the caster prerequisite failing: CheckItemSpellCast refuses PrereqCasterCast (151) before StartItemUseCast tests the quest"
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  let pressed = fn(in_combat) {
+    refusal_of(taken: use_item_in(
+      tables: real,
+      state: cast_state.new(),
+      caster: cast_state.Caster(..questless(), in_combat:),
+      item: 7227,
+      target: activate.Unseen,
+      at: 1000,
+    ))
+  }
+  assert pressed(False) == #(25_506, 28)
+    as "Item2 7227's spell 25506 has caster prerequisite 390, type 28 comparison 2: it passes out of combat, where quest 4071 objective 0 is not held: 28"
+  assert pressed(True) == #(25_506, 151)
+    as "in combat Prerequisite 390 fails: 151 comes before the quest's 28"
+}
+
+pub fn an_item_whose_target_prerequisite_fails_is_refused_281_before_its_quest_28_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.changed(table: "Spell4", id: 26_663, with: [
+    #("prerequisiteIdTargetCast", Integer(624)),
+  ])
+  let thrown = fn(level) {
+    refusal_of(taken: use_item_in(
+      tables:,
+      state: cast_state.new(),
+      caster: standing(level:, quests: quest_support.view_of(rows: [])),
+      item: grenade,
+      target: shown(creature_id: a_slaver_shack, metres: 10.0),
+      at: 1000,
+    ))
+  }
+  assert thrown(20) == #(26_663, 28)
+    as "the target prerequisite met and quest 4743 not held: ItemQuestRequirementsNotMet (28)"
+  assert thrown(19) == #(26_663, 281)
+    as "the target prerequisite failing: PrereqTargetCast (281) comes before the quest's 28"
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.shared()
+  let pressed = fn(state) {
+    refusal_of(taken: use_item_in(
+      tables: real,
+      state:,
+      caster: questless(),
+      item: 12_639,
+      target: shown(creature_id: 20_794, metres: 10.0),
+      at: 1000,
+    ))
+  }
+  assert pressed(cast_state.new()) == #(24_501, 28)
+    as "Item2 12639's spell 24501 has target prerequisite 14539, type 15 comparison 2 (not under a cast of 24501): it holds, and quest 3769 objective 0 is not held: 28"
+  assert pressed(support.under_a_cast_of(spell4_id: 24_501, at: 500))
+    == #(24_501, 281)
+    as "under a live cast of 24501 Prerequisite 14539 fails: 281 comes before the quest's 28"
+}
+
+pub fn an_item_on_cooldown_is_refused_15_before_its_quest_28_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let target = shown(creature_id: a_slaver_shack, metres: 10.0)
+  let state =
+    after_first_press(
+      tables: tables(),
+      caster: throwing(),
+      item: grenade,
+      target:,
+    )
+  assert second_refusal_of(taken: pressed_again(
+      tables: tables(),
+      state:,
+      caster: questless(),
+      item: grenade,
+      charges: 1,
+      target:,
+      at: 2499,
+    ))
+    == #(26_663, 15)
+    as "501 ms of Spell4 26663's cooldown are left: CheckItemSpellCast's SpellCooldown (15) comes before the quest's 28, which a player holding no quest 4743 would meet"
+}
+
+pub fn an_item_out_of_range_is_refused_105_before_its_quest_28_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert refusal_of(taken: use_item_at(
+      state: cast_state.new(),
+      caster: questless(),
+      item: grenade,
+      target: shown(creature_id: a_slaver_shack, metres: 30.5),
+      at: 1000,
+    ))
+    == #(26_663, 105)
+    as "30.5 m is beyond Spell4 26663's targetMaxRange 30.0: TargetRangeMax (105) comes before the quest's 28"
+}
+
+pub fn an_item_with_no_target_is_refused_91_before_its_quest_28_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert refusal_of(taken: use_item_at(
+      state: cast_state.new(),
+      caster: questless(),
+      item: grenade,
+      target: activate.Unseen,
+      at: 1000,
+    ))
+    == #(26_663, 91)
+    as "no unit shown: NoTarget (91) comes before the quest's 28"
+}
+
+pub fn an_item_whose_own_prerequisite_fails_is_refused_17_before_the_spells_checks_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- with_prerequisite_624(extra: [])
+  let target = shown(creature_id: a_slaver_shack, metres: 10.0)
+  let state =
+    after_first_press(tables:, caster: throwing(), item: grenade, target:)
+  let again = fn(level) {
+    second_refusal_of(taken: pressed_again(
+      tables:,
+      state:,
+      caster: standing(level:, quests: throwing().quests),
+      item: grenade,
+      charges: 1,
+      target:,
+      at: 2499,
+    ))
+  }
+  assert again(20) == #(26_663, 15)
+    as "the spell is on cooldown and Prerequisite 624 holds at level 20: 15"
+  assert again(19) == #(26_663, 17)
+    as "UseItem (0x1403998e0) runs the item's own prerequisite first: Prerequisite 624 fails at level 19, so 17, not the spell's 15"
+}
+
+pub fn an_item_with_no_charges_left_is_refused_25_after_the_spells_checks_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let caster = standing(level: 50, quests: quest_support.view_of(rows: []))
+  // Spell4 1274 is cast at a unit, so the press shows one, within its 1 m.
+  let target = shown(creature_id: a_farmhand, metres: 0.5)
+  let state =
+    after_first_press(tables: tables(), caster:, item: charged_item, target:)
+  assert second_refusal_of(taken: pressed_again(
+      tables: tables(),
+      state:,
+      caster:,
+      item: charged_item,
+      charges: 0,
+      target:,
+      at: 2499,
+    ))
+    == #(1274, 15)
+    as "with the spell on cooldown the press check refuses first: 15, not the charges' 25"
+  assert second_refusal_of(taken: pressed_again(
+      tables: tables(),
+      state: cast_state.new(),
+      caster:,
+      item: charged_item,
+      charges: 0,
+      target:,
+      at: 2499,
+    ))
+    == #(1274, 25)
+    as "StartItemUseCast refuses ItemCharges (25) once the spell's checks pass"
+}
+
+pub fn an_item_above_the_players_level_is_refused_26_after_the_spells_checks_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- fixture_tables.changes(edits: [
+    #("Item2", generic_item, [#("requiredLevel", Integer(30))]),
+    #("Spell4", 1545, [#("spellCoolDown", Integer(5000))]),
+  ])
+  let target = shown(creature_id: a_farmhand, metres: 4.0)
+  let state =
+    after_first_press(
+      tables:,
+      caster: standing(level: 30, quests: quest_support.view_of(rows: [])),
+      item: generic_item,
+      target:,
+    )
+  assert second_refusal_of(taken: pressed_again(
+      tables:,
+      state:,
+      caster: questless(),
+      item: generic_item,
+      charges: 1,
+      target:,
+      at: 3000,
+    ))
+    == #(1545, 15)
+    as "with the spell on cooldown the press check refuses first: 15, not the level's 26"
+  assert second_refusal_of(taken: pressed_again(
+      tables:,
+      state: cast_state.new(),
+      caster: questless(),
+      item: generic_item,
+      charges: 1,
+      target:,
+      at: 3000,
+    ))
+    == #(1545, 26)
+    as "StartItemUseCast refuses ItemTooHighLevel (26) once the spell's checks pass"
+}
+
+pub fn an_unbuilt_item_spell_is_refused_285_before_the_quest_28_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- fixture_tables.changed(
+    table: "Item2",
+    id: a_spell_at_a_unit_with_no_rows,
+    with: [
+      #("quest2IdActivationRequired", Integer(grenade_quest)),
+      #("questObjectiveActivationRequired", Integer(-1)),
+    ],
+  )
+  let assert Ok(#(_, effects)) =
+    use_item_in(
+      tables:,
+      state: cast_state.new(),
+      caster: questless(),
+      item: a_spell_at_a_unit_with_no_rows,
+      target: activate.Unseen,
+      at: 1000,
+    )
+    as "the use is answered"
+  assert support.refused_with(effects:) == [#(clients_cast_id, 28, 285)]
+    as "the server has no plan for Spell4 28, which it states as a gap and answers 285 before the quest's 28 (a server choice)"
+}
+
+pub fn an_item_refused_for_its_quest_starts_no_cast_and_spends_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let target = shown(creature_id: a_slaver_shack, metres: 10.0)
+  let assert Ok(#(state, first)) =
+    use_item_at(
+      state: cast_state.new(),
+      caster: questless(),
+      item: grenade,
+      target:,
+      at: 1000,
+    )
+    as "the press is answered"
+  assert support.refused_with(effects: first)
+    == [#(clients_cast_id, 26_663, 28)]
+    && state.press_watermark == None
+    && support.started_timers(effects: first) == []
+    as "the quest's 28 answers and takes no press id"
+  assert second_refusal_of(taken: pressed_again(
+      tables: tables(),
+      state:,
+      caster: questless(),
+      item: grenade,
+      charges: 1,
+      target:,
+      at: 1500,
+    ))
+    == #(26_663, 28)
+    as "the cooldown never started: the second press is refused 28 again, not 15"
+}
+
+pub fn a_known_recipe_item_with_its_quest_unmet_is_refused_28_before_180_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.changed(table: "Item2", id: 13_025, with: [
+    #("quest2IdActivationRequired", Integer(grenade_quest)),
+    #("questObjectiveActivationRequired", Integer(-1)),
+  ])
+  let pressed = fn(caster) {
+    let assert Ok(cast_state.Frames(effects:, ..)) =
+      used_with(
+        tables:,
+        state: cast_state.new(),
+        caster: cast_state.Caster(..caster, schematics: set.from_list([982])),
+        held: Some(13_025),
+        charges: 1,
+        body: the_body(
+          client_cast_id: clients_cast_id,
+          item: the_item_place,
+          target_unit_id: its_unit,
+        ),
+        target: activate.Unseen,
+        at: 1000,
+      )
+      as "a refused press is answered"
+    support.refused_with(effects:)
+  }
+  assert pressed(questless()) == [#(clients_cast_id, 36_956, 28)]
+    as "the client's quest check (28) comes before the server's own 180"
+  assert pressed(throwing()) == [#(clients_cast_id, 36_956, 180)]
+    as "with the quest held the server's 180 answers a recipe the player holds"
 }

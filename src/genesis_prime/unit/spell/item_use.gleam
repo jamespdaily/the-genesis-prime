@@ -151,6 +151,20 @@ pub fn check(
   |> result.map_error(declined)
 }
 
+/// The checks StartItemUseCast makes once the spell's own press check has passed: the charges
+/// (25), the level (26) and the quest (28, 29), in that order. This answers `Ok` for every item.
+pub fn late_check(
+  tables _tables: table_store.Tables,
+  item _item: Item2Id,
+  spell4_id _spell4_id: Spell4Id,
+  charges _charges: Int,
+  player_level _player_level: Int,
+  quests _quests: QuestView,
+  target_checklist_index _target_checklist_index: Option(Int),
+) -> Result(Nil, CastResult) {
+  Ok(Nil)
+}
+
 /// The spell the client finds for the item: ItemSpecial.spell4IdOnActivate of the row the
 /// client reads itemSpecialId00 from, which for a proxy item (Item2.flags 0x4000) is the row
 /// GameFormula 1214 names, so a proxy has none (`0x1404445d0.proxy`).
