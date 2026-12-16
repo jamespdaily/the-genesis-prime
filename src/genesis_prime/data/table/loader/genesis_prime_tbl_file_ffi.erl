@@ -50,5 +50,24 @@ rows(Table) ->
 %% tuple: ids past the end grow it with gaps, and a removed id is a gap, as in a
 %% table read from a file. The table it was made from is not changed.
 -spec patch(tuple(), [{integer(), tuple()}], [integer()]) -> tuple().
-patch(_Table, _Puts, _Removes) ->
-    erlang:error(patch_not_built).
+patch(Table, Puts, Removes) ->
+    Updates = maps:merge(maps:from_list(Puts), maps:from_keys(Removes, nil)),
+    case lists:sort([Update || {Id, _} = Update <- maps:to_list(Updates), Id >= 0]) of
+        [] ->
+            Table;
+        Sorted ->
+            list_to_tuple(merge(tuple_to_list(Table), Sorted, 0))
+    end.
+
+%% The slots from position Position on: the held rows with each update put at its
+%% id, and gaps up to the last update past the end. One pass over both lists, which
+%% are in id order.
+merge(Rest, [], _Position) -> Rest;
+merge([_ | Held], [{Position, Row} | Updates], Position) ->
+    [Row | merge(Held, Updates, Position + 1)];
+merge([Row | Held], Updates, Position) ->
+    [Row | merge(Held, Updates, Position + 1)];
+merge([], [{Position, Row} | Updates], Position) ->
+    [Row | merge([], Updates, Position + 1)];
+merge([], Updates, Position) ->
+    [nil | merge([], Updates, Position + 1)].

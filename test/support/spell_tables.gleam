@@ -758,6 +758,13 @@ pub fn planned_strike(
     reaching: [#("SpellLevel", 647)],
     derivations: [],
   )
+  strike_in(tables:)
+}
+
+/// Telekinetic Strike's plan built from these loaded tables, or why the build fails.
+fn strike_in(
+  tables tables: table_store.Tables,
+) -> Result(spell_plan.Spell, spell_plan.PlanError) {
   case spell_plan.build(tables:) {
     Ok(plans) -> {
       let assert Ok(spell) =
@@ -772,17 +779,40 @@ pub fn planned_strike(
 /// The tables Telekinetic Strike's plan is built on, loaded once for the run: the planted
 /// rows with no effect row of a test added.
 pub fn strike_tables() -> table_store.Tables {
-  panic as "strike_tables is not built"
+  database_support.once("strike_tables", fn() {
+    // SpellLevel 647 is Telekinetic Strike's level-one row, which the plan builds from.
+    let assert Ok(tables) =
+      edited(
+        rows: fixture_rows(),
+        roots: [#("SpellLevel", 647)],
+        derivations: [],
+      )
+      as "the strike tables load"
+    tables
+  })
 }
 
 /// The plan of Telekinetic Strike with this planted effect row, built on the tables of
 /// `strike_tables`, which add only that row: the plan `planned_strike` builds for a row that
 /// reaches no row the base does not hold.
 pub fn planned_strike_on(
-  base _base: table_store.Tables,
-  effect _effect: List(Cell),
+  base base: table_store.Tables,
+  effect effect: List(Cell),
 ) -> Result(spell_plan.Spell, spell_plan.PlanError) {
-  panic as "planned_strike_on is not built"
+  let assert Ok(tables) =
+    table_store.edit(
+      tables: base,
+      with: [
+        table_store.put_rows(
+          spell4_effects.entry(),
+          { planted_table.file(schema: spell4_effects.schema, rows: [effect]) }.1,
+        ),
+      ],
+      requirements: [],
+      derivations: [],
+    )
+    as "the strike tables take the planted effect row"
+  strike_in(tables:)
 }
 
 /// Telekinetic Strike's plan with this planted effect row, which stops the test when the build

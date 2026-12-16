@@ -759,7 +759,7 @@
 //// | a creature crashes as soon as it is told of a player | the same, once for each respawn time: no creature is started or told anything before the timer fires (`a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`, `a_creature_that_crashes_with_a_despawn_pending_is_gone_and_returns_new_test`) |
 //// | the respawn timer fires after the map ended | cannot happen: the timer lives in the process |
 //// | a joining character's class and faction have no Novice set | the join is answered `NotJoined`, with an error line, no unit id given and no player kept: the player's connection tells its client the server failed, and the map does not crash on one character's data (`a_character_whose_class_and_faction_have_no_novice_set_is_refused_and_takes_no_unit_id_test`) |
-//// | the map has given every unit id | a join, a spawn's first creature or object, a summoned spawn and a crash replacement (after the kind's respawn time) each take one id, so a busy map can use all 2^20 of them; the map crashes, which ends its run and its players' connections, and the next run starts from 1 (`a_map_that_has_given_every_unit_id_crashes_naming_the_limit_test`) |
+//// | the map has given every unit id | a join, a spawn's first creature or object, a summoned spawn and a crash replacement (after the kind's respawn time) each take one id, so a busy map can use all 2^20 of them; the map crashes, which ends its run and its players' connections, and the next run starts from 1 (`a_map_started_at_the_last_unit_id_crashes_naming_the_limit_on_the_next_join_test`) |
 //// | the map run ends | each creature's watch on the run ends and it stops; the players' connections end with the run (`a_creature_stops_when_its_run_ends_and_when_the_server_stops_test`, `a_map_run_that_ends_ends_its_creatures_test`, `the_save_rows_test`) |
 //// | the creature supervisor or the creature registry restarts | every creature and every map ends (genesis_prime/root/server) (`the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_world_the_two_subtrees_and_the_closer_last_in_that_order_each_with_its_settings_stated_test`, `a_restart_of_maps_ends_every_map_and_the_map_supervisor_restarts_with_it_test`); the first shows the tree's shape and the second kills Maps: no test kills the creature supervisor or the registry |
 //// | the sweep timer fires after a restart of the map | cannot happen: the timer lives in the process, and a restarted map starts its own |
@@ -1151,9 +1151,9 @@ pub fn new(settings: Settings) -> State {
 /// the ids before: a map that starts near the limit, for a test of the crash at the limit.
 pub fn with_next_unit_id(
   state state: State,
-  next_unit_id _next_unit_id: Int,
+  next_unit_id next_unit_id: Int,
 ) -> State {
-  state
+  State(..state, next_unit_id:)
 }
 
 /// One input in, the new state and what the shell must do out, as the

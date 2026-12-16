@@ -721,11 +721,15 @@ pub fn a_load_with_no_derivations_holds_every_table_the_periodic_proxy_reads_tes
 
 pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_named_spells_mechanic_test() -> Nil {
   use <- owned_test.run(60_000)
+  // The reading needs no derived value (`a_load_with_no_derivations_holds_every_table_the_periodic_proxy_reads_test`), so each load runs none.
   let reading_with_mechanic = fn(mechanic: Int) {
-    fixture_tables.changed(
-      table: "Spell4Base",
-      id: 53_136,
-      with: [#("spell4TargetMechanicId", planted_table.Integer(mechanic))],
+    fixture_tables.changes_deriving(
+      edits: [
+        #("Spell4Base", 53_136, [
+          #("spell4TargetMechanicId", planted_table.Integer(mechanic)),
+        ]),
+      ],
+      derivations: [],
       body: fn(tables) {
         reader_of(tables:)(client_row(tables:, id: nullifier_row))
       },
@@ -765,7 +769,7 @@ pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_
   // of a periodic Proxy are not found, so a row that names a beneficial spell is refused as
   // one aimed at the area is, and a row that names a hostile one keeps its caster-only aim.
   let in_a_friendly_field = fn(mechanic: Int) {
-    fixture_tables.changes(
+    fixture_tables.changes_deriving(
       edits: [
         #("Spell4TargetMechanics", 6, [#("flags", planted_table.Integer(1))]),
         #("Spell4Effects", nullifier_row, [
@@ -775,6 +779,7 @@ pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_
           #("spell4TargetMechanicId", planted_table.Integer(mechanic)),
         ]),
       ],
+      derivations: [],
       body: fn(tables) {
         reader_of(tables:)(client_row(tables:, id: nullifier_row))
       },
@@ -822,14 +827,19 @@ pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_
         with: [#("spell4BaseIdBaseSpell", planted_table.Integer(base))],
       )
       as "the spell copy is added"
-    fixture_tables.on_rows(rows:, reaching: [], body: fn(tables) {
-      reader_of(tables:)(
-        Spell4Effects(
-          ..client_row(tables:, id: nullifier_row),
-          data_bits01: 999_900,
-        ),
-      )
-    })
+    fixture_tables.on_rows_deriving(
+      rows:,
+      reaching: [],
+      derivations: [],
+      body: fn(tables) {
+        reader_of(tables:)(
+          Spell4Effects(
+            ..client_row(tables:, id: nullifier_row),
+            data_bits01: 999_900,
+          ),
+        )
+      },
+    )
   }
   assert copy_naming(4_000_000)
     == Error(spell_plan.NoRow(table: "Spell4Base", id: 4_000_000))

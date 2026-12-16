@@ -833,6 +833,12 @@ pub fn orders_by_receiver(scene scene: Scene) -> List(Scene) {
   order_explorer.orders_by_receiver(scheduler: scheduler(), scene:)
 }
 
+/// The scenes of `orders_by_receiver` that differ in state, one for each: the walk that does not
+/// take each order of the whole scene (`order_explorer.states_by_receiver`).
+pub fn states_by_receiver(scene scene: Scene) -> List(Scene) {
+  order_explorer.states_by_receiver(scheduler: scheduler(), scene:)
+}
+
 /// Whether two scenes hold the same state in the map and every connection: the same map,
 /// connections, frames, timers, asks and clocks, whatever order was taken to reach them.
 pub fn same_state(first first: Scene, second second: Scene) -> Bool {

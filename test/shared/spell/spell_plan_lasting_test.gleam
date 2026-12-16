@@ -621,41 +621,44 @@ pub fn every_state_is_read_on_every_simple_aim_test() -> Nil {
     #(4, spell_plan.AimsAtArea),
     #(6, spell_plan.AimsAtPrimaryTargetAndArea),
   ]
-  list.each(aims, fn(aim) {
-    let #(flags, expected_aim) = aim
-    list.each(every_state(), fn(state) {
-      let assert Ok(spell) =
-        spell_tables.planned_strike(
-          rows: spell_tables.rows_with_effect(
-            effect: knockdown_row(state:, target_flags: flags, columns: []),
-          ),
-        )
-        as {
-          "Spell4Effects.effectType.4: state "
-          <> int.to_string(state)
-          <> " aimed by flags "
-          <> int.to_string(flags)
-          <> " is read"
-        }
-      assert spell_plan.payloads(spell:, as_kind: spell_plan.as_control)
-        == [
-          spell_plan.CrowdControl(
-            effect_id: Spell4EffectsId(99_040),
-            phase_flags: -1,
-            aim: expected_aim,
-            row: crowd_control.Row(
-              state: crowd_control_state.from_value(state),
-              delay_ms: 166,
-              lasts: lasts.For(duration_ms: 3000),
-              armor_removed: 1,
-            ),
-            condition: spell_plan.Always,
-            tag: spend.EqualTo(0),
-            move: option.None,
-          ),
-        ]
-        as "dataBits00 the state, delayTime and durationTime the time, dataBits03 the armor, targetFlags 1, 2, 4 and 6 the caster, the primary target, the area and both"
+  let base = spell_tables.strike_tables()
+  // One case for each state on each aim: 28 states and 4 aims.
+  let cases =
+    list.flat_map(aims, fn(aim) {
+      list.map(every_state(), fn(state) { #(state, aim.0, aim.1) })
     })
+  list.each(cases, fn(row) {
+    let #(state, flags, expected_aim) = row
+    let assert Ok(spell) =
+      spell_tables.planned_strike_on(
+        base:,
+        effect: knockdown_row(state:, target_flags: flags, columns: []),
+      )
+      as {
+        "Spell4Effects.effectType.4: state "
+        <> int.to_string(state)
+        <> " aimed by flags "
+        <> int.to_string(flags)
+        <> " is read"
+      }
+    assert spell_plan.payloads(spell:, as_kind: spell_plan.as_control)
+      == [
+        spell_plan.CrowdControl(
+          effect_id: Spell4EffectsId(99_040),
+          phase_flags: -1,
+          aim: expected_aim,
+          row: crowd_control.Row(
+            state: crowd_control_state.from_value(state),
+            delay_ms: 166,
+            lasts: lasts.For(duration_ms: 3000),
+            armor_removed: 1,
+          ),
+          condition: spell_plan.Always,
+          tag: spend.EqualTo(0),
+          move: option.None,
+        ),
+      ]
+      as "dataBits00 the state, delayTime and durationTime the time, dataBits03 the armor, targetFlags 1, 2, 4 and 6 the caster, the primary target, the area and both"
   })
 }
 

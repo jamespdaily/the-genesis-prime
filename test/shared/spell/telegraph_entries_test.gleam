@@ -413,17 +413,14 @@ pub fn every_spells_entries_fit_the_wire_counts_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   // The 0x7ff's counts are 8 bits (`opcode.0x7ff`): no spell of the client's table makes
   // more than 255 entries in either list, with a creature and a target both placed.
-  let tables = client_tables.shared()
-  let spells =
-    list.map(spell4_telegraph.all(tables), fn(link) { link.spell4_id })
-    |> list.unique
+  let draws_by_spell = telegraph_entries.draws_by_spell(client_tables.shared())
   let counts =
-    list.map(spells, fn(spell4_id) {
+    list.map(dict.to_list(draws_by_spell), fn(held) {
+      let #(spell4_id, draws) = held
       let opening =
-        opening_on_target(
-          tables:,
-          spell4_id:,
-          place: standing(yaw: 0.0),
+        telegraph_entries.opening_of(
+          draws:,
+          caster: Placed(unit_id: unit, place: standing(yaw: 0.0)),
           target: option.Some(Placed(unit_id: 50, place: standing(yaw: 0.0))),
         )
       #(
