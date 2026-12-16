@@ -47,6 +47,7 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/spell/spell_effect
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam_community/maths
@@ -152,6 +153,13 @@ pub fn draws_of(
       turn_degrees: row.rotation_degrees,
     )
   })
+}
+
+/// The draws of every spell that has a Spell4Telegraph row, by the spell's id.
+pub fn draws_by_spell(
+  tables _tables: table_store.Tables,
+) -> Dict(Int, List(Draw)) {
+  panic as "draws_by_spell is not built"
 }
 
 /// The entries of the draws placed on the caster and on the target at their places: for each

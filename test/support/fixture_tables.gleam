@@ -684,6 +684,16 @@ pub fn changes(
   }
 }
 
+/// The same as `changes` on a load that runs only these derivations: a test whose reading
+/// needs no derived value skips the whole world's derivations.
+pub fn changes_deriving(
+  edits _edits: List(#(String, Int, List(#(String, Cell)))),
+  derivations _derivations: List(store.Derivation),
+  body _body: fn(store.Tables) -> a,
+) -> a {
+  panic as "changes_deriving is not built"
+}
+
 /// Runs the body on the tables with the cells of one row changed, built on the
 /// body's heap; the shared tables are not touched.
 /// Stops the test when the table, id or column is not one, or when an edit of

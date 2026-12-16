@@ -272,38 +272,23 @@ pub fn a_unit_id_is_never_given_twice_across_leaves_and_rejoins_test() -> Nil {
     as "opcode.0x262: the client refuses a unit id it has seen, so a connection that leaves and joins again is a new unit, and the ids are 1 to 20 with none repeated"
 }
 
-/// One connection joins and leaves until the map has given ids 1 up to
-/// `1_048_575`, then joins once more.
-fn join_until_every_unit_id_is_given(
-  state state: State,
-  joined joined: Int,
-  last last: Int,
-) -> State {
-  let #(state, _) = join(state:, connection: 1, caller: joined)
-  case joined == last {
-    True -> state
-    False -> {
-      let #(state, _) = leave(state:, connection: 1, caller: joined)
-      join_until_every_unit_id_is_given(state:, joined: joined + 1, last:)
-    }
-  }
-}
-
-pub fn a_map_that_has_given_every_unit_id_crashes_naming_the_limit_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // 1_048_575 joins give ids 1 to 1_048_575; each is followed by a leave, as a
-  // busy map's players come and go.
-  let full =
-    join_until_every_unit_id_is_given(
-      state: started(),
-      joined: 1,
-      last: 1_048_575,
+pub fn a_map_started_at_the_last_unit_id_crashes_naming_the_limit_on_the_next_join_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `take_unit_id`: ids below 2^20 are given, so the last id is 1_048_575. A map that has
+  // given all before it gives that one, and the join after it crashes the map, which ends
+  // its run and its players' connections.
+  let last = 1_048_575
+  let #(state, last_join) =
+    join(
+      state: map.with_next_unit_id(state: started(), next_unit_id: last),
+      connection: 1,
+      caller: 1,
     )
-  let #(full, _) = leave(state: full, connection: 1, caller: 1_048_576)
+  assert unit_of(last_join, 1) == last
+    as "the map gives the last id below the limit"
+  let #(full, _) = leave(state:, connection: 1, caller: 2)
   let crashed =
-    exception.rescue(fn() {
-      join(state: full, connection: 1, caller: 1_048_577)
-    })
+    exception.rescue(fn() { join(state: full, connection: 1, caller: 3) })
   let assert Error(exception.Errored(panic_term)) = crashed
     as "`take_unit_id`: ids below 2^20 are given, so the join after the last one crashes the map, which ends its run and its players' connections"
   assert decode.run(

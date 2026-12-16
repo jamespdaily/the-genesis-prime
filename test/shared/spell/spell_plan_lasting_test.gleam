@@ -593,6 +593,26 @@ fn every_state() -> List(Int) {
   |> list.reverse
 }
 
+pub fn the_strike_base_built_once_equals_planned_strike_on_the_first_the_middle_and_the_last_state_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base = spell_tables.strike_tables()
+  list.each([#(0, 1), #(13, 4), #(27, 6)], fn(row) {
+    let #(state, flags) = row
+    let effect = knockdown_row(state:, target_flags: flags, columns: [])
+    assert spell_tables.planned_strike_on(base:, effect:)
+      == spell_tables.planned_strike(rows: spell_tables.rows_with_effect(
+        effect:,
+      ))
+      as {
+        "state "
+        <> int.to_string(state)
+        <> " aimed by flags "
+        <> int.to_string(flags)
+        <> ": the plan on the base once built is the plan of a load of its own"
+      }
+  })
+}
+
 pub fn every_state_is_read_on_every_simple_aim_test() -> Nil {
   use <- owned_test.run(60_000)
   let aims = [

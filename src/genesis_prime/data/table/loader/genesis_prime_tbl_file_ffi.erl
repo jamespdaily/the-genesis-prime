@@ -50,11 +50,5 @@ rows(Table) ->
 %% tuple: ids past the end grow it with gaps, and a removed id is a gap, as in a
 %% table read from a file. The table it was made from is not changed.
 -spec patch(tuple(), [{integer(), tuple()}], [integer()]) -> tuple().
-patch(Table, Puts, Removes) ->
-    Updates = maps:merge(maps:from_list(Puts), maps:from_keys(Removes, nil)),
-    Size = lists:max([tuple_size(Table) | [Id + 1 || Id <- maps:keys(Updates)]]),
-    list_to_tuple([case maps:find(Id, Updates) of
-                       {ok, Row} -> Row;
-                       error when Id < tuple_size(Table) -> element(Id + 1, Table);
-                       error -> nil
-                   end || Id <- lists:seq(0, Size - 1)]).
+patch(_Table, _Puts, _Removes) ->
+    erlang:error(patch_not_built).

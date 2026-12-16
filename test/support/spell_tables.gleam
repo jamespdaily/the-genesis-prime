@@ -769,6 +769,22 @@ pub fn planned_strike(
   }
 }
 
+/// The tables Telekinetic Strike's plan is built on, loaded once for the run: the planted
+/// rows with no effect row of a test added.
+pub fn strike_tables() -> table_store.Tables {
+  panic as "strike_tables is not built"
+}
+
+/// The plan of Telekinetic Strike with this planted effect row, built on the tables of
+/// `strike_tables`, which add only that row: the plan `planned_strike` builds for a row that
+/// reaches no row the base does not hold.
+pub fn planned_strike_on(
+  base _base: table_store.Tables,
+  effect _effect: List(Cell),
+) -> Result(spell_plan.Spell, spell_plan.PlanError) {
+  panic as "planned_strike_on is not built"
+}
+
 /// Telekinetic Strike's plan with this planted effect row, which stops the test when the build
 /// fails.
 pub fn planned_with_row(row row: List(Cell)) -> spell_plan.Spell {

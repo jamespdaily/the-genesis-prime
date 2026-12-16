@@ -1147,6 +1147,15 @@ pub fn new(settings: Settings) -> State {
   )
 }
 
+/// The map as it stands when the next unit id it gives is `next_unit_id`, as if it had given
+/// the ids before: a map that starts near the limit, for a test of the crash at the limit.
+pub fn with_next_unit_id(
+  state state: State,
+  next_unit_id _next_unit_id: Int,
+) -> State {
+  state
+}
+
 /// One input in, the new state and what the shell must do out, as the
 /// sequences above give. An input a service's shell never gives is a bug, and
 /// crashes the process.

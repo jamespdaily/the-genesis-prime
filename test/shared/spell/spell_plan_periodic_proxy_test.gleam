@@ -33,6 +33,7 @@ import genesis_prime/data/table/spell4_effects.{
   type Spell4Effects, Spell4Effects,
 }
 import genesis_prime/data/table/spell4_target_mechanics
+import genesis_prime/root/table_loader/derivation
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes, Subject}
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
@@ -677,6 +678,45 @@ pub fn every_named_periodic_area_row_of_the_client_reads_as_a_proxy_or_is_refuse
     })
     == []
     as "no periodic named Proxy is aimed at the caster and the area both, which would key two rows of one field on one tick"
+}
+
+pub fn a_load_with_no_derivations_holds_every_table_the_periodic_proxy_reads_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The reading of the field's Proxy row reads rows and the plan's sources, which no
+  // derivation builds, so a load with none gives the reading the whole world's load gives, in
+  // each case the allies' test below asks of it: a hostile and a beneficial named spell, and
+  // the field's own mechanic made beneficial under flags 5.
+  let mechanic = fn(mechanic: Int) {
+    [
+      #("Spell4Base", 53_136, [
+        #("spell4TargetMechanicId", planted_table.Integer(mechanic)),
+      ]),
+    ]
+  }
+  let friendly_field = [
+    #("Spell4TargetMechanics", 6, [#("flags", planted_table.Integer(1))]),
+    #("Spell4Effects", nullifier_row, [
+      #("targetFlags", planted_table.Integer(5)),
+    ]),
+    ..mechanic(4)
+  ]
+  list.each(
+    [
+      #("a hostile named spell", mechanic(3)),
+      #("a beneficial named spell", mechanic(4)),
+      #("a beneficial named spell in a friendly field", friendly_field),
+    ],
+    fn(case_) {
+      let #(name, edits) = case_
+      let reading = fn(derivations) {
+        fixture_tables.changes_deriving(edits:, derivations:, body: fn(tables) {
+          reader_of(tables:)(client_row(tables:, id: nullifier_row))
+        })
+      }
+      assert reading([]) == reading(derivation.all())
+        as { name <> ": the reading is the same without the derivations" }
+    },
+  )
 }
 
 pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_named_spells_mechanic_test() -> Nil {
