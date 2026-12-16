@@ -192,14 +192,29 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       "achievement progress of every type but",
       "1 (a counter of kills, completed by the one kill of a creature)",
     ),
-    #("type 1 and type 5 progress of a group", "gets nothing"),
+    #("type 1, type 2 and type 5 progress of a group", "gets nothing"),
     #("type 8 and type 16 progress of a group", "gets nothing"),
-    #("progress of types 1, 5, 8, 16 and 44 that a crash", "repeats nothing"),
     #(
-      "type 1 progress of a counter of more than one kill",
-      "waits for part-way progress",
+      "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash",
+      "repeats nothing",
     ),
     #("type 1 progress of Achievement 2606", "no kill of its creature ticks it"),
+    #("type 2 progress of the 2 rows", "Achievements 1457 and 2676"),
+    #("type 2 progress of the 2 rows", "name no TargetGroup"),
+    #("type 2 progress of a zone entered", "no TargetGroup holds a zone"),
+    #(
+      "type 2 progress in play",
+      "76 of the 292 type 2 rows that name a TargetGroup",
+    ),
+    #(
+      "type 2 progress of a creature used",
+      "counts no type 2 row (a marked guess: all 90 retail texts",
+    ),
+    #(
+      "type 42 and type 54 progress of a character already",
+      "is missing: a row completes only by a level rise or a reputation gain",
+    ),
+    #("type 75 progress of the 3 rows", "no single event of credits earned"),
     #(
       "type 1 progress in play",
       "86 of the 95 creatures the type 1 rows name have no spawn row",
@@ -254,6 +269,11 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
       )
     })
     as "the first line names the types that are earned"
+  assert string.contains(
+    first.missing,
+    "75 (credits earned) is not earned, as no single event counts it",
+  )
+    as "type 75 is named as not earned"
   assert !string.contains(first.missing, "type 44 is not earned")
     as "type 44 is earned, so the first line does not say it is not"
   list.each(
@@ -264,6 +284,9 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
       "8 (a checklist of zones, ticked by a report of the zone or of a zone inside it)",
       "16 (a checklist of creatures, ticked by the player's own use of one, a click)",
       "44 (a checklist of recipes, ticked by the character learning one)",
+      "2 (a counter of creatures a TargetGroup holds, killed)",
+      "54 (the character's level)",
+      "42 (the character's reputation level with a faction)",
     ],
     fn(earned) {
       assert string.contains(first.missing, earned)
@@ -277,11 +300,11 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
         "whose answer was not seen",
       ),
       #(
-        "progress of types 1, 5, 8, 16 and 44 that a crash",
+        "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash",
         "a save the store refuses is not tried again",
       ),
       #(
-        "progress of types 1, 5, 8, 16 and 44 that a crash",
+        "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash",
         "a recipe is learned once, so the slot it owed stays unset",
       ),
       #("type 44 progress of the 24 rows", "exactly 1"),

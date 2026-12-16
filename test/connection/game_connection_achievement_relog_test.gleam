@@ -8,20 +8,23 @@
 ////   (0x80000000) and the play sends it back in word B.
 //// - Achievement 1059 is a checklist row of the client's table (type 6, `table_rows -- Achievement`)
 ////   which the committed rows hold.
-//// - Gap: nothing writes a row until a later step gives the character's rule the ways to earn an
-////   achievement, so the save here is the store's own request, made the stored character's own by
-////   `through_the_store`.
+//// - The save here is the store's own request, made the stored character's own by
+////   `through_the_store`. A counted row (type 2 of value 3) keeps its count in word A with the time 0
+////   (`GetNumCompleted` 0x14048c3d0), and the next event continues from the word the load gives.
 
 import character/world_entry_support
 import connection/game_connection_dev_command_store_support as store_support
+import genesis_prime/character/achievement_earn
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/platform/store/store.{
   Achievements, AchievementsSaved, ForAchievements, HeldAchievement,
   SaveAchievements,
 }
 import platform/store/account_store_support
+import support/achievement_support
 import support/character_support
 import support/character_tables
+import support/quest_plan_support
 import tools/owned_test
 
 pub fn a_saved_checklist_is_in_the_client_list_after_a_relog_test() -> Nil {
@@ -72,5 +75,75 @@ pub fn a_saved_checklist_is_in_the_client_list_after_a_relog_test() -> Nil {
       ),
     ]
     as "the list holds the checklist with bit 31 of word B, as saved"
+  account_store_support.stop(stored.store)
+}
+
+/// A part-way count of a counted row is saved, comes back in the 0xAE as saved and the next kill
+/// continues it: word A of a type 2 row of value 3 held at 2 is completed by one more.
+pub fn a_part_way_count_is_saved_loaded_and_continued_by_the_next_kill_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- achievement_support.with_listed_and_added(
+    added: [
+      achievement_support.AddedGroup(
+        target_group_id: 30_001,
+        type_id: 1,
+        words: [73_464],
+      ),
+    ],
+    listed: [
+      achievement_support.group_listing(id: 20_001, group: 30_001, value: 3),
+    ],
+  )
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let counted = achievement_support.ticked(id: 20_001, word_a: 2)
+  let answer =
+    store_support.through_the_store(
+      stored:,
+      request: Achievements(
+        SaveAchievements(
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch: character_support.epoch(number: 1),
+          changes: [counted],
+        ),
+      ),
+    )
+  assert answer == ForAchievements(AchievementsSaved)
+    as "the store saves the part-way count"
+  let found = store_support.achievements_found(stored:)
+  assert found == [counted] as "the next login's load holds word A 2 as saved"
+  let #(effects, _) =
+    world_entry_support.entry_after_the_stored_load(
+      tables:,
+      answer: store_support.found(stored:),
+    )
+  let assert [listing] =
+    world_entry_support.achievement_lists(frames: world_entry_support.frames_of(
+      effects:,
+    ))
+    as "the play sends one 0xAE"
+  assert listing.entries
+    == [
+      AchievementEntry(
+        achievement_id: 20_001,
+        word_a: 2,
+        word_b: 0,
+        completed_filetime: 0,
+      ),
+    ]
+    as "the list holds word A 2 as saved, with no time"
+  let kill =
+    achievement_earn.KilledUnit(unit: quest_plan_support.unit_of(
+      tables:,
+      creature: 73_464,
+    ))
+  assert achievement_support.earn_by(
+      tables:,
+      held: found,
+      subjects: [kill],
+      asker: achievement_support.exile(level: 10),
+    ).changes
+    == [achievement_support.completed(id: 20_001, word_a: 3)]
+    as "the next kill continues the count to 3 and completes the row"
   account_store_support.stop(stored.store)
 }
