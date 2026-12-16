@@ -107,8 +107,9 @@ pub type Asked {
   AddsByIdentity(message: FriendshipAddByIdentity)
 }
 
-/// The two kinds of entry the server adds and removes: the client's type 1 and type 3.
+/// The kinds of entry the server adds and removes: the client's type 0, type 1 and type 3.
 pub type Mark {
+  Friend
   Ignore
   Rival
 }
@@ -137,6 +138,9 @@ pub type Change {
   Retype(request: Request, friendship_id: Int)
   /// The held entry `friendship_id` is deleted.
   Remove(request: Request, friendship_id: Int)
+  /// The held entry `friendship_id` gets the note `note`. The 0x03C4 of a refusal carries `name`,
+  /// which the client ignores (`opcode.0x3c4.empty_name`).
+  SetNote(name: String, note: String, friendship_id: Int)
 }
 
 /// What the rule carries out, in order.
@@ -174,7 +178,10 @@ pub type Listed {
 pub type Refusal {
   PlayerNotFound
   RealmNotFound
+  PlayerAlreadyFriend
+  FriendshipNotFound
   InvalidNote
+  MaxFriends
   MaxRivals
   MaxIgnored
   PlayerAlreadyRival
@@ -190,7 +197,10 @@ pub fn refusals() -> List(Refusal) {
   [
     PlayerNotFound,
     RealmNotFound,
+    PlayerAlreadyFriend,
+    FriendshipNotFound,
     InvalidNote,
+    MaxFriends,
     MaxRivals,
     MaxIgnored,
     PlayerAlreadyRival,
@@ -208,7 +218,10 @@ pub fn result_number(refusal refusal: Refusal) -> Int {
   case refusal {
     PlayerNotFound -> 0
     RealmNotFound -> 1
+    PlayerAlreadyFriend -> 3
+    FriendshipNotFound -> 5
     InvalidNote -> 10
+    MaxFriends -> 11
     MaxRivals -> 12
     MaxIgnored -> 13
     PlayerAlreadyRival -> 18
@@ -223,6 +236,7 @@ pub fn result_number(refusal refusal: Refusal) -> Int {
 /// The client's number for a kind of entry (`lua.FriendshipLib.CharacterFriendshipType`).
 fn mark_number(mark mark: Mark) -> Int {
   case mark {
+    Friend -> 0
     Ignore -> 1
     Rival -> 3
   }
@@ -231,6 +245,7 @@ fn mark_number(mark mark: Mark) -> Int {
 /// The store's type for a kind of entry.
 fn stored_type(mark mark: Mark) -> store.FriendshipType {
   case mark {
+    Friend -> store.Friend
     Ignore -> store.Ignore
     Rival -> store.Rival
   }
@@ -248,11 +263,11 @@ fn mark_of(number number: Int) -> Result(Mark, Nil) {
 
 /// The 0x03C4 that answers `request` with `refusal`. The client prints the result's text and
 /// ignores the name (`opcode.0x3c4.empty_name`), so the name is the request's as sent.
-fn result_frame(request request: Request, refusal refusal: Refusal) -> Effect {
+fn result_frame(name name: String, refusal refusal: Refusal) -> Effect {
   Send(frame: Frame(
     message_id: friendship_result.message_id,
     body: bit_stream.must(
-      FriendshipResult(name: request.name, result: result_number(refusal:)),
+      FriendshipResult(name:, result: result_number(refusal:)),
       friendship_result.encode,
     ),
   ))
@@ -260,7 +275,7 @@ fn result_frame(request request: Request, refusal refusal: Refusal) -> Effect {
 
 /// The request ends in the refusal alone.
 fn refuse(request request: Request, refusal refusal: Refusal) -> List(Effect) {
-  [result_frame(request:, refusal:)]
+  [result_frame(name: request.name, refusal:)]
 }
 
 /// What the client's request `asked` leads to, on a server of the realm `own_realm` named
@@ -446,6 +461,7 @@ fn held_removal(
 /// ignore, "Player not a Rival" for a rival (a marked guess: the client raises neither).
 fn not_held(request request: Request) -> List(Effect) {
   refuse(request:, refusal: case request.mark {
+    Friend -> FriendshipNotFound
     Ignore -> PlayerNotIgnored
     Rival -> PlayerNotRival
   })
@@ -499,6 +515,14 @@ pub fn write_request(
         character_id:,
         session_epoch:,
         friendship_id:,
+      ))
+    SetNote(note:, friendship_id:, ..) ->
+      store.Friendships(request: store.SetFriendshipNote(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        friendship_id:,
+        note:,
       ))
   }
 }
@@ -579,7 +603,7 @@ fn after_the_find(
     Rival, _ if full -> Refused(effects: refuse(request:, refusal: MaxRivals))
     Ignore, Ok(entry) if held_type == 3 ->
       Write(change: Retype(request:, friendship_id: entry.friendship_id))
-    Ignore, _ | Rival, _ -> Write(change: Add(request:, other:))
+    Friend, _ | Ignore, _ | Rival, _ -> Write(change: Add(request:, other:))
   }
 }
 
@@ -709,7 +733,7 @@ pub fn listed(
     _, store.FriendshipRefused(constraint:) ->
       Ok(
         Listed(held:, effects: case constraint == other_character_gone {
-          True -> refuse(request: request_of(change:), refusal: PlayerNotFound)
+          True -> [result_frame(name: name_of(change:), refusal: PlayerNotFound)]
           False -> [
             Log(
               level: LogError,
@@ -725,6 +749,7 @@ pub fn listed(
     | Add(..), store.FriendshipMissing
     | Retype(..), store.FriendshipAlreadyStored(..)
     | Remove(..), store.FriendshipAlreadyStored(..)
+    | SetNote(..), _
     -> Error(Nil)
   }
 }
@@ -732,15 +757,18 @@ pub fn listed(
 /// The result for an entry of the kind `mark` already held.
 fn already(mark mark: Mark) -> Refusal {
   case mark {
+    Friend -> PlayerAlreadyFriend
     Ignore -> PlayerAlreadyIgnored
     Rival -> PlayerAlreadyRival
   }
 }
 
-/// The request a change was made for.
-fn request_of(change change: Change) -> Request {
+/// The name the 0x03C4 of a refusal of a change carries: the request's as sent.
+fn name_of(change change: Change) -> String {
   case change {
-    Add(request:, ..) | Retype(request:, ..) | Remove(request:, ..) -> request
+    Add(request:, ..) | Retype(request:, ..) | Remove(request:, ..) ->
+      request.name
+    SetNote(name:, ..) -> name
   }
 }
 

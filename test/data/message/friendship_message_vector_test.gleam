@@ -61,6 +61,7 @@ import genesis_prime/data/message/friendship_invites_received.{
   FriendshipInvitesReceived,
 }
 import genesis_prime/data/message/friendship_list.{FriendshipList}
+import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged}
 import genesis_prime/data/message/friendship_presence.{
   Available, Away, Busy, Invisible,
 }
@@ -605,6 +606,39 @@ pub fn friendship_result_matches_the_clients_reader_test() -> Nil {
   assert friendship_result.encode(FriendshipResult(name: "Zed", result: 64))
     == Error(bit_stream.ValueDoesNotFit(field: "result", bits: 6, value: 64))
     as "a result of 7 bits does not fit the client's 6"
+}
+
+pub fn friendship_note_changed_matches_the_clients_reader_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert_fact_is_settled(key: "opcode.0x3c9")
+  assert_schema_names_evidence(id: 0x03C9, records: [])
+  // No client vector exists for 0x3C9: the bytes are the widths of the client's reader
+  // (0x14009bf70, `opcode.0x3c9`) in its order: the friendship id in 64 bits, then the note as
+  // wide text. A note of 0, 2, 32 (the most text rule 12 takes) and 128 units (the first that
+  // needs the 15-bit count).
+  list.each(
+    ["", "Hi", string.repeat("n", 32), string.repeat("n", 128)],
+    fn(note) {
+      let units = string.length(note)
+      message_support.assert_codec(
+        name: "0x3c9 with a note of " <> int.to_string(units) <> " units",
+        body: message_support.packed(
+          list.flatten([
+            [#(64, lowest_made_friendship_id + 1)],
+            message_support.wide_text_bits(units: message_support.basic_units(
+              note,
+            )),
+          ]),
+        ),
+        value: FriendshipNoteChanged(
+          friendship_id: lowest_made_friendship_id + 1,
+          note:,
+        ),
+        encode: friendship_note_changed.encode,
+        decode: friendship_note_changed.decode,
+      )
+    },
+  )
 }
 
 pub fn friendship_type_changed_matches_the_clients_reader_test() -> Nil {

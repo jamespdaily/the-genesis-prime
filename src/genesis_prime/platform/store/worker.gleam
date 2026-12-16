@@ -900,6 +900,8 @@ fn friendships(
         refused: FriendshipRefused,
       )
     }
+    // Not carried out yet: the answer is the one for a database that is away.
+    store.SetFriendshipNote(..) -> Error(Nil)
   }
 }
 

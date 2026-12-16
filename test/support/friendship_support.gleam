@@ -18,11 +18,17 @@ import genesis_prime/character/character_rule.{type Out, type Rules, Ask, AskMap
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/friendship_add_by_identity.{
+  FriendshipAddByIdentity,
+}
 import genesis_prime/data/message/friendship_add_request.{
   type FriendshipAddRequest, FriendshipAddRequest,
 }
 import genesis_prime/data/message/friendship_added.{type FriendshipAdded}
 import genesis_prime/data/message/friendship_entry.{FriendshipEntry}
+import genesis_prime/data/message/friendship_note_changed.{
+  type FriendshipNoteChanged,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
@@ -31,6 +37,7 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 }
 import genesis_prime/data/message/friendship_removed.{type FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{type FriendshipResult}
+import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/friendship_type_changed.{
   type FriendshipTypeChanged,
 }
@@ -74,6 +81,20 @@ pub fn marks() -> List(Row) {
     Row(number: 1, mark: friendship.Ignore, stored: store.Ignore),
     Row(number: 3, mark: friendship.Rival, stored: store.Rival),
   ]
+}
+
+/// The kind the add by identity and the removals take besides the two of `marks()`: a friend, the
+/// client's type 0.
+pub fn friend_row() -> Row {
+  Row(number: 0, mark: friendship.Friend, stored: store.Friend)
+}
+
+/// The row of the client's number 0, 1 or 3.
+pub fn any_row_of(number number: Int) -> Row {
+  let assert Ok(row) =
+    list.find([friend_row(), ..marks()], fn(row) { row.number == number })
+    as "the number is a friend's, an ignore's or a rival's"
+  row
 }
 
 /// The mark the client's number 1 or 3 names.
@@ -177,11 +198,14 @@ pub fn remove_by_name(
   ))
 }
 
-/// The value for the row's kind: `ignore` for an Ignore, `rival` for a Rival.
+/// The value for the row's kind: `ignore` for an Ignore, `rival` for a Rival. It is for the rows
+/// of `marks()`: a friend row has no value here.
 pub fn by_mark(row row: Row, ignore ignore: a, rival rival: a) -> a {
   case row.mark {
     friendship.Ignore -> ignore
     friendship.Rival -> rival
+    friendship.Friend ->
+      panic as "by_mark takes the rows of marks(), not the friend row"
   }
 }
 
@@ -292,7 +316,7 @@ pub fn the_add(
   )
 }
 
-/// The ask for the retype of the entry `friendship_id` to an ignore for `request`, held as the
+/// The ask for the retype of the entry `friendship_id` to the kind `request` names, held as the
 /// kind `Listing`.
 pub fn the_retype(
   state state: State,
@@ -306,7 +330,7 @@ pub fn the_retype(
       character_id: state.character_id,
       session_epoch: state.saves.session_epoch,
       friendship_id:,
-      friendship_type: store.Ignore,
+      friendship_type: stored_type(request.mark),
     ),
     change: friendship.Retype(request:, friendship_id:),
   )
@@ -344,9 +368,65 @@ fn listing_ask(
 
 fn stored_type(mark mark: friendship.Mark) -> store.FriendshipType {
   case mark {
+    friendship.Friend -> store.Friend
     friendship.Ignore -> store.Ignore
     friendship.Rival -> store.Rival
   }
+}
+
+/// The client's 0x03B3 for the character `character_id` of the realm `realm_id`, as the type
+/// `number` with `note`.
+pub fn add_by_identity(
+  realm_id realm_id: Int,
+  character_id character_id: Int,
+  number number: Int,
+  note note: String,
+) -> friendship.Asked {
+  friendship.AddsByIdentity(message: FriendshipAddByIdentity(
+    realm_id:,
+    character_id:,
+    friendship_type: number,
+    note:,
+  ))
+}
+
+/// The request the rule holds for an add by identity: no name (the message names none, and the
+/// 0x03C4 of a refusal carries none), the mark, the note as sent and the tests' realm id.
+pub fn identity_request(row row: Row, note note: String) -> friendship.Request {
+  friendship.Request(name: "", mark: row.mark, note:, own_realm: realm())
+}
+
+/// The client's 0x03C7 for the entry of the character `character_id` of the realm `realm_id`.
+pub fn sets_note(
+  realm_id realm_id: Int,
+  character_id character_id: Int,
+  note note: String,
+) -> friendship.Asked {
+  friendship.SetsNote(message: FriendshipSetNote(
+    realm_id:,
+    character_id:,
+    note:,
+  ))
+}
+
+/// The ask for the set of the note of the entry `friendship_id` to `note`, held as the kind
+/// `Listing`. The 0x03C4 of a refusal of it carries no name.
+pub fn the_set_note(
+  state state: State,
+  rules rules: Rules,
+  note note: String,
+  friendship_id friendship_id: Int,
+) -> Out {
+  listing_ask(
+    write: store.SetFriendshipNote(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      friendship_id:,
+      note:,
+    ),
+    change: friendship.SetNote(name: "", note:, friendship_id:),
+  )
 }
 
 /// The store's answer to a find that found the character `number`, whose name it holds as
@@ -482,6 +562,17 @@ pub fn changed_in(frames frames: List(Frame)) -> List(FriendshipTypeChanged) {
     frames,
     friendship_type_changed.message_id,
     friendship_type_changed.decode,
+  )
+}
+
+/// The 0x03C9 frames among these frames, each read back into its fields.
+pub fn note_changes_in(
+  frames frames: List(Frame),
+) -> List(FriendshipNoteChanged) {
+  bot_frames.decoded(
+    frames,
+    friendship_note_changed.message_id,
+    friendship_note_changed.decode,
   )
 }
 
