@@ -279,6 +279,23 @@ pub fn a_child_cast_rooted_at_the_items_spell_is_read_as_the_buff_it_gave_test()
     as "a child cast read after the reply window is not this use's"
 }
 
+/// A periodic Proxy starts its child at each tick, so the same child cast comes again and again
+/// inside the window: the use gave that buff, and the text lists its id once, whatever the number
+/// of ticks the window holds.
+pub fn a_child_cast_at_each_tick_is_listed_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let parent = [started(at_ms: sent_ms + 30), empty_go(at_ms: sent_ms + 40)]
+  let ticks =
+    list.append(parent, [
+      child_started(child: child_a, root: spell, at_ms: sent_ms + 500),
+      child_started(child: child_b, root: spell, at_ms: sent_ms + 500),
+      child_started(child: child_a, root: spell, at_ms: sent_ms + 1000),
+      child_started(child: child_a, root: spell, at_ms: sent_ms + 1500),
+    ])
+  assert gave_of(seen: ticks, frames: []) == "buff:79960,79961"
+    as "each child the ticks started is listed once, in order of id"
+}
+
 /// A 0x85F the use's reply holds is a recipe the use taught: its TradeskillSchematic2 id, in
 /// order of id when two come, and `-` when none does.
 pub fn a_schematic_frame_is_read_as_the_recipe_the_use_gave_test() -> Nil {
