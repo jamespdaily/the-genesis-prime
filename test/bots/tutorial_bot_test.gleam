@@ -5476,3 +5476,144 @@ pub fn every_reader_of_a_created_unit_has_an_arm_for_a_pickup_unit_test() -> Nil
   }
     as "the client's reader of 0x262 names it a pickup with its unit id"
 }
+
+/// The bot's own unit in the cast scenarios: the unit the exile's death frames name.
+const casting_unit = 1
+
+/// The progress frame the go of a cast writes: 0x361 of quest 5041's slot 0.
+fn progress_frame() -> Frame {
+  quest_plan_support.credited(quest: 5041, slot: 0, progress: 1)
+}
+
+pub fn went_with_a_read_holding_the_players_own_death_and_no_progress_frame_returns_the_death_halt_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The run2.log of the hang held three frames after the cast of the bot's own unit: its
+  // 0x88c, the 0x1b3 offer and the ghost's 0x636 (`dying`), and no 0x361: the player died
+  // in the cast, so the progress the go would write never comes.
+  let died = dying(own: casting_unit, cooldown_ms: 5000)
+  assert list.map(died, fn(frame) { frame.message_id })
+    == [0x088C, 0x01B3, 0x0636]
+    as "the frames are the three of run2.log"
+  let game = tutorial_bot_support.peer_game(limit: socket_read.Open)
+  // Under `Final` the one settled read holds them.
+  let assert Error(quest_bot.Died(frames: final_frames, have: _)) =
+    quest_bot.went(
+      game:,
+      have: <<>>,
+      read: fn(_, have) { #(died, have) },
+      silence: silence.Final,
+      own: casting_unit,
+    )
+    as "a Final read of the own unit's death and no 0x361 returns the death halt"
+  assert final_frames == died as "with every frame the read held"
+  // Under `Open` they are on the connection: the wait for the 0x361 ends at the death, not at
+  // the owned test's timeout.
+  let assert Error(quest_bot.Died(frames: open_frames, have: _)) =
+    quest_bot.went(
+      game:,
+      have: tutorial_bot_support.wrapped(frames: died),
+      read: fn(_, have) { #([], have) },
+      silence: silence.Open(wait_ms: 1000, now: fn() { 0 }),
+      own: casting_unit,
+    )
+    as "an Open read of the own unit's death and no 0x361 returns the death halt"
+  assert open_frames == died as "with every frame the connection held"
+  // The progress frame with the death is no death halt: the cast went before the unit died.
+  let assert Ok(#(went, _)) =
+    quest_bot.went(
+      game:,
+      have: <<>>,
+      read: fn(_, have) { #([progress_frame(), ..died], have) },
+      silence: silence.Final,
+      own: casting_unit,
+    )
+    as "a read holding the 0x361 is the cast's answer, dead or not"
+  assert list.length(went.progress) == 1
+  // Past the landing the death halt is the death flow's: the press is confirmed and its go
+  // is read as the bot's own death and no 0x361. The bot answers the offer with its choice,
+  // which this server refuses, where it hung in the wait for the 0x361 before.
+  let own = exile_unit()
+  let run =
+    run_killed_at(
+      watching: unwatched(),
+      spots: [
+        deadly(unit: 0x2400, kills: 0, through: fn(_, client_cast_id) {
+          [
+            cast_frame.confirmed_frame(
+              client_cast_id:,
+              start: started(
+                cast_id: 70,
+                spell4_id: 1817,
+                root: 1817,
+                caster: 0x2001,
+              ),
+            ),
+            ..dying(own:, cooldown_ms: 0)
+          ]
+        }),
+      ],
+      aftermath: Refuses,
+      more: [],
+      spawned: [],
+    )
+  let assert Played(played) = run.ended
+    as "a death in the cast's go is the death flow's: the run does not fail or hang"
+  assert list.length(choices_sent(run:)) >= 1
+    as "the bot answered the offer of the death the go held"
+  assert played.stopped != None as "the refused choice ends the run with a stop"
+}
+
+pub fn went_and_use_tool_stop_under_final_when_no_progress_frame_can_arrive_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Under `Final` a read gives all the server has written, so a read with no 0x361 and no
+  // death of the bot's own unit is the end of what the go writes: the cast wrote no progress.
+  let game = tutorial_bot_support.peer_game(limit: socket_read.Open)
+  let nothing = fn(_, have) { #([], have) }
+  let assert Error(quest_bot.NothingMore(frames: [], have: _)) =
+    quest_bot.went(
+      game:,
+      have: <<>>,
+      read: nothing,
+      silence: silence.Final,
+      own: casting_unit,
+    )
+    as "an empty Final read is nothing more, not a wait on the socket"
+  // Another unit's death is no end of the bot's own cast: it is not the death halt.
+  let other_dies = [death(unit_id: 0x2400, dead: 1)]
+  let assert Error(quest_bot.NothingMore(frames:, have: _)) =
+    quest_bot.went(
+      game:,
+      have: <<>>,
+      read: fn(_, have) { #(other_dies, have) },
+      silence: silence.Final,
+      own: casting_unit,
+    )
+    as "a Final read of another unit's death and no 0x361 is nothing more"
+  assert frames == other_dies as "with the frames it held"
+  // The press of a tool, before the landing: the confirmation is the press's own read, the go's
+  // read is empty, and the run is stuck at the press with the reason, not waiting.
+  let run =
+    tool_run(
+      watching: unwatched(),
+      answered_on_read: Some(0),
+      answer: fn(_, client_cast_id) {
+        [
+          cast_frame.confirmed_frame(
+            client_cast_id:,
+            start: started(
+              cast_id: 70,
+              spell4_id: 28_447,
+              root: 28_447,
+              caster: 0x2001,
+            ),
+          ),
+        ]
+      },
+    )
+  let assert Stuck(stuck) = run.ended
+    as "a tool press whose go wrote no progress fails the run under Final"
+  assert string.contains(stuck.reason, "no objective progress")
+    as { "with the reason: " <> stuck.reason }
+  assert list.length(tool_presses_in(sent: run.sent)) == 1
+    as "the tool was pressed once"
+}

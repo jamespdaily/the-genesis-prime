@@ -7,6 +7,7 @@
 
 import bots/bot_frames
 import bots/game_client.{type Game}
+import bots/silence
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
@@ -252,22 +253,60 @@ pub fn answer_window(
   )
 }
 
-/// Reads what the server writes when the cast of an `activate` goes: up to the
-/// objective's new progress and then what the `Reading` returns, which follows all the go
-/// wrote.
+/// Why a read for a frame ended without it.
+pub type Unmet {
+  /// The unit asked about was marked dead (0x88c) by the frames read: the frame waited for
+  /// does not come to a dead unit's cast. The frames are all read so far.
+  Died(frames: List(Frame), have: BitArray)
+  /// The silence is `Final` and the settled read holds neither the frame nor the unit's
+  /// death: the server has written all it will. The frames are all read.
+  NothingMore(frames: List(Frame), have: BitArray)
+}
+
+/// Reads until the frames hold what `found` wants, and gives them with the bytes kept. Where
+/// the silence is `Final` the one settled `read` is all the server has written, so a read
+/// that holds neither `found` nor the death of `own` ends as `NothingMore`. Where the absence
+/// is pending (`Open`) the socket is read until `found` holds or `own` is marked dead, the
+/// wait of the game's own limit. A read that holds the death of `own` without `found` ends as
+/// `Died`: a dead unit's cast writes no more of what it waited for (opcode.0x88c).
+pub fn read_for(
+  game game: Game,
+  have have: BitArray,
+  read read: Reading,
+  silence silence: silence.Silence,
+  own own: Int,
+  found found: fn(List(Frame)) -> Bool,
+) -> Result(#(List(Frame), BitArray), Unmet) {
+  let _ = #(game, have, read, silence, own, found)
+  panic as "the read for a frame is not built"
+}
+
+/// Reads what the server writes when the cast of an `activate` goes: up to the objective's
+/// new progress and then what the `Reading` returns, which follows all the go wrote (where
+/// the silence is `Final` the settled read holds both). The cast of the unit `own` that
+/// ends in its death, or that the server has nothing more to write of, writes no progress:
+/// that is the `Unmet`.
 pub fn went(
   game game: Game,
   have have: BitArray,
   read read: Reading,
-) -> #(Answer, BitArray) {
-  let #(first, have) =
-    game_client.read_until(game:, have:, found: fn(frames) {
+  silence silence: silence.Silence,
+  own own: Int,
+) -> Result(#(Answer, BitArray), Unmet) {
+  use #(first, have) <- result.try(
+    read_for(game:, have:, read:, silence:, own:, found: fn(frames) {
       list.any(frames, fn(frame) {
         frame.message_id == quest_objective_progress.message_id
       })
-    })
-  let #(rest, have) = read(game, have)
-  #(answer_in(frames: list.append(first, rest)), have)
+    }),
+  )
+  let #(rest, have) = case
+    silence.next(silence:, elapsed_ms: 0, news_decides: False)
+  {
+    silence.PlanDecides -> #([], have)
+    silence.Pending | silence.TimedOut(..) -> read(game, have)
+  }
+  Ok(#(answer_in(frames: list.append(first, rest)), have))
 }
 
 /// Turns the quest in with the reward choice. The server saves the character before it

@@ -426,13 +426,28 @@ pub fn presses_at_most(
     list.any(game_client.health_in(frames: seen), fn(health) {
       health == #(target, 0, True)
     })
+  // The caster died in the press's frames: no more of the target's comes to a dead caster.
+  let caster_died = died_in(frames: seen, unit: caster)
   case dead, at_zero {
     True, _ -> Ok(#(seen, have))
+    False, True if caster_died -> Ok(#(seen, have))
     False, True -> {
-      let #(more, have) =
-        game_client.read_until(game:, have:, found: fn(more) {
-          died_in(frames: more, unit: target)
-        })
+      // The target's death frame, or the caster's own death, or under `Final` the server's
+      // last word: whichever ends the read, the caller judges from what the frames hold.
+      let #(more, have) = case
+        quest_bot.read_for(
+          game:,
+          have:,
+          read: reading,
+          silence:,
+          own: caster,
+          found: fn(more) { died_in(frames: more, unit: target) },
+        )
+      {
+        Ok(read) -> read
+        Error(quest_bot.Died(frames:, have:))
+        | Error(quest_bot.NothingMore(frames:, have:)) -> #(frames, have)
+      }
       Ok(#(list.append(seen, more), have))
     }
     False, False if presses <= 1 -> Ok(#(seen, have))
