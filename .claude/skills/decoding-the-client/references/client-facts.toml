@@ -21949,7 +21949,6 @@ statement = "The table of the member flag names, bit 1 to bit 14: bCanInvite, bC
 proof = "Read by the handler 0x140602d20 and the add-on RaidFrameBase.lua."
 grade = "fairly sure"
 gap = "Read from the saved C; not run on an emulator."
-name = "GroupMemberFlagNames"
 
 ["opcode.0x405"]
 statement = "Message 0x405, world server to client: a member joins the player's group. Its layout is the one the reader 0x140083710 reads (see that record), and the handler is 0x1406026e0 (raises Group_Add)."
