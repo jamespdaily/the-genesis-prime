@@ -192,7 +192,7 @@ pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing
     achievement_support.prerequisite_of_type(
       rows: fixture_tables.rows(),
       id: 900_193,
-      type_id: 193,
+      type_id: 5,
     )
   let control =
     achievement_support.counter_listing(id: 20_099, creature: beast, value: 1)
@@ -208,7 +208,7 @@ pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing
       achievement_type_id: 1,
       prerequisite_id: 900_193,
       failure: quest.PrerequisiteUnread(gap: quest.PrerequisiteType(
-        prerequisite_type: 193,
+        prerequisite_type: 5,
       )),
     )
   list.each(

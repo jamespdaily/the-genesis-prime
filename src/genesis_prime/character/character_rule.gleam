@@ -29,9 +29,12 @@
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
-////        the recipes); its answer, saved or refused: Copy(Items, answered: ref, before: one 0x085F
+////        the recipes); its answer, saved or refused (a saved one also owes the item's use to the
+////        type 80 slots that list it, as a saved generic unlock does): Copy(Items, answered: ref, before: one 0x085F
 ////        for each recipe the set lacked, the set having gained them), the objectives, the timer
 ////        (genesis_prime/shared/item/item_charge)
+////   Every step: an item whose held stacks add up to more than before it owes its gain to the
+////        type 9 slots that list it (`items_gained`), whichever message brought it
 ////   Forwarded(seq, PathUnlock, facts) ─▶ path_window.decide: a path above 3 ─▶ a log line, no frame;
 ////        a refusal ─▶ Settled(one 0x06BE); allowed ─▶ Ask(Unlocking) (one store request: the mask
 ////        and the token debit); its answer: CurrencySet ─▶ Settled(0x0967, 0x06BE(0, new mask));
@@ -400,11 +403,49 @@ pub fn step(
   now now: Now,
   message message: character_message.Message,
 ) -> #(State, List(Out)) {
-  case state.leaving, sent_by(message:) {
+  let #(after, outs) = case state.leaving, sent_by(message:) {
     Some(character.Leaving(unit:, ..)), Some(from) if from == unit ->
       dropped(state:, what: "a message of the leaving unit")
     Some(_), _ | None, _ -> taken(state:, rules:, now:, message:)
   }
+  #(items_gained(before: state.items, state: after, rules:), outs)
+}
+
+/// The items a step added to the held ones, owed to the achievements whose type 9 slots list them:
+/// each Item2 whose held stacks add up to more than before the step, in ascending Item2 id,
+/// however the stack came (a loot pick, a purchase, a dev grant or a buy back). A move between
+/// bags, a sale and a spend add nothing, and the items held at world entry were not gained here.
+/// That a gain ticks a type 9 slot is a guess of this server: the client holds no rule for what
+/// raises a checklist's progress.
+fn items_gained(
+  before before: List(HeldItem),
+  state state: State,
+  rules rules: Rules,
+) -> State {
+  use <- bool.guard(when: state.items == before, return: state)
+  let held_before = stack_totals(items: before)
+  let grown =
+    stack_totals(items: state.items)
+    |> dict.to_list
+    |> list.filter(fn(entry) {
+      entry.1 > result.unwrap(dict.get(held_before, entry.0), 0)
+    })
+    |> list.map(fn(entry) { entry.0 })
+    |> list.sort(int.compare)
+  achievements_owed_by(
+    state:,
+    rules:,
+    subjects: list.map(grown, achievement_earn.ItemGained),
+  )
+}
+
+/// The stacks of each Item2 added up.
+fn stack_totals(items items: List(HeldItem)) -> Dict(Int, Int) {
+  list.fold(items, dict.new(), fn(totals, item) {
+    dict.upsert(totals, item.item2_id.value, fn(total) {
+      option.unwrap(total, 0) + item.stack_count
+    })
+  })
 }
 
 /// The unit a message comes from, when it is one that names its sender and is not the unit's
@@ -1058,7 +1099,15 @@ fn read_store(
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
       daily_login_answered(state:, rules:, now:, placed:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
-      generic_unlock_answered(state:, now:, item:, spend:, entries:, answer:)
+      generic_unlock_answered(
+        state:,
+        rules:,
+        now:,
+        item:,
+        spend:,
+        entries:,
+        answer:,
+      )
     character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
       loot_bag_answered(
         state:,
@@ -6003,7 +6052,9 @@ fn spend_answered(
       let #(taught, logs, frames) =
         recipes_taught(state:, rules:, teaches:, because: what)
       answered(
-        taught,
+        achievements_owed_by(state: taught, rules:, subjects: [
+          achievement_earn.ItemUsed(item.item2_id.value),
+        ]),
         item_charge.spent(items: state.items, item:, spend:).0,
         logs,
         frames,
@@ -7671,10 +7722,11 @@ fn generic_unlock_asked(
 
 /// The store answered the generic unlock of `item`. Saved: the item is lowered or removed in the
 /// character's items, the account holds the entries, and the client is told the item's change,
-/// each entry (0x0982) and the result 1, in that order. Any other answer ends the connection,
-/// the state kept.
+/// each entry (0x0982) and the result 1, in that order, and the use of the item is owed to the
+/// achievements whose type 80 slots list it. Any other answer ends the connection, the state kept.
 fn generic_unlock_answered(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   item item: HeldItem,
   spend spend: item_charge.Spend,
@@ -7692,7 +7744,12 @@ fn generic_unlock_answered(
             !list.contains(state.generic_unlocks, entry)
           }),
         )
-      let state = State(..state, items:, generic_unlocks: held)
+      let state =
+        achievements_owed_by(
+          state: State(..state, items:, generic_unlocks: held),
+          rules:,
+          subjects: [achievement_earn.ItemUsed(item.item2_id.value)],
+        )
       let #(state, copied, _) = items_copied(state:, items:, before: [])
       let #(state, told) =
         event_outs(

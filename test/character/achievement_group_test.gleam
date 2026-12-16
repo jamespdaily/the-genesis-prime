@@ -475,7 +475,7 @@ pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing
         achievement_type_id: type_id,
         prerequisite_id: 900_193,
         failure: quest.PrerequisiteUnread(gap: quest.PrerequisiteType(
-          prerequisite_type: 193,
+          prerequisite_type: 5,
         )),
       )
     let done = achievement_support.held(id: 20_001, word_a: 3, completed: 1000)
@@ -520,7 +520,7 @@ pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing
         let #(when, listed, held, level, faction_id, expected_unread) = case_
         use tables <- achievement_support.with_listed_and_added(
           added: [
-            AddedPrerequisite(prerequisite_id: 900_193, type_id: 193),
+            AddedPrerequisite(prerequisite_id: 900_193, type_id: 5),
             ..the_groups()
           ],
           listed: [listed, control],

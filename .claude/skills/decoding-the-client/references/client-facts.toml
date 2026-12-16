@@ -2041,8 +2041,8 @@ grade = "sure"
 name = "SizeEmptyBody"
 
 ["0x140001ba0"]
-statement = "The writer of a message with an empty body: writes nothing and succeeds. Messages 0x7e0 and 0x7a4 use it. It is also the check of prerequisite types 27, 30, 76, 142 and 167, among others: it returns 0, so each such condition fails."
-proof = "0x140001ba0 xor eax, eax; 0x140001ba2 ret. Registered as the writer of 0x7e0 (0x14006d75e lea rcx, [0x140001ba0]) and of 0x7a4 (0x14006d5a6 lea rcx, [0x140001ba0]). The prerequisite class 0x140b67740 holds it in its slots 0x170 (type 142), 0x2a8 (type 27), 0x2f0 (type 30), 0x300 (type 76), 0x590 (type 167): its bytes a0 1b 00 40 01 00 00 00 are at 0x140b678b0, 0x140b679e8, 0x140b67a30, 0x140b67a40, 0x140b67cd0, in that order. Other slots of the class hold it too: reading the class's first 0x700 bytes finds 40 slots with that address in all, among them slot 0x70 (type 243, record Prerequisite.prerequisiteTypeId.243)."
+statement = "The writer of a message with an empty body: writes nothing and succeeds. Messages 0x7e0 and 0x7a4 use it. It is also the check of prerequisite types 27, 30, 76, 142, 167, 193 and 203, among others: it returns 0, so each such condition fails."
+proof = "0x140001ba0 xor eax, eax; 0x140001ba2 ret. Registered as the writer of 0x7e0 (0x14006d75e lea rcx, [0x140001ba0]) and of 0x7a4 (0x14006d5a6 lea rcx, [0x140001ba0]). The prerequisite class 0x140b67740 holds it in its slots 0x170 (type 142), 0x2a8 (type 27), 0x2f0 (type 30), 0x2e0 (type 193), 0x300 (type 76), 0x348 (type 203), 0x590 (type 167): its bytes a0 1b 00 40 01 00 00 00 are at 0x140b678b0, 0x140b679e8, 0x140b67a20, 0x140b67a30, 0x140b67a40, 0x140b67a88, 0x140b67cd0, in the order of 142, 27, 193, 30, 76, 203, 167. Other slots of the class hold it too: reading the class's first 0x700 bytes finds 40 slots with that address in all, among them slot 0x70 (type 243, record Prerequisite.prerequisiteTypeId.243)."
 grade = "sure"
 name = "WriteEmptyBody"
 
@@ -12639,6 +12639,21 @@ proof = "As Prerequisite.prerequisiteTypeId.26."
 grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.26."
 name = "PrerequisiteInZone"
+
+["Prerequisite.prerequisiteTypeId.193"]
+statement = "Prerequisite type 193 ('Requirement not met', text 417456): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 12 condition(s) in 12 row(s); comparison 1: 12; 2 distinct value(s) (0, 53); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 73a2c399c3faf4ef): case 0xc1 (line 947) calls slot 0x2e0 of the prerequisite class 0x140b67740 with (comparison) and returns its result. Bytes at 0x140b67a20 (slot 0x2e0 of the class, read with client_pe.py): a0 1b 00 40 01 00 00 00, the address of 0x140001ba0 (xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 193`."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.203"]
+statement = "Prerequisite type 203 (no error text): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 7 condition(s) in 7 row(s); comparison 1: 7; 1 distinct value(s) (0); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 73a2c399c3faf4ef): case 0xcb (line 974) calls slot 0x348 of the prerequisite class 0x140b67740 with (the check's first unit, comparison) and returns its result. Bytes at 0x140b67a88 (slot 0x348, read with client_pe.py): a0 1b 00 40 01 00 00 00, the address of 0x140001ba0 (xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 203`."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.290"]
+statement = "Prerequisite type 290 (no error text): the world prime level the client holds (game word 0x6428, set by message 0xF1 word 1; the server sends 0) compared with the condition's value by the comparison (1 equal, 2 not equal, 3 value less than the level, 4 value at most the level, 5 level less than the value, 6 level at most the value; others fail). The unit and the objectId are not read. Prerequisite table (32131 rows): 7 condition(s) in 7 row(s); comparison 1: 4, comparison 4: 3; 3 distinct value(s) (0, 1, 5); 1 distinct objectId(s) (0). At level 0 the conditions of comparison 4 with value 0 hold and those of comparison 1 with value 1 do not."
+proof = "Saved C 0x1404a2100.c (hash 73a2c399c3faf4ef): case 0x122 (line 1266) calls slot 0x3a8 of the prerequisite class 0x140b67740 with (comparison, value). Slot 0x3a8 at 0x140b67ae8 (client_pe.py) holds 0x14049efa0, whose saved C (hash 6ba38d868f75acff) is ComparePrerequisiteValue(p1, comparison, *(game + 0x6428), value). ComparePrerequisiteValue 0x1404a2090 (same hash): 1 ==, 2 !=, 3 param_4 < param_3, 4 param_4 <= param_3, 5 param_3 < param_4, 6 param_3 <= param_4 with param_3 the measured word and param_4 the value, else false. Game word 0x6428 is the world prime level of message 0xF1 (record opcode.0xf1). Counts: every row of the Prerequisite table through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 290`."
+grade = "sure"
 
 ["Prerequisite.prerequisiteTypeId.27"]
 statement = "Prerequisite type 27 ('You are out of bounds', text 78874): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 386 condition(s) in 339 row(s); comparison 1: 307, comparison 2: 79; 315 distinct value(s) (0, 187, 468, 506, 507, 508, 509, 555 ...); 10 distinct objectId(s) (0, 1136, 1950, 2860, 3349, 3740, 4621, 5747 ...)."
