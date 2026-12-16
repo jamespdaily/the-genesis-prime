@@ -1897,7 +1897,7 @@ def test_run_report_paths(run):
 
 # The tags of the parts with a limit of its own (a row of part_limits in check): each such part's
 # run is given a report file, which the stub shows as REPORT.
-LIMITED_TAGS = ["bot_measure", "client_rows", "real_tables", "vendor_sweep", "world_data"]
+LIMITED_TAGS = ["bot_measure", "client_rows", "vendor_sweep", "world_data"]
 
 
 def tag_run(tag):
@@ -2654,7 +2654,7 @@ class PartLimitTest(unittest.TestCase):
 
     def test_a_part_that_runs_a_whole_measure_ends_its_tests_at_its_own_named_limit(self):
         rows = part_limits()
-        self.assertEqual([part for part, *_ in rows], ["bot-measure", "vendor-sweep", "real-tables", "client-suite", "world-data"])
+        self.assertEqual([part for part, *_ in rows], ["bot-measure", "vendor-sweep", "client-suite", "world-data"])
         for part, limit, tests, reason in rows:
             self.assertGreater(limit, 60000, part)
             self.assertGreater(len(reason), 20, "%s names its reason" % part)
@@ -2681,7 +2681,6 @@ class PartLimitTest(unittest.TestCase):
 LIMITED_PARTS = [
     ("bot-measure", "bot_measure", False, {}),
     ("vendor-sweep", "vendor_sweep", True, {}),
-    ("real-tables", "real_tables", True, {}),
     ("client-suite", "client_rows", True, {}),
     ("world-data", "world_data", True, WORLD_DATA),
 ]
@@ -2726,9 +2725,9 @@ class PartReportTest(unittest.TestCase):
 
     def test_a_test_named_for_another_part_does_not_pass_in_this_one(self):
         rows = {part: tests for part, _, tests, _ in part_limits()}
-        run = limited_part_run("world-data", "of-another", [("passed", "named_test", rows["real-tables"][0], 120000)])
+        run = limited_part_run("world-data", "of-another", [("passed", "named_test", rows["vendor-sweep"][0], 120000)])
         self.assertNotEqual(run.done.returncode, 0, run.output)
-        self.assertIn(rows["real-tables"][0] + " took 120000 ms", run.output)
+        self.assertIn(rows["vendor-sweep"][0] + " took 120000 ms", run.output)
 
 
 def planted_report_passing(case: PlantedCheckCase) -> None:
