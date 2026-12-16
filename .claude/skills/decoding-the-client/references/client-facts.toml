@@ -20386,6 +20386,12 @@ grade = "fairly sure"
 gap = "Not run live. A live entry of an achievement of each class would show the needed count in the window."
 name = "AchievementGetNumNeeded"
 
+["0x1407a2950"]
+statement = "Returns the reputation threshold of a reputation level: levels 0 to 4 return the constants at 0x140b7a2d0 to 0x140b7a2e0 (-32000, -16000, -8000, -4000, -2000), level 5 and any level above 10 return 0, and levels 6 to 10 return 2000, 4000, 8000, 16000 and 32000. Level 10 is DAT_140b7a1a0, 32000.0 (bytes 0000fa46). Achievement GetNumNeeded (0x14048c320) calls it with objectIdAlt as the need of a type 42 row."
+proof = "Saved C 0x1407a2950.c, read through client_trace 0x1407a2950: a switch on the level whose case 10 returns DAT_140b7a1a0; the bytes at 0x140b7a19c are 00007a46 0000fa46 (16000.0, then 32000.0 at 0x140b7a1a0), read in the 0x1407a2a00 record. The values of levels 0 to 4 and 6 to 9 are those recorded under 0x14048c320."
+grade = "sure"
+name = "ReputationLevelThreshold"
+
 ["0x14048c3d0"]
 statement = "Achievement GetNumCompleted: for a checklist class the number of set bits among named slots, from entry word A (bits 0-31) and word B (bits 32-63); type 42, the player's reputation with Faction objectId (read through 0x1403cac00); type 54, the player's level; otherwise entry word A. When the count is 0 and the row has a parent tier, the parent's progress is used."
 proof = "Saved C 0x14048c3d0.c, 0x140642a00.c, 0x140642b30.c (popcount of both words) and 0x1403cac00.c (hash 8eb22adb6de47956)."
