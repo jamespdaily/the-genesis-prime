@@ -14,16 +14,14 @@ import genesis_prime/data/message/chat_format_item_record.{ChatFormatItemRecord}
 import genesis_prime/data/message/chat_item_record.{ChatItemRecord}
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
-import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, OwnEffect, OwnEvent, Woken,
 }
-import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import support/chat_support
 import support/connection_rule_support as support
 import support/game_connection_support
@@ -174,20 +172,7 @@ pub fn game_connection_chat_trade_line_reaches_a_second_player_test() -> Nil {
 pub fn game_connection_chat_item_link_reaches_a_second_player_test() -> Nil {
   use <- owned_test.run(10_000)
   let sword =
-    store.HeldItem(
-      item_guid: 77,
-      item2_id: Item2Id(1234),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0x0123456789ABCD,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
-    )
+    chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
   let record =
     ChatItemRecord(
       item_guid: 77,

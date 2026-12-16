@@ -12,11 +12,13 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store as store_data
 import genesis_prime/shared/chat/chat_tell.{type Speaker, Speaker}
 import genesis_prime/shared/player/top_zone
 import gleam/list
 import support/character_intent_support
 import support/character_tables
+import support/vendor_support
 
 pub const world_id = 3460
 
@@ -239,4 +241,18 @@ pub fn joins_in(frames: List(Frame)) -> List(#(Int, Int)) {
       False -> Error(Nil)
     }
   })
+}
+
+/// An item of the speaker's bag, a stack of one: guid `guid`, Item2 `item2_id` and the
+/// random-stat word `random_stats`.
+pub fn held(
+  guid guid: Int,
+  item2_id item2_id: Int,
+  random_stats random_stats: Int,
+) -> store_data.HeldItem {
+  let item = vendor_support.in_bag(guid:, item2_id:, index: 0, count: 1)
+  store_data.HeldItem(
+    ..item,
+    words: store_data.ItemWords(..item.words, random_stats:),
+  )
 }

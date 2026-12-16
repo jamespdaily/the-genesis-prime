@@ -814,28 +814,6 @@ pub fn text_and_formats_reach_readers_as_sent_with_no_format_added_and_no_word_r
     as "0x140c45f50: each reader masks its own filter's words, so the server adds no type 7 format"
 }
 
-/// An item of the speaker's bag: guid `guid`, Item2 `item2_id`, the random-stat word `random_stats`.
-fn held(
-  guid guid: Int,
-  item2_id item2_id: Int,
-  random_stats random_stats: Int,
-) -> store.HeldItem {
-  store.HeldItem(
-    item_guid: guid,
-    item2_id: Item2Id(item2_id),
-    location: 1,
-    bag_index: 0,
-    stack_count: 1,
-    words: store.ItemWords(
-      random_stats:,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
-  )
-}
-
 /// A type 9 format over `start` to `end` for item guid `guid`.
 fn guid_link(start start: Int, end end: Int, guid guid: Int) -> ChatFormat {
   ItemGuid(ChatFormatItemGuid(start:, end:, item_guid: guid))
@@ -896,10 +874,11 @@ fn say_linking(
 
 pub fn chat_link_a_held_item_is_sent_as_item_data_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
+  let sword =
+    chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
   let effects =
     say_linking(formats: [guid_link(start: 4, end: 11, guid: 77)], items: [
-      held(guid: 5, item2_id: 99, random_stats: 0),
+      chat_support.held(guid: 5, item2_id: 99, random_stats: 0),
       sword,
     ])
   let assert [Said(line:, ..)] = said_to_the_map(effects)
@@ -911,7 +890,7 @@ pub fn chat_link_a_held_item_is_sent_as_item_data_test() -> Nil {
 
 pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
   let effects =
     say_linking(
       formats: [
@@ -933,8 +912,8 @@ pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -
 
 pub fn chat_link_the_speakers_own_line_carries_the_item_records_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = held(guid: 77, item2_id: 1234, random_stats: 3)
-  let shield = held(guid: 78, item2_id: 4321, random_stats: 0)
+  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let shield = chat_support.held(guid: 78, item2_id: 4321, random_stats: 0)
   let effects =
     say_linking(
       formats: [
@@ -954,7 +933,7 @@ pub fn chat_link_the_speakers_own_line_carries_the_item_records_test() -> Nil {
 
 pub fn chat_link_other_formats_are_relayed_unchanged_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
   let formats = [
     Kind1(ChatFormatKind1(start: 1, end: 2, field_4: 3)),
     chat_format.ItemId(chat_format_item_id.ChatFormatItemId(
