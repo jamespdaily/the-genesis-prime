@@ -50,13 +50,21 @@ import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/frame_time_report.{FrameTimeReport}
+import genesis_prime/data/message/friendship_add_by_identity.{
+  FriendshipAddByIdentity,
+}
 import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
+import genesis_prime/data/message/friendship_invite_answer
+import genesis_prime/data/message/friendship_invite_response.{
+  FriendshipInviteResponse,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
 import genesis_prime/data/message/friendship_remove_by_name.{
   FriendshipRemoveByName,
 }
+import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/graphics_report.{GraphicsReport}
@@ -330,6 +338,30 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         name: "Zed",
         realm_name: "",
         friendship_type: 0,
+      )),
+    ),
+    #(
+      0x03BC,
+      client_message.FriendshipInviteResponse(message: FriendshipInviteResponse(
+        invite_id: 77,
+        response: friendship_invite_answer.Decline,
+      )),
+    ),
+    #(
+      0x03C7,
+      client_message.FriendshipSetNote(message: FriendshipSetNote(
+        realm_id: 1,
+        character_id: 7,
+        note: "Hi",
+      )),
+    ),
+    #(
+      0x03B3,
+      client_message.FriendshipAddByIdentity(message: FriendshipAddByIdentity(
+        realm_id: 1,
+        character_id: 7,
+        friendship_type: 1,
+        note: "Hi",
       )),
     ),
     #(

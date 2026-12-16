@@ -62,8 +62,14 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
+import genesis_prime/data/message/friendship_add_by_identity.{
+  type FriendshipAddByIdentity,
+}
 import genesis_prime/data/message/friendship_add_request.{
   type FriendshipAddRequest,
+}
+import genesis_prime/data/message/friendship_invite_response.{
+  type FriendshipInviteResponse,
 }
 import genesis_prime/data/message/friendship_remove_by_identity.{
   type FriendshipRemoveByIdentity,
@@ -71,6 +77,7 @@ import genesis_prime/data/message/friendship_remove_by_identity.{
 import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
+import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
 import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
@@ -234,6 +241,9 @@ pub type ClientMessage {
   FriendshipAddRequest(message: FriendshipAddRequest)
   FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
   FriendshipRemoveByName(message: FriendshipRemoveByName)
+  FriendshipInviteResponse(message: FriendshipInviteResponse)
+  FriendshipSetNote(message: FriendshipSetNote)
+  FriendshipAddByIdentity(message: FriendshipAddByIdentity)
   TitleShowRequest(message: TitleShowRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
@@ -457,6 +467,22 @@ pub fn decode(
         friendship_remove_by_name.decode,
         FriendshipRemoveByName,
       )
+    0x03BC ->
+      decoded(
+        body,
+        message_id,
+        friendship_invite_response.decode,
+        FriendshipInviteResponse,
+      )
+    0x03C7 ->
+      decoded(body, message_id, friendship_set_note.decode, FriendshipSetNote)
+    0x03B3 ->
+      decoded(
+        body,
+        message_id,
+        friendship_add_by_identity.decode,
+        FriendshipAddByIdentity,
+      )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
     0x07CC ->
@@ -597,6 +623,11 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       friendship_remove_by_identity.encode(message)
     FriendshipRemoveByName(message:) ->
       friendship_remove_by_name.encode(message)
+    FriendshipInviteResponse(message:) ->
+      friendship_invite_response.encode(message)
+    FriendshipSetNote(message:) -> friendship_set_note.encode(message)
+    FriendshipAddByIdentity(message:) ->
+      friendship_add_by_identity.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
@@ -702,6 +733,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipAddRequest(..) -> friendship_add_request.message_id
     FriendshipRemoveByIdentity(..) -> friendship_remove_by_identity.message_id
     FriendshipRemoveByName(..) -> friendship_remove_by_name.message_id
+    FriendshipInviteResponse(..) -> friendship_invite_response.message_id
+    FriendshipSetNote(..) -> friendship_set_note.message_id
+    FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
@@ -805,6 +839,9 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipAddRequest(..) -> "friendship_add_request"
     FriendshipRemoveByIdentity(..) -> "friendship_remove_by_identity"
     FriendshipRemoveByName(..) -> "friendship_remove_by_name"
+    FriendshipInviteResponse(..) -> "friendship_invite_response"
+    FriendshipSetNote(..) -> "friendship_set_note"
+    FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
     TitleShowRequest(..) -> "title_show_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
