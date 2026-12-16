@@ -22,7 +22,7 @@ pub type GroupInviteResult {
   GroupInviteResult(
     /// Open: What does the client use this 64-bit value for? The reader reads
     /// it and the handler does not use it.
-    unread_id: Int,
+    word_id: Int,
     name: String,
     result: GroupResult,
   )
@@ -32,7 +32,7 @@ pub type GroupInviteResult {
 /// written.
 pub fn encode(message: GroupInviteResult) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("unread_id", message.unread_id, 64)
+  |> bit_stream.write_unsigned("word_id", message.word_id, 64)
   |> bit_stream.write_wide_text("name", message.name)
   |> bit_stream.write_unsigned(
     "result",
@@ -45,10 +45,10 @@ pub fn encode(message: GroupInviteResult) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(GroupInviteResult, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(unread_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
+  use #(word_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(name, reader) <- result.try(bit_stream.read_wide_text(reader))
   use #(result, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   let result = group_result.from_value(result)
   use Nil <- result.try(bit_stream.finish_reading(reader))
-  Ok(GroupInviteResult(unread_id:, name:, result:))
+  Ok(GroupInviteResult(word_id:, name:, result:))
 }

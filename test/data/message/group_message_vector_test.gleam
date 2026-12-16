@@ -232,7 +232,7 @@ pub fn group_codec_server_messages_vector_test() -> Nil {
       0x00, 0x0b,
     >>,
     value: GroupInviteResult(
-      unread_id: 5,
+      word_id: 5,
       name: "Bo",
       result: group_result.InvitedYou,
     ),
@@ -265,7 +265,7 @@ pub fn group_codec_server_messages_vector_test() -> Nil {
       0x00, 0x34,
     >>,
     value: GroupRequestResult(
-      unread_id: 5,
+      word_id: 5,
       name: "Bo",
       result: group_result.SentToLeader,
       is_join: 1,
@@ -340,7 +340,7 @@ pub fn group_codec_server_messages_vector_test() -> Nil {
       0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x0b,
       0x00, 0x06, 0x80, 0x00, 0x00, 0x00, 0x00,
     >>,
-    value: GroupAdd(group_id:, unread_value: 0, member: bo()),
+    value: GroupAdd(group_id:, word_value: 0, member: bo()),
     encode: group_add.encode,
     decode: group_add.decode,
   )
@@ -352,7 +352,7 @@ pub fn group_codec_server_messages_vector_test() -> Nil {
     >>,
     value: GroupRemove(
       group_id:,
-      unread_value: 0,
+      word_value: 0,
       realm_id: 7,
       character_id: 0x99,
       reason: Kicked,
@@ -375,7 +375,7 @@ pub fn group_codec_server_messages_vector_test() -> Nil {
     >>,
     value: GroupMemberPromoted(
       group_id:,
-      unread_value: 1,
+      word_value: 1,
       realm_id: 7,
       character_id: 0x99,
     ),
@@ -555,7 +555,7 @@ pub fn group_codec_result_values_test() -> Nil {
       body: message_support.packed(
         list.flatten([[#(64, 5)], text_bits("Bo"), [#(5, number)]]),
       ),
-      value: GroupInviteResult(unread_id: 5, name: "Bo", result: value),
+      value: GroupInviteResult(word_id: 5, name: "Bo", result: value),
       encode: group_invite_result.encode,
       decode: group_invite_result.decode,
     )
@@ -565,7 +565,7 @@ pub fn group_codec_result_values_test() -> Nil {
         list.flatten([[#(64, 5)], text_bits("Bo"), [#(5, number), #(1, 0)]]),
       ),
       value: GroupRequestResult(
-        unread_id: 5,
+        word_id: 5,
         name: "Bo",
         result: value,
         is_join: 0,
@@ -626,7 +626,7 @@ pub fn group_codec_remove_reasons_test() -> Nil {
       ]),
       value: GroupRemove(
         group_id: 0xABCDEF,
-        unread_value: 0,
+        word_value: 0,
         realm_id: 7,
         character_id: 0x99,
         reason: value,

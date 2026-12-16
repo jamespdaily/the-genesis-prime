@@ -21,7 +21,7 @@ pub type GroupMemberPromoted {
     group_id: Int,
     /// Open: What does the client use this 32-bit value for? The reader reads
     /// it and the handler does not use it.
-    unread_value: Int,
+    word_value: Int,
     realm_id: Int,
     character_id: Int,
   )
@@ -32,7 +32,7 @@ pub type GroupMemberPromoted {
 pub fn encode(message: GroupMemberPromoted) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("group_id", message.group_id, 64)
-  |> bit_stream.write_unsigned("unread_value", message.unread_value, 32)
+  |> bit_stream.write_unsigned("word_value", message.word_value, 32)
   |> bit_stream.write_unsigned("realm_id", message.realm_id, 14)
   |> bit_stream.write_unsigned("character_id", message.character_id, 64)
   |> bit_stream.finish
@@ -42,9 +42,9 @@ pub fn encode(message: GroupMemberPromoted) -> Result(BitArray, EncodeError) {
 pub fn decode(body: BitArray) -> Result(GroupMemberPromoted, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(group_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
-  use #(unread_value, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(word_value, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use Nil <- result.try(bit_stream.finish_reading(reader))
-  Ok(GroupMemberPromoted(group_id:, unread_value:, realm_id:, character_id:))
+  Ok(GroupMemberPromoted(group_id:, word_value:, realm_id:, character_id:))
 }

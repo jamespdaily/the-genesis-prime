@@ -22,7 +22,7 @@ pub type GroupAdd {
     group_id: Int,
     /// Open: What does the client use this 32-bit value for? The reader reads
     /// it and the handler does not use it.
-    unread_value: Int,
+    word_value: Int,
     member: GroupMember,
   )
 }
@@ -32,7 +32,7 @@ pub type GroupAdd {
 pub fn encode(message: GroupAdd) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("group_id", message.group_id, 64)
-  |> bit_stream.write_unsigned("unread_value", message.unread_value, 32)
+  |> bit_stream.write_unsigned("word_value", message.word_value, 32)
   |> group_member.write(message.member)
   |> bit_stream.finish
 }
@@ -41,8 +41,8 @@ pub fn encode(message: GroupAdd) -> Result(BitArray, EncodeError) {
 pub fn decode(body: BitArray) -> Result(GroupAdd, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(group_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
-  use #(unread_value, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(word_value, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(member, reader) <- result.try(group_member.read(reader))
   use Nil <- result.try(bit_stream.finish_reading(reader))
-  Ok(GroupAdd(group_id:, unread_value:, member:))
+  Ok(GroupAdd(group_id:, word_value:, member:))
 }
