@@ -77,18 +77,6 @@ fn holding_one(
   #(support.holding(state:, entries: [entry]), rules, entry)
 }
 
-/// The notes text rule 12 refuses: past 32 units, and some of the refused units
-/// (`0x1403e0b60.rule_12.units`, `.refused_units`).
-fn notes_past_the_rule() -> List(#(String, String)) {
-  [
-    #("33 units", string.repeat("a", 33)),
-    #("17 emoji, 34 units", string.repeat("😀", 17)),
-    #("a line feed", support.text(units: [0x0a])),
-    #("a carriage return", support.text(units: [0x0d])),
-    #("a no-break space", support.text(units: [0xa0])),
-  ]
-}
-
 // ---- 14. the note ----
 
 pub fn friendship_rule_set_note_stores_and_answers_test() -> Nil {
@@ -180,7 +168,7 @@ pub fn friendship_rule_set_note_stores_and_answers_test() -> Nil {
     assert held.asking != None as "and its set is in flight"
   })
   // A note the client's rule refuses is result 10, with no ask and no change.
-  list.each(notes_past_the_rule(), fn(row) {
+  list.each(support.notes_past_the_rule(), fn(row) {
     let #(what, note) = row
     let #(done, outs) =
       support.taken_asked(

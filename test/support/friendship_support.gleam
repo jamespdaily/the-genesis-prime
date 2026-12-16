@@ -46,6 +46,7 @@ import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import support/character_rule_driver_support as driver
 import support/game_connection_support
 
@@ -110,6 +111,33 @@ pub fn other_row(row row: Row) -> Row {
     list.find(marks(), fn(each) { each.number != row.number })
     as "there are two marks"
   other
+}
+
+/// The notes text rule 12 refuses: past 32 units, and each refused unit
+/// (`0x1403e0b60.rule_12.refused_units`).
+pub fn notes_past_the_rule() -> List(#(String, String)) {
+  let units = [
+    0x09,
+    0x0a,
+    0x0d,
+    0x1e,
+    0x7f,
+    0x80,
+    0x9f,
+    0xa0,
+    0xad,
+    0x2028,
+    0xfeff,
+    0xfdd0,
+    0xfffe,
+  ]
+  [
+    #("33 units", string.repeat("a", 33)),
+    #("17 emoji, 34 units", string.repeat("😀", 17)),
+    ..list.map(units, fn(unit) {
+      #("the unit 0x" <> int.to_base16(unit), text(units: [unit]))
+    })
+  ]
 }
 
 /// A text of these UTF-16 units.
