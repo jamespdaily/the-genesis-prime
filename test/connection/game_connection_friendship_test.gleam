@@ -19,6 +19,10 @@
 ////   the row, and the next login's 0x03BE list lacks it; a row the store no longer holds (the
 ////   target was deleted, so the row cascaded) is `Missing`, and the entry still leaves the
 ////   client's window.
+//// - `opcode.0x3bc`, `opcode.0x3c7`: the client's reader of the answer to an invite (the id in 64
+////   bits, the answer in 3) and of the note (the identity, then a wide text) refuses a body that
+////   ends inside a field, so such a body ends the connection like a short 0x03B4; a whole body is
+////   taken and, until the rule for it exists, logged as unhandled with nothing asked or written.
 //// - A write whose answer is not seen may have committed, so the connection tells the client
 ////   nothing, ends with reason 8 after the place is saved, and the next login loads the rows
 ////   (`game_connection_schematic_test`).
@@ -57,6 +61,7 @@ import support/character_tables
 import support/connection_rule_support as rule_support
 import support/friendship_support
 import support/game_connection_support as support
+import support/message_support
 import tools/coverage/sent_message
 import tools/owned_test
 
@@ -487,6 +492,102 @@ pub fn game_connection_friendship_bad_bytes_test() -> Nil {
       store.FindCharacterByName(folded_name: character_name.fold(name: "Zed Qu")),
     )
     as "the whole body is accepted: the refusal above is the length, not the frame"
+  // A whole frame the server does not know: logged as unhandled, and the connection goes on.
+  let unknown = 0x0103
+  assert list.contains(sent_message.all(), unknown)
+    && !list.contains(game_connection.taken_message_ids(), unknown)
+    as "0x0103 is a message the client sends and the server takes no row of"
+  let #(state, ignored) =
+    support.read(
+      state: support.in_world(),
+      bytes: support.keyed_message(message_id: unknown, body: <<>>),
+    )
+  assert rule_support.unhandled_ids(ignored) == [Some(#("unhandled", unknown))]
+    as "the frame is logged as unhandled"
+  assert rule_support.asked(ignored) == None
+    && rule_support.writes(ignored) == []
+    && !rule_support.stops(ignored)
+    as "nothing is asked or written, and the connection goes on"
+  let #(_, pinged) = support.read(state:, bytes: rule_support.ping(0))
+  assert rule_support.writes(pinged) == [rule_support.pong(0)]
+    as "the connection still answers a ping"
+}
+
+/// A 0x038C of kind 11 carrying the message `message_id` with this body, under the session key.
+fn friend_frame(message_id message_id: Int, body body: BitArray) -> BitArray {
+  support.keyed_world_message(message_id:, body:)
+}
+
+pub fn game_connection_friend_bad_bytes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let note =
+    message_support.wide_text_bits(units: message_support.basic_units("ab"))
+  // The whole bodies of the client's writers: 0x03BC (id, 3-bit answer) and 0x03C7 (realm,
+  // character id, note).
+  let messages = [
+    #(0x03BC, message_support.packed([#(64, 77), #(3, 0)])),
+    #(
+      0x03C7,
+      message_support.packed(list.flatten([[#(14, 5), #(64, 1234)], note])),
+    ),
+  ]
+  list.each(messages, fn(row) {
+    let #(message_id, whole) = row
+    let name = "0x" <> int.to_base16(message_id)
+    assert list.contains(game_connection.taken_message_ids(), message_id)
+      as { name <> " has a row: the connection takes the frame" }
+    let assert Ok(cut) =
+      bit_array.slice(whole, 0, bit_array.byte_size(whole) - 1)
+      as "the whole body is more than a byte"
+    let short = [
+      #("an empty body", <<>>),
+      #("one byte", <<1>>),
+      #("the body without its last byte", cut),
+    ]
+    list.each(short, fn(row) {
+      let #(what, body) = row
+      let #(state, taken) =
+        support.read(
+          state: support.in_world(),
+          bytes: friend_frame(message_id:, body:),
+        )
+      assert support.ask_request(taken)
+        == support.save_asked(sequence: 1, place: support.entry_place())
+        as {
+          name
+          <> " with "
+          <> what
+          <> ": a body the client's reader refuses ends the connection, the player's place saved first"
+        }
+      assert rule_support.writes(taken) == [] && !rule_support.stops(taken)
+      assert list.length(rule_support.logs_of(step: taken, level: LogError))
+        == 1
+        as "and one error line says what the client did"
+      let #(_, ended) =
+        support.answer(state:, taken:, outcome: support.place_saved())
+      assert rule_support.effects_of(ended) == [step.Stop]
+        as { name <> ": nothing is written to a client that is no client" }
+    })
+    // The control: the same frame whole is taken, and logged as unhandled.
+    let #(_, taken) =
+      support.read(
+        state: support.in_world(),
+        bytes: friend_frame(message_id:, body: whole),
+      )
+    assert rule_support.asked(taken) == None
+      && rule_support.writes(taken) == []
+      && !rule_support.stops(taken)
+      as {
+        name
+        <> " whole: the refusal above is the length, nothing is asked, written or ended"
+      }
+    let lines = rule_support.logs_of(step: taken, level: step.LogWarning)
+    assert list.length(lines) == 1
+      && list.all(lines, fn(line) {
+        rule_support.says(line:, words: "unhandled")
+      })
+      as { name <> " whole: one line says it is unhandled" }
+  })
   // A whole frame the server does not know: logged as unhandled, and the connection goes on.
   let unknown = 0x0103
   assert list.contains(sent_message.all(), unknown)
