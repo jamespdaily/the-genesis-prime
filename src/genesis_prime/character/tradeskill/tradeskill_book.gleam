@@ -301,6 +301,15 @@ fn measured(
   |> list.length
 }
 
+/// The TradeskillSchematic2 ids the client learns for itself for a character whose book is `book`.
+pub fn auto_recipes(
+  book book: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+) -> Set(Int) {
+  let _ = #(book, tables)
+  set.new()
+}
+
 /// The active word of an entry's record: 1 for an active entry, 0 for a dropped one.
 fn active_word(entry entry: store.HeldTradeskill) -> Int {
   case entry.active {

@@ -21,21 +21,24 @@
 ////   measures 0.
 
 import character/quest/quest_turn_in_support as support
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book.{
   AlreadyActive, AtMax, CannotReplaceItself, Learned, NoTradeskillRow,
   NotTrainable, Refused, ReplacedNotActive, ReplacedNotTrainable, SwapBelowMax,
 }
-import genesis_prime/data/table/id.{TradeskillId}
+import genesis_prime/data/table/id.{type TradeskillId, TradeskillId}
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/store/store.{type HeldTradeskill, HeldTradeskill}
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import support/character_tables
 import support/tradeskill_learn_support as learning
 import tools/owned_test
+import unitest
 
 pub fn an_entry_counts_only_while_it_is_active_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -132,8 +135,8 @@ pub fn a_fixed_tradeskill_experience_row_needs_the_tradeskill_of_its_tier_row_te
 /// row does not pin where the book keeps an entry.
 fn learned_by_id(
   book book: List(HeldTradeskill),
-  tradeskill_id tradeskill_id: Int,
-  replaced_id replaced_id: Int,
+  tradeskill_id tradeskill_id: TradeskillId,
+  replaced replaced: Option(TradeskillId),
 ) -> tradeskill_book.Learn {
   let by_id = fn(entries: List(HeldTradeskill)) {
     list.sort(entries, fn(a, b) {
@@ -144,11 +147,8 @@ fn learned_by_id(
     tradeskill_book.learn(
       book:,
       tables: character_tables.shared(),
-      tradeskill_id: TradeskillId(tradeskill_id),
-      replaced: case replaced_id {
-        0 -> None
-        replaced_id -> Some(TradeskillId(replaced_id))
-      },
+      tradeskill_id:,
+      replaced:,
     )
   {
     Learned(book:, changes:) -> Learned(book: by_id(book), changes:)
@@ -159,8 +159,8 @@ fn learned_by_id(
 type LearnRow {
   LearnRow(
     book: List(HeldTradeskill),
-    asked: Int,
-    replaced: Int,
+    asked: TradeskillId,
+    replaced: Option(TradeskillId),
     result: tradeskill_book.Learn,
     why: String,
   )
@@ -171,7 +171,7 @@ fn assert_learns(rows rows: List(LearnRow)) -> Nil {
     assert learned_by_id(
         book: row.book,
         tradeskill_id: row.asked,
-        replaced_id: row.replaced,
+        replaced: row.replaced,
       )
       == row.result
       as row.why
@@ -183,8 +183,8 @@ pub fn a_learn_follows_the_trainer_windows_count_and_swap_rule_test() -> Nil {
   assert_learns([
     LearnRow(
       [],
-      1,
-      0,
+      TradeskillId(1),
+      None,
       Learned(book: [learning.held_active(1, 0)], changes: [
         learning.held_active(1, 0),
       ]),
@@ -192,8 +192,8 @@ pub fn a_learn_follows_the_trainer_windows_count_and_swap_rule_test() -> Nil {
     ),
     LearnRow(
       [learning.held_active(12, 0)],
-      1,
-      0,
+      TradeskillId(1),
+      None,
       Learned(
         book: [learning.held_active(1, 0), learning.held_active(12, 0)],
         changes: [learning.held_active(1, 0)],
@@ -202,15 +202,15 @@ pub fn a_learn_follows_the_trainer_windows_count_and_swap_rule_test() -> Nil {
     ),
     LearnRow(
       [learning.held_active(12, 0), learning.held_active(13, 0)],
-      1,
-      0,
+      TradeskillId(1),
+      None,
       Refused(reason: AtMax),
       "two active: the window offers Swap at the most, never Learn",
     ),
     LearnRow(
       [learning.held_active(12, 300), learning.held_active(13, 700)],
-      1,
-      13,
+      TradeskillId(1),
+      Some(TradeskillId(13)),
       Learned(
         book: [
           learning.held_active(1, 0),
@@ -226,36 +226,36 @@ pub fn a_learn_follows_the_trainer_windows_count_and_swap_rule_test() -> Nil {
     ),
     LearnRow(
       [learning.held_active(12, 0), learning.held_active(13, 0)],
-      1,
-      15,
+      TradeskillId(1),
+      Some(TradeskillId(15)),
       Refused(reason: ReplacedNotActive),
       "the replaced tradeskill must be an active entry of the book",
     ),
     LearnRow(
       [learning.held_active(12, 0), learning.held_active(13, 0)],
-      1,
-      1,
+      TradeskillId(1),
+      Some(TradeskillId(1)),
       Refused(reason: CannotReplaceItself),
       "a tradeskill cannot replace itself",
     ),
     LearnRow(
       [learning.held_active(12, 0)],
-      1,
-      12,
+      TradeskillId(1),
+      Some(TradeskillId(12)),
       Refused(reason: SwapBelowMax),
       "the window sends a replaced id only at the most",
     ),
     LearnRow(
       [learning.held_active(1, 0)],
-      1,
-      0,
+      TradeskillId(1),
+      None,
       AlreadyActive,
       "an active entry is shown as known: the client sends no learn for it",
     ),
     LearnRow(
       [learning.held_active(12, 0), learning.held_active(13, 0)],
-      13,
-      12,
+      TradeskillId(13),
+      Some(TradeskillId(12)),
       AlreadyActive,
       "a held tradeskill is known before any swap is read",
     ),
@@ -271,8 +271,8 @@ pub fn a_hobby_or_auto_learn_tradeskill_is_neither_counted_nor_learned_test() ->
         learning.held_active(2, 0),
         learning.held_active(19, 0),
       ],
-      1,
-      0,
+      TradeskillId(1),
+      None,
       Learned(
         book: [
           learning.held_active(1, 0),
@@ -288,8 +288,8 @@ pub fn a_hobby_or_auto_learn_tradeskill_is_neither_counted_nor_learned_test() ->
     ),
     LearnRow(
       [learning.held_active(12, 0), learning.held_active(22, 0)],
-      1,
-      0,
+      TradeskillId(1),
+      None,
       Learned(
         book: [
           learning.held_active(1, 0),
@@ -302,29 +302,29 @@ pub fn a_hobby_or_auto_learn_tradeskill_is_neither_counted_nor_learned_test() ->
     ),
     LearnRow(
       [],
-      2,
-      0,
+      TradeskillId(2),
+      None,
       Refused(reason: NotTrainable),
       "Cooking (flags 9) is a hobby no trainer teaches",
     ),
     LearnRow(
       [],
-      19,
-      0,
+      TradeskillId(19),
+      None,
       Refused(reason: NotTrainable),
       "Fishing (flags 3) is a hobby no trainer teaches",
     ),
     LearnRow(
       [],
-      20,
-      0,
+      TradeskillId(20),
+      None,
       Refused(reason: NotTrainable),
       "Farmer (flags 19) is no trainer's",
     ),
     LearnRow(
       [],
-      22,
-      0,
+      TradeskillId(22),
+      None,
       Refused(reason: NotTrainable),
       "Runecrafting (flags 16) is learned at once, no trainer teaches it",
     ),
@@ -334,8 +334,8 @@ pub fn a_hobby_or_auto_learn_tradeskill_is_neither_counted_nor_learned_test() ->
         learning.held_active(13, 0),
         learning.held_active(2, 0),
       ],
-      1,
-      2,
+      TradeskillId(1),
+      Some(TradeskillId(2)),
       Refused(reason: ReplacedNotTrainable),
       "a hobby is not a tradeskill the window offers to replace",
     ),
@@ -348,8 +348,8 @@ pub fn a_learn_of_an_id_with_no_tradeskill_row_is_refused_test() -> Nil {
     list.map([0, 23, 99, 4_294_967_295], fn(id) {
       LearnRow(
         [],
-        id,
-        0,
+        TradeskillId(id),
+        None,
         Refused(reason: NoTradeskillRow),
         "the id " <> int.to_string(id) <> " has no Tradeskill row",
       )
@@ -364,8 +364,8 @@ pub fn a_relearn_of_a_dropped_tradeskill_keeps_its_experience_test() -> Nil {
   assert_learns([
     LearnRow(
       [learning.held_inactive(1, 500)],
-      1,
-      0,
+      TradeskillId(1),
+      None,
       Learned(book: [learning.held_active(1, 500)], changes: [
         learning.held_active(1, 500),
       ]),
@@ -395,8 +395,8 @@ pub fn a_swap_charges_nothing_and_starts_no_wait_test() -> Nil {
         learning.held_active(13, 0),
         learning.held_inactive(1, 28_206),
       ],
-      1,
-      13,
+      TradeskillId(1),
+      Some(TradeskillId(13)),
       Learned(
         book: [
           learning.held_active(1, 28_206),
@@ -420,8 +420,8 @@ pub fn a_third_tradeskill_is_refused_even_at_a_trainer_that_lists_one_tradeskill
   assert_learns([
     LearnRow(
       [learning.held_active(12, 0), learning.held_active(13, 0)],
-      17,
-      0,
+      TradeskillId(17),
+      None,
       Refused(reason: AtMax),
       "two active tradeskills: a third is refused whichever trainer lists it",
     ),
@@ -492,4 +492,73 @@ pub fn a_book_measures_the_tier_its_experience_reaches_test() -> Nil {
       assert measured(book:, tradeskill_id:) == tier as why
     },
   )
+}
+
+/// The learn takes the typed ids the intent decodes (`TradeskillId`, and `Option(TradeskillId)` for
+/// the drop): the decoder alone maps the wire's 0 to none (`intent_character_test`, `0x0857`
+/// vectors), so a `Some` of id 0 reaching the rule is a drop named like any other id and is
+/// judged as one.
+pub fn tradeskill_learn_takes_typed_tradeskill_ids_and_zero_means_none_only_in_the_decoder_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_learns([
+    LearnRow(
+      [learning.held_active(12, 0), learning.held_active(13, 0)],
+      TradeskillId(1),
+      Some(TradeskillId(0)),
+      Refused(reason: ReplacedNotActive),
+      "at the most, a drop of the id 0 is a drop of a tradeskill the book does not hold, not none",
+    ),
+    LearnRow(
+      [learning.held_active(12, 0)],
+      TradeskillId(1),
+      Some(TradeskillId(0)),
+      Refused(reason: SwapBelowMax),
+      "below the most, a drop of the id 0 is a swap the window never sends, not a plain learn",
+    ),
+    LearnRow(
+      [learning.held_active(12, 0)],
+      TradeskillId(1),
+      None,
+      Learned(
+        book: [learning.held_active(1, 0), learning.held_active(12, 0)],
+        changes: [learning.held_active(1, 0)],
+      ),
+      "no drop named is a plain learn",
+    ),
+    LearnRow(
+      [learning.held_active(12, 0), learning.held_active(13, 0)],
+      TradeskillId(1),
+      Some(TradeskillId(13)),
+      Learned(
+        book: [
+          learning.held_active(1, 0),
+          learning.held_active(12, 0),
+          learning.held_inactive(13, 0),
+        ],
+        changes: [learning.held_inactive(13, 0), learning.held_active(1, 0)],
+      ),
+      "a drop of a held tradeskill at the most is a swap",
+    ),
+  ])
+}
+
+pub fn the_recipe_gap_lines_name_only_what_is_still_open_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let lines =
+    list.map(
+      list.append(schematic_book.gaps(), tradeskill_book.gaps()),
+      fn(entry) { entry.missing },
+    )
+  let named = fn(text) { list.any(lines, string.contains(_, text)) }
+  assert !named("adds a second copy")
+    as "no line says the server's set lacks the recipes the client learns for itself"
+  assert !named("the server holds none of them")
+    as "no line says the server holds none of the client's own recipes"
+  assert named("0x85F")
+    as "the two floats of the learned-recipe message stay open"
+  assert named("GiveSchematic")
+    as "a GiveSchematic row of a spell no item casts stays open"
+  assert named("the tier of a tradeskill whose TradeskillTier rows")
+    as "the Fishing tier column gap stays"
 }

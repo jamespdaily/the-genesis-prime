@@ -26,10 +26,13 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldTradeskill}
 import gleam/list
+import gleam/option.{None}
+import gleam/set
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/recipe_rows_support.{Recipe}
 import support/tradeskill_learn_support
 import tools/owned_test
 
@@ -225,4 +228,62 @@ pub fn a_server_completed_quest_gives_its_tradeskill_experience_test() -> Nil {
   assert state.tradeskills == [tradeskill_learn_support.held_active(1, 109)]
     as "the answer sets the book as a client's turn-in does"
   assert updates_of(frames:) == [#(1, 109, 1)] as "and sends the 0x0860"
+}
+
+pub fn a_quest_reward_tier_raise_adds_the_new_tiers_recipes_and_a_later_item_learn_of_one_sends_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Tradeskill 1's tier 2 starts at 270 experience (TradeskillTier row 2): 262 plus the 9 of row
+  // 2471 reaches it. The two rows added are tier 2 recipes of tradeskill 1, one with flags 1
+  // (the client learns it with the tier, `0x1405e52f0`) and one with flags 0.
+  use tables, added <- recipe_rows_support.with_recipes(
+    recipes: [
+      Recipe(tradeskill: 1, tier: 2, flags: 1),
+      Recipe(tradeskill: 1, tier: 2, flags: 0),
+    ],
+    changes: two_rows(),
+  )
+  let assert [own, manual] = added
+  let book = [
+    tradeskill_learn_support.held_active(1, 262),
+    tradeskill_learn_support.held_active(17, 30),
+  ]
+  let asked = asked(tables:, book:)
+  assert !set.contains(asked.state.schematics, own)
+    as "before the turn-in the character is at tier 1 and holds no tier 2 recipe"
+  let #(state, outs) =
+    driver.steps(state: asked.state, rules: asked.rules, messages: [
+      dorian_support.saved(turn_in: asked.turn_in),
+    ])
+  let #(state, released) =
+    driver.applied_each(state:, rules: asked.rules, outs:)
+  let frames =
+    list.append(
+      dorian_support.frames_of(outs:),
+      dorian_support.frames_of(outs: released),
+    )
+  assert updates_of(frames:) == [#(1, 271, 1), #(17, 35, 1)]
+    as "the turn-in tells the new entries with one 0x0860 each"
+  assert set.contains(state.schematics, own)
+    as "the raise to tier 2 adds the tier 2 recipe the client learns itself"
+  assert !set.contains(state.schematics, manual)
+    as "a tier 2 recipe with flags 0 is not added"
+  // A recipe item for the own recipe is told nothing and asks the store for nothing.
+  let #(state, outs) =
+    driver.steps(state:, rules: asked.rules, messages: [
+      character_message.Learn(from: state.unit, tradeskill_schematic2_id: own),
+    ])
+  assert outs == []
+    as "the learn of the own recipe sends no 0x085F and asks no store"
+  assert state.asking == None as "no ask is out"
+  // The recipe with flags 0 is learned as before: one ask, the 0x085F after its answer.
+  let #(_, outs) =
+    driver.steps(state:, rules: asked.rules, messages: [
+      character_message.Learn(
+        from: state.unit,
+        tradeskill_schematic2_id: manual,
+      ),
+    ])
+  let assert [Ask(kind: character_ask.Learning(..), ..)] = outs
+    as "the recipe the client does not learn itself still asks the store"
+  Nil
 }

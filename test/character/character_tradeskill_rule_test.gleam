@@ -15,7 +15,13 @@
 ////   the connection ends with reason 8 and the next login loads the rows the table holds; a
 ////   stopping server ends the wait with no frame.
 //// - The unit holds no copy of the book: the quest accept reads the tiers from the character's
-////   book (`asker_of`), so no answer asks the unit for a copy.
+////   book (`asker_of`), so no answer asks the unit for a copy. It holds a copy of the recipe set
+////   (a recipe item is refused when the caster's set holds the recipe), so a learn that adds
+////   recipes to the set asks the unit for a new copy.
+//// - A learn adds the recipes the client learns for itself at the tradeskill's tier to the set
+////   (`0x1405e52f0`: a 0x0860 that sets an entry's tier learns every recipe of the tradeskill
+////   with flags bit 0 and a tier at most the new one), and tells the client no 0x085F for them.
+////   TradeskillSchematic2 row 374 is tradeskill 17 tier 1 with flags 1.
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
@@ -42,6 +48,7 @@ import genesis_prime/shared/player/after_save
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 import support/character_rule_driver_support as driver
 import support/tradeskill_learn_support as learning
 import tools/owned_test
@@ -545,4 +552,28 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
         as { "a kind that asked for none of the tradeskills: " <> text }
     },
   )
+}
+
+pub fn a_trainer_learn_of_a_tradeskill_adds_the_tier_1_auto_recipes_without_a_0x85f_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let state = State(..player.character, tradeskills: [])
+  assert !set.contains(state.schematics, 374)
+    as "the set holds no recipe of tradeskill 17"
+  let #(asking, outs) =
+    learning.clicked(state:, rules:, seq:, learn_id: 17, replaced_id: 0)
+  assert settled(outs) == [] as "the intent waits for the store"
+  let #(after, outs) =
+    learning.answered(
+      state: asking,
+      rules:,
+      outcome: Answered(ForTradeskills(TradeskillsSaved)),
+    )
+  let #(after, released) = driver.applied_each(state: after, rules:, outs:)
+  assert settled(list.append(outs, released)) == [#(seq, [#(17, 0, 1)])]
+    as "one 0x0860 {17, 0, 1} settles the intent and no other frame goes out, so no 0x085F"
+  assert driver.written_ids(list.append(outs, released)) == []
+    as "no frame is written beside the settled one"
+  assert set.contains(after.schematics, 374)
+    as "the set holds the tier 1 recipe the client learns itself"
 }

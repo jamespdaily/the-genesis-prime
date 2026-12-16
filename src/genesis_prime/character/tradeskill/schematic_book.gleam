@@ -34,6 +34,7 @@ import genesis_prime/data/table/id.{TradeskillSchematic2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -138,6 +139,16 @@ pub fn judged(
       |> result.is_ok
     })
   Judged(known: set.from_list(kept), dropped:)
+}
+
+/// The TradeskillSchematic2 ids the client learns for itself, given the tier it measures for each
+/// tradeskill (`measured`, by tradeskill id).
+pub fn learned_by_the_client(
+  tables tables: table_store.Tables,
+  measured measured: Dict(Int, Int),
+) -> Set(Int) {
+  let _ = #(tables, measured)
+  set.new()
 }
 
 /// 0x085F for a recipe learned.
