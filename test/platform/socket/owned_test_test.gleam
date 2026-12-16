@@ -12,6 +12,7 @@ import root/ask_support
 import simplifile
 import support/already_there
 import support/driven_time
+import support/event_wait
 import support/fixed_seed
 import support/mailbox_support
 import support/recording_support
@@ -123,6 +124,44 @@ pub fn a_test_whose_body_crashed_is_listed_as_ended_test() -> Nil {
   let assert [["start", id, _, _], ["end", ended]] = progress_lines(file)
     as "the crashed test has its end line"
   assert id == ended
+}
+
+/// The lines of the progress file as the words each holds; none while the file is
+/// not there yet.
+fn progress_lines_so_far(file: String) -> List(List(String)) {
+  case simplifile.read(file) {
+    Ok(_) -> progress_lines(file)
+    Error(simplifile.Enoent) -> []
+    Error(other) ->
+      panic as { "the progress file failed to read: " <> string.inspect(other) }
+  }
+}
+
+/// unitest ends a test at its limit by killing the test's own process, which then
+/// writes nothing: the file must still show the test ended, or `./check` lists it as
+/// running until its wall cap.
+pub fn a_test_the_runner_killed_is_listed_as_ended_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use folder <- recording_support.in_folder
+  let file = folder <> "/running"
+  let test_process =
+    process.spawn_unlinked(fn() {
+      owned_test.run_listed_in(
+        progress_file: Some(file),
+        timeout_ms: 10_000,
+        body: fn() { process.sleep_forever() },
+      )
+    })
+  event_wait.until("the killed test's start line to be written", fn() {
+    list.length(progress_lines_so_far(file)) == 1
+  })
+  process.kill(test_process)
+  event_wait.until("the killed test's end line to be written", fn() {
+    list.length(progress_lines_so_far(file)) == 2
+  })
+  let assert [["start", id, _, _], ["end", ended]] = progress_lines(file)
+    as "a killed test has one start line and one end line"
+  assert id == ended as "and the end line carries the start's id"
 }
 
 /// The scripts of a driven clock, which a listener's seeded scripts wrap.
