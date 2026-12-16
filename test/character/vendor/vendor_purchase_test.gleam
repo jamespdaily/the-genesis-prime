@@ -53,8 +53,8 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogInfo, LogWarning}
 import genesis_prime/platform/store/store.{
-  type HeldItem, AccountId, Bought, HeldItem, ItemsNotSaved, NewStack,
-  SaveRefused, StackGrowth,
+  type HeldItem, type HeldMaterial, AccountId, Bought, HeldItem, HeldMaterial,
+  ItemsNotSaved, MaterialChange, NewStack, SaveRefused, StackGrowth,
 }
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback, BuybackEntry}
 import genesis_prime/shared/unit/interaction_player.{Player}
@@ -113,6 +113,7 @@ type Scene {
     vendors: vendor.Vendors,
     logged: set.Set(String),
     buyback: Buyback,
+    materials: List(HeldMaterial),
     tables: table_store.Tables,
     now_unix_ms: Int,
   )
@@ -129,6 +130,7 @@ fn scene(unique_id unique_id: Int, quantity quantity: Int) -> Scene {
     vendors: vendor_support.stocking(creature_ids: [74_812]),
     logged: set.new(),
     buyback: held_back(),
+    materials: [],
     tables: character_tables.shared(),
     now_unix_ms: 0,
   )
@@ -139,6 +141,7 @@ fn taken(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
     buy: character_intent_support.purchase(body: scene.body),
     items: scene.items,
     currencies: scene.credits,
+    materials: scene.materials,
     opened: scene.opened,
     life: player_life.own(life: scene.life),
     player: Player(
@@ -235,6 +238,7 @@ fn taken_back(scene scene: Scene) -> Result(Taken, vendor_trade.Refusal) {
     back: character_intent_support.buy_back(body: scene.body),
     items: scene.items,
     currencies: scene.credits,
+    materials: scene.materials,
     opened: scene.opened,
     buyback: scene.buyback,
     life: player_life.own(life: scene.life),
@@ -831,12 +835,19 @@ pub fn a_saved_buy_sends_the_new_total_then_the_items_with_reason_vendor_test() 
     vendor_support.in_bag(guid: 500, item2_id: 14_838, index: 0, count: 3)
   let made = HeldItem(..bag, words: store.ItemWords(..bag.words, charges: 7))
   let listed = held_back()
-  let #(held, held_credits, buyback, effects) =
+  let vendor_purchase.Answered(
+    items: held,
+    currencies: held_credits,
+    buyback:,
+    effects:,
+    ..,
+  ) =
     vendor_purchase.answered(
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 1000),
       buyback: listed,
+      materials: [],
       answer: Bought(amount: 665, made: [made]),
       now_unix_ms: 0,
     )
@@ -891,12 +902,19 @@ pub fn a_buy_the_store_did_not_save_sends_db_failure_and_keeps_credits_and_items
     fn(case_) {
       let #(answer, level, naming) = case_
       let listed = held_back()
-      let #(held, held_credits, buyback, effects) =
+      let vendor_purchase.Answered(
+        items: held,
+        currencies: held_credits,
+        buyback:,
+        effects:,
+        ..,
+      ) =
         vendor_purchase.answered(
           purchase:,
           items:,
           currencies: vendor_support.credits(total: 1000),
           buyback: listed,
+          materials: [],
           answer:,
           now_unix_ms: 0,
         )
@@ -1017,12 +1035,19 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
   // with the reason 16 (Item.CodeEnumItemUpdateReason Buyback), then the 0xBD naming the entry.
   let made =
     vendor_support.in_bag(guid: 500, item2_id: 14_838, index: 0, count: 1)
-  let #(held, held_credits, buyback, effects) =
+  let vendor_purchase.Answered(
+    items: held,
+    currencies: held_credits,
+    buyback:,
+    effects:,
+    ..,
+  ) =
     vendor_purchase.answered(
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 100),
       buyback: scene.buyback,
+      materials: [],
       answer: Bought(amount: 60, made: [made]),
       now_unix_ms: 0,
     )
@@ -1075,12 +1100,19 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
     == Ok(buyback_removed.BuybackRemoved(buyback_id: 2))
     as "opcode.0xbd: the id of the entry bought back"
   // A buy back the store did not save leaves the list as it was.
-  let #(held, held_credits, buyback, effects) =
+  let vendor_purchase.Answered(
+    items: held,
+    currencies: held_credits,
+    buyback:,
+    effects:,
+    ..,
+  ) =
     vendor_purchase.answered(
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 100),
       buyback: scene.buyback,
+      materials: [],
       answer: ItemsNotSaved,
       now_unix_ms: 0,
     )
@@ -1543,12 +1575,18 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
     as "the store is asked to take the 60 off the 80 Glory held"
   let made =
     vendor_support.in_bag(guid: 500, item2_id: 16_053, index: 0, count: 1)
-  let #(_, held_currencies, buyback, effects) =
+  let vendor_purchase.Answered(
+    currencies: held_currencies,
+    buyback:,
+    effects:,
+    ..,
+  ) =
     vendor_purchase.answered(
       purchase:,
       items: [],
       currencies: credits_and_glory(),
       buyback: sold_elsewhere(),
+      materials: [],
       answer: Bought(amount: 20, made: [made]),
       now_unix_ms: 0,
     )
@@ -1636,12 +1674,18 @@ pub fn a_bought_back_worn_item_returns_to_the_bags_test() -> Nil {
     as "a new stack in the bags: the entry holds no worn place"
   let made =
     vendor_support.in_bag(guid: 500, item2_id: 13_176, index: 1, count: 1)
-  let #(held, held_credits, _, effects) =
+  let vendor_purchase.Answered(
+    items: held,
+    currencies: held_credits,
+    effects:,
+    ..,
+  ) =
     vendor_purchase.answered(
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 100),
       buyback: scene.buyback,
+      materials: [],
       answer: Bought(amount: 22, made: [made]),
       now_unix_ms: 0,
     )
@@ -1751,12 +1795,13 @@ pub fn buying_back_an_item_keeps_its_word_and_draws_nothing_test() -> Nil {
         refund: None,
       ),
     )
-  let #(_, _, _, effects) =
+  let vendor_purchase.Answered(effects:, ..) =
     vendor_purchase.answered(
       purchase:,
       items: [],
       currencies: vendor_support.credits(total: 100),
       buyback: scene.buyback,
+      materials: [],
       answer: Bought(amount: 60, made: [made]),
       now_unix_ms: 0,
     )
@@ -1819,12 +1864,13 @@ pub fn buying_a_random_stat_item_rolls_it_and_sends_the_word_test() -> Nil {
         refund: None,
       ),
     )
-  let #(_, _, _, effects) =
+  let vendor_purchase.Answered(effects:, ..) =
     vendor_purchase.answered(
       purchase: rolled,
       items: [],
       currencies: vendor_support.credits(total: 100_000),
       buyback: held_back(),
+      materials: [],
       answer: Bought(amount: 0, made: [made]),
       now_unix_ms: 0,
     )
@@ -1867,12 +1913,13 @@ pub fn buying_an_item_without_random_stats_draws_nothing_test() -> Nil {
         refund: None,
       ),
     )
-  let #(_, _, _, effects) =
+  let vendor_purchase.Answered(effects:, ..) =
     vendor_purchase.answered(
       purchase: rolled,
       items: [],
       currencies: vendor_support.credits(total: 100_000),
       buyback: held_back(),
+      materials: [],
       answer: Bought(amount: 0, made: [made]),
       now_unix_ms: 0,
     )
@@ -1888,12 +1935,13 @@ pub fn a_buy_sends_no_gain_test() -> Nil {
   let #(purchase, items) = a_full_stack_and_an_empty_slot()
   let made =
     vendor_support.in_bag(guid: 500, item2_id: 14_838, index: 0, count: 3)
-  let #(_, _, _, bought) =
+  let vendor_purchase.Answered(effects: bought, ..) =
     vendor_purchase.answered(
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 1000),
       buyback: held_back(),
+      materials: [],
       answer: Bought(amount: 665, made: [made]),
       now_unix_ms: 0,
     )
@@ -1911,12 +1959,13 @@ pub fn a_buy_sends_no_gain_test() -> Nil {
     asked_back(
       scene: Scene(..back, credits: vendor_support.credits(total: 100)),
     )
-  let #(_, _, _, bought_back) =
+  let vendor_purchase.Answered(effects: bought_back, ..) =
     vendor_purchase.answered(
       purchase: back_purchase,
       items: [],
       currencies: vendor_support.credits(total: 100),
       buyback: back.buyback,
+      materials: [],
       answer: Bought(amount: 60, made: [
         vendor_support.in_bag(guid: 501, item2_id: 14_838, index: 0, count: 1),
       ]),
@@ -2217,13 +2266,19 @@ pub fn a_given_items_answer_sends_the_stack_frames_with_reason_4_then_one_system
       items:,
       currencies: vendor_support.credits(total: 700),
       buyback: held_back(),
+      materials: [],
       answer:,
       now_unix_ms: 0,
     )
   }
   // The store made the stack and the credits row is as it was.
-  let #(held, held_credits, buyback, effects) =
-    answered(Bought(amount: 700, made: [made]))
+  let vendor_purchase.Answered(
+    items: held,
+    currencies: held_credits,
+    buyback:,
+    effects:,
+    ..,
+  ) = answered(Bought(amount: 700, made: [made]))
   assert buyback == held_back()
     as "a given item leaves the buyback list as it was"
   assert currency.credits(currencies: held_credits) == 700
@@ -2252,7 +2307,12 @@ pub fn a_given_items_answer_sends_the_stack_frames_with_reason_4_then_one_system
       #(SaveRefused(constraint: "item_place_key"), LogError, "item_place_key"),
     ],
     fn(row) {
-      let #(held, held_credits, _, effects) = answered(row.0)
+      let vendor_purchase.Answered(
+        items: held,
+        currencies: held_credits,
+        effects:,
+        ..,
+      ) = answered(row.0)
       assert held == items as "no item changed"
       assert currency.credits(currencies: held_credits) == 700
       let assert [Log(level:, text:), Send(frame:)] = effects
@@ -2303,4 +2363,175 @@ pub fn buying_stand_in_refused_test() -> Nil {
   assert asked(scene: scene(unique_id: position_20791, quantity: 1)).item2_id
     == Item2Id(20_791)
     as "an item whose row has no such flag is still bought"
+}
+
+/// Material 11 is TradeskillMaterial row 11, whose `item2IdStatRevolution` is Item2 14781
+/// (`TradeskillMaterial.tsv`), the item the satchel tests use.
+const omniplasm = 14_781
+
+const omniplasm_material = 11
+
+/// A purchase of each kind that changes material 11 from 3 to 5, the shape a drop or a gift of 2
+/// omniplasm leaves; a buy and a buy back change none (`routed` sends them to the bags whole).
+fn purchases_of_each_kind() -> List(
+  #(vendor_purchase.Kind, vendor_purchase.Purchase),
+) {
+  let base =
+    given_purchase(make: [], grow: [], item2_id: omniplasm, count: 2, held: 0)
+  let change = [
+    MaterialChange(material_id: omniplasm_material, held: 3, after: 5),
+  ]
+  list.map(
+    [
+      #(vendor_purchase.Looted, change),
+      #(vendor_purchase.Taking(loot_id: 7), change),
+      #(vendor_purchase.Given, change),
+      #(vendor_purchase.Bought, []),
+      #(vendor_purchase.BoughtBack(buyback_id: 2), []),
+    ],
+    fn(row) { #(row.0, Purchase(..base, kind: row.0, satchel: row.1)) },
+  )
+}
+
+fn three_omniplasm() -> List(HeldMaterial) {
+  [HeldMaterial(material_id: omniplasm_material, count: 3)]
+}
+
+fn answer_to(
+  purchase purchase: vendor_purchase.Purchase,
+  materials materials: List(HeldMaterial),
+  answer answer: store.ItemsAnswer,
+) -> vendor_purchase.Answered {
+  vendor_purchase.answered(
+    purchase:,
+    items: [],
+    currencies: vendor_support.credits(total: 0),
+    buyback: held_back(),
+    materials:,
+    answer:,
+    now_unix_ms: 0,
+  )
+}
+
+pub fn a_saved_purchase_answer_carries_the_satchel_after_its_changes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The satchel the answer returns is what `supply_satchel.after` makes of the held counts and
+  // the purchase's changes: 3 held and 2 more are 5; a purchase with no change leaves the 3.
+  list.each(purchases_of_each_kind(), fn(row) {
+    let #(kind, purchase) = row
+    let answered =
+      answer_to(
+        purchase:,
+        materials: three_omniplasm(),
+        answer: Bought(amount: 0, made: []),
+      )
+    let expected = case purchase.satchel {
+      [] -> three_omniplasm()
+      _ -> [HeldMaterial(material_id: omniplasm_material, count: 5)]
+    }
+    assert answered.satchel == expected
+      as { "the satchel after a saved " <> string.inspect(kind) }
+  })
+}
+
+pub fn an_answer_that_saved_nothing_leaves_the_satchel_as_it_was_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The changes a purchase carried are not applied when the store saved nothing, whatever its kind.
+  list.each(
+    [ItemsNotSaved, SaveRefused(constraint: "item_place_key")],
+    fn(answer) {
+      list.each(purchases_of_each_kind(), fn(row) {
+        let #(kind, purchase) = row
+        let answered =
+          answer_to(purchase:, materials: three_omniplasm(), answer:)
+        assert answered.satchel == three_omniplasm()
+          as { string.inspect(answer) <> " of a " <> string.inspect(kind) }
+      })
+    },
+  )
+}
+
+pub fn a_saved_take_names_its_drop_and_no_other_purchase_does_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Only a take the store saved takes its drop out of the holder; the same take not saved keeps
+  // the drop held (a full bag keeps the item, Jim's decision of 2026-12-11).
+  list.each(purchases_of_each_kind(), fn(row) {
+    let #(kind, purchase) = row
+    let saved =
+      answer_to(purchase:, materials: [], answer: Bought(amount: 0, made: []))
+    assert saved.took
+      == case kind {
+        vendor_purchase.Taking(loot_id:) -> Ok(loot_id)
+        _ -> Error(Nil)
+      }
+      as { "the drop a saved " <> string.inspect(kind) <> " took" }
+    let unsaved = answer_to(purchase:, materials: [], answer: ItemsNotSaved)
+    assert unsaved.took == Error(Nil)
+      as { "no drop left the holder for a " <> string.inspect(kind) }
+  })
+}
+
+pub fn a_bought_or_bought_back_material_goes_to_the_bags_whole_whatever_the_satchel_holds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `routed` is the one place that sends a bought or bought back item to the bags whole: the
+  // satchel the rule holds is handed to both and neither takes any of it.
+  let stocked =
+    vendor_support.stocking_items(creature_ids: [74_812], items: [omniplasm])
+  let entry =
+    BuybackEntry(
+      buyback_id: 4,
+      item2_id: Item2Id(omniplasm),
+      quantity: 5,
+      currency_type_id: 1,
+      amount: 50,
+      words: store.ItemWords(
+        random_stats: 0,
+        charges: 0,
+        item_flags: 0,
+        expires_at_unix_ms: None,
+        refund: None,
+      ),
+    )
+  list.each(
+    [
+      #("none held", []),
+      #("249 held", [
+        HeldMaterial(material_id: omniplasm_material, count: 249),
+      ]),
+    ],
+    fn(row) {
+      let #(why, materials) = row
+      let buy =
+        asked(
+          scene: Scene(
+            ..scene(unique_id: 1, quantity: 3),
+            vendors: stocked,
+            materials:,
+          ),
+        )
+      let back =
+        asked_back(
+          scene: Scene(
+            ..buying_back(buyback_id: 4),
+            buyback: Buyback(next_id: 5, entries: [entry]),
+            materials:,
+          ),
+        )
+      list.each([#("a buy", buy), #("a buy back", back)], fn(bought) {
+        let #(what, purchase) = bought
+        let made =
+          list.fold(purchase.make, 0, fn(sum, stack) { sum + stack.stack_count })
+        assert purchase.satchel == []
+          as { what <> " changes no satchel count, " <> why }
+        assert purchase.grow == [] && made == purchase.items_bought
+          as {
+            what
+            <> " puts all "
+            <> int.to_string(purchase.items_bought)
+            <> " in the bags, "
+            <> why
+          }
+      })
+    },
+  )
 }

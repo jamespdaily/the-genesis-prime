@@ -4101,6 +4101,7 @@ fn bought(
       buy:,
       items: state.items,
       currencies: state.currencies,
+      materials: [],
       opened: state.vendor,
       life: facts.life,
       player: standing_of(state:, place: facts.place),
@@ -4133,6 +4134,7 @@ fn bought_back(
       back:,
       items: state.items,
       currencies: state.currencies,
+      materials: [],
       opened: state.vendor,
       buyback: state.buyback,
       life: facts.life,
@@ -6174,12 +6176,13 @@ fn buy_answered(
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let held_before = state.items
-  let #(items, currencies, buyback, effects) =
+  let vendor_purchase.Answered(items:, currencies:, buyback:, effects:, ..) =
     vendor_purchase.answered(
       purchase:,
       items: state.items,
       currencies: state.currencies,
       buyback: state.buyback,
+      materials: state.materials,
       answer:,
       now_unix_ms: step.unix_milliseconds(now:),
     )

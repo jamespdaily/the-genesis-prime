@@ -122,12 +122,13 @@ pub fn a_looted_item_is_saved_in_one_transaction_with_reason_15_test() -> Nil {
   // The frames of each answer carry reason 15 and nothing that reads as a purchase or a gift.
   list.each([#(stack, stack_made), #(gear, gear_made)], fn(row) {
     let #(purchase, item) = row
-    let #(_, _, _, effects) =
+    let vendor_purchase.Answered(effects:, ..) =
       vendor_purchase.answered(
         purchase:,
         items: [],
         currencies: currency.from_held(held: []),
         buyback: Buyback(next_id: 1, entries: []),
+        materials: [],
         answer: Bought(amount: 0, made: [item]),
         now_unix_ms: 1_745_526_400_000,
       )

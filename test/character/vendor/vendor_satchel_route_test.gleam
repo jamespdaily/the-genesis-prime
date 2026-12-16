@@ -277,12 +277,13 @@ fn answered(
   purchase purchase: vendor_purchase.Purchase,
   answer answer: store.ItemsAnswer,
 ) -> #(List(HeldItem), List(Effect)) {
-  let #(items, _, _, effects) =
+  let vendor_purchase.Answered(items:, effects:, ..) =
     vendor_purchase.answered(
       purchase:,
       items: [],
       currencies: vendor_support.credits(total: 0),
       buyback: Buyback(next_id: 1, entries: []),
+      materials: [],
       answer:,
       now_unix_ms: 0,
     )

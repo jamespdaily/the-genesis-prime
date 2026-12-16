@@ -256,12 +256,20 @@ const cheat_reason = 4
 /// raises one loot-channel notice for it ("You receive [item]").
 pub const loot_reason = 15
 
+fn stub_materials(materials materials: List(store.HeldMaterial)) -> Nil {
+  case materials {
+    [] -> Nil
+    _ -> panic as "the satchel is not passed to the purchase yet"
+  }
+}
+
 /// What the client's 0x00BE is answered with: a refusal with the code of the first check it
 /// breaks, or the store's ask.
 pub fn take(
   buy buy: VendorPurchase,
   items items: List(HeldItem),
   currencies currencies: Currencies,
+  materials materials: List(store.HeldMaterial),
   opened opened: Option(vendor.Opened),
   life life: OwnLife,
   player player: interaction_player.Player,
@@ -272,6 +280,7 @@ pub fn take(
   refund_window_ms refund_window_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
+  stub_materials(materials:)
   case
     vendor_trade.opened(
       trade:,
@@ -309,6 +318,7 @@ pub fn take_back(
   back back: VendorBuyback,
   items items: List(HeldItem),
   currencies currencies: Currencies,
+  materials materials: List(store.HeldMaterial),
   opened opened: Option(vendor.Opened),
   buyback buyback: Buyback,
   life life: OwnLife,
@@ -319,6 +329,7 @@ pub fn take_back(
   now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
+  stub_materials(materials:)
   case
     vendor_trade.opened(
       trade: buy_back_trade,
@@ -801,9 +812,44 @@ pub fn request(
   ))
 }
 
-/// What the store's answer leaves: the items, the amounts held, the buyback list and the
-/// effects, in order. A buy back takes its entry off the list, after the items it returns.
+/// What the store's answer to a purchase leaves: the items, the amounts held, the buyback list,
+/// the satchel, the loot id of the drop a saved take took and the effects, in order.
+pub type Answered {
+  Answered(
+    items: List(HeldItem),
+    currencies: Currencies,
+    buyback: Buyback,
+    satchel: List(store.HeldMaterial),
+    took: Result(Int, Nil),
+    effects: List(Effect),
+  )
+}
+
+/// What the store's answer leaves. A buy back takes its entry off the list, after the items it
+/// returns.
 pub fn answered(
+  purchase purchase: Purchase,
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  buyback buyback: Buyback,
+  materials materials: List(store.HeldMaterial),
+  answer answer: ItemsAnswer,
+  now_unix_ms now_unix_ms: Int,
+) -> Answered {
+  let _ = materials
+  let #(items, currencies, buyback, effects) =
+    settled(purchase:, items:, currencies:, buyback:, answer:, now_unix_ms:)
+  Answered(
+    items:,
+    currencies:,
+    buyback:,
+    satchel: [],
+    took: Error(Nil),
+    effects:,
+  )
+}
+
+fn settled(
   purchase purchase: Purchase,
   items items: List(HeldItem),
   currencies currencies: Currencies,
