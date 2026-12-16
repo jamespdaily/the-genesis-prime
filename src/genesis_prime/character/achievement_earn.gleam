@@ -63,8 +63,11 @@
 ////   a use counts, as one event, is a guess of this server (the text is the lead).
 //// - **A level row (type 54) and a reputation row (type 42)** are not counters of events: the
 ////   client reads the character's own state, the level against `value` (class 8) and the
-////   reputation with the Faction2 row of objectId against the threshold of the level
-////   objectIdAlt (class 4), and neither reads word A. The server completes the row when the
+////   reputation with the Faction2 row of objectId against the reputation threshold of the level
+////   objectIdAlt, which is the row's need and not `value` (`GetNumNeeded` `0x14048c320` calls
+////   `0x1407a2950` for type 42; class 4), and neither reads word A (`GetNumCompleted`
+////   `0x14048c3d0`). The server compares levels, the standing's level (`ReputationToLevel`
+////   `0x1407a2a00`, `faction_level.of_reputation`) against objectIdAlt. The server completes the row when the
 ////   subject's level or standing level reaches the need, with word A 1. That these two events
 ////   are the character's own is a guess of this server.
 //// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the

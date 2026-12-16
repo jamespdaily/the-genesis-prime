@@ -6,7 +6,8 @@
 ////   (`GetNumNeeded` 0x14048c320) and its progress is word A (`GetNumCompleted` 0x14048c3d0). Type 54
 ////   reads the player's own level for its progress with `value` as its need; type 42 reads the
 ////   player's reputation with the Faction2 `objectId` against the threshold of the reputation level
-////   `objectIdAlt` (`ReputationToLevel` 0x1407a2a00 is `faction_level.of_reputation`). Neither
+////   `objectIdAlt`, which is its need and not `value` (`GetNumNeeded` 0x14048c320 reads it from
+////   0x1407a2950; `ReputationToLevel` 0x1407a2a00 is `faction_level.of_reputation`). Neither
 ////   reads word A, so a completed entry of either carries word A 1, word B 0 and the batch's time,
 ////   which is all the client's points need (`SetAchievementEntry` 0x140643f00).
 //// - The event of every type here is a marked guess of the server: the client holds no rule for
@@ -31,11 +32,13 @@ import genesis_prime/character/character_rule
 import genesis_prime/character/quest/quest
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/table/achievement
-import genesis_prime/data/table/id.{AchievementId}
+import genesis_prime/data/table/faction2
+import genesis_prime/data/table/id.{AchievementId, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/achievement_book
 import gleam/list
+import gleam/result
 import gleam/string
 import support/achievement_support.{
   type Listed, AddedGroup, AddedPrerequisite, Listed,
@@ -311,6 +314,12 @@ pub fn the_real_type_54_42_and_75_rows_are_each_indexed_or_in_the_gaps_test() ->
     achievement_earn.is_counted(tables: real, achievement_id: row.id)
   })
     as "each type 42 row is indexed"
+  assert list.all(standings, fn(row) {
+    faction2.get(tables: real, id: Faction2Id(row.object_id)) |> result.is_ok
+  })
+    as "each type 42 row names a Faction2 row in objectId (the table has no Reputation table)"
+  assert list.all(standings, fn(row) { row.object_id_alt == 10 })
+    as "and each asks for reputation level 10, the threshold of its need (not value, which is 1 or 0)"
   assert list.all(credits, fn(row) {
     !achievement_earn.is_counted(tables: real, achievement_id: row.id)
   })
