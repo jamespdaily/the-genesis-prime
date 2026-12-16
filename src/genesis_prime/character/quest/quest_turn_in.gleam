@@ -249,9 +249,6 @@ const communicable_flag = 8
 /// Quest2 flags bits 0 and 2: a quest the client completes through a call from the server.
 const completes_by_call_flags = 5
 
-/// The client's code for a turn-in the inventory has no room for (Item_InventoryFull).
-const inventory_full = 27
-
 /// The client's code for a request a dead player makes (Player_CantDoWhileDead).
 const cant_do_while_dead = 57
 
@@ -360,7 +357,8 @@ fn taken_of(
       let #(level, logged) = interaction.log_level(key:, logged:)
       Refused(effects: [Log(level:, text:)], logged:)
     }
-    Error(NoRoom) -> Refused(effects: [Refuse(code: inventory_full)], logged:)
+    Error(NoRoom) ->
+      Refused(effects: [Refuse(code: inventory.inventory_full)], logged:)
     Ok(#(turn_in, left_out)) -> {
       let #(lines, logged) =
         list.fold(left_out, #([], logged), fn(so_far, kind) {

@@ -86,6 +86,8 @@ import genesis_prime/data/table/reward_rotation_content
 import genesis_prime/data/table/reward_rotation_essence
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
+import genesis_prime/data/table/salvage
+import genesis_prime/data/table/salvage_exception
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_base
@@ -170,6 +172,8 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/shared/item/worn_visual).
 /// - LootPinataInfo, with Creature2: the creature each loot chooses for its pickup unit
 ///   (genesis_prime/shared/unit/pinata_look).
+/// - Salvage and SalvageException, with Item2: which items the client sends a salvage request
+///   for, and what each needs (genesis_prime/character/loot_bag).
 /// - Spell4 and SpellLevel: a class's level-1 abilities (genesis_prime/shared/item/loadout).
 /// - Spline2 and Spline2Node: the routes creatures walk, with each spawn's route
 ///   (genesis_prime/shared/creature/creature_route_book).
@@ -324,6 +328,8 @@ pub fn entries() -> List(store.Entry) {
     reward_rotation_essence.entry(),
     reward_track.entry(),
     reward_track_rewards.entry(),
+    salvage.entry(),
+    salvage_exception.entry(),
     spell4.entry(),
     spell4_aoe_target_constraints.entry(),
     spell4_base.entry(),

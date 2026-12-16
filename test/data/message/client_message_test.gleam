@@ -68,6 +68,7 @@ import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/login_request.{LoginRequest}
@@ -617,6 +618,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         material_id: 11,
         count: 25,
         place: ItemPlace(location: 300, bag_index: 0xffffffff),
+      )),
+    ),
+    #(
+      0x015E,
+      client_message.ItemSalvageRequest(message: ItemSalvageRequest(
+        place: ItemPlace(location: 1, bag_index: 4),
+        item_guid: 0x0102030405060708,
       )),
     ),
     #(

@@ -165,6 +165,7 @@ import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
@@ -184,6 +185,7 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/unit_standing
@@ -460,6 +462,15 @@ fn read(
       )
     }),
   )
+  use bag_rows <- result.try(
+    content_loot_bag_content.rows(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: loot_bag_content.table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
+  )
   let classes = class_resource.select(rows: class_rows, tables:)
   let class_refusals = case classes {
     Ok(..) -> []
@@ -489,6 +500,8 @@ fn read(
   let projector_refusals = result.unwrap_error(projectors, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)
   let drop_refusals = result.unwrap_error(drops, or: [])
+  let bags = loot_bag_content.select(rows: bag_rows, tables:)
+  let bag_refusals = result.unwrap_error(bags, or: [])
   let vendors =
     vendor.select(vendors: vendor_rows, items: vendor_item_rows, tables:)
   let vendor_refusals = case vendors {
@@ -646,6 +659,7 @@ fn read(
       projector_refusals,
       vendor_refusals,
       drop_refusals,
+      bag_refusals,
     ])
   // The worlds are judged and put one at a time (`judge_spawns`), so the spawns of every world are
   // never held at once. With a refusal already known, no world is put; the worlds are still judged,
@@ -804,6 +818,10 @@ fn read(
       }
       case drops {
         Ok(lists) -> content_creature_drop.put(key:, lists:)
+        Error(..) -> Nil
+      }
+      case bags {
+        Ok(contents) -> content_loot_bag_content.put(key:, contents:)
         Error(..) -> Nil
       }
       case sets {

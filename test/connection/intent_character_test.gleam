@@ -43,6 +43,7 @@ import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
@@ -425,6 +426,19 @@ fn rows() -> List(Row) {
       )),
       Refused,
       "0x03C2, the removal of the entry of the type 1 about the character Ab Cd",
+    ),
+    Row(
+      0x015E,
+      bit_stream.must(
+        ItemSalvageRequest(place:, item_guid: 0x0102030405060708),
+        item_salvage_request.encode,
+      ),
+      character.ItemSalvage(request: ItemSalvageRequest(
+        place:,
+        item_guid: 0x0102030405060708,
+      )),
+      Refused,
+      "0x015E, the salvage request of the item at the first bag's fifth slot",
     ),
     Row(
       0x06BD,

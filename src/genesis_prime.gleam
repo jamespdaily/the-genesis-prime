@@ -62,6 +62,7 @@ import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
@@ -894,6 +895,7 @@ fn game(
       zone_welcomes: content_zone_welcome.zone_welcomes(key: spawns),
       vendors: content_vendor.vendors(key: spawns),
       drops: content_creature_drop.lists(key: spawns),
+      bag_contents: content_loot_bag_content.contents(key: spawns),
       creature_sets: content_creature_set.sets(key: spawns),
       numbers: content_game_number.numbers(key: spawns),
       visibility: content_spawn.visibility(key: spawns),

@@ -82,6 +82,7 @@ import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
 import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
+import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{type ItemSplit}
 import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/login_request.{type LoginRequest}
@@ -197,6 +198,7 @@ pub type ClientMessage {
   ItemMove(message: ItemMove)
   ItemSplit(message: ItemSplit)
   ItemDelete(message: ItemDelete)
+  ItemSalvageRequest(message: ItemSalvageRequest)
   SupplySatchelMoveIn(message: SupplySatchelMoveIn)
   SupplySatchelMoveOut(message: SupplySatchelMoveOut)
   ActionSetSave(message: ActionSetSave)
@@ -351,6 +353,8 @@ pub fn decode(
     0x0182 -> decoded(body, message_id, item_move.decode, ItemMove)
     0x017D -> decoded(body, message_id, item_split.decode, ItemSplit)
     0x0149 -> decoded(body, message_id, item_delete.decode, ItemDelete)
+    0x015E ->
+      decoded(body, message_id, item_salvage_request.decode, ItemSalvageRequest)
     0x012A ->
       decoded(
         body,
@@ -553,6 +557,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ItemMove(message:) -> item_move.encode(message)
     ItemSplit(message:) -> item_split.encode(message)
     ItemDelete(message:) -> item_delete.encode(message)
+    ItemSalvageRequest(message:) -> item_salvage_request.encode(message)
     SupplySatchelMoveIn(message:) -> supply_satchel_move_in.encode(message)
     SupplySatchelMoveOut(message:) -> supply_satchel_move_out.encode(message)
     ActionSetSave(message:) -> action_set_save.encode(message)
@@ -661,6 +666,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     ItemMove(..) -> item_move.message_id
     ItemSplit(..) -> item_split.message_id
     ItemDelete(..) -> item_delete.message_id
+    ItemSalvageRequest(..) -> item_salvage_request.message_id
     SupplySatchelMoveIn(..) -> supply_satchel_move_in.message_id
     SupplySatchelMoveOut(..) -> supply_satchel_move_out.message_id
     ActionSetSave(..) -> action_set_save.message_id
@@ -763,6 +769,7 @@ pub fn name(message: ClientMessage) -> String {
     ItemMove(..) -> "item_move"
     ItemSplit(..) -> "item_split"
     ItemDelete(..) -> "item_delete"
+    ItemSalvageRequest(..) -> "item_salvage_request"
     SupplySatchelMoveIn(..) -> "supply_satchel_move_in"
     SupplySatchelMoveOut(..) -> "supply_satchel_move_out"
     ActionSetSave(..) -> "action_set_save"
