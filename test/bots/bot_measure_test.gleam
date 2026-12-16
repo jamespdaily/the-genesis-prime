@@ -517,6 +517,35 @@ fn past_the_landing(
   Measured(..medic(reached: 56), level:, last_quest:, after_landing:, ended:)
 }
 
+pub fn the_exile_medic_may_end_one_level_below_its_baseline_and_no_other_row_may_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The same quests give the Exile Medic 4305 XP and level 5 needs 4320 (`XpPerLevel`), so its
+  // level is the baseline's or one below it; every other row's level is held exactly.
+  let baseline =
+    past_the_landing(
+      level: 5,
+      last_quest: 3667,
+      after_landing: 17,
+      ended: Finished,
+    )
+  let one_below = Measured(..baseline, level: 4)
+  assert bot_measure.compare_row(baseline:, measured: one_below) == Ok(Nil)
+    as "the Exile Medic one level below its baseline passes"
+  let two_below = Measured(..baseline, level: 3)
+  assert bot_measure.compare_row(baseline:, measured: two_below)
+    == Error(bot_measure.Changed(baseline:, measured: two_below))
+    as "the Exile Medic two levels below its baseline is a change"
+  let above = Measured(..baseline, level: 6)
+  assert bot_measure.compare_row(baseline:, measured: above)
+    == Error(bot_measure.Changed(baseline:, measured: above))
+    as "the Exile Medic above its baseline is a change"
+  let warrior = Measured(..baseline, key: "Warrior Exile")
+  let warrior_below = Measured(..warrior, level: 4)
+  assert bot_measure.compare_row(baseline: warrior, measured: warrior_below)
+    == Error(bot_measure.Changed(baseline: warrior, measured: warrior_below))
+    as "another class one level below its baseline is a change"
+}
+
 /// A run written as its baseline line and read back.
 fn read_back(run: bot_measure.Measured) -> List(bot_measure.Measured) {
   let assert Ok(line) = bot_measure.baseline_line(run)

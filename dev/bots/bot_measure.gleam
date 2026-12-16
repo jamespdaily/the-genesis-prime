@@ -745,18 +745,30 @@ pub fn compare_row(
   )
   let by_checkpoints = int.compare(measured.reached, baseline.reached)
   let by_quests = int.compare(measured.after_landing, baseline.after_landing)
+  let level_ok = level_held(baseline:, measured:)
   case order.break_tie(by_checkpoints, by_quests) {
     order.Lt -> Error(Regression(baseline:, measured:))
     order.Gt -> Error(Gain(baseline:, measured:))
     order.Eq
       if baseline.ended == measured.ended
-      && baseline.level == measured.level
+      && level_ok
       && baseline.last_quest == measured.last_quest
       && baseline.stood_in == measured.stood_in
       && baseline.set_aside == measured.set_aside
     -> Ok(Nil)
     order.Eq -> Error(Changed(baseline:, measured:))
   }
+}
+
+/// Whether a run's level is the baseline's. The Exile Medic's may also be one below: its
+/// quests give it 4305 XP and level 5 needs 4320 (`XpPerLevel`), so a few more kills on the way
+/// decide between 4 and 5. Every other row's level is held exactly.
+fn level_held(
+  baseline baseline: Measured,
+  measured measured: Measured,
+) -> Bool {
+  baseline.level == measured.level
+  || { baseline.key == "Medic Exile" && baseline.level - 1 == measured.level }
 }
 
 /// The failures of a whole run against the baseline: none when each row of `rows` is held
