@@ -192,10 +192,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     unrelayed_logged: start.unrelayed_logged,
     random: random.new(seed: random.sub_seed(
       random: random.new(seed: start.seed),
-      label: stream_label(
-        incarnation: derived.incarnation,
-        address: derived.address,
-      ),
+      label: stream_label(stay: start.stay),
     )),
     copies: copies.entering(
       bars: start.bars,
@@ -266,13 +263,18 @@ pub fn level_in(unit unit: UnitCreatePlayer) -> Int {
   |> result.unwrap(1)
 }
 
-/// The label of a unit's random stream under the connection's base seed: the incarnation and the
-/// unit's address number, 64 bits each, a pair never issued twice on a node.
-pub fn stream_label(
-  incarnation incarnation: Int,
-  address address: UnitAddress,
-) -> BitArray {
-  <<incarnation:size(64), unit_address.number(address:):size(64)>>
+/// The label of a unit's random stream under the connection's base seed: the connection's count
+/// of unit starts, this one included, 64 bits (`UnitStart.stay`).
+///
+/// - The count, not the map's incarnation or the unit's address: those come from counters shared
+///   by the node (the incarnation is `runtime.unique_id`), so a test that fixes its seeds got other
+///   dice by what else had started first in the VM.
+/// - Never twice on a node: a connection's base seed is its own (the live server draws it from the
+///   operating system for each connection) and the connection never counts a start twice, so a
+///   pair of base seed and stay names one stream.
+/// - A server's choice: the client holds no rule for the server's random stream.
+pub fn stream_label(stay stay: Int) -> BitArray {
+  <<stay:size(64)>>
 }
 
 /// What the character's rules read of the unit at `now`: its picture, its life and its place

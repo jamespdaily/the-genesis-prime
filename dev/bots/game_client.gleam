@@ -112,6 +112,7 @@ import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/area.{Point}
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/spell/target_mechanic.{type Kind}
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -439,8 +440,25 @@ pub fn send_world_then_ping(
   )
 }
 
-/// Presses the ability held at `bag_index`, as the client's action bar does
-/// (opcode.0x9a): its own cast id, the bag index, the target (0 for none) and the
+/// The target unit id the client names in the press of a spell of this target mechanic
+/// (`PickCastTarget 0x14055bdc0`, `Spell4TargetMechanics.targetType`): the caster's own unit id
+/// for kinds 0, 2, 6 and 7, the unit the player has selected (0 for none) for 1, 3, 5 and 8, and
+/// none (0) for any other kind. A press of a spell of cast method 3 names none either; no
+/// ability the sweep presses has that method.
+pub fn picked_target(
+  kind kind: Kind,
+  caster caster: Int,
+  selected selected: Int,
+) -> Int {
+  case kind {
+    target_mechanic.Caster -> caster
+    target_mechanic.Targeted -> selected
+    target_mechanic.Ground | target_mechanic.Unread(..) -> 0
+  }
+}
+
+/// Presses the ability held at `bag_index` with the cast message 0x9a (opcode.0x9a; the client's
+/// default key sends 0x4db, see `hold_ability`): its own cast id, the bag index, the target (0 for none) and the
 /// press bit 1.
 pub fn press_ability(
   game game: Game,
@@ -863,6 +881,33 @@ pub fn deaths_in(frames frames: List(Frame)) -> List(#(Int, Bool)) {
     ),
     fn(state) { #(state.unit_id, state.dead == 1) },
   )
+}
+
+/// Whether the unit is alive after the frames, given whether it was alive before: a 0x88c that
+/// marks it dead or alive sets it (opcode.0x88c), and a 0x262 that creates it as a creature
+/// makes it alive (the respawn, 0x1404586e0).
+pub fn alive_after(
+  alive alive: Bool,
+  unit_id unit_id: Int,
+  frames frames: List(Frame),
+) -> Bool {
+  list.fold(frames, alive, fn(alive, frame) {
+    case frame.message_id {
+      0x088C ->
+        list.fold(deaths_in(frames: [frame]), alive, fn(alive, death) {
+          case death.0 == unit_id {
+            True -> !death.1
+            False -> alive
+          }
+        })
+      0x0262 ->
+        case created_unit(body: frame.body) {
+          Ok(CreatureCreated(unit:)) if unit.unit_id == unit_id -> True
+          _ -> alive
+        }
+      _ -> alive
+    }
+  })
 }
 
 /// The frames after the last 0x88c that marks the unit dead, or all of them when none does:

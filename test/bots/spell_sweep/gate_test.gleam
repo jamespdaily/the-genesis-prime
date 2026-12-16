@@ -209,3 +209,91 @@ pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
       as "the real client checks at least one spell of the class"
   })
 }
+
+/// The lines of the baseline the Caster-kind press changed, with the word each holds: the
+/// lines that fell or changed word with the press (`51605` Obstruct Vision: its circle of 10 m
+/// and the creature's hit radius of 1.0 m do not reach the creature that stands 12 m away, so it
+/// finds no target; the five that were "effect" and now start a cast of their own because the
+/// press struck the creature and a child or proc began).
+const re_baselined = [
+  #(2, 51_605, "no target"),
+  #(1, 32_320, "cast"),
+  #(2, 41_341, "cast"),
+  #(2, 34_669, "cast"),
+  #(3, 36_821, "cast"),
+  #(7, 35_356, "cast"),
+]
+
+/// A line that fell from "cast" or from "effect" to "no target" fails the gate, naming the
+/// class, the spell and both words, and is no note: `gate.rank` puts "no target" below both.
+/// The committed baseline holds the changes the Caster-kind press made with the word each
+/// now answers: Obstruct Vision 51605 (class 2) answers "no target" and a run that answers it
+/// "cast" is a rise to re-baseline, not a fall; each line that was "effect" and answers "cast"
+/// is held to "cast", so a run that goes back to "effect" fails as a changed answer.
+pub fn a_caster_line_falling_from_effect_or_cast_to_no_target_fails_the_gate_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(["cast", "effect"], fn(was) {
+    let verdict = one_spell_changes(was:, now: "no target")
+    let assert [failure] = verdict.failures
+      as { "a line that fell from " <> was <> " to no target is one failure" }
+    assert string_has(failure, "3000")
+      && string_has(failure, "class 3")
+      && string_has(failure, was)
+      && string_has(failure, "no target")
+      && string_has(failure, "does worse")
+      as {
+        "the message names the spell, the class and both words: " <> failure
+      }
+    assert verdict.notes == [] as "a fall is not also a note"
+  })
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the baseline file is committed"
+  let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
+  list.each(re_baselined, fn(changed) {
+    let #(class_id, spell4_id, word) = changed
+    let assert Ok(held) =
+      list.find(baseline, fn(line) {
+        line.class_id == class_id && line.spell4_id == spell4_id
+      })
+      as "the baseline holds the line"
+    assert held.result == word
+      as {
+        "class "
+        <> int.to_string(class_id)
+        <> " spell "
+        <> int.to_string(spell4_id)
+        <> " is held to "
+        <> word
+        <> " in the baseline, not "
+        <> held.result
+      }
+    let back = case word {
+      "no target" -> "cast"
+      _ -> "effect"
+    }
+    let run =
+      list.map(baseline, fn(line) {
+        case line.class_id == class_id && line.spell4_id == spell4_id {
+          True -> Line(..line, result: back)
+          False -> line
+        }
+      })
+    let verdict =
+      gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
+    case word {
+      "no target" -> {
+        assert verdict.failures == []
+          as "a run that answers the line better than the baseline does not fail"
+        assert list.length(verdict.notes) == 1
+          as "it is one line to re-baseline"
+      }
+      _ -> {
+        let assert [failure] = verdict.failures
+          as "a run that goes back to the old word is one failure"
+        assert string_has(failure, "answers differently")
+          && string_has(failure, int.to_string(spell4_id))
+          as { "the message says the answer changed: " <> failure }
+      }
+    }
+  })
+}

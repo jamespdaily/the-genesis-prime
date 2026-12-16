@@ -107,7 +107,6 @@ import genesis_prime/shared/combat/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_drop
-import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/creature/creature_kind.{Kind, Kinds}
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn
@@ -116,6 +115,7 @@ import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type Created}
 import genesis_prime/shared/item/loadout
+import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/server_proxy
@@ -1193,15 +1193,11 @@ pub const full_health = 736
 
 /// The stream of the unit the tests' map gives the player, which a draw of the unit takes from
 /// (`genesis_prime/platform/random`): the sub-seed of the connection's seed (`support.seed(1)`) for the
-/// label the entry gives (the incarnation and the unit's address number, 64 bits each,
-/// `world_entry.joined`), as the unit starts it.
+/// label of the connection's first unit start (`stream_label`), as the unit starts it.
 pub fn unit_stream() -> random.Random {
-  let #(_, taken) = joining()
-  let assert map_message.Joined(incarnation:, address:, ..) = map_answer(taken)
-    as "the map takes the player"
   random.new(seed: random.sub_seed(
     random.new(seed: support.seed(1)),
-    label: unit_state.stream_label(incarnation:, address:),
+    label: unit_state.stream_label(stay: 1),
   ))
 }
 
@@ -4548,6 +4544,7 @@ pub fn session_in(
       moving: False,
     ),
     plays: 0,
+    starts: 0,
     paused: False,
     ending: None,
     recoveries: connection_state.no_recoveries,

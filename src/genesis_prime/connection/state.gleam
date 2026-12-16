@@ -239,6 +239,10 @@ pub type Session {
     /// The number of plays the link has started on this connection: the next play's character
     /// is `CharacterAddress(plays)` (genesis_prime/shared/player/character_address).
     plays: Int,
+    /// The number of units the connection has started: the next unit's `UnitStart.stay`. It
+    /// counts every join the connection asks, a play from character select, a map change and a
+    /// recovery, so no two units of one connection start from the same stay.
+    starts: Int,
     /// Whether the link paused the character (`Pause`) while it claims the account again
     /// with the player in the world: the stay's timers are cancelled until `Resume`. Only a
     /// player in the world is paused.

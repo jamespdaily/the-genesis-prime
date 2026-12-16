@@ -8,12 +8,25 @@ import bots/sitting_bot/ability.{Known}
 import bots/spell_sweep
 import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/gate
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_display_info
+import genesis_prime/data/table/id.{
+  Creature2DisplayInfoId, Creature2Id, Spell4Id,
+}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/spell/spell_area
+import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
+import gleam/result
 import support/client_tables
 import support/database_support
 import support/driven_time
+import support/fixed_seed
 import support/game_wire_support
 import support/login_support
 
@@ -100,7 +113,12 @@ pub fn run_class(
 /// The six classes' sweeps at the faction, made once for the run.
 pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
   database_support.once("spell_sweep_run_" <> int.to_string(faction_id), fn() {
-    list.map(gate.classes, fn(class_id) { run_class(class_id:, faction_id:) })
+    // The run is made once and shared by the tests, so the first to ask would give its name
+    // and salt to the dice of every sweep: the sweep's answers are held to a baseline and
+    // must not depend on either. The name is not chosen from any line's answer.
+    fixed_seed.under(name: "spell sweep run", run: fn() {
+      list.map(gate.classes, fn(class_id) { run_class(class_id:, faction_id:) })
+    })
   })
 }
 
@@ -112,4 +130,110 @@ pub fn gate_run(runs runs: List(ClassRun)) -> gate.Run {
       spell_sweep.lines(rows: run.sweep.rows)
     }),
   )
+}
+
+/// The creature of the ring the sweep presses at: the creature Creature2 73492 that stands at
+/// the ring's slot 0 (`game_wire_support.the_target_at_slot_0`).
+const ring_creature = 73_492
+
+/// Why the first go of a Caster-kind ability struck no unit in the sweep's scene, from the
+/// client's rows read as the server's area rule reads them. The sweep's answer is its first go's.
+pub type Why {
+  /// The first go strikes, selects, heals and acts on no unit: what it holds is Proxy spells
+  /// for the children to carry, or properties of the caster, so no unit is named in a row.
+  StrikesNobody
+  /// The spell's area finds the caster's allies, and the character stands with none.
+  FindsOnlyAllies
+  /// The first go selects units from an area that does not reach the creature, which stands
+  /// 12 m from the caster, with its hit radius.
+  ReachesNone
+}
+
+/// The reason a Caster-kind ability's first go names no unit, or `Error(Nil)` when its area
+/// reaches the creature at that go or the spell has no area: the line is then unexplained.
+pub fn why_no_target(
+  tables tables: table_store.Tables,
+  scene scene: spell_sweep.PressScene,
+  spell4_id spell4_id: Int,
+) -> Result(Why, Nil) {
+  use spell <- result.try(
+    spell_area.of_spell(spell_area.areas(tables), Spell4Id(spell4_id))
+    |> result.replace_error(Nil),
+  )
+  use strike <- result.try(
+    spell_area.phase(spell:, phase: 0, spent: None)
+    |> result.replace_error(Nil),
+  )
+  let acts =
+    strike.selects_area
+    || strike.strikes_primary_target
+    || strike.acts_on_each_unit
+    || strike.heals != []
+    || strike.damage != []
+    || strike.ticking != []
+    || strike.controls != []
+  case acts, spell.finds_allies {
+    False, _ -> Ok(StrikesNobody)
+    True, True -> Ok(FindsOnlyAllies)
+    True, False -> reaches_none(tables:, scene:, spell:)
+  }
+}
+
+/// `ReachesNone` when the first go's area does not reach the creature where the frames placed it
+/// at the press, with the caster facing it (the server's own scene choice, not the client's).
+/// A creature that was dead or in a fight at the press stands where the frames last placed it
+/// and moves on, so the line is then unexplained.
+fn reaches_none(
+  tables tables: table_store.Tables,
+  scene scene: spell_sweep.PressScene,
+  spell spell: spell_area.SpellArea,
+) -> Result(Why, Nil) {
+  use <- bool.guard(
+    !scene.creature_alive || scene.creature_fighting,
+    Error(Nil),
+  )
+  let assert Ok(creature) = creature2.get(tables, Creature2Id(ring_creature))
+    as "the ring's creature has a Creature2 row"
+  let assert Ok(display) =
+    spawn.first_display(
+      looks: spawn.looks(tables:),
+      group: creature.creature2_display_group_id,
+    )
+    as "the creature's display group has an entry"
+  let assert Ok(info) =
+    creature2_display_info.get(tables, Creature2DisplayInfoId(display))
+    as "the creature's display has a Creature2DisplayInfo row"
+  let caster = area.Point(x: scene.caster.0, z: scene.caster.2)
+  let there = area.Point(x: scene.creature.0, z: scene.creature.2)
+  let candidate =
+    area.Candidate(
+      unit_id: 2,
+      at: there,
+      hit_radius: hit_radius.of_creature(display: info),
+      missing_health: 0,
+    )
+  let pose =
+    area.Pose(
+      at: caster,
+      yaw: game_client.yaw_toward(from: #(caster.x, caster.z), target: #(
+        there.x,
+        there.z,
+      )),
+    )
+  case spell.row, spell_area.inside(spell:, phase: 0) {
+    Some(row), Some(inside) ->
+      case
+        area.select_ordered(
+          candidates: [candidate],
+          centre: pose,
+          row:,
+          inside:,
+          seed: 0,
+        )
+      {
+        [] -> Ok(ReachesNone)
+        _ -> Error(Nil)
+      }
+    _, _ -> Error(Nil)
+  }
 }

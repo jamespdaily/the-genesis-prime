@@ -447,8 +447,11 @@ pub type Origin {
     unrelayed_logged: Set(Int),
     sprint_setting: Int,
     /// The base seed of the unit's random stream: the connection's own, from which the unit
-    /// derives its stream for its address (`unit/state` `stream_label`).
+    /// derives its stream for its stay (`unit/state` `stream_label`).
     seed: BitArray,
+    /// The connection's count of unit starts, this one included (`Session.starts`): the label of
+    /// the unit's stream under the base seed (`unit/state` `stream_label`).
+    stay: Int,
     /// The accept ordinal of the connection, by which the unit finds its player's script
     /// (genesis_prime/unit/start `UnitLaunch`).
     ordinal: Int,
@@ -622,6 +625,7 @@ fn unit_start_of(
     unrelayed_logged: origin.unrelayed_logged,
     sprint_setting: origin.sprint_setting,
     seed: origin.seed,
+    stay: origin.stay,
   )
 }
 

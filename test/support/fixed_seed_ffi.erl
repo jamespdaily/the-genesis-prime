@@ -6,7 +6,7 @@
 %% the table was dropped is told to nothing.
 -module(fixed_seed_ffi).
 -export([node_environment/0, put_body/4, get_body/0, new_counter/0, next/1,
-         new_log/0, drop_log/1, log_line/2, log_seed_name/2, log_contents/1]).
+         new_log/0, drop_log/1, log_line/2, log_seed_name/2, log_contents/1, finally/2]).
 
 %% The environment a node the test starts is given, so its settings are seeded
 %% as the body's own: the test's name, the body's salt and the seed name it gave
@@ -62,3 +62,7 @@ log_contents(Log) ->
            end,
     Lines = [Line || {{line, _}, Line} <- ets:tab2list(Log)],
     {Name, Lines}.
+
+%% The result of Run(), after After() has run, also when Run() raises: the raise goes on.
+finally(Run, After) ->
+    try Run() after After() end.
