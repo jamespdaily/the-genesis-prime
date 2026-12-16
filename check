@@ -26,6 +26,16 @@
 #                         file, a git command that failed, any other file). It reads
 #                         CI's machine as an ordinary one, and starts nothing: no setup
 #                         check, no part.
+#        ./check bot-scope BASE
+#                         whether the files changed since the commit BASE are all bot-free:
+#                         in the light set, or a test module that no bot test imports (the
+#                         bot-free set below). CI's pull request run asks it, as it asks
+#                         `scope`, to skip the steps of the two bot-measure legs; the nightly
+#                         runs both parts in full, and the full check here ignores it. Prints
+#                         the one `scope:` line (`scope: bot-free, because ...` and exit 0, or
+#                         `scope: bots run, because ...` and exit 1 for every other case: a
+#                         file a bot may read, no changed file, a git command that failed). It
+#                         starts nothing, as `scope` does.
 #
 # A part run starts as the full check does (the watchdog, then the whole setup check,
 # which when it fails runs nothing else), decides no scope and runs no branch-current:
@@ -308,6 +318,7 @@ prerequisites_of() {
 usage() {
   echo "usage: ./check [fast]"
   echo "       ./check scope BASE         whether the files changed since BASE are all light: exit 0 for a light change, 1 for any other case"
+  echo "       ./check bot-scope BASE     whether the files changed since BASE are all bot-free: exit 0 for a change no bot reads, 1 for any other case"
   echo "       ./check part NAME... [K/N] one or more of: ${full_parts/ literal-area/}; K/N only for gleam-test, which needs it and takes no other name"
   exit 2
 }
@@ -315,7 +326,7 @@ usage() {
 mode=${1:-full}
 case "$mode" in
   full | fast) ;;
-  scope)
+  scope | bot-scope)
     scope_base=${2:-}
     [ -n "$scope_base" ] && [ -z "${3:-}" ] || usage
     ;;
@@ -465,34 +476,56 @@ light_set_except=(
   "scripts/workflow/test_*.py|the tools job runs it"
 )
 
+# The bot-free set: the paths whose change the two bot-measure parts do not read, as the light set's entries
+# are written. The bots import nearly every source file, the dev files and the test support files, and read
+# the fixtures, the migrations and the database scripts, so the set holds only the test modules that no bot
+# test imports (a test module that the bot test or the test runner imports is excepted); a path it does not
+# name is a path the bots run for. The light set is bot-free too.
+bot_free_set=(
+  "test/**/*_test.gleam|a test module that no bot test imports"
+)
+
+# The paths the bot-free set (and the light set) would take that a bot reads, as "glob|reason".
+bot_free_except=(
+  "test/tools/owned_test.gleam|the runner of every test, imported by the bot-measure test"
+  "test/root/game_wire_quest_test.gleam|the test the bot-measure parts run"
+  "scripts/data/database_settings.sh|the bots' database is set up with it"
+)
+
 # slash_count PATH: how many `/` PATH holds.
 slash_count() {
   local slashes=${1//[!\/]/}
   echo "${#slashes}"
 }
 
-# in_light_set PATH: succeeds when PATH matches an entry of the light set and none
-# of light_set_except.
-in_light_set() {
-  local entry pattern
-  for entry in "${light_set_except[@]}"; do
-    # shellcheck disable=SC2254 # the exception is a glob on purpose
-    case "$1" in
-      ${entry%%|*}) return 1 ;;
-    esac
-  done
-  for entry in "${light_set[@]}"; do
+# matches_entries PATH ENTRY...: succeeds when PATH matches the pattern of one ENTRY.
+matches_entries() {
+  local path=$1 entry pattern
+  shift
+  for entry in "$@"; do
     pattern=${entry%%|*}
     case "$pattern" in
       *'**'*) pattern=${pattern//'**'/*} ;;
-      *) [ "$(slash_count "$1")" = "$(slash_count "$pattern")" ] || continue ;;
+      *) [ "$(slash_count "$path")" = "$(slash_count "$pattern")" ] || continue ;;
     esac
     # shellcheck disable=SC2254 # the pattern is a glob on purpose
-    case "$1" in
+    case "$path" in
       $pattern) return 0 ;;
     esac
   done
   return 1
+}
+
+# in_light_set PATH: succeeds when PATH matches an entry of the light set and none
+# of light_set_except.
+in_light_set() {
+  ! matches_entries "$1" "${light_set_except[@]}" && matches_entries "$1" "${light_set[@]}"
+}
+
+# in_bot_free_set PATH: succeeds when PATH is in the light set or the bot-free set, and no
+# entry of bot_free_except names it.
+in_bot_free_set() {
+  ! matches_entries "$1" "${bot_free_except[@]}" && { in_light_set "$1" || matches_entries "$1" "${bot_free_set[@]}"; }
 }
 
 # history_is_shallow: succeeds when the repository's history is shallow.
@@ -525,12 +558,14 @@ changed_files() {
   changed_list=$(printf '%s\n%s\n' "$tracked" "$untracked" | sed '/^$/d')
 }
 
-# scope_since BASE LABEL: sets scope to light or full, and scope_why to the reason, from the
-# files the working tree changes since BASE (LABEL names BASE in the reason): light only when
-# there is at least one and every one is in the light set, full wherever they are not known
-# (a git command that failed).
+# scope_since BASE LABEL [MATCHER SET MEMBERS]: sets scope to light or full, and scope_why to the reason,
+# from the files the working tree changes since BASE (LABEL names BASE in the reason): light only when
+# there is at least one and every one is in the set MATCHER (a function: in_light_set, or in_bot_free_set)
+# tests for, full wherever they are not known (a git command that failed). SET names the set in the
+# reason, and MEMBERS says what its files are.
 scope_since() {
-  local base=$1 label=$2 path count=0 first=""
+  local base=$1 label=$2 matcher=${3:-in_light_set} set=${4:-the light set} members=${5:-guidance or tools that no other part reads}
+  local path count=0 first=""
   scope=full
   if ! changed_files "$base"; then
     scope_why="$changed_files_error, so the files the branch changes are not known"
@@ -541,15 +576,15 @@ scope_since() {
     return
   fi
   while IFS= read -r path; do
-    if ! in_light_set "$path"; then
-      scope_why="the branch changes $path since $label, which is not in the light set"
+    if ! "$matcher" "$path"; then
+      scope_why="the branch changes $path since $label, which is not in $set"
       return
     fi
     count=$((count + 1))
     [ -n "$first" ] || first=$path
   done <<<"$changed_list"
   scope=light
-  scope_why="the $count files the branch changes since $label (first: $first) are all guidance or tools that no other part reads"
+  scope_why="the $count files the branch changes since $label (first: $first) are all $members"
 }
 
 # decide_scope: the scope of a local full check, from the files the branch changes since its
@@ -576,10 +611,10 @@ decide_scope() {
   scope_since "$base" "its merge base with main"
 }
 
-# ./check scope BASE: CI's pull request run asks which legs to run. The checkout there is the
-# merge commit of the head into the base, so BASE is its first parent and the changed files are
-# the pull request's. It prints the scope line and ends with 0 for a light change and 1 for any
-# other case, before anything is started or made.
+# ./check scope BASE and ./check bot-scope BASE: CI's pull request run asks which legs to run, or
+# which steps of the bot legs. The checkout there is the merge commit of the head into the base, so BASE
+# is its first parent and the changed files are the pull request's. Each prints the scope line and ends
+# with 0 when every file is in its set and 1 for any other case, before anything is started or made.
 if [ "$mode" = scope ]; then
   scope_since "$scope_base" "$scope_base"
   if [ "$scope" = light ]; then
@@ -587,6 +622,15 @@ if [ "$mode" = scope ]; then
     exit 0
   fi
   echo "scope: every part, because $scope_why"
+  exit 1
+fi
+if [ "$mode" = bot-scope ]; then
+  scope_since "$scope_base" "$scope_base" in_bot_free_set "the bot-free set" "guidance, tools or test modules that no bot reads"
+  if [ "$scope" = light ]; then
+    echo "scope: bot-free, because $scope_why"
+    exit 0
+  fi
+  echo "scope: bots run, because $scope_why"
   exit 1
 fi
 
