@@ -254,7 +254,7 @@ const found_no_unit_before = [
 /// lines and every other word, with its refusal number, are the same for both. The abilities
 /// that found no unit at the baseline's first form are among the lines it decides: the Dominion's
 /// press of each still finds no one, the Exile's strikes the creature.
-pub fn sweep_factions_166_and_167_equal_test() -> Nil {
+pub fn the_factions_test_compares_full_answers_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
