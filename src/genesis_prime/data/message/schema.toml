@@ -4188,6 +4188,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x03C9
+name = "friendship_note_changed"
+direction = "server_to_client"
+evidence = "opcode.0x3c9"
+summary = "the entry with this friendship id has a new note: the client stores it as strNote and raises FriendshipUpdate; an id it does not hold changes nothing"
+fields = [
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3c9", named_by = "opcode.0x3c9" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3c9", named_by = "opcode.0x3c9" },
+]
+
+[[message]]
 id = 0x03BA
 name = "friendship_invites_received"
 direction = "server_to_client"

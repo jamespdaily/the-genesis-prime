@@ -70,6 +70,9 @@ import genesis_prime/data/message/friendship_invites_received.{
   type FriendshipInvitesReceived,
 }
 import genesis_prime/data/message/friendship_list.{type FriendshipList}
+import genesis_prime/data/message/friendship_note_changed.{
+  type FriendshipNoteChanged,
+}
 import genesis_prime/data/message/friendship_removed.{type FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{type FriendshipResult}
 import genesis_prime/data/message/friendship_status.{type FriendshipStatus}
@@ -366,6 +369,7 @@ pub type ServerMessage {
   FriendshipRemoved(message: FriendshipRemoved)
   FriendshipResult(message: FriendshipResult)
   FriendshipTypeChanged(message: FriendshipTypeChanged)
+  FriendshipNoteChanged(message: FriendshipNoteChanged)
   FriendshipInvitesReceived(message: FriendshipInvitesReceived)
   FriendshipInviteRemoved(message: FriendshipInviteRemoved)
   OwnedTitles(message: OwnedTitles)
@@ -748,6 +752,13 @@ pub fn decode(
         friendship_type_changed.decode,
         FriendshipTypeChanged,
       )
+    0x03C9 ->
+      decoded(
+        body,
+        message_id,
+        friendship_note_changed.decode,
+        FriendshipNoteChanged,
+      )
     0x03BA ->
       decoded(
         body,
@@ -984,6 +995,7 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipRemoved(..) -> "friendship_removed"
     FriendshipResult(..) -> "friendship_result"
     FriendshipTypeChanged(..) -> "friendship_type_changed"
+    FriendshipNoteChanged(..) -> "friendship_note_changed"
     FriendshipInvitesReceived(..) -> "friendship_invites_received"
     FriendshipInviteRemoved(..) -> "friendship_invite_removed"
     OwnedTitles(..) -> "owned_titles"

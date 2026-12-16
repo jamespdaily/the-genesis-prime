@@ -202,6 +202,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/friendship_invite_response.gleam",
       "src/genesis_prime/data/message/friendship_invites_received.gleam",
       "src/genesis_prime/data/message/friendship_list.gleam",
+      "src/genesis_prime/data/message/friendship_note_changed.gleam",
       "src/genesis_prime/data/message/friendship_presence.gleam",
       "src/genesis_prime/data/message/friendship_remove_by_identity.gleam",
       "src/genesis_prime/data/message/friendship_remove_by_name.gleam",
@@ -530,6 +531,7 @@ pub fn generated_codecs_are_current_and_fact_records_name_the_seven_messages_tes
     #(0x03C3, "friendship_removed", message_schema.ServerToClient),
     #(0x03C4, "friendship_result", message_schema.ServerToClient),
     #(0x03CB, "friendship_type_changed", message_schema.ServerToClient),
+    #(0x03C9, "friendship_note_changed", message_schema.ServerToClient),
   ])
 }
 
