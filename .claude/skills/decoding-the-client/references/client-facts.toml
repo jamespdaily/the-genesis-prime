@@ -20203,9 +20203,9 @@ gap = "Layout read from the registration, reader or writer and handler, not chec
 
 ["opcode.0x3c9"]
 statement = "Message 0x3c9, world server to client: friend note changed. Body: friendship id (64 bits), note (wide text). It stores strNote and raises FriendshipUpdate(nId)."
-proof = "Reader 0x14009bf70. Handler 0x1405e0360."
+proof = "Reader 0x14009bf70. Handler 0x1405e0360. The client's own reader accepts the whole body: vector.opcode.0x3c9.body."
 grade = "fairly sure"
-gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+gap = "Layout read from the registration, reader and handler and accepted by the client's reader through the oracle; not checked against a client capture."
 
 ["opcode.0x3c6"]
 statement = "Message 0x3c6, world server to client: friend level changed. Body: realm (14 bits), character id (64 bits), level (32 bits, kept as nLevel). It raises FriendshipUpdate(nId)."
@@ -20233,6 +20233,11 @@ grade = "sure"
 ["vector.opcode.0x3bb.body"]
 statement = "Message 0x3bb's body read by the client: invite id 0x0102030405060708 is the 64 bits 0807060504030201 (8 bytes), which the reader takes whole."
 proof = "The client's own reader through scripts/client_oracle.py check 0x3bb on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 0, bits_read 64, total_bits 64, id 955. The reader the client ran, 0x1400806f0, reads one 64-bit value, the layout of opcode.0x3bb; test/data/message/friendship_message_vector_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x3c9.body"]
+statement = "Message 0x3c9's body read by the client: friendship id 0x0102030405060708 and the note \"Hi\" are the 104 bits 08070605040302010448006900 (13 bytes: the id's 8 bytes, then the wide text of 2 units), which the reader takes whole."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3c9 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 0, bits_read 104, total_bits 104, id 969. The same bytes cut by one byte are refused at 96 bits, and one extra byte is accepted with 8 unread bits (the same tool, the same day); the reader 0x14009bf70 reads one 64-bit value and a wide text, the layout of opcode.0x3c9. test/data/message/friendship_message_vector_test.gleam asserts the bytes against the codec."
 grade = "sure"
 
 ["opcode.0x3ba"]

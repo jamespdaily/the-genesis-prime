@@ -611,33 +611,51 @@ pub fn friendship_result_matches_the_clients_reader_test() -> Nil {
 pub fn friendship_note_changed_matches_the_clients_reader_test() -> Nil {
   use <- owned_test.run(5000)
   assert_fact_is_settled(key: "opcode.0x3c9")
-  // No client vector exists for 0x3C9: the bytes are the widths of the client's reader
-  // (0x14009bf70, `opcode.0x3c9`) in its order: the friendship id in 64 bits, then the note as
-  // wide text. A note of 0, 2, 32 (the most text rule 12 takes) and 128 units (the first that
-  // needs the 15-bit count).
-  list.each(
-    ["", "Hi", string.repeat("n", 32), string.repeat("n", 128)],
-    fn(note) {
-      let units = string.length(note)
-      message_support.assert_codec(
-        name: "0x3c9 with a note of " <> int.to_string(units) <> " units",
-        body: message_support.packed(
-          list.flatten([
-            [#(64, lowest_made_friendship_id + 1)],
-            message_support.wide_text_bits(units: message_support.basic_units(
-              note,
-            )),
-          ]),
-        ),
-        value: FriendshipNoteChanged(
-          friendship_id: lowest_made_friendship_id + 1,
-          note:,
-        ),
-        encode: friendship_note_changed.encode,
-        decode: friendship_note_changed.decode,
-      )
-    },
+  // The client's own reader accepts these bytes whole (`vector.opcode.0x3c9.body`): the friendship
+  // id in 64 bits, then the note as wide text.
+  message_support.assert_vector(
+    name: "vector.opcode.0x3c9.body",
+    body: <<
+      0x08,
+      0x07,
+      0x06,
+      0x05,
+      0x04,
+      0x03,
+      0x02,
+      0x01,
+      0x04,
+      0x48,
+      0x00,
+      0x69,
+      0x00,
+    >>,
+    value: FriendshipNoteChanged(friendship_id: 0x0102030405060708, note: "Hi"),
+    encode: friendship_note_changed.encode,
+    decode: friendship_note_changed.decode,
   )
+  // The widths of the client's reader (0x14009bf70, `opcode.0x3c9`) in its order, for a note of 0,
+  // 32 (the most text rule 12 takes) and 128 units (the first that needs the 15-bit count).
+  list.each(["", string.repeat("n", 32), string.repeat("n", 128)], fn(note) {
+    let units = string.length(note)
+    message_support.assert_codec(
+      name: "0x3c9 with a note of " <> int.to_string(units) <> " units",
+      body: message_support.packed(
+        list.flatten([
+          [#(64, lowest_made_friendship_id + 1)],
+          message_support.wide_text_bits(units: message_support.basic_units(
+            note,
+          )),
+        ]),
+      ),
+      value: FriendshipNoteChanged(
+        friendship_id: lowest_made_friendship_id + 1,
+        note:,
+      ),
+      encode: friendship_note_changed.encode,
+      decode: friendship_note_changed.decode,
+    )
+  })
 }
 
 pub fn friendship_type_changed_matches_the_clients_reader_test() -> Nil {
