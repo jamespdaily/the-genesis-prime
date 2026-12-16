@@ -131,23 +131,26 @@ pub fn the_slots_open_at_the_levels_the_client_tables_give_test() -> Nil {
   })
 }
 
-/// The tables with a Prerequisite row `9000001` as the unlock of slot 3 (ActionSlotPrereq row 4),
+/// The tables with a new Prerequisite row, at the table's next id, as the unlock of slot 3 (ActionSlotPrereq row 4),
 /// a copy of Prerequisite 8237 (type 177, comparison 4, value 4) with these cells changed; no
 /// client row holds these shapes, so each case builds its own.
 fn slot_3_opens_by(
   changes: List(#(String, planted_table.Cell)),
 ) -> Result(table_store.Tables, table_store.LoadError) {
+  // The row takes the table's next id: a loaded table holds a slot per id up to its highest,
+  // so a far-off id makes each load build a table of millions of slots.
+  let assert Ok(id) = fixture_tables.next_id(table: "Prerequisite")
   let assert Ok(rows) =
     fixture_tables.add(
       rows: fixture_tables.rows(),
       table: "Prerequisite",
       copy_of: 8237,
-      id: 9_000_001,
+      id:,
       with: changes,
     )
   let assert Ok(rows) =
     fixture_tables.change(rows:, table: "ActionSlotPrereq", id: 4, with: [
-      #("prerequisiteIdUnlock", Integer(9_000_001)),
+      #("prerequisiteIdUnlock", Integer(id)),
     ])
   fixture_tables.load(rows:)
 }
@@ -160,7 +163,7 @@ fn levels_slot_3_is_open_at(tables tables: table_store.Tables) -> List(Int) {
 }
 
 pub fn a_slot_row_the_rule_does_not_read_never_opens_and_a_missing_row_fails_the_load_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(10_000)
   // (the row's changed cells, the levels 1 to 12 at which slot 3 opens, why)
   list.each(
     [
