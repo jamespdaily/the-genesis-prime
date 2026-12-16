@@ -67,9 +67,9 @@ pub fn the_gap_text_states_the_gave_counts_and_676_consumed_8_kept_test() -> Nil
   list.each(
     [
       "684",
-      "314 gave a child cast",
+      "315 gave a child cast",
       "74063",
-      "73584",
+      "aims at the area",
       "245",
       "119",
       "676 consumed, 8 kept",
@@ -80,6 +80,8 @@ pub fn the_gap_text_states_the_gave_counts_and_676_consumed_8_kept_test() -> Nil
         as { "the gap text names " <> part <> ": " <> text }
     },
   )
+  assert !string.contains(text, "73584") && !string.contains(text, "129 s")
+    as "the gap names no second exception and no unmeasured timing"
   assert !string.contains(text, "reads no effect")
     as "the sweep reads the effect now"
 }

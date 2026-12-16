@@ -211,7 +211,8 @@ pub fn a_no_target_answer_is_classed_by_the_effects_its_spell_holds_test() -> Ni
 /// a child cast, a GiveSchematic row (type 38) a recipe, and a row with neither gave nothing. A
 /// gave the rows do not hold differs, a Proxy row with no child cast differs, and item 74063's
 /// row (Spell4 79959, one Proxy effect and no child cast on this server) is the one counted
-/// exception. An answer other than "no target" gave nothing to hold.
+/// exception; item 73584's row (Spell4 79520, a periodic Proxy) gave its child 79521 on the real
+/// server, so a use of it with no child cast differs. An answer other than "no target" gave nothing to hold.
 pub fn a_proxy_row_with_no_child_cast_and_a_schematic_row_naming_a_schematic_it_lacks_differ_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -254,10 +255,12 @@ pub fn a_proxy_row_with_no_child_cast_and_a_schematic_row_naming_a_schematic_it_
     as "a recipe where the rows hold no GiveSchematic effect differs"
   assert judged(74_063, [], []) == Gap(agree.NoChildCast)
     as "item 74063 is a Proxy row with no child cast, counted"
-  assert judged(73_584, [], []) == Gap(agree.NoChildCast)
-    as "item 73584's periodic child starts after the reply window, counted"
-  assert agree.gap_count(gap: agree.NoChildCast) == 2
-    as "two exceptions counted"
+  assert differs(judged(73_584, [], []), ["Proxy", "no child cast"])
+    as "item 73584's periodic child 79521 starts on the server, so none read is no exception"
+  assert judged(73_584, [79_521], []) == Agrees
+    as "item 73584 with its periodic child cast"
+  assert agree.gap_count(gap: agree.NoChildCast) == 1
+    as "one exception counted"
   assert agree.gave_agreement(
       row: the_item(item: 12_912),
       answer: cast,

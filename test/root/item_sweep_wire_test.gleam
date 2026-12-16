@@ -243,6 +243,15 @@ pub fn a_no_target_use_shows_what_it_gave_on_the_real_server_test() -> Nil {
   let buff = line_of(12_912)
   assert buff.word == "no target" && string.starts_with(buff.gave, "buff:")
     as { "item 12912 (Proxy) gave: " <> buff.word <> " " <> buff.gave }
+  let periodic = line_of(73_584)
+  assert periodic.word == "no target"
+    && string.starts_with(periodic.gave, "buff:79521")
+    as {
+      "item 73584 (a periodic Proxy) gave: "
+      <> periodic.word
+      <> " "
+      <> periodic.gave
+    }
   let schematic = line_of(13_025)
   assert schematic.word == "no target"
     && string.starts_with(schematic.gave, "schematic:")
