@@ -1496,8 +1496,12 @@ pub fn the_entry_burst_names_the_channel_joins_it_and_joins_the_groups_in_order_
     chat.Send(named_zone),
     chat.Send(joined),
     chat.JoinGroup(zone),
+    chat.Send(_),
+    chat.Send(_),
+    chat.Send(_),
+    chat.JoinGroup(realm),
   ] = effects
-    as "after 0x61: the name group, 0x1da, 0x1bc and the zone channel's group"
+    as "after 0x61: the name group, 0x1da, 0x1bc and the zone channel's group, then the three other channels' 0x1bc and the realm group"
   assert named == step.CharacterNamed("ab cd")
     as "the folded name (design: string.lowercase)"
   assert chat_zone_named.decode(named_zone.body)
@@ -1515,25 +1519,26 @@ pub fn the_entry_burst_names_the_channel_joins_it_and_joins_the_groups_in_order_
     ))
     as "opcode.0x1bc: type 9, the fixed id 1, an empty name and three zeros; the order lets the flag 0x400 row take the name 0x1da last gave"
   assert zone == zone_channel(4961)
+  assert realm == step.RealmChannel(33)
 }
 
 pub fn no_0x1bc_is_written_for_a_channel_the_client_makes_itself_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, effects) = in_zone(speaker(), 6009)
   let types = list.map(joined_by_0x1bc(effects), fn(joined) { joined.0 })
-  assert types == [9]
-    as "0x140404ee0: the client makes Say, Yell, Emote, Whisper and AccountWhisper itself, and a 0x1bc for one only prints a join again; Zone is the one the server joins"
+  assert types == [9, 10, 11, 33]
+    as "0x140404ee0: the client makes Say, Yell, Emote, Whisper and AccountWhisper itself, and a 0x1bc for one only prints a join again; Zone, ZonePvP, Trade and Nexus are the ones the server joins"
 }
 
 pub fn the_entry_burst_gives_the_zone_channel_id_1_in_every_world_test() -> Nil {
   use <- owned_test.run(5000)
   let joined_id = fn(speaker) {
     let #(_, effects) = in_zone(speaker, 6009)
-    let assert [_, chat.Send(named), chat.Send(frame), _] = effects
+    let assert [_, chat.Send(named), chat.Send(frame), _, ..] = effects
     assert named.message_id == chat_zone_named.message_id
       && frame.message_id == chat_channel_joined.message_id
       as "0x1da comes before 0x1bc"
-    let assert [#(9, channel_id)] = joined_by_0x1bc(effects)
+    let assert [#(9, channel_id), ..] = joined_by_0x1bc(effects)
     channel_id
   }
   assert joined_id(speaker()) == 1
@@ -1551,8 +1556,8 @@ pub fn the_first_0xf2_of_a_stay_writes_0x1bc_for_the_zone_channel_again_and_no_l
   use <- owned_test.run(5000)
   let #(entered, _) = in_zone(speaker(), 6009)
   let #(first_stay, first) = terrain_ready(entered, 6009)
-  assert joined_by_0x1bc(first) == [#(9, 1)]
-    as "chat.zone_join_trigger: ChatLog registers ChatJoin after 0xad, so the first 0xf2 of the stay gives the client the Zone channel again; a 0x1bc for a held channel only raises ChatJoin, which changes no window's channels (OnChatJoin's nil test) but posts the join line and closes the input boxes again (ChatLog.lua 954-959, chat.zone_view)"
+  assert joined_by_0x1bc(first) == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]
+    as "chat.zone_join_trigger: ChatLog registers ChatJoin after 0xad, so the first 0xf2 of the stay gives the client every joined channel again; a 0x1bc for a held channel only raises ChatJoin, which changes no window's channels (OnChatJoin's nil test) but posts the join line and closes the input boxes again (ChatLog.lua 954-959, chat.zone_view)"
   let #(first_stay, second) = terrain_ready(first_stay, 6009)
   assert joined_by_0x1bc(second) == []
     as "a second 0xf2 in the same stay writes none"
@@ -1560,7 +1565,8 @@ pub fn the_first_0xf2_of_a_stay_writes_0x1bc_for_the_zone_channel_again_and_no_l
   assert joined_by_0x1bc(third) == []
     as "nor does one that reports another top zone; it only renames the channel"
   let #(new_stay, _) = in_zone(speaker(), 6009)
-  assert joined_by_0x1bc(terrain_ready(new_stay, 6009).1) == [#(9, 1)]
+  assert joined_by_0x1bc(terrain_ready(new_stay, 6009).1)
+    == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]
     as "a new Chat (made at each entry, after a camp) writes it again"
 }
 
@@ -1569,8 +1575,8 @@ pub fn a_place_zone_that_is_0_or_has_no_row_leaves_the_player_in_no_zone_test() 
   let #(chat_in_0, in_0) = in_zone(speaker(), 0)
   assert named_by_0x1da(in_0) == [0]
     as "0x140403670: 0x1da with 0 shows the channel with an empty name"
-  assert list.length(frames_of(in_0)) == 2
-    as "0x1bc is still written: the client makes the zone channel from it"
+  assert list.length(frames_of(in_0)) == 5
+    as "0x1da and the four 0x1bc are still written: the client makes the zone channel from the first"
   assert list.filter(in_0, fn(effect) {
       effect == chat.JoinGroup(zone_channel(0))
     })
@@ -1754,6 +1760,7 @@ pub fn a_speaker_that_camps_after_speaking_has_told_the_group_and_leaves_its_gro
     == [
       chat.LeaveGroup(step.CharacterNamed("ab cd")),
       chat.LeaveGroup(zone_channel(1304)),
+      chat.LeaveGroup(step.RealmChannel(33)),
     ]
     as "the camp's leave: no zone line reaches the player after it, and a new entry joins again"
 }
@@ -1821,18 +1828,19 @@ pub fn the_memberships_one_player_holds_after_entering_changing_zone_camping_and
     })
   }
   let name = step.CharacterNamed("ab cd")
+  let realm = step.RealmChannel(33)
   let #(chat, entered) = in_zone(speaker(), 1411)
   let groups = apply([], entered)
-  assert same_groups(groups, [name, zone_channel(1304)])
+  assert same_groups(groups, [name, zone_channel(1304), realm])
   let #(chat, changed) = reported(chat, 648)
   let groups = apply(groups, changed)
-  assert same_groups(groups, [name, zone_channel(35)])
+  assert same_groups(groups, [name, zone_channel(35), realm])
     as "a change of top zone leaves the old group and joins the new one"
   let groups = apply(groups, chat.left(chat))
   assert groups == [] as "the camp leaves every group"
   let #(_, again) = in_zone(speaker(), 1411)
   let groups = apply(groups, again)
-  assert same_groups(groups, [name, zone_channel(1304)])
+  assert same_groups(groups, [name, zone_channel(1304), realm])
     as "a new entry joins again: exactly one membership for each group"
 }
 
@@ -2242,6 +2250,7 @@ pub fn a_camp_answers_each_pending_whisper_0x1d9_and_stops_watching_it_test() ->
   let left = chat.left(chat)
   let assert [
     chat.LeaveGroup(name),
+    chat.LeaveGroup(realm),
     chat.Unwatch(first),
     chat.Send(first_frame),
     chat.Unwatch(second),
@@ -2249,6 +2258,7 @@ pub fn a_camp_answers_each_pending_whisper_0x1d9_and_stops_watching_it_test() ->
   ] = left
     as "the camp leaves the name group, then drops each whisper's watch and answers it"
   assert name == step.CharacterNamed("ab cd")
+  assert realm == step.RealmChannel(33)
   assert first == step.WatchId(first_watch + 1)
     && second == step.WatchId(first_watch + 2)
   assert failed([chat.Send(first_frame)])
@@ -2564,6 +2574,7 @@ pub fn a_camp_writes_no_0x1d9_for_an_empty_whisper_pending_and_still_unwatches_i
   assert chat.left(chat)
     == [
       chat.LeaveGroup(step.CharacterNamed("ab cd")),
+      chat.LeaveGroup(step.RealmChannel(33)),
       chat.Unwatch(step.WatchId(first_watch + 1)),
       chat.Unwatch(step.WatchId(first_watch + 2)),
       chat.Send(failed_frame_of(target: "Gh Ij", message_id: 3)),

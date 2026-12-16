@@ -334,7 +334,8 @@ pub fn a_report_of_a_zone_with_no_row_is_no_zone_with_one_warning_for_each_such_
       game_connection_support.in_world(),
       game_connection_support.terrain_loaded_message(1132),
     )
-  assert game_connection_support.written_ids(taken) == [0x01DA, 0x01BC]
+  assert game_connection_support.written_ids(taken)
+    == [0x01DA, 0x01BC, 0x01BC, 0x01BC, 0x01BC]
     && group_effects(taken)
     == [step.LeaveGroup(game_connection_support.zone_group(4961))]
     && !support.stops(taken)

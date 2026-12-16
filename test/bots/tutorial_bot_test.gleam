@@ -27,11 +27,11 @@ import bots/silence
 import bots/socket_failure
 import bots/socket_read
 import bots/tutorial_bot.{Units}
+import genesis_prime/character/chat/chat
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
@@ -68,6 +68,7 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/chat/chat_channel
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/bool
 import gleam/dict
@@ -1601,19 +1602,7 @@ fn departure_run_answering(
               quest_plan_support.entered_world(),
             ],
             landing,
-            [
-              message_support.encoded_frame(
-                0x01BC,
-                chat_channel_joined.encode(ChatChannelJoined(
-                  channel_type: 9,
-                  channel_id: 1,
-                  name: "",
-                  unread_4: 0,
-                  custom_channel_slot: 0,
-                  unread_6: 0,
-                )),
-              ),
-            ],
+            list.map(chat_channel.joined(), chat.joined_frame),
           ]),
         )
         []

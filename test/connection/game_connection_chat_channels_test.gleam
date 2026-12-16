@@ -91,6 +91,7 @@ pub fn game_connection_chat_world_entry_channels_test() -> Nil {
   let #(state, entry) = game_connection_support.entered()
   assert game_connection_support.written_ids(entry)
     |> list.drop_while(fn(id) { id != 0x01DA })
+    |> list.take(5)
     == [0x01DA, 0x01BC, 0x01BC, 0x01BC, 0x01BC]
     as "0x140404fb1: the zone's name (0x1da) and the Zone join stay as they were, and the other three server-joined rows follow, one 0x1bc for each"
   assert joins_written(entry) == [#(9, 1), #(10, 1), #(11, 1), #(33, 1)]

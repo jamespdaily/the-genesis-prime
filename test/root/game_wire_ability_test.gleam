@@ -284,7 +284,7 @@ pub fn a_level_ups_0x07a5_is_answered_with_the_level_up_cast_and_a_player_in_sig
   send_play(game: second, character_id: second_character)
   let #(_, second_have) =
     game_client.read_until(game: second, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
     })
   let #(_, first_have) =
     game_client.read_until(game: first, have: first_have, found: fn(frames) {
@@ -414,7 +414,7 @@ pub fn a_bar_saved_with_the_clients_0xb1_is_back_after_a_relog_on_the_whole_serv
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
     })
   assert bar_shortcuts(frames: entry)
     == [#(0, 27_638), #(1, 20_684), #(2, 20_325)]

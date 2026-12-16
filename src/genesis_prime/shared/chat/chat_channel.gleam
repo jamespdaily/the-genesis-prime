@@ -3,6 +3,7 @@
 //// `Other`, whose flags the rule reads from the table (genesis_prime/character/chat/chat).
 
 import genesis_prime/data/gap
+import gleam/int
 
 /// A chat channel type, as the ChatChannel table numbers it. The client makes
 /// Say, Yell, Emote, Whisper and AccountWhisper itself, each with id 0, and
@@ -77,40 +78,40 @@ pub fn id(channel_type channel_type: ChannelType) -> Int {
 }
 
 /// The ChatChannel row flags, each as the client's code reads it
-/// (`ChatChannel.flags`).
+/// (`ChatChannel.flags`): bits 0x1, 0x2, 0x20, 0x40, 0x200 and 0x800 are read by
+/// no code the server follows, so no function here reads them.
+///
+/// Whether the client may send on the channel (0x4, `0x140401cbb`).
 pub fn may_send(flags flags: Int) -> Bool {
-  let _ = flags
-  False
+  int.bitwise_and(flags, 0x4) != 0
 }
 
-/// Whether the client makes the channel itself at start with id 0.
+/// Whether the client makes the channel itself at start with id 0: 0x8 set and
+/// 0x80 clear (`0x140404fb1`).
 pub fn made_by_the_client(flags flags: Int) -> Bool {
-  let _ = flags
-  False
+  int.bitwise_and(flags, 0x8) != 0 && !joined_by_the_server(flags)
 }
 
-/// Whether only the server joins and leaves the channel (0x1bc, 0x1bf).
+/// Whether only the server joins and leaves the channel (0x1bc, 0x1bf; 0x80,
+/// `0x1404039f0`, `0x140403c80`).
 pub fn joined_by_the_server(flags flags: Int) -> Bool {
-  let _ = flags
-  False
+  int.bitwise_and(flags, 0x80) != 0
 }
 
-/// Whether the client names the channel after the zone 0x1da gave.
+/// Whether the client names the channel after the zone 0x1da gave (0x400,
+/// `opcode.0x1da`).
 pub fn named_after_the_zone(flags flags: Int) -> Bool {
-  let _ = flags
-  False
+  int.bitwise_and(flags, 0x400) != 0
 }
 
-/// Whether a line on the channel shows a chat bubble over the speaker.
+/// Whether a line on the channel shows a chat bubble over the speaker (0x10).
 pub fn shows_a_bubble(flags flags: Int) -> Bool {
-  let _ = flags
-  False
+  int.bitwise_and(flags, 0x10) != 0
 }
 
-/// Whether the channel raises no ChatMessage or ChatResult event.
+/// Whether the channel raises no ChatMessage or ChatResult event (0x100).
 pub fn raises_no_message(flags flags: Int) -> Bool {
-  let _ = flags
-  False
+  int.bitwise_and(flags, 0x100) != 0
 }
 
 /// Whom a line on a joined channel reaches.
@@ -137,16 +138,68 @@ pub type Outcome {
 
 /// The outcome of a row, by its id; an id with no outcome is an error.
 pub fn outcome(row_id row_id: Int) -> Result(Outcome, Nil) {
-  let _ = row_id
-  Error(Nil)
+  case row_id {
+    4 | 5 | 8 -> Ok(Local)
+    6 | 34 -> Ok(Whispered)
+    9 | 10 | 11 -> Ok(Joined(scope: ZoneScope))
+    33 -> Ok(Joined(scope: RealmScope))
+    1 | 2 | 3 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 31 -> Ok(ServerOnly)
+    7 -> Ok(Gap(reason: "no group exists to say a line to"))
+    15 | 16 | 17 | 47 -> Ok(Gap(reason: "no guild or community exists"))
+    29 | 30 -> Ok(Gap(reason: "no war party exists"))
+    19 | 32 ->
+      Ok(Gap(reason: "the client may send on it and the server builds none"))
+    18 -> Ok(Gap(reason: "no custom channel is created or joined"))
+    12 | 13 | 14 ->
+      Ok(Gap(reason: "the client holds it only when something joins it"))
+    28 -> Ok(Gap(reason: "the client holds it only when something joins it"))
+    43 | 44 | 45 | 46 ->
+      Ok(Gap(reason: "no rule picks the language rows a player joins"))
+    _ -> Error(Nil)
+  }
 }
 
 /// The channels the server joins at world entry, in row order.
 pub fn joined() -> List(ChannelType) {
-  []
+  [Zone, ZonePvP, Trade, Nexus]
 }
 
 /// What the channels leave undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
-  []
+  [
+    chat(
+      "The scope of ZonePvP, Trade and Nexus is a guess: the client's code settles no one's, so a line on ZonePvP or Trade reaches every player of the speaker's map run under the same top zone, as a Zone line does, and a line on Nexus reaches every player of the realm, which bezgelor's realm-wide Nexus is the lead for.",
+    ),
+    chat(
+      "Party is held by the client and the server joins no player to a group, so a line on it is refused as not in a group, until the group step builds the group.",
+    ),
+    chat(
+      "Guild, GuildOfficer, Society and Community are held by the client and the server joins no player to one, so a line on any is refused as a channel the player does not hold, until the guild step builds them.",
+    ),
+    chat(
+      "WarParty and WarPartyOfficer are held by the client and the server joins no player to one, so a line on either is refused as a channel the player does not hold, until the war party step builds them.",
+    ),
+    chat(
+      "The language rows ZoneGerman, ZoneFrench, NexusGerman and NexusFrench are joined by no one, because the client's code names no rule that picks a player's language rows, so a line on one is refused as a channel the player does not hold.",
+    ),
+    chat(
+      "LFG, Class and GuildRecruit are held by the client only when something joins them, and no one joins them, so a line on one is refused as a channel the player does not hold.",
+    ),
+    chat(
+      "Support and Instance are channels the client may send on; the server builds none, so a line on either is refused for lack of permission and logged as unhandled.",
+    ),
+    chat(
+      "Custom channels are not created: the client's create, join, leave, invite, kick, password and list requests for them (0x1BA, 0x1BD, 0x1BE, 0x1CD, 0x1CE, 0x1CF, 0x1D0 and 0x1D2) are logged as unhandled and left unanswered, and no Custom channel joins a player.",
+    ),
+    chat(
+      "ActionEmote is held by the client only when something joins it, and no one joins it, so a line on it is refused as a channel the player does not hold.",
+    ),
+    chat(
+      "An item link of the kind that names a held item by its guid shows its item only to a reader who holds that item, as the client's link builder looks it up in the reader's own bags, so a reader who does not hold it sees a plain link, and the server relays the link unchanged and decides nothing about who holds it.",
+    ),
+  ]
+}
+
+fn chat(missing: String) -> gap.Entry {
+  gap.Entry(area: "Chat channels", missing:)
 }

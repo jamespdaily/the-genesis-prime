@@ -1,22 +1,25 @@
 //// A player's chat in the world: say, yell, emote, zone and whisper, a feature
 //// of the game connection's rule (genesis_prime/connection/connection). It keeps the
-//// speaker, the zone channel and the whispers waiting for a reply, and decides
+//// speaker, the channels it holds (the server-joined ones of genesis_prime/shared/chat/chat_channel:
+//// Zone, ZonePvP, Trade, Nexus) and the whispers waiting for a reply, and decides
 //// what 0x1c3 and 0x1d4 are answered with and what a tell from another
 //// connection (genesis_prime/shared/chat/chat_tell) writes. Every send is a tell:
 //// the effects are writes, tells, watches and group joins, never an ask.
 ////
 //// ```
 //// 0x1c3 (say/yell/emote) ─▶ 0x1c2; TellSay ─▶ map ─▶ 0x1c8 to each viewer
-//// 0x1c3 (zone) ─▶ 0x1c2; Tell ZoneChannel(run, top) ─▶ 0x1c8 to each member in it
-//// entry ─▶ 0x1da, 0x1bc, JoinGroup; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
+//// 0x1c3 (zone, ZonePvP, Trade) ─▶ 0x1c2; Tell ZoneChannel(run, top) ─▶ 0x1c8 to each member in it
+//// 0x1c3 (Nexus) ─▶ 0x1c2; Tell RealmChannel(33) ─▶ 0x1c8 to each member
+//// entry ─▶ 0x1da, 4 x 0x1bc, JoinGroup; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
 //// 0x1d4 ─▶ Watch + TellWatched on the folded name ─▶ 0x1c8, Heard ─▶ 0x1c2; else 0x1d9
 //// ```
 ////
-//// - A line must name a held channel: the client's own (id 0) or Zone by its
-////   0x1bc; another is refused (`0x140404ee0`, `ChatChannel.flags`).
+//// - A line must name a held channel: the client's own (id 0) or a joined one by its
+////   0x1bc, and the row must allow sending; another is refused (`0x140404ee0`, `ChatChannel.flags`).
 //// - The zone channel is named by 0x1da after the top zone and given by 0x1bc,
-////   id 1 in every world (`opcode.0x1da`, `opcode.0x1bc`, `chat.zone_channel_id`).
-//// - The first 0xF2 of a stay writes 0x1bc again: the burst's ChatJoin can reach
+////   id 1 in every world (`opcode.0x1da`, `opcode.0x1bc`, `chat.zone_channel_id`); ZonePvP,
+////   Trade and Nexus are joined the same way, their reach a marked guess (`chat_channel.gaps`).
+//// - The first 0xF2 of a stay writes every 0x1bc again: the burst's ChatJoin can reach
 ////   no handler (`chat.zone_join_trigger`, `lua.ChatLog.OnChatJoin`, `0x1400ea400`).
 //// - A zone report (0xF2, 0x63A) is rolled up to its top zone; 0 or no row is
 ////   no zone (`opcode.0xf2`, `opcode.0x63a`, `0x140403670`, `chat.zone_reach`).
@@ -68,7 +71,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/chat/chat_frame
 import genesis_prime/shared/chat/chat_tell.{
-  type Line, type Said, type Speaker, type Tell, Line,
+  type Line, type Said, type Speaker, type Tell, Line, Speaker,
 }
 import genesis_prime/shared/player/top_zone.{type TopZones}
 import gleam/bool
@@ -145,15 +148,16 @@ pub type PendingWhisper {
   PendingWhisper(chat_message_id: Int, target_name: List(Int), with_text: Bool)
 }
 
-/// One player's chat while in the world: who speaks, where it stands in zones,
-/// whether the first 0xF2 of the stay has written the zone channel again, the
+/// One player's chat while in the world: who speaks, the channels the server
+/// joined it to, where it stands in zones,
+/// whether the first 0xF2 of the stay has written the joins again, the
 /// number of its next whisper and the whispers waiting for a reply. Each whisper
 /// is watched under a `WatchId` of its own, above the connection's own watches,
 /// made from its number.
 pub opaque type Chat {
   Chat(
     speaker: Speaker,
-    zone_channel_joined: Bool,
+    held: List(ChannelType),
     zone_channel_rejoined: Bool,
     zone: Zone,
     next_whisper: Int,
@@ -168,7 +172,7 @@ pub opaque type Chat {
 pub fn new(speaker speaker: Speaker, next_whisper next_whisper: Int) -> Chat {
   Chat(
     speaker:,
-    zone_channel_joined: False,
+    held: [],
     zone_channel_rejoined: False,
     zone: NoZone,
     next_whisper:,
@@ -185,17 +189,19 @@ pub fn next_whisper(chat chat: Chat) -> Int {
 /// What the entry burst adds once 0x61 is written: the player joins
 /// `CharacterNamed(its folded name)`, 0x1da names the zone channel after the top
 /// zone of the place's zone `world_zone_id`, 0x1bc gives the client the zone
-/// channel and the player joins `ZoneChannel(its run, that top zone)`. A place
-/// zone that is 0 or that the table holds no row for leaves the player in no
-/// zone: 0x1da with 0, 0x1bc still written, no zone group, and the `UnknownZone`
-/// effect for a zone with no row.
+/// channel and the player joins `ZoneChannel(its run, that top zone)`; then 0x1bc
+/// gives the ZonePvP, Trade and Nexus channels and the player joins
+/// `RealmChannel` (`chat_channel.joined`). A place zone that is 0 or that the
+/// table holds no row for leaves the player in no zone: 0x1da with 0, every 0x1bc
+/// still written, no zone group, and the `UnknownZone` effect for a zone with no
+/// row.
 pub fn entered_world(
   chat chat: Chat,
   world_zone_id world_zone_id: Int,
   top_zones top_zones: TopZones,
 ) -> #(Chat, List(Effect)) {
   let #(zone, warning) = zone_of(world_zone_id:, top_zones:)
-  let chat = Chat(..chat, zone_channel_joined: True, zone:)
+  let chat = Chat(..chat, held: chat_channel.joined(), zone:)
   #(
     chat,
     list.flatten([
@@ -203,9 +209,13 @@ pub fn entered_world(
       warning,
       [
         Send(zone_named_frame(zone)),
-        Send(zone_joined_frame()),
+        Send(joined_frame(chat_channel.Zone)),
         ..join_zone(chat:, zone:)
       ],
+      list.map(other_joins(), fn(channel_type) {
+        Send(joined_frame(channel_type))
+      }),
+      [JoinGroup(address: realm_group())],
     ]),
   )
 }
@@ -247,6 +257,19 @@ fn zone_group(chat chat: Chat, zone zone: Zone) -> Result(Address, Nil) {
   }
 }
 
+/// The group of the realm's channel, which a player joins at entry and leaves
+/// at its camp: a line on Nexus is told to it (a server choice).
+fn realm_group() -> Address {
+  step.RealmChannel(channel_type: chat_channel.id(chat_channel.Nexus))
+}
+
+/// The joined channels after Zone, whose group the player joins with its zone's.
+fn other_joins() -> List(ChannelType) {
+  list.filter(chat_channel.joined(), fn(channel_type) {
+    channel_type != chat_channel.Zone
+  })
+}
+
 fn join_zone(chat chat: Chat, zone zone: Zone) -> List(Effect) {
   case zone_group(chat:, zone:) {
     Ok(address) -> [JoinGroup(address:)]
@@ -276,15 +299,10 @@ fn zone_named_frame(zone: Zone) -> Frame {
 /// 0x1bc giving the client a joined channel: its type, id 1, an empty name and
 /// three zeros (opcode.0x1bc).
 pub fn joined_frame(channel_type channel_type: ChannelType) -> Frame {
-  let _ = channel_type
-  zone_joined_frame()
-}
-
-fn zone_joined_frame() -> Frame {
   let body =
     bit_stream.must(
       ChatChannelJoined(
-        channel_type: chat_channel.id(chat_channel.Zone),
+        channel_type: chat_channel.id(channel_type),
         channel_id: zone_channel_id,
         name: "",
         unread_4: 0,
@@ -538,6 +556,12 @@ fn line_sent(
           Say -> [
             TellSay(said: chat_tell.Said(speaker: chat.speaker, line:)),
           ]
+          Realm -> [
+            Tell(
+              to: realm_group(),
+              tell: chat_tell.RealmLine(speaker: chat.speaker, line:),
+            ),
+          ]
           Zone ->
             case chat.zone {
               NoZone -> []
@@ -636,6 +660,8 @@ type Reach {
   Say
   /// To the players of the speaker's run under its top zone.
   Zone
+  /// To every player of the realm.
+  Realm
 }
 
 /// Whether a line is one the client would send and the player may send on its
@@ -665,7 +691,7 @@ fn checked(
         return: refused(DoesntExist),
       )
       use <- bool.guard(
-        when: int.bitwise_and(row.flags, may_send) == 0,
+        when: !chat_channel.may_send(row.flags),
         return: refused(NoPermissions),
       )
       case channel_type {
@@ -675,22 +701,14 @@ fn checked(
         chat_channel.Party -> refused(NotInGroup)
         chat_channel.Support | chat_channel.Instance ->
           Error(Refused(result: NoPermissions, unhandled: True))
-        chat_channel.Zone -> Ok(Zone)
-        chat_channel.ZonePvP
-        | chat_channel.Trade
-        | chat_channel.Nexus
-        | chat_channel.Other(..) -> refused(NoPermissions)
+        chat_channel.Zone | chat_channel.ZonePvP | chat_channel.Trade ->
+          Ok(Zone)
+        chat_channel.Nexus -> Ok(Realm)
+        chat_channel.Other(..) -> refused(NoPermissions)
       }
     }
   }
 }
-
-/// The ChatChannel row flags the chat rule reads (`ChatChannel.flags`).
-const may_send = 4
-
-const made_by_the_client = 8
-
-const joined_by_the_server = 0x80
 
 fn channel_row(
   tables tables: table_store.Tables,
@@ -703,9 +721,9 @@ fn channel_row(
 }
 
 /// Whether the client holds a channel of this row with this id: one it makes
-/// itself has id 0, and the only one the server joins is the zone channel, held
-/// once its 0x1bc is written, under the id that message gave, which is always 1
-/// (`0x140404ee0`, `0x1404039f0`).
+/// itself has id 0, and one the server joins is held once its 0x1bc is written,
+/// under the id that message gave, which is always 1 (`0x140404ee0`,
+/// `0x1404039f0`).
 fn is_held(
   chat chat: Chat,
   row row: ChatChannel,
@@ -713,16 +731,23 @@ fn is_held(
   channel_id channel_id: Int,
 ) -> Bool {
   case
-    int.bitwise_and(row.flags, joined_by_the_server) != 0,
-    int.bitwise_and(row.flags, made_by_the_client) != 0
+    chat_channel.joined_by_the_server(row.flags),
+    chat_channel.made_by_the_client(row.flags)
   {
-    True, _ ->
-      channel_type == chat_channel.Zone
-      && chat.zone_channel_joined
-      && channel_id == zone_channel_id
+    True, _ -> holds_joined(chat:, channel_type:, channel_id:)
     False, True -> channel_id == 0
     False, False -> False
   }
+}
+
+/// Whether the server joined this player to the channel and the id is the one
+/// its 0x1bc gave.
+fn holds_joined(
+  chat chat: Chat,
+  channel_type channel_type: ChannelType,
+  channel_id channel_id: Int,
+) -> Bool {
+  list.contains(chat.held, channel_type) && channel_id == zone_channel_id
 }
 
 /// Whether the text and formats are ones the client's own code sends: from 1
@@ -902,6 +927,11 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
     chat_tell.ZoneLine(speaker:, top_zone_id:, line:) ->
       case
         speaker.character_id != chat.speaker.character_id
+        && holds_joined(
+          chat:,
+          channel_type: line.channel_type,
+          channel_id: line.channel_id,
+        )
         && is_in_my_run(chat:, speaker:)
         && is_in_my_top_zone(chat:, top_zone_id:)
       {
@@ -914,7 +944,27 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         ])
         False -> #(chat, [])
       }
-    chat_tell.RealmLine(..) -> #(chat, [])
+    chat_tell.RealmLine(speaker:, line:) ->
+      case
+        speaker.character_id != chat.speaker.character_id
+        && holds_joined(
+          chat:,
+          channel_type: line.channel_type,
+          channel_id: line.channel_id,
+        )
+      {
+        True -> #(chat, [
+          Send(chat_frame.line_frame(
+            own_faction_id: chat.speaker.faction_id,
+            speaker: case is_in_my_run(chat:, speaker:) {
+              True -> speaker
+              False -> Speaker(..speaker, unit_id: 0)
+            },
+            line:,
+          )),
+        ])
+        False -> #(chat, [])
+      }
     chat_tell.Whisper(whisper:, speaker:, from:, line:) -> #(
       chat,
       list.append(
@@ -1079,7 +1129,12 @@ pub fn terrain_ready(
     True -> #(reported, effects)
     False -> #(
       Chat(..reported, zone_channel_rejoined: True),
-      list.append(effects, [Send(zone_joined_frame())]),
+      list.append(
+        effects,
+        list.map(chat_channel.joined(), fn(channel_type) {
+          Send(joined_frame(channel_type))
+        }),
+      ),
     )
   }
 }
@@ -1092,6 +1147,7 @@ pub fn left(chat chat: Chat) -> List(Effect) {
   list.flatten([
     [LeaveGroup(address: step.CharacterNamed(folded_name: folded(chat)))],
     leave_zone(chat:),
+    [LeaveGroup(address: realm_group())],
     list.flat_map(list.sort(dict.keys(chat.whispers), int.compare), fn(whisper) {
       case dict.get(chat.whispers, whisper) {
         Ok(pending) -> [

@@ -1769,7 +1769,8 @@ pub fn standing(
 /// opcode.0x111.equipped_set), their tiers (0x1A0, opcode.0x1a0), the action
 /// set (0x19D, opcode.0x19d), 0x19F, which points the innate button
 /// (opcode.0x19f), 0x6BC, 0x6B4 (opcode.0x6b4: the clear after the path), 0x636 and 0x61; then the zone channel (opcode.0x1da,
-/// opcode.0x1bc), and between 0x61 and the zone channel the player's property 100 at 1.5 (0x93A,
+/// opcode.0x1bc) and the three channels that follow it (ZonePvP, Trade and Nexus, one 0x1bc each,
+/// `chat_channel.joined`), and between 0x61 and the zone channel the player's property 100 at 1.5 (0x93A,
 /// the out-of-combat sprint's change: `shared/spell/sprint`). Each of the client's classes holds an innate (Class
 /// `spell4IdInnateAbilityActive00` is not 0 in all six rows) and three level-1
 /// spells, so the seven worn items, three abilities, the innate and the Recall Ability item
@@ -1809,6 +1810,9 @@ pub const world_entry_ids = [
   0x0061,
   0x093A,
   0x01DA,
+  0x01BC,
+  0x01BC,
+  0x01BC,
   0x01BC,
 ]
 
