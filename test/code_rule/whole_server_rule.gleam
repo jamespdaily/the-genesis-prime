@@ -129,7 +129,8 @@ import gleam/string
 /// 269 with the socket shell's end kind: a rule that watches a process is given the end as the DOWN reason says (a stop is `Stopped`, a kill, a crash and an unheld target are `Crashed`), and the socket shell exists only under a listener's connection, which no layer below holds.
 /// 275 with the item sweep: five tests and the check part's test, each of a bot that gives itself items with `!item` and uses them (0x943) on a real connection: one item's reply read and the bag empty after, a whole run that never fills the bag, a refusal that names its result, the sample line of each answer kind, and the whole run's answers held to the client's rows; the sixth is the check part's run of every item against its baseline. No layer below holds the socket, the development command's grant, the server's reply frames and the bag the next grant needs.
 /// Then 276 and 277 with the saves before an end: two tests on a real connection. A client that floods after a kill is ended by the rate limit, and the kill's experience and quest rows are in the store after the process ended (`a_client_that_floods_after_a_kill_leaves_its_experience_and_quest_rows_in_the_store_test`); a character that ends while the store is unreachable is saved when the driven retry timer fires, after the store is back (`a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_retry_timer_fires_test`). No layer below holds the game listener's limit, the connection's end, the store's pool and its reconnection together.
-pub const ceiling = 277
+/// 278 with the bot measure's two halves: the one test of twelve bots is two tests of six, the Exile rows and the Dominion rows, so each runs in a leg of its own and the wall time of the measure is the longer half. The bots play on real connections to a server of their own, which no layer below holds.
+pub const ceiling = 278
 
 /// A function that starts the server's listener or application.
 pub type Starter {

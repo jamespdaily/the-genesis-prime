@@ -6,9 +6,11 @@
 #                         fact-checker only, for the loop while editing and the gate
 #                         before a push; the other tests, the registry ones too, run in
 #                         the full check's gleam-test part, so in CI, not here
-#        ./check part NAME [K/N]
-#                         one part of the full check alone (NAME is any part below
-#                         but literal-area) with the parts it needs: gleam-build for
+#        ./check part NAME... [K/N]
+#                         one part of the full check alone, or several named one after
+#                         the other (CI's format fact-checker leg), with the parts they
+#                         need (NAME is any part below but literal-area; gleam-test
+#                         takes no other name): gleam-build for
 #                         each part that starts the built code (for client-suite
 #                         only where the client is, since only its client rows test
 #                         reads the build), and migrations for squirrel. K/N is for
@@ -100,7 +102,8 @@
 #                  then the tests tagged serial, one at a time; the test tagged
 #                  world_data is left to the world-data part, the test tagged
 #                  real_start to the real-start part, the test tagged
-#                  bot_measure to the bot-measure part, the tests tagged
+#                  bot_measure_exile to the bot-measure-exile part, the test tagged
+#                  bot_measure_dominion to the bot-measure-dominion part, the tests tagged
 #                  real_tables to the real-tables part, the tests tagged
 #                  spell_sweep to the spell-sweep part, the tests tagged
 #                  vendor_sweep to the vendor-sweep part, the tests tagged
@@ -124,7 +127,7 @@
 #                  `. scripts/setup/environment.sh`, as CI's repeat step does;
 #                  scripts/workflow/repeat_tests.py refuses to start without the flag. The release
 #                  (release/vm.args) and the load runs' peer name `+hmqd off_heap` themselves.
-#                  No tag but serial, world_data, real_start, bot_measure, real_tables, spell_sweep, vendor_sweep, item_sweep and client_rows is
+#                  No tag but serial, world_data, real_start, bot_measure_exile, bot_measure_dominion, real_tables, spell_sweep, vendor_sweep, item_sweep and client_rows is
 #                  skipped, so the first run also runs the tests tagged code_rule
 #                  (the tests of test/code_rule) and registry (each one comparing a
 #                  hand-kept list with a registry of the whole server: the tables
@@ -154,12 +157,14 @@
 #                  VM of its own beside gleam-test; skipped where its node cannot run:
 #                  GENESIS_NO_CLIENT=1 (the test needs the client's tables)
 #                                                       (after gleam-build)
-#   bot-measure    the test tagged bot_measure: a bot of each of the twelve class-and-faction
-#                  rows plays the tutorial script on a fresh server, and the table of how far
-#                  each got is held to test/fixture/bot_measure/baseline.tsv. It runs the files
-#                  that name the tag, as the fast tag parts do, and fails when no file names it
-#                  or no test ran; it needs the committed fixtures only, so no client.
-#                  The summary prints the table the test printed, on every run
+#   bot-measure-exile, bot-measure-dominion
+#                  the test tagged bot_measure_exile or bot_measure_dominion: a bot of each of the
+#                  six class rows of the faction plays the tutorial script on a fresh server, and
+#                  the table of how far each got is held to the rows of the faction in
+#                  test/fixture/bot_measure/baseline.tsv. Each part runs the files that name its
+#                  tag, as the fast tag parts do, and fails when no file names it or no test ran;
+#                  it needs the committed fixtures only, so no client. The summary prints the
+#                  table the test printed, on every run
 #                                                       (after gleam-build)
 #   spell-sweep    the tests tagged spell_sweep: a bot of each of the six classes casts every
 #                  spell the class can learn on a fresh server and database, and the server's
@@ -273,10 +278,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 started=$(date +%s)
 
 # The parts of the full check, in the order it lists them.
-full_parts="format gleam-build glinter generated-tables gleam-test real-start bot-measure spell-sweep vendor-sweep item-sweep real-tables world-data literal-area migrations squirrel client-suite fact-checker"
+full_parts="format gleam-build glinter generated-tables gleam-test real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep real-tables world-data literal-area migrations squirrel client-suite fact-checker"
 
 # The parts that start the code gleam-build built (run_built), in the order the chain starts them.
-built_parts="glinter gap-tests code-rule-tests generated-tables squirrel real-start bot-measure spell-sweep vendor-sweep item-sweep real-tables world-data gleam-test"
+built_parts="glinter gap-tests code-rule-tests generated-tables squirrel real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep real-tables world-data gleam-test"
 
 # in_list WORD LIST: succeeds when WORD is one of the words of LIST.
 in_list() {
@@ -303,7 +308,7 @@ prerequisites_of() {
 usage() {
   echo "usage: ./check [fast]"
   echo "       ./check scope BASE         whether the files changed since BASE are all light: exit 0 for a light change, 1 for any other case"
-  echo "       ./check part NAME [K/N]    one of: ${full_parts/ literal-area/}; K/N only for gleam-test, which needs it"
+  echo "       ./check part NAME... [K/N] one or more of: ${full_parts/ literal-area/}; K/N only for gleam-test, which needs it and takes no other name"
   exit 2
 }
 
@@ -315,11 +320,12 @@ case "$mode" in
     [ -n "$scope_base" ] && [ -z "${3:-}" ] || usage
     ;;
   part)
+    [ "$#" -ge 2 ] || usage
     part_name=${2:-}
-    part_shard=${3:-}
-    [ -z "${4:-}" ] || usage
-    in_list "$part_name" "$full_parts" && [ "$part_name" != literal-area ] || usage
+    part_shard=
     if [ "$part_name" = gleam-test ]; then
+      part_shard=${3:-}
+      [ -z "${4:-}" ] || usage
       shard_number=${part_shard%%/*}
       shard_count=${part_shard#*/}
       case "$part_shard" in
@@ -331,7 +337,12 @@ case "$mode" in
       esac
       [ "$shard_number" -ge 1 ] && [ "$shard_number" -le "$shard_count" ] || usage
     else
-      [ -z "$part_shard" ] || usage
+      # One or more parts, run together.
+      shift
+      for name in "$@"; do
+        in_list "$name" "$full_parts" && [ "$name" != literal-area ] && [ "$name" != gleam-test ] || usage
+      done
+      part_name="$*"
     fi
     ;;
   *) usage ;;
@@ -405,7 +416,7 @@ export PGHOST PGPORT PGUSER
 
 # The parts of ./check fast that are parts of the full check too, which a full check whose
 # branch is light also runs (CI's fast legs).
-fast_parts="format gleam-build glinter fact-checker"
+fast_parts="format fact-checker gleam-build glinter"
 
 # The parts ./check fast runs besides them, and no other check does: the full check's
 # gleam-test part runs their tests with the others, and CI's legs are the parts of the full
@@ -415,14 +426,15 @@ fast_tag_parts="gap-tests code-rule-tests"
 # The parts of the full check that run the tests of one tag the way the fast tag parts do (the
 # files that name the tag, in a folder of their own; a run that counts no passed test fails),
 # and need no client: their tests run on the committed fixtures.
-full_tag_parts="bot-measure"
+full_tag_parts="bot-measure-exile bot-measure-dominion"
 
 # tag_of_fast_part PART: the tag whose tests the fast part PART runs.
 tag_of_fast_part() {
   case "$1" in
     gap-tests) echo gaps ;;
     code-rule-tests) echo code_rule ;;
-    bot-measure) echo bot_measure ;;
+    bot-measure-exile) echo bot_measure_exile ;;
+    bot-measure-dominion) echo bot_measure_dominion ;;
   esac
 }
 
@@ -584,7 +596,10 @@ case "$mode" in
   full) parts=$full_parts ;;
   fast) parts="$fast_parts $fast_tag_parts" ;;
   part)
-    needed="$part_name $(prerequisites_of "$part_name")"
+    needed="$part_name"
+    for name in $part_name; do
+      needed="$needed $(prerequisites_of "$name")"
+    done
     parts=""
     for part in $full_parts; do
       in_list "$part" "$needed" && parts="${parts:+$parts }$part"
@@ -944,8 +959,8 @@ wait_for_status() {
 # skips it too (GENESIS_TEST_SKIP_WORLD_DATA); so are the tests tagged spell_sweep, the spell-sweep
 # part's (GENESIS_TEST_SKIP_SPELL_SWEEP), so are the tests tagged vendor_sweep, the vendor-sweep
 # part's (GENESIS_TEST_SKIP_VENDOR_SWEEP), so are the tests tagged item_sweep, the item-sweep part's
-# (GENESIS_TEST_SKIP_ITEM_SWEEP), and so is the test tagged bot_measure, the bot-measure part's
-# (GENESIS_TEST_SKIP_BOT_MEASURE), and the test tagged real_start, which boots the real server in a
+# (GENESIS_TEST_SKIP_ITEM_SWEEP), and so are the tests tagged bot_measure_exile and bot_measure_dominion, the bot-measure parts'
+# (GENESIS_TEST_SKIP_BOT_MEASURE_EXILE and GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION), and the test tagged real_start, which boots the real server in a
 # node of its own and takes most of a minute, the real-start part's (GENESIS_TEST_SKIP_REAL_START);
 # the tests tagged real_tables, which read the client's whole tables and take minutes together, are
 # the real-tables part's (GENESIS_TEST_SKIP_REAL_TABLES); and the test tagged client_rows, which reads
@@ -975,7 +990,8 @@ wait_for_status() {
 # for a test over 60 s that its row does not name (tests_over_the_runner_limit). Every other
 # part and the shards keep 60 s. The tests over 60 s are listed in test/code_rule/real_time_rule.gleam
 # (long_tests), which a test holds equal to this table.
-part_limits='bot-measure 1200000 twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs twelve bots one after the other on fresh servers: 741 s on CI (run 49633918748), whose three times is over the 1500 s wall cap, so the limit is 1200 s
+part_limits='bot-measure-exile 1197000 six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs six Exile bots one after the other on fresh servers: the part took 399 s on CI, its six rows 385.8 s (run 49694548436)
+bot-measure-dominion 1059000 six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs six Dominion bots one after the other on fresh servers: the part took 353 s on CI, its six rows 340.3 s (run 49694548436)
 vendor-sweep 267000 gate_part_runs_on_fresh_databases_test runs the vendor gate on fresh databases: 89 s on CI (run 49608692889)
 client-suite 570000 the_committed_files_are_what_the_generator_makes_from_the_client_test reads the client for every table: 190 s on CI (run 49592353055)
 world-data 450000 no_started_trainer_fights_on_sight_test,the_coverage_run_lists_the_receiver_gaps_with_their_counts_test,the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test,the_coverage_run_states_25_service_link_leave_outs_naming_taxi_station_and_portal_test,every_bind_place_names_a_world_row_test,every_creature2_row_summons_the_same_after_the_drop_test load the world content: the first two ended under 150 s on CI (run 49608692889), their own time not reported; the third took 73.9 s (run 49650860675); the fourth took 61.4 s (run 49659349226); the fifth took 61.4 s (run 49663773325); the sixth sweeps every Creature2 row and took 88 s (run 49593137589)'
@@ -1101,7 +1117,7 @@ report_passed() {
 gleam_test() {
   local status=0 workers=() shard=
   local first_report="$work/gleam-test.first.json" serial_report="$work/gleam-test.serial.json"
-  local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1)
+  local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1)
   [ -z "$test_workers" ] || workers=(--workers "$test_workers")
   [ -z "${shard_count:-}" ] || shard="$shard_number/$shard_count"
   rm -f "$first_report" "$serial_report"
@@ -1152,9 +1168,9 @@ tagged_part_test() {
 }
 
 # fast_tag_test_run PART: the tests of the tag tag_of_fast_part names alone, in a run of their
-# own beside glinter (the bot-measure part, a part of the full check, runs the same way). A fast
+# own beside glinter (the bot-measure parts, parts of the full check, run the same way). A fast
 # tag part's run has test_workers module groups at once, as the gleam-test part's does: without
-# the flag unitest runs its modules one after another. The bot-measure part keeps the sequential
+# the flag unitest runs its modules one after another. The bot-measure parts keep the sequential
 # run. A run that counts no passed test fails, as a shard's does: a tag no test carries must not
 # pass.
 fast_tag_test_run() {
@@ -1322,7 +1338,7 @@ squirrel_after_migrations() {
 start_built_part() {
   case "$1" in
     glinter) ( step glinter glinter_part ) & ;;
-    gap-tests | code-rule-tests | bot-measure) ( step "$1" fast_tag_test_run "$1" ) & ;;
+    gap-tests | code-rule-tests | bot-measure-exile | bot-measure-dominion) ( step "$1" fast_tag_test_run "$1" ) & ;;
     generated-tables)
       if [ "${GENESIS_NO_CLIENT:-}" = 1 ]; then
         skip generated-tables "the tables are compared with the client's tables (GENESIS_NO_CLIENT=1 here)"
@@ -1500,7 +1516,7 @@ for part in gleam-test $fast_tag_parts $full_tag_parts $tagged_parts; do
   fi
 done
 # The lines a sweep part's tests print, each after the part's name with `_` for `-` (the
-# bot-measure part prints a table; the spell-sweep, vendor-sweep and item-sweep parts print `table`, the
+# bot-measure parts print a table; the spell-sweep, vendor-sweep and item-sweep parts print `table`, the
 # server's answer to each spell or stock row, `note`, a line to re-baseline, and `time`, the
 # wall time), shown whether the part passed or not. The line follows the dots unitest
 # printed, so it is cut out of the line as the warnings above are.

@@ -34,9 +34,11 @@ import unitest
 /// opening, most of a minute) is skipped the same way with
 /// `GENESIS_TEST_SKIP_REAL_START=1`, and `./check` runs it in a run of its own
 /// beside the other tests (`gleam test -- --tag real_start`).
-/// The test tagged `bot_measure` (a bot of each of twelve rows on a fresh server, the table held
-/// to its committed baseline) is skipped the same way with `GENESIS_TEST_SKIP_BOT_MEASURE=1`, and
-/// `./check` runs it in its bot-measure part (`gleam test -- --tag bot_measure`).
+/// The tests tagged `bot_measure_exile` and `bot_measure_dominion` (a bot of each of the six rows
+/// of that faction on a fresh server, the half-table held to its committed baseline rows) are
+/// skipped the same way with `GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1` and
+/// `GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1`, and `./check` runs each in its own part
+/// (`gleam test -- --tag bot_measure_exile`, `--tag bot_measure_dominion`).
 /// The tests tagged `spell_sweep` (a bot of each of the six classes casts every spell the class
 /// can learn, and the server's answers are held to the committed baseline) are skipped the same
 /// way with `GENESIS_TEST_SKIP_SPELL_SWEEP=1`, and `./check` runs them in its spell-sweep part
@@ -271,7 +273,8 @@ const skip_settings = [
   #("GENESIS_TEST_SKIP_SERIAL", "serial"),
   #("GENESIS_TEST_SKIP_WORLD_DATA", "world_data"),
   #("GENESIS_TEST_SKIP_REAL_START", "real_start"),
-  #("GENESIS_TEST_SKIP_BOT_MEASURE", "bot_measure"),
+  #("GENESIS_TEST_SKIP_BOT_MEASURE_EXILE", "bot_measure_exile"),
+  #("GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION", "bot_measure_dominion"),
   #("GENESIS_TEST_SKIP_CLIENT_ROWS", "client_rows"),
   #("GENESIS_TEST_SKIP_REAL_TABLES", "real_tables"),
   #("GENESIS_TEST_SKIP_SPELL_SWEEP", "spell_sweep"),
