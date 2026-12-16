@@ -29,27 +29,63 @@ pub type GroupInfo {
     /// keeps the whole word and no other bit was traced.
     group_flags: Int,
     max_size: Int,
-    /// Open: Which GroupLib loot rule does this 3-bit value select? The reader
-    /// keeps it and no handler use was traced.
+    /// Open: Which loot mode does this 3-bit value select? The handler
+    /// 0x140602320 keeps it at +0x28 of the group object (saved C line 107),
+    /// and GroupLib.GetLootRules 0x140744210 gives +0x28 back as eNormalRule
+    /// (saved C lines 54 and 60), so it is the normal rule; the table of loot
+    /// mode numbers was not read against it. GroupLib.SetLootRules 0x140743ff0
+    /// sends four script values for message 0x42E in the order normal rule,
+    /// threshold rule, threshold quality and harvest rule, which is the order
+    /// of these four fields and of the slots +0x28, +0x2c, +0x30 and +0x34 of
+    /// the group object.
     loot_rule: Int,
-    /// Open: Which GroupLib loot threshold rule does this 3-bit value select?
-    /// The reader keeps it and no handler use was traced.
+    /// Open: Is this the threshold rule (eThresholdRule), and which loot mode
+    /// does it select? The handler 0x140602320 keeps it at +0x2c of the group
+    /// object (saved C line 108). GroupLib.SetLootRules 0x140743ff0 sends four
+    /// script values for message 0x42E in the order normal rule, threshold
+    /// rule, threshold quality and harvest rule, which is the order of these
+    /// four fields and of the slots +0x28, +0x2c, +0x30 and +0x34 of the group
+    /// object. The saved C of GroupLib.GetLootRules 0x140744210 drops the
+    /// arguments of its other three keys, so the slot of eThresholdRule is read
+    /// from its instructions to settle this.
     loot_threshold_rule: Int,
-    /// Open: Which GroupLib loot threshold does this 4-bit value select? The
-    /// reader keeps it and no handler use was traced.
+    /// Open: Is this the threshold quality (eThresholdQuality), and which item
+    /// quality does it select? The handler 0x140602320 keeps it at +0x30 of the
+    /// group object (saved C line 109). GroupLib.SetLootRules 0x140743ff0 sends
+    /// four script values for message 0x42E in the order normal rule, threshold
+    /// rule, threshold quality and harvest rule, which is the order of these
+    /// four fields and of the slots +0x28, +0x2c, +0x30 and +0x34 of the group
+    /// object. The slot of eThresholdQuality in GroupLib.GetLootRules
+    /// 0x140744210 settles this.
     loot_threshold: Int,
-    /// Open: Which GroupLib harvest rule does this 2-bit value select? The
-    /// reader keeps it and no handler use was traced.
+    /// Open: Is this the harvest rule (eHarvestRule), and which harvest mode
+    /// does it select? The handler 0x140602320 keeps it at +0x34 of the group
+    /// object (saved C line 110). GroupLib.SetLootRules 0x140743ff0 sends four
+    /// script values for message 0x42E in the order normal rule, threshold
+    /// rule, threshold quality and harvest rule, which is the order of these
+    /// four fields and of the slots +0x28, +0x2c, +0x30 and +0x34 of the group
+    /// object. The slot of eHarvestRule in GroupLib.GetLootRules 0x140744210
+    /// settles this.
     harvest_rule: Int,
     members: List(GroupMember),
-    /// Open: Is this the realm id of the group's leader? The reader keeps it
-    /// after the members and no use was traced.
+    /// Open: Is this the realm id of the group's leader? The handler
+    /// 0x140602320 copies it to +0x10 of the group object (saved C line 104).
+    /// The function 0x140742510, which has the shape of GroupLib.AmILeader,
+    /// compares the identity at +0x10 and +0x18 with the member at the player's
+    /// own index, so the pair is the leader; the registration of that
+    /// function's Lua name was not read.
     leader_realm_id: Int,
-    /// Open: Is this the character id of the group's leader? The reader keeps
-    /// it after the members and no use was traced.
+    /// Open: Is this the character id of the group's leader? The handler
+    /// 0x140602320 copies it to +0x18 of the group object (saved C line 106).
+    /// The function 0x140742510, which has the shape of GroupLib.AmILeader,
+    /// compares the identity at +0x10 and +0x18 with the member at the player's
+    /// own index, so the pair is the leader; the registration of that
+    /// function's Lua name was not read.
     leader_character_id: Int,
-    /// Open: What does the client keep this 14-bit realm id for? The reader
-    /// keeps it after the leader and no use was traced.
+    /// Open: What does the client keep this 14-bit realm id for? The handler
+    /// 0x140602320 keeps it at +0x20 of the group object (saved C line 111) and
+    /// no reader of that slot was found among the functions that read the
+    /// current group.
     group_realm_id: Int,
     markers: List(GroupMark),
   )

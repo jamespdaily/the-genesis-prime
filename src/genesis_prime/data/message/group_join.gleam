@@ -19,13 +19,19 @@ pub const message_id = 0x0427
 /// value is safe, and one with no such doc has no use the client's code shows.
 pub type GroupJoin {
   GroupJoin(
-    /// Open: Whose identity is this? The reader reads a realm id and a
-    /// character id before the group and the handler's use of them was not
-    /// traced.
+    /// Open: Is this the realm id of the player's own identity? The handler
+    /// 0x140602320 keeps it at +0x50 and +0x58 of the client's group state
+    /// (saved C lines 144 and 145) and finds it among the group's members with
+    /// 0x14079ee60, keeping the index at +0x68 of the group object (line 146);
+    /// the function 0x140742510 reads the member at that index as the player's
+    /// own member, so it is likely the player's own identity.
     realm_id: Int,
-    /// Open: Whose identity is this? The reader reads a realm id and a
-    /// character id before the group and the handler's use of them was not
-    /// traced.
+    /// Open: Is this the character id of the player's own identity? The handler
+    /// 0x140602320 keeps it at +0x50 and +0x58 of the client's group state
+    /// (saved C lines 144 and 145) and finds it among the group's members with
+    /// 0x14079ee60, keeping the index at +0x68 of the group object (line 146);
+    /// the function 0x140742510 reads the member at that index as the player's
+    /// own member, so it is likely the player's own identity.
     character_id: Int,
     group: GroupInfo,
   )

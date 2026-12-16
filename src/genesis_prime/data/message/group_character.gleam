@@ -55,11 +55,21 @@ pub type GroupCharacter {
     /// Open: What are the five stat entries? The reader keeps them in order and
     /// no use was traced.
     stat_5: GroupStat,
-    /// Open: Is this the realm id of the member's mentoring target? The reader
-    /// keeps it and no use was traced.
+    /// Open: Is this the realm id of the member's mentoring partner? The
+    /// handler 0x140602320 tests the member's identity pair at +0x58 and +0x60
+    /// of its record; when both are not 0 it finds this member and the member
+    /// with that identity in the group with 0x14079ee60 and passes the two to
+    /// 0x140604c70, which compares their levels (+0x78) and keeps links at
+    /// +0x110, +0x118 and +0x120. The Lua getter GroupLib.GetMentoringList,
+    /// whose C was not traced, would settle who mentors whom.
     mentoring_realm_id: Int,
-    /// Open: Is this the character id of the member's mentoring target? The
-    /// reader keeps it and no use was traced.
+    /// Open: Is this the character id of the member's mentoring partner? The
+    /// handler 0x140602320 tests the member's identity pair at +0x58 and +0x60
+    /// of its record; when both are not 0 it finds this member and the member
+    /// with that identity in the group with 0x14079ee60 and passes the two to
+    /// 0x140604c70, which compares their levels (+0x78) and keeps links at
+    /// +0x110, +0x118 and +0x120. The Lua getter GroupLib.GetMentoringList,
+    /// whose C was not traced, would settle who mentors whom.
     mentoring_character_id: Int,
     /// Open: What does the client use this 32-bit value for? The reader keeps
     /// it and no use was traced.
