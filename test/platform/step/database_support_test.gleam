@@ -341,6 +341,37 @@ pub fn the_shared_build_returns_while_the_leftover_sweep_is_still_running_test()
   process.kill(sweeper)
 }
 
+/// A test that waits for the run's own sweep gets back only after that sweep has ended. The game
+/// rule: the run's background sweep drops every abandoned database it lists, so a test that
+/// counts the abandoned database it made must make it after the sweep has ended, or the sweep
+/// may drop it first and the count is 0. The sweep here never ends by itself; a helper ends it
+/// once the test has asked to wait.
+pub fn the_wait_for_the_runs_sweep_returns_only_after_the_sweep_has_ended_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let sweeps = process.new_subject()
+  let probe =
+    database_support.build_shared(
+      run: database_support.shared().run <> "_wait",
+      sweeping: fn(_shared) {
+        process.send(sweeps, process.self())
+        process.sleep_forever()
+      },
+    )
+  let sweeper = open_wait.received(from: sweeps, what: "the sweep to start")
+  let helpers = process.new_subject()
+  process.spawn(fn() {
+    let go = process.new_subject()
+    process.send(helpers, go)
+    process.receive_forever(go)
+    process.kill(sweeper)
+  })
+  let go = open_wait.received(from: helpers, what: "the helper to start")
+  process.send(go, Nil)
+  database_support.wait_for_the_runs_sweep(on: probe)
+  assert !process.is_alive(sweeper)
+    as "the wait returned while the sweep was still running"
+}
+
 /// The sweep says how many databases it dropped and how long it took, as one notice, so a
 /// reader of a run's log sees what the sweep cost apart from the template's build. Evidence: the
 /// same CI log, whose lines said the build was slow and not why.

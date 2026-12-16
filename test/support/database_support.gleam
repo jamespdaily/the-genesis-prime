@@ -45,6 +45,7 @@ pub type Shared {
     run: String,
     template: String,
     admin: pog.Connection,
+    sweeper: process.Pid,
   )
 }
 
@@ -477,6 +478,13 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
   string.trim(output) == "1"
 }
 
+/// Returns once the sweep that `build_shared` started for this run has ended, at once when it has
+/// ended already. A test that counts the abandoned databases it made waits here first, because the
+/// run's own sweep would otherwise drop them before the test's sweep lists them.
+pub fn wait_for_the_runs_sweep(on _shared: Shared) -> Nil {
+  Nil
+}
+
 /// The Postgres backends open on `database`, in order.
 pub fn backends(on shared: Shared, database database: String) -> List(Int) {
   let assert Ok(pog.Returned(rows:, ..)) =
@@ -566,15 +574,31 @@ done",
       pool_size: 4,
     ))
     as "the administration pool did not start"
+  // The sweeper exists now so `Shared` can name it, and holds back until the template is
+  // migrated: it is sent the finished `Shared` then.
+  let sweeper_waiting = process.new_subject()
+  let sweeper =
+    process.spawn_unlinked(fn() {
+      let finished = process.new_subject()
+      process.send(sweeper_waiting, finished)
+      sweeping(process.receive_forever(finished))
+    })
+  let sweeper_ready = process.receive_forever(sweeper_waiting)
   let shared =
-    Shared(settings:, run:, template: run <> "_template", admin: started.data)
+    Shared(
+      settings:,
+      run:,
+      template: run <> "_template",
+      admin: started.data,
+      sweeper:,
+    )
   let assert Ok(Nil) =
     execute(on: shared, sql: "create database \"" <> shared.template <> "\"")
     as "the template database was not created"
   let assert Ok(_) =
     migrate(with: settings, database: shared.template, arguments: [])
     as "the migrations did not apply to the template"
-  process.spawn_unlinked(fn() { sweeping(shared) })
+  process.send(sweeper_ready, shared)
   shared
 }
 
