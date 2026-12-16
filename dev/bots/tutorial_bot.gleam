@@ -2331,13 +2331,43 @@ fn slay_since(
   )
   let bot = Bot(..took(bot:, frames: seen, have:), cast_id: bot.cast_id + 100)
   case set.contains(bot.units.dead, unit_id) {
-    True -> slay_since(bot: settle(bot), creatures:, kills:, before:)
+    True ->
+      slay_since(bot: rested(bot: settle(bot)), creatures:, kills:, before:)
     False ->
       Error(Blocked(
         bot:,
         reason: "the unit " <> int.to_string(unit_id) <> " did not die",
       ))
   }
+}
+
+/// How long the bot rests after a kill out of combat, in milliseconds. A guess, marked as
+/// one: four ticks of the server's health regeneration (500 ms, `health_regen_tick_ms`). The
+/// client says only that health comes back slowly out of combat (text 149418), and no frame
+/// tells when a unit is rested enough to fight the next.
+const rest_ms = 2000
+
+/// The bot after a kill: out of combat it rests `rest_ms` and reads what the server wrote
+/// meanwhile, so the next fight begins with the health the regeneration gave back. A bot still
+/// in combat (the last 0x89a the frames hold for its unit) or dead does not rest: the fight
+/// goes on with the next target as before. The read decides nothing from an absence.
+fn rested(bot bot: Bot) -> Bot {
+  use <- bool.guard(when: is_dead(bot:) || in_combat(bot:), return: bot)
+  bot.env.advance(rest_ms)
+  settle(bot)
+}
+
+/// Whether the last 0x89a the bot read for its own unit says it is in a fight.
+fn in_combat(bot bot: Bot) -> Bool {
+  let states =
+    list.filter_map(game_client.fight_in(frames: frames_of(bot)), fn(event) {
+      case event {
+        game_client.InCombat(unit_id:, in_combat:) if unit_id == bot.own ->
+          Ok(in_combat)
+        _ -> Error(Nil)
+      }
+    })
+  list.last(states) == Ok(True)
 }
 
 /// Turns the bot toward where the unit stands after the frames read so far: a creature that

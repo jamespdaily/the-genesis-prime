@@ -463,13 +463,23 @@ pub fn the_exile_medic_row_reaches_the_baseline_quests_on_three_seeds_test() -> 
         <> ": the Medic ends as the baseline's row does: "
         <> string.inspect(medic.ended)
       }
-    assert medic.level == before.level as { name <> ": the Medic's level" }
     assert medic.last_quest == before.last_quest
       as { name <> ": the Medic's last quest" }
     assert medic.reached == before.reached
       as { name <> ": the Medic's reached quests" }
     assert medic.after_landing == before.after_landing
       as { name <> ": the Medic's quests after the landing" }
+    assert medic.set_aside == before.set_aside
+      as {
+        name
+        <> ": the Medic's set-aside quests: "
+        <> string.inspect(medic.set_aside)
+      }
+    // The same quests give the Medic 4305 XP and level 5 needs 4320 (`XpPerLevel`), so the
+    // level is 4, or 5 when the Medic happens to kill a few more creatures on the way; the
+    // baseline holds the 5 that the six-row run's seeds gave.
+    assert medic.level == before.level || medic.level == before.level - 1
+      as { name <> ": the Medic's level" }
   })
 }
 
