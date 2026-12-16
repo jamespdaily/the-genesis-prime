@@ -134,6 +134,7 @@ import genesis_prime/unit/exchange.{
   SentByPeer, SentBySessions, TellChat, TellMoved,
 }
 import genesis_prime/unit/state as unit_state
+import gleam/bit_array
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -402,6 +403,59 @@ pub fn keyed_world_message(
     message_id: 0x038C,
     body: game_client.world_message_body(message_id:, body:),
   )
+}
+
+/// The bodies a request the client's reader refuses can have when its whole body is `whole`: none,
+/// one byte, and the whole body without its last byte. The last is short only when the whole body
+/// is more than a byte.
+pub fn short_bodies(whole whole: BitArray) -> List(#(String, BitArray)) {
+  let assert Ok(cut) = bit_array.slice(whole, 0, bit_array.byte_size(whole) - 1)
+    as "the whole body is more than a byte"
+  [
+    #("an empty body", <<>>),
+    #("one byte", <<1>>),
+    #("the body without its last byte", cut),
+  ]
+}
+
+/// Each of `bodies`, framed by `frame` and read by a player in the world, is a request the
+/// client's reader refuses: it ends the connection with the player's place saved first, writes
+/// nothing, logs one error, and after the place is saved only stops. `name` says which message.
+pub fn assert_short_bodies_end_the_connection(
+  name name: String,
+  bodies bodies: List(#(String, BitArray)),
+  frame frame: fn(BitArray) -> BitArray,
+) -> Nil {
+  list.each(bodies, fn(row) {
+    let #(what, body) = row
+    let #(state, taken) = read(state: in_world(), bytes: frame(body))
+    assert ask_request(taken) == save_asked(sequence: 1, place: entry_place())
+      as {
+        name
+        <> " with "
+        <> what
+        <> ": a body the client's reader refuses ends the connection, the player's place saved first"
+      }
+    assert support.writes(taken) == [] && !support.stops(taken)
+      as {
+        name
+        <> " with "
+        <> what
+        <> ": nothing is written yet, and it is not stopped"
+      }
+    assert list.length(support.logs_of(step: taken, level: step.LogError)) == 1
+      as {
+        name <> " with " <> what <> ": one error line says what the client did"
+      }
+    let #(_, ended) = answer(state:, taken:, outcome: place_saved())
+    assert support.effects_of(ended) == [step.Stop]
+      as {
+        name
+        <> " with "
+        <> what
+        <> ": nothing is written to a client that is no client"
+      }
+  })
 }
 
 pub fn select_start() -> BitArray {

@@ -648,19 +648,9 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x3ed",
       ),
       Missing(
-        type_number: 0x03B3,
-        reason: "the add of a character by identity is logged and not carried out, so no invite or friend is made",
-        fact_key: "opcode.0x3b3",
-      ),
-      Missing(
         type_number: 0x03BC,
         reason: "the answer to an invite is logged and not carried out, so the invite stays in the player's list",
         fact_key: "opcode.0x3bc",
-      ),
-      Missing(
-        type_number: 0x03C7,
-        reason: "the set of a friend's note is logged and not carried out, so the note does not change",
-        fact_key: "opcode.0x3c7",
       ),
       Missing(
         type_number: 0x0400,

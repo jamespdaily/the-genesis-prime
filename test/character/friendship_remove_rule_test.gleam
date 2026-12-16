@@ -359,25 +359,29 @@ pub fn friendship_remove_rule_an_entry_of_the_other_kind_is_not_removed_test() -
   use <- owned_test.run(10_000)
   let #(state, rules) = a_holder()
   // Ignore asked on a held rival is 23, rival asked on a held ignore is 22: the result names the
-  // kind asked, a marked guess.
+  // kind asked, a marked guess. A held friend (the type 0) is another kind to them too.
   list.each(vias(), fn(via) {
     list.each(support.marks(), fn(row) {
-      let as_well =
-        "the kind "
-        <> int.to_string(row.number)
-        <> " asked on a held entry of the other kind "
-        <> via_text(via:)
-      let entry = entry_of_type(number: support.other_row(row:).number)
-      let #(done, outs) =
-        matched(state:, rules:, via:, row:, other: entry.other_character_id)
-      support.refused_with(
-        before: state,
-        after: done,
-        outs:,
-        name: name_of(via:),
-        result: support.by_mark(row:, ignore: not_ignored, rival: not_rival),
-        as_well:,
-      )
+      list.each([support.other_row(row:).number, 0], fn(held_type) {
+        let as_well =
+          "the kind "
+          <> int.to_string(row.number)
+          <> " asked on a held entry of the type "
+          <> int.to_string(held_type)
+          <> " "
+          <> via_text(via:)
+        let entry = entry_of_type(number: held_type)
+        let #(done, outs) =
+          matched(state:, rules:, via:, row:, other: entry.other_character_id)
+        support.refused_with(
+          before: state,
+          after: done,
+          outs:,
+          name: name_of(via:),
+          result: support.by_mark(row:, ignore: not_ignored, rival: not_rival),
+          as_well:,
+        )
+      })
     })
   })
 }
@@ -474,10 +478,10 @@ pub fn friendship_remove_rule_types_the_server_does_not_remove_are_logged_test()
       int.range(from: 0, to: 16, with: [], run: fn(numbers, number) {
         [number, ..numbers]
       }),
-      fn(number) { number != 1 && number != 3 },
+      fn(number) { number != 0 && number != 1 && number != 3 },
     )
-  assert list.length(unhandled) == 14
-    as "the 4-bit type holds 16 values and the server removes two"
+  assert list.length(unhandled) == 13
+    as "the 4-bit type holds 16 values and the server removes three"
   // The type gate runs first: a realm that is not this one and a name of 31 units are still only
   // logged.
   let asks = fn(number) {
@@ -536,13 +540,12 @@ pub fn friendship_remove_rule_types_the_server_does_not_remove_are_logged_test()
   })
 }
 
-pub fn friendship_remove_rule_a_held_friend_or_account_entry_is_logged_not_removed_test() -> Nil {
+pub fn friendship_remove_rule_a_held_friend_and_rival_or_account_entry_is_logged_not_removed_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = a_holder()
-  // The entries of the types 0 (friend), 4 (friend and rival) and 8 (account friend) are not ones
-  // the server removes: a removal of an ignore or rival that meets one logs it and leaves it
-  // listed, a policy of this server.
-  list.each([0, 4, 8], fn(held_type) {
+  // The entries of the types 4 (friend and rival) and 8 (account friend) are not ones the server
+  // removes: a removal that meets one logs it and leaves it listed, a policy of this server.
+  list.each([4, 8], fn(held_type) {
     let entry = entry_of_type(number: held_type)
     list.each(vias(), fn(via) {
       list.each(support.marks(), fn(row) {
