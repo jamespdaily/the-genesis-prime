@@ -1952,12 +1952,31 @@ fn whisper_body(
   message_id message_id: Int,
   account account: Int,
 ) -> BitArray {
+  whisper_body_formatted(
+    target:,
+    realm:,
+    text:,
+    formats: [],
+    message_id:,
+    account:,
+  )
+}
+
+/// `whisper_body` with these formats over the text.
+fn whisper_body_formatted(
+  target target: String,
+  realm realm: String,
+  text text: String,
+  formats formats: List(ChatFormat),
+  message_id message_id: Int,
+  account account: Int,
+) -> BitArray {
   let assert Ok(body) =
     send_whisper.encode(SendWhisper(
       target_name: bit_stream.utf16_units(target),
       target_realm_name: bit_stream.utf16_units(realm),
       text: bit_stream.utf16_units(text),
-      formats: [],
+      formats:,
       chat_message_id: message_id,
       account:,
     ))
@@ -2283,16 +2302,15 @@ fn whisper_linking(
   formats formats: List(ChatFormat),
   items items: List(store.HeldItem),
 ) -> #(Chat, List(chat.Effect)) {
-  let assert Ok(body) =
-    send_whisper.encode(SendWhisper(
-      target_name: bit_stream.utf16_units(target),
-      target_realm_name: [],
-      text: bit_stream.utf16_units("see [Sword] now"),
+  let body =
+    whisper_body_formatted(
+      target:,
+      realm: "",
+      text: "see [Sword] now",
       formats:,
-      chat_message_id: 3,
+      message_id: 3,
       account: 0,
-    ))
-    as "the whisper fits its fields"
+    )
   take_holding(
     message_id: send_whisper.message_id,
     chat: a_chat(),
