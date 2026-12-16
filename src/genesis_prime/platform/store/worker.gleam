@@ -1952,17 +1952,57 @@ fn change_path(
   }
 }
 
-/// An opened loot bag (`store.OpenBag`): not stored yet, so every request is `ItemsNotSaved`.
+/// An opened loot bag: open_bag.sql, answered with `ItemMade` and the guid of the stack it made
+/// when `placed.make` holds one and `ItemsSaved` when it holds none; a taken place that broke
+/// the table's unique key is `SaveRefused`.
 fn open_bag(
-  pool _pool: Pool,
-  account_id _account_id: store.AccountId,
-  character_id _character_id: store.CharacterId,
-  session_epoch _session_epoch: store.SessionEpoch,
-  bag _bag: HeldItem,
-  bag_after _bag_after: Int,
-  placed _placed: store.Placed,
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  bag bag: HeldItem,
+  bag_after bag_after: Int,
+  placed placed: store.Placed,
 ) -> Result(ItemsAnswer, Nil) {
-  Ok(store.ItemsNotSaved)
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let Item2Id(item2) = placed.item2_id
+  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.open_bag(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      bag.item_guid,
+      bag.location,
+      bag.bag_index,
+      bag.stack_count,
+      bag_after,
+      item2,
+      list.map(placed.grow, fn(growth) { growth.item_guid }),
+      list.map(placed.grow, fn(growth) { growth.held_count }),
+      list.map(placed.grow, fn(growth) { growth.new_count }),
+      list.map(placed.make, fn(stack) { stack.location }),
+      list.map(placed.make, fn(stack) { stack.bag_index }),
+      list.map(placed.make, fn(stack) { stack.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [row] ->
+        case row.item_guid {
+          Some(item_guid) -> ItemMade(item_guid:)
+          None -> ItemsSaved
+        }
+      _ ->
+        panic as "the statement makes at most one stack: the rule gives one item"
+    }
+  })
 }
 
 /// A split: split_character_item.sql, answered with `ItemMade` and the new
