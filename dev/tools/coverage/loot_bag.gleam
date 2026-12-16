@@ -64,8 +64,10 @@ pub fn row(
   use rows <- result.map(content_loot_bag_content.rows(db))
   case loot_bag_content.select(rows:, tables:) {
     Ok(contents) -> render(report: measure(tables:, contents:))
-    Error(_) ->
-      "Loot bags: the recorded contents name an item the client lacks, so the server's load fails"
+    Error(refusals) ->
+      "Loot bags: "
+      <> int.to_string(list.length(refusals))
+      <> " recorded rows name an Item2 the client lacks, so the server's load fails"
   }
 }
 

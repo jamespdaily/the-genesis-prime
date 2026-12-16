@@ -7371,28 +7371,29 @@ fn loot_bag_answered(
       ])
     store.ItemsSaved, [] ->
       bag_saved(state:, now:, bag:, bag_after:, placed:, made: [])
-    store.ItemsNotSaved, _ | store.SaveRefused(..), _ -> {
-      let #(state, told) =
-        event_outs(
-          state:,
-          told: Told(..quiet, frames: [
-            inventory.failed(guid: bag.item_guid, code: inventory.db_failure),
-          ]),
-        )
-      #(state, [
-        Log(
-          level: LogWarning,
-          text: "the opening of the item "
-            <> int.to_string(bag.item_guid)
-            <> " that gives the item "
-            <> int.to_string(yield)
-            <> " was not saved, so the bag is kept: "
-            <> string.inspect(answer),
-        ),
-        ..told
-      ])
-    }
-    _, _ ->
+    store.ItemsNotSaved, _ ->
+      bag_not_saved(
+        state:,
+        bag:,
+        yield:,
+        why: "a later login holds the character, or the bags are not as held",
+      )
+    store.SaveRefused(constraint:), _ ->
+      bag_not_saved(
+        state:,
+        bag:,
+        yield:,
+        why: "the store refused it by the constraint " <> constraint,
+      )
+    store.ItemMade(..), _
+    | store.ItemsSaved, _
+    | store.Bought(..), _
+    | store.Sold(..), _
+    | store.TurnedIn(..), _
+    | store.DailyLoginClaimed(..), _
+    | store.DailyLoginAlreadyClaimed(..), _
+    | store.CurrencySet(..), _
+    ->
       items_answer_ends(
         state:,
         named: "the opening of the item " <> int.to_string(bag.item_guid),
@@ -7401,6 +7402,35 @@ fn loot_bag_answered(
         asked: "an opening of a loot bag",
       )
   }
+}
+
+/// The opening of `bag` was not saved: the bag is kept, the client is told DbFailure and the log
+/// says why.
+fn bag_not_saved(
+  state state: State,
+  bag bag: HeldItem,
+  yield yield: Int,
+  why why: String,
+) -> #(State, List(Out)) {
+  let #(state, told) =
+    event_outs(
+      state:,
+      told: Told(..quiet, frames: [
+        inventory.failed(guid: bag.item_guid, code: inventory.db_failure),
+      ]),
+    )
+  #(state, [
+    Log(
+      level: LogWarning,
+      text: "the opening of the item "
+        <> int.to_string(bag.item_guid)
+        <> " that gives the item "
+        <> int.to_string(yield)
+        <> " was not saved, so the bag is kept: "
+        <> why,
+    ),
+    ..told
+  ])
 }
 
 /// The saved opening of `bag`: the items change, and the client is told in order.
