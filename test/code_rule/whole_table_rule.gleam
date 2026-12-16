@@ -497,6 +497,16 @@ pub fn named_data_checks() -> List(NamedCheck) {
       test_name: "every_planned_ability_casts_with_table_times_test",
       reason: "casts every planned ability of each class (155 at level 50)",
     ),
+    NamedCheck(
+      path: "test/unit/cast/spell_sweep_rule_test.gleam",
+      test_name: "the_target_the_client_sends_is_the_casters_own_unit_for_each_caster_kind_row_test",
+      reason: "reads the target type and cast method of every ability of the six classes (168) against the client's picker",
+    ),
+    NamedCheck(
+      path: "test/unit/cast/spell_sweep_rule_test.gleam",
+      test_name: "a_caster_kind_press_naming_the_casters_own_id_casts_as_one_naming_0_test",
+      reason: "casts every planned Caster-kind ability of each class twice, naming 0 and the caster's own unit id",
+    ),
   ]
 }
 

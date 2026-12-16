@@ -14,6 +14,7 @@ import genesis_prime/data/gap
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/shared/spell/target_mechanic
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -29,6 +30,19 @@ pub type Row {
     cast_span_ms: Option(Int),
     second_press: Option(Answer),
     without_target: Option(Answer),
+    scene: Option(PressScene),
+  )
+}
+
+/// What the frames the bot has read hold of the creature and the character at a Caster-kind
+/// press: whether the creature stands alive, whether it is in a fight, and where each unit
+/// stands, as the client's own unit table would place them (`game_client.observe`).
+pub type PressScene {
+  PressScene(
+    creature_alive: Bool,
+    creature_fighting: Bool,
+    caster: #(Float, Float, Float),
+    creature: #(Float, Float, Float),
   )
 }
 
@@ -74,11 +88,15 @@ pub fn wait_ms(abilities abilities: List(Expected)) -> Int {
   expect.recovery_ms(abilities:) + wait_margin_ms
 }
 
-/// What the bot knows while it sweeps: the bytes it has read beyond the last frame, what the
+/// What the bot knows while it sweeps: its own unit id, the bytes it has read beyond the last frame, what the
 /// server has told it, its clock, the next client cast id and the presses it has sent.
 type Bot {
   Bot(
     seat: Seat,
+    player: Int,
+    creature_alive: Bool,
+    creature_fighting: Bool,
+    others: game_client.Others,
     have: BitArray,
     book: effects.Book,
     now_ms: Int,
@@ -113,6 +131,12 @@ pub fn sweep(
   let bot =
     Bot(
       seat:,
+      player: game_client.unit_create_player_in(frames: seat.entry).unit_id,
+      creature_alive: True,
+      creature_fighting: False,
+      others: list.fold(seat.entry, dict.new(), fn(others, frame) {
+        game_client.observe(others:, frame:)
+      }),
       have:,
       book: effects.new_book(),
       now_ms: 0,
@@ -120,6 +144,7 @@ pub fn sweep(
       pressed: [],
       wait_ms: wait_ms(abilities:),
     )
+  let bot = faced_the_creature(bot:)
   let numbered = list.index_map(abilities, fn(row, index) { #(index, row) })
   let #(surging, numbered) =
     list.partition(numbered, fn(entry) { { entry.1 }.surges })
@@ -135,7 +160,7 @@ pub fn sweep(
       #(bot, []),
       fn(state, entry) {
         let #(bot, done) = state
-        let #(bot, row) = row_of(bot:, row: entry.1)
+        let #(bot, row) = row_of(bot: awaited_the_creature(bot:), row: entry.1)
         #(bot, [#(entry.0, row), ..done])
       },
     )
@@ -158,6 +183,7 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
         cast_span_ms: None,
         second_press: None,
         without_target: None,
+        scene: None,
       ),
     )
     target_mechanic.Targeted -> {
@@ -166,17 +192,11 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
         press(bot:, row:, bag_index:, target: 0)
       let bot = waited(bot:)
       game_client.set_target(game: bot.seat.game, unit_id: bot.seat.creature)
-      let first_press = press(bot:, row:, bag_index:, target: bot.seat.creature)
+      let target = picked(bot:, row:)
+      let first_press = press(bot:, row:, bag_index:, target:)
       let Pressed(bot:, answer: first, seen:, client_cast_id: sent_cast_id, ..) =
         first_press
-      let bot =
-        released(
-          bot:,
-          after: first_press,
-          row:,
-          bag_index:,
-          target: bot.seat.creature,
-        )
+      let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
       #(
         bot,
@@ -190,12 +210,16 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
           ),
           second_press: None,
           without_target: Some(bare),
+          scene: None,
         ),
       )
     }
     target_mechanic.Caster | target_mechanic.Unread(..) -> {
+      let scene = scene_of(bot:)
       let bag_index = bag_index_of(bot:, row:)
-      let first_press = press_again_after_a_cooldown(bot:, row:, bag_index:)
+      let target = picked(bot:, row:)
+      let first_press =
+        press_again_after_a_cooldown(bot:, row:, bag_index:, target:)
       let Pressed(
         bot:,
         answer: first,
@@ -204,8 +228,8 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
         client_cast_id: sent_cast_id,
       ) = first_press
       let #(bot, second) =
-        second_press_of(bot:, row:, bag_index:, first:, sent_ms:)
-      let bot = released(bot:, after: first_press, row:, bag_index:, target: 0)
+        second_press_of(bot:, row:, bag_index:, target:, first:, sent_ms:)
+      let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
       #(
         bot,
@@ -219,6 +243,7 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
           ),
           second_press: second,
           without_target: None,
+          scene: Some(scene),
         ),
       )
     }
@@ -231,14 +256,15 @@ fn press_again_after_a_cooldown(
   bot bot: Bot,
   row row: Expected,
   bag_index bag_index: Int,
+  target target: Int,
 ) -> Pressed {
-  let first = press(bot:, row:, bag_index:, target: 0)
+  let first = press(bot:, row:, bag_index:, target:)
   case first.answer {
     answer.Refused(result: 13)
     | answer.Refused(result: 14)
     | answer.Refused(result: 15)
     | answer.Refused(result: 16) ->
-      press(bot: waited(bot: first.bot), row:, bag_index:, target: 0)
+      press(bot: waited(bot: first.bot), row:, bag_index:, target:)
     _ -> first
   }
 }
@@ -250,6 +276,7 @@ fn second_press_of(
   bot bot: Bot,
   row row: Expected,
   bag_index bag_index: Int,
+  target target: Int,
   first first: Answer,
   sent_ms sent_ms: Int,
 ) -> #(Bot, Option(Answer)) {
@@ -264,15 +291,15 @@ fn second_press_of(
           ms: int.max(0, sent_ms + expect.second_press_by_ms - bot.now_ms),
         )
       let Pressed(bot:, answer: second, ..) =
-        press(bot:, row:, bag_index:, target: 0)
+        press(bot:, row:, bag_index:, target:)
       #(bot, Some(second))
     }
     _, _ -> #(bot, None)
   }
 }
 
-/// The key of a charge-and-release ability comes up, as the client's action bar sends it
-/// (0x4db, held 0): the held cast fires its charged stage and ends, so the next press is not
+/// The key of a charge-and-release ability comes up (0x4db, held 0, the message the client's
+/// default setting sends for a key's release): the held cast fires its charged stage and ends, so the next press is not
 /// refused as a cast under way (13). When the server refuses that release (the charged stage
 /// costs a resource the bot does not hold: a 0x7fc with client cast id 0), the threshold stays
 /// open, and the bot sends 0x801 for the press's server cast id to end it. A gap: whether the
@@ -317,6 +344,89 @@ fn released(
       }
     }
   }
+}
+
+/// The scene at a press, from the frames the bot has read: the creature's life and fight and
+/// where the character and the creature stand.
+fn scene_of(bot bot: Bot) -> PressScene {
+  let place = fn(unit_id: Int) {
+    case dict.get(bot.others, unit_id) {
+      Ok(there) -> there
+      Error(Nil) ->
+        panic as "the frames the bot has read place the character and the creature"
+    }
+  }
+  PressScene(
+    creature_alive: bot.creature_alive,
+    creature_fighting: bot.creature_fighting,
+    caster: place(bot.player),
+    creature: place(bot.seat.creature),
+  )
+}
+
+/// The target the client names in the ability's press (`game_client.picked_target`): for a
+/// Caster-kind ability the bot's own unit id.
+fn picked(bot bot: Bot, row row: Expected) -> Int {
+  game_client.picked_target(
+    kind: row.kind,
+    caster: bot.player,
+    selected: bot.seat.creature,
+  )
+}
+
+/// How often the bot looks for the creature that died, and how long it waits for it, in
+/// milliseconds on the sweep's clock.
+const creature_check_ms = 1000
+
+const creature_return_ms = 600_000
+
+/// The bot after the wait for the creature to stand alive again, when an earlier press killed
+/// it: the server brings it back after its respawn time, and a press made while it is dead
+/// finds no creature in the strike's reach for a reason that is not the ability's.
+fn awaited_the_creature(bot bot: Bot) -> Bot {
+  await_creature(bot:, waited_ms: 0)
+}
+
+fn await_creature(bot bot: Bot, waited_ms waited_ms: Int) -> Bot {
+  case bot.creature_alive {
+    True -> bot
+    False -> {
+      assert waited_ms < creature_return_ms
+        as "the creature the sweep presses at came back within its respawn wait"
+      let #(bot, _) = read_now(bot: ticked(bot:, ms: creature_check_ms))
+      await_creature(bot:, waited_ms: waited_ms + creature_check_ms)
+    }
+  }
+}
+
+/// The bot turned to the creature the Targeted abilities are pressed at, before any press: the
+/// server aims an ability's hit shape from the caster's facing. That the bot faces the creature
+/// is the server's own choice of scene, marked as a guess: the client sets no facing for a
+/// Caster-kind spell. The bot stands on the creature's side of the ring and the creature stands
+/// where its entry placed it.
+fn faced_the_creature(bot bot: Bot) -> Bot {
+  let player =
+    game_client.placed_at(game_client.unit_create_player_in(
+      frames: bot.seat.entry,
+    ))
+  let there = case
+    game_client.creatures_created_in(frames: bot.seat.entry)
+    |> list.find(fn(created) { created.unit_id == bot.seat.creature })
+  {
+    Ok(creature) -> game_client.placed_by_tail(tail: creature.tail)
+    Error(Nil) -> panic as "the entry creates the creature the sweep presses at"
+  }
+  let bot = ticked(bot:, ms: step_ms)
+  game_client.face(
+    game: bot.seat.game,
+    yaw: game_client.yaw_toward(from: #(player.0, player.2), target: #(
+      there.0,
+      there.2,
+    )),
+    clock: bot.now_ms,
+  )
+  let #(bot, _) = read_now(bot:)
+  bot
 }
 
 /// The slot of the ability among the abilities and the innate the entry's 0x0111 messages hold:
@@ -437,8 +547,35 @@ fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
       let #(book, told) = effects.read(book: state.0, frame:)
       #(book, list.append(state.1, told))
     })
+  let alive =
+    game_client.alive_after(
+      alive: bot.creature_alive,
+      unit_id: bot.seat.creature,
+      frames:,
+    )
   #(
-    Bot(..bot, have:, book:),
+    Bot(
+      ..bot,
+      have:,
+      book:,
+      creature_alive: alive,
+      creature_fighting: alive
+        && list.fold(
+          game_client.fight_in(frames:),
+          bot.creature_fighting,
+          fn(fighting, event) {
+            case event {
+              game_client.InCombat(unit_id:, in_combat:)
+                if unit_id == bot.seat.creature
+              -> in_combat
+              _ -> fighting
+            }
+          },
+        ),
+      others: list.fold(frames, bot.others, fn(others, frame) {
+        game_client.observe(others:, frame:)
+      }),
+    ),
     list.map(told, fn(effect) { Timed(at_ms: bot.now_ms, effect:) }),
   )
 }
@@ -482,7 +619,19 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Spell sweep",
+      missing: "the sweep presses each ability with 0x9a, and the client's default hold-to-continue key sends 0x4db for the press (opcode.0x4db); the sweep's answers are those of the 0x9a press, and that the server answers 0x4db the same is not read",
+    ),
+    gap.Entry(
+      area: "Spell sweep",
       missing: "after the server refuses the release of a charge-and-release ability (the charged stage costs a resource the bot does not hold), the bot sends a cancel (0x801) for the press's cast; whether the client does this is not read, and the server's cast stays open without it",
+    ),
+    gap.Entry(
+      area: "Spell sweep",
+      missing: "the sweep presses each Caster-kind ability in turn on one connection, so an earlier press that strikes the creature without killing it leaves it in a fight with the character: it then chases the character to about 3 m, and each later press meets it there, not where the entry placed it, 12 m away. The sweep cannot end that fight (the creature leashes only when the character leaves its sight, or dies). Each press records its scene (creature alive, in a fight, and the places), and a no-target line pressed in a fight is held to no reason from the home scene, so a lost effect on it passes. A line pressed in a fight can answer another word when the chase is at another point: class 2 Energy Auger 34426, pressed in a fight, answers cast in most runs and no target in one run of the gate part. That class 2 Hyper Wave 41275 and class 4 Paralytic Surge 42352 answer by dice is not found: neither holds a Proc row, both were pressed at home, and both answered cast or effect under every seed name tried",
+    ),
+    gap.Entry(
+      area: "Spell sweep",
+      missing: "the three Targeted Esper buffs, Spell4 32820 Mind Over Body, 32821 Bolster and 32823 Phantasmal Armor (tier 1), answer no target when pressed at the hostile creature, and the baseline holds that answer with no reason: their Spell4TargetMechanics flags are 11, which sets the friendly-passes bit and not the hostile-passes bit, so the client's faction test (CheckCastTargetFaction 0x1403ad540) may refuse the press before it is sent; whether it does, and why the server answers no target and not a refusal, is a question",
     ),
   ]
 }
