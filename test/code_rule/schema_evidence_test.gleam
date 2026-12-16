@@ -1009,8 +1009,9 @@ const spell_cast_owners = [
 const unit_and_chat_owners = [
   "unit_create_tail", "unit_create_ghost", "unit_death_state", "unit_destroyed",
   "unit_dialog_open", "chat_channel_joined", "chat_line",
-  "chat_format_item_record", "chat_format_kind_0", "chat_format_kind_1",
-  "chat_format_kind_2", "chat_format_kind_3", "chat_format_kind_11",
+  "chat_format_item_record", "chat_item_record", "chat_format_kind_0",
+  "chat_format_kind_1", "chat_format_kind_2", "chat_format_kind_3",
+  "chat_format_kind_11",
 ]
 
 /// The fields of an owner that the schema check does not count as traced (not

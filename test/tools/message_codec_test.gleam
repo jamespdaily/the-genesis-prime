@@ -136,6 +136,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/chat_format_kind_3.gleam",
       "src/genesis_prime/data/message/chat_format_navigation_point.gleam",
       "src/genesis_prime/data/message/chat_format_quest_id.gleam",
+      "src/genesis_prime/data/message/chat_item_record.gleam",
       "src/genesis_prime/data/message/chat_line.gleam",
       "src/genesis_prime/data/message/chat_line_accepted.gleam",
       "src/genesis_prime/data/message/chat_result.gleam",

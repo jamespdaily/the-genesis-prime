@@ -14,6 +14,7 @@ import genesis_prime/connection/state.{type Settings, Settings} as connection_st
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/create_character.{CreateCharacter}
@@ -1479,12 +1480,23 @@ pub fn chat_line_on(
   text text: String,
   message_id message_id: Int,
 ) -> BitArray {
+  chat_line_formatted(type_id:, channel_id:, text:, formats: [], message_id:)
+}
+
+/// `chat_line_on` with these formats over the text.
+pub fn chat_line_formatted(
+  type_id type_id: Int,
+  channel_id channel_id: Int,
+  text text: String,
+  formats formats: List(ChatFormat),
+  message_id message_id: Int,
+) -> BitArray {
   let assert Ok(body) =
     send_chat_line.encode(SendChatLine(
       channel_type: type_id,
       channel_id:,
       text: bit_stream.utf16_units(text),
-      formats: [],
+      formats:,
       chat_message_id: message_id,
     ))
   world_message(message_id: send_chat_line.message_id, body:)
