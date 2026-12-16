@@ -1353,6 +1353,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       placed:,
       reputations:,
       account_currencies:,
+      tradeskills:,
       achievements:,
     ) ->
       turn_in_quest(
@@ -1376,6 +1377,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         placed:,
         reputations:,
         account_currencies:,
+        tradeskills:,
         achievements:,
       )
   }
@@ -1384,10 +1386,11 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
 /// A quest turned in: save_place.sql, then turn_in_rewards.sql, which also sets each standing
 /// of `reputations` to its total, then set_currency.sql for each of `currencies`, then
 /// add_account_currency.sql for `account_currencies` when there are any, then
-/// save_character_achievements.sql for `achievements` when there are any, in the one
-/// transaction of the character's row lock. The add and the achievements run only after the
+/// save_character_tradeskills.sql for `tradeskills` and save_character_achievements.sql for
+/// `achievements` when there are any, in the one
+/// transaction of the character's row lock. The add, the tradeskills and the achievements run only after the
 /// save and the rewards statement have each returned a row, so a stale, refused or repeated
-/// turn-in adds nothing; an achievement row that already holds its words is left as it is, and
+/// turn-in adds nothing; a tradeskill or achievement row that already holds its words is left as it is, and
 /// a check that refuses an entry rolls the whole turn-in back (`SaveRefused`).
 /// It answers `TurnedIn`, the credits held after, the stacks made in the order of the request
 /// and the total of each account currency it added to, when every statement changed its
@@ -1415,6 +1418,7 @@ fn turn_in_quest(
   placed placed: List(store.Placed),
   reputations reputations: List(store.HeldReputation),
   account_currencies account_currencies: List(store.AccountCurrencyChange),
+  tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
@@ -1519,6 +1523,13 @@ fn turn_in_quest(
           |> result.map(fn(returned) { returned.rows })
           |> result.map_error(Failed)
       })
+      use _ <- result.try(turn_in_tradeskills(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        tradeskills:,
+      ))
       use _ <- result.try(turn_in_achievements(
         connection:,
         account_id:,
@@ -1569,6 +1580,36 @@ fn turn_in_quest(
       }),
     )
   })
+}
+
+/// The tradeskill entries a turn-in saves, whole, in the turn-in's transaction: none when there
+/// are none; otherwise save_character_tradeskills.sql, which leaves a row that already holds the
+/// entry as it is. A character the statement does not find held fails the turn-in as the other
+/// statements do; a check that refuses an entry rolls the whole turn-in back (`SaveRefused`).
+fn turn_in_tradeskills(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: store.SessionEpoch,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+) -> Result(Nil, TurnInFailure) {
+  use <- bool.guard(when: tradeskills == [], return: Ok(Nil))
+  case
+    sql.save_character_tradeskills(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      list.map(tradeskills, fn(entry) { entry.tradeskill_id }),
+      list.map(tradeskills, fn(entry) { entry.experience }),
+      list.map(tradeskills, fn(entry) { entry.active }),
+    )
+  {
+    Ok(pog.Returned(rows: [sql.SaveCharacterTradeskillsRow(held: 0, ..)], ..))
+    | Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+    Ok(_) -> Ok(Nil)
+    Error(error) -> Error(Failed(error))
+  }
 }
 
 /// The achievement entries a turn-in saves, in the turn-in's transaction: none when there are

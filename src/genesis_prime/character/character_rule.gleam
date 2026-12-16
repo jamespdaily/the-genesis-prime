@@ -3856,6 +3856,10 @@ fn turn_in_answered(
             standings: state.standings,
             gains: turn_in.gains,
           ),
+          tradeskills: tradeskill_book.applied(
+            book: state.tradeskills,
+            changes: turn_in.tradeskills,
+          ),
           quests: turn_in.log,
         )
       let #(state, items_out, items_wait) = case items != held_before {
@@ -4132,6 +4136,7 @@ fn bought(
       buy:,
       items: state.items,
       currencies: state.currencies,
+      materials: state.materials,
       opened: state.vendor,
       life: facts.life,
       player: standing_of(state:, place: facts.place),
@@ -4164,6 +4169,7 @@ fn bought_back(
       back:,
       items: state.items,
       currencies: state.currencies,
+      materials: state.materials,
       opened: state.vendor,
       buyback: state.buyback,
       life: facts.life,
@@ -4456,9 +4462,8 @@ fn tradeskill_taken(
         tradeskill_book.learn(
           book: state.tradeskills,
           tables: rules.tables,
-          tradeskill_id: learn.value,
-          replaced_id: option.map(replaced, fn(id) { id.value })
-            |> option.unwrap(0),
+          tradeskill_id: learn,
+          replaced:,
         )
       {
         tradeskill_book.Learned(changes:, ..) ->
@@ -6205,28 +6210,28 @@ fn buy_answered(
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let held_before = state.items
-  let #(items, currencies, buyback, effects) =
+  let vendor_purchase.Answered(
+    items:,
+    currencies:,
+    buyback:,
+    satchel:,
+    took:,
+    effects:,
+  ) =
     vendor_purchase.answered(
       purchase:,
       items: state.items,
       currencies: state.currencies,
       buyback: state.buyback,
+      materials: state.materials,
       answer:,
       now_unix_ms: step.unix_milliseconds(now:),
     )
   let #(logs, frames) = trade_effects(effects:)
   // A purchase the store saved holds the counts it changed in the supply satchel.
-  let state =
-    State(
-      ..state,
-      materials: vendor_purchase.satchel_after(
-        purchase:,
-        answer:,
-        held: state.materials,
-      ),
-    )
+  let state = State(..state, materials: satchel)
   // A take the store saved takes the drop out of the holder and tells the looter after the item.
-  let #(state, taken, moves) = case vendor_purchase.took(purchase:, answer:) {
+  let #(state, taken, moves) = case took {
     Ok(loot_id) ->
       loot_left_holder(
         state:,

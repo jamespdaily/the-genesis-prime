@@ -8,6 +8,7 @@
 //// - `lua.Money.CodeEnumCurrencyType`: currency 1 is the credits.
 //// - `0x140557000`: a fixed TradeSkillXp row refuses the turn-in for a player with no learned
 ////   tradeskill; a type 5 row is not refused (the server's choice, `quest_turn_in`'s own rule).
+////   The tradeskill rewards themselves are tested in `quest_tradeskill_reward_rule_test`.
 //// - The lines a turn-in leaves out are the server's own text, one per kind, in the order
 ////   reputation, currency, rotation, tradeskill, contract, each saying the server does not
 ////   give that reward.
@@ -108,11 +109,11 @@ fn turned_in(
 
 pub fn a_fixed_tradeskill_experience_reward_declines_the_turn_in_and_a_new_tradeskill_does_not_test() -> Nil {
   use <- owned_test.run(10_000)
-  let fixed = fn(type_number) {
-    [Reward(type_number:, object_id: 1, amount: 1, flags: 0)]
+  let fixed = fn(type_number, object_id) {
+    [Reward(type_number:, object_id:, amount: 1, flags: 0)]
   }
   {
-    use tables <- with_rewards(fixed(4))
+    use tables <- with_rewards(fixed(4, 1))
     let #(effects, _) =
       support.refused(scene: support.scene(quest_id:), tables:)
     let assert [Log(level: LogWarning, text:)] = effects
@@ -120,12 +121,17 @@ pub fn a_fixed_tradeskill_experience_reward_declines_the_turn_in_and_a_new_trade
     assert string.contains(text, "fixed tradeskill experience reward")
       as "the refusal names the reward"
   }
-  let #(_, lines) = turned_in(rewards: fixed(5))
+  let #(turn_in, lines) = turned_in(rewards: fixed(5, 21))
+  assert lines == []
+    as "a fixed type 5 row does not refuse the turn-in, and the tradeskill it names is learned, so no line"
+  assert turn_in.tradeskills == [HeldTradeskill(21, 0, True)]
+    as "the turn-in asks the store to save the learned entry"
+  let #(_, lines) = turned_in(rewards: fixed(5, 99))
   assert lines
     == [
-      "quest 10520 has a tradeskill reward the server does not give; the turn-in goes on without it",
+      "quest 10520 has a reward of the tradeskill 99, which the character does not learn: the Tradeskill table has no row for it; the turn-in goes on without it",
     ]
-    as "a fixed type 5 row does not refuse the turn-in; it is left out with the tradeskill line"
+    as "a fixed type 5 row of a tradeskill the book does not take does not refuse the turn-in; the line says why"
 }
 
 /// How a turn-in with a fixed tradeskill experience row ends, as the player meets it.
@@ -171,7 +177,7 @@ pub fn a_fixed_tradeskill_experience_row_declines_the_turn_in_unless_its_tradesk
   // when the tier row is missing. The server completes a quest no creature receives itself,
   // since the client never sends 0x35D for it, so its check mirrors the client's.
   let tier_1 = Reward(type_number: 4, object_id: 1, amount: 1, flags: 0)
-  let left_out = [
+  let chosen_left_out = [
     "quest 10520 has a tradeskill reward the server does not give; the turn-in goes on without it",
   ]
   let held = fn(tradeskill_id, active) {
@@ -195,8 +201,8 @@ pub fn a_fixed_tradeskill_experience_row_declines_the_turn_in_unless_its_tradesk
       #(
         [tier_1],
         held(1, True),
-        Goes(credits: 0, left_out:),
-        "an active entry of the tier row's tradeskill lets the turn-in go on, the tradeskill reward left out",
+        Goes(credits: 0, left_out: []),
+        "an active entry of the tier row's tradeskill lets the turn-in go on, and its experience is given: no line",
       ),
       #(
         [tier_1],
@@ -213,22 +219,22 @@ pub fn a_fixed_tradeskill_experience_row_declines_the_turn_in_unless_its_tradesk
       #(
         [tier_1, Reward(type_number: 3, object_id: 1, amount: 50, flags: 0)],
         held(1, True),
-        Goes(credits: 50, left_out:),
-        "the credits are given and the tradeskill line is the only warning",
+        Goes(credits: 50, left_out: []),
+        "the credits are given and the tradeskill experience too: no warning",
       ),
       #(
         [Reward(..tier_1, flags: 1)],
         [],
-        Goes(credits: 0, left_out:),
-        "a choice row of type 4 is never refused: the client tests no choice row",
+        Goes(credits: 0, left_out: chosen_left_out),
+        "a choice row of type 4 is never refused: the client tests no choice row, and the server leaves it out",
       ),
       // No client row of type 4 names a tier id with no TradeskillTier row, so the row is made
       // here: the client's check starts at the tier row and goes on when it is missing.
       #(
         [Reward(..tier_1, object_id: 9999)],
         [],
-        Goes(credits: 0, left_out:),
-        "a tier id with no row is not refused",
+        Goes(credits: 0, left_out: []),
+        "a tier id with no row is not refused, and gives 0 as the client's amount rule does",
       ),
     ],
     fn(row) {
@@ -248,11 +254,8 @@ pub fn a_fixed_tradeskill_experience_row_declines_the_turn_in_unless_its_tradesk
   }
   assert completing([]) == Declined
     as "the server's completion with no tradeskill is refused, the quest stays Achieved"
-  assert completing(held(1, True))
-    == Goes(credits: 0, left_out: [
-      "quest 5084 has a tradeskill reward the server does not give; the turn-in goes on without it",
-    ])
-    as "the server's completion with an active entry of tradeskill 1 goes on, the tradeskill reward left out"
+  assert completing(held(1, True)) == Goes(credits: 0, left_out: [])
+    as "the server's completion with an active entry of tradeskill 1 goes on and gives its experience"
   assert completing(held(1, False)) == Declined
     as "an entry that is not active does not count for the server's completion either"
 }
@@ -366,10 +369,10 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
       "type 4 chosen is left out with the tradeskill line",
     ),
     #(
-      [Reward(type_number: 5, object_id: 1, amount: 1, flags: 0)],
+      [Reward(type_number: 5, object_id: 1, amount: 1, flags: 1)],
       "tradeskill reward kind",
       "a tradeskill reward",
-      "type 5 is left out with it too",
+      "type 5 chosen is left out with it too",
     ),
   ]
   list.each(cases, fn(row) {
@@ -398,7 +401,7 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
       Reward(type_number: 6, object_id: 1, amount: 1, flags: 0),
       Reward(type_number: 10, object_id: 1, amount: 1, flags: 0),
       Reward(type_number: 7, object_id: 0, amount: 1, flags: 0),
-      Reward(type_number: 5, object_id: 1, amount: 1, flags: 0),
+      Reward(type_number: 5, object_id: 1, amount: 1, flags: 1),
       Reward(type_number: 4, object_id: 1, amount: 1, flags: 1),
     ])
   assert together
