@@ -447,3 +447,48 @@ pub fn a_run_under_a_fixed_name_rolls_the_same_dice_whatever_the_bodys_name_and_
     )
     as "the body's own name and salt are back after the run"
 }
+
+pub fn a_run_under_a_fixed_name_tells_its_seeds_to_the_bodys_log_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let log = fixed_seed.new_log()
+  fixed_seed.enter(name: "outer", salt: "s", log:)
+  let inside =
+    fixed_seed.under(name: "fixed", run: fn() {
+      next_seed_of(fixed_seed.scripts(listener: "game", over: planted_scripts()))
+    })
+  let report = fixed_seed.report(log:, name: "outer", salt: "s")
+  fixed_seed.drop_log(log)
+  assert string.contains(report, inside)
+    as "the report of the body lists the seed the run under a fixed name rolled"
+  assert string.contains(report, "the fixed name fixed")
+    as "the report names the fixed name the run rolled under"
+}
+
+pub fn a_run_under_a_fixed_name_that_panics_leaves_the_bodys_name_and_salt_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let told = process.new_subject()
+  let ended =
+    ask_support.ended_running(fn() {
+      let log = fixed_seed.new_log()
+      fixed_seed.enter(name: "outer", salt: "s", log:)
+      fixed_seed.finally(
+        run: fn() {
+          fixed_seed.under(name: "fixed", run: fn() { panic as "the run fails" })
+        },
+        after: fn() {
+          process.send(told, #(fixed_seed.test_name(), fixed_seed.test_salt()))
+        },
+      )
+    })
+  assert string.contains(
+    ask_support.panic_message(ask_support.raised(ended)),
+    "the run fails",
+  )
+    as "the panic of the run goes on"
+  assert open_wait.received(
+      from: told,
+      what: "the body's name and salt after the panic",
+    )
+    == #("outer", "s")
+    as "the body's own name and salt are back after a run that panicked"
+}

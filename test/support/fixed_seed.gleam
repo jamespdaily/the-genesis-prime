@@ -175,16 +175,34 @@ pub fn name_the_seed(name name: String) -> Nil {
 /// Runs `run` with the calling body's seeds made from the fixed `name` and no salt, so a
 /// result the run shares between tests (one made once for the VM) rolls the same dice
 /// whichever test asks first and whatever salt a repeat gives; the body's own name, salt,
-/// seed name and log are put back after.
+/// seed name and log are put back after, also when `run` panics. The seeds the run takes are
+/// told to the body's log (after a line that names the fixed name), so a failed body's report
+/// lists them.
 pub fn under(name name: String, run run: fn() -> a) -> a {
   let before = current()
-  let log = new_log()
+  let #(log, made_here) = case before.log {
+    Some(log) -> #(log, False)
+    None -> #(new_log(), True)
+  }
+  log_line(
+    log,
+    "the connections that follow roll the dice of the fixed name "
+      <> name
+      <> ", with no salt and no seed name",
+  )
   enter(name:, salt: "", log:)
-  let made = run()
-  drop_log(log)
-  put_body(before.name, before.salt, before.seed_name, before)
-  made
+  finally(run:, after: fn() {
+    put_body(before.name, before.salt, before.seed_name, before)
+    case made_here {
+      True -> drop_log(log)
+      False -> Nil
+    }
+  })
 }
+
+/// The result of `run`, after `after` has run: also when `run` panics, which then goes on.
+@external(erlang, "fixed_seed_ffi", "finally")
+pub fn finally(run run: fn() -> a, after after: fn() -> Nil) -> a
 
 /// Makes the calling process the body of the test `name`, under `salt`, with its
 /// seeds told to `log`.
