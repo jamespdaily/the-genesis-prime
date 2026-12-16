@@ -693,7 +693,7 @@ pub fn a_row_behind_an_unread_prerequisite_is_logged_once_and_asks_nothing_test(
     achievement_support.prerequisite_of_type(
       rows: fixture_tables.rows(),
       id: 900_193,
-      type_id: 193,
+      type_id: 5,
     )
   let rows =
     achievement_support.listed_rows(rows:, listed: [
@@ -715,7 +715,7 @@ pub fn a_row_behind_an_unread_prerequisite_is_logged_once_and_asks_nothing_test(
       achievement_type_id: 5,
       prerequisite_id: 900_193,
       failure: quest.PrerequisiteUnread(gap: quest.PrerequisiteType(
-        prerequisite_type: 193,
+        prerequisite_type: 5,
       )),
     )
   assert driver.warnings(outs) == [achievement_earn.describe(unread:)]

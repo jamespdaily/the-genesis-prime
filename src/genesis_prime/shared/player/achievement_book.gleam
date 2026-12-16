@@ -199,7 +199,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose prerequisite names the prerequisite type 193 or 290, which the gate cannot read: the 10 rows behind type 290 are never ticked, and the 32 rows behind an or of type 193 and a level are ticked only at a level their other condition holds at, otherwise they are logged once as unread",
+      missing: "type 5 progress of the 5 rows behind the world prime level (Achievements 7181, 7182, 7183, 7184 and 7186, Prerequisite 44587: type 290 equal to 1): the server tells every player a world prime level of 0, so they never tick; the 5 rows behind Prerequisite 44676 (type 290, at most the level, value 0; Achievements 4738, 4739, 4740, 4741 and 4743) tick; the 32 rows behind an or of type 193 and another condition, which the client never passes (an empty check), tick only while the other condition holds, and a prerequisite the gate cannot read is logged once as unread",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "effect 92 (Spell4Effects, an achievement advanced: dataBits00 its id, dataBits01 the count; no client code reads it): no cast plays it, so no advance happens in play, and the rule counts it only for a listed type 12 counter, an advance of at least 1 (30 of the 48 rows); the 18 others name a type 12 row with an advance of 0 (2 rows), a type 66 row (12), a type 104 row (2) or no Achievement row (2), and advance nothing",
     ),
     gap.Entry(
       area: "Achievements",

@@ -124,7 +124,7 @@ pub fn an_objective_condition_reads_every_objective_as_inactive_test() -> Nil {
 
 pub fn a_stub_type_condition_never_passes_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each([47, 27, 30, 76, 142, 167], fn(type_id) {
+  list.each([47, 27, 30, 76, 142, 167, 193, 203], fn(type_id) {
     list.each(every_builder(), fn(builder) {
       let #(name, subject) = builder
       list.each([1, 2, 3], fn(comparison) {

@@ -268,10 +268,11 @@ type Condition {
   TitleOwned(comparison: Comparison)
   /// Type 243: never met (`Prerequisite.prerequisiteTypeId.243`, `0x140001ba0`).
   NeverMet
-  /// Types 47, 27, 30, 76, 142 and 167: never met by a cast, an effect or a gossip entry, as
+  /// Types 47, 27, 30, 76, 142, 167, 193 and 203: never met by a cast, an effect or a gossip entry, as
   /// type 243, but the visibility check does not decide it (`Prerequisite.prerequisiteTypeId.47`).
-  /// The evaluator `0x1404a2100` calls the empty stub slot `0x140001ba0` for 27, 30, 76, 142 and
-  /// 167, which returns false whatever the ids hold (`.27`, `.30`, `.76`, `.142`, `.167`).
+  /// The evaluator `0x1404a2100` calls the empty stub slot `0x140001ba0` for 27, 30, 76, 142, 167,
+  /// 193 and 203, which returns false whatever the ids hold (`.27`, `.30`, `.76`, `.142`, `.167`,
+  /// `.193`, `.203`).
   ServerGated(prerequisite_type: Int)
   /// Type 38: the first unit's Creature2 id against the value
   /// (`Prerequisite.prerequisiteTypeId.38`, `0x14049ecc0`).
@@ -301,6 +302,10 @@ type Condition {
   /// Type 143: the checker's world difficulty against the value
   /// (`Prerequisite.prerequisiteTypeId.143`, `0x14049ef70`).
   WorldDifficulty(comparison: Comparison, value: Int)
+  /// Type 290: the world prime level the client was told against the value, by the six
+  /// comparisons (`Prerequisite.prerequisiteTypeId.290`, `0x14049efa0`, `0x1404a2090`). The
+  /// server tells every player the level `world_prime_level`.
+  WorldPrimeLevel(relation: Relation, value: Int)
   /// Type 204: whether the client's own player is in a duel in progress
   /// (`Prerequisite.prerequisiteTypeId.204`, `0x14049db50`). No other unit is.
   InDuel(comparison: Comparison)
@@ -440,6 +445,10 @@ pub fn player_of(
 /// The world difficulty the server tells every player (0xF1) and a type 143 condition reads: 0,
 /// Normal. The server holds one world difficulty for all.
 pub const world_difficulty = 0
+
+/// The world prime level the server tells every player (0xF1) and a type 290 condition reads: 0.
+/// The server holds no prime levels.
+pub const world_prime_level = 0
 
 /// Whether the client holds a duel (type 204). The client sets it when 0x0895 arrives and
 /// clears it at 0x0894; the server sends neither, so no player is in one.
@@ -1094,6 +1103,7 @@ pub fn live_cast_of(
     | BarHolds(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
+    | WorldPrimeLevel(..)
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
@@ -1408,7 +1418,8 @@ fn condition_of(
     295 -> FirstUnitPresent(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
     243 -> NeverMet
-    47 | 27 | 30 | 76 | 142 | 167 -> ServerGated(prerequisite_type: type_id)
+    47 | 27 | 30 | 76 | 142 | 167 | 193 | 203 ->
+      ServerGated(prerequisite_type: type_id)
     38 -> IsCreature(comparison: comparison_of(comparison), value:)
     214 ->
       SpellKnown(
@@ -1421,6 +1432,7 @@ fn condition_of(
     14 -> item_held(type_id:, comparison:, value:, locations: 0x303)
     246 -> item_held(type_id:, comparison:, value:, locations: 0x707)
     143 -> WorldDifficulty(comparison: comparison_of(comparison), value:)
+    290 -> WorldPrimeLevel(relation: relation_of(code: comparison), value:)
     204 -> InDuel(comparison: comparison_of(comparison))
     7 ->
       AchievementCompleted(
@@ -1520,6 +1532,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | BarHolds(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
+    | WorldPrimeLevel(..)
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
@@ -1588,6 +1601,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | BarHolds(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
+      | WorldPrimeLevel(..)
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
@@ -1654,6 +1668,7 @@ pub fn objective_links(
       | BarHolds(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
+      | WorldPrimeLevel(..)
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
@@ -1727,6 +1742,7 @@ pub fn press_unread_types(
       | BarHolds(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
+      | WorldPrimeLevel(..)
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
@@ -1817,6 +1833,7 @@ fn unread_by(
       | BarHolds(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
+      | WorldPrimeLevel(..)
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
@@ -2015,6 +2032,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | BarHolds(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
+    | WorldPrimeLevel(..)
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
@@ -2074,7 +2092,7 @@ pub fn check(
 }
 
 /// The prerequisite checked for what a unit's visibility prerequisite decides: as `check`,
-/// except that types 47, 27, 30, 76, 142 and 167, which fail every cast, effect and gossip
+/// except that types 47, 27, 30, 76, 142, 167, 193 and 203, which fail every cast, effect and gossip
 /// entry, are `NotRead`, so a creature behind one stays shown.
 pub fn check_for_visibility(
   prerequisite prerequisite: Prerequisite,
@@ -2194,6 +2212,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | BarHolds(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
+    | WorldPrimeLevel(..)
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
@@ -2494,7 +2513,7 @@ fn condition_decided(
       NonPlayer(..) -> Fails
     })
     NeverMet -> #(rolls, Fails)
-    // Types 47, 27, 30, 76, 142 and 167 are never met by a cast, an effect or a gossip
+    // Types 47, 27, 30, 76, 142, 167, 193 and 203 are never met by a cast, an effect or a gossip
     // entry; the visibility check does not decide them, so the creature stays shown.
     ServerGated(prerequisite_type:) ->
       case purpose {
@@ -2564,6 +2583,12 @@ fn condition_decided(
       Some(checker) ->
         equality_verdict(comparison:, equal: checker.world_difficulty == value)
     })
+    // The client's world prime level is the one the server tells every player: no unit or
+    // checker is read (`0x14049efa0`).
+    WorldPrimeLevel(relation:, value:) -> #(
+      rolls,
+      verdict_of(compare(relation:, measured: world_prime_level, value:)),
+    )
     // The first unit must be the client's own player (`0x14049db50`); the duel the client
     // holds is the checker's `in_duel`.
     InDuel(comparison:) -> #(rolls, case subject.first_unit, subject.checker {
@@ -3065,11 +3090,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the real test of a type 47, 27, 30, 76, 142 or 167 condition, whose ids the client never reads (the client's check of the last five calls an empty slot): a cast, an effect or a gossip entry behind it fails, and a creature it hides stays shown",
+      missing: "the real test of a type 47, 27, 30, 76, 142, 167, 193 or 203 condition, whose ids the client never reads (the client's check of the last seven calls an empty slot): a cast, an effect or a gossip entry behind it fails, and a creature it hides stays shown",
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "what a persistence column of a spell or an effect does behind a type 27, 30, 76, 142 or 167 condition: the client never evaluates those columns, so the server ends the cast as a failed check does (a choice, not a client rule)",
+      missing: "what a persistence column of a spell or an effect does behind a type 27, 30, 76, 142, 167, 193 or 203 condition: the client never evaluates those columns, so the server ends the cast as a failed check does (a choice, not a client rule)",
     ),
     gap.Entry(
       area: "Prerequisites",

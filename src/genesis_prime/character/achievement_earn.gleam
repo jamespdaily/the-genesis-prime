@@ -65,6 +65,12 @@
 ////   adds 1 to word A, and the row completes when word A reaches the value. That a kill ticks a type 1 row, and that a value of 0 counts as one kill (bezgelor
 ////   reads it so), are guesses of this server: the achievement's text ("You killed ...", the
 ////   creature token equal to the objectId) is the lead.
+//// - **A counter an effect advances** is a listed type 12 row, class 0 like type 1: its need is
+////   `value` (1 when the value is 0) and its progress word A. The effect is Spell4Effects effect
+////   92 (`AchievementAdvance` in the effect enum at `0x140c34140`; no client code reads it), whose
+////   dataBits00 is the achievement id and dataBits01 the count, so an advance of `count` is `count`
+////   events, up to the need. That dataBits01 is a count, and that only a listed type 12 row
+////   takes it, are guesses of this server (the names of the 48 rows are the lead).
 //// - **A counter of creatures a TargetGroup holds** is a type 2 row, class 0 like type 1: its
 ////   need is `value` and its progress word A. Its objectId is a TargetGroup row; a creature
 ////   killed that the group holds (`target_group.holds`, which reads the creature as a unit) is
@@ -152,6 +158,10 @@ const schematic_checklist_type = 44
 /// client, like the other checklists, so a row of objectId 0 is dropped.
 const meta_checklist_type = 7
 
+/// The type of an achievement that an effect advances (Spell4Effects effect 92, `AchievementAdvance`):
+/// a counter whose progress is word A, class 0 like the kill counters.
+const advance_counter_type = 12
+
 /// The first bit of a checklist's word A that no slot has: the word holds 32 slots.
 const slot_bit_limit = 32
 
@@ -202,18 +212,20 @@ pub type Subject {
   ItemGained(item2_id: Int)
   /// An item consumed, by its Item2 row: a type 80 slot that names it is ticked.
   ItemUsed(item2_id: Int)
-  /// An achievement advanced by `count` (the Spell4Effects effect 92): a type 12 counter of a
-  /// value over 0 counts it.
+  /// An achievement advanced by `count` (the Spell4Effects effect 92, `AchievementAdvance`): a
+  /// listed type 12 counter of this id counts `count` events, when `count` is at least 1.
   Advanced(achievement_id: Int, count: Int)
 }
 
 /// What a counted row waits for: a creature a TargetGroup holds, killed; a kill of one
-/// creature (a type 1 row of a value over 1); a level; or a reputation level with a faction.
+/// creature (a type 1 row of a value over 1); a level; a reputation level with a faction; or an
+/// advance of one type 12 counter.
 type Need {
   KillOf(creature_id: Int)
   InGroup(tree: target_group.Tree)
   LevelAtLeast(level: Int)
   StandingAtLeast(faction2_id: Int, level: Int)
+  AdvancedBy(achievement_id: Int)
 }
 
 /// An achievement counted by events that name a unit, a level or a standing, not by a slot: it
@@ -342,6 +354,8 @@ fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
         |> result.try(fn(_) {
           counted(row.value, KillOf(creature_id: row.object_id))
         })
+      _ if type_id == advance_counter_type ->
+        counted(int.max(row.value, 1), AdvancedBy(achievement_id: row.id))
       _ if type_id == level_type -> counted(1, LevelAtLeast(row.value))
       _ if type_id == standing_type ->
         faction2.get(tables:, id: Faction2Id(row.object_id))
@@ -365,23 +379,25 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     KilledUnit(unit:) ->
       case need {
         InGroup(tree:) -> target_group.holds(tree:, unit:)
-        KillOf(..) | LevelAtLeast(..) | StandingAtLeast(..) -> False
+        KillOf(..) | LevelAtLeast(..) | StandingAtLeast(..) | AdvancedBy(..) ->
+          False
       }
     Creature(creature_id: killed) ->
       case need {
         KillOf(creature_id:) -> killed == creature_id
-        InGroup(..) | LevelAtLeast(..) | StandingAtLeast(..) -> False
+        InGroup(..) | LevelAtLeast(..) | StandingAtLeast(..) | AdvancedBy(..) ->
+          False
       }
     LevelReached(level: reached) ->
       case need {
         LevelAtLeast(level:) -> reached >= level
-        InGroup(..) | KillOf(..) | StandingAtLeast(..) -> False
+        InGroup(..) | KillOf(..) | StandingAtLeast(..) | AdvancedBy(..) -> False
       }
     ReputationLevel(faction2_id: held_faction, level: reached) ->
       case need {
         StandingAtLeast(faction2_id:, level:) ->
           held_faction == faction2_id && reached >= level
-        InGroup(..) | KillOf(..) | LevelAtLeast(..) -> False
+        InGroup(..) | KillOf(..) | LevelAtLeast(..) | AdvancedBy(..) -> False
       }
     Quest(..)
     | Zone(..)
@@ -389,8 +405,21 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     | Schematic(..)
     | Achievement(..)
     | ItemGained(..)
-    | ItemUsed(..)
-    | Advanced(..) -> False
+    | ItemUsed(..) -> False
+    Advanced(achievement_id: advanced, count:) ->
+      case need {
+        AdvancedBy(achievement_id:) -> advanced == achievement_id && count >= 1
+        InGroup(..) | KillOf(..) | LevelAtLeast(..) | StandingAtLeast(..) ->
+          False
+      }
+  }
+}
+
+/// How many of a counted row's events one subject is: an advance is its count, any other event one.
+fn weight_of(subject subject: Subject) -> Int {
+  case subject {
+    Advanced(count:, ..) -> count
+    _ -> 1
   }
 }
 
@@ -698,8 +727,11 @@ fn earned_round(
       tick_counted(
         tables:,
         row:,
-        met: list.count(subjects, fn(subject) {
-          meets(need: row.need, subject:)
+        met: list.fold(subjects, 0, fn(total, subject) {
+          case meets(need: row.need, subject:) {
+            True -> total + weight_of(subject:)
+            False -> total
+          }
         }),
         entry: entry_of(held:, achievement_id: row.achievement_id),
         asker:,

@@ -40,7 +40,7 @@ import genesis_prime/platform/store/store.{type HeldAchievement}
 import genesis_prime/shared/player/achievement_book
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option
 import gleam/result
 import gleam/set
 import gleam/string
@@ -572,9 +572,6 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
   assert drained(state: other, rules:) == []
     as "and the end of the input asks nothing"
   assert option.is_none(other.asking) as "no ask is open"
-  let _ = None
-  let _ = Some(0)
-  Nil
 }
 
 /// Each real type 9 and type 80 checklist row is exactly one of: ticked by an event of its type,
