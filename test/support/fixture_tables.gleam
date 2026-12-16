@@ -482,9 +482,9 @@ pub fn committed_ids(schema: tbl_file.Schema) -> List(Int) {
 /// The id for a row a test adds to the table: the one after its highest
 /// committed id. A loaded table holds one slot per id up to its highest, so a
 /// far-off id makes every load of the row build a table millions of slots long.
-pub fn next_id(table table: String) -> Result(Int, Refusal) {
-  use _ <- result.map(schema_of(table))
-  9_000_001
+pub fn next_id(table name: String) -> Result(Int, Refusal) {
+  use rows <- result.map(table(name))
+  list.fold(rows, 0, fn(highest, row) { int.max(highest, id_of(row:)) }) + 1
 }
 
 /// The row with the cells of the named columns replaced.
