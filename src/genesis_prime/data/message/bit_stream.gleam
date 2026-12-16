@@ -758,12 +758,16 @@ pub fn read_unsigned_array_counted(
 }
 
 /// Reads `count` items through `read_item`, the count an earlier number field
-/// gave; a count the rest of the stream cannot hold is an error.
+/// gave; a count the rest of the stream cannot hold is an error, found before
+/// any item is read: every item is at least one bit, so a count above the bits
+/// left cannot be met.
 pub fn read_array_counted(
   reader reader: Reader,
   count count: Int,
   read_item read_item: fn(Reader) -> Result(#(a, Reader), DecodeError),
 ) -> Result(#(List(a), Reader), DecodeError) {
+  let left = bit_array.byte_size(reader.bytes) * 8 - reader.position
+  use <- bool.guard(when: count > left, return: Error(EndOfData))
   read_items(reader:, remaining: count, read_item:, built: [])
 }
 
