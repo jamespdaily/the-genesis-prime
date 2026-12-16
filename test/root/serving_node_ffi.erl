@@ -6,7 +6,7 @@
 %% that started the node, which reads the node's output and exit status from its
 %% mailbox, so every call here is made by that process.
 -module(serving_node_ffi).
--export([start/2, start/3, await_output/2, terminate/1, await_exit/1, output/1, root_ended/0]).
+-export([start/2, start/3, await_output/2, await_output_before/3, terminate/1, await_exit/1, output/1, root_ended/0]).
 
 %% Whether the application's root has ended: the node sets its status to stopping
 %% before it stops the application, so a node that is stopping may still have
@@ -40,7 +40,7 @@ start(Module, Environment, Arguments) ->
             os:cmd("kill -KILL " ++ integer_to_list(OsPid))
         end
     end),
-    {node, Port, OsPid}.
+    {node, Port, OsPid, erlang:monotonic_time(millisecond)}.
 
 extra([]) -> [];
 extra(Arguments) -> ["-extra" | [binary_to_list(Argument) || Argument <- Arguments]].
@@ -51,7 +51,7 @@ extra(Arguments) -> ["-extra" | [binary_to_list(Argument) || Argument <- Argumen
 await_output(Node, Text) ->
     wait_for(Node, binary_to_list(Text)).
 
-wait_for({node, Port, _} = Node, Text) ->
+wait_for({node, Port, _, _} = Node, Text) ->
     case string:find(binary_to_list(output(Node)), Text) of
         nomatch ->
             case exit_status(Port) =:= none of
@@ -61,13 +61,35 @@ wait_for({node, Port, _} = Node, Text) ->
         _ -> true
     end.
 
+%% Whether the node printed Text before it was AgeMs old. A node that has neither printed it nor
+%% ended by then is killed (SIGKILL: a hung node may hold SIGTERM) and its exit status is taken, so
+%% the exit status and the output are there to read; the answer is false.
+await_output_before({node, Port, OsPid, Started} = Node, Text, AgeMs) ->
+    Wanted = binary_to_list(Text),
+    case string:find(binary_to_list(output(Node)), Wanted) of
+        nomatch ->
+            case exit_status(Port) =:= none of
+                false -> false;
+                true ->
+                    Left = Started + AgeMs - erlang:monotonic_time(millisecond),
+                    case Left > 0 of
+                        true -> pump(Port, Left), await_output_before(Node, Text, AgeMs);
+                        false ->
+                            os:cmd("kill -KILL " ++ integer_to_list(OsPid)),
+                            exit_loop(Port),
+                            false
+                    end
+            end;
+        _ -> true
+    end.
+
 %% Sends the node SIGTERM, as the host does.
-terminate({node, _Port, OsPid}) ->
+terminate({node, _Port, OsPid, _Started}) ->
     os:cmd("kill -TERM " ++ integer_to_list(OsPid)),
     nil.
 
 %% The node's exit status, once it has ended. The wait has no limit of its own.
-await_exit({node, Port, _}) ->
+await_exit({node, Port, _, _}) ->
     exit_loop(Port).
 
 exit_loop(Port) ->
@@ -77,20 +99,25 @@ exit_loop(Port) ->
     end.
 
 %% Everything the node printed so far, as the process has read it.
-output({node, Port, _}) ->
+output({node, Port, _, _}) ->
     case get({output, Port}) of
         undefined -> <<>>;
         Bytes -> Bytes
     end.
 
 %% Takes the node's next output or its exit status from the mailbox, and waits
-%% for one of them.
+%% for one of them without a limit.
 pump(Port) ->
+    pump(Port, infinity).
+
+%% As pump/1, but gives up after Milliseconds (or never, for infinity) with nothing taken.
+pump(Port, Milliseconds) ->
     receive
         {Port, {data, Bytes}} ->
-            put({output, Port}, <<(output({node, Port, 0}))/binary, Bytes/binary>>);
+            put({output, Port}, <<(output({node, Port, 0, 0}))/binary, Bytes/binary>>);
         {Port, {exit_status, Status}} ->
             put({exit, Port}, Status)
+    after Milliseconds -> ok
     end.
 
 exit_status(Port) ->

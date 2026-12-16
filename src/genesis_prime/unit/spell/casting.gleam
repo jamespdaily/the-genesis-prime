@@ -328,22 +328,16 @@ pub fn item_use_message(
         })
         |> option.from_result
       },
-      check: fn(
-        item,
-        charges,
-        second_item,
-        target_checklist_index,
-        prerequisite,
-      ) {
-        item_use.check(
+      check: fn(item, second_item, prerequisite) {
+        item_use.check(tables:, item:, second_item:, prerequisite:)
+      },
+      late_check: fn(checked, charges, target_checklist_index) {
+        item_use.late_check(
           tables:,
-          item:,
+          checked:,
           charges:,
-          player_level: caster.player.level,
           quests: caster.quests,
-          second_item:,
           target_checklist_index:,
-          prerequisite:,
         )
       },
       activations: unit_settings.activations(unit_settings:),

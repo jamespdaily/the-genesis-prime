@@ -369,8 +369,8 @@ pub fn login_epoch(
 
 /// A request to turn a quest in under a login's epoch and save sequence: the place saved at a
 /// fixed spot with the quest log `quests`, the experience 300 at level 2, the path experience
-/// `path_experience`, the credits `credits_held` set to `credits_after`, and the items `placed`
-/// grown and made.
+/// `path_experience`, the credits `credits_held` set to `credits_after`, the items `placed`
+/// grown and made, and the tradeskill entries `tradeskills` stored whole.
 pub fn turn_in_request(
   account account: AccountId,
   character_id character_id: store.CharacterId,
@@ -384,6 +384,7 @@ pub fn turn_in_request(
   placed placed: List(store.Placed),
   reputations reputations: List(store.HeldReputation),
   account_currencies account_currencies: List(store.AccountCurrencyChange),
+  tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   path_experience path_experience: store.PathExperience,
 ) -> store.Request {
@@ -416,6 +417,7 @@ pub fn turn_in_request(
     placed:,
     reputations:,
     account_currencies:,
+    tradeskills:,
     achievements:,
   ))
 }
@@ -559,6 +561,8 @@ pub fn own_request(
       ChangePath(..request, account_id:, character_id:, session_epoch:)
     ClaimDailyLogin(..) ->
       ClaimDailyLogin(..request, account_id:, character_id:, session_epoch:)
+    store.OpenBag(..) ->
+      store.OpenBag(..request, account_id:, character_id:, session_epoch:)
   }
 }
 

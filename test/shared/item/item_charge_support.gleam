@@ -480,7 +480,8 @@ pub fn applied(
     | store.UnlockPath(..)
     | store.ChangePath(..)
     | store.TurnInQuest(..)
-    | store.ClaimDailyLogin(..) -> panic as "only a spend or a delete is applied"
+    | store.ClaimDailyLogin(..)
+    | store.OpenBag(..) -> panic as "only a spend or a delete is applied"
   }
 }
 

@@ -6,6 +6,7 @@ import genesis_prime/character/achievement_earn
 import genesis_prime/character/experience
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/item/supply_satchel
+import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_take
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -148,9 +149,12 @@ import gleam/set.{type Set}
 ///   (genesis_prime/character/residence/skyplot_plots).
 /// - The entries of each GenericUnlockSet row, whose scope other than 0, entry count other than one
 ///   or entry without a row fails the load (genesis_prime/character/generic_unlock).
+/// - The loot bag index: the SalvageException flags of each Item2 and the Item2 types that have a
+///   Salvage row, which a salvage request is judged by (genesis_prime/character/loot_bag).
 pub fn all() -> List(store.Derivation) {
   [
     generic_unlock.derivation(),
+    loot_bag.derivation(),
     spell_tier.derivation(),
     appearance.derivation(),
     loadout.derivation(left_out: abilities_left_out),

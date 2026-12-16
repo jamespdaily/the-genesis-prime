@@ -1085,6 +1085,23 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         placed:,
         held_days:,
       )
+    store.OpenBag(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      bag:,
+      bag_after:,
+      placed:,
+    ) ->
+      open_bag(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        bag:,
+        bag_after:,
+        placed:,
+      )
     MoveItems(account_id:, character_id:, session_epoch:, moves:) ->
       move_items(pool:, account_id:, character_id:, session_epoch:, moves:)
     SplitItem(account_id:, character_id:, session_epoch:, source:, count:, to:) ->
@@ -1336,6 +1353,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       placed:,
       reputations:,
       account_currencies:,
+      tradeskills:,
       achievements:,
     ) ->
       turn_in_quest(
@@ -1359,6 +1377,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         placed:,
         reputations:,
         account_currencies:,
+        tradeskills:,
         achievements:,
       )
   }
@@ -1367,10 +1386,11 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
 /// A quest turned in: save_place.sql, then turn_in_rewards.sql, which also sets each standing
 /// of `reputations` to its total, then set_currency.sql for each of `currencies`, then
 /// add_account_currency.sql for `account_currencies` when there are any, then
-/// save_character_achievements.sql for `achievements` when there are any, in the one
-/// transaction of the character's row lock. The add and the achievements run only after the
+/// save_character_tradeskills.sql for `tradeskills` and save_character_achievements.sql for
+/// `achievements` when there are any, in the one
+/// transaction of the character's row lock. The add, the tradeskills and the achievements run only after the
 /// save and the rewards statement have each returned a row, so a stale, refused or repeated
-/// turn-in adds nothing; an achievement row that already holds its words is left as it is, and
+/// turn-in adds nothing; a tradeskill or achievement row that already holds its words is left as it is, and
 /// a check that refuses an entry rolls the whole turn-in back (`SaveRefused`).
 /// It answers `TurnedIn`, the credits held after, the stacks made in the order of the request
 /// and the total of each account currency it added to, when every statement changed its
@@ -1398,6 +1418,7 @@ fn turn_in_quest(
   placed placed: List(store.Placed),
   reputations reputations: List(store.HeldReputation),
   account_currencies account_currencies: List(store.AccountCurrencyChange),
+  tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
@@ -1502,6 +1523,13 @@ fn turn_in_quest(
           |> result.map(fn(returned) { returned.rows })
           |> result.map_error(Failed)
       })
+      use _ <- result.try(turn_in_tradeskills(
+        connection:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        tradeskills:,
+      ))
       use _ <- result.try(turn_in_achievements(
         connection:,
         account_id:,
@@ -1552,6 +1580,36 @@ fn turn_in_quest(
       }),
     )
   })
+}
+
+/// The tradeskill entries a turn-in saves, whole, in the turn-in's transaction: none when there
+/// are none; otherwise save_character_tradeskills.sql, which leaves a row that already holds the
+/// entry as it is. A character the statement does not find held fails the turn-in as the other
+/// statements do; a check that refuses an entry rolls the whole turn-in back (`SaveRefused`).
+fn turn_in_tradeskills(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: store.SessionEpoch,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+) -> Result(Nil, TurnInFailure) {
+  use <- bool.guard(when: tradeskills == [], return: Ok(Nil))
+  case
+    sql.save_character_tradeskills(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      list.map(tradeskills, fn(entry) { entry.tradeskill_id }),
+      list.map(tradeskills, fn(entry) { entry.experience }),
+      list.map(tradeskills, fn(entry) { entry.active }),
+    )
+  {
+    Ok(pog.Returned(rows: [sql.SaveCharacterTradeskillsRow(held: 0, ..)], ..))
+    | Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+    Ok(_) -> Ok(Nil)
+    Error(error) -> Error(Failed(error))
+  }
 }
 
 /// The achievement entries a turn-in saves, in the turn-in's transaction: none when there are
@@ -1933,6 +1991,59 @@ fn change_path(
       })
       |> items_answer(saved: fn(_) { ItemsSaved })
   }
+}
+
+/// An opened loot bag: open_bag.sql, answered with `ItemMade` and the guid of the stack it made
+/// when `placed.make` holds one and `ItemsSaved` when it holds none; a taken place that broke
+/// the table's unique key is `SaveRefused`.
+fn open_bag(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  bag bag: HeldItem,
+  bag_after bag_after: Int,
+  placed placed: store.Placed,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let Item2Id(item2) = placed.item2_id
+  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.open_bag(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      bag.item_guid,
+      bag.location,
+      bag.bag_index,
+      bag.stack_count,
+      bag_after,
+      item2,
+      list.map(placed.grow, fn(growth) { growth.item_guid }),
+      list.map(placed.grow, fn(growth) { growth.held_count }),
+      list.map(placed.grow, fn(growth) { growth.new_count }),
+      list.map(placed.make, fn(stack) { stack.location }),
+      list.map(placed.make, fn(stack) { stack.bag_index }),
+      list.map(placed.make, fn(stack) { stack.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [row] ->
+        case row.item_guid {
+          Some(item_guid) -> ItemMade(item_guid:)
+          None -> ItemsSaved
+        }
+      _ ->
+        panic as "the statement makes at most one stack: the rule gives one item"
+    }
+  })
 }
 
 /// A split: split_character_item.sql, answered with `ItemMade` and the new

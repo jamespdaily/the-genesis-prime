@@ -46,7 +46,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{Creature2Id, TradeskillId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/faction_level
@@ -435,7 +435,10 @@ fn learn(
   tradeskill_book.learn(
     book: state.held,
     tables: state.tables,
-    tradeskill_id:,
-    replaced_id:,
+    tradeskill_id: TradeskillId(tradeskill_id),
+    replaced: case replaced_id {
+      0 -> None
+      replaced_id -> Some(TradeskillId(replaced_id))
+    },
   )
 }

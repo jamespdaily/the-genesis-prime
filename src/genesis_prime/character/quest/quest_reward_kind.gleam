@@ -25,6 +25,7 @@
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
+import gleam/int
 
 /// What a rule reads a Quest2Reward row as.
 pub type Kind {
@@ -140,3 +141,12 @@ pub fn unread_type(kind: Kind) -> Result(Int, Nil) {
     | RotationEssence -> Error(Nil)
   }
 }
+
+/// Whether the row is one of a quest's choices (`Quest2Reward.flags` bit 0), which a turn-in
+/// names by its id.
+pub fn is_choice(reward reward: Quest2Reward) -> Bool {
+  int.bitwise_and(reward.flags, choice_flag) != 0
+}
+
+/// Quest2Reward flags bit 0: the row is a choice.
+const choice_flag = 1

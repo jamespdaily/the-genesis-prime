@@ -9,6 +9,7 @@
 import envoy
 import genesis_prime/platform/step/runtime
 import gleam/bool
+import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Name}
 import gleam/int
@@ -44,6 +45,7 @@ pub type Shared {
     run: String,
     template: String,
     admin: pog.Connection,
+    sweeper: process.Pid,
   )
 }
 
@@ -369,8 +371,8 @@ fn parent_of(path: String) -> String {
 /// `genesis_test_<pid>_...` whose pid no program on this machine holds. A run
 /// killed with its process group takes its watcher with it, so nothing else
 /// would drop them. A pid held by any program is kept, because its run may be
-/// going in another worktree.
-pub fn sweep(on shared: Shared) -> Nil {
+/// going in another worktree. Gives how many databases it found abandoned.
+pub fn sweep(on shared: Shared) -> Int {
   let assert Ok(listed) =
     psql(with: shared.settings, database: "postgres", arguments: [
       "-At",
@@ -383,11 +385,34 @@ pub fn sweep(on shared: Shared) -> Nil {
   let live_pids =
     string.split(programs, "\n")
     |> list.filter_map(fn(line) { int.parse(string.trim(line)) })
-  string.split(listed, "\n")
-  |> list.map(string.trim)
-  |> abandoned(live_pids:)
-  |> list.each(drop_abandoned(on: shared, name: _))
+  let names =
+    string.split(listed, "\n")
+    |> list.map(string.trim)
+    |> abandoned(live_pids:)
+  list.each(names, drop_abandoned(on: shared, name: _))
+  list.length(names)
 }
+
+/// The sweep, with a notice that says how many databases it swept and how long it took, so a
+/// reader of a run's log sees its cost apart from the template's build. It runs beside the tests
+/// (`build_shared`), so a crash of it only logs, and the next run's sweep drops what it left.
+pub fn sweep_and_log(shared: Shared) -> Nil {
+  let started = runtime.now().monotonic_ms
+  let swept = sweep(on: shared)
+  let took = runtime.now().monotonic_ms - started
+  notice("~ts", [
+    "swept "
+    <> int.to_string(swept)
+    <> " databases in "
+    <> int.to_string(took)
+    <> " ms",
+  ])
+  Nil
+}
+
+/// Writes a line to Erlang's logger at the notice level, the level the build's own line uses.
+@external(erlang, "logger", "notice")
+fn notice(format: String, arguments: List(String)) -> Dynamic
 
 /// Of these database names, those of runs that ended: named
 /// `genesis_test_<pid>_<rest>`, with a plain positive pid that is not in
@@ -453,6 +478,17 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
   string.trim(output) == "1"
 }
 
+/// Returns once the sweep that `build_shared` started for this run has ended, at once when it has
+/// ended already. A test that counts the abandoned databases it made waits here first, because the
+/// run's own sweep would otherwise drop them before the test's sweep lists them.
+pub fn wait_for_the_runs_sweep(on shared: Shared) -> Nil {
+  process.new_selector()
+  |> process.select_specific_monitor(process.monitor(shared.sweeper), fn(_down) {
+    Nil
+  })
+  |> open_wait.selected(what: "the run's sweep to end")
+}
+
 /// The Postgres backends open on `database`, in order.
 pub fn backends(on shared: Shared, database database: String) -> List(Int) {
   let assert Ok(pog.Returned(rows:, ..)) =
@@ -497,9 +533,30 @@ pub fn start_for_the_run(work: fn() -> a) -> Result(a, StartFailed) {
 @external(erlang, "database_support_ffi", "once")
 pub fn once(key: String, create: fn() -> a) -> a
 
+/// Whether `once` has already stored the value of `key` in this VM, so a call of `once` with it
+/// opens no build.
+@external(erlang, "database_support_ffi", "built")
+pub fn built(key: String) -> Bool
+
 fn create_shared() -> Shared {
+  build_shared(
+    run: "genesis_test_" <> run_identifier(),
+    sweeping: sweep_and_log,
+  )
+}
+
+/// Builds the state of the run named `run`: the watcher, the administration pool and the
+/// migrated template. `sweeping`, the sweep of abandoned databases, starts in a process of its
+/// own once the template is migrated and is not waited for: it drops one database at a time, and
+/// each drop waits for a checkpoint on the server CI runs, so a sweep of many databases could hold the
+/// build for tens of seconds (CI run 49757619082; the notice of `sweep_and_log` measures it). It
+/// owns nothing a test uses and is linked to nothing; a name clash with a database it has yet to
+/// drop cannot happen, because every name this run makes holds this VM's pid, which is alive.
+pub fn build_shared(
+  run run: String,
+  sweeping sweeping: fn(Shared) -> Nil,
+) -> Shared {
   let settings = settings()
-  let run = "genesis_test_" <> run_identifier()
   open_watcher(
     "cat >/dev/null
 exec >/dev/null 2>&1
@@ -521,15 +578,31 @@ done",
       pool_size: 4,
     ))
     as "the administration pool did not start"
+  // The sweeper exists now so `Shared` can name it, and holds back until the template is
+  // migrated: it is sent the finished `Shared` then.
+  let sweeper_waiting = process.new_subject()
+  let sweeper =
+    process.spawn_unlinked(fn() {
+      let finished = process.new_subject()
+      process.send(sweeper_waiting, finished)
+      sweeping(process.receive_forever(finished))
+    })
+  let sweeper_ready = process.receive_forever(sweeper_waiting)
   let shared =
-    Shared(settings:, run:, template: run <> "_template", admin: started.data)
-  sweep(on: shared)
+    Shared(
+      settings:,
+      run:,
+      template: run <> "_template",
+      admin: started.data,
+      sweeper:,
+    )
   let assert Ok(Nil) =
     execute(on: shared, sql: "create database \"" <> shared.template <> "\"")
     as "the template database was not created"
   let assert Ok(_) =
     migrate(with: settings, database: shared.template, arguments: [])
     as "the migrations did not apply to the template"
+  process.send(sweeper_ready, shared)
   shared
 }
 

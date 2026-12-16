@@ -2,7 +2,7 @@
 //// (`genesis_prime/unit/spell/item_use`). Expected values come from these places.
 //// - UseItem `0x1403998e0` and StartItemUseCast `0x140398cc0`: the item's spell is
 ////   ItemSpecial.spell4IdOnActivate of Item2.itemSpecialId00; the checks run in the
-////   order the prerequisite of Item2.prerequisiteId (17, UseItem), charges (25), level (26),
+////   order the prerequisite of Item2.prerequisiteId (17, UseItem), level (26, CheckCastCaster `0x1403afb10`), charges (25),
 ////   second place (always {300, 0xffffffff} unless the spell's targetType is 6; a second place the client never sends ends the connection
 ////   first, whatever else fails), then the quest checks when Item2.quest2IdActivationRequired is
 ////   set: a whole quest (objective -1) gives 29 in state 2 or 3 and 28 unless the
@@ -25,7 +25,7 @@ import genesis_prime/data/message/cast_result.{
 }
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/table/id.{
-  type Spell4Id, Item2Id, ItemSpecialId, Spell4Id,
+  type Item2Id, type Spell4Id, Item2Id, ItemSpecialId, Spell4Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_special
@@ -100,6 +100,41 @@ fn security_log(
   ])
 }
 
+/// The client's checks of an item in its order, as the cast rule runs them: the item's own
+/// (`check`), then, the rest of the spell's press check being the cast rule's, the level
+/// (`level_refusal`, which that check makes), then the late ones (`late_check`).
+fn checked_in_full(
+  tables tables: table_store.Tables,
+  item item: Item2Id,
+  charges charges: Int,
+  player_level player_level: Int,
+  quests quests: QuestView,
+  second_item second_item: ItemPlace,
+  target_checklist_index target_checklist_index: option.Option(Int),
+  prerequisite prerequisite: fn(Int) -> prerequisite.Verdict,
+) -> Result(id.Spell4Id, item_use.Refusal) {
+  use checked <- result.try(item_use.check(
+    tables:,
+    item:,
+    second_item:,
+    prerequisite:,
+  ))
+  let spell4_id = checked.spell4_id
+  case item_use.level_refusal(checked:, player_level:) {
+    Some(result) -> Error(item_use.Declined(spell4_id:, result:))
+    None ->
+      item_use.late_check(
+        tables:,
+        checked:,
+        charges:,
+        quests:,
+        target_checklist_index:,
+      )
+      |> result.map(fn(_) { spell4_id })
+      |> result.map_error(fn(result) { item_use.Declined(spell4_id:, result:) })
+  }
+}
+
 fn used(
   tables tables: table_store.Tables,
   item item: Int,
@@ -107,7 +142,7 @@ fn used(
   quests quests: QuestView,
   target target: option.Option(Int),
 ) -> Result(id.Spell4Id, item_use.Refusal) {
-  item_use.check(
+  checked_in_full(
     tables:,
     item: Item2Id(item),
     charges: 0,
@@ -149,7 +184,7 @@ pub fn an_item_casts_the_spell_its_item_special_names_test() -> Nil {
 
 pub fn a_non_proxy_item_still_casts_its_own_spell_test() -> Nil {
   use <- owned_test.run(10_000)
-  assert item_use.check(
+  assert checked_in_full(
       tables: character_tables.shared(),
       item: Item2Id(dep_item),
       charges: 1,
@@ -436,7 +471,7 @@ pub fn a_second_item_place_is_sent_only_for_an_item_on_item_spell_test() -> Nil 
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
   let check = fn(second_item) {
-    item_use.check(
+    checked_in_full(
       tables:,
       item: Item2Id(grenade),
       charges: 0,
@@ -516,8 +551,8 @@ pub fn a_charged_item_is_refused_25_only_at_0_charges_test() -> Nil {
         0,
         1,
         prerequisite.Passes,
-        refused(ItemCharges),
-        "charges (25) are tested before the level (26): the row's level is 50 and the player's 1",
+        refused(ItemTooHighLevel),
+        "the level (26) is refused in the spell's press check, before the charges (25): the row's level is 50 and the player's 1",
       ),
       ChargeRow(
         None,
@@ -545,7 +580,7 @@ pub fn a_charged_item_is_refused_25_only_at_0_charges_test() -> Nil {
           },
         ]),
       )
-      assert item_use.check(
+      assert checked_in_full(
           tables:,
           item: Item2Id(charged_item),
           charges: row.charges,
@@ -581,7 +616,7 @@ pub fn an_item_prerequisite_is_judged_before_the_level_test() -> Nil {
     #("requiredLevel", Integer(10)),
   ])
   let used_with = fn(verdict) {
-    item_use.check(
+    checked_in_full(
       tables:,
       item: Item2Id(grenade),
       charges: 0,
@@ -613,7 +648,7 @@ pub fn an_item_prerequisite_is_judged_before_the_level_test() -> Nil {
 
 pub fn an_item_with_no_prerequisite_is_not_judged_test() -> Nil {
   use <- owned_test.run(10_000)
-  assert item_use.check(
+  assert checked_in_full(
       tables: character_tables.shared(),
       item: Item2Id(generic_item),
       charges: 0,
@@ -632,7 +667,7 @@ pub fn a_second_item_place_the_client_never_sends_is_refused_whatever_the_level_
   use tables <- fixture_tables.changed(table: "Item2", id: grenade, with: [
     #("requiredLevel", Integer(10)),
   ])
-  assert item_use.check(
+  assert checked_in_full(
       tables:,
       item: Item2Id(grenade),
       charges: 0,
@@ -644,4 +679,51 @@ pub fn a_second_item_place_the_client_never_sends_is_refused_whatever_the_level_
     )
     == Error(NotSentByClient)
     as "a player below the item's level 10 is still sent no second place by the client: the body is not the client's"
+}
+
+/// The grenade with the charges and the quest that StartItemUseCast (`0x140398cc0`) tests after
+/// the spell's press check: the late checks refuse 25 for an item holding no charge, then the
+/// quest's 28. The level's 26 is not one of them: the spell's press check refuses it
+/// (`level_refusal`, CheckCastCaster `0x1403afb10`).
+pub fn the_late_checks_refuse_charges_25_before_level_26_before_the_quest_28_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use tables <- fixture_tables.changed(table: "Item2", id: grenade, with: [
+    #("maxCharges", Integer(99)),
+    #("requiredLevel", Integer(10)),
+  ])
+  let assert Ok(checked) =
+    item_use.check(
+      tables:,
+      item: Item2Id(grenade),
+      second_item: ItemPlace(location: 300, bag_index: 0xffffffff),
+      prerequisite: fn(_) { prerequisite.Passes },
+    )
+    as "the grenade passes the item's own checks"
+  let late = fn(charges) {
+    item_use.late_check(
+      tables:,
+      checked:,
+      charges:,
+      quests: quest_support.view_of(rows: []),
+      target_checklist_index: Some(0),
+    )
+  }
+  assert late(0) == Error(ItemCharges)
+    as "no charge left is 25 before the quest's 28"
+  assert late(1) == Error(ItemQuestRequirementsNotMet)
+    as "a charge left gives the quest's 28 (quest 4743 is not held), at any level"
+  assert item_use.level_refusal(checked:, player_level: 9)
+    == Some(ItemTooHighLevel)
+    as "a player below the item's level 10 is refused 26 by the spell's press check"
+  assert item_use.level_refusal(checked:, player_level: 10) == None
+    as "the level met refuses nothing"
+  assert item_use.late_check(
+      tables:,
+      checked:,
+      charges: 1,
+      quests: grenade_quest_accepted(),
+      target_checklist_index: Some(0),
+    )
+    == Ok(Nil)
+    as "the quest held, nothing refuses"
 }

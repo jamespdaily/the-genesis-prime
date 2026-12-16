@@ -22,6 +22,7 @@ import genesis_prime/data/message/character_info_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
@@ -71,6 +72,8 @@ pub type Intent {
   TitleShowRequest(title_id: Int)
   /// 0x0400, the use of the generic unlock of the held item at a place.
   GenericUnlock(request: GenericUnlockRequest)
+  /// 0x015E, the salvage of the held item at a place (a loot bag opens to its recorded contents).
+  ItemSalvage(request: ItemSalvageRequest)
   /// 0x06BD, the unlock of a path in the path window (the path is the message's 3 bits).
   PathUnlock(request: PathUnlockRequest)
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,

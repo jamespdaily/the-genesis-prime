@@ -162,62 +162,62 @@
 4877	4145	refused 28	kept	-
 4878	4146	no target	removed	-
 4879	4147	no target	removed	-
-4882	4149	refused 28	kept	-
+4882	4149	refused 285	kept	-
 4969	3055	effect	removed	-
-5061	4346	refused 28	kept	-
+5061	4346	refused 285	kept	-
 5484	4878	refused 285	kept	-
 5485	4879	refused 285	kept	-
-5561	5075	refused 28	kept	-
-5564	5351	refused 28	kept	-
+5561	5075	refused 89	kept	sample
+5564	5351	refused 285	kept	-
 5568	5251	refused 28	kept	-
-5598	5095	refused 28	kept	-
+5598	5095	refused 89	kept	-
 5599	5373	refused 28	kept	-
-5620	5441	refused 28	kept	-
+5620	5441	refused 285	kept	-
 5634	5745	refused 28	kept	-
 5636	5093	refused 28	kept	-
 5639	5471	refused 28	kept	-
-5663	5517	refused 28	kept	-
+5663	5517	refused 89	kept	-
 5664	5526	refused 28	kept	-
 5670	5539	no target	removed	-
 5714	5605	effect	kept	-
-5729	5645	refused 89	kept	sample
-5733	5640	refused 28	kept	-
+5729	5645	refused 89	kept	-
+5733	5640	refused 91	kept	sample
 5735	5642	refused 28	kept	-
 5738	5677	refused 28	kept	-
-5744	5689	refused 28	kept	-
+5744	5689	refused 89	kept	-
 5747	5705	refused 28	kept	-
 5756	6781	refused 28	kept	-
-5772	5743	refused 28	kept	-
-5816	5901	refused 28	kept	-
-5819	5901	refused 28	kept	-
+5772	5743	refused 285	kept	-
+5816	5901	refused 285	kept	-
+5819	5901	refused 285	kept	-
 5835	5956	cast	removed	sample
 5842	3056	no target	removed	-
 5843	3147	no target	removed	-
-5855	6035	refused 28	kept	-
-5856	6005	refused 28	kept	-
-5869	6065	refused 28	kept	-
+5855	6035	refused 89	kept	-
+5856	6005	refused 285	kept	-
+5869	6065	refused 285	kept	-
 5870	6080	refused 285	kept	-
 5871	6080	refused 285	kept	-
-5873	6101	refused 28	kept	-
-5894	6144	refused 28	kept	-
+5873	6101	refused 285	kept	-
+5894	6144	refused 285	kept	-
 5899	6169	refused 28	kept	-
-5901	6174	refused 28	kept	-
+5901	6174	refused 89	kept	-
 5903	6213	refused 285	kept	-
-5906	6243	refused 28	kept	-
+5906	6243	refused 285	kept	-
 5908	6258	refused 28	kept	-
 5910	6273	refused 28	kept	-
 5915	6320	refused 28	kept	-
-5917	6309	refused 28	kept	-
-5921	6333	refused 28	kept	-
+5917	6309	refused 285	kept	-
+5921	6333	refused 285	kept	-
 5923	48517	refused 285	kept	-
 5925	6388	refused 28	kept	-
-5934	6459	refused 28	kept	-
-5943	6529	refused 28	kept	-
+5934	6459	refused 285	kept	-
+5943	6529	refused 285	kept	-
 5946	6543	refused 28	kept	-
 5949	6547	refused 28	kept	-
 5952	6565	effect	kept	-
 5954	6570	refused 28	kept	-
-5956	6591	refused 28	kept	-
+5956	6591	refused 89	kept	-
 5959	6626	refused 28	kept	-
 5971	6904	refused 285	kept	-
 6003	7077	refused 285	kept	-
@@ -229,7 +229,7 @@
 6041	7152	not sent	-	-
 6043	3755	effect	removed	-
 6044	3754	effect	removed	-
-6067	7439	refused 28	kept	-
+6067	7439	refused 285	kept	-
 6068	6983	effect	removed	-
 6081	7782	refused 28	kept	-
 6085	8085	effect	removed	-
@@ -258,7 +258,7 @@
 6174	8228	refused 285	kept	-
 6176	8143	refused 28	kept	-
 6177	8144	refused 28	kept	-
-6180	7439	refused 28	kept	-
+6180	7439	refused 285	kept	-
 6182	8300	cast	removed	-
 6189	8160	not sent	-	-
 6193	8182	refused 285	kept	-
@@ -272,7 +272,7 @@
 6251	8264	refused 28	kept	-
 6252	8265	refused 28	kept	-
 6254	8277	refused 28	kept	-
-6256	8292	refused 28	kept	-
+6256	8292	refused 285	kept	-
 6258	8320	refused 28	kept	-
 6267	2060	effect	removed	-
 6268	2061	effect	removed	-
@@ -286,8 +286,8 @@
 6384	8199	effect	kept	-
 6392	12178	refused 28	kept	-
 6485	20034	effect	kept	-
-6487	19223	refused 28	kept	-
-6489	20156	refused 28	kept	-
+6487	19223	refused 285	kept	-
+6489	20156	refused 89	kept	-
 6508	22090	refused 151	kept	sample
 6509	22091	refused 151	kept	-
 6510	22092	refused 151	kept	-
@@ -295,17 +295,17 @@
 6639	22511	refused 285	kept	-
 6640	22512	refused 28	kept	-
 6644	22557	effect	kept	-
-6648	22604	refused 28	kept	-
-6654	22609	refused 28	kept	-
+6648	22604	refused 285	kept	-
+6654	22609	refused 285	kept	-
 6664	22644	refused 285	kept	-
 6696	22650	refused 285	kept	-
 6752	23253	effect	kept	-
 6753	23192	effect	kept	-
-6755	22868	refused 28	kept	-
+6755	22868	refused 151	kept	-
 6819	22990	refused 28	kept	-
 6875	23256	effect	kept	-
-6883	23229	refused 28	kept	-
-6887	23279	refused 28	kept	-
+6883	23229	refused 285	kept	-
+6887	23279	refused 285	kept	-
 6909	24007	refused 285	kept	-
 6912	24037	refused 28	kept	-
 6914	34776	effect	removed	-
@@ -314,56 +314,56 @@
 6917	24104	effect	kept	-
 6919	24135	effect	kept	-
 6930	25099	refused 28	kept	-
-6938	24501	refused 28	kept	-
+6938	24501	refused 89	kept	-
 6939	24523	refused 285	kept	-
-6941	24548	refused 28	kept	-
-6951	24580	refused 28	kept	-
-6953	24656	refused 28	kept	-
+6941	24548	refused 285	kept	-
+6951	24580	refused 105	kept	-
+6953	24656	refused 285	kept	-
 6960	24733	effect	kept	-
 6961	24734	effect	kept	-
-6989	24966	refused 28	kept	-
-6991	24951	refused 28	kept	-
+6989	24966	refused 285	kept	-
+6991	24951	refused 151	kept	-
 6992	24952	refused 28	kept	-
-7039	24580	refused 28	kept	-
+7039	24580	refused 105	kept	-
 7051	25128	effect	kept	-
 7063	25136	effect	removed	-
-7105	25207	refused 28	kept	-
+7105	25207	refused 285	kept	-
 7116	25196	refused 28	kept	-
-7117	25306	refused 28	kept	-
-7118	25306	refused 28	kept	-
-7119	25306	refused 28	kept	-
+7117	25306	refused 285	kept	-
+7118	25306	refused 285	kept	-
+7119	25306	refused 285	kept	-
 7121	25354	refused 285	kept	-
-7125	25250	refused 28	kept	-
-7127	25252	refused 28	kept	-
-7137	25298	refused 28	kept	-
+7125	25250	refused 89	kept	-
+7127	25252	refused 285	kept	-
+7137	25298	refused 285	kept	-
 7142	25315	refused 28	kept	-
-7146	25333	refused 28	kept	-
+7146	25333	refused 285	kept	-
 7187	25369	refused 28	kept	-
-7188	25371	refused 28	kept	-
-7189	25375	refused 28	kept	-
+7188	25371	refused 105	kept	-
+7189	25375	refused 285	kept	-
 7196	25392	refused 28	kept	-
-7198	25393	refused 28	kept	-
-7199	25399	refused 28	kept	-
-7200	25400	refused 28	kept	-
+7198	25393	refused 285	kept	-
+7199	25399	refused 285	kept	-
+7200	25400	refused 285	kept	-
 7204	25401	effect	kept	-
 7212	25414	effect	kept	-
-7214	25403	refused 28	kept	-
+7214	25403	refused 285	kept	-
 7218	25458	effect	kept	-
-7220	25463	refused 28	kept	-
+7220	25463	refused 285	kept	-
 7222	25503	refused 28	kept	-
-7225	25489	refused 28	kept	-
+7225	25489	refused 285	kept	-
 7226	25506	refused 28	kept	-
 7227	25506	refused 28	kept	-
 7233	25507	refused 28	kept	-
-7249	25560	refused 28	kept	-
+7249	25560	refused 105	kept	-
 7254	25587	refused 285	kept	-
 7258	25621	confirmed	kept	sample
-7281	25662	refused 28	kept	-
+7281	25662	refused 285	kept	-
 7300	25703	refused 285	kept	-
 7318	25765	refused 28	kept	-
-7331	25306	refused 28	kept	-
+7331	25306	refused 285	kept	-
 7359	25803	refused 28	kept	-
-7409	25801	refused 28	kept	-
+7409	25801	refused 285	kept	-
 8416	25818	refused 28	kept	-
 10618	25882	effect	kept	-
 11527	53307	refused 151	kept	-
@@ -388,15 +388,15 @@
 11546	53277	refused 151	kept	-
 11547	53279	refused 285	kept	-
 11548	53280	refused 151	kept	-
-12051	25887	refused 28	kept	-
-12052	25306	refused 28	kept	-
+12051	25887	refused 285	kept	-
+12052	25306	refused 285	kept	-
 12181	26073	refused 285	kept	-
 12217	26231	refused 285	kept	-
-12222	26246	refused 28	kept	-
+12222	26246	refused 89	kept	-
 12227	2666	refused 285	kept	-
 12229	26105	refused 285	kept	-
 12260	26294	effect	kept	-
-12277	26330	refused 28	kept	-
+12277	26330	refused 285	kept	-
 12288	26361	refused 285	kept	-
 12289	26363	refused 285	kept	-
 12290	26365	refused 285	kept	-
@@ -404,39 +404,39 @@
 12300	27791	refused 28	kept	-
 12301	27795	effect	kept	-
 12302	27797	effect	kept	-
-12325	26448	refused 28	kept	-
-12326	26447	refused 28	kept	-
+12325	26448	refused 285	kept	-
+12326	26447	refused 285	kept	-
 12329	26465	refused 28	kept	-
 12334	26470	refused 28	kept	-
 12340	26717	effect	kept	-
 12342	27791	effect	kept	-
-12394	26614	refused 28	kept	-
-12397	26576	refused 28	kept	-
+12394	26614	refused 285	kept	-
+12397	26576	refused 285	kept	-
 12399	26578	effect	kept	-
 12400	26580	refused 28	kept	-
 12402	1545	refused 105	kept	-
-12419	26593	refused 28	kept	-
-12422	26617	refused 28	kept	-
+12419	26593	refused 89	kept	-
+12422	26617	refused 285	kept	-
 12424	26616	refused 285	kept	-
 12435	26636	refused 167	kept	sample
-12436	26640	refused 28	kept	-
-12444	26663	refused 28	kept	-
+12436	26640	refused 285	kept	-
+12444	26663	refused 89	kept	-
 12452	26699	refused 28	kept	-
 12477	26797	refused 28	kept	-
 12504	26899	refused 285	kept	-
-12506	25378	refused 28	kept	-
+12506	25378	refused 105	kept	-
 12512	27053	refused 89	kept	-
 12548	27040	refused 285	kept	-
-12573	27237	refused 28	kept	-
+12573	27237	refused 285	kept	-
 12631	42389	refused 17	kept	sample
 12632	27373	refused 285	kept	-
-12635	24501	refused 28	kept	-
+12635	24501	refused 89	kept	-
 12638	27411	refused 285	kept	-
-12639	24501	refused 28	kept	-
+12639	24501	refused 89	kept	-
 12641	27419	refused 285	kept	-
 12650	27636	refused 285	kept	-
 12651	27634	refused 285	kept	-
-12689	27724	refused 28	kept	-
+12689	27724	refused 89	kept	-
 12704	27731	refused 28	kept	-
 12759	25726	refused 285	kept	-
 12769	27364	refused 285	kept	-

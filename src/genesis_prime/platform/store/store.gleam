@@ -1109,6 +1109,8 @@ pub type ItemsRequest {
   /// does) and each standing of `reputations` set to its value (the totals after the
   /// turn-in's gains) and each account currency of `account_currencies` raised by its
   /// amount, once the save and the rewards have changed their rows, and each entry of
+  /// `tradeskills` stored whole as `SaveTradeskills` stores it (a row that already holds it is
+  /// left as it is), and each entry of
   /// `achievements` stored whole as `SaveAchievements` stores it (a row that already holds its
   /// words is left as it is). Answered by `TurnedIn` with the credits held after, the rows made
   /// and the account totals after.
@@ -1132,6 +1134,7 @@ pub type ItemsRequest {
     placed: List(Placed),
     reputations: List(HeldReputation),
     account_currencies: List(AccountCurrencyChange),
+    tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
   )
   /// The daily login rewards claimed, all or none, in one transaction that holds the character's
@@ -1150,6 +1153,22 @@ pub type ItemsRequest {
     daily_login: HeldDailyLogin,
     placed: List(Placed),
     held_days: List(HeldDailyDay),
+  )
+  /// A loot bag opened, all or none, in one statement: only while the login is the character's
+  /// current one and the row of `bag` is held as `bag` holds it (and each stack of `placed.grow`
+  /// as its `held_count` holds it), the bag's row is deleted when `bag_after` is 0 or else set to
+  /// the stack count `bag_after`, each stack of `placed.grow` is raised and each of `placed.make`
+  /// inserted as `BuyFromVendor` does it. A yield that joins the bag's own stack is folded into
+  /// `bag_after` and is not in `placed.grow`. Answered by `ItemMade` with the guid of the stack made
+  /// when `placed.make` holds one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the
+  /// login is no longer current or a row was not as held.
+  OpenBag(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    bag: HeldItem,
+    bag_after: Int,
+    placed: Placed,
   )
 }
 
@@ -1503,7 +1522,7 @@ pub type ItemsAnswer {
   /// was the request's and each row was as the request held it.
   ItemsSaved
   /// A split's rows are saved, the new stack's row having this guid, the
-  /// database's identity for it.
+  /// database's identity for it; so is an opened loot bag's, the new stack being the yield's.
   ItemMade(item_guid: Int)
   /// A purchase's rows are saved: `amount` is what the character holds of the
   /// purchase's currency after the cost was taken, and `made` the new stacks, each with

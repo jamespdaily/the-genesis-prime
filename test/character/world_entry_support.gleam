@@ -36,6 +36,7 @@ import genesis_prime/platform/store/store.{
   Character, HeldItem, NameStands,
 }
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/sprint as sprint_rule
@@ -107,6 +108,7 @@ pub fn character_rules(
     tables:,
     numbers: spawn_support.numbers,
     drops: creature_drop.none(),
+    bag_contents: loot_bag_content.none(),
     loadout: character.loadout,
     account_id: AccountId(7),
     quests: quest_rules(),

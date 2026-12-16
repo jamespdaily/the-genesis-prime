@@ -57,6 +57,8 @@ RewardRotationContent
 RewardRotationEssence
 RewardTrack
 RewardTrackRewards
+Salvage
+SalvageException
 Spell4AoeTargetConstraints
 Spell4CCConditions
 Spell4Conditions

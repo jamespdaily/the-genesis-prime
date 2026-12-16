@@ -39,7 +39,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type ActionSets, type Character, type CharacterId,
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
 }
-import genesis_prime/shared/creature/creature_drop.{type DropList}
+import genesis_prime/shared/creature/creature_drop.{type Drop, type DropList}
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
@@ -299,6 +299,8 @@ pub type Waiting {
     facts: unit_facts.Facts,
     seq: Option(Int),
   )
+  /// The pick of the item a loot bag the character opens gives, among `drops`.
+  WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
 }
 
 /// Whether the end of an input has something to complete for the character: a quest the server

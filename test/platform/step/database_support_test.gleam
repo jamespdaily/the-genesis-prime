@@ -2,9 +2,12 @@
 //// load and are woken when it ends, whether it returns or crashes. The load a
 //// waiter waits for is not on the waiter's deadline: a key's waiters returned
 //// up to seconds after the load ended when they slept between tries.
-//// `database_support.sweep`: a run drops the databases of runs that ended.
+//// `database_support.sweep`: a run drops the databases of runs that ended, beside the tests: the
+//// build of the shared template never waits for it, and it says how many it dropped and how long
+//// it took.
 
 import gleam/erlang/process.{type Pid}
+import gleam/int
 import gleam/list
 import gleam/string
 import support/already_there
@@ -269,6 +272,8 @@ pub fn names_that_are_not_a_runs_are_never_swept_test() -> Nil {
 pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
+  // The run's own sweep drops every abandoned database it lists, so `dead` is made after it ended.
+  database_support.wait_for_the_runs_sweep(on: shared)
   // The run word of this VM (os pid and start time) is in every name, so a VM
   // that runs this test at the same time makes none of the same names; the
   // unique number alone counts from 1 in each VM.
@@ -288,7 +293,7 @@ pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
     name: _,
     options: "",
   ))
-  database_support.sweep(on: shared)
+  let swept = database_support.sweep(on: shared)
   let exists = database_support.database_exists(on: shared, name: _)
   let dead_left = exists(dead)
   let kept = [exists(own), exists(alive), exists(foreign)]
@@ -304,8 +309,110 @@ pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
   })
   assert dead_left == False
     as "the database of a run that ended was not dropped"
+  assert swept >= 1 as "the sweep counted the database of the run that ended"
   assert kept == [True, True, True]
     as "a database of this run, of a live pid or of no run was dropped"
+}
+
+/// The build of `shared` returns, and a database can be made from its template, while a sweep
+/// that never ends is still running. The game rule: a test that asks for the run's shared
+/// template waits for the template and for nothing else. Evidence: CI run 49757619082, where the
+/// sweep of the first VM's 11-second-old databases ran inside the one-time build, which took
+/// 55,590 ms against 5,004 ms in the first VM, and a test timed out at 60,000 ms. The sweep
+/// that never ends stands for that wait. The existing guard for what the sweep drops and keeps
+/// is `the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test`.
+pub fn the_shared_build_returns_while_the_leftover_sweep_is_still_running_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let sweeps = process.new_subject()
+  // The build runs in this process, so the probe's watcher, its pool and its databases end
+  // with the test.
+  let probe =
+    database_support.build_shared(
+      run: database_support.shared().run <> "_probe",
+      sweeping: fn(_shared) {
+        process.send(sweeps, process.self())
+        process.sleep_forever()
+      },
+    )
+  let sweeper = open_wait.received(from: sweeps, what: "the sweep to start")
+  assert process.is_alive(sweeper)
+    as "the sweep is still running when the build has returned"
+  let copy = database_support.new_database(on: probe)
+  assert database_support.database_exists(on: probe, name: copy)
+    as "a database was made from the template of the build that returned"
+  process.kill(sweeper)
+}
+
+/// A test that waits for the run's own sweep gets back only after that sweep has ended. The game
+/// rule: the run's background sweep drops every abandoned database it lists, so a test that
+/// counts the abandoned database it made must make it after the sweep has ended, or the sweep
+/// may drop it first and the count is 0. The sweep here never ends by itself; a helper ends it
+/// once the test has asked to wait.
+pub fn the_wait_for_the_runs_sweep_returns_only_after_the_sweep_has_ended_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let sweeps = process.new_subject()
+  let probe =
+    database_support.build_shared(
+      run: database_support.shared().run <> "_wait",
+      sweeping: fn(_shared) {
+        process.send(sweeps, process.self())
+        process.sleep_forever()
+      },
+    )
+  let sweeper = open_wait.received(from: sweeps, what: "the sweep to start")
+  let helpers = process.new_subject()
+  process.spawn(fn() {
+    let go = process.new_subject()
+    process.send(helpers, go)
+    process.receive_forever(go)
+    process.kill(sweeper)
+  })
+  let go = open_wait.received(from: helpers, what: "the helper to start")
+  process.send(go, Nil)
+  database_support.wait_for_the_runs_sweep(on: probe)
+  assert !process.is_alive(sweeper)
+    as "the wait returned while the sweep was still running"
+}
+
+/// The sweep says how many databases it dropped and how long it took, as one notice, so a
+/// reader of a run's log sees what the sweep cost apart from the template's build. Evidence: the
+/// same CI log, whose lines said the build was slow and not why.
+pub fn the_sweep_logs_how_many_databases_it_swept_and_how_long_it_took_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shared = database_support.shared()
+  // The run's own sweep drops every abandoned database it lists, so `dead` is made after it ended.
+  database_support.wait_for_the_runs_sweep(on: shared)
+  let dead =
+    "genesis_test_"
+    <> ended_pid()
+    <> "_1_"
+    <> string.replace(
+      database_support.unused_name(on: shared),
+      "genesis_test_",
+      "",
+    )
+  database_support.create_database(on: shared, name: dead, options: "")
+  let lines = process.new_subject()
+  let capture = log_capture.start(from: process.self(), into: lines)
+  database_support.sweep_and_log(shared)
+  log_capture.stop(capture)
+  let logged =
+    already_there.drained(
+      from: lines,
+      because: "the lines were logged by this process, which the capture reads as they are written",
+    )
+  let told = list.filter(logged, fn(line) { string.contains(line.1, "swept") })
+  let assert [#(level, text)] = told as "one line says what the sweep did"
+  assert level == "notice" as "the line is a notice"
+  let assert Ok(#(_, after)) = string.split_once(text, "swept ")
+  let assert Ok(#(count, rest)) = string.split_once(after, " databases in ")
+  let assert Ok(#(took, "")) = string.split_once(rest, " ms")
+    as { "the line ends with the milliseconds: " <> text }
+  let assert Ok(count) = int.parse(count) as { "a count in: " <> text }
+  let assert Ok(_) = int.parse(took) as { "a time in: " <> text }
+  assert count >= 1 as { "the database the test left is counted: " <> text }
+  assert !database_support.database_exists(on: shared, name: dead)
+    as "the database of the run that ended was dropped"
 }
 
 /// The pid of a program that has ended.

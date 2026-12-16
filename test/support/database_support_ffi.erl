@@ -1,9 +1,13 @@
 -module(database_support_ffi).
--export([once/2, lock_waiters/1, run_identifier/0, run_command/3, open_watcher/3, environment/1]).
+-export([once/2, built/1, lock_waiters/1, run_identifier/0, run_command/3, open_watcher/3, environment/1]).
 
 %% A build shorter than this prints nothing: the print is for the builds a reader of a slow run
 %% looks for, and some tests build a table each. The number is a cutoff for noise, not a measure.
 -define(SLOW_BUILD_MS, 1000).
+
+%% Whether once/2 has stored a value for Key.
+built(Key) ->
+    persistent_term:get({?MODULE, Key}, none) =/= none.
 
 %% Runs Create once in this VM, whichever test asks first, and gives every
 %% later caller the same value. The value lives in a persistent term, written

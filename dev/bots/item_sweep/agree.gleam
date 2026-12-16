@@ -5,6 +5,7 @@ import bots/item_sweep/expect.{type Expected}
 import bots/spell_sweep/answer as spell_answer
 import bots/spell_sweep/expect as spell_expect
 import genesis_prime/data/message/cast_result
+import genesis_prime/shared/spell/target_mechanic
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -14,12 +15,13 @@ import gleam/result
 pub type Gap {
   /// 285 where the rows name no refusal: the server's own answer for a spell it does not build.
   NotBuilt
-  /// 285 where the rows allow the refusal `first` (17, 151 or 281).
+  /// 285 where the rows allow the refusal `first` (17, 151, 281 or 28): the server's
+  /// not-built answer stands for the spell's checks, which come before the quest.
   NotBuiltBehind(first: Int)
-  /// A refusal the rows allow, but not their first: the earlier one is a prerequisite.
-  LaterRefusal(server: Int, first: Int)
   /// 105: the spell's range is under the distance the character stands from the creature.
   OutOfRange
+  /// 91: the spell is cast at the ground, and the bot picks no ground (it sends no unit).
+  NoGroundPicked
   /// 89: the spell is cast at a creature of a target group, which the creature is not in.
   OtherTargetGroup
   /// 180: an item earlier in the run taught the same schematic.
@@ -45,14 +47,14 @@ pub type Hidden {
 
 /// The number of answers of each class of gap in the run.
 pub const gap_counts: List(#(Gap, Int)) = [
-  #(NotBuilt, 1400),
+  #(NotBuilt, 1402),
   #(NotBuiltBehind(first: 17), 72),
-  #(NotBuiltBehind(first: 151), 272),
-  #(NotBuiltBehind(first: 281), 15),
-  #(LaterRefusal(server: 28, first: 151), 5),
-  #(LaterRefusal(server: 28, first: 281), 7),
-  #(OutOfRange, 6),
-  #(OtherTargetGroup, 2),
+  #(NotBuiltBehind(first: 151), 271),
+  #(NotBuiltBehind(first: 281), 18),
+  #(NotBuiltBehind(first: 28), 50),
+  #(OutOfRange, 11),
+  #(NoGroundPicked, 1),
+  #(OtherTargetGroup, 18),
   #(SchematicTaught, 1),
   #(NotInBag, 1),
 ]
@@ -84,7 +86,8 @@ pub fn hidden_count(hidden hidden: Hidden) -> Int {
 /// item asks for more than the bot's level, and the quest check (28) when the item asks for a
 /// quest the bot does not hold. The charges (25) never refuse: the bot is granted the item with
 /// all of its charges. The prerequisites (17, 151, 281) depend on the bot's state, which the
-/// sweep does not evaluate.
+/// sweep does not evaluate, but for a caster prerequisite that asks only for no combat, which
+/// the bot meets (`expect.refusals` leaves its 151 out).
 fn certain(refusals refusals: List(Int)) -> List(Int) {
   list.filter(refusals, fn(result) {
     result == cast_result.to_value(cast_result.ItemTooHighLevel) || result == 28
@@ -161,14 +164,17 @@ fn refused(
     [first, ..], _ if first == result -> Agrees
     _, _ if explained -> Agrees
     [], _ if result == not_built -> Gap(gap: NotBuilt)
-    [first, ..], _ if result == not_built ->
-      case is_prerequisite(result: first) {
-        True -> Gap(gap: NotBuiltBehind(first:))
-        False -> not_named
-      }
+    [first, ..], _ if result == not_built -> Gap(gap: NotBuiltBehind(first:))
     [first, ..], _ ->
       case is_prerequisite(result: first) && list.contains(refusals, result) {
-        True -> Gap(gap: LaterRefusal(server: result, first:))
+        True ->
+          Differs(
+            why: "the server refused "
+            <> int.to_string(result)
+            <> " and the client's rows put "
+            <> int.to_string(first)
+            <> " first",
+          )
         False -> other(row:, result:, not_named:)
       }
     [], _ -> other(row:, result:, not_named:)
@@ -184,6 +190,7 @@ fn other(
   let teaches = list.contains(row.effect_types, schematic_effect)
   case result {
     105 if row.target_max_range <. distance -> Gap(gap: OutOfRange)
+    91 if row.kind == target_mechanic.Ground -> Gap(gap: NoGroundPicked)
     89 if row.cast_group_id != 0 -> Gap(gap: OtherTargetGroup)
     180 if teaches -> Gap(gap: SchematicTaught)
     _ -> not_named

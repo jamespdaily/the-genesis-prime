@@ -2271,6 +2271,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x015E
+name = "item_salvage_request"
+direction = "client_to_server"
+evidence = "opcode.0x15e"
+summary = "the client's salvage of the held item at a place: the place and the item's guid; the client sends it only after its own checks (CanSalvageItem 0x1403d67d0) allow it, for a right-click only on an item whose SalvageException row holds flags bit 0, and sets no wait for it"
+fields = [
+  { name = "place", kind = "record", record = "item_place", evidence = "opcode.0x15e", named_by = "opcode.0x15e" },
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x15e", named_by = "opcode.0x15e" },
+]
+
+[[message]]
 id = 0x012A
 name = "supply_satchel_move_in"
 direction = "client_to_server"

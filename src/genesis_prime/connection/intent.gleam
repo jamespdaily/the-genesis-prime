@@ -296,6 +296,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.TitleShowRequest(title_id: message.title_id))
     client_message.GenericUnlockRequest(message:) ->
       ByCharacter(character.GenericUnlock(request: message))
+    client_message.ItemSalvageRequest(message:) ->
+      ByCharacter(character.ItemSalvage(request: message))
     client_message.PathUnlockRequest(message:) ->
       ByCharacter(character.PathUnlock(request: message))
     client_message.PathChangeRequest(message:) ->

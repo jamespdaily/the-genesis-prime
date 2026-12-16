@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, TitleShow, GenericUnlock, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, TitleShow, GenericUnlock, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -78,6 +78,7 @@ import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move
+import genesis_prime/data/message/item_salvage_request
 import genesis_prime/data/message/item_split
 import genesis_prime/data/message/item_use
 import genesis_prime/data/message/loot_vacuum
@@ -226,6 +227,8 @@ pub type Feature {
   /// The client's use of the generic unlock of a held item, 0x0400
   /// (genesis_prime/character/generic_unlock).
   GenericUnlock
+  /// The client's salvage of a held item, 0x015E (genesis_prime/character/loot_bag).
+  ItemSalvage
   /// The client's request to unlock a path in the path window, 0x06BD
   /// (genesis_prime/character/path_window).
   PathUnlock
@@ -583,6 +586,14 @@ const table = [
     generic_unlock_request.message_id,
     InsideWorldMessage,
     GenericUnlock,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    item_salvage_request.message_id,
+    InsideWorldMessage,
+    ItemSalvage,
     Character,
     [],
     [AtWorld],

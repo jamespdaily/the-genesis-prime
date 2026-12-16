@@ -149,6 +149,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
         <> content_support.list_of(creature: 1)
         <> ", 10, 'server_choice', 5, 3)",
     ),
+    Row(
+      "loot_bag_content",
+      "insert into loot_bag_content (bag_item2_id, item2_id, kills, drops, page_url, captured, source) values (1, 2, 10, 3, 'u', '20170902095552', 'retail_record')",
+    ),
   ]
   assert list.sort(list.map(rows, fn(row) { row.table }), string.compare)
     == string.split(content_support.psql(database:, sql: content_tables), "\n")
