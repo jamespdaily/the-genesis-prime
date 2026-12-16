@@ -216,6 +216,7 @@ QuestDirectionEntry	1104	WorldZone	2504
 QuestDirectionEntry	1105	WorldZone	2503
 QuestDirectionEntry	3093	WorldZone	1764
 QuestDirectionEntry	3095	WorldZone	1765
+SalvageException	692	Item2	81062
 Spell4Base	16242	Class	16
 Spell4Base	16243	Class	16
 Spell4Base	16244	Class	16

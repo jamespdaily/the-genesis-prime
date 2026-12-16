@@ -107,6 +107,7 @@ import genesis_prime/shared/combat/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/creature/creature_kind.{Kind, Kinds}
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn
@@ -179,6 +180,7 @@ pub fn settings() -> game_connection.Settings {
     zone_welcomes: zone_welcome_support.none(),
     vendors: vendor.none(),
     drops: creature_drop.none(),
+    bag_contents: loot_bag_content.none(),
     creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,
     visibility: dict.new(),

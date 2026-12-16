@@ -240,9 +240,6 @@ const no_quantity = 24
 /// The client's code for a buy over the credits held (Vendor_NotEnoughCash).
 const not_enough_cash = 20
 
-/// The client's code for a buy the inventory has no place for (Item_InventoryFull).
-const inventory_full = 27
-
 /// The reason a vendor purchase's items are shown for (Item.CodeEnumItemUpdateReason 7,
 /// Vendor): the client shows "Bought <item>".
 const vendor_reason = 7
@@ -631,7 +628,7 @@ fn asked(
         items_bought:,
         item2_id:,
         logged:,
-        code: inventory_full,
+        code: inventory.inventory_full,
         said: "bag full: no room for ",
         lost: "the bags have no room for it",
       ))

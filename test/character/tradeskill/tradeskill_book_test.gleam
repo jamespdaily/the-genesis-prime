@@ -25,11 +25,13 @@ import genesis_prime/character/tradeskill/tradeskill_book.{
   AlreadyActive, AtMax, CannotReplaceItself, Learned, NoTradeskillRow,
   NotTrainable, Refused, ReplacedNotActive, ReplacedNotTrainable, SwapBelowMax,
 }
+import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/store/store.{type HeldTradeskill, HeldTradeskill}
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 import support/character_tables
 import support/tradeskill_learn_support as learning
@@ -142,8 +144,11 @@ fn learned_by_id(
     tradeskill_book.learn(
       book:,
       tables: character_tables.shared(),
-      tradeskill_id:,
-      replaced_id:,
+      tradeskill_id: TradeskillId(tradeskill_id),
+      replaced: case replaced_id {
+        0 -> None
+        replaced_id -> Some(TradeskillId(replaced_id))
+      },
     )
   {
     Learned(book:, changes:) -> Learned(book: by_id(book), changes:)

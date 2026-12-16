@@ -235,6 +235,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/item_moved.gleam",
       "src/genesis_prime/data/message/item_place.gleam",
       "src/genesis_prime/data/message/item_removed.gleam",
+      "src/genesis_prime/data/message/item_salvage_request.gleam",
       "src/genesis_prime/data/message/item_split.gleam",
       "src/genesis_prime/data/message/item_use.gleam",
       "src/genesis_prime/data/message/item_visual.gleam",

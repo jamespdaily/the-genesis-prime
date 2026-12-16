@@ -350,6 +350,7 @@ pub fn every_store_write_behind_a_held_row_ends_before_the_deadline_test() -> Ni
       placed: [],
       reputations: [],
       account_currencies: [],
+      tradeskills: [],
       achievements: [],
       path_experience: character_support.no_path_experience,
     ),

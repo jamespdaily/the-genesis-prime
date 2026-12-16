@@ -36,6 +36,7 @@ import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/table/id.{type Item2Id}
@@ -175,6 +176,8 @@ pub type Message {
   DailyLoginRequested
   /// The client asked to unlock what the item at `request.place` gives the account (0x0400).
   GenericUnlockRequested(request: GenericUnlockRequest)
+  /// The client asked to salvage or open the item at `request.place` (0x015E).
+  ItemSalvageRequested(request: ItemSalvageRequest)
   /// The end of one input of the connection, which the host sends where
   /// `quest_turn_in.completing` runs today: the next quest the server owes the player
   /// completed is taken and asked for, and with none owed the next drop a kill owes them is

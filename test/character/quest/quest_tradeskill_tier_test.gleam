@@ -33,6 +33,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/result
 import support/character_rule_driver_support as driver
 import support/client_tables
@@ -79,8 +80,8 @@ fn trainable(tables tables: table_store.Tables) -> List(Int) {
       tradeskill_book.learn(
         book: [],
         tables:,
-        tradeskill_id: row.id,
-        replaced_id: 0,
+        tradeskill_id: TradeskillId(row.id),
+        replaced: None,
       )
     {
       Learned(..) -> Ok(row.id)

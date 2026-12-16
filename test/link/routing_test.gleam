@@ -580,6 +580,8 @@ const owners = [
   // The choice of the shown title and the claim of the daily login rewards, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x078E, Character, []),
   #(InsideWorldMessage, 0x078F, Character, []),
+  // The salvage of a held item, which the character takes with no unit fact.
+  #(InsideWorldMessage, 0x015E, Character, []),
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.

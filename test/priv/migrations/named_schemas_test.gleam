@@ -60,6 +60,7 @@ const table_schemas = [
   #("game_number_name", "content"),
   #("held_objective", "content"),
   #("kill_objective", "content"),
+  #("loot_bag_content", "content"),
   #("projector_landing", "content"),
   #("retail_drop_import", "content"),
   #("retail_giver_import", "content"),
