@@ -10,12 +10,14 @@ import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/gate
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_info
-import genesis_prime/data/table/id.{Creature2DisplayInfoId, Creature2Id, Spell4Id}
+import genesis_prime/data/table/id.{
+  Creature2DisplayInfoId, Creature2Id, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/spawn
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/spell_area
 import gleam/int
 import gleam/list
@@ -23,6 +25,7 @@ import gleam/option.{None, Some}
 import support/client_tables
 import support/database_support
 import support/driven_time
+import support/fixed_seed
 import support/game_wire_support
 import support/login_support
 
@@ -49,10 +52,7 @@ pub type ClassRun {
 /// Where the character and the creature it is pressed at stand at the entry, as its 0x262
 /// messages place them.
 pub type Scene {
-  Scene(
-    caster: #(Float, Float, Float),
-    creature: #(Float, Float, Float),
-  )
+  Scene(caster: #(Float, Float, Float), creature: #(Float, Float, Float))
 }
 
 /// The abilities of the class at the faction, from the client's raw rows.
@@ -117,10 +117,7 @@ pub fn run_class(
   )
 }
 
-fn scene_of(
-  frames frames: List(Frame),
-  creature creature: Int,
-) -> Scene {
+fn scene_of(frames frames: List(Frame), creature creature: Int) -> Scene {
   let assert Ok(created) =
     game_client.creatures_created_in(frames:)
     |> list.find(fn(created) { created.unit_id == creature })
@@ -134,7 +131,12 @@ fn scene_of(
 /// The six classes' sweeps at the faction, made once for the run.
 pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
   database_support.once("spell_sweep_run_" <> int.to_string(faction_id), fn() {
-    list.map(gate.classes, fn(class_id) { run_class(class_id:, faction_id:) })
+    // The run is made once and shared by the tests, so the first to ask would give its name
+    // and salt to the dice of every sweep: the sweep's answers are held to a baseline and
+    // must not depend on either.
+    fixed_seed.under(name: "spell sweep run 1", run: fn() {
+      list.map(gate.classes, fn(class_id) { run_class(class_id:, faction_id:) })
+    })
   })
 }
 

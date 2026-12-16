@@ -172,6 +172,20 @@ pub fn name_the_seed(name name: String) -> Nil {
   }
 }
 
+/// Runs `run` with the calling body's seeds made from the fixed `name` and no salt, so a
+/// result the run shares between tests (one made once for the VM) rolls the same dice
+/// whichever test asks first and whatever salt a repeat gives; the body's own name, salt,
+/// seed name and log are put back after.
+pub fn under(name name: String, run run: fn() -> a) -> a {
+  let before = current()
+  let log = new_log()
+  enter(name:, salt: "", log:)
+  let made = run()
+  drop_log(log)
+  put_body(before.name, before.salt, before.seed_name, before)
+  made
+}
+
 /// Makes the calling process the body of the test `name`, under `salt`, with its
 /// seeds told to `log`.
 pub fn enter(name name: String, salt salt: String, log log: Log) -> Nil {

@@ -408,3 +408,42 @@ pub fn a_fresh_node_gets_the_seeds_of_the_body_that_started_it_test() -> Nil {
     })
   })
 }
+
+pub fn a_run_under_a_fixed_name_rolls_the_same_dice_whatever_the_bodys_name_and_salt_and_leaves_them_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let seed_in = fn() {
+    next_seed_of(fixed_seed.scripts(listener: "game", over: planted_scripts()))
+  }
+  let under_s =
+    under_salt_s(fn() { fixed_seed.under(name: "fixed", run: seed_in) })
+  let under_t =
+    owned_test.run_under_salt(salt: "t", timeout_ms: 60_000, body: fn() {
+      fixed_seed.under(name: "fixed", run: seed_in)
+    })
+  assert under_s == under_t
+    as "a run under a fixed name rolls the same dice under two salts"
+  assert under_s
+    == bit_array.base16_encode(
+      seed.bytes(fixed_seed.seed_of(
+        name: "fixed",
+        salt: "",
+        seed_name: "",
+        listener: "game",
+        ordinal: 1,
+      )),
+    )
+    as "the dice are those of the fixed name, no salt and no seed name"
+  let after =
+    under_salt_s(fn() {
+      let _inside = fixed_seed.under(name: "fixed", run: seed_in)
+      seed_in()
+    })
+  assert after
+    == seed_hex_of(
+      test_name: "a_run_under_a_fixed_name_rolls_the_same_dice_whatever_the_bodys_name_and_salt_and_leaves_them_test",
+      seed_name: "",
+      listener: "game",
+      ordinal: 1,
+    )
+    as "the body's own name and salt are back after the run"
+}
