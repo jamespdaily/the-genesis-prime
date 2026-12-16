@@ -62,7 +62,7 @@ pub const creature_checklist_type = 5
 /// The Achievement type of a counter of kills: its objectId is the creature, its value the kills.
 pub const kill_counter_type = 1
 
-/// The Achievement type of a counter of creatures that a TargetGroup holds, killed or used.
+/// The Achievement type of a counter of creatures that a TargetGroup holds, killed.
 pub const group_counter_type = 2
 
 /// The Achievement type of a checklist-free level row: the player reaches the level.
