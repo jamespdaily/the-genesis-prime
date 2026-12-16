@@ -14,11 +14,11 @@ import genesis_prime/data/table/id.{
   Creature2DisplayInfoId, Creature2Id, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/spell_area
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -45,15 +45,8 @@ pub type ClassRun {
     faction_id: Int,
     slots: Int,
     expected: List(Expected),
-    scene: Scene,
     sweep: spell_sweep.Sweep,
   )
-}
-
-/// Where the character and the creature it is pressed at stand at the entry, as its 0x262
-/// messages place them.
-pub type Scene {
-  Scene(caster: #(Float, Float, Float), creature: #(Float, Float, Float))
 }
 
 /// The abilities of the class at the faction, from the client's raw rows.
@@ -113,19 +106,7 @@ pub fn run_class(
     faction_id:,
     slots: spell_sweep.bag_slots(entry: frames),
     expected:,
-    scene: scene_of(frames:, creature:),
     sweep: swept,
-  )
-}
-
-fn scene_of(frames frames: List(Frame), creature creature: Int) -> Scene {
-  let assert Ok(created) =
-    game_client.creatures_created_in(frames:)
-    |> list.find(fn(created) { created.unit_id == creature })
-    as "the entry creates the creature the sweep presses at"
-  Scene(
-    caster: game_client.placed_at(game_client.unit_create_player_in(frames:)),
-    creature: game_client.placed_by_tail(tail: created.tail),
   )
 }
 
@@ -134,8 +115,8 @@ pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
   database_support.once("spell_sweep_run_" <> int.to_string(faction_id), fn() {
     // The run is made once and shared by the tests, so the first to ask would give its name
     // and salt to the dice of every sweep: the sweep's answers are held to a baseline and
-    // must not depend on either.
-    fixed_seed.under(name: "spell sweep run 1", run: fn() {
+    // must not depend on either. The name is not chosen from any line's answer.
+    fixed_seed.under(name: "spell sweep run", run: fn() {
       list.map(gate.classes, fn(class_id) { run_class(class_id:, faction_id:) })
     })
   })
@@ -172,7 +153,7 @@ pub type Why {
 /// reaches the creature at that go or the spell has no area: the line is then unexplained.
 pub fn why_no_target(
   tables tables: table_store.Tables,
-  scene scene: Scene,
+  scene scene: spell_sweep.PressScene,
   spell4_id spell4_id: Int,
 ) -> Result(Why, Nil) {
   use spell <- result.try(
@@ -198,13 +179,19 @@ pub fn why_no_target(
   }
 }
 
-/// `ReachesNone` when the first go's area does not reach the creature at 12 m from the
-/// caster, which faces it.
+/// `ReachesNone` when the first go's area does not reach the creature where the frames placed it
+/// at the press, with the caster facing it (the server's own scene choice, not the client's).
+/// A creature that was dead or in a fight at the press stands where the frames last placed it
+/// and moves on, so the line is then unexplained.
 fn reaches_none(
   tables tables: table_store.Tables,
-  scene scene: Scene,
+  scene scene: spell_sweep.PressScene,
   spell spell: spell_area.SpellArea,
 ) -> Result(Why, Nil) {
+  use <- bool.guard(
+    !scene.creature_alive || scene.creature_fighting,
+    Error(Nil),
+  )
   let assert Ok(creature) = creature2.get(tables, Creature2Id(ring_creature))
     as "the ring's creature has a Creature2 row"
   let assert Ok(display) =

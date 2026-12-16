@@ -207,8 +207,8 @@ fn yaws_before_the_first_press(sent sent: List(Frame)) -> List(Int) {
 
 /// The bot turns to the creature before a Caster-kind press: a 0x637 that sets the player's
 /// facing toward the creature's place, from the player's own place, comes before the first 0x9a.
-/// The server aims a spell's hit shape from the caster's facing, and the client's player faces
-/// the creature it fights.
+/// The server aims a spell's hit shape from the caster's facing. Facing the creature is the
+/// server's own choice of scene, a marked guess: the client sets no facing for a Caster-kind spell.
 pub fn the_bot_faces_the_creature_before_a_caster_kind_press_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("scripted_peer")

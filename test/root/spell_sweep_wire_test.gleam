@@ -302,6 +302,12 @@ pub fn the_factions_test_compares_full_answers_test() -> Nil {
   })
 }
 
+fn pressed_scene(row row: spell_sweep.Row) -> spell_sweep.PressScene {
+  let assert Some(scene) = row.scene
+    as { name_of(row:) <> " is a Caster-kind press and records its scene" }
+  scene
+}
+
 fn caster_rows_of(
   runs runs: List(ClassRun),
 ) -> List(#(ClassRun, spell_sweep.Row)) {
@@ -351,11 +357,13 @@ pub fn the_caster_lines_that_were_no_target_now_answer_cast_or_effect_test() -> 
     }
 }
 
-/// Every Caster-kind line that still answers "no target" at the Exile has a reason from the
-/// client's rows: its first go strikes no unit (a Proxy spell for its children, or a property
-/// of the caster), finds only the caster's allies where the character stands with none, or
-/// selects from an area that does not reach the creature 12 m away. The three Targeted
-/// Esper buffs (32820, 32821 and 32823) are Targeted, not Caster-kind, and are left out.
+/// Every Caster-kind line pressed with the creature alive and out of a fight that still answers
+/// "no target" at the Exile has a reason from the client's rows: its first go strikes no unit
+/// (a Proxy spell for its children, or a property of the caster), finds only the caster's
+/// allies where the character stands with none, or selects from an area that does not reach
+/// the creature where the frames placed it. A line pressed in a fight is held to no reason, and
+/// the three Targeted Esper buffs (32820, 32821 and 32823) are Targeted, not Caster-kind; the
+/// sweep's gaps state both.
 pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -365,20 +373,56 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
       caster_rows_of(runs: spell_sweep_support.run_of(
         faction_id: spell_sweep_support.gate_faction,
       )),
-      fn(entry) { { entry.1 }.answer == answer.NoTargetInReach },
+      fn(entry) {
+        let scene = pressed_scene(row: entry.1)
+        { entry.1 }.answer == answer.NoTargetInReach
+        && scene.creature_alive
+        && !scene.creature_fighting
+      },
     )
   assert rows != [] as "some Caster-kind abilities answer no target"
   let tables = client_tables.shared()
   list.each(rows, fn(entry) {
-    let #(run, row) = entry
+    let #(_, row) = entry
     assert spell_sweep_support.why_no_target(
         tables:,
-        scene: run.scene,
+        scene: pressed_scene(row:),
         spell4_id: row.expected.spell4_id,
       )
       != Error(Nil)
       as { name_of(row:) <> " has a reason to find no unit" }
   })
+  let assert Ok(reached_none) =
+    list.find(rows, fn(entry) {
+      spell_sweep_support.why_no_target(
+        tables:,
+        scene: pressed_scene(row: entry.1),
+        spell4_id: { entry.1 }.expected.spell4_id,
+      )
+      == Ok(spell_sweep_support.ReachesNone)
+    })
+    as "some no-target line pressed at home is explained by an area that does not reach the creature"
+  let row = reached_none.1
+  let home = pressed_scene(row:)
+  assert spell_sweep_support.why_no_target(
+      tables:,
+      scene: spell_sweep.PressScene(..home, creature_fighting: True),
+      spell4_id: row.expected.spell4_id,
+    )
+    == Error(Nil)
+    as {
+      name_of(row:) <> " pressed in a fight has no reason from the home scene"
+    }
+  assert spell_sweep_support.why_no_target(
+      tables:,
+      scene: spell_sweep.PressScene(..home, creature_alive: False),
+      spell4_id: row.expected.spell4_id,
+    )
+    == Error(Nil)
+    as {
+      name_of(row:)
+      <> " pressed with the creature dead has no reason from the home scene"
+    }
 }
 
 /// A Ground ability is listed "not pressable, client sends 0x009B": the schema has no 0x9B,
