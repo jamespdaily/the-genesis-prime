@@ -9,7 +9,6 @@ import bots/game_client
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/challenge_event
 import genesis_prime/data/message/challenge_records
-import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import gleam/option.{None}
 import support/driven_time
@@ -38,10 +37,6 @@ const event_id = 0x00C6
 
 /// The one reward track entry the completion sends.
 const reward_track_id = 0x07CD
-
-fn ids(frames frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(frame) { frame.message_id })
-}
 
 pub fn a_challenge_plays_on_the_wire_with_the_log_the_update_and_the_result_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -78,8 +73,12 @@ pub fn a_challenge_plays_on_the_wire_with_the_log_the_update_and_the_result_test
     challenge_choice.encode(ChallengeChoice(challenge_id: challenge, choice: 1))
   game_client.send_world(game:, message_id: 0x00C5, body:)
   let #(started_frames, have) = read_settled(time:, game:, have:)
-  assert ids(started_frames) == [records_id, event_id]
-    as "a start is answered with the active record and kind 1, and nothing else"
+  assert list.map(started_frames, fn(frame) { frame.message_id })
+    |> list.filter(fn(id) {
+      id == records_id || id == event_id || id == reward_track_id
+    })
+    == [records_id, event_id]
+    as "a start is answered with the active record and kind 1 and no other challenge frame; the other frames the read holds are the world's (the player's own 0x262 may arrive in it)"
   let assert [active] =
     bot_frames.decoded(started_frames, records_id, challenge_records.decode)
   let assert [active_record] = active.records
