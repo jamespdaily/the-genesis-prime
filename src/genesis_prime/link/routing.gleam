@@ -66,9 +66,12 @@ import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/dialog_responses_shown
 import genesis_prime/data/message/fell_below_floor
 import genesis_prime/data/message/frame_time_report
+import genesis_prime/data/message/friendship_add_by_identity
 import genesis_prime/data/message/friendship_add_request
+import genesis_prime/data/message/friendship_invite_response
 import genesis_prime/data/message/friendship_remove_by_identity
 import genesis_prime/data/message/friendship_remove_by_name
+import genesis_prime/data/message/friendship_set_note
 import genesis_prime/data/message/game_hello_reply
 import genesis_prime/data/message/generic_unlock_request
 import genesis_prime/data/message/graphics_report
@@ -816,6 +819,30 @@ const table = [
   ),
   Row(
     friendship_remove_by_name.message_id,
+    InsideWorldMessage,
+    Friendship,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    friendship_invite_response.message_id,
+    InsideWorldMessage,
+    Friendship,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    friendship_set_note.message_id,
+    InsideWorldMessage,
+    Friendship,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    friendship_add_by_identity.message_id,
     InsideWorldMessage,
     Friendship,
     Character,

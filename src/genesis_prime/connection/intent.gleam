@@ -290,6 +290,16 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(
         character.Friendship(asked: friendship.RemoveByName(message:)),
       )
+    client_message.FriendshipInviteResponse(message:) ->
+      ByCharacter(
+        character.Friendship(asked: friendship.AnswersInvite(message:)),
+      )
+    client_message.FriendshipSetNote(message:) ->
+      ByCharacter(character.Friendship(asked: friendship.SetsNote(message:)))
+    client_message.FriendshipAddByIdentity(message:) ->
+      ByCharacter(
+        character.Friendship(asked: friendship.AddsByIdentity(message:)),
+      )
     client_message.DailyLoginRewardsRequest(..) ->
       ByCharacter(character.DailyLogin)
     client_message.TitleShowRequest(message:) ->

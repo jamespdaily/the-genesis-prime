@@ -3,7 +3,8 @@
 //// is asked to find the name, to write the entry or to remove its row, and the answers become the
 //// held list and the frames of the friends window (0x03B5 an entry added, 0x03CB its type
 //// changed, 0x03C3 an entry removed, 0x03C4 a refusal). A pure rule: the character's rule asks
-//// the store and carries the effects out.
+//// the store and carries the effects out. The client's answer to an invite (0x03BC), set of a
+//// note (0x03C7) and add by identity (0x03B3) are taken and logged as unhandled: `gaps` states it.
 ////
 //// ```
 //// 0x03B4 ─▶ plan ─▶ Settled(effects)                      a refusal or a log, no ask
@@ -16,12 +17,18 @@ import genesis_prime/character/character_name
 import genesis_prime/character/chat/chat
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/friendship_add_by_identity.{
+  type FriendshipAddByIdentity,
+}
 import genesis_prime/data/message/friendship_add_request.{
   type FriendshipAddRequest,
 }
 import genesis_prime/data/message/friendship_added.{FriendshipAdded}
 import genesis_prime/data/message/friendship_entry.{
   type FriendshipEntry, FriendshipEntry,
+}
+import genesis_prime/data/message/friendship_invite_response.{
+  type FriendshipInviteResponse,
 }
 import genesis_prime/data/message/friendship_remove_by_identity.{
   type FriendshipRemoveByIdentity,
@@ -31,6 +38,7 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 }
 import genesis_prime/data/message/friendship_removed.{FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{FriendshipResult}
+import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
@@ -56,6 +64,10 @@ const list_limit = 100
 /// What the add and the removal of an ignore or rival entry leave of the client's rules.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Friend invites, notes and add by identity",
+      missing: "the answer to an invite (0x03BC), the set of a note (0x03C7) and the add by identity (0x03B3): the connection decodes and routes each, and the rule logs it as unhandled and keeps the connection, so the client gets no entry, no invite list (0x03BA or 0x03BB) and no refusal",
+    ),
     gap.Entry(
       area: "Ignore and rival by name",
       missing: "the result for a character already listed as a friend, a friend and rival, or the type 8: the client's code does not show it, so the server hands the pair to the store, lists the entry as the store holds it and sends no refusal",
@@ -87,6 +99,12 @@ pub type Asked {
   RemoveByIdentity(message: FriendshipRemoveByIdentity)
   /// The client's 0x03C2: remove the entry of the character with this name and realm name.
   RemoveByName(message: FriendshipRemoveByName)
+  /// The client's 0x03BC: the answer to the invite with this id.
+  AnswersInvite(message: FriendshipInviteResponse)
+  /// The client's 0x03C7: set the note of the entry of the character with this realm and id.
+  SetsNote(message: FriendshipSetNote)
+  /// The client's 0x03B3: add the character with this realm and id.
+  AddsByIdentity(message: FriendshipAddByIdentity)
 }
 
 /// The two kinds of entry the server adds and removes: the client's type 1 and type 3.
@@ -256,8 +274,25 @@ pub fn plan(
   realm_name realm_name: String,
   held held: List(store.HeldFriendship),
 ) -> Plan {
-  let number = type_number(asked:)
+  case type_number(asked:) {
+    Ok(number) -> plan_marked(asked:, number:, own_realm:, realm_name:, held:)
+    Error(Nil) -> not_built(asked:)
+  }
+}
+
+/// The plan of a request that names a type: the add by name and the two removals.
+fn plan_marked(
+  asked asked: Asked,
+  number number: Int,
+  own_realm own_realm: Int,
+  realm_name realm_name: String,
+  held held: List(store.HeldFriendship),
+) -> Plan {
   case mark_of(number:), asked {
+    Ok(_), AnswersInvite(..)
+    | Ok(_), SetsNote(..)
+    | Ok(_), AddsByIdentity(..)
+    -> not_built(asked:)
     Error(Nil), _ -> unhandled(asked:, number:)
     Ok(mark), AddByName(message:) -> {
       let request =
@@ -306,32 +341,51 @@ pub fn plan(
 
 /// The client's number for the kind of entry the request names (`opcode.0x3b4.type_values`,
 /// `opcode.0x3c1.senders`): the 4 bits can hold any of 0 to 15.
-fn type_number(asked asked: Asked) -> Int {
+fn type_number(asked asked: Asked) -> Result(Int, Nil) {
   case asked {
-    AddByName(message:) -> message.friendship_type
-    RemoveByIdentity(message:) -> message.friendship_type
-    RemoveByName(message:) -> message.friendship_type
+    AddByName(message:) -> Ok(message.friendship_type)
+    RemoveByIdentity(message:) -> Ok(message.friendship_type)
+    RemoveByName(message:) -> Ok(message.friendship_type)
+    AnswersInvite(..) | SetsNote(..) | AddsByIdentity(..) -> Error(Nil)
+  }
+}
+
+/// The request is one the server takes and does not carry out yet: it is logged as unhandled and
+/// the connection goes on, with nothing asked of the store and nothing sent to the client.
+fn not_built(asked asked: Asked) -> Plan {
+  Settled(effects: [
+    Log(
+      level: LogWarning,
+      text: "the "
+        <> what_of(asked:)
+        <> " is unhandled: the server does not carry it out, so the client gets no frame and no refusal",
+    ),
+  ])
+}
+
+/// What the client's request is called in a log line.
+fn what_of(asked asked: Asked) -> String {
+  case asked {
+    AddByName(..) -> "add by name"
+    RemoveByIdentity(..) -> "removal by identity"
+    RemoveByName(..) -> "removal by name"
+    AnswersInvite(..) -> "answer to an invite"
+    SetsNote(..) -> "set of a note"
+    AddsByIdentity(..) -> "add by identity"
   }
 }
 
 /// The request is logged as unhandled and the connection goes on: the type is not one the server
 /// adds or removes.
 fn unhandled(asked asked: Asked, number number: Int) -> Plan {
-  let #(what, verb) = case asked {
-    AddByName(..) -> #("add by name", "adds")
-    RemoveByIdentity(..) -> #("removal by identity", "removes")
-    RemoveByName(..) -> #("removal by name", "removes")
-  }
   Settled(effects: [
     Log(
       level: LogWarning,
       text: "the "
-        <> what
+        <> what_of(asked:)
         <> " of the type "
         <> int.to_string(number)
-        <> " is unhandled: the server "
-        <> verb
-        <> " only the types 1 (ignore) and 3 (rival)",
+        <> " is unhandled: the server handles only the types 1 (ignore) and 3 (rival)",
     ),
   ])
 }

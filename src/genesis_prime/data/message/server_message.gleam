@@ -63,6 +63,12 @@ import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/friendship_added.{type FriendshipAdded}
+import genesis_prime/data/message/friendship_invite_removed.{
+  type FriendshipInviteRemoved,
+}
+import genesis_prime/data/message/friendship_invites_received.{
+  type FriendshipInvitesReceived,
+}
 import genesis_prime/data/message/friendship_list.{type FriendshipList}
 import genesis_prime/data/message/friendship_removed.{type FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{type FriendshipResult}
@@ -343,6 +349,8 @@ pub type ServerMessage {
   FriendshipRemoved(message: FriendshipRemoved)
   FriendshipResult(message: FriendshipResult)
   FriendshipTypeChanged(message: FriendshipTypeChanged)
+  FriendshipInvitesReceived(message: FriendshipInvitesReceived)
+  FriendshipInviteRemoved(message: FriendshipInviteRemoved)
   OwnedTitles(message: OwnedTitles)
   OwnedTitleUpdate(message: OwnedTitleUpdate)
   SupplySatchelUpdate(message: SupplySatchelUpdate)
@@ -712,6 +720,20 @@ pub fn decode(
         friendship_type_changed.decode,
         FriendshipTypeChanged,
       )
+    0x03BA ->
+      decoded(
+        body,
+        message_id,
+        friendship_invites_received.decode,
+        FriendshipInvitesReceived,
+      )
+    0x03BB ->
+      decoded(
+        body,
+        message_id,
+        friendship_invite_removed.decode,
+        FriendshipInviteRemoved,
+      )
     0x018B -> decoded(body, message_id, owned_titles.decode, OwnedTitles)
     0x018A ->
       decoded(body, message_id, owned_title_update.decode, OwnedTitleUpdate)
@@ -902,6 +924,8 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipRemoved(..) -> "friendship_removed"
     FriendshipResult(..) -> "friendship_result"
     FriendshipTypeChanged(..) -> "friendship_type_changed"
+    FriendshipInvitesReceived(..) -> "friendship_invites_received"
+    FriendshipInviteRemoved(..) -> "friendship_invite_removed"
     OwnedTitles(..) -> "owned_titles"
     OwnedTitleUpdate(..) -> "owned_title_update"
     SupplySatchelUpdate(..) -> "supply_satchel_update"
