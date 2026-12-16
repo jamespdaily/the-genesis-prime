@@ -75,7 +75,9 @@
 ////   answered (`Completing`). The tick is one batch for every subject owed against the entries
 ////   held (`achievement_earn.earned_by`); a batch that changes nothing goes on to the drops, and
 ////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
-////   held list and sends one 0x00AF (`achievement_book.update_frames`). Marked guesses: a kill
+////   held list and sends one 0x00AF (`achievement_book.update_frames`), then asks for the titles the
+////   completed achievements name, one at a time (`SavingTitle`, `achievement_earn.titles_of`). Marked
+////   guesses: a kill
 ////   earns a type 5 achievement for the player whose blow the credit names only; a zone report
 ////   earns a type 8 one for the zone and each zone above it; a use earns a type 16 one only
 ////   when the player's own use of the creature made it, never a use by an item, and never the
@@ -1075,7 +1077,7 @@ fn read_store(
     character_ask.ReadChanging(change:, seq:, place:, answer:) ->
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
-      achievements_answered(state:, changes:, answer:)
+      achievements_answered(state:, rules:, now:, changes:, answer:)
     character_ask.ReadBinding(bind_point_id:, answer:) ->
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
@@ -1094,7 +1096,6 @@ fn read_store(
       titles_answered(
         state:,
         rules:,
-        now:,
         title_id:,
         received_unix_seconds:,
         source:,
@@ -3040,9 +3041,14 @@ fn refused_log(
 /// The store answered the save of a kill's achievements: entries stored, or already stored, are
 /// written to the held list and told in one 0x00AF holding every change, because the client holds
 /// only an entry this login told it. A character another login holds, or an entry the database
-/// refused, changes nothing and tells nothing, and play goes on.
+/// refused, changes nothing and tells nothing, and play goes on. The entries told that complete an
+/// achievement naming a title the character does not own ask the store for it
+/// (`achievement_earn.titles_of`, `titles_answered`); one that names a title with no row is
+/// logged, once for the title.
 fn achievements_answered(
   state state: State,
+  rules rules: Rules,
+  now now: Now,
   changes changes: List(store.HeldAchievement),
   answer answer: store.AchievementsAnswer,
 ) -> #(State, List(Out)) {
@@ -3059,7 +3065,20 @@ fn achievements_answered(
         ),
         frames: achievement_book.update_frames(changes:),
       )
-    #(state, list.append(logs, written))
+    let titled =
+      achievement_earn.titles_of(
+        tables: rules.tables,
+        owned: state.titles,
+        changes:,
+      )
+    let #(state, asked) =
+      titles_asked(
+        state:,
+        rules:,
+        titles: list.map(titled.grants, fn(source) { source.title_id }),
+        received_unix_seconds: unix_seconds_of(now:),
+      )
+    #(state, list.flatten([logs, written, missing_title_logs(titled:), asked]))
   }
   case answer {
     store.AchievementsSaved -> told([])
@@ -3077,6 +3096,20 @@ fn achievements_answered(
       refused_log(named:, constraint:, undone: "saved"),
     ])
   }
+}
+
+/// The warning for each title an earned achievement names that no CharacterTitle row holds.
+fn missing_title_logs(titled titled: achievement_earn.Titled) -> List(Out) {
+  list.map(titled.missing, fn(source) {
+    Log(
+      level: LogWarning,
+      text: "the achievement "
+        <> int.to_string(source.achievement_id)
+        <> " names the title "
+        <> int.to_string(source.title_id)
+        <> ", which no CharacterTitle row holds; no title was granted",
+    )
+  })
 }
 
 /// The drops a kill owes the killer: one pick of the creature's list for each item a kill
@@ -5454,20 +5487,12 @@ fn title_chosen(
   {
     title_grant.Granted -> {
       let #(state, asked) =
-        asks_store(
+        title_save_asked(
           state:,
-          request: store.Titles(store.SaveTitle(
-            account_id: rules.account_id,
-            character_id: state.character_id,
-            session_epoch: state.saves.session_epoch,
-            title_id:,
-            received_unix_seconds: unix_seconds_of(now:),
-          )),
-          kind: character_ask.SavingTitle(
-            title_id:,
-            received_unix_seconds: unix_seconds_of(now:),
-            source: character_ask.ByDevCommand,
-          ),
+          rules:,
+          title_id:,
+          received_unix_seconds: unix_seconds_of(now:),
+          source: character_ask.ByDevCommand,
         )
       #(state, [info, ..asked])
     }
@@ -5476,58 +5501,149 @@ fn title_chosen(
   }
 }
 
-/// The store's answer to the save of a granted title. A title the store saved, or one an earlier
-/// save whose answer was not seen stored, is the character's now: the client is sent it in
-/// 0x18A, then one system line. A character a later login holds, or a value the database
-/// refused, changes nothing: it is logged and told on one system line, and play goes on.
-fn titles_answered(
+/// The ask that saves the title `title_id` for the character, with the epoch of the login as the
+/// fence: the title is the character's only at the answer.
+fn title_save_asked(
   state state: State,
-  rules _rules: Rules,
-  now _now: Now,
+  rules rules: Rules,
   title_id title_id: Int,
   received_unix_seconds received_unix_seconds: Int,
-  source _source: character_ask.TitleSource,
+  source source: character_ask.TitleSource,
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.Titles(store.SaveTitle(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      title_id:,
+      received_unix_seconds:,
+    )),
+    kind: character_ask.SavingTitle(title_id:, received_unix_seconds:, source:),
+  )
+}
+
+/// The ask for the first of the titles an earn owes that the character still does not own (the
+/// others wait behind it, `ByAchievement`), or nothing when none is left: a title an earlier answer
+/// saved, or one a table no longer holds, is skipped.
+fn titles_asked(
+  state state: State,
+  rules rules: Rules,
+  titles titles: List(Int),
+  received_unix_seconds received_unix_seconds: Int,
+) -> #(State, List(Out)) {
+  case titles {
+    [] -> #(state, [])
+    [title_id, ..rest] ->
+      case
+        title_grant.decide(tables: rules.tables, owned: state.titles, title_id:)
+      {
+        title_grant.Granted ->
+          title_save_asked(
+            state:,
+            rules:,
+            title_id:,
+            received_unix_seconds:,
+            source: character_ask.ByAchievement(then: rest),
+          )
+        title_grant.AlreadyOwned | title_grant.NoSuchTitle ->
+          titles_asked(state:, rules:, titles: rest, received_unix_seconds:)
+      }
+  }
+}
+
+/// The store's answer to the save of a granted title. A title the store saved, or one an earlier
+/// save whose answer was not seen stored, is the character's now: the client is sent it in
+/// 0x18A, and a development command's grant adds one system line. A character a later login
+/// holds, or a value the database refused, changes nothing: it is logged (a command's grant also
+/// tells the player), and play goes on. A title an earn owes goes on to the next one the earn
+/// owes, except after a later login holds the character, which refuses every save that follows.
+fn titles_answered(
+  state state: State,
+  rules rules: Rules,
+  title_id title_id: Int,
+  received_unix_seconds received_unix_seconds: Int,
+  source source: character_ask.TitleSource,
   answer answer: store.TitlesAnswer,
 ) -> #(State, List(Out)) {
   let named = "title " <> int.to_string(title_id)
+  let by_command = source == character_ask.ByDevCommand
+  let next = fn(state: State, outs: List(Out)) {
+    case source {
+      character_ask.ByAchievement(then:) -> {
+        let #(state, asked) =
+          titles_asked(state:, rules:, titles: then, received_unix_seconds:)
+        #(state, list.append(outs, asked))
+      }
+      character_ask.ByDevCommand -> #(state, outs)
+    }
+  }
   let not_saved = fn(log: Out) {
-    let #(state, written) =
-      writing(state:, frames: [
-        chat.system_line_frame(text: named <> " was not saved"),
-      ])
-    #(state, [log, ..written])
+    case by_command {
+      True -> {
+        let #(state, written) =
+          writing(state:, frames: [
+            chat.system_line_frame(text: named <> " was not saved"),
+          ])
+        #(state, [log, ..written])
+      }
+      False -> #(state, [log])
+    }
   }
   let granted = fn() {
-    writing(
-      state: State(
-        ..state,
-        titles: title_grant.with_title(
-          owned: state.titles,
-          title_id:,
-          received_unix_seconds:,
+    let #(state, written) =
+      writing(
+        state: State(
+          ..state,
+          titles: title_grant.with_title(
+            owned: state.titles,
+            title_id:,
+            received_unix_seconds:,
+          ),
         ),
-      ),
-      frames: [
-        character_frame.owned_title_frame(title_id:),
-        chat.system_line_frame(text: named <> " granted"),
-      ],
-    )
+        frames: list.append(
+          [character_frame.owned_title_frame(title_id:)],
+          case by_command {
+            True -> [chat.system_line_frame(text: named <> " granted")]
+            False -> []
+          },
+        ),
+      )
+    next(state, written)
   }
+  let grant_named = "the grant of the " <> named
   case answer {
     store.TitleSaved | store.TitleAlreadyStored -> granted()
     store.TitleNotHeld ->
-      not_saved(Log(
-        level: LogWarning,
-        text: "dev command !title saved nothing: a later login or a newer save holds the character",
-      ))
-    store.TitleRefused(constraint:) ->
+      not_saved(case by_command {
+        True ->
+          Log(
+            level: LogWarning,
+            text: "dev command !title saved nothing: a later login or a newer save holds the character",
+          )
+        False -> not_held_log(named: grant_named, holder: "a later login")
+      })
+    store.TitleRefused(constraint:) -> {
+      let #(state, outs) =
+        not_saved(case by_command {
+          True ->
+            Log(
+              level: LogError,
+              text: "dev command !title was refused by the constraint "
+                <> constraint
+                <> "; nothing was saved",
+            )
+          False -> refused_log(named: grant_named, constraint:, undone: "saved")
+        })
+      next(state, outs)
+    }
+    store.TitleNotOwned ->
       not_saved(Log(
         level: LogError,
-        text: "dev command !title was refused by the constraint "
-          <> constraint
-          <> "; nothing was saved",
+        text: "the store answered the save of "
+          <> named
+          <> " as not owned, which it never answers here; nothing changes",
       ))
-    store.TitleNotOwned -> #(state, [])
   }
 }
 

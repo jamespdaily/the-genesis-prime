@@ -25,7 +25,9 @@ import gleam/list
 
 /// What a grant of a title does.
 pub type Decision {
-  /// The title is a row with no lifetime that the character does not own: it is saved.
+  /// The title is a CharacterTitle row that the character does not own: it is saved. A row with
+  /// a lifetime is granted as any other: the client counts the lifetime from the message that
+  /// adds the entry (`opcode.0x18a.alert_text`).
   Granted
   /// The character owns the title already, revoked or not: nothing is saved or sent.
   AlreadyOwned
@@ -55,16 +57,15 @@ fn allowed(
 }
 
 /// What a grant of the title `title_id` does for a character that owns `owned`: the table
-/// decides first, so a title that cannot be granted is refused whether or not it is held.
+/// decides first, so a title with no row is refused whether or not it is held.
 pub fn decide(
   tables tables: table_store.Tables,
   owned owned: List(HeldTitle),
   title_id title_id: Int,
 ) -> Decision {
-  case allowed(tables:, title_id:) {
-    Error(NoRow) -> NoSuchTitle
-    Error(Expired(..)) -> NoSuchTitle
-    Ok(Nil) ->
+  case character_title.get(tables:, id: CharacterTitleId(title_id)) {
+    Error(Nil) -> NoSuchTitle
+    Ok(_) ->
       case holds(owned:, title_id:) {
         True -> AlreadyOwned
         False -> Granted

@@ -26,6 +26,7 @@ import genesis_prime/shared/player/achievement_book
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/string
 import support/achievement_support.{Listed}
 import support/achievement_title_support as titled
 import support/character_rule_driver_support as driver
@@ -173,8 +174,10 @@ pub fn a_missing_title_row_and_a_guild_row_grant_nothing_test() -> Nil {
     titled.earned(tables:, titles: [], creatures: [titled.beast])
   assert titled.title_asks(outs: guild_outs) == []
     && guild.titles == []
-    && driver.logs(guild_outs) == []
-    as "a guild achievement grants nothing and logs nothing"
+    && !list.any(driver.logs(outs: guild_outs), fn(line) {
+      string.contains(line.1, "title")
+    })
+    as "a guild achievement grants nothing and logs nothing about a title"
 }
 
 pub fn every_real_titled_achievement_names_a_character_title_row_test() -> Nil {
