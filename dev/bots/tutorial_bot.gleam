@@ -498,6 +498,8 @@ pub type Units {
     spent: Set(Int),
     /// The units the server marked dead (0x88c), whichever read the news came in.
     dead: Set(Int),
+    /// The units the last 0x89a of each says are in a fight, whichever read the news came in.
+    fighting: Set(Int),
   )
 }
 
@@ -1280,6 +1282,7 @@ fn at_the_entry(
         others: dict.new(),
         spent: set.new(),
         dead: set.new(),
+        fighting: set.new(),
       ),
       at: game_client.placed_at(unit: own),
       zone: start_zone,
@@ -1439,6 +1442,7 @@ fn entered_the_landing(
           others: dict.new(),
           spent: set.new(),
           dead: set.new(),
+          fighting: set.new(),
         ),
         frames: landing,
       ),
@@ -1480,6 +1484,19 @@ pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
         False -> set.delete(dead, state.0)
       }
     }),
+    fighting: list.fold(
+      game_client.fight_in(frames:),
+      units.fighting,
+      fn(fighting, event) {
+        case event {
+          game_client.InCombat(unit_id:, in_combat: True) ->
+            set.insert(fighting, unit_id)
+          game_client.InCombat(unit_id:, in_combat: False) ->
+            set.delete(fighting, unit_id)
+          _ -> fighting
+        }
+      },
+    ),
   )
 }
 
@@ -2331,13 +2348,35 @@ fn slay_since(
   )
   let bot = Bot(..took(bot:, frames: seen, have:), cast_id: bot.cast_id + 100)
   case set.contains(bot.units.dead, unit_id) {
-    True -> slay_since(bot: settle(bot), creatures:, kills:, before:)
+    True ->
+      slay_since(bot: rested(bot: settle(bot)), creatures:, kills:, before:)
     False ->
       Error(Blocked(
         bot:,
         reason: "the unit " <> int.to_string(unit_id) <> " did not die",
       ))
   }
+}
+
+/// How long the bot rests after a kill out of combat, in milliseconds. A guess, marked as
+/// one: four ticks of the server's health regeneration. The tick is the `health_regen_tick_ms`
+/// game number, 500 ms in the world database's seed (migration 0015), and this repeats it: the
+/// bot is not given the game numbers. The client says only that health comes back slowly out of
+/// combat (text 149418), and no frame tells when a unit is rested enough to fight the next.
+const rest_ms = 2000
+
+/// The bot after a kill: unless it is dead or its unit is in a fight, it rests `rest_ms` and
+/// reads what the server wrote meanwhile, so the next fight begins with the health the
+/// regeneration gave back. It rests whenever the last 0x89a it read for its unit does not say
+/// "in combat": with no 0x89a read at all, and with its health full, it rests all the same.
+/// The read decides nothing from an absence.
+fn rested(bot bot: Bot) -> Bot {
+  use <- bool.guard(
+    when: is_dead(bot:) || set.contains(bot.units.fighting, bot.own),
+    return: bot,
+  )
+  bot.env.advance(rest_ms)
+  settle(bot)
 }
 
 /// Turns the bot toward where the unit stands after the frames read so far: a creature that
