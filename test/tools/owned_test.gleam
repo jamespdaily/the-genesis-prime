@@ -176,10 +176,12 @@ fn run_salted(
   timeout_ms timeout_ms: Int,
   body body: fn() -> a,
 ) -> a {
-  let listed = case progress_file {
-    Some(file) -> Some(#(file, test_progress.started(file, body_name(body))))
-    None -> None
-  }
+  let #(reaper, listed, worker_told) =
+    start_reaper(
+      caller: process.self(),
+      progress_file:,
+      test_name: body_name(body),
+    )
   let reply = process.new_subject()
   let seed_log = fixed_seed.new_log()
   let worker =
@@ -204,8 +206,8 @@ fn run_salted(
       )
       process.sleep_forever()
     })
+  process.send(worker_told, worker)
   let monitor = process.monitor(worker)
-  let reaper = start_reaper(caller: process.self(), worker:, listed:)
   let started = monotonic_milliseconds()
   let #(outcome, own_left) =
     wait(
@@ -274,27 +276,70 @@ fn run_salted(
 
 /// A process that, when the caller ends before `process.kill` stops it, ends the body's
 /// process, erases its terms and writes the test's end line when it is `listed`: the
-/// caller of a test the runner killed (its limit passed) cannot do any of it.
+/// caller of a test the runner killed (its limit passed) cannot do any of it. The
+/// reaper watches the caller before it writes the start line, so a caller killed at
+/// any point after that line still gets its end line, and it is told the body's
+/// process once that exists. Returns the reaper, the file and id of the test's lines
+/// when it is listed, and where to send the body's process.
 fn start_reaper(
   caller caller: process.Pid,
-  worker worker: process.Pid,
+  progress_file progress_file: Option(String),
+  test_name test_name: String,
+) -> #(
+  process.Pid,
+  Option(#(String, String)),
+  process.Subject(process.Pid),
+) {
+  let told = process.new_subject()
+  let reaper =
+    process.spawn_unlinked(fn() {
+      let worker_told = process.new_subject()
+      let selector =
+        process.new_selector()
+        |> process.select_specific_monitor(process.monitor(caller), fn(_down) {
+          CallerEnded
+        })
+        |> process.select_map(worker_told, WorkerIs)
+      let listed = case progress_file {
+        Some(file) -> Some(#(file, test_progress.started(file, test_name)))
+        None -> None
+      }
+      process.send(told, #(listed, worker_told))
+      reap(selector:, listed:, worker: None)
+    })
+  let #(listed, worker_told) = process.receive_forever(told)
+  #(reaper, listed, worker_told)
+}
+
+type Reaping {
+  CallerEnded
+  WorkerIs(process.Pid)
+}
+
+/// The reaper's wait: the body's process is told first (the caller sends it before
+/// it can end), then the caller's end brings the body's end and the end line.
+fn reap(
+  selector selector: process.Selector(Reaping),
   listed listed: Option(#(String, String)),
-) -> process.Pid {
-  process.spawn_unlinked(fn() {
-    let selector =
-      process.new_selector()
-      |> process.select_specific_monitor(process.monitor(caller), fn(_down) {
-        Nil
-      })
-    process.selector_receive_forever(selector)
-    process.kill(worker)
-    wait_until_dead(worker)
-    owned_key.erase_left(worker)
-    case listed {
-      Some(#(file, id)) -> test_progress.ended(file, id)
-      None -> Nil
+  worker worker: Option(process.Pid),
+) -> Nil {
+  case process.selector_receive_forever(selector) {
+    WorkerIs(pid) -> reap(selector:, listed:, worker: Some(pid))
+    CallerEnded -> {
+      case worker {
+        Some(pid) -> {
+          process.kill(pid)
+          wait_until_dead(pid)
+          owned_key.erase_left(pid)
+        }
+        None -> Nil
+      }
+      case listed {
+        Some(#(file, id)) -> test_progress.ended(file, id)
+        None -> Nil
+      }
     }
-  })
+  }
 }
 
 /// The warning for a body that passed its deadline: the waits it is inside,
