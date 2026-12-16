@@ -389,6 +389,11 @@ pub fn sweep(on shared: Shared) -> Nil {
   |> list.each(drop_abandoned(on: shared, name: _))
 }
 
+/// The sweep, with a line that says how many databases it swept and how long it took.
+pub fn sweep_and_log(shared: Shared) -> Nil {
+  sweep(on: shared)
+}
+
 /// Of these database names, those of runs that ended: named
 /// `genesis_test_<pid>_<rest>`, with a plain positive pid that is not in
 /// `live_pids`. Any other name is not a run's, so it is never chosen.
@@ -503,8 +508,19 @@ pub fn once(key: String, create: fn() -> a) -> a
 pub fn built(key: String) -> Bool
 
 fn create_shared() -> Shared {
+  build_shared(
+    run: "genesis_test_" <> run_identifier(),
+    sweeping: sweep_and_log,
+  )
+}
+
+/// Builds the state of the run named `run`: the watcher, the administration pool and the
+/// migrated template, with `sweeping` as the sweep of abandoned databases.
+pub fn build_shared(
+  run run: String,
+  sweeping sweeping: fn(Shared) -> Nil,
+) -> Shared {
   let settings = settings()
-  let run = "genesis_test_" <> run_identifier()
   open_watcher(
     "cat >/dev/null
 exec >/dev/null 2>&1
@@ -528,7 +544,7 @@ done",
     as "the administration pool did not start"
   let shared =
     Shared(settings:, run:, template: run <> "_template", admin: started.data)
-  sweep(on: shared)
+  sweeping(shared)
   let assert Ok(Nil) =
     execute(on: shared, sql: "create database \"" <> shared.template <> "\"")
     as "the template database was not created"
