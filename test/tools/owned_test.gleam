@@ -285,11 +285,7 @@ fn start_reaper(
   caller caller: process.Pid,
   progress_file progress_file: Option(String),
   test_name test_name: String,
-) -> #(
-  process.Pid,
-  Option(#(String, String)),
-  process.Subject(process.Pid),
-) {
+) -> #(process.Pid, Option(#(String, String)), process.Subject(process.Pid)) {
   let told = process.new_subject()
   let reaper =
     process.spawn_unlinked(fn() {
