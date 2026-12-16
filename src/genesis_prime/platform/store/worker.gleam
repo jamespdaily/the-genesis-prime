@@ -932,13 +932,127 @@ fn friendship_changed(
   }
 }
 
-/// Runs one of the player's mail's requests. The statements are not written, so every request
-/// answers that nothing is held.
+/// Runs one of the player's mail's requests. A send, a mark and a delete are one transaction each,
+/// the character's row lock (lock_character_for_save.sql) and then their statement, which names the
+/// account, the character and the epoch: a character another login holds, or a purse other than
+/// the request names, is `MailNotHeld`, and a refusal of a check or the foreign key on the
+/// recipient `MailRefused` (the transaction rolled back, so no credits are taken). A list is one
+/// read that takes no lock. `Error(Nil)` when the database is away.
 fn mail(
-  _pool: Pool,
-  _request: store.MailRequest,
+  pool: Pool,
+  request: store.MailRequest,
 ) -> Result(store.MailAnswer, Nil) {
-  Ok(store.MailNotHeld)
+  case request {
+    store.SendMail(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      recipient_id:,
+      credits_held:,
+      cost:,
+      subject:,
+      body:,
+      deliver_after_seconds:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.send_mail(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          cost,
+          store.character_id_number(recipient_id),
+          subject,
+          body,
+          deliver_after_seconds,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          case row {
+            sql.SendMailRow(held: 0, ..) -> store.MailNotHeld
+            sql.SendMailRow(mail_id:, amount:, ..) ->
+              store.MailSent(mail_id:, credits: amount)
+          }
+        },
+        refused: store.MailRefused,
+      )
+    }
+    store.ListDueMail(character_id:) -> {
+      use rows <- result.map(
+        query(fn() {
+          sql.list_due_mail(
+            pool.connection,
+            store.character_id_number(character_id),
+          )
+        }),
+      )
+      store.DueMail(
+        mails: list.map(rows, fn(row) {
+          let sql.ListDueMailRow(mail_id:, sender_id:, subject:, body:, read:) =
+            row
+          store.StoredMail(
+            mail_id:,
+            sender_id: case sender_id {
+              0 -> None
+              sender_id -> Some(sender_id)
+            },
+            subject:,
+            body:,
+            read:,
+          )
+        }),
+      )
+    }
+    store.MarkMailRead(account_id:, character_id:, session_epoch:, mail_ids:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.mark_mail_read(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          mail_ids,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          case row {
+            sql.MarkMailReadRow(held: 0, ..) -> store.MailNotHeld
+            sql.MarkMailReadRow(mail_ids:, ..) -> store.MailMarked(mail_ids:)
+          }
+        },
+        refused: store.MailRefused,
+      )
+    }
+    store.DeleteMail(account_id:, character_id:, session_epoch:, mail_ids:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.delete_mail(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          mail_ids,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          case row {
+            sql.DeleteMailRow(held: 0, ..) -> store.MailNotHeld
+            sql.DeleteMailRow(mail_ids:, ..) -> store.MailRemoved(mail_ids:)
+          }
+        },
+        refused: store.MailRefused,
+      )
+    }
+  }
 }
 
 /// Runs the player's bind point's request: one transaction, the character's row lock
