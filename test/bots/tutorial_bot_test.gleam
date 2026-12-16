@@ -609,14 +609,45 @@ type Ending {
   Raised(socket_failure.Failure)
 }
 
+/// What the peer wrote to the connection since the last settled read, opened: the settled read
+/// of the in-process measure holds all that the server wrote before it. A write the test made
+/// is waited for until it arrives (a read of the socket that looks for bytes already on their
+/// way can miss them), and the rest of the socket is drained; with no write made, the read
+/// holds nothing from the socket.
+fn settled_from_the_socket(
+  peer peer: tutorial_bot_support.Peer,
+  game game: Game,
+  have have: BitArray,
+) -> #(List(Frame), BitArray) {
+  case
+    already_there.drained(
+      from: peer.written,
+      because: "the peer's own writes counted themselves, in this process",
+    )
+  {
+    [] -> #([], have)
+    [_, ..] -> {
+      let assert Ok(#(first, have)) =
+        game_client.poll(game:, have:, wait_ms: 5000)
+        as "the write the test made arrives"
+      let #(outers, have) = game_client.drain(game:, have:)
+      #(list.append(first, game_client.opened(game:, outers:)), have)
+    }
+  }
+}
+
 /// What a run over a scripted peer adds to the bot's environment and to its end: where it ends
 /// (`until`), whether an absence is final or pending for `open_for_ms` of an injected clock
 /// that moves `step_ms` at each read the run makes (`silence`), where each creature's spawn rows
 /// put its units in the world the bot lands in (`places`), and what it records of the frames
-/// the bot takes in (`heard`).
+/// the bot takes in (`heard`). Under `Final`, `socket_in_settled` says whether the settled read
+/// also holds the frames the peer wrote to the connection since the last read (the go of a
+/// cast the bot waited the cast time of); a run whose bot reads the connection's raw frames
+/// itself (the turret fight's pongs) leaves it off.
 type Watching {
   Watching(
     until: fn(quest_plan.Log) -> Bool,
+    socket_in_settled: Bool,
     open_for_ms: Option(Int),
     step_ms: Int,
     places: dict.Dict(Int, List(#(Float, Float, Float))),
@@ -629,6 +660,7 @@ type Watching {
 fn unwatched() -> Watching {
   Watching(
     until: tutorial_bot_support.never,
+    socket_in_settled: True,
     open_for_ms: None,
     step_ms: 0,
     places: dict.new(),
@@ -696,15 +728,43 @@ fn run_over_peer_until(
 ) -> PeerRun {
   let reads = process.new_subject()
   let advances = process.new_subject()
+  let advanced_since_a_read = process.new_subject()
+  // The writes made before the run (the entry) are the bot's own first reads', not a settled read's.
+  already_there.drained(
+    from: peer.written,
+    because: "the peer's own writes counted themselves, in this process",
+  )
   let env =
     tutorial_bot.Env(
       ..tutorial_bot_support.env_with(
         spawns:,
         sources:,
-        advance: fn(ms) { process.send(advances, ms) },
-        reading: fn(_, have) {
+        advance: fn(ms) {
+          process.send(advances, ms)
+          process.send(advanced_since_a_read, Nil)
+        },
+        reading: fn(game, have) {
           process.send(reads, Nil)
-          #(answer(tutorial_bot_support.take_sent(peer)), have)
+          // A read that follows the clock's move is the settled read of the in-process
+          // measure: under `Final` it gives all that the server wrote to the connection
+          // before it (the go of a cast, written once its time has passed), then what
+          // `answer` says to what the bot sent.
+          let advanced =
+            already_there.drained(
+              from: advanced_since_a_read,
+              because: "the run's own advance counted itself, in this process",
+            )
+          let #(written, have) = case
+            advanced,
+            watching.open_for_ms,
+            watching.socket_in_settled
+          {
+            [_, ..], None, True -> settled_from_the_socket(peer:, game:, have:)
+            _, _, _ -> #([], have)
+          }
+          let taken = tutorial_bot_support.take_sent(peer)
+          let answered = answer(taken)
+          #(list.append(written, answered), have)
         },
       ),
       silence: case watching.open_for_ms {
@@ -2073,7 +2133,8 @@ fn opening_waits_over(tables tables: store.Tables) -> List(Int) {
     ..the_break()
   ]
   let run =
-    run_over_peer(
+    run_over_peer_until(
+      spawns: None,
       peer:,
       entry:,
       sources: quest_plan.Sources(
@@ -2081,6 +2142,7 @@ fn opening_waits_over(tables tables: store.Tables) -> List(Int) {
         kinds: quest_plan_support.kinds_over(tables:, interval_ms: 3000),
       ),
       route_start: 10_518,
+      watching: Watching(..unwatched(), socket_in_settled: False),
       answer: fn(sent) {
         let pressed = list.any(sent, fn(frame) { frame.message_id == 0x009A })
         let answered_before =

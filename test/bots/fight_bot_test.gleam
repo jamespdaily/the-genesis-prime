@@ -147,8 +147,9 @@ fn fought(
   fought_holding(open_for:, presses:, reads:, holding: [])
 }
 
-/// `fought` where the connection holds these frames after the first press's pong, which the
-/// fight reads from the socket and not through its reading.
+/// `fought` where the connection holds these frames after the first press's pong and no other
+/// pong (a fight that reads them presses no more), which the fight reads from the socket and
+/// not through its reading.
 fn fought_holding(
   open_for open_for: Option(Int),
   presses presses: Int,
@@ -170,8 +171,8 @@ fn fought_holding(
         recharge_ms: 0,
         game: peer.game,
         have: tutorial_bot_support.wrapped(frames: case pongs(presses:) {
-          [first_pong, ..rest] -> [first_pong, ..list.append(holding, rest)]
-          [] -> holding
+          [first_pong, ..] if holding != [] -> [first_pong, ..holding]
+          pongs -> pongs
         }),
         caster:,
         target:,

@@ -38,6 +38,8 @@ const tutorial_path = "dev/bots/tutorial_bot.gleam"
 
 const fight_path = "dev/bots/fight_bot.gleam"
 
+const quest_path = "dev/bots/quest_bot.gleam"
+
 /// The columns of a row's counts, in order.
 const columns = [
   "settle", "settle_answering_controls", "turret_settled",
@@ -63,7 +65,8 @@ type Row {
 const no_counts = [0, 0, 0, 0, 0, 0]
 
 /// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
-/// The counts are the totals 15, 2, 6, 12, 2 and 2; the class B rows are decisions 1 to 7,
+/// The counts are the totals 15, 2, 6, 11, 1 and 2 (the two calls of `quest_bot.went` are one,
+/// in `went`, and `press` and `use_tool` call it); the class B rows are decisions 1 to 7,
 /// and the shared waits they stand on. The third `settle_answering_controls` of the file's
 /// first count, the read of the shared wait, is now handed to `fight_bot.waited_out` as its
 /// `read`, which calls it: `waited_out_since` holds no call of its own.
@@ -87,8 +90,8 @@ fn tutorial_rows() -> List(Row) {
     Row("talk_for_objective", ClassB(["waited_for"]), [0, 0, 0, 1, 0, 0]),
     Row("turn_in", ClassA, [0, 0, 0, 2, 0, 0]),
     Row("use_creature", ClassA, [0, 0, 0, 1, 0, 0]),
-    Row("press", ClassA, [0, 0, 0, 1, 1, 0]),
-    Row("use_tool", ClassB(["press_answered"]), [0, 0, 0, 2, 1, 0]),
+    Row("went", ClassB(["quest_bot.went"]), [0, 0, 0, 1, 1, 0]),
+    Row("use_tool", ClassB(["press_answered"]), [0, 0, 0, 1, 0, 0]),
     Row("pressed", ClassB(["press_answered"]), [0, 0, 0, 1, 0, 0]),
     Row("press_answered", ClassB(["waited_for"]), no_counts),
     Row("project", ClassA, [1, 0, 0, 0, 0, 0]),
@@ -104,10 +107,24 @@ fn tutorial_rows() -> List(Row) {
 /// `waited` is the one that raises where the wait ran out.
 fn fight_rows() -> List(Row) {
   [
-    Row("presses_at_most", ClassB(["waited_for_frames"]), no_counts),
+    Row(
+      "presses_at_most",
+      ClassB(["waited_for_frames", "quest_bot.read_for"]),
+      no_counts,
+    ),
     Row("waited_for_frames", ClassB(["waited"]), no_counts),
     Row("waited", ClassB(["waited_out"]), no_counts),
     Row("waited_out", ClassB(["silence.next"]), no_counts),
+  ]
+}
+
+/// The quest bot's two functions that decide from an absence for a caller: `went` of a go that
+/// wrote no objective progress, through `read_for`, which asks the silence whether the absence
+/// is final and ends the wait at the bot's own death.
+fn quest_rows() -> List(Row) {
+  [
+    Row("went", ClassB(["read_for"]), no_counts),
+    Row("read_for", ClassB(["silence.next"]), no_counts),
   ]
 }
 
@@ -569,28 +586,32 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
   )
   // The real rows hold the totals the issue counted, but for the shared wait's read: 15 settle,
   // 2 settle_answering_controls (3 counted, one of them now handed to `fight_bot.waited_out`),
-  // 6 turret_settled, 12 reads given to the quest bot (2 of them its went calls), and 2 given
+  // 6 turret_settled, 11 reads given to the quest bot (1 of them its went call), and 2 given
   // to the fight bot.
   let totals =
     list.fold(tutorial_rows(), no_counts, fn(total, row) {
       list.map2(total, row.counts, int.add)
     })
-  assert totals == [15, 2, 6, 12, 2, 2]
+  assert totals == [15, 2, 6, 11, 1, 2]
     as "the tutorial bot's rows add up to the calls counted at the start"
   let tutorial =
     SourceFile(path: tutorial_path, text: source.read(tutorial_path))
   let fight = SourceFile(path: fight_path, text: source.read(fight_path))
+  let quest = SourceFile(path: quest_path, text: source.read(quest_path))
   let modules = [
     #("tutorial_bot", tutorial_rows()),
     #("fight_bot", fight_rows()),
+    #("quest_bot", quest_rows()),
   ]
   rule_report.check_breaches(
     rule: "silence_sites",
     breaches: list.flatten([
       breaches(file: tutorial, rows: tutorial_rows()),
       breaches(file: fight, rows: fight_rows()),
+      breaches(file: quest, rows: quest_rows()),
       chain_breaches(file: tutorial, module: "tutorial_bot", modules:),
       chain_breaches(file: fight, module: "fight_bot", modules:),
+      chain_breaches(file: quest, module: "quest_bot", modules:),
     ]),
   )
 }

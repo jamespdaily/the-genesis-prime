@@ -277,8 +277,21 @@ pub fn read_for(
   own own: Int,
   found found: fn(List(Frame)) -> Bool,
 ) -> Result(#(List(Frame), BitArray), Unmet) {
-  let _ = #(game, have, read, silence, own, found)
-  panic as "the read for a frame is not built"
+  let died = fn(frames) { list.contains(game_client.dead_in(frames:), own) }
+  let #(frames, have) = case
+    silence.next(silence:, elapsed_ms: 0, news_decides: False)
+  {
+    silence.PlanDecides -> read(game, have)
+    silence.Pending | silence.TimedOut(..) ->
+      game_client.read_until(game:, have:, found: fn(frames) {
+        found(frames) || died(frames)
+      })
+  }
+  case found(frames), died(frames) {
+    True, _ -> Ok(#(frames, have))
+    False, True -> Error(Died(frames:, have:))
+    False, False -> Error(NothingMore(frames:, have:))
+  }
 }
 
 /// Reads what the server writes when the cast of an `activate` goes: up to the objective's
