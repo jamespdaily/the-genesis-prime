@@ -171,6 +171,7 @@ import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/bind_point_held
 import genesis_prime/character/character.{
@@ -418,7 +419,11 @@ pub opaque type State {
 /// chat burst. A play also holds the 0x07D3 built from the character's reward tracks.
 type Entry {
   PlayEntry(character_state: Frame, reward_tracks: Frame)
-  InWorldEntry(completing: List(Int), told: Option(String))
+  InWorldEntry(
+    completing: List(Int),
+    titles_owed: List(Int),
+    told: Option(String),
+  )
 }
 
 /// What the store's read of the character leads to.
@@ -1646,7 +1651,12 @@ pub fn joined(
               loot_owed: [],
               loot_holder:,
               achievements_owed: [],
-              titles_owed: [],
+              titles_owed: titles_owed_at(
+                entry:,
+                tables:,
+                achievements:,
+                titles:,
+              ),
               logged: set.new(),
             ),
             told: told_after(entry:),
@@ -2101,6 +2111,23 @@ fn titles_sent(
   }
 }
 
+/// The titles a play owes: the title of each completed, listed achievement the character holds
+/// that it does not own, once each, in ascending achievement id (`achievement_earn.titles_of`). A
+/// join from inside the world owes what the stay it leaves still owed.
+fn titles_owed_at(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
+) -> List(Int) {
+  case entry {
+    PlayEntry(..) ->
+      achievement_earn.titles_of(tables:, owned: titles, changes: achievements).grants
+      |> list.map(fn(source) { source.title_id })
+    InWorldEntry(titles_owed:, ..) -> titles_owed
+  }
+}
+
 /// 0x0981 for a play, the entries of the account's generic unlocks (`opcode.0x981`): the client
 /// marks each as held, and an empty list changes nothing, so an account with none is sent none. A
 /// join from inside the world sends none.
@@ -2205,7 +2232,11 @@ pub fn rejoining(
     buyback: character.buyback,
     loot_holder: loot_holder.cleared(holder: character.loot_holder),
     connection:,
-    entry: InWorldEntry(completing: character.completing, told:),
+    entry: InWorldEntry(
+      completing: character.completing,
+      titles_owed: character.titles_owed,
+      told:,
+    ),
     tables:,
     visibility:,
     origin:,

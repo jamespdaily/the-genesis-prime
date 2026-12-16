@@ -76,7 +76,9 @@
 ////   held (`achievement_earn.earned_by`); a batch that changes nothing goes on to the drops, and
 ////   a change asks the store to save the entries (`SavingAchievements`), whose answer sets the
 ////   held list and sends one 0x00AF (`achievement_book.update_frames`), then asks for the titles the
-////   completed achievements name, one at a time (`SavingTitle`, `achievement_earn.titles_of`). Marked
+////   completed achievements name, one at a time (`SavingTitle`, `achievement_earn.titles_of`); a play
+////   asks the same way, at its first end of an input, for the titles its loaded achievements name that
+////   the character lacks (`titles_reconciled`). Marked
 ////   guesses: a kill
 ////   earns a type 5 achievement for the player whose blow the credit names only; a zone report
 ////   earns a type 8 one for the zone and each zone above it; a use earns a type 16 one only
@@ -2948,8 +2950,39 @@ fn completing(
           )
       }
     }
-    [], None, None -> achievements_started(state:, rules:, now:, facts:)
+    [], None, None -> titles_reconciled(state:, rules:, now:, facts:)
     _, _, _ -> #(state, [])
+  }
+}
+
+/// The titles the load found missing (`State.titles_owed`), taken once in a login after the
+/// quests: the first is asked of the store as an earn's title is, with the same epoch fence, and
+/// the others follow its answers. The server's choice: the title is repaired at the next play,
+/// not saved in the transaction of the achievement, so that a title lost between the two saves
+/// (a lost answer, a crash, a logout) is granted when its achievement is next loaded. A title
+/// the character owns by then, or whose row is gone, is skipped; when none is asked the input
+/// goes on to the achievements.
+fn titles_reconciled(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.titles_owed {
+    [] -> achievements_started(state:, rules:, now:, facts:)
+    owed -> {
+      let #(state, asked) =
+        titles_asked(
+          state: State(..state, titles_owed: []),
+          rules:,
+          titles: owed,
+          received_unix_seconds: unix_seconds_of(now:),
+        )
+      case asked {
+        [] -> achievements_started(state:, rules:, now:, facts:)
+        _ -> #(state, asked)
+      }
+    }
   }
 }
 
