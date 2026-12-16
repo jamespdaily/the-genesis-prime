@@ -284,10 +284,10 @@ pub fn tiers(
   book book: List(store.HeldTradeskill),
   tables tables: table_store.Tables,
 ) -> Dict(Int, Int) {
-  let rows = tradeskill_tier.all(tables)
-  list.filter(book, fn(entry) { entry.active })
-  |> list.map(fn(entry) { #(entry.tradeskill_id, measured(entry:, rows:)) })
-  |> dict.from_list
+  measured_by_tradeskill(
+    book: list.filter(book, fn(entry) { entry.active }),
+    tables:,
+  )
 }
 
 /// The tier the client measures for an entry from its experience alone, active or not: the
