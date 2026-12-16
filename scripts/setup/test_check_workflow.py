@@ -9,8 +9,11 @@ and `./check scope` (test_check_script.py), scripts/workflow/pr_wait.sh (test_pr
 Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_check_workflow.py'
 """
 
+import os
 import re
 import subprocess
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -23,6 +26,10 @@ CHECK = REPOSITORY / "check"
 
 # What every step of a leg that a light change skips carries (see LIGHT below).
 LIGHT = "matrix.fast || needs.scope.outputs.light != 'true'"
+# What every step of a leg that a change no bot reads skips carries: a leg marked `bots` stops, and any other leg
+# (whose `matrix.bots` is empty) and a run with no verdict (a push to main, where the scope job is skipped and its
+# output is empty) go on.
+BOT_FREE = "!(matrix.bots && needs.scope.outputs.bot_free == 'true')"
 
 
 def without_comments(text: str) -> str:
@@ -67,18 +74,45 @@ def script_variable(name: str) -> list[str]:
     return found[0].split()
 
 
+# One matrix leg of the job `part`: its name, and the marks `fast: true` and `bots: true`.
+LEG = re.compile(r"(?m)^\s+- \{name: ([^,}]+?)(, fast: true)?(, bots: true)?\}$")
+
+
 def legs() -> list[tuple[str, bool]]:
     """The (name, fast) of each matrix leg of the job `part`."""
-    return [
-        (name.strip(), bool(fast))
-        for name, fast in re.findall(r"(?m)^\s+- \{name: ([^,}]+?)(, fast: true)?\}$", job("part"))]
+    return [(name.strip(), bool(fast)) for name, fast, _ in LEG.findall(job("part"))]
+
+
+def bot_legs() -> list[str]:
+    """The names of the legs marked `bots: true`: the legs a change that no bot reads skips."""
+    return [name.strip() for name, _, bots in LEG.findall(job("part")) if bots]
+
+
+def parts_without_a_leg() -> list[str]:
+    """The parts of the full check that no leg of the pull request run names: literal-area (reported inside the legs
+    that record a peak) and migrations (a prerequisite squirrel runs) are the known exceptions."""
+    named = {word for name, _ in legs() for word in name.split()}
+    named.add("gleam-test")
+    return [part for part in script_variable("full_parts") if part not in named and part not in ("literal-area", "migrations")]
+
+
+def nightly_jobs() -> list[str]:
+    return re.findall(r"(?m)^  ([A-Za-z][A-Za-z-]*):$", job_names(NIGHTLY))
+
+
+def nightly_part(name: str) -> str:
+    """The one part the nightly job `name` runs: the argument of its `./check part` step."""
+    runs = [field(step, "run") for step in steps(job(name, NIGHTLY)) if "./check" in field(step, "run")]
+    assert len(runs) == 1 and runs[0].startswith("./check part "), "%s runs one part: %s" % (name, runs)
+    return runs[0][len("./check part "):]
 
 
 class CheckWorkflowTest(unittest.TestCase):
     def test_every_part_of_the_full_check_has_a_leg_and_the_gleam_test_legs_are_every_shard_of_one_count(self):
         # A part that another part runs as a prerequisite has no leg of its own (migrations, run by squirrel),
-        # and a leg may name several parts (the fast ones format and fact-checker, one leg).
-        parts = [part for part in script_variable("full_parts") if part not in ("literal-area", "migrations")]
+        # a leg may name several parts (the fast ones format and fact-checker, one leg), and world-data
+        # runs in the nightly only.
+        parts = [part for part in script_variable("full_parts") if part not in ("literal-area", "migrations", "world-data")]
         names = [name for name, _ in legs()]
         self.assertEqual(sorted(word for name in names if not name.startswith("gleam-test ") for word in name.split()),
                          sorted(part for part in parts if part != "gleam-test"),
@@ -243,6 +277,77 @@ class CheckWorkflowTest(unittest.TestCase):
                 self.assertRegex(field_block(step, "run"), r"(?m)^\s*%s \|\| %s$" % (function, function))
                 self.assertEqual(field(step, "continue-on-error"), "", "a second failure fails the job")
 
+    def test_the_parts_with_no_pull_request_leg_are_world_data_and_nothing_else(self):
+        self.assertEqual(parts_without_a_leg(), ["world-data"],
+                         "the whole-data sweeps run in the nightly; every other part has a leg (literal-area and migrations are the known exceptions)")
+
+    def scope_step(self) -> str:
+        found = [step for step in steps(job("scope")) if "./check scope" in step]
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def test_the_scope_job_gives_the_bot_verdict_and_a_failed_verdict_leaves_the_bot_legs_to_run(self):
+        script = textwrap.dedent(field_block(self.scope_step(), "run"))
+        self.assertIn("./check bot-scope HEAD^1", script)
+        self.assertEqual(field(job("scope"), "bot_free"), "${{ steps.scope.outputs.bot_free }}", "the job passes the verdict on as an output")
+        # (status of ./check scope, status of ./check bot-scope, the outputs written, the job's status, why)
+        rows = [
+            (0, 0, ["light=true", "bot_free=true"], 0, "a light change is bot-free too"),
+            (1, 0, ["bot_free=true"], 0, "a change no bot reads that is not light"),
+            (1, 1, [], 0, "a change a bot may read sets no output, and the legs run"),
+            (2, 0, None, 2, "a failed scope mode fails the job, which leaves every leg to run"),
+            (1, 2, None, 2, "a failed bot-scope mode fails the job"),
+        ]
+        for light, bots, outputs, status, why in rows:
+            with self.subTest(why), tempfile.TemporaryDirectory() as folder:
+                stub = Path(folder) / "check"
+                stub.write_text('#!/bin/sh\ncase "$1" in scope) exit %d ;; bot-scope) exit %d ;; esac\nexit 99\n' % (light, bots))
+                stub.chmod(0o755)
+                written = Path(folder) / "output"
+                written.write_text("")
+                done = subprocess.run(
+                    ["bash", "-e", "-c", script], cwd=folder, capture_output=True, text=True,
+                    env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(written)})
+                self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+                if outputs is not None:
+                    self.assertEqual(written.read_text().split(), outputs)
+
+    def test_every_step_of_a_bot_measure_leg_is_skipped_on_a_bot_free_change_and_no_other_leg_reads_the_verdict(self):
+        part = job("part")
+        self.assertNotIn("matrix", field(part, "if"), "the matrix context is not available in a job's if, so each step skips")
+        every_step = steps(part)
+        for step in every_step:
+            label = field(step, "name") or field(step, "uses") or field(step, "run")
+            condition = field(step, "if")
+            if re.search(r"steps\.\w+\.outcome == 'failure'", condition) or "actions/cache/save" in step:
+                continue  # a retry follows its first step, which skips; the save is the gleam-build leg's
+            with self.subTest(label):
+                self.assertIn(BOT_FREE, condition)
+        for name in ("tested", "tools", "check", "repeat", "warm-caches"):
+            self.assertNotIn("bot_free", job(name), "no job but the part job reads the verdict: %s" % name)
+
+    def test_a_bot_measure_leg_runs_when_there_is_no_verdict_as_on_a_push_to_main(self):
+        scope = job("scope")
+        self.assertEqual(field(scope, "if"), "${{ github.event_name == 'pull_request' }}", "the verdict exists on a pull request only")
+        for step in steps(job("part")):
+            condition = field(step, "if")
+            if BOT_FREE in condition:
+                # `needs.scope.outputs.bot_free` is empty when scope is skipped, which is not 'true': the leg is not stopped.
+                self.assertNotIn("bot_free != ", condition)
+                self.assertNotIn("bot_free == ''", condition)
+        self.assertIn(BOT_FREE, field(step_named(steps(job("part")), "Check the part"), "if"))
+
+    def test_only_the_two_bot_measure_legs_carry_the_bots_mark_and_no_fast_leg_does(self):
+        self.assertEqual(bot_legs(), ["bot-measure-exile", "bot-measure-dominion"])
+        self.assertEqual([name for name, fast in legs() if fast and name in bot_legs()], [], "a fast leg always runs on a light change")
+
+    def test_the_pull_request_run_has_no_path_filter_so_the_required_checks_always_report(self):
+        triggers = re.search(r"(?ms)^on:\n(.*?)(?=^\S)", without_comments(WORKFLOW.read_text())).group(1)
+        self.assertNotRegex(triggers, r"(?m)^\s+paths(-ignore)?:", "a workflow-level filter would leave `check` and `repeat` pending")
+        for name in ("check", "repeat"):
+            self.assertEqual(field(job(name), "name"), name, "branch protection requires the jobs named check and repeat")
+            self.assertNotIn("scope.outputs", field(job(name), "if"), "%s reports whatever the change is" % name)
+
 
 # The tests tagged `world_data` that read every row of the world database run only where
 # GENESIS_WHOLE_DATA is 1: the nightly job. Each file holds exactly this many of them, so a guard added to
@@ -296,14 +401,14 @@ class NightlyWorkflowTest(unittest.TestCase):
         self.assertEqual(runs, ["./check part world-data"])
         step = next(step for step in steps(nightly) if field(step, "run") == "./check part world-data")
         self.assertEqual(field(step, "GENESIS_WHOLE_DATA"), '"1"')
-        self.assertEqual(len(re.findall(r"(?m)^  [A-Za-z][A-Za-z-]*:$", job_names(NIGHTLY))), 1, "the nightly is one job")
+        self.assertEqual(len(nightly_jobs()), 3, "the nightly is three jobs: the world data and the two bot measures")
 
     def test_no_pull_request_leg_sets_the_whole_data_switch(self):
         self.assertNotIn("GENESIS_WHOLE_DATA", WORKFLOW.read_text())
         self.assertNotIn("GENESIS_WHOLE_DATA", CHECK.read_text())
 
     def test_the_nightly_and_every_leg_set_up_the_database_and_the_client_through_one_action_and_repeat_none_of_its_steps(self):
-        for workflow, jobs in ((NIGHTLY, job("world-data", NIGHTLY)), (WORKFLOW, job("part"))):
+        for workflow, jobs in ([(NIGHTLY, job(name, NIGHTLY)) for name in nightly_jobs()] + [(WORKFLOW, job("part"))]):
             with self.subTest(workflow.name):
                 setup = step_named(steps(jobs), "Set up the database and the client's data")
                 self.assertEqual(field(setup, "uses"), "./.github/actions/data-setup")
@@ -312,6 +417,45 @@ class NightlyWorkflowTest(unittest.TestCase):
                     self.assertNotIn("- name: %s\n" % name, without_comments(workflow.read_text()))
         nightly = step_named(steps(job("world-data", NIGHTLY)), "Set up the database and the client's data")
         self.assertEqual(field(nightly, "oracle"), "", "no leg of the nightly builds the oracle, so its check is marked to skip")
+
+    def test_every_part_a_pull_request_can_skip_is_a_job_of_the_nightly(self):
+        # The parts with no leg, and the legs a change no bot reads skips.
+        skippable = set(parts_without_a_leg()) | set(bot_legs())
+        self.assertIn("world-data", skippable)
+        self.assertTrue(set(bot_legs()), "a pull request skips the bot legs")
+        self.assertLessEqual(skippable, {nightly_part(name) for name in nightly_jobs()})
+
+    def test_each_nightly_job_runs_one_part_and_only_the_world_data_job_sets_the_whole_data_switch(self):
+        # GENESIS_WHOLE_DATA is read only by the tests tagged world_data (the test below), which the world-data part runs.
+        for name in nightly_jobs():
+            with self.subTest(name):
+                part = nightly_part(name)
+                step = next(step for step in steps(job(name, NIGHTLY)) if field(step, "run") == "./check part " + part)
+                self.assertEqual(field(step, "GENESIS_WHOLE_DATA"), '"1"' if part == "world-data" else "")
+                self.assertNotIn("GENESIS_WHOLE_DATA", job(name, NIGHTLY).replace(step, ""), "the switch is set on the step of the part")
+
+    def test_each_nightly_job_stops_a_hung_part_before_its_timeout(self):
+        # The cold setup takes 191 s (run 40316762854); the check then runs until its wall cap, and GitHub
+        # kills the job at its timeout.
+        for name in nightly_jobs():
+            with self.subTest(name):
+                body = job(name, NIGHTLY)
+                cap = field(body, "GENESIS_CHECK_WALL_CAP_SECONDS").strip('"')
+                self.assertTrue(cap, "the job sets the wall cap, whose default of 10 budgets is over the timeout")
+                self.assertLess(191 + int(cap), 60 * int(field(body, "timeout-minutes")))
+
+    def test_one_failed_nightly_job_does_not_stop_the_others(self):
+        for name in nightly_jobs():
+            self.assertEqual(field(job(name, NIGHTLY), "needs"), "", "%s waits for no job, so each runs whatever another does" % name)
+
+    def test_the_nightly_runs_bot_measure_exile_and_bot_measure_dominion_each_in_a_job_of_its_own(self):
+        for part in ("bot-measure-exile", "bot-measure-dominion"):
+            with self.subTest(part):
+                self.assertIn(part, nightly_jobs())
+                self.assertEqual(nightly_part(part), part)
+                self.assertNotIn("matrix", job(part, NIGHTLY))
+        # Their tests run on the committed fixtures, so the jobs need no part of the client beyond the setup action every job uses.
+        self.assertEqual(script_variable("full_tag_parts"), ["bot-measure-exile", "bot-measure-dominion"])
 
     def test_the_nightly_fails_where_the_client_data_secret_is_missing(self):
         guard = [step for step in steps(job("world-data", NIGHTLY)) if "CLIENT_DATA_KEY" in step and "exit 1" in step]
