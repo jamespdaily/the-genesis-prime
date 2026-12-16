@@ -195,10 +195,6 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
     #("type 1 and type 5 progress of a group", "gets nothing"),
     #("type 8 and type 16 progress of a group", "gets nothing"),
     #("progress of types 1, 5, 8, 16 and 44 that a crash", "repeats nothing"),
-    #(
-      "type 1 progress of a counter of more than one kill",
-      "waits for part-way progress",
-    ),
     #("type 1 progress of Achievement 2606", "no kill of its creature ticks it"),
     #("type 2 progress of the 2 rows", "Achievements 1457 and 2676"),
     #("type 2 progress of the 2 rows", "name no TargetGroup"),

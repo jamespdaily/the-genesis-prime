@@ -195,10 +195,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 1 progress of a counter of more than one kill: Achievement 3567 (value 50) waits for part-way progress, which no rule writes, so a kill of its creature does not change it",
-    ),
-    gap.Entry(
-      area: "Achievements",
       missing: "type 1 progress in play: 86 of the 95 creatures the type 1 rows name have no spawn row in the world data the server imported (the 95 are those of the rows that can complete), so a kill of them cannot happen in play",
     ),
     gap.Entry(

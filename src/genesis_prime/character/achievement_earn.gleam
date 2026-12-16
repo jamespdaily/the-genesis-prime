@@ -51,14 +51,15 @@
 ////   `Achievement.value` (`0x14048c320`) and its progress is word A (`0x14048c3d0`). The index
 ////   holds the listed rows whose value is 0 or 1 and whose objectId is a Creature2 row, each as a
 ////   one-slot checklist at bit 0 with no prerequisite of its own; a kill of the creature
-////   completes it with word A 1. A row of a value over 1 waits for part-way progress and is not
-////   held. That a kill ticks a type 1 row, and that a value of 0 counts as one kill (bezgelor
+////   completes it with word A 1. A row of a value over 1 is a counted row (below): each kill
+////   adds 1 to word A, and the row completes when word A reaches the value. That a kill ticks a type 1 row, and that a value of 0 counts as one kill (bezgelor
 ////   reads it so), are guesses of this server: the achievement's text ("You killed ...", the
 ////   creature token equal to the objectId) is the lead.
 //// - **A counter of creatures a TargetGroup holds** is a type 2 row, class 0 like type 1: its
 ////   need is `value` and its progress word A. Its objectId is a TargetGroup row; a creature
 ////   killed or used that the group holds (`target_group.holds`, which reads the creature as a
-////   unit) is one event. The rows with objectId 0 name no group and are not held. That a kill or
+////   unit) is one event, and a row whose value is over 1 keeps word A, one more for each event,
+////   until the value; a saved entry with the count so far is replaced whole, as any entry is. The rows with objectId 0 name no group and are not held. That a kill or
 ////   a use counts, as one event, is a guess of this server (the text is the lead).
 //// - **A level row (type 54) and a reputation row (type 42)** are not counters of events: the
 ////   client reads the character's own state, the level against `value` (class 8) and the
@@ -176,9 +177,10 @@ pub type Subject {
   ReputationLevel(faction2_id: Int, level: Int)
 }
 
-/// What a counted row waits for: a creature a TargetGroup holds, killed or used; a level; or a
-/// reputation level with a faction.
+/// What a counted row waits for: a creature a TargetGroup holds, killed or used; a kill of one
+/// creature (a type 1 row of a value over 1); a level; or a reputation level with a faction.
 type Need {
+  KillOf(creature_id: Int)
   InGroup(tree: target_group.Tree)
   LevelAtLeast(level: Int)
   StandingAtLeast(faction2_id: Int, level: Int)
@@ -277,8 +279,9 @@ fn build(tables tables: table_store.Tables) -> Index {
 }
 
 /// The counted rows in ascending achievement id: a listed type 2 row whose objectId is a TargetGroup
-/// row, a type 54 row, and a type 42 row whose objectId is a Faction2 row. A type 2 row of a value
-/// over 1 waits for part-way progress and is not held.
+/// row, a type 1 row of a value over 1 whose objectId is a Creature2 row, a type 54 row, and a type
+/// 42 row whose objectId is a Faction2 row. The need of a type 1 or type 2 row is its value, which
+/// word A counts up to.
 fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
   achievement.all(tables)
   |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
@@ -303,6 +306,11 @@ fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
             )
           Error(_) -> Error(Nil)
         }
+      type_id if type_id == kill_counter_type && row.value > 1 ->
+        creature2.get(tables:, id: Creature2Id(row.object_id))
+        |> result.try(fn(_) {
+          counted(row.value, KillOf(creature_id: row.object_id))
+        })
       type_id if type_id == level_type -> counted(1, LevelAtLeast(row.value))
       type_id if type_id == standing_type ->
         faction2.get(tables:, id: Faction2Id(row.object_id))
@@ -325,6 +333,7 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
   case need, subject {
     InGroup(tree:), KilledUnit(unit:) | InGroup(tree:), UsedUnit(unit:) ->
       target_group.holds(tree:, unit:)
+    KillOf(creature_id:), Creature(creature_id: killed) -> killed == creature_id
     LevelAtLeast(level:), LevelReached(level: reached) -> reached >= level
     StandingAtLeast(faction2_id:, level:),
       ReputationLevel(faction2_id: held_faction, level: reached)

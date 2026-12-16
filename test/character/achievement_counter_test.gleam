@@ -3,7 +3,7 @@
 //// - `ClassifyAchievementType` 0x1406428d0 gives type 1 class 0, so the client has no checklist for
 ////   it: its needed count is `Achievement.value` (`GetNumNeeded` 0x14048c320) and its progress is
 ////   word A of its entry (`GetNumCompleted` 0x14048c3d0). A row of value 1 is met by one kill, and
-////   a row of value 2 or more needs a count the server does not keep, so it is not indexed.
+////   a row of value 2 or more is a counted row: word A counts the kills up to the value.
 //// - What the kill is: the client holds no rule for what raises a counter, so the achievement's own
 ////   text is the evidence ("You killed Angry Rock ...", the token `$i(creature=N)` or
 ////   `$m(creature=N)` equals the row's objectId, a Creature2 row). That a kill of the creature ticks
@@ -122,7 +122,7 @@ pub fn a_kill_completes_a_one_kill_counter_with_word_a_1_and_the_batch_time_test
   )
 }
 
-pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing_test() -> Nil {
+pub fn a_counter_of_more_than_one_kill_keeps_a_count_and_completes_at_its_value_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [
     achievement_support.counter_listing(id: 20_001, creature: dagun, value: 2),
@@ -130,11 +130,11 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
     achievement_support.counter_listing(id: 20_003, creature: beast, value: 1),
   ])
   let asker = achievement_support.exile(level: 10)
-  assert !achievement_earn.names(
+  assert achievement_earn.names(
     tables:,
     subject: achievement_earn.Creature(dagun),
   )
-    as "the creature of the rows of value 2 and 50 is named by no counter"
+    as "the creature of the rows of value 2 and 50 is named by a counted row"
   let held = [achievement_support.ticked(id: 20_001, word_a: 1)]
   let kill =
     achievement_support.earn_by(
@@ -143,7 +143,12 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
       subjects: [achievement_earn.Creature(dagun)],
       asker:,
     )
-  assert kill.changes == [] as "a kill of it changes no entry"
+  assert kill.changes
+    == [
+      achievement_support.completed(id: 20_001, word_a: 2),
+      achievement_support.ticked(id: 20_002, word_a: 1),
+    ]
+    as "a kill completes the row it brings to its value and starts the count of the other"
   assert kill.unread == [] as "and reports nothing"
   let both =
     achievement_support.earn_by(
@@ -155,8 +160,9 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
       ],
       asker:,
     )
-  assert achievement_support.changed_ids(earned: both) == [20_003]
-    as "a batch that also kills the creature of the row of value 1 changes that row only, the part-way entry staying as it is"
+  assert achievement_support.changed_ids(earned: both)
+    == [20_001, 20_002, 20_003]
+    as "a batch that also kills the creature of the row of value 1 changes that row too"
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
   let assert Ok(fifty) =
@@ -176,8 +182,8 @@ pub fn a_counter_of_more_than_one_kill_is_not_indexed_and_a_kill_changes_nothing
       subjects: [achievement_earn.Creature(fifty.object_id)],
       asker: achievement_support.dominion(level: 50),
     )
-  assert !list.contains(achievement_support.changed_ids(earned: killed), 3567)
-    as "so a kill of its creature does not complete it"
+  assert killed.changes == [achievement_support.ticked(id: 3567, word_a: 1)]
+    as "so a kill of its creature starts the count and does not complete it"
 }
 
 pub fn a_guild_row_a_complete_entry_and_a_gate_that_does_not_hold_change_nothing_for_a_counter_test() -> Nil {
