@@ -99,10 +99,6 @@ pub const item_gain_checklist_type = 9
 /// The Achievement type of a checklist of items consumed: each slot names an Item2 row.
 pub const item_use_checklist_type = 80
 
-/// The Achievement type of a counter that the effect 92 of a spell advances (class 0 for the
-/// client: no checklist row, its need is `value`, its progress word A).
-pub const advanced_counter_type = 12
-
 /// The prerequisite of a tradeskill tier of exactly 1 in the Weaponsmith's tradeskill (type 19,
 /// comparison 1, TradeskillTier 65: tradeskill 2, tier 1), the client's `Prerequisite` 1048,
 /// which 24 of the 56 type 44 achievements that can earn name.
@@ -205,14 +201,6 @@ pub fn item_gain_listing(id id: Int, items items: List(Int)) -> Listed {
 /// The same, a type 80 achievement whose slots name these Item2 rows, each one consumed.
 pub fn item_use_listing(id id: Int, items items: List(Int)) -> Listed {
   typed_listing(id:, type_id: item_use_checklist_type, objects: items)
-}
-
-/// The same, a type 12 achievement of this value, with no slot: an effect 92 advances its word A.
-pub fn advanced_listing(id id: Int, value value: Int) -> Listed {
-  Listed(
-    ..typed_listing(id:, type_id: advanced_counter_type, objects: []),
-    value:,
-  )
 }
 
 /// The same, a type 1 achievement of this value whose objectId is this creature (a Creature2 row),

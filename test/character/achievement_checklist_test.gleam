@@ -1,10 +1,13 @@
 //// The achievements that list other achievements or items: the type 7 metas, the type 9 and 80
-//// item checklists, the prerequisite types 193, 203 and 290 their gates read, and the
-//// Spell4Effects effect 92 that advances a counter. Expected values come from these places.
+//// item checklists and the prerequisite types 193, 203 and 290 their gates read. Expected values
+//// come from these places.
 //// - `ClassifyAchievementType` `0x1406428d0`: types 7, 9 and 80 are class 1 like the other
 ////   checklists, so `BuildAchievementRecords` `0x1406431b0` drops a row whose objectId is 0, keeps
 ////   a bit below 32 and the first row of a bit. `NameAchievementChecklistSlot` `0x14048c100`: a
-////   type 7 slot names an Achievement row, a type 9 or type 80 slot an Item2 row.
+////   type 7 slot names an Achievement row. A type 9 or type 80 slot is named here by an Item2
+////   row, which is an open question: the client first looks the item up in its item cache
+////   (`FUN_140444550`, filled by the loader `0x1404422f0`), and which rows the loader leaves out
+////   is not read.
 //// - That a completed achievement ticks the meta that lists it, in the same batch, is a marked
 ////   guess of this server: the client holds no rule for what raises a checklist's progress. So is
 ////   that gaining an item ticks a type 9 slot and consuming one ticks a type 80 slot (the texts of
@@ -13,26 +16,33 @@
 ////   the stub `0x140001ba0`, so no comparison ever passes. `.290`: the world prime level the
 ////   server tells the client in 0xF1 (0) against the value, by the six comparisons of
 ////   `0x1404a2090`.
-//// - Spell4Effects effectType 92 is `AchievementAdvance` in the client's enum of effect types
-////   (`Spell.CodeEnumSpellEffectType`, `0x140c34140`), and no reader of it is found: the effect
-////   object's switch (`0x140718120`) gives it the plain object. What it does is the name's
-////   meaning, a marked guess: dataBits00 is the Achievement, dataBits01 the count it advances.
 //// - Fixtures: the achievements `achievement_support` adds; Item2 rows 13025 and 37649 are in
 ////   the committed rows.
 
 import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/achievement_earn.{
-  Achievement, Advanced, ItemGained, ItemUsed, Quest,
+  Achievement, ItemGained, ItemUsed, Quest,
 }
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_rule.{type Out}
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
+import genesis_prime/data/message/item_move
+import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/gossip_entry
 import genesis_prime/data/table/id.{AchievementId, Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -235,11 +245,6 @@ pub fn the_real_type_7_rows_are_indexed_and_a_listed_achievement_that_cannot_com
   assert list.map(that_cannot_finish, fn(row) { row.id }) == [7194]
     as "only Achievement 7194 of the listed metas lists one, so only it can never complete"
   let printed = list.map(achievement_book.gaps(), fn(entry) { entry.missing })
-  assert list.any(printed, fn(line) {
-    string.contains(line, "type 7 progress of Achievement 7194")
-    && string.contains(line, "lists 6 guild achievements")
-  })
-    as "a gap line names the one listed meta that can never complete and its 6 guild achievements"
   assert list.count(guild_listed, fn(slot) { slot.achievement_id == 7194 }) == 6
     as "Achievement 7194 lists 6 guild achievements"
   assert list.any(printed, fn(line) {
@@ -247,8 +252,17 @@ pub fn the_real_type_7_rows_are_indexed_and_a_listed_achievement_that_cannot_com
       line,
       "type 7 progress of the 41 checklist rows of 5 achievements",
     )
+    && string.contains(line, "Achievement 7194, is a listed meta")
+    && string.contains(line, "lists 6 guild achievements")
   })
-    as "a gap line states the 41 rows of 5 metas"
+    as "one gap line states the 41 rows of 5 metas, and names the one listed meta that can never complete with its 6 guild achievements"
+  assert list.any(printed, fn(line) {
+    string.contains(
+      line,
+      "type 7 progress of the achievements a character completed before the earn rule",
+    )
+  })
+    as "a gap line states that a meta does not read an achievement completed before the earn rule"
   assert list.any(printed, fn(line) {
     string.contains(
       line,
@@ -286,7 +300,7 @@ fn behind(
 
 /// The gate reads types 193 and 203 as the client's stub that never passes (unmet, not unread),
 /// type 290 against the world prime level the server tells (0) by the six comparisons, and a type
-/// the server still cannot read stays reported as unread.
+/// the server cannot read stays reported as unread.
 pub fn the_gate_reads_prerequisite_types_193_203_and_290_as_the_client_does_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each([193, 203], fn(type_id) {
@@ -394,6 +408,102 @@ pub fn the_gate_reads_prerequisite_types_193_203_and_290_as_the_client_does_test
     as "and is reported as unread, as a type the server reads is not"
 }
 
+/// The 23 Prerequisite rows that hold a condition of type 193, 203 or 290 are named by Achievement
+/// rows alone among the tables whose rows the server reads for a prerequisite: no quest, gossip
+/// entry, creature (its visibility) or spell, effect or Spell4Base row names one, so the gate's
+/// reading of the three types changes nothing for a quest, a cast, a gossip entry or a creature's
+/// visibility. (Of the 23 rows, 14 are named by an Achievement row and 9 by no row.)
+pub fn no_quest_spell_gossip_or_creature_row_names_a_193_203_or_290_prerequisite_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tags(["registry", "coverage"])
+  use <- unitest.guard(client_tables.present())
+  let real = client_tables.every_table()
+  let rows =
+    list.filter(prerequisite.all(real), fn(row) {
+      list.any(
+        [
+          row.prerequisite_type_id0,
+          row.prerequisite_type_id1,
+          row.prerequisite_type_id2,
+        ],
+        fn(type_id) { list.contains([193, 203, 290], type_id) },
+      )
+    })
+  assert list.length(rows) == 23
+    as "23 Prerequisite rows hold a condition of type 193, 203 or 290"
+  let ids = list.map(rows, fn(row) { row.id })
+  let named = fn(columns: List(Int)) {
+    list.any(columns, fn(column) { list.contains(ids, column) })
+  }
+  assert list.filter(quest2.all(real), fn(row) {
+      named([
+        row.prerequisite_id,
+        row.prerequisite_id_alt_receiver00,
+        row.prerequisite_id_alt_receiver01,
+        row.prerequisite_id_alt_receiver02,
+      ])
+    })
+    == []
+    as "no quest names one"
+  assert list.filter(gossip_entry.all(real), fn(row) {
+      named([row.prerequisite_id])
+    })
+    == []
+    as "no gossip entry names one"
+  assert list.filter(creature2.all(real), fn(row) {
+      named([
+        row.prerequisite_id_visibility,
+        row.prerequisite_id_activate_spell00,
+        row.prerequisite_id_activate_spell01,
+        row.prerequisite_id_activate_spell02,
+        row.prerequisite_id_activate_spell03,
+      ])
+    })
+    == []
+    as "no creature names one for its visibility or its activate spells"
+  assert list.filter(item2.all(real), fn(row) { named([row.prerequisite_id]) })
+    == []
+    as "no item names one"
+  assert list.filter(spell4_base.all(real), fn(row) {
+      named([row.spell4_prerequisite_id])
+    })
+    == []
+    as "no Spell4Base row names one"
+  assert list.filter(spell4.all(real), fn(row) {
+      named([
+        row.prerequisite_id_caster_cast,
+        row.prerequisite_id_target_cast,
+        row.prerequisite_id_caster_persistence,
+        row.prerequisite_id_target_persistence,
+        row.prerequisite_id_aoe_target,
+        row.prerequisite_id_aoe_preferred_target,
+        row.prerequisite_id_runner00,
+        row.prerequisite_id_runner01,
+      ])
+    })
+    == []
+    as "no Spell4 row names one"
+  assert list.filter(spell4_effects.all(real), fn(row) {
+      named([
+        row.prerequisite_id_caster_apply,
+        row.prerequisite_id_target_apply,
+        row.prerequisite_id_caster_persistence,
+        row.prerequisite_id_target_persistence,
+        row.prerequisite_id_target_suspend,
+      ])
+    })
+    == []
+    as "no Spell4Effects row names one"
+  let by_achievements =
+    list.filter(ids, fn(id) {
+      list.any(achievement.all(real), fn(row) {
+        row.prerequisite_id == id || row.prerequisite_id_server == id
+      })
+    })
+  assert list.length(by_achievements) == 14
+    as "14 of the 23 are named by an Achievement row"
+}
+
 // ---------------------------------------------------------------------------------------------
 // Items (types 9 and 80)
 // ---------------------------------------------------------------------------------------------
@@ -406,6 +516,11 @@ const gained_item = 37_649
 
 /// An item no slot below names.
 const other_item = 36_230
+
+/// The dye a generic unlock uses up: Item2 29004, set 101, one in a stack.
+const dye_item = 29_004
+
+const dye_guid = 502
 
 const item_guid = 501
 
@@ -502,8 +617,9 @@ fn drained(state state: State, rules rules: character_rule.Rules) -> List(Out) {
 }
 
 /// A gain of an item a type 9 row lists owes the gain, a consume of one a type 80 row lists owes
-/// the use, each only to a slot of its own type, and the end of the input saves the tick in one
-/// ask; an item no slot names owes nothing. The rule has no craft event, so a made item is a gap,
+/// the use (a saved spend or a saved generic unlock), each only to a slot of its own type, and the
+/// end of the input saves the tick in one ask; a move of a held stack between bags and an item no
+/// slot names owe nothing. The rule has no craft event, so a made item is a gap,
 /// not a case.
 pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -516,6 +632,7 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
       used_item,
       gained_item,
     ]),
+    achievement_support.item_use_listing(id: 20_013, items: [dye_item]),
   ])
   let #(state, rules, address) = holding_the_used_item(tables:)
   // One gain: the type 9 row's bit of the gained item, and no type 80 row's.
@@ -553,6 +670,57 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
     ])
   assert refused.achievements_owed == []
     as "a spend the store did not save owes nothing"
+  // A generic unlock saved by the store uses the item up: the use of it, as a spend owes.
+  let dye =
+    support_items.held(
+      guid: dye_guid,
+      item2: dye_item,
+      location: 1,
+      bag_index: 2,
+      count: 1,
+      charges: 1,
+    )
+  let #(requested, _) =
+    driver.steps(
+      state: character.State(..state, items: [dye, ..state.items]),
+      rules:,
+      messages: [
+        character_message.GenericUnlockRequested(
+          request: GenericUnlockRequest(place: ItemPlace(
+            location: 1,
+            bag_index: 2,
+          )),
+        ),
+      ],
+    )
+  let #(unlocked, _) =
+    driver.steps(state: requested, rules:, messages: [
+      loot.answered(store.ItemsSaved),
+    ])
+  assert unlocked.achievements_owed == [ItemUsed(dye_item)]
+    as "the saved generic unlock of Item2 29004 owes the use of it, not the gain"
+  // A move between bags changes where a stack is held, not what is held: nothing is owed.
+  let #(moving, _) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.Inventory(
+          asked: inventory.MoveRequested(request: item_move.ItemMove(
+            from: ItemPlace(location: 1, bag_index: 0),
+            to: ItemPlace(location: 1, bag_index: 3),
+          )),
+        ),
+        facts: facts_support.none(),
+      ),
+    ])
+  let #(moved, _) =
+    driver.steps(state: moving, rules:, messages: [
+      loot.answered(store.ItemsSaved),
+    ])
+  assert list.map(moved.items, fn(item) { item.bag_index }) == [3]
+    as "the held stack moved to bag index 3"
+  assert moved.achievements_owed == []
+    as "a move of a held stack between bags owes no gain"
   // An item no slot names.
   let other = given(state:, rules:, item2: other_item)
   assert other.achievements_owed == []
@@ -564,7 +732,9 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
 
 /// Each real type 9 and type 80 checklist row is exactly one of: ticked by an event of its type,
 /// or in the gaps (a row the client drops, a row that names no Item2 row); the classes sum to the
-/// rows, and the counts are those the gap lines state.
+/// rows, and the counts are those the gap lines state. A slot is taken to name an Item2 row alone,
+/// which is an open question (the client's item cache may hold fewer items), so the 358 rows that
+/// name an Item2 row are the server's count, not the client's, and a gap line says so.
 pub fn every_real_type_9_and_80_checklist_row_is_ticked_by_an_event_or_in_the_gaps_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
@@ -623,9 +793,9 @@ pub fn every_real_type_9_and_80_checklist_row_is_ticked_by_an_event_or_in_the_ga
   assert list.length(type_9) == 184 as "184 type 9 checklist rows"
   assert list.length(type_80) == 179 as "179 type 80 checklist rows"
   assert classify(type_9, ItemGained) == #(183, 0, 1, 0)
-    as "type 9: 183 ticked by a gain, 1 names no Item2 row, none is made by a recipe"
+    as "type 9: 183 rows ticked by a gain, 1 names no Item2 row, none names a recipe's output"
   assert classify(type_80, ItemUsed) == #(175, 4, 0, 44)
-    as "type 80: 175 ticked by a use (44 of those items are a recipe's output), 4 of objectId 0 dropped by the client"
+    as "type 80: 175 rows ticked by a use (44 of those rows name a recipe's output), 4 of objectId 0 dropped by the client"
   assert 183 + 1 + 175 + 4 == list.length(type_9) + list.length(type_80)
     as "every row is in a class: none is dropped from the account"
   let printed = list.map(achievement_book.gaps(), fn(entry) { entry.missing })
@@ -633,87 +803,13 @@ pub fn every_real_type_9_and_80_checklist_row_is_ticked_by_an_event_or_in_the_ga
     [
       "type 9 progress of the 1 row that names no Item2 row",
       "type 80 progress of the 4 rows of objectId 0",
-      "type 80 progress of the 44 items a recipe makes",
+      "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes",
+      "type 9 and type 80 slots that the client's item cache leaves out",
+      "for the 358 checklist rows that name an Item2 row (183 of type 9, 175 of type 80)",
     ],
     fn(subject) {
       assert list.any(printed, fn(line) { string.contains(line, subject) })
         as { "a gap line states the class: " <> subject }
     },
   )
-}
-
-// ---------------------------------------------------------------------------------------------
-// Effect 92
-// ---------------------------------------------------------------------------------------------
-
-/// An advance of a type 12 counter adds its count to word A up to its value, and the entry
-/// completes when it reaches it; an advance of 0, a counter of another type and an achievement
-/// with no row change nothing. Over the real rows: of the 48 Spell4Effects rows of effect 92, 30
-/// name a type 12 counter and advance it, and the rest are in the gaps.
-pub fn effect_92_does_what_the_clients_reader_does_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use tables <- achievement_support.with_listed(listed: [
-    achievement_support.advanced_listing(id: 20_001, value: 3),
-    achievement_support.advanced_listing(id: 20_002, value: 0),
-    Listed(
-      ..achievement_support.advanced_listing(id: 20_003, value: 1),
-      achievement_type_id: 66,
-    ),
-  ])
-  assert after(tables:, held: [], subjects: [Advanced(20_001, 2)])
-    == [achievement_support.ticked(id: 20_001, word_a: 2)]
-    as "an advance of 2 on a counter of 3 is part way"
-  assert after(
-      tables:,
-      held: [achievement_support.ticked(id: 20_001, word_a: 2)],
-      subjects: [Advanced(20_001, 1)],
-    )
-    == [achievement_support.completed(id: 20_001, word_a: 3)]
-    as "one more completes it"
-  assert after(tables:, held: [], subjects: [Advanced(20_001, 5)])
-    == [achievement_support.completed(id: 20_001, word_a: 3)]
-    as "an advance past the value stops at it"
-  assert after(tables:, held: [], subjects: [
-      Advanced(20_001, 1),
-      Advanced(20_001, 1),
-    ])
-    == [achievement_support.ticked(id: 20_001, word_a: 2)]
-    as "two advances of one batch count both, in one change"
-  assert after(tables:, held: [], subjects: [Advanced(20_001, 0)]) == []
-    as "an advance of 0 changes nothing"
-  assert after(tables:, held: [], subjects: [Advanced(20_002, 1)])
-    == [achievement_support.completed(id: 20_002, word_a: 1)]
-    as "a counter whose value is 0 needs one, as the kill counters do"
-  assert after(tables:, held: [], subjects: [Advanced(20_003, 1)]) == []
-    as "a type 66 row is the client's state, not word A: no change"
-  assert after(tables:, held: [], subjects: [Advanced(29_999, 1)]) == []
-    as "an achievement with no row changes nothing"
-  use <- unitest.tags(["registry", "coverage", "gaps"])
-  use <- unitest.guard(client_tables.present())
-  let real = client_tables.shared()
-  let effects =
-    list.filter(spell4_effects.all(real), fn(row) { row.effect_type == 92 })
-  assert list.length(effects) == 48 as "48 Spell4Effects rows of effect 92"
-  let named =
-    list.filter(effects, fn(row) {
-      achievement_earn.names(
-        tables: real,
-        subject: Advanced(row.data_bits00, row.data_bits01),
-      )
-    })
-  assert list.length(named) == 30
-    as "30 name a listed type 12 counter and an advance of at least 1"
-  assert list.all(named, fn(row) {
-    case achievement.get(tables: real, id: AchievementId(row.data_bits00)) {
-      Ok(found) -> found.achievement_type_id == 12 && row.data_bits01 >= 1
-      Error(Nil) -> False
-    }
-  })
-    as "and each of them is type 12"
-  let printed = list.map(achievement_book.gaps(), fn(entry) { entry.missing })
-  assert list.any(printed, fn(line) {
-    string.contains(line, "effect 92")
-    && string.contains(line, "no cast plays it")
-  })
-    as "a gap line says no cast plays the effect, and what the 18 others name"
 }

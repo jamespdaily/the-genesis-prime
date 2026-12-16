@@ -203,15 +203,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "effect 92 (Spell4Effects, an achievement advanced: dataBits00 its id, dataBits01 the count; no client code reads it): no cast plays it, so no advance happens in play, and the rule counts it only for a listed type 12 counter, an advance of at least 1 (30 of the 48 rows); the 18 others name a type 12 row with an advance of 0 (2 rows), a type 66 row (12), a type 104 row (2) or no Achievement row (2), and advance nothing",
+      missing: "effect 92 (Spell4Effects effectType 92, named AchievementAdvance in the client's enum of effect types at 0x140c34140): no client code reads it and no cast plays it, so the server advances no achievement by a spell",
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 7 progress of Achievement 7194: it is a listed meta that lists 6 guild achievements, which the earn rule refuses, so it can never complete",
-    ),
-    gap.Entry(
-      area: "Achievements",
-      missing: "type 7 progress of the 41 checklist rows of 5 achievements that list a guild achievement (Achievements 4144, 4146, 5860, 7028 and 7194): 4 of the 5 are guild rows themselves, which the earn rule refuses, and only Achievement 7194 is listed",
+      missing: "type 7 progress of the 41 checklist rows of 5 achievements that list a guild achievement (Achievements 4144, 4146, 5860, 7028 and 7194): the earn rule refuses a guild achievement, so a slot that lists one never ticks; 4 of the 5 are guild rows themselves, and the fifth, Achievement 7194, is a listed meta that lists 6 guild achievements, so it can never complete",
     ),
     gap.Entry(
       area: "Achievements",
@@ -227,11 +223,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 80 progress of the 44 items a recipe makes (of the 175 items the type 80 rows name): the server has no crafting, so a craft owes no use, and a slot ticks only when the character uses the item up another way (a spend of its charge or a generic unlock); the pairing of a use with consuming is a marked guess",
+      missing: "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes (of the 175 rows that name an Item2 row): the server has no crafting, so it cannot make these items, and a character holds one only if it comes from another source; a slot ticks only when the character uses the item up (a spend of its charge or a generic unlock), and the pairing of a use with consuming is a marked guess",
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "type 9 and type 80 progress of an item the character already holds at world entry: the held items are not read against the slots, so a slot ticks only on a gain or a use after the earn rule, and an item gained before it ticks nothing; a gain is any step that raises an item's held stacks, a marked guess as no retail record pairs a message with the type",
+      missing: "type 9 and type 80 progress of an item the character already holds at world entry: the held items are not read against the slots, so an item held at world entry ticks nothing, and only a gain or a use during play does; a gain is any step that raises an item's held stacks, a marked guess as no retail record pairs a message with the type",
     ),
     gap.Entry(
       area: "Achievements",
@@ -264,6 +260,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Achievements",
       missing: "type 6 progress of the quests a character completed before the earn rule: they are not backfilled, so a quest completed earlier ticks no slot",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 7 progress of the achievements a character completed before the earn rule: they are not backfilled, and a meta reads only the completions of its own batch, so a meta that lists one never holds its bit, and a character who completed every achievement a meta lists before the earn rule never completes the meta",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 9 and type 80 slots that the client's item cache leaves out: the client counts a slot only when its item cache (filled by the loader at 0x1404422f0) holds the item, and this server names a slot by its Item2 row alone, so it may need more slots than the client counts for the 358 checklist rows that name an Item2 row (183 of type 9, 175 of type 80); which Item2 rows the loader refuses is not read",
     ),
     gap.Entry(
       area: "Achievements",

@@ -240,12 +240,20 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       "the 32 rows behind an or of type 193 and another condition",
     ),
     #(
-      "type 7 progress of Achievement 7194",
-      "lists 6 guild achievements, which the earn rule refuses",
+      "type 7 progress of the 41 checklist rows of 5 achievements that list a guild achievement",
+      "4 of the 5 are guild rows themselves",
     ),
     #(
       "type 7 progress of the 41 checklist rows of 5 achievements that list a guild achievement",
-      "4 of the 5 are guild rows themselves",
+      "Achievement 7194, is a listed meta that lists 6 guild achievements, so it can never complete",
+    ),
+    #(
+      "type 7 progress of the achievements a character completed before the earn rule",
+      "a meta reads only the completions of its own batch",
+    ),
+    #(
+      "type 9 and type 80 slots that the client's item cache leaves out",
+      "which Item2 rows the loader refuses is not read",
     ),
     #(
       "type 7 progress of the 2 checklist rows of objectId 0",
@@ -260,7 +268,7 @@ pub fn the_achievement_gaps_are_listed_with_their_reason_test() -> Nil {
       "Achievements 2619 and 6958",
     ),
     #(
-      "type 80 progress of the 44 items a recipe makes",
+      "type 80 progress of the 44 type 80 checklist rows whose item a recipe makes",
       "the server has no crafting",
     ),
     #(

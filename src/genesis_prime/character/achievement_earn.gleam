@@ -22,9 +22,12 @@
 ////   a type 44 slot names the TradeskillSchematic2 row of its objectId, so a number no such row
 ////   holds names none, and the row's name text plays no part (`Achievement.type44.checklist` in
 ////   `client-facts.toml`); a type 7 slot names the Achievement row of its objectId, so a number no
-////   Achievement row holds names none; a type 9 or type 80 slot names the Item2 row of its
-////   objectId, so a number no Item2 row holds names none; a type 6 slot names its objectId. The number of named slots is the
-////   needed count of the row (`0x14048c320`); the value column is not read.
+////   Achievement row holds names none; a type 6 slot names its objectId; a type 9 or type 80 slot
+////   is named here by the Item2 row of its objectId, so a number no Item2 row holds names none,
+////   which is open: the client first looks the item up in its item cache (`FUN_140444550` on
+////   `DAT_140c658f0`, filled by the loader `0x1404422f0`) and counts the slot only when the
+////   cache holds it, and which Item2 rows the loader leaves out is not read. The number of named
+////   slots is the needed count of the row (`0x14048c320`); the value column is not read.
 //// - **What names a slot** is a subject: a quest, a creature killed, a zone entered, a creature
 ////   used or a recipe learned. The tables number the five apart, so a creature numbered as a quest
 ////   names no type 6 slot, nor the quest a type 5 slot, a creature killed names no type 16 slot,
@@ -71,12 +74,6 @@
 ////   adds 1 to word A, and the row completes when word A reaches the value. That a kill ticks a type 1 row, and that a value of 0 counts as one kill (bezgelor
 ////   reads it so), are guesses of this server: the achievement's text ("You killed ...", the
 ////   creature token equal to the objectId) is the lead.
-//// - **A counter an effect advances** is a listed type 12 row, class 0 like type 1: its need is
-////   `value` (1 when the value is 0) and its progress word A. The effect is Spell4Effects effect
-////   92 (`AchievementAdvance` in the effect enum at `0x140c34140`; no client code reads it), whose
-////   dataBits00 is the achievement id and dataBits01 the count, so an advance of `count` is `count`
-////   events, up to the need. That dataBits01 is a count, and that only a listed type 12 row
-////   takes it, are guesses of this server (the names of the 48 rows are the lead).
 //// - **A counter of creatures a TargetGroup holds** is a type 2 row, class 0 like type 1: its
 ////   need is `value` and its progress word A. Its objectId is a TargetGroup row; a creature
 ////   killed that the group holds (`target_group.holds`, which reads the creature as a unit) is
@@ -166,17 +163,13 @@ const schematic_checklist_type = 44
 /// client, like the other checklists, so a row of objectId 0 is dropped.
 const meta_checklist_type = 7
 
-/// The type of a checklist of items gained: a slot names an Item2 row (`NameAchievementChecklistSlot`
-/// `0x14048c100`), and the client drops a row whose objectId is 0 (class 1, `BuildAchievementRecords`
-/// `0x1406431b0`).
+/// The type of a checklist of items gained: a slot is named by an Item2 row here (the client's
+/// item cache may hold fewer items, see the module doc), and the client drops a row whose objectId
+/// is 0 (class 1, `BuildAchievementRecords` `0x1406431b0`).
 const item_gain_checklist_type = 9
 
 /// The type of a checklist of items used up, built and named as type 9 is.
 const item_use_checklist_type = 80
-
-/// The type of an achievement that an effect advances (Spell4Effects effect 92, `AchievementAdvance`):
-/// a counter whose progress is word A, class 0 like the kill counters.
-const advance_counter_type = 12
 
 /// The first bit of a checklist's word A that no slot has: the word holds 32 slots.
 const slot_bit_limit = 32
@@ -228,20 +221,15 @@ pub type Subject {
   ItemGained(item2_id: Int)
   /// An item consumed, by its Item2 row: a type 80 slot that names it is ticked.
   ItemUsed(item2_id: Int)
-  /// An achievement advanced by `count` (the Spell4Effects effect 92, `AchievementAdvance`): a
-  /// listed type 12 counter of this id counts `count` events, when `count` is at least 1.
-  Advanced(achievement_id: Int, count: Int)
 }
 
 /// What a counted row waits for: a creature a TargetGroup holds, killed; a kill of one
-/// creature (a type 1 row of a value over 1); a level; a reputation level with a faction; or an
-/// advance of one type 12 counter.
+/// creature (a type 1 row of a value over 1); a level; or a reputation level with a faction.
 type Need {
   KillOf(creature_id: Int)
   InGroup(tree: target_group.Tree)
   LevelAtLeast(level: Int)
   StandingAtLeast(faction2_id: Int, level: Int)
-  AdvancedBy(achievement_id: Int)
 }
 
 /// An achievement counted by events that name a unit, a level or a standing, not by a slot: it
@@ -370,8 +358,6 @@ fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
         |> result.try(fn(_) {
           counted(row.value, KillOf(creature_id: row.object_id))
         })
-      _ if type_id == advance_counter_type ->
-        counted(int.max(row.value, 1), AdvancedBy(achievement_id: row.id))
       _ if type_id == level_type -> counted(1, LevelAtLeast(row.value))
       _ if type_id == standing_type ->
         faction2.get(tables:, id: Faction2Id(row.object_id))
@@ -395,25 +381,23 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     KilledUnit(unit:) ->
       case need {
         InGroup(tree:) -> target_group.holds(tree:, unit:)
-        KillOf(..) | LevelAtLeast(..) | StandingAtLeast(..) | AdvancedBy(..) ->
-          False
+        KillOf(..) | LevelAtLeast(..) | StandingAtLeast(..) -> False
       }
     Creature(creature_id: killed) ->
       case need {
         KillOf(creature_id:) -> killed == creature_id
-        InGroup(..) | LevelAtLeast(..) | StandingAtLeast(..) | AdvancedBy(..) ->
-          False
+        InGroup(..) | LevelAtLeast(..) | StandingAtLeast(..) -> False
       }
     LevelReached(level: reached) ->
       case need {
         LevelAtLeast(level:) -> reached >= level
-        InGroup(..) | KillOf(..) | StandingAtLeast(..) | AdvancedBy(..) -> False
+        InGroup(..) | KillOf(..) | StandingAtLeast(..) -> False
       }
     ReputationLevel(faction2_id: held_faction, level: reached) ->
       case need {
         StandingAtLeast(faction2_id:, level:) ->
           held_faction == faction2_id && reached >= level
-        InGroup(..) | KillOf(..) | LevelAtLeast(..) | AdvancedBy(..) -> False
+        InGroup(..) | KillOf(..) | LevelAtLeast(..) -> False
       }
     Quest(..)
     | Zone(..)
@@ -422,30 +406,6 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     | Achievement(..)
     | ItemGained(..)
     | ItemUsed(..) -> False
-    Advanced(achievement_id: advanced, count:) ->
-      case need {
-        AdvancedBy(achievement_id:) -> advanced == achievement_id && count >= 1
-        InGroup(..) | KillOf(..) | LevelAtLeast(..) | StandingAtLeast(..) ->
-          False
-      }
-  }
-}
-
-/// How many of a counted row's events one subject is: an advance is its count, any other event one.
-fn weight_of(subject subject: Subject) -> Int {
-  case subject {
-    Advanced(count:, ..) -> count
-    Quest(..)
-    | Creature(..)
-    | Zone(..)
-    | UsedCreature(..)
-    | Schematic(..)
-    | Achievement(..)
-    | KilledUnit(..)
-    | LevelReached(..)
-    | ReputationLevel(..)
-    | ItemGained(..)
-    | ItemUsed(..) -> 1
   }
 }
 
@@ -501,7 +461,9 @@ fn kill_counters(tables tables: table_store.Tables) -> List(#(Subject, Slot)) {
 /// What a slot of an achievement of this type names, when it names anything: a type 5 or type 16
 /// slot names a Creature2 row, a type 8 slot a WorldZone row, a type 44 slot a TradeskillSchematic2
 /// row, a type 7 slot an Achievement row (`NameAchievementChecklistSlot` `0x14048c100`; the row's
-/// name text is not read); a type 6 slot, a quest. A slot of any other type, or one whose row is missing, names nothing.
+/// name text is not read); a type 6 slot, a quest. A type 9 or type 80 slot is taken to name an
+/// Item2 row, which is open (the module doc). A slot of any other type, or one whose row is
+/// missing, names nothing.
 fn named_subject(
   tables tables: table_store.Tables,
   type_id type_id: Int,
@@ -617,8 +579,7 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     Achievement(achievement_id: number)
     | ItemGained(item2_id: number)
     | ItemUsed(item2_id: number) -> Ok(number)
-    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) | Advanced(..) ->
-      Error(Nil)
+    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) -> Error(Nil)
   }
 }
 
@@ -759,11 +720,8 @@ fn earned_round(
       tick_counted(
         tables:,
         row:,
-        met: list.fold(subjects, 0, fn(total, subject) {
-          case meets(need: row.need, subject:) {
-            True -> total + weight_of(subject:)
-            False -> total
-          }
+        met: list.count(subjects, fn(subject) {
+          meets(need: row.need, subject:)
         }),
         entry: entry_of(held:, achievement_id: row.achievement_id),
         asker:,
