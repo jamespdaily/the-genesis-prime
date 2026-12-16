@@ -112,17 +112,21 @@ pub fn a_later_refusal_of_the_rows_is_a_gap_and_one_the_rows_lack_differs_test()
 
 /// The server checks the spell's prerequisites before the quest, as the client does
 /// (UseItem `0x1403998e0`, `CheckItemSpellCast` `0x14056a070`, then `StartItemUseCast`
-/// `0x140398cc0`), so a 28 where the rows name 151 (7227) or 281 (12639) first is no longer
-/// a gap the quest-first order explains: it differs.
+/// `0x140398cc0`), so a 28 where the rows name 151 (6991) or 281 (12639) first is no longer
+/// a gap the quest-first order explains: it differs. The caster prerequisite 390 of item 7227
+/// asks only that the caster is out of combat, which the bot is, so its rows name 28 first and
+/// the same 28 agrees.
 pub fn a_28_where_the_rows_name_151_or_281_first_differs_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  assert agreement(item: 7227, answer: refused(28))
+  assert agreement(item: 6991, answer: refused(28))
     == Differs(why: "the server refused 28 and the client's rows put 151 first")
-    as "7227"
+    as "6991"
   assert agreement(item: 12_639, answer: refused(28))
     == Differs(why: "the server refused 28 and the client's rows put 281 first")
     as "12639"
+  assert agreement(item: 7227, answer: refused(28)) == Agrees
+    as "7227's prerequisite 390 passes for a bot out of combat"
 }
 
 /// 105, 89 and 180 are the sweep's setup where the item's rows explain them: the spell's range

@@ -50,6 +50,9 @@ pub type Expected {
     required_level: Int,
     /// Spell4.prerequisiteIdCasterCast (0 for none; 0 when the spell has no row).
     caster_prerequisite_id: Int,
+    /// Whether the caster prerequisite asks only that the caster is out of combat, which the
+    /// bot is.
+    caster_prerequisite_met: Bool,
     /// Spell4.prerequisiteIdTargetCast (0 for none; 0 when the spell has no row).
     target_prerequisite_id: Int,
     /// Spell4.targetMaxRange in yards (0.0 when the spell has no row).
@@ -149,6 +152,7 @@ fn expected_of(
       Ok(found) -> found.prerequisite_id_caster_cast
       Error(Nil) -> 0
     },
+    caster_prerequisite_met: False,
     target_prerequisite_id: case spell {
       Ok(found) -> found.prerequisite_id_target_cast
       Error(Nil) -> 0
