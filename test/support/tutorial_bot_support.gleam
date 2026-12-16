@@ -11,7 +11,7 @@ import bots/row_data
 import bots/silence
 import bots/socket_read
 import bots/tutorial_bot
-import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
+import genesis_prime/character/chat/chat
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/relayed_movement
@@ -26,6 +26,7 @@ import genesis_prime/data/message/world_message
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/creature/creature_unit
 import gleam/dict
 import gleam/erlang/process.{type Subject}
@@ -75,18 +76,8 @@ pub fn entry_with(
           unit_id: 1,
         )),
       ),
-      message_support.encoded_frame(
-        0x01BC,
-        chat_channel_joined.encode(ChatChannelJoined(
-          channel_type: 9,
-          channel_id: 1,
-          name: "",
-          unread_4: 0,
-          custom_channel_slot: 0,
-          unread_6: 0,
-        )),
-      ),
     ],
+    list.map(chat_channel.joined(), chat.joined_frame),
     list.map(bag, fn(held) {
       loadout_support.added(item: loadout_support.item(
         location: 4,

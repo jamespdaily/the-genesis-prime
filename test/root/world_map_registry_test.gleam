@@ -188,7 +188,8 @@ fn locate(scope: Registry(Nil), address: Address) -> Result(Pid, Nil) {
     | step.Unit(..)
     | step.Creature(..)
     | step.CharacterNamed(..)
-    | step.ZoneChannel(..) -> Error(Nil)
+    | step.ZoneChannel(..)
+    | step.RealmChannel(..) -> Error(Nil)
   }
 }
 

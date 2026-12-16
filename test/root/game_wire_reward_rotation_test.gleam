@@ -46,7 +46,7 @@ pub fn the_whole_server_sends_the_rotation_at_a_play_and_answers_a_type_2_ask_te
   send_play(game:, character_id: character)
   let #(frames, rest) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
     })
   let ids = list.map(frames, fn(frame) { frame.message_id })
   assert list.drop_while(ids, fn(id) { id != 0x035F })

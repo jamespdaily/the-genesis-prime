@@ -130,7 +130,7 @@ fn enter_the_tutorial(
   send_play(game:, character_id: created.character_id)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
       && list.any(frames, fn(frame) { frame.message_id == 0x035C })
     })
   #(game, created, entry, have)

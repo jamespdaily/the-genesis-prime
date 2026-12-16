@@ -109,7 +109,7 @@ fn visit(
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.contains(cast_support.ids(frames:), 0x01BC)
+      game_client.entry_ended(frames)
     })
   let #(settled, have) = read_settled(time:, game:, have:)
   let assert [trainer, ..] =

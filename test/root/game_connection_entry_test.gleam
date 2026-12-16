@@ -175,6 +175,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       Watch(WatchId(2), step.Unit(game_connection_support.own_address())),
       OwnEffect(step.JoinGroup(step.CharacterNamed("ab cd"))),
       OwnEffect(step.JoinGroup(game_connection_support.zone_group(4961))),
+      OwnEffect(step.JoinGroup(step.RealmChannel(33))),
       OwnEffect(StartTimer(TimerId(2), 60_000)),
       OwnEffect(StartTimer(TimerId(10), 48_800_000)),
       OwnEffect(StartTimer(TimerId(18), 12_800_000)),

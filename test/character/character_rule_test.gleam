@@ -3426,7 +3426,10 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
         facts: facts_support.none(),
         event: character_message.TerrainReady(world_zone_id: 6009),
       ),
-      Seen(..driver.nothing_seen(), frames: [chat_channel_joined.message_id]),
+      Seen(
+        ..driver.nothing_seen(),
+        frames: list.repeat(chat_channel_joined.message_id, 4),
+      ),
     ),
     #(
       "a zone report from another unit is dropped",

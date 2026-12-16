@@ -91,7 +91,7 @@ pub fn a_recipe_item_teaches_through_the_whole_server_test() -> Nil {
   send_play(game:, character_id: character)
   let #(_, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      game_client.entry_ended(frames)
     })
   // The first copy.
   game_client.send_world(

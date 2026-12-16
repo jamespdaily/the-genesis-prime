@@ -116,7 +116,7 @@ pub fn the_medic_plan_kills_a_difficulty_4_tank_guardian_before_it_kills_the_med
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
       list.length(game_client.creatures_created_in(frames:)) >= 1
-      && list.any(frames, fn(frame) { frame.message_id == 0x01BC })
+      && game_client.entry_ended(frames)
     })
   let assert [guardian] = game_client.creatures_created_in(frames: entry)
     as "the guardian is in sight"
