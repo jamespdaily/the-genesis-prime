@@ -22,6 +22,7 @@ import genesis_prime/shared/spell/spell_area
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import support/client_tables
 import support/database_support
 import support/driven_time
@@ -174,11 +175,14 @@ pub fn why_no_target(
   scene scene: Scene,
   spell4_id spell4_id: Int,
 ) -> Result(Why, Nil) {
-  use spell <- result_try(spell_area.of_spell(
-    spell_area.areas(tables),
-    Spell4Id(spell4_id),
-  ))
-  use strike <- result_try(spell_area.phase(spell:, phase: 0, spent: None))
+  use spell <- result.try(
+    spell_area.of_spell(spell_area.areas(tables), Spell4Id(spell4_id))
+    |> result.replace_error(Nil),
+  )
+  use strike <- result.try(
+    spell_area.phase(spell:, phase: 0, spent: None)
+    |> result.replace_error(Nil),
+  )
   let acts =
     strike.selects_area
     || strike.strikes_primary_target
@@ -191,16 +195,6 @@ pub fn why_no_target(
     False, _ -> Ok(StrikesNobody)
     True, True -> Ok(FindsOnlyAllies)
     True, False -> reaches_none(tables:, scene:, spell:)
-  }
-}
-
-fn result_try(
-  result: Result(a, b),
-  next: fn(a) -> Result(c, Nil),
-) -> Result(c, Nil) {
-  case result {
-    Ok(value) -> next(value)
-    Error(_) -> Error(Nil)
   }
 }
 
