@@ -1,15 +1,45 @@
 //// The rule of the client's salvage request for an item (0x015E), for the items it opens as a
 //// loot bag: which request the server answers and which item it gives.
+////
+//// ```
+//// 0x015E (place, guid) ─▶ decide ─▶ NotSent    a request the client's sender never makes
+////                                ├ Refused    the client's CanSalvageItem would refuse: 0x56A with its code
+////                                ├ NoEffect   an item the tables allow that no record gives contents to
+////                                └ Opens      a bag with a record: it gives one of its recorded items
+//// ```
+////
+//// - The client's sender `0x1403c1460` refuses without sending a location of 300 or more, a bag
+////   index of 0xffffffff and a worn index of 31 or more, and looks the item up at the place with
+////   `0x1403ac780`; the guid it sends is that item's. A held flags byte with bit 4 (0x10) shows
+////   item error 0x48 (`opcode.0x567`).
+//// - `CanSalvageItem` (`0x1403d67d0`) refuses, in this order: Item2 flags 0x100 with 0x48; no
+////   Salvage row for the Item2 type and no SalvageException row with 0x48; a level below
+////   GameFormula 1034's dataint0 with no exception row holding bit 0 with 0x2a; then the exception
+////   row's bit 1 (2) with 0x2a while the level is below the Item2's requiredLevel (1 for 0), and
+////   its bit 2 (4) with 0x20 unless the player holds Item2 74335 or 74313.
+//// - Bit 0 (1) of the exception row is what the client takes as a right-click salvage
+////   (`CanAutoSalvageItem`, `0x1403ad020`), so a bag opens by its request. An item that only a
+////   Salvage row allows is sent by the confirm button, from level 8 up.
+//// - Marked guesses: the client's tables hold no contents of a bag, so a bag with a retail record
+////   (genesis_prime/shared/item/loot_bag_content) gives one of its items and a bag with none is
+////   refused with 0x48 and kept; the keys are not modelled, so a key item is refused with 0x20;
+////   an item that only a Salvage row allows has no effect.
 
 import genesis_prime/data/message/item_place.{type ItemPlace}
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{GameFormulaId}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/salvage
 import genesis_prime/data/table/salvage_exception
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/creature/creature_drop.{type Drop}
+import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
+import gleam/result
 import gleam/set.{type Set}
 
 /// What the rule makes of a request.
@@ -24,10 +54,35 @@ pub type Decision {
   Opens(bag: HeldItem, drops: List(Drop))
 }
 
-/// What the Salvage and SalvageException tables say of an item.
+/// What the Salvage and SalvageException tables say of an item, and the level a salvage needs
+/// without an exception row (GameFormula 1034's dataint0).
 pub type Index {
-  Index(exceptions: Dict(Int, Int), salvage_types: Set(Int))
+  Index(exceptions: Dict(Int, Int), salvage_types: Set(Int), salvage_level: Int)
 }
+
+/// The GameFormula row that holds the level a salvage needs.
+const level_formula = 1034
+
+/// The item error 0x48 of the client's refusal of an item that cannot be salvaged.
+pub const error_unusable = 0x48
+
+/// The item error 0x2a of a level below the one a salvage needs.
+pub const error_level = 0x2a
+
+/// The item error 0x20 of a salvage that needs a key the player lacks.
+pub const error_key = 0x20
+
+const flag_auto_salvage = 1
+
+const flag_level_gate = 2
+
+const flag_needs_key = 4
+
+/// Item2 flags bit 8 (0x100): the item cannot be salvaged.
+const item_flag_no_salvage = 0x100
+
+/// The held flags byte's bit 4 (0x10).
+const held_flag_skips_salvage = 0x10
 
 const index_key: table_store.DerivedKey(Index) =
   table_store.DerivedKey("LootBagIndex")
@@ -36,25 +91,143 @@ const index_key: table_store.DerivedKey(Index) =
 /// once at the tables' load.
 pub fn derivation() -> table_store.Derivation {
   table_store.derivation(key: index_key, build: fn(tables) {
-    Ok(Index(
+    use formula <- result.map(
+      game_formula.get(tables:, id: GameFormulaId(level_formula))
+      |> result.replace_error(
+        "the GameFormula row "
+        <> int.to_string(level_formula)
+        <> " that holds the level a salvage needs is missing",
+      ),
+    )
+    Index(
       exceptions: salvage_exception.all(tables)
         |> list.map(fn(row) { #(row.item2_id, row.flags) })
         |> dict.from_list,
       salvage_types: salvage.all(tables)
         |> list.map(fn(row) { row.item2_type_id })
         |> set.from_list,
-    ))
+      salvage_level: formula.dataint0,
+    )
   })
 }
 
-/// What the request for the item at `place` with `item_guid` is.
+/// What the request for the item at `place` with `item_guid` is, of a player of `level`.
 pub fn decide(
-  tables _tables: table_store.Tables,
-  items _items: List(HeldItem),
-  contents _contents: BagContents,
-  level _level: Int,
-  place _place: ItemPlace,
-  item_guid _item_guid: Int,
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  contents contents: BagContents,
+  level level: Int,
+  place place: ItemPlace,
+  item_guid item_guid: Int,
 ) -> Decision {
-  NoEffect(why: "not built")
+  case sent(items:, place:, item_guid:) {
+    Error(Nil) -> NotSent
+    Ok(item) -> {
+      let index = table_store.derived(tables:, key: index_key)
+      case refusal(tables:, index:, level:, item:) {
+        Ok(code) -> Refused(item:, code:)
+        Error(Nil) -> allowed(index:, contents:, item:)
+      }
+    }
+  }
+}
+
+/// The item the client's sender finds at the place and names by its guid, when its bounds and
+/// its lookup let the request be sent.
+fn sent(
+  items items: List(HeldItem),
+  place place: ItemPlace,
+  item_guid item_guid: Int,
+) -> Result(HeldItem, Nil) {
+  let in_bounds =
+    place.location < 300
+    && place.bag_index != 0xFFFFFFFF
+    && { place.location != 0 || place.bag_index < 0x1F }
+  case in_bounds {
+    False -> Error(Nil)
+    True ->
+      item_lookup.held_at(items:, place:)
+      |> result.try(fn(item) {
+        case item.item_guid == item_guid {
+          True -> Ok(item)
+          False -> Error(Nil)
+        }
+      })
+  }
+}
+
+/// The item error the client's checks give the item, in their order, or none.
+fn refusal(
+  tables tables: table_store.Tables,
+  index index: Index,
+  level level: Int,
+  item item: HeldItem,
+) -> Result(Int, Nil) {
+  let item2 = item2.get(tables:, id: item.item2_id)
+  let item_flags = case item2 {
+    Ok(row) -> row.flags
+    Error(Nil) -> 0
+  }
+  let exception = dict.get(index.exceptions, item.item2_id.value)
+  let has_type = case item2 {
+    Ok(row) -> set.contains(index.salvage_types, row.item2_type_id)
+    Error(Nil) -> False
+  }
+  let flags = result.unwrap(exception, 0)
+  let required = case item2 {
+    Ok(row) if row.required_level > 0 -> row.required_level
+    _ -> 1
+  }
+  list.find_map(
+    [
+      #(has(item.words.item_flags, held_flag_skips_salvage), error_unusable),
+      #(has(item_flags, item_flag_no_salvage), error_unusable),
+      #(!has_type && exception == Error(Nil), error_unusable),
+      #(
+        level < index.salvage_level && !has(flags, flag_auto_salvage),
+        error_level,
+      ),
+      #(has(flags, flag_level_gate) && level < required, error_level),
+      #(has(flags, flag_needs_key), error_key),
+    ],
+    fn(check) {
+      case check.0 {
+        True -> Ok(check.1)
+        False -> Error(Nil)
+      }
+    },
+  )
+}
+
+fn has(flags flags: Int, bit bit: Int) -> Bool {
+  int.bitwise_and(flags, bit) != 0
+}
+
+/// What an item the client would send does: a bag with a record opens, and any other has no
+/// contents to give.
+fn allowed(
+  index index: Index,
+  contents contents: BagContents,
+  item item: HeldItem,
+) -> Decision {
+  case dict.get(index.exceptions, item.item2_id.value) {
+    Error(Nil) ->
+      NoEffect(
+        why: "the item has a Salvage row and no SalvageException row, and no contents are recorded for it",
+      )
+    Ok(flags) ->
+      case has(flags, flag_auto_salvage) {
+        False ->
+          NoEffect(
+            why: "the item's SalvageException row does not hold the right-click bit",
+          )
+        True ->
+          case
+            loot_bag_content.get(contents:, bag_item2_id: item.item2_id.value)
+          {
+            Ok(drops) -> Opens(bag: item, drops:)
+            Error(Nil) -> Refused(item:, code: error_unusable)
+          }
+      }
+  }
 }

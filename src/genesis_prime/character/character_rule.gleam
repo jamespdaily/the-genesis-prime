@@ -128,6 +128,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/wearer
+import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/message as character_message
@@ -193,7 +194,7 @@ import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/creature_drop.{
-  type DropList, type DropLists,
+  type Drop, type DropList, type DropLists,
 }
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/spawn
@@ -202,6 +203,7 @@ import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/item_expiry
+import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
@@ -1055,7 +1057,6 @@ fn read_store(
     character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
       loot_bag_answered(
         state:,
-        rules:,
         now:,
         bag:,
         bag_after:,
@@ -3672,6 +3673,15 @@ fn drawn(
         purchase:,
         facts:,
         seq:,
+        entropy:,
+      )
+    Some(character.Rolling(waiting: character.WaitingBagOpen(bag:, drops:), ..)) ->
+      bag_drawn(
+        state: State(..state, rolling: None),
+        rules:,
+        now:,
+        bag:,
+        drops:,
         entropy:,
       )
   }
@@ -7161,27 +7171,300 @@ fn report_save(
   )
 }
 
-/// The client's salvage request for an item (0x015E): the loot bag it opens.
+/// The client's salvage request for an item (0x015E), decided by `loot_bag.decide`. A request
+/// the client's sender never makes, and an item the tables allow that no record gives contents
+/// to, are logged and answered with nothing; one the client's own check refuses is answered with
+/// the item error; a bag with a record asks the host for the roll that picks what it gives.
 fn loot_bag_requested(
   state state: State,
-  rules _rules: Rules,
-  request _request: ItemSalvageRequest,
+  rules rules: Rules,
+  request request: ItemSalvageRequest,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let place = request.place
+  case
+    loot_bag.decide(
+      tables: rules.tables,
+      items: state.items,
+      contents: rules.bag_contents,
+      level: state.loaded.level,
+      place:,
+      item_guid: request.item_guid,
+    )
+  {
+    loot_bag.NotSent -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the salvage request names the place "
+          <> int.to_string(place.location)
+          <> "/"
+          <> int.to_string(place.bag_index)
+          <> " and the item "
+          <> int.to_string(request.item_guid)
+          <> ", which the client's sender never makes, so it is not acted on",
+      ),
+    ])
+    loot_bag.NoEffect(why:) -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the salvage request for the item "
+          <> int.to_string(request.item_guid)
+          <> " is not acted on: "
+          <> why,
+      ),
+    ])
+    loot_bag.Refused(item:, code:) ->
+      event_outs(
+        state:,
+        told: Told(..quiet, frames: [
+          inventory.failed(guid: item.item_guid, code:),
+        ]),
+      )
+    loot_bag.Opens(bag:, drops:) ->
+      case state.asking, state.rolling {
+        None, None ->
+          draws_or(
+            state:,
+            count: creature_drop.pick_bytes,
+            waiting: character.WaitingBagOpen(bag:, drops:),
+            otherwise: fn(state) { #(state, []) },
+          )
+        _, _ -> #(state, [
+          Log(
+            level: LogWarning,
+            text: "the salvage request for the item "
+              <> int.to_string(bag.item_guid)
+              <> " came while another change of the character waits, so it is not acted on",
+          ),
+        ])
+      }
+  }
 }
 
-/// The store answered the opening of the loot bag `bag`.
+/// The host drew the roll of an opening: the item the bag gives is picked among its recorded
+/// items, and the store is asked to remove the bag (or lower its stack) and give the item
+/// together. The bag is taken out of the bags first, so a bag that was the last of its stack
+/// frees its slot for the yield; a yield no place holds is refused with Item_InventoryFull, the
+/// bag kept. The growth of the bag's own stack (a bag that yields itself) is in `bag_after`.
+fn bag_drawn(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  bag bag: HeldItem,
+  drops drops: List(Drop),
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let yield = creature_drop.pick_among(drops:, entropy:)
+  let lowered =
+    bag_taken(items: state.items, bag:, bag_after: bag.stack_count - 1)
+  case inventory.size(items: lowered, tables: rules.tables) {
+    Error(refusal) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the opening of the item "
+          <> int.to_string(bag.item_guid)
+          <> ", whose bags are not read: "
+          <> inventory.describe(refusal:),
+      ),
+    ])
+    Ok(size) ->
+      case
+        item_placement.place(
+          tables: rules.tables,
+          items: lowered,
+          size:,
+          item2_id: Item2Id(yield),
+          amount: 1,
+          unix_ms: step.unix_milliseconds(now:),
+        )
+      {
+        Error(item_placement.NoRoom) ->
+          event_outs(
+            state:,
+            told: Told(..quiet, frames: [
+              inventory.failed(
+                guid: bag.item_guid,
+                code: inventory.inventory_full,
+              ),
+            ]),
+          )
+        Error(item_placement.Unread(text:)) -> #(state, [
+          Log(
+            level: LogError,
+            text: "the opening of the item "
+              <> int.to_string(bag.item_guid)
+              <> " gives the item "
+              <> int.to_string(yield)
+              <> ", which the tables do not read: "
+              <> text,
+          ),
+        ])
+        Ok(#(placed, _)) -> {
+          let #(bag_after, grow) = case
+            list.partition(placed.grow, fn(growth) {
+              growth.item_guid == bag.item_guid
+            })
+          {
+            #([own, ..], rest) -> #(own.new_count, rest)
+            #([], rest) -> #(bag.stack_count - 1, rest)
+          }
+          let placed = store.Placed(..placed, grow:)
+          asks_store(
+            state:,
+            request: store.Items(store.OpenBag(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              bag:,
+              bag_after:,
+              placed:,
+            )),
+            kind: character_ask.OpeningBag(bag:, bag_after:, yield:, placed:),
+          )
+        }
+      }
+  }
+}
+
+/// The items with the bag's stack at `bag_after` (the bag gone when that is 0).
+fn bag_taken(
+  items items: List(HeldItem),
+  bag bag: HeldItem,
+  bag_after bag_after: Int,
+) -> List(HeldItem) {
+  case bag_after {
+    0 -> inventory.without(items:, guid: bag.item_guid)
+    _ ->
+      list.map(items, fn(item) {
+        case item.item_guid == bag.item_guid {
+          True -> store.HeldItem(..item, stack_count: bag_after)
+          False -> item
+        }
+      })
+  }
+}
+
+/// The store answered the opening of the loot bag `bag`. Saved: the bag is gone or lowered, the
+/// stacks that grew hold their new counts and the made stack (with the guid the store gave it)
+/// joins the bags; the client is told the removal or the lowered count, then the growth, then
+/// the added item, each with the Salvage reason. A save the store did not make keeps the bag and
+/// tells DbFailure. Any other answer ends the connection, the state kept.
 fn loot_bag_answered(
   state state: State,
-  rules _rules: Rules,
-  now _now: Now,
-  bag _bag: HeldItem,
-  bag_after _bag_after: Int,
-  yield _yield: Int,
-  placed _placed: store.Placed,
-  answer _answer: store.ItemsAnswer,
+  now now: Now,
+  bag bag: HeldItem,
+  bag_after bag_after: Int,
+  yield yield: Int,
+  placed placed: store.Placed,
+  answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  case answer, placed.make {
+    store.ItemMade(item_guid:), [stack] ->
+      bag_saved(state:, now:, bag:, bag_after:, placed:, made: [
+        store.HeldItem(
+          item_guid:,
+          item2_id: placed.item2_id,
+          location: stack.location,
+          bag_index: stack.bag_index,
+          stack_count: stack.stack_count,
+          words: stack.words,
+        ),
+      ])
+    store.ItemsSaved, [] ->
+      bag_saved(state:, now:, bag:, bag_after:, placed:, made: [])
+    store.ItemsNotSaved, _ | store.SaveRefused(..), _ -> {
+      let #(state, told) =
+        event_outs(
+          state:,
+          told: Told(..quiet, frames: [
+            inventory.failed(guid: bag.item_guid, code: inventory.db_failure),
+          ]),
+        )
+      #(state, [
+        Log(
+          level: LogWarning,
+          text: "the opening of the item "
+            <> int.to_string(bag.item_guid)
+            <> " that gives the item "
+            <> int.to_string(yield)
+            <> " was not saved, so the bag is kept: "
+            <> string.inspect(answer),
+        ),
+        ..told
+      ])
+    }
+    _, _ ->
+      items_answer_ends(
+        state:,
+        named: "the opening of the item " <> int.to_string(bag.item_guid),
+        answer:,
+        held: "the bag or the bags",
+        asked: "an opening of a loot bag",
+      )
+  }
+}
+
+/// The saved opening of `bag`: the items change, and the client is told in order.
+fn bag_saved(
+  state state: State,
+  now now: Now,
+  bag bag: HeldItem,
+  bag_after bag_after: Int,
+  placed placed: store.Placed,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let before = state.items
+  let items =
+    list.append(
+      inventory.grown(
+        items: bag_taken(items: before, bag:, bag_after:),
+        grow: placed.grow,
+      ),
+      made,
+    )
+  let state = State(..state, items:)
+  let #(state, copied, _) = items_copied(state:, items:, before: [])
+  let unix_ms = step.unix_milliseconds(now:)
+  let reason = item_frame.salvage
+  let lowered = bag.stack_count - 1
+  let frames =
+    list.flatten([
+      [
+        case lowered {
+          0 -> item_frame.item_removed_frame(guid: bag.item_guid, reason:)
+          _ ->
+            item_frame.count_changed_frame(
+              guid: bag.item_guid,
+              count: lowered,
+              reason:,
+            )
+        },
+      ],
+      case lowered > 0 && bag_after != lowered {
+        True -> [
+          item_frame.count_changed_frame(
+            guid: bag.item_guid,
+            count: bag_after,
+            reason:,
+          ),
+        ]
+        False -> []
+      },
+      list.map(placed.grow, fn(growth) {
+        item_frame.count_changed_frame(
+          guid: growth.item_guid,
+          count: growth.new_count,
+          reason:,
+        )
+      }),
+      list.map(made, fn(stack) {
+        item_frame.held_item_frame(item: stack, now_unix_ms: unix_ms, reason:)
+      }),
+    ])
+  let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
+  #(
+    state,
+    list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+  )
 }
 
 /// The client's unlock request for an item (0x0400), decided by `generic_unlock.decide`. A place
