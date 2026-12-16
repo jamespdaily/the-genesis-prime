@@ -4,10 +4,11 @@
 //// Message 0x01C2 (chat_line_accepted), server to client: the answer that
 //// shows the speaker its own line: the slot's id, the name to show (the
 //// speaker's, or the target's for a whisper), its realm name and the speaker's
-//// unit id; the item records, one for each type 9 format of the line, which
-//// the client puts in the line's place as type 8. Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's
-//// `opcode.0x1c2` names the message.
+//// unit id; the item records, one for each distinct GUID of a type 9 format of
+//// an item the speaker holds, which the client puts in the place of each type
+//// 9 format of that GUID as type 8. Its fields are listed in `schema.toml`
+//// with the client's evidence, and the fact file's `opcode.0x1c2` names the
+//// message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/chat_item_record.{type ChatItemRecord}

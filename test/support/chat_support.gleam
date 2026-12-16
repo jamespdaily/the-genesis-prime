@@ -268,15 +268,15 @@ pub fn item_record(item: store_data.HeldItem) -> ChatItemRecord {
   ChatItemRecord(
     item_guid: item.item_guid,
     item_id: item.item2_id.value,
-    character_id: 0,
-    field_4: item.words.random_stats,
-    field_5: 0,
+    crafter_character_id: 0,
+    random_stats: item.words.random_stats,
+    rune_slots: 0,
     field_6: 0,
     field_7: 0,
     field_8: 0,
     field_9: 0,
-    field_10: 0,
-    list_a: [],
-    list_b: [],
+    budget_item_id: 0,
+    stat_multipliers: [],
+    socketed_rune_item_ids: [],
   )
 }

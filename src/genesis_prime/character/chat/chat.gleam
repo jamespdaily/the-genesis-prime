@@ -691,7 +691,7 @@ fn linked(
 /// The record of a held item a link carries (`ReadChatItemRecord` 0x140085790): the guid, the
 /// Item2 id and the random-stat word as message 0x111 carries them
 /// (opcode.0x111.shared_item_random_stats), so the link shows the item as the speaker's bag does.
-/// The character id is 0, which `BuildChatItemLink` 0x1404112e0 reads as no name lookup. The
+/// The crafter's character id is 0, which `BuildChatItemLink` 0x1404112e0 reads as no name lookup. The
 /// rune slots, the 4 + 3x10-bit value, the level-scaling input, the category-143 id and both
 /// lists are what 0x111 sends for an item with none, and the client's code reads no use of
 /// fields 7 and 9 (chat_format_item_record.random_stats).
@@ -699,16 +699,16 @@ fn item_record(item: store.HeldItem) -> ChatItemRecord {
   chat_item_record.ChatItemRecord(
     item_guid: item.item_guid,
     item_id: item.item2_id.value,
-    character_id: 0,
-    field_4: item.words.random_stats,
-    field_5: 0,
+    crafter_character_id: 0,
+    random_stats: item.words.random_stats,
+    rune_slots: 0,
     field_6: 0,
     field_7: 0,
     field_8: 0,
     field_9: 0,
-    field_10: 0,
-    list_a: [],
-    list_b: [],
+    budget_item_id: 0,
+    stat_multipliers: [],
+    socketed_rune_item_ids: [],
   )
 }
 

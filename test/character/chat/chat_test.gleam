@@ -2458,16 +2458,16 @@ pub fn a_format_of_a_type_the_clients_text_never_makes_is_refused_with_result_17
       item: chat_item_record.ChatItemRecord(
         item_guid: 1,
         item_id: 2,
-        character_id: 3,
-        field_4: 0,
-        field_5: 0,
+        crafter_character_id: 3,
+        random_stats: 0,
+        rune_slots: 0,
         field_6: 0,
         field_7: 0,
         field_8: 0,
         field_9: 0,
-        field_10: 0,
-        list_a: [],
-        list_b: [],
+        budget_item_id: 0,
+        stat_multipliers: [],
+        socketed_rune_item_ids: [],
       ),
     ))
   let never_made = [
