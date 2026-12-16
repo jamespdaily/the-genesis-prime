@@ -293,8 +293,9 @@ fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
     let counted = fn(count, need) {
       Ok(Counted(achievement_id: row.id, count:, need:))
     }
-    case row.achievement_type_id {
-      type_id if type_id == group_counter_type ->
+    let type_id = row.achievement_type_id
+    case type_id {
+      _ if type_id == group_counter_type ->
         case target_group.rows_of(tables:)(row.object_id) {
           Ok(_) ->
             counted(
@@ -306,13 +307,13 @@ fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
             )
           Error(_) -> Error(Nil)
         }
-      type_id if type_id == kill_counter_type && row.value > 1 ->
+      _ if type_id == kill_counter_type && row.value > 1 ->
         creature2.get(tables:, id: Creature2Id(row.object_id))
         |> result.try(fn(_) {
           counted(row.value, KillOf(creature_id: row.object_id))
         })
-      type_id if type_id == level_type -> counted(1, LevelAtLeast(row.value))
-      type_id if type_id == standing_type ->
+      _ if type_id == level_type -> counted(1, LevelAtLeast(row.value))
+      _ if type_id == standing_type ->
         faction2.get(tables:, id: Faction2Id(row.object_id))
         |> result.try(fn(_) {
           counted(
@@ -330,15 +331,29 @@ fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
 
 /// Whether an event that names this subject meets what a counted row waits for.
 fn meets(need need: Need, subject subject: Subject) -> Bool {
-  case need, subject {
-    InGroup(tree:), KilledUnit(unit:) | InGroup(tree:), UsedUnit(unit:) ->
-      target_group.holds(tree:, unit:)
-    KillOf(creature_id:), Creature(creature_id: killed) -> killed == creature_id
-    LevelAtLeast(level:), LevelReached(level: reached) -> reached >= level
-    StandingAtLeast(faction2_id:, level:),
-      ReputationLevel(faction2_id: held_faction, level: reached)
-    -> held_faction == faction2_id && reached >= level
-    _, _ -> False
+  case subject {
+    KilledUnit(unit:) | UsedUnit(unit:) ->
+      case need {
+        InGroup(tree:) -> target_group.holds(tree:, unit:)
+        KillOf(..) | LevelAtLeast(..) | StandingAtLeast(..) -> False
+      }
+    Creature(creature_id: killed) ->
+      case need {
+        KillOf(creature_id:) -> killed == creature_id
+        InGroup(..) | LevelAtLeast(..) | StandingAtLeast(..) -> False
+      }
+    LevelReached(level: reached) ->
+      case need {
+        LevelAtLeast(level:) -> reached >= level
+        InGroup(..) | KillOf(..) | StandingAtLeast(..) -> False
+      }
+    ReputationLevel(faction2_id: held_faction, level: reached) ->
+      case need {
+        StandingAtLeast(faction2_id:, level:) ->
+          held_faction == faction2_id && reached >= level
+        InGroup(..) | KillOf(..) | LevelAtLeast(..) -> False
+      }
+    Quest(..) | Zone(..) | UsedCreature(..) | Schematic(..) -> False
   }
 }
 

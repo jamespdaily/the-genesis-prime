@@ -290,6 +290,7 @@ pub fn a_level_or_a_reputation_that_reaches_the_value_completes_a_type_54_or_42_
 
 pub fn the_real_type_54_42_and_75_rows_are_each_indexed_or_in_the_gaps_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
   use <- unitest.guard(client_tables.present())
   let real = client_tables.shared()
   let listed = fn(type_id) {
