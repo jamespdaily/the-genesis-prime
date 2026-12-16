@@ -13,10 +13,17 @@
 ////   `0x1403ac780`; the guid it sends is that item's. A held flags byte with bit 4 (0x10) shows
 ////   item error 0x48 (`opcode.0x567`).
 //// - `CanSalvageItem` (`0x1403d67d0`) refuses, in this order: Item2 flags 0x100 with 0x48; no
-////   Salvage row for the Item2 type and no SalvageException row with 0x48; a level below
+////   Salvage row for the Item2 type at or below the item's power level and no SalvageException row
+////   with 0x48; a level below
 ////   GameFormula 1034's dataint0 with no exception row holding bit 0 with 0x2a; then the exception
 ////   row's bit 1 (2) with 0x2a while the level is below the Item2's requiredLevel (1 for 0), and
 ////   its bit 2 (4) with 0x20 unless the player holds Item2 74335 or 74313.
+//// - The level the Salvage rows are held to is the item's power level: the client's FindSalvageRows
+////   takes it as its fourth argument from the item's properties at +4 (`SalvageItem` `0x1403c1460`
+////   passes the held item's properties, or the record's at +8), which
+////   `SetItemPowerLevelAndBudgetScale` (`0x14040d060`) sets from Item2.powerLevel. The client
+////   replaces it only for an Item2 with flags bit 20 and a level the held item carries, which the
+////   server does not keep, so an item with such a level is held to its Item2.powerLevel here (a gap).
 //// - Bit 0 (1) of the exception row is what the client takes as a right-click salvage
 ////   (`CanAutoSalvageItem`, `0x1403ad020`), so a bag opens by its request. An item that only a
 ////   Salvage row allows is sent by the confirm button, from level 8 up.
@@ -40,8 +47,8 @@ import genesis_prime/shared/spell/spell_effect
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
-import gleam/set.{type Set}
 
 /// What the rule makes of a request.
 pub type Decision {
@@ -55,10 +62,15 @@ pub type Decision {
   Opens(bag: HeldItem, drops: List(Drop))
 }
 
-/// What the Salvage and SalvageException tables say of an item, and the level a salvage needs
+/// What the Salvage and SalvageException tables say of an item: the flags of each exception row by
+/// Item2, the lowest level of the Salvage rows of each Item2 type, and the level a salvage needs
 /// without an exception row (GameFormula 1034's dataint0).
 pub type Index {
-  Index(exceptions: Dict(Int, Int), salvage_types: Set(Int), salvage_level: Int)
+  Index(
+    exceptions: Dict(Int, Int),
+    salvage_levels: Dict(Int, Int),
+    salvage_level: Int,
+  )
 }
 
 /// The GameFormula row that holds the level a salvage needs.
@@ -78,6 +90,9 @@ const flag_auto_salvage = 1
 const flag_level_gate = 2
 
 const flag_needs_key = 4
+
+/// Item2 flags bit 0: the client takes the item's required level as 1.
+const item_flag_level_one = 1
 
 /// Item2 flags bit 8 (0x100): the item cannot be salvaged.
 const item_flag_no_salvage = 0x100
@@ -104,12 +119,32 @@ pub fn derivation() -> table_store.Derivation {
       exceptions: salvage_exception.all(tables)
         |> list.map(fn(row) { #(row.item2_id, row.flags) })
         |> dict.from_list,
-      salvage_types: salvage.all(tables)
-        |> list.map(fn(row) { row.item2_type_id })
-        |> set.from_list,
+      salvage_levels: lowest_levels(salvage.all(tables)),
       salvage_level: formula.dataint0,
     )
   })
+}
+
+/// The lowest level of the Salvage rows of each Item2 type.
+pub fn lowest_levels(rows: List(salvage.Salvage)) -> Dict(Int, Int) {
+  list.fold(rows, dict.new(), fn(levels, row) {
+    dict.upsert(levels, row.item2_type_id, fn(lowest) {
+      case lowest {
+        Some(level) -> int.min(level, row.level)
+        None -> row.level
+      }
+    })
+  })
+}
+
+/// Whether a Salvage row of the item's type is at or below its power level (the client's
+/// FindSalvageRows), or no Salvage row names the type.
+pub fn salvage_row_reaches(
+  levels levels: Dict(Int, Int),
+  row row: item2.Item2,
+) -> Result(Bool, Nil) {
+  dict.get(levels, row.item2_type_id)
+  |> result.map(fn(lowest) { lowest <= row.power_level })
 }
 
 /// What the request for the item at `place` with `item_guid` is, of a player of `level`.
@@ -170,8 +205,9 @@ fn refusal(
     Error(Nil) -> 0
   }
   let exception = dict.get(index.exceptions, item.item2_id.value)
-  let has_type = case item2 {
-    Ok(row) -> set.contains(index.salvage_types, row.item2_type_id)
+  let has_salvage_row = case item2 {
+    Ok(row) ->
+      salvage_row_reaches(levels: index.salvage_levels, row:) == Ok(True)
     Error(Nil) -> False
   }
   let flags = result.unwrap(exception, 0)
@@ -186,7 +222,7 @@ fn refusal(
         error_unusable,
       ),
       #(spell_effect.has_flag(item_flags, item_flag_no_salvage), error_unusable),
-      #(!has_type && exception == Error(Nil), error_unusable),
+      #(!has_salvage_row && exception == Error(Nil), error_unusable),
       #(
         level < index.salvage_level
           && !spell_effect.has_flag(flags, flag_auto_salvage),
@@ -207,11 +243,16 @@ fn refusal(
   )
 }
 
-/// The level the client takes an item to require (FillItemInfo 0x1404445d0).
+/// The level the client takes an item to require: the Item2's requiredLevel, or 1 when that is 0
+/// or the Item2's flags hold bit 0 (FillItemInfo 0x1404445d0).
 pub fn required_level(row row: item2.Item2) -> Int {
-  case row.required_level > 0 {
-    True -> row.required_level
-    False -> 1
+  case spell_effect.has_flag(row.flags, item_flag_level_one) {
+    True -> 1
+    False ->
+      case row.required_level > 0 {
+        True -> row.required_level
+        False -> 1
+      }
   }
 }
 

@@ -7225,23 +7225,12 @@ fn loot_bag_requested(
         ]),
       )
     loot_bag.Opens(bag:, drops:) ->
-      case state.asking, state.rolling {
-        None, None ->
-          draws_or(
-            state:,
-            count: creature_drop.pick_bytes,
-            waiting: character.WaitingBagOpen(bag:, drops:),
-            otherwise: fn(state) { #(state, []) },
-          )
-        _, _ -> #(state, [
-          Log(
-            level: LogWarning,
-            text: "the salvage request for the item "
-              <> int.to_string(bag.item_guid)
-              <> " came while another change of the character waits, so it is not acted on",
-          ),
-        ])
-      }
+      draws_or(
+        state:,
+        count: creature_drop.pick_bytes,
+        waiting: character.WaitingBagOpen(bag:, drops:),
+        otherwise: fn(state) { #(state, []) },
+      )
   }
 }
 

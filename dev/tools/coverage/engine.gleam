@@ -604,7 +604,7 @@ fn messages() -> EngineDeclaration {
       ),
       Missing(
         type_number: 0x015E,
-        reason: "an item the client's SalvageException row opens on a right-click gives one item of the retail record of its contents, the record's drop chance as the weight; a bag with no record (1117 Item2 rows) is refused and kept, and the 3 key items (91285, 91286, 92775) are refused with 0x20 since the keys 74335 and 74313 are not modelled; an item only a Salvage row allows has no effect, since its salvage by the Salvage table is not built",
+        reason: "an item the client's SalvageException row opens on a right-click gives one item of the retail record of its contents, the record's drop chance as the weight; a bag with no record is refused and kept (the loot bag line counts them), and the 3 key items (91285, 91286, 92775) are refused with 0x20 since the keys 74335 and 74313 are not modelled; an item only a Salvage row or a SalvageException row of flags 0 allows has no effect, since its salvage by those tables is not built (the loot bag line counts them); an item's level value for the Salvage rows is its Item2 power level, as the client holds it unless a held item carries its own level, which the server does not keep",
         fact_key: "opcode.0x15e",
       ),
       Missing(

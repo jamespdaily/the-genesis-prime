@@ -9,10 +9,15 @@
 ////   74335 or 74313, and the server does not model the keys, so it refuses it (a marked guess).
 //// - **A bag without a record** is a flag-bit-0 item that needs no key and has no entry in the
 ////   recorded contents: the server refuses it and keeps it (a marked guess).
-//// - **A Salvage-row item** is an Item2 row of a type a Salvage row names, with no flag-bit-0
-////   exception row and no 0x100: the client sends it from the salvage confirm button, and the
-////   server gives it no effect.
+//// - **A Salvage-row item** is an Item2 row of a type a Salvage row names at or below the item's
+////   power level (the client's FindSalvageRows), with no exception row and no 0x100: the client
+////   sends it from the salvage confirm button, and the server gives it no effect. An item of such
+////   a type with every Salvage row above its power level is refused by the client itself (0x48).
+//// - **An exception-only item** is an Item2 row that a SalvageException row without bit 0 names (45
+////   rows, flags 0) and no 0x100: FindSalvageRows finds its exception row, so the client sends it
+////   from the confirm button at level 8 or more, and the server gives it no effect.
 
+import genesis_prime/character/loot_bag as rule
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
@@ -41,11 +46,14 @@ pub type Report {
     with_a_record: Int,
     /// Of the rest, the rows with none.
     without_a_record: Int,
-    /// Item2 rows of a type a Salvage row names, with no flag-bit-0 exception row and no 0x100.
-    salvage_row_items: Int,
-    /// Item2 rows a SalvageException row of flags without bit 0 names, of a type no Salvage row
-    /// names, with no 0x100.
+    /// Item2 rows a SalvageException row of flags without bit 0 names, with no 0x100.
     exception_only_items: Int,
+    /// Item2 rows with no exception row and no 0x100, of a type a Salvage row names at or below
+    /// the row's power level.
+    salvage_row_items: Int,
+    /// Item2 rows with no exception row and no 0x100, of a type whose Salvage rows are all above
+    /// the row's power level: the client refuses them.
+    below_salvage_rows: Int,
   )
 }
 
@@ -96,19 +104,32 @@ pub fn measure(
     list.count(openable, fn(row) {
       result.is_ok(loot_bag_content.get(contents:, bag_item2_id: row.item2_id))
     })
-  let types =
-    set.from_list(list.map(salvage.all(tables), fn(row) { row.item2_type_id }))
+  let lowest = rule.lowest_levels(salvage.all(tables))
+  let named =
+    set.from_list(
+      list.map(salvage_exception.all(tables), fn(row) { row.item2_id }),
+    )
+  let others =
+    list.filter(item2.all(tables), fn(row) {
+      !set.contains(named_bit_0, row.id)
+      && !spell_effect.has_flag(row.flags, 0x100)
+    })
   Report(
     flag_bit_0_items: list.length(bit_0),
     refused_by_the_client: list.length(refused),
     key_items: list.length(keys),
     with_a_record:,
     without_a_record: list.length(openable) - with_a_record,
-    exception_only_items: 0,
-    salvage_row_items: list.count(item2.all(tables), fn(row) {
-      set.contains(types, row.item2_type_id)
-      && !set.contains(named_bit_0, row.id)
-      && !spell_effect.has_flag(row.flags, 0x100)
+    exception_only_items: list.count(others, fn(row) {
+      set.contains(named, row.id)
+    }),
+    salvage_row_items: list.count(others, fn(row) {
+      !set.contains(named, row.id)
+      && rule.salvage_row_reaches(levels: lowest, row:) == Ok(True)
+    }),
+    below_salvage_rows: list.count(others, fn(row) {
+      !set.contains(named, row.id)
+      && rule.salvage_row_reaches(levels: lowest, row:) == Ok(False)
     }),
   )
 }
@@ -136,5 +157,9 @@ pub fn render(report report: Report) -> String {
   <> int.to_string(report.refused_by_the_client)
   <> " Item2 rows are refused by the client itself (Item2 flags 0x100)\n"
   <> int.to_string(report.salvage_row_items)
-  <> " Item2 rows are of a type a Salvage row names: the client sends them from the salvage confirm, and the server gives them no effect"
+  <> " Item2 rows are of a type a Salvage row names at or below their power level: the client sends them from the salvage confirm, and the server gives them no effect\n"
+  <> int.to_string(report.exception_only_items)
+  <> " Item2 rows are named by a SalvageException row of flags 0: the client sends them from the salvage confirm, and the server gives them no effect\n"
+  <> int.to_string(report.below_salvage_rows)
+  <> " Item2 rows are of a type whose Salvage rows are all above their power level: the client refuses them itself (0x48)"
 }

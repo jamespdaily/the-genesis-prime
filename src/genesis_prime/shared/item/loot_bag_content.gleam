@@ -42,7 +42,7 @@ pub fn none() -> BagContents {
   BagContents(by_bag: dict.new())
 }
 
-/// The items the bag `bag_item2_id` gives, with their weights, in the record's order.
+/// The items the bag `bag_item2_id` gives, with their weights, in item id order (the load query's order).
 pub fn get(
   contents contents: BagContents,
   bag_item2_id bag_item2_id: Int,
