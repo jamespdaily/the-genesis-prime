@@ -217,6 +217,11 @@ fn used(
   let #(bot, later) = read_now(bot:)
   let heard = joined(heard, later)
   let reply = classified(expected:, item:, client_cast_id:, sent_ms:, heard:)
+  let #(bot, heard) = case reply {
+    answer.Used(cast: spell_answer.NoTargetInReach, ..) ->
+      read_to_window_end(bot:, sent_ms:, heard:)
+    _ -> #(bot, heard)
+  }
   let gave =
     answer.gave(
       answer: reply,
@@ -258,6 +263,27 @@ fn watch(
         sent_ms:,
         heard:,
       )
+  }
+}
+
+/// The server read once at the last millisecond of the reply window of the use sent at
+/// `sent_ms`, the driven clock moved there in one step. The answer "no target" is whole at the
+/// empty go, but the spell may go on to start child casts after it (a periodic Proxy starts one
+/// at each tick), and `answer.gave` lists what starts inside the window. No wall-clock time
+/// passes, and `answer.gave` lists the id of a child cast once, however many ticks of its Proxy
+/// the window holds.
+fn read_to_window_end(
+  bot bot: Bot,
+  sent_ms sent_ms: Int,
+  heard heard: Heard,
+) -> #(Bot, Heard) {
+  let last_ms = cast_checks.window_ends_ms(sent_ms:) - 1
+  case last_ms > bot.now_ms {
+    False -> #(bot, heard)
+    True -> {
+      let #(bot, later) = read_now(bot: ticked(bot:, ms: last_ms - bot.now_ms))
+      #(bot, joined(heard, later))
+    }
   }
 }
 
@@ -473,7 +499,7 @@ pub fn gaps() -> List(gap.Entry) {
       )
         <> " gave a child cast and "
         <> int.to_string(agree.gap_count(gap: agree.NoChildCast))
-        <> " gave none inside the reply window (item 74063 with Spell4 79959 starts none in 129 s; item 73584 with Spell4 79520 starts its periodic child 79521 later than 30 s after the use); "
+        <> " gave none inside the reply window (item 74063 with Spell4 79959: its Proxy row 211116 aims at the area and has no tickTime, and the server starts such a Proxy only when the go struck a unit, which a go at no one does not); "
         <> int.to_string(agree.hidden_count(hidden: agree.LostSchematic))
         <> " have a GiveSchematic effect (type 38), each read as the recipe its 0x85F teaches; "
         <> int.to_string(agree.hidden_count(hidden: agree.NoEffectRows))

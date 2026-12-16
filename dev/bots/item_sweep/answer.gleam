@@ -27,7 +27,8 @@ pub type Item {
 pub type Gave {
   Gave(
     /// The Spell4 ids of the casts rooted at the item's spell that are not the item's own cast, in
-    /// order of id.
+    /// order of id, each once: a periodic Proxy starts its child at each tick, and the number of
+    /// ticks inside the reply window is a timing, not what the use gave.
     buffs: List(Int),
     /// The TradeskillSchematic2 ids of the 0x85F frames, in order of id.
     schematics: List(Int),
@@ -157,7 +158,7 @@ pub fn gave(
         list.flat_map(frames, effects.read_schematic)
         |> list.map(fn(learned) { learned.tradeskill_schematic2_id })
       Gave(
-        buffs: list.sort(buffs, int.compare),
+        buffs: list.sort(list.unique(buffs), int.compare),
         schematics: list.sort(schematics, int.compare),
       )
     }

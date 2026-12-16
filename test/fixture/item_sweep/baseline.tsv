@@ -1412,7 +1412,7 @@
 48176	74942	no target	removed	-	schematic:3218
 48177	74943	no target	removed	-	schematic:3219
 48178	74944	no target	removed	-	schematic:3220
-48276	52600	no target	kept	-	buff:76766,76766,76766
+48276	52600	no target	kept	-	buff:76766
 48281	75004	no target	removed	-	schematic:3225
 48346	75087	no target	removed	-	schematic:3226
 48347	75088	no target	removed	-	schematic:3229
@@ -1889,7 +1889,7 @@
 73554	79379	refused 285	kept	-	-
 73555	79416	refused 285	kept	-	-
 73583	79447	refused 285	kept	-	-
-73584	79520	no target	kept	-	-
+73584	79520	no target	kept	-	buff:79521
 73623	79478	refused 285	kept	-	-
 73624	79468	refused 285	kept	-	-
 73625	79469	refused 285	kept	-	-

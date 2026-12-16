@@ -225,7 +225,8 @@ pub fn every_answer_agrees_with_the_clients_rows_or_is_in_a_counted_gap_test() -
 
 /// A use answered "no target" shows what it gave. Item 12912's spell holds a Proxy effect and
 /// its use gives the child casts (`buff:`), item 13025's a GiveSchematic effect and its use gives
-/// the recipe (`schematic:`), item 665's no effect row and its use gives `-`. Over every item of
+/// the recipe (`schematic:`), item 665's no effect row and its use gives `-`; item 73584's
+/// periodic Proxy lists its child 79521 once, however many ticks the reply window holds. Over every item of
 /// the run the rows that gave a buff, a recipe or nothing are the counts the rows' effect types
 /// and the gap give, and no use gave what its rows do not hold.
 pub fn a_no_target_use_shows_what_it_gave_on_the_real_server_test() -> Nil {

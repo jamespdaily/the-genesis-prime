@@ -26,8 +26,8 @@ pub type Gap {
   OtherTargetGroup
   /// 180: an item earlier in the run taught the same schematic.
   SchematicTaught
-  /// 2: items 74063 and 73584 hold a Proxy effect and the server started no child cast inside the
-  /// reply window.
+  /// 1: item 74063 holds a Proxy effect and the server started no child cast inside the reply
+  /// window.
   NoChildCast
   /// The item is not in the bot's bag: the supply satchel took it, so there was nothing to use.
   NotInBag
@@ -60,7 +60,7 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(OtherTargetGroup, 18),
   #(SchematicTaught, 1),
   #(NotInBag, 1),
-  #(NoChildCast, 2),
+  #(NoChildCast, 1),
 ]
 
 /// The number of "no target" answers of each class in the run.
@@ -238,10 +238,11 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
   }
 }
 
-/// The Proxy items whose use starts no child cast inside the reply window (Spell4 79959 starts
-/// none in 129 s; Spell4 79520 starts its periodic child later than 30 s after the use); counted
-/// as `NoChildCast`.
-const no_child_items = [74_063, 73_584]
+/// The Proxy item whose use starts no child cast inside the reply window: item 74063's Spell4
+/// 79959 holds a Proxy row (211116) that aims at the area (targetFlags 4) and has no tickTime,
+/// and the server starts such a Proxy only when the go struck a unit, which a go at no one does
+/// not; counted as `NoChildCast`.
+const no_child_items = [74_063]
 
 /// Where what a "no target" use gave stands to the rows of its spell: a Proxy effect (26) gives
 /// a child cast, a GiveSchematic effect (38) teaches a recipe, and a use whose rows hold neither
