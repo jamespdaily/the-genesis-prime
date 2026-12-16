@@ -684,7 +684,7 @@ pub fn read_array(
   read_item read_item: fn(Reader) -> Result(#(a, Reader), DecodeError),
 ) -> Result(#(List(a), Reader), DecodeError) {
   use #(count, reader) <- result.try(read_unsigned(reader:, bits: count_bits))
-  read_items(reader:, remaining: count, read_item:, built: [])
+  read_array_counted(reader:, count:, read_item:)
 }
 
 /// Reads an unsigned value of `bits` bits that the schema limits to below
@@ -755,6 +755,16 @@ pub fn read_unsigned_array_counted(
   read_items(reader:, remaining: count, built: [], read_item: fn(reader) {
     read_unsigned(reader:, bits:)
   })
+}
+
+/// Reads `count` items through `read_item`, the count an earlier number field
+/// gave; a count the rest of the stream cannot hold is an error.
+pub fn read_array_counted(
+  reader reader: Reader,
+  count count: Int,
+  read_item read_item: fn(Reader) -> Result(#(a, Reader), DecodeError),
+) -> Result(#(List(a), Reader), DecodeError) {
+  read_items(reader:, remaining: count, read_item:, built: [])
 }
 
 /// Reads as many items through `read_item` as the list `like` holds, with no

@@ -1,5 +1,8 @@
-//// A stub: the type of `group_remove_reason`, with a codec that fails every test of it until
-//// the generated file takes its place.
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
+////
+//// The values of GroupRemoveReason that `schema.toml` names, each with the
+//// evidence for its meaning, and `Other` for any value it does not name.
 
 /// The values of a field, as the client's code names them.
 pub type GroupRemoveReason {
@@ -21,12 +24,30 @@ pub type GroupRemoveReason {
   Other(Int)
 }
 
+/// The number the encoder writes for a value.
 pub fn to_value(value: GroupRemoveReason) -> Int {
-  let _ = value
-  0
+  case value {
+    Kicked -> 1
+    Disconnected -> 2
+    Left -> 3
+    Disband -> 4
+    RemovedByServer -> 5
+    VoteKicked -> 6
+    RemovedByServerForPvpFlag -> 9
+    Other(number) -> number
+  }
 }
 
+/// The value for a number the decoder read.
 pub fn from_value(number: Int) -> GroupRemoveReason {
-  let _ = number
-  Other(0)
+  case number {
+    1 -> Kicked
+    2 -> Disconnected
+    3 -> Left
+    4 -> Disband
+    5 -> RemovedByServer
+    6 -> VoteKicked
+    9 -> RemovedByServerForPvpFlag
+    other -> Other(other)
+  }
 }

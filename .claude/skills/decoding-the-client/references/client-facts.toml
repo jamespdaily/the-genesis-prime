@@ -22125,3 +22125,16 @@ grade = "sure"
 statement = "Message 0x437's body read by the client: group id 11259375, member index 1, the identity realm 7 character 153, the flags word 47 and the promotion bit 1, are the 207 bits efcdab00 00000000 01000000 07402600 00000000 00c00b00 0040 (26 bytes), which the reader takes back whole."
 proof = "The client's own reader 0x1400838c0 run through scripts/client_oracle.py check 1079 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 207, total_bits 208. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
 grade = "sure"
+
+["GroupDisplay.ktGroupLeftResultStrings"]
+statement = "UI/GroupFrame/GroupDisplay.lua holds the table ktGroupLeftResultStrings (lines 168 to 177) with text for the reasons Kicked, VoteKicked, Left, Disband, RemovedByServer and RemovedByServerForPvPFlag; Disconnected is not in it, and the handler OnGroupLeft (line 1136) indexes the table with the reason it was given without a check, so a reason outside the table is an error in the add-on."
+proof = "UI/GroupFrame/GroupDisplay.lua of the client's files, read by line."
+grade = "fairly sure"
+gap = "The text of each entry was not read string by string, and whether the client sends a Group_Left for a Disconnected reason is not traced."
+
+["0x140743ff0"]
+statement = "GroupLib.SetLootRules, a function of the GroupLib table 0x140b74d50: it reads its script values and sends message 0x42E to the world server through 0x1403f4740."
+proof = "Saved C: the call SendWorldMessageKind0B(DAT_140c65898, 0x42e, &local_48) near the end of the function; the table entry is the pointer at 0x140b74ff8."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. The fields of message 0x42E were not decoded: it is used only as an example of a client group message the server has no row for."
+name = "GroupLibSetLootRules"

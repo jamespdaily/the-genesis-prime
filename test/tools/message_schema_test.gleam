@@ -12,13 +12,14 @@ import gleam/string
 import simplifile
 import tools/message_generator
 import tools/message_schema.{
-  ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfUnsigned, Both,
-  ConflictingValues, Constant, DuplicateTag, DuplicateValue, DuplicateValueName,
-  DuplicateVariantName, HalfFloatAtLeast, MissingKey, NamedValues, NeverTag,
-  OneRecord, OpenAndNamed, OpenTag, TagBeyondRefused, Union, UnknownCountField,
-  UnknownRecord, UnknownVariantRecord, UnsignedArrayCountedBy, UnsignedBelow,
-  ValueNamedOther, ValuesOnOtherKind, Variant, VariantKindDisagrees,
-  WrongTypeOfKey,
+  ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy,
+  ArrayOfRecordCountedByField, ArrayOfUnsigned, Both, ConflictingValues,
+  Constant, CountFieldNotUnsigned, DuplicateTag, DuplicateValue,
+  DuplicateValueName, DuplicateVariantName, HalfFloatAtLeast, MissingKey,
+  NamedValues, NeverTag, OneRecord, OpenAndNamed, OpenTag, TagBeyondRefused,
+  Union, UnknownCountField, UnknownRecord, UnknownVariantRecord, Unsigned,
+  UnsignedArrayCountedBy, UnsignedBelow, ValueNamedOther, ValuesOnOtherKind,
+  Variant, VariantKindDisagrees, WrongTypeOfKey,
 }
 import tools/owned_test
 
@@ -819,6 +820,71 @@ pub fn records_counted_by_an_array_are_written_and_read_with_no_count_of_their_o
       "Planted(ids: List(Int), pairs: List(PlantedPair))",
       "bit_stream.write_array_like(\n    \"pairs\",\n    message.pairs,\n    message.ids,\n    planted_pair.write,\n  )",
       "bit_stream.read_array_like(\n    reader,\n    ids,\n    planted_pair.read,\n  )",
+    ],
+    fn(text) {
+      assert string.contains(message, text)
+        as { "the message holds `" <> text <> "`" }
+    },
+  )
+}
+
+const records_counted_by_a_field =
+  "  { name = \"how_many\", kind = \"unsigned\", bits = 32, evidence = \"x\" },
+  { name = \"pairs\", kind = \"array\", count_field = \"how_many\", element = \"planted_pair\", evidence = \"x\" },"
+
+pub fn the_reader_knows_records_counted_by_an_earlier_unsigned_field_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert field_kinds(union_schema(
+      variants: flag_and_pair,
+      fields: records_counted_by_a_field,
+    ))
+    == [
+      Unsigned(bits: 32, values: None),
+      ArrayOfRecordCountedByField(
+        count_field: "how_many",
+        record: "planted_pair",
+      ),
+    ]
+}
+
+pub fn records_counted_by_a_field_that_is_missing_or_not_unsigned_are_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert message_schema.parse(union_schema(
+      variants: flag_and_pair,
+      fields: "  { name = \"pairs\", kind = \"array\", count_field = \"how_many\", element = \"planted_pair\", evidence = \"x\" },
+  { name = \"how_many\", kind = \"unsigned\", bits = 32, evidence = \"x\" },",
+    ))
+    == Error(UnknownCountField(field: "pairs", counted_by: "how_many"))
+    as "a decoder reads the fields in order, so the count must be read before the records it counts"
+  assert message_schema.parse(union_schema(
+      variants: flag_and_pair,
+      fields: "  { name = \"how_many\", kind = \"unsigned\", bits = 32, evidence = \"x\" },
+  { name = \"pairs\", kind = \"array\", count_field = \"how_many\", element = \"missing\", evidence = \"x\" },",
+    ))
+    == Error(UnknownRecord(field: "pairs", record: "missing"))
+    as "the records are one of the schema's"
+  assert message_schema.parse(union_schema(
+      variants: flag_and_pair,
+      fields: "  { name = \"how_many\", kind = \"float32\", evidence = \"x\" },
+  { name = \"pairs\", kind = \"array\", count_field = \"how_many\", element = \"planted_pair\", evidence = \"x\" },",
+    ))
+    == Error(CountFieldNotUnsigned(field: "pairs", count_field: "how_many"))
+    as "the count is an unsigned value"
+}
+
+pub fn records_counted_by_a_field_are_written_with_the_count_the_field_holds_and_read_with_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let files =
+    generated(union_schema(
+      variants: flag_and_pair,
+      fields: records_counted_by_a_field,
+    ))
+  let message = generated_file(files, "planted")
+  list.each(
+    [
+      "import genesis_prime/data/message/planted_pair.{type PlantedPair}",
+      "bit_stream.read_array_counted(\n    reader,\n    how_many,\n    planted_pair.read,\n  )",
+      "bit_stream.write_array_like(\n    \"pairs\",\n    message.pairs,\n    message.pairs,\n    planted_pair.write,\n  )",
     ],
     fn(text) {
       assert string.contains(message, text)

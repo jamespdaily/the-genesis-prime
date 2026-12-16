@@ -1,5 +1,8 @@
-//// A stub: the type of `group_result`, with a codec that fails every test of it until
-//// the generated file takes its place.
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
+////
+//// The values of GroupResult that `schema.toml` names, each with the evidence
+//// for its meaning, and `Other` for any value it does not name.
 
 /// The values of a field, as the client's code names them.
 pub type GroupResult {
@@ -55,12 +58,64 @@ pub type GroupResult {
   Other(Int)
 }
 
+/// The number the encoder writes for a value.
 pub fn to_value(value: GroupResult) -> Int {
-  let _ = value
-  0
+  case value {
+    Sent -> 0
+    Declined -> 1
+    Accepted -> 2
+    NoPermissions -> 3
+    PlayerNotFound -> 5
+    Grouped -> 6
+    Pending -> 7
+    ExpiredInviter -> 8
+    IsInvited -> 9
+    ExpiredInvitee -> 10
+    InvitedYou -> 11
+    RealmNotFound -> 12
+    Full -> 13
+    RoleFull -> 14
+    NoInvitingSelf -> 15
+    ServerControlled -> 16
+    GroupNotFound -> 17
+    NotAcceptingRequests -> 18
+    Busy -> 19
+    SentToLeader -> 20
+    LeaderOffline -> 21
+    WrongFaction -> 22
+    PrivilegeRestricted -> 23
+    PvpFlagRestriction -> 24
+    Other(number) -> number
+  }
 }
 
+/// The value for a number the decoder read.
 pub fn from_value(number: Int) -> GroupResult {
-  let _ = number
-  Other(0)
+  case number {
+    0 -> Sent
+    1 -> Declined
+    2 -> Accepted
+    3 -> NoPermissions
+    5 -> PlayerNotFound
+    6 -> Grouped
+    7 -> Pending
+    8 -> ExpiredInviter
+    9 -> IsInvited
+    10 -> ExpiredInvitee
+    11 -> InvitedYou
+    12 -> RealmNotFound
+    13 -> Full
+    14 -> RoleFull
+    15 -> NoInvitingSelf
+    16 -> ServerControlled
+    17 -> GroupNotFound
+    18 -> NotAcceptingRequests
+    19 -> Busy
+    20 -> SentToLeader
+    21 -> LeaderOffline
+    22 -> WrongFaction
+    23 -> PrivilegeRestricted
+    24 -> PvpFlagRestriction
+    other -> Other(other)
+  }
 }

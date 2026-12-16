@@ -1,5 +1,8 @@
-//// A stub: the type of `group_action_result`, with a codec that fails every test of it until
-//// the generated file takes its place.
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
+////
+//// The values of GroupActionResult that `schema.toml` names, each with the
+//// evidence for its meaning, and `Other` for any value it does not name.
 
 /// The values of a field, as the client's code names them.
 pub type GroupActionResult {
@@ -57,12 +60,66 @@ pub type GroupActionResult {
   Other(Int)
 }
 
+/// The number the encoder writes for a value.
 pub fn to_value(value: GroupActionResult) -> Int {
-  let _ = value
-  0
+  case value {
+    LeaveSuccess -> 1
+    LeaveFailed -> 2
+    DisbandSuccess -> 3
+    DisbandFailed -> 4
+    KickSuccess -> 5
+    KickFailed -> 6
+    PromoteSuccess -> 7
+    PromoteFailed -> 8
+    FlagsSuccess -> 9
+    FlagsFailed -> 10
+    MemberFlagsSuccess -> 11
+    MemberFlagsFailed -> 12
+    NotInGroup -> 13
+    ChangeSettingsSuccess -> 14
+    ChangeSettingsFailed -> 15
+    MentoringInvalidMentor -> 16
+    MentoringInvalidMentee -> 17
+    InvalidGroup -> 18
+    MentoringSelf -> 19
+    ReadyCheckFailed -> 20
+    MarkingNotPermitted -> 21
+    InvalidMarkIndex -> 22
+    MentoringNotAllowed -> 23
+    InvalidMarkTarget -> 24
+    MentoringInCombat -> 25
+    Other(number) -> number
+  }
 }
 
+/// The value for a number the decoder read.
 pub fn from_value(number: Int) -> GroupActionResult {
-  let _ = number
-  Other(0)
+  case number {
+    1 -> LeaveSuccess
+    2 -> LeaveFailed
+    3 -> DisbandSuccess
+    4 -> DisbandFailed
+    5 -> KickSuccess
+    6 -> KickFailed
+    7 -> PromoteSuccess
+    8 -> PromoteFailed
+    9 -> FlagsSuccess
+    10 -> FlagsFailed
+    11 -> MemberFlagsSuccess
+    12 -> MemberFlagsFailed
+    13 -> NotInGroup
+    14 -> ChangeSettingsSuccess
+    15 -> ChangeSettingsFailed
+    16 -> MentoringInvalidMentor
+    17 -> MentoringInvalidMentee
+    18 -> InvalidGroup
+    19 -> MentoringSelf
+    20 -> ReadyCheckFailed
+    21 -> MarkingNotPermitted
+    22 -> InvalidMarkIndex
+    23 -> MentoringNotAllowed
+    24 -> InvalidMarkTarget
+    25 -> MentoringInCombat
+    other -> Other(other)
+  }
 }
