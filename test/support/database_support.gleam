@@ -497,6 +497,11 @@ pub fn start_for_the_run(work: fn() -> a) -> Result(a, StartFailed) {
 @external(erlang, "database_support_ffi", "once")
 pub fn once(key: String, create: fn() -> a) -> a
 
+/// Whether `once` has already stored the value of `key` in this VM, so a call of `once` with it
+/// opens no build.
+@external(erlang, "database_support_ffi", "built")
+pub fn built(key: String) -> Bool
+
 fn create_shared() -> Shared {
   let settings = settings()
   let run = "genesis_test_" <> run_identifier()
