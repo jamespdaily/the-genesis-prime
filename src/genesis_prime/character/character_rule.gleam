@@ -1052,7 +1052,7 @@ fn read_store(
     character_ask.ReadLearning(message:, answer:) ->
       learn_answered(state:, rules:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
-      tradeskill_answered(state:, changes:, seq:, answer:)
+      tradeskill_answered(state:, rules:, changes:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
       unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
@@ -3893,7 +3893,13 @@ fn turn_in_answered(
           ),
           quests: turn_in.log,
         )
-      let #(state, items_out, items_wait) = case items != held_before {
+      let #(state, joined) = case turn_in.tradeskills {
+        [] -> #(state, False)
+        _ -> auto_recipes_joined(state:, rules:)
+      }
+      let #(state, items_out, items_wait) = case
+        items != held_before || joined
+      {
         True -> items_copied(state:, items:, before: [])
         False -> #(state, [], [])
       }
@@ -4560,22 +4566,35 @@ fn tradeskill_refused(
 /// holds, or an entry the database refused, changes nothing and tells nothing, and play goes on.
 fn tradeskill_answered(
   state state: State,
+  rules rules: Rules,
   changes changes: List(store.HeldTradeskill),
   seq seq: Int,
   answer answer: store.TradeskillsAnswer,
 ) -> #(State, List(Out)) {
   let named = tradeskill_book.save_named(changes:)
   let told = fn(logs) {
+    let #(state, joined) =
+      auto_recipes_joined(
+        state: State(
+          ..state,
+          tradeskills: tradeskill_book.applied(
+            book: state.tradeskills,
+            changes:,
+          ),
+        ),
+        rules:,
+      )
+    let #(state, copy, waits) = case joined {
+      True -> items_copied(state:, items: state.items, before: [])
+      False -> #(state, [], [])
+    }
     intent_settled(
-      state: State(
-        ..state,
-        tradeskills: tradeskill_book.applied(book: state.tradeskills, changes:),
-      ),
+      state:,
       seq:,
-      before: logs,
+      before: list.append(logs, copy),
       frames: list.map(changes, fn(entry) { tradeskill_book.frame(entry:) }),
       told: quiet,
-      copied: [],
+      copied: waits,
     )
   }
   let nothing_told = fn(log) {
@@ -5781,6 +5800,27 @@ fn items_copied(
       before:,
     )
   #(state, [out], [wait])
+}
+
+/// The set with the recipes the client learns for itself at the book's tiers, after the book
+/// changed, and whether that added one: the set is derived from the book and never stored, and
+/// the unit's copy of it must follow (`items_copied`).
+fn auto_recipes_joined(
+  state state: State,
+  rules rules: Rules,
+) -> #(State, Bool) {
+  let held =
+    set.union(
+      state.schematics,
+      tradeskill_book.auto_recipes(
+        book: state.tradeskills,
+        tables: rules.tables,
+      ),
+    )
+  #(
+    State(..state, schematics: held),
+    set.size(held) != set.size(state.schematics),
+  )
 }
 
 /// The unit is given what the worn items give at the character's level when that is not what it

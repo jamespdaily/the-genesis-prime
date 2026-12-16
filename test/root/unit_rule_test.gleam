@@ -133,6 +133,7 @@ fn start(
     unrelayed_logged: set.from_list([2, 5]),
     sprint_setting: sprint_rule.sprint_setting,
     seed: <<1, 2, 3, 4>>,
+    stay: 1,
     schematics: set.new(),
   )
 }
@@ -266,8 +267,7 @@ pub fn a_new_unit_starts_with_the_identity_and_the_copies_it_is_given_test() -> 
       == random.bytes(
         random.new(
           seed: random.sub_seed(random.new(seed: start.seed), label: <<
-            made.incarnation:size(64),
-            unit_address.number(address: made.address):size(64),
+            start.stay:size(64),
           >>),
         ),
         8,

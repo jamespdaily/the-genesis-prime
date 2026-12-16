@@ -102,6 +102,9 @@ pub type UnitStart {
     sprint_setting: Int,
     /// The seed of the unit's random stream.
     seed: BitArray,
+    /// The connection's count of unit starts, this one included, 1 for its first: the unit's
+    /// stream is the base seed's sub-seed for it (`unit/state` `stream_label`).
+    stay: Int,
   )
 }
 

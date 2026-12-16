@@ -1298,12 +1298,12 @@ pub fn creature_in_sight(unit_id: Int) -> activate.Target {
 }
 
 /// The target unit id the client sends in a press of the ability at the bag index, for a
-/// test that is not about the press's target. A spell that is not Targeted is sent with
-/// none. A Targeted spell is sent with a unit, because the client refuses the press with 91
-/// before sending when it has none (`CheckCast 0x1403ae8c0`, mask 0x12a): the caster's own
-/// unit id when the spell's mechanics flags let the caster be its own target (the player
-/// has themselves selected; picker `0x14055bdc0`, kinds 1, 3, 5 and 8 take the selected
-/// target; `opcode.0x9d.target_checks`: refused 32 otherwise), else the creature in sight.
+/// test that is not about the press's target (`game_client.picked_target`, picker
+/// `0x14055bdc0`): the caster's own unit id for a Caster-kind spell, none for a Ground or an
+/// unread kind. A Targeted spell is sent with a unit, because the client refuses the press with
+/// 91 before sending when it has none (`CheckCast 0x1403ae8c0`, mask 0x12a): the player has
+/// selected the caster's own unit id when the spell's mechanics flags let the caster be its
+/// own target (`opcode.0x9d.target_checks`: refused 32 otherwise), else the creature in sight.
 pub fn target_the_client_sends(
   caster caster: Caster,
   plans plans: Plans,
@@ -1311,21 +1311,19 @@ pub fn target_the_client_sends(
 ) -> Int {
   case cast_press.ability_at(caster:, plans:, bag_index:) {
     Ok(spell) ->
-      case spell.targeting.kind {
-        target_mechanic.Targeted ->
-          case
-            spell_effect.has_flag(
-              flags: spell.targeting.mechanics_flags,
-              bit: 2,
-            )
-          {
-            True -> caster.unit_id
-            False -> creature_in_sight_unit_id
-          }
-        target_mechanic.Caster
-        | target_mechanic.Ground
-        | target_mechanic.Unread(..) -> 0
-      }
+      game_client.picked_target(
+        kind: spell.targeting.kind,
+        caster: caster.unit_id,
+        selected: case
+          spell_effect.has_flag(
+            flags: spell.targeting.mechanics_flags,
+            bit: 2,
+          )
+        {
+          True -> caster.unit_id
+          False -> creature_in_sight_unit_id
+        },
+      )
     Error(Nil) -> 0
   }
 }

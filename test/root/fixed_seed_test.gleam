@@ -408,3 +408,87 @@ pub fn a_fresh_node_gets_the_seeds_of_the_body_that_started_it_test() -> Nil {
     })
   })
 }
+
+pub fn a_run_under_a_fixed_name_rolls_the_same_dice_whatever_the_bodys_name_and_salt_and_leaves_them_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let seed_in = fn() {
+    next_seed_of(fixed_seed.scripts(listener: "game", over: planted_scripts()))
+  }
+  let under_s =
+    under_salt_s(fn() { fixed_seed.under(name: "fixed", run: seed_in) })
+  let under_t =
+    owned_test.run_under_salt(salt: "t", timeout_ms: 60_000, body: fn() {
+      fixed_seed.under(name: "fixed", run: seed_in)
+    })
+  assert under_s == under_t
+    as "a run under a fixed name rolls the same dice under two salts"
+  assert under_s
+    == bit_array.base16_encode(
+      seed.bytes(fixed_seed.seed_of(
+        name: "fixed",
+        salt: "",
+        seed_name: "",
+        listener: "game",
+        ordinal: 1,
+      )),
+    )
+    as "the dice are those of the fixed name, no salt and no seed name"
+  let after =
+    under_salt_s(fn() {
+      let _inside = fixed_seed.under(name: "fixed", run: seed_in)
+      seed_in()
+    })
+  assert after
+    == seed_hex_of(
+      test_name: "a_run_under_a_fixed_name_rolls_the_same_dice_whatever_the_bodys_name_and_salt_and_leaves_them_test",
+      seed_name: "",
+      listener: "game",
+      ordinal: 1,
+    )
+    as "the body's own name and salt are back after the run"
+}
+
+pub fn a_run_under_a_fixed_name_tells_its_seeds_to_the_bodys_log_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let log = fixed_seed.new_log()
+  fixed_seed.enter(name: "outer", salt: "s", log:)
+  let inside =
+    fixed_seed.under(name: "fixed", run: fn() {
+      next_seed_of(fixed_seed.scripts(listener: "game", over: planted_scripts()))
+    })
+  let report = fixed_seed.report(log:, name: "outer", salt: "s")
+  fixed_seed.drop_log(log)
+  assert string.contains(report, inside)
+    as "the report of the body lists the seed the run under a fixed name rolled"
+  assert string.contains(report, "the fixed name fixed")
+    as "the report names the fixed name the run rolled under"
+}
+
+pub fn a_run_under_a_fixed_name_that_panics_leaves_the_bodys_name_and_salt_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let told = process.new_subject()
+  let ended =
+    ask_support.ended_running(fn() {
+      let log = fixed_seed.new_log()
+      fixed_seed.enter(name: "outer", salt: "s", log:)
+      fixed_seed.finally(
+        run: fn() {
+          fixed_seed.under(name: "fixed", run: fn() { panic as "the run fails" })
+        },
+        after: fn() {
+          process.send(told, #(fixed_seed.test_name(), fixed_seed.test_salt()))
+        },
+      )
+    })
+  assert string.contains(
+    ask_support.panic_message(ask_support.raised(ended)),
+    "the run fails",
+  )
+    as "the panic of the run goes on"
+  assert open_wait.received(
+      from: told,
+      what: "the body's name and salt after the panic",
+    )
+    == #("outer", "s")
+    as "the body's own name and salt are back after a run that panicked"
+}
