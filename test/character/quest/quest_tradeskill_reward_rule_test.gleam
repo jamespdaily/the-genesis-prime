@@ -125,6 +125,13 @@ pub fn an_experience_reward_whose_tier_gives_no_quest_experience_changes_nothing
   })
   assert gives(tier: 9999, amount: 100) == 0
     as "a tier with no row gives 0, as the client's rule does"
+  assert quest_tradeskill_reward.rewarded(
+      tables:,
+      given: [support.reward_row(type_number: 4, object_id: 1, amount: 100)],
+      book: [active(id: 1, experience: 50)],
+    )
+    == Rewarded(changes: [active(id: 1, experience: 68)], left_out: [])
+    as "a tier with questXp 18 does change the entry: the cases above are the tier's doing"
   // The same through a turn-in: quest 7415's row names tier 52, so the turn-in asks for no entry
   // and the answer sends no 0x0860.
   use tables <- support.with_changes(changes: [
@@ -294,6 +301,15 @@ pub fn a_type_5_reward_of_a_tradeskill_already_active_changes_nothing_test() -> 
     )
     == Rewarded(changes: [], left_out: [])
     as "the entry is held active: no change, and nothing is left out"
+  // The same row against a book that does not hold 21 is learned, so the case above is the held
+  // entry's doing and not a row that never gives.
+  assert quest_tradeskill_reward.rewarded(
+      tables:,
+      given: [support.reward_row(type_number: 5, object_id: 21, amount: 1)],
+      book: [active(id: 12, experience: 3)],
+    )
+    == Rewarded(changes: [active(id: 21, experience: 0)], left_out: [])
+    as "a book that does not hold 21 learns it"
 }
 
 pub fn a_type_5_reward_with_two_active_tradeskills_is_left_out_with_its_line_test() -> Nil {

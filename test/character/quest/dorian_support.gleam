@@ -7,11 +7,13 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_drop
+import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import gleam/dict
 import gleam/list
@@ -20,6 +22,7 @@ import shared/creature/spawn_support
 import support/character_intent_support
 import support/character_rule_driver_support.{type Player, Player} as driver
 import support/facts_support
+import support/quest_support
 import support/quest_walker_support
 
 /// A player at Dorian Walker (Creature2 74812) holding quest 10520 Achieved, with his facts: the
@@ -51,7 +54,23 @@ pub fn a_player_at_dorian_holding(
       quests: [quest_turn_in_support.achieved(quest_id:)],
       now: world_entry_support.now(),
     )
-  let entered = Player(character: State(..played, tradeskills:), unit:)
+  // The entry re-derives the state of a quest with objectives from the world, so the log (and
+  // the copy of it the unit holds) is set to the Achieved row after it.
+  let log =
+    quest_support.log_of(rows: [quest_turn_in_support.achieved(quest_id:)])
+  let entered =
+    Player(
+      character: State(
+        ..played,
+        tradeskills:,
+        quests: log,
+        sent_quests: copy.Quests(
+          ..played.sent_quests,
+          view: quest_log.view(log:),
+        ),
+      ),
+      unit:,
+    )
   let rules =
     Rules(
       tables:,

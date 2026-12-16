@@ -1109,6 +1109,8 @@ pub type ItemsRequest {
   /// does) and each standing of `reputations` set to its value (the totals after the
   /// turn-in's gains) and each account currency of `account_currencies` raised by its
   /// amount, once the save and the rewards have changed their rows, and each entry of
+  /// `tradeskills` stored whole as `SaveTradeskills` stores it (a row that already holds it is
+  /// left as it is), and each entry of
   /// `achievements` stored whole as `SaveAchievements` stores it (a row that already holds its
   /// words is left as it is). Answered by `TurnedIn` with the credits held after, the rows made
   /// and the account totals after.

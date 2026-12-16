@@ -73,8 +73,12 @@
 ////   joined to the account currencies as one more change
 ////   (`genesis_prime/character/quest/rotation_essence_reward`); the character's level after the
 ////   quest's experience says which essences are open, and a level with none logs the reward once
-////   and gives nothing. Reward kinds the server does not build (tradeskill kinds, contracts)
-////   are logged once per kind and the turn-in goes on.
+////   and gives nothing. The tradeskill rewards are the type 4 rows' experience, added to the
+////   character's active entry of the tradeskill, and the type 5 row's tradeskill, learned as a
+////   trainer's window does it (`genesis_prime/character/quest/quest_tradeskill_reward`); each
+////   entry changed is saved whole in the same transaction. Reward kinds the server does not build
+////   (a chosen tradeskill row, a type 5 tradeskill the book does not take, contracts) are logged
+////   once per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
 //// - **The roll.** An item with random stat entries is made with a word rolled when the store
@@ -83,7 +87,7 @@
 //// - **The save** is the whole turn-in in the one transaction of the store's request: the
 ////   character's row lock, the place save carrying the log with the quest Completed, the
 ////   experience and the level, then the credits, the items and the standings, then each other
-////   currency, then the account currencies, so storage holds the whole turn-in or none of it.
+////   currency, then the account currencies, then the tradeskill entries, so storage holds the whole turn-in or none of it.
 //// - **The frames, in this order** (a server choice; the client needs only 0x35C last of the
 ////   turn-in's): 0x111 (reason 8) for each stack made, a count change for each stack grown,
 ////   0x1ac of kind 3 when the gain is above 0, 0x938 of the level and the Level news when it
@@ -91,7 +95,8 @@
 ////   the same pair for each other currency that changed, in the order of the quest's rows, a
 ////   0x967 with the new total for each account currency changed (no 0xDD: the client raises its
 ////   own gain line, `account_currency.total_frame`), in the order of the turn-in's account changes, a
-////   0x1A5 for each faction gained, then 0x35C with state 3, then the frames of the
+////   0x1A5 for each faction gained, a 0x860 for each tradeskill entry changed (a server choice
+////   of place), then 0x35C with state 3, then the frames of the
 ////   held-item objectives of other quests that the reward items advanced
 ////   (`connection_objective.settled`, as a pickup does).
 ////
@@ -122,6 +127,7 @@ import genesis_prime/character/quest/quest_account_currency_reward
 import genesis_prime/character/quest/quest_currency_reward
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_reward_kind
+import genesis_prime/character/quest/quest_tradeskill_reward
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -217,11 +223,7 @@ pub fn choices_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> List(Quest2Reward) {
-  list.filter(rewards_of(tables:, quest_id:), is_choice)
-}
-
-fn is_choice(reward reward: Quest2Reward) -> Bool {
-  int.bitwise_and(reward.flags, choice_flag) != 0
+  list.filter(rewards_of(tables:, quest_id:), quest_reward_kind.is_choice)
 }
 
 /// What the tables must hold at load for the credits: GameFormula 530.
@@ -246,9 +248,6 @@ const communicable_flag = 8
 
 /// Quest2 flags bits 0 and 2: a quest the client completes through a call from the server.
 const completes_by_call_flags = 5
-
-/// Quest2Reward flags bit 0: the row is a choice.
-const choice_flag = 1
 
 /// The client's code for a turn-in the inventory has no room for (Item_InventoryFull).
 const inventory_full = 27
@@ -602,7 +601,7 @@ fn rewarded(
 ) -> Result(#(TurnIn, List(#(String, String))), Stop) {
   let quest_id = row.id
   let rows = rewards_of(tables:, quest_id:)
-  let #(choices, fixed) = list.partition(rows, is_choice)
+  let #(choices, fixed) = list.partition(rows, quest_reward_kind.is_choice)
   use chosen <- result.try(case choosing {
     FixedRewardsOnly -> Ok(None)
     Chosen(reward_id:) -> {
@@ -621,20 +620,17 @@ fn rewarded(
       }
     }
   })
-  use <- bool.guard(
-    when: list.any(fixed, fn(reward) {
-      case tradeskill_book.needed_by(tables:, reward:) {
-        Ok(tradeskill_id) ->
-          !tradeskill_book.holds(book: tradeskills, tradeskill_id:)
-        Error(Nil) -> False
-      }
-    }),
-    return: Error(Declined(
-      key: "tradeskill reward",
-      text: turning
-        <> ", which has a fixed tradeskill experience reward of a tradeskill the player does not hold active, which the client refuses",
-    )),
-  )
+  use Nil <- result.try(case not_held(fixed:, tradeskills:, tables:) {
+    Some(tradeskill_id) ->
+      Error(Declined(
+        key: "tradeskill reward",
+        text: turning
+          <> ", which has a fixed tradeskill experience reward of tradeskill "
+          <> int.to_string(tradeskill_id)
+          <> ", which the player does not hold active, which the client refuses",
+      ))
+    None -> Ok(Nil)
+  })
   let given =
     list.append(fixed, option.unwrap(option.map(chosen, fn(row) { [row] }), []))
   use placed <- result.try(place_items(
@@ -674,6 +670,8 @@ fn rewarded(
     |> quest_account_currency_reward.joined(essence: essence.changes)
   let reputation =
     reputation_standing.rewarded(tables:, row:, given:, standings:)
+  let tradeskill_rewards =
+    quest_tradeskill_reward.rewarded(tables:, given:, book: tradeskills)
   Ok(#(
     TurnIn(
       quest_id:,
@@ -685,7 +683,7 @@ fn rewarded(
       placed:,
       gains: reputation.gains,
       account_currencies: account_currencies.changes,
-      tradeskills: [],
+      tradeskills: tradeskill_rewards.changes,
       achievements: [],
     ),
     list.append(
@@ -693,10 +691,9 @@ fn rewarded(
         quest_id:,
         row:,
         given:,
-        currencies_left: list.append(
-          other_currencies.left_out,
-          account_currencies.left_out,
-        ),
+        currencies_left: other_currencies.left_out != []
+          || account_currencies.left_out != [],
+        tradeskills_left: tradeskill_rewards.left_out,
         essence_left: essence.left_out != [],
       ),
       list.map(reputation.without_row, fn(faction2_id) {
@@ -711,6 +708,26 @@ fn rewarded(
       }),
     ),
   ))
+}
+
+/// The tradeskill a fixed type 4 row among `fixed` needs the character to hold active and the
+/// book `tradeskills` does not, the first by row order (`0x140557000`).
+fn not_held(
+  fixed fixed: List(Quest2Reward),
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+) -> Option(Int) {
+  list.find_map(fixed, fn(reward) {
+    case tradeskill_book.needed_by(tables:, reward:) {
+      Ok(tradeskill_id) ->
+        case tradeskill_book.holds(book: tradeskills, tradeskill_id:) {
+          True -> Error(Nil)
+          False -> Ok(tradeskill_id)
+        }
+      Error(Nil) -> Error(Nil)
+    }
+  })
+  |> option.from_result
 }
 
 /// The check of a quest the log holds in a state other than Achieved.
@@ -1061,13 +1078,11 @@ fn left_out(
   quest_id quest_id: Int,
   row row: Quest2,
   given given: List(Quest2Reward),
-  currencies_left currencies_left: List(Int),
+  currencies_left currencies_left: Bool,
+  tradeskills_left tradeskills_left: List(quest_tradeskill_reward.Left),
   essence_left essence_left: Bool,
 ) -> List(#(String, String)) {
   let kinds_given = list.map(given, quest_reward_kind.of_row)
-  let has = fn(left: Left) {
-    list.any(kinds_given, fn(kind) { left_of(kind) == left })
-  }
   let line = fn(kind: String) {
     "quest "
     <> int.to_string(quest_id)
@@ -1077,7 +1092,7 @@ fn left_out(
   }
   let kinds = [
     #(
-      currencies_left != [],
+      currencies_left,
       #("currency reward", line("a reward of a currency but credits")),
     ),
     #(
@@ -1085,7 +1100,7 @@ fn left_out(
       #("rotation essence reward", line("a rotation essence reward")),
     ),
     #(
-      has(TradeskillLeft),
+      list.contains(tradeskills_left, quest_tradeskill_reward.ChosenRow),
       #("tradeskill reward kind", line("a tradeskill reward")),
     ),
     #(
@@ -1101,6 +1116,26 @@ fn left_out(
         False -> Error(Nil)
       }
     })
+    |> list.append(
+      list.filter_map(tradeskills_left, fn(left) {
+        case left {
+          quest_tradeskill_reward.ChosenRow -> Error(Nil)
+          quest_tradeskill_reward.NotLearned(tradeskill_id:, refusal:) -> {
+            let words = tradeskill_book.refusal_words(reason: refusal)
+            Ok(#(
+              "tradeskill reward " <> words.key,
+              "quest "
+                <> int.to_string(quest_id)
+                <> " has a reward of the tradeskill "
+                <> int.to_string(tradeskill_id)
+                <> ", which the character does not learn: "
+                <> words.text
+                <> "; the turn-in goes on without it",
+            ))
+          }
+        }
+      }),
+    )
   case unknown {
     [] -> known
     [type_number, ..] ->
@@ -1114,30 +1149,6 @@ fn left_out(
             <> ", which the client's tables do not name for the server; the turn-in goes on without it",
         ),
       ])
-  }
-}
-
-/// The reward kinds the server leaves out, one for each line `left_out` gives.
-type Left {
-  TradeskillLeft
-  NotLeft
-}
-
-/// Which left-out line a reward kind belongs to: money, account currency, rotation essence,
-/// items, reputation and the unread types have none (an unread type has its own line; money of
-/// a currency but credits is left out only when `quest_currency_reward` leaves it out, an
-/// account currency only when `quest_account_currency_reward` leaves it out, and rotation
-/// essence only when `rotation_essence_reward` leaves it out, which `left_out` is told).
-fn left_of(kind: quest_reward_kind.Kind) -> Left {
-  case kind {
-    quest_reward_kind.Money(_) -> NotLeft
-    quest_reward_kind.AccountCurrency -> NotLeft
-    quest_reward_kind.RotationEssence -> NotLeft
-    quest_reward_kind.TradeskillExperience
-    | quest_reward_kind.TradeskillGrant -> TradeskillLeft
-    quest_reward_kind.Item(_)
-    | quest_reward_kind.Reputation
-    | quest_reward_kind.Unread(_) -> NotLeft
   }
 }
 
@@ -1302,6 +1313,7 @@ pub fn answered(
               }),
             )
             |> list.append(reputation_standing.frames(gains: turn_in.gains))
+            |> list.append(list.map(turn_in.tradeskills, tradeskill_book.frame))
             |> list.append([
               quest_log.quest_state_frame(
                 quest_id: turn_in.quest_id,

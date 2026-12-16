@@ -3825,6 +3825,10 @@ fn turn_in_answered(
             standings: state.standings,
             gains: turn_in.gains,
           ),
+          tradeskills: tradeskill_book.applied(
+            book: state.tradeskills,
+            changes: turn_in.tradeskills,
+          ),
           quests: turn_in.log,
         )
       let #(state, items_out, items_wait) = case items != held_before {

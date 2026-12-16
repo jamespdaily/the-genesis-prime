@@ -428,7 +428,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Tradeskills",
-      missing: "a code path that raises a tradeskill entry's experience: a first learn writes 0 experience (tier 1), and a fixed tradeskill experience reward is left out at the turn-in, so no entry grows",
+      missing: "a code path that raises a tradeskill entry's experience other than a quest turn-in's fixed tradeskill experience reward: a first learn writes 0 experience (tier 1)",
     ),
     gap.Entry(
       area: "Tradeskills",
@@ -460,7 +460,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "a chosen quest reward of type 4: the client never refuses it, and the server leaves it out with a warning",
+      missing: "a chosen quest reward of type 4 or 5: the client never refuses it, and the server leaves it out with a warning",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "what a quest's type 5 reward does in the client beyond showing the tradeskill's name (`0x140665c80`): the server learns it as a trainer's window does, naming none to drop, and leaves it out with a logged line when the character holds the most tradeskills, a marked guess",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "a cap on a tradeskill entry's experience: no client code or table states one, so the server adds a quest's experience with none; the store's check stops at 4294967295 and a turn-in past it is refused whole by the store",
     ),
   ]
 }
