@@ -42,10 +42,10 @@ fn showing(shown shown: Int) -> #(State, Rules) {
     State(
       ..state,
       titles: [
-        HeldTitle(title_id: 1, revoked: False),
-        HeldTitle(title_id: 2, revoked: True),
-        HeldTitle(title_id: 3, revoked: False),
-        HeldTitle(title_id: 4, revoked: False),
+        HeldTitle(title_id: 1, revoked: False, received_unix_seconds: 0),
+        HeldTitle(title_id: 2, revoked: True, received_unix_seconds: 0),
+        HeldTitle(title_id: 3, revoked: False, received_unix_seconds: 0),
+        HeldTitle(title_id: 4, revoked: False, received_unix_seconds: 0),
       ],
       loaded: store.Character(..state.loaded, shown_title_id: shown),
     ),
@@ -108,7 +108,7 @@ pub fn a_title_choice_asks_the_store_only_for_a_held_title_that_is_not_already_s
     let #(owned, _) = showing(shown: 0)
     let owned =
       State(..owned, titles: [
-        HeldTitle(title_id: 441, revoked: False),
+        HeldTitle(title_id: 441, revoked: False, received_unix_seconds: 0),
         ..owned.titles
       ])
     let #(after, outs) = chosen(state: owned, rules:, title_id:)

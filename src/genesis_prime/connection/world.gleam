@@ -164,6 +164,7 @@ fn outside_the_world(
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.SavingTitle(..))
+        | option.Some(character_ask.RevokingTitle(..))
         | option.Some(character_ask.SavingShownTitle(..))
         | option.Some(character_ask.Binding(..))
         | option.Some(character_ask.Informing(..))
