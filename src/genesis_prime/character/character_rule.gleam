@@ -1161,8 +1161,8 @@ fn info_read(
   }
 }
 
-/// The client asked to add a character to its ignore or rival list by name, or to remove one by
-/// identity or by name. The rule answers a request it can judge at once (a refusal, or a type it
+/// The client asked to add a character to its friend, ignore or rival list by name or identity, to
+/// remove one by identity or by name, or to set the note of an entry. The rule answers a request it can judge at once (a refusal, or a type it
 /// does not handle) with no ask, and writes at once a removal whose entry the held list names;
 /// any other asks the store to find the name, and `friendship_found` reads the answer.
 fn friendship_asked(
@@ -1176,6 +1176,7 @@ fn friendship_asked(
       asked:,
       own_realm:,
       realm_name: rules.realm_name,
+      own: state.character_id,
       held: state.friendships,
     )
   {
@@ -1248,7 +1249,7 @@ fn friendship_listed(
     Error(Nil) -> #(state, [
       Ends(
         level: LogError,
-        text: "the write of an ignore or rival entry was answered with none a write has",
+        text: "the write of a friend entry was answered with none a write has",
       ),
     ])
   }

@@ -279,11 +279,11 @@ pub type Kind {
   /// The store is asked for the row of the character the client's 0x597 `asked` names, which
   /// the 0x599 answers: the player stays in the world and nothing is written.
   Informing(asked: CharacterInfoRequest)
-  /// The store is asked for the character whose name an add or a removal of an ignore or rival
+  /// The store is asked for the character whose name an add or a removal of a friend, ignore or rival
   /// entry names (`friendship.plan` checked it): `then` says what the answer leads to. The
   /// player stays in the world and nothing is written.
   Finding(then: friendship.Then)
-  /// The write of an ignore or rival entry the store is asked to make, an add, a retype or a
+  /// The write of a friend, ignore or rival entry the store is asked to make, an add, a retype or a
   /// removal (`change`, which holds the whole request, since the answer carries none of it): the
   /// held list and the client's frames wait for the answer.
   Listing(change: friendship.Change)
@@ -419,7 +419,7 @@ pub type Reading {
   ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
   /// The answer of the find of a character by name.
   ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
-  /// The answer of the write of an ignore or rival entry.
+  /// The answer of the write of a friend, ignore or rival entry.
   ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
   ReadSettling(answer: store.ResidenceAnswer)
@@ -828,7 +828,7 @@ fn what(kind kind: Kind) -> String {
     Joining -> "the map's join"
     Informing(..) -> "the character info lookup"
     Finding(..) -> "the find of a character by name"
-    Listing(..) -> "the write of an ignore or rival entry"
+    Listing(..) -> "the write of a friend entry"
     Settling -> "dev command !settle"
   }
 }

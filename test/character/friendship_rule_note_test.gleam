@@ -507,6 +507,18 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
     cannot_invite_self,
     "the player's own identity",
   )
+  // The identity is 64 bits, the store's character key 63: an id past it names no character, so
+  // the rule answers result 0 and does not ask the store with a number it cannot hold.
+  refused(
+    support.add_by_identity(
+      realm_id: support.realm(),
+      character_id: 9_223_372_036_854_775_808,
+      number: friend.number,
+      note: "",
+    ),
+    not_found,
+    "an identity past the store's key",
+  )
   // A character the store does not hold (the foreign key of the row) is result 0.
   let #(held, _) =
     support.taken_asked(

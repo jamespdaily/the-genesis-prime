@@ -22,7 +22,8 @@
 //// - `opcode.0x3bc`, `opcode.0x3c7`: the client's reader of the answer to an invite (the id in 64
 ////   bits, the answer in 3) and of the note (the identity, then a wide text) refuses a body that
 ////   ends inside a field, so such a body ends the connection like a short 0x03B4; a whole body is
-////   taken and, until the rule for it exists, logged as unhandled with nothing asked or written.
+////   taken. The answer to an invite is, until the rule for it exists, logged as unhandled with
+////   nothing asked or written; the note is answered by the rule.
 //// - A write whose answer is not seen may have committed, so the connection tells the client
 ////   nothing, ends with reason 8 after the place is saved, and the next login loads the rows
 ////   (`game_connection_schematic_test`).
@@ -568,25 +569,37 @@ pub fn game_connection_friend_bad_bytes_test() -> Nil {
       assert rule_support.effects_of(ended) == [step.Stop]
         as { name <> ": nothing is written to a client that is no client" }
     })
-    // The control: the same frame whole is taken, and logged as unhandled.
+    // The control: the same frame whole is taken. The invite answer is logged as unhandled; the
+    // note is built: the player lists no character 1234, so the one answer is the 0x03C4 of the
+    // result "no entry", and nothing is asked or ended.
     let #(_, taken) =
       support.read(
         state: support.in_world(),
         bytes: friend_frame(message_id:, body: whole),
       )
-    assert rule_support.asked(taken) == None
-      && rule_support.writes(taken) == []
-      && !rule_support.stops(taken)
-      as {
-        name
-        <> " whole: the refusal above is the length, nothing is asked, written or ended"
+    assert rule_support.asked(taken) == None && !rule_support.stops(taken)
+      as { name <> " whole: nothing is asked or ended" }
+    case message_id {
+      0x03C7 -> {
+        assert support.written_ids(taken) == [0x03C4]
+          as {
+            name
+            <> " whole: one 0x03C4 answers a note on a character with no entry"
+          }
+        assert rule_support.logs_of(step: taken, level: step.LogWarning) == []
+          as { name <> " whole: and nothing is logged" }
       }
-    let lines = rule_support.logs_of(step: taken, level: step.LogWarning)
-    assert list.length(lines) == 1
-      && list.all(lines, fn(line) {
-        rule_support.says(line:, words: "unhandled")
-      })
-      as { name <> " whole: one line says it is unhandled" }
+      _ -> {
+        assert rule_support.writes(taken) == []
+          as { name <> " whole: nothing is written" }
+        let lines = rule_support.logs_of(step: taken, level: step.LogWarning)
+        assert list.length(lines) == 1
+          && list.all(lines, fn(line) {
+            rule_support.says(line:, words: "unhandled")
+          })
+          as { name <> " whole: one line says it is unhandled" }
+      }
+    }
   })
   // A whole frame the server does not know: logged as unhandled, and the connection goes on.
   let unknown = 0x0103

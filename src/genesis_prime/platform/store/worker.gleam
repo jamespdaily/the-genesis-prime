@@ -53,8 +53,9 @@
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
-//// - **An ignore or rival entry is one statement** (add_character_friendship.sql,
-////   retype_character_friendship.sql, remove_character_friendship.sql) after the character's row
+//// - **A friend, ignore or rival entry is one statement** (add_character_friendship.sql,
+////   retype_character_friendship.sql, remove_character_friendship.sql,
+////   set_character_friendship_note.sql) after the character's row
 ////   lock, fenced by the epoch; the find of a character by its folded name
 ////   (find_character_by_name.sql) is one read without a lock; the load reads the entries
 ////   (load_character_friendships.sql) in its own transaction.
@@ -115,10 +116,10 @@ import genesis_prime/platform/store/store.{
   QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
   RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
   SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
-  Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
-  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnlockPath, UnsetItem,
-  UsedSpawn, World,
+  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
+  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
+  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
+  UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/dynamic/decode
@@ -900,8 +901,36 @@ fn friendships(
         refused: FriendshipRefused,
       )
     }
-    // Not carried out yet: the answer is the one for a database that is away.
-    store.SetFriendshipNote(..) -> Error(Nil)
+    SetFriendshipNote(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      friendship_id:,
+      note:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.set_character_friendship_note(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          friendship_id,
+          note,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          friendship_changed(
+            held: row.held,
+            changed: row.changed,
+            friendship_id:,
+          )
+        },
+        refused: FriendshipRefused,
+      )
+    }
   }
 }
 

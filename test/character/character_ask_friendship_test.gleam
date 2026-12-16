@@ -85,7 +85,7 @@ pub fn character_ask_friendship_lost_test() -> Nil {
         as { as_well <> ": the line says what went wrong" }
       assert string.contains(text, case kind {
         Finding(..) -> "find of a character by name"
-        _ -> "write of an ignore or rival entry"
+        _ -> "write of a friend entry"
       })
         as { as_well <> ": and which ask it was" }
     })
