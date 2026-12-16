@@ -1260,7 +1260,12 @@ fn joining_a_play(
               account_currencies:,
               quests:,
               action_sets:,
-              schematics: schematics.known,
+              // The set holds the recipes the client learns for itself at the book's tiers, which the
+              // login list leaves out and no store row holds.
+              schematics: set.union(
+                schematics.known,
+                tradeskill_book.auto_recipes(book: tradeskills, tables:),
+              ),
               tradeskills:,
               achievements:,
               titles:,

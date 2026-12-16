@@ -514,11 +514,6 @@ pub fn game_connection_friendship_bad_bytes_test() -> Nil {
     as "the connection still answers a ping"
 }
 
-/// A 0x038C of kind 11 carrying the message `message_id` with this body, under the session key.
-fn friend_frame(message_id message_id: Int, body body: BitArray) -> BitArray {
-  support.keyed_world_message(message_id:, body:)
-}
-
 pub fn game_connection_friend_bad_bytes_test() -> Nil {
   use <- owned_test.run(60_000)
   let note =
@@ -550,7 +545,7 @@ pub fn game_connection_friend_bad_bytes_test() -> Nil {
       let #(state, taken) =
         support.read(
           state: support.in_world(),
-          bytes: friend_frame(message_id:, body:),
+          bytes: support.keyed_world_message(message_id:, body:),
         )
       assert support.ask_request(taken)
         == support.save_asked(sequence: 1, place: support.entry_place())
@@ -575,7 +570,7 @@ pub fn game_connection_friend_bad_bytes_test() -> Nil {
     let #(_, taken) =
       support.read(
         state: support.in_world(),
-        bytes: friend_frame(message_id:, body: whole),
+        bytes: support.keyed_world_message(message_id:, body: whole),
       )
     assert rule_support.asked(taken) == None && !rule_support.stops(taken)
       as { name <> " whole: nothing is asked or ended" }
