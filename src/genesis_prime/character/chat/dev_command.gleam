@@ -29,7 +29,8 @@
 ////   `pathxp` takes one whole decimal number, an experience to add to the active path; a
 ////   number of any length is read, and the rule that adds it caps the total.
 ////   `title` takes one whole decimal number, a CharacterTitle id; a number of any length is
-////   read, and the grant refuses an id that is no title.
+////   read, and the grant refuses an id that is no title. `title revoke` takes one such number
+////   and takes the title back.
 //// - **The tables' refusals** are `checked`'s: a level outside 1 to the highest
 ////   level (GameFormula 145 dataint0), an experience above the highest
 ////   level's minXpForLevel (its XpPerLevel row), an item with no Item2 row, a
@@ -128,6 +129,10 @@ pub type Command {
   /// client as one owned title (`opcode.0x18a`). The id is any whole number; the grant refuses
   /// one that is no title (genesis_prime/character/title_grant).
   Title(id: Int)
+  /// `!title revoke <id>`: take back the title the character owns, setting the revoked flag of
+  /// its saved row and sending the client the entry as revoked (`opcode.0x18a`). The id is any
+  /// whole number; the revoke refuses one the character does not own.
+  RevokeTitle(id: Int)
 }
 
 /// A `!currency` total asked of the store, kept while its answer is awaited: the
@@ -237,6 +242,8 @@ pub type Refusal {
   PathExperienceTakesAWholeNumber
   /// The word is `title`, but what follows is not one whole number.
   TitleTakesAWholeNumber
+  /// The words are `title revoke`, but what follows is not one whole number.
+  TitleRevokeTakesAWholeNumber
 }
 
 /// Whether the text is a command line: its first UTF-16 unit is `!`.
@@ -354,6 +361,16 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
           |> result.replace_error(PathExperienceTakesAWholeNumber)
         [] | [_, _, ..] -> Error(PathExperienceTakesAWholeNumber)
       }
+    [command, revoke, ..arguments]
+      if command == title_word && revoke == revoke_word
+    ->
+      case arguments {
+        [id] ->
+          decimal(units: id)
+          |> result.map(RevokeTitle)
+          |> result.replace_error(TitleRevokeTakesAWholeNumber)
+        [] | [_, _, ..] -> Error(TitleRevokeTakesAWholeNumber)
+      }
     [command, ..arguments] if command == title_word ->
       case arguments {
         [id] ->
@@ -430,7 +447,7 @@ pub fn checked(
       }
     Settle -> Ok(command)
     PathExperience(..) -> Ok(command)
-    Title(..) -> Ok(command)
+    Title(..) | RevokeTitle(..) -> Ok(command)
   }
 }
 
@@ -676,6 +693,9 @@ const pathxp_word = [0x21, 0x70, 0x61, 0x74, 0x68, 0x78, 0x70]
 /// `!title` as the UTF-16 units the client sends.
 const title_word = [0x21, 0x74, 0x69, 0x74, 0x6C, 0x65]
 
+/// `revoke` as the UTF-16 units the client sends.
+const revoke_word = [0x72, 0x65, 0x76, 0x6F, 0x6B, 0x65]
+
 /// `done` as the UTF-16 units the client sends.
 const done_word = [0x64, 0x6F, 0x6E, 0x65]
 
@@ -855,6 +875,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
       "!pathxp takes one whole number, an experience to add, as !pathxp 270"
     TitleTakesAWholeNumber ->
       "!title takes one whole number, a CharacterTitle id, as !title 12"
+    TitleRevokeTakesAWholeNumber ->
+      "!title revoke takes one whole number, a CharacterTitle id, as !title revoke 12"
     AccountCurrencyTakesATypeAndATotal ->
       "!currency account takes an account currency type and a total, as !currency account 9 60"
     AccountCurrencyTypeIsNotKept(account_currency_type_id:, kept:) ->

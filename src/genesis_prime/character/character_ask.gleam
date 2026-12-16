@@ -44,6 +44,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
+//// RevokingTitle an answer of the titles ─▶ ReadRevokingTitle   (TitleSaved, TitleAlreadyStored,
+////                                        TitleNotOwned, TitleNotHeld, TitleRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the held list
+////                                                stays; the next login loads what the table holds)
 //// SavingShownTitle an answer of the titles ─▶ ReadSavingShownTitle   (TitleSaved, TitleNotHeld,
 ////                                        TitleRefused; TitleAlreadyStored is an invariant failure)
 ////             unavailable, not running, ended, no answer in time
@@ -164,6 +170,15 @@ pub type AfterLeave {
   JoinAt(place: Place, health: Option(Int), told: Option(String))
 }
 
+/// Why a title is saved.
+pub type TitleSource {
+  /// The dev command `!title`: its answer writes the system line "title N granted".
+  ByDevCommand
+  /// An earned achievement: its answer sends only the 0x18A, and `then` are the titles of the same
+  /// earn that wait for their asks, in order.
+  ByAchievement(then: List(Int))
+}
+
 /// An ask the character has out. It is held in the state while it is out, and the next message
 /// of the character is its answer.
 pub type Kind {
@@ -252,9 +267,14 @@ pub type Kind {
   /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
   /// the store's answer.
   SavingAchievements(changes: List(store.HeldAchievement))
-  /// The CharacterTitle `title_id` the store is asked to save (a grant of `!title`): the held
-  /// list and the one 0x18A wait for the store's answer.
-  SavingTitle(title_id: Int)
+  /// The CharacterTitle `title_id` the store is asked to save, as received at `received_unix_seconds`
+  /// (a grant of `!title`, or the title of an achievement earned): the held list and the one 0x18A
+  /// wait for the store's answer. `source` says which, and for an achievement the titles that wait
+  /// behind this one.
+  SavingTitle(title_id: Int, received_unix_seconds: Int, source: TitleSource)
+  /// The CharacterTitle `title_id` the store is asked to mark revoked (a `!title revoke`): the
+  /// held list and the one 0x18A with the revoked bit wait for the store's answer.
+  RevokingTitle(title_id: Int)
   /// The CharacterTitle `title_id` the player picked in the character window (0 for none), which
   /// the store is asked to save as the title the character shows: the rule changes nothing and
   /// sends nothing until the answer.
@@ -279,11 +299,11 @@ pub type Kind {
   /// The store is asked for the row of the character the client's 0x597 `asked` names, which
   /// the 0x599 answers: the player stays in the world and nothing is written.
   Informing(asked: CharacterInfoRequest)
-  /// The store is asked for the character whose name an add or a removal of an ignore or rival
+  /// The store is asked for the character whose name an add or a removal of a friend, ignore or rival
   /// entry names (`friendship.plan` checked it): `then` says what the answer leads to. The
   /// player stays in the world and nothing is written.
   Finding(then: friendship.Then)
-  /// The write of an ignore or rival entry the store is asked to make, an add, a retype or a
+  /// The write of a friend, ignore or rival entry the store is asked to make, an add, a retype or a
   /// removal (`change`, which holds the whole request, since the answer carries none of it): the
   /// held list and the client's frames wait for the answer.
   Listing(change: friendship.Change)
@@ -410,7 +430,14 @@ pub type Reading {
     answer: store.AchievementsAnswer,
   )
   /// The answer of a saved title.
-  ReadSavingTitle(title_id: Int, answer: store.TitlesAnswer)
+  ReadSavingTitle(
+    title_id: Int,
+    received_unix_seconds: Int,
+    source: TitleSource,
+    answer: store.TitlesAnswer,
+  )
+  /// The answer of a revoked title.
+  ReadRevokingTitle(title_id: Int, answer: store.TitlesAnswer)
   /// The answer of a saved shown title.
   ReadSavingShownTitle(title_id: Int, answer: store.TitlesAnswer)
   /// The answer of a saved bind point.
@@ -419,7 +446,7 @@ pub type Reading {
   ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
   /// The answer of the find of a character by name.
   ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
-  /// The answer of the write of an ignore or rival entry.
+  /// The answer of the write of a friend, ignore or rival entry.
   ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
   ReadSettling(answer: store.ResidenceAnswer)
@@ -478,6 +505,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
     | Summoning(..)
@@ -514,6 +542,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
     | Informing(..)
@@ -549,6 +578,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
     | Informing(..)
@@ -726,8 +756,12 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
       })
-    SavingTitle(title_id:) ->
-      ExpectsTitles(fn(answer) { ReadSavingTitle(title_id:, answer:) })
+    SavingTitle(title_id:, received_unix_seconds:, source:) ->
+      ExpectsTitles(fn(answer) {
+        ReadSavingTitle(title_id:, received_unix_seconds:, source:, answer:)
+      })
+    RevokingTitle(title_id:) ->
+      ExpectsTitles(fn(answer) { ReadRevokingTitle(title_id:, answer:) })
     SavingShownTitle(title_id:) ->
       ExpectsTitles(fn(answer) { ReadSavingShownTitle(title_id:, answer:) })
     Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
@@ -808,8 +842,10 @@ fn what(kind kind: Kind) -> String {
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
-    SavingTitle(title_id:) ->
+    SavingTitle(title_id:, ..) ->
       "the save of the title " <> int.to_string(title_id)
+    RevokingTitle(title_id:) ->
+      "the revoke of the title " <> int.to_string(title_id)
     SavingShownTitle(title_id:) ->
       "the save of the shown title " <> int.to_string(title_id)
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
@@ -828,7 +864,7 @@ fn what(kind kind: Kind) -> String {
     Joining -> "the map's join"
     Informing(..) -> "the character info lookup"
     Finding(..) -> "the find of a character by name"
-    Listing(..) -> "the write of an ignore or rival entry"
+    Listing(..) -> "the write of a friend, ignore or rival entry"
     Settling -> "dev command !settle"
   }
 }
@@ -888,6 +924,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
+    RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")
     SavingShownTitle(..) -> asked_for(kind:, asked: "a shown title save")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")

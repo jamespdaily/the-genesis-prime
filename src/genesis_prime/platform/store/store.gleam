@@ -470,11 +470,14 @@ pub type HeldAchievement {
   )
 }
 
-/// One title a character owns (`character_title`): the CharacterTitle id and whether it was
-/// revoked, the two things the client's owned-title entry keeps of a title that has no
-/// lifetime. A title with no row has no entry.
+/// One title a character owns (`character_title`): the CharacterTitle id, whether it was
+/// revoked and the moment it was received, in Unix seconds. The client holds a title with a
+/// lifetime only until its receive time plus the row's `lifeTimeSeconds` (`IsOwnedTitleHeld`
+/// 0x1403d6d10), so the moment is what a 0x18B entry's remaining time is made from. A row made
+/// before the column existed holds 0, and holds a title with no lifetime, which needs none. A
+/// title with no row has no entry.
 pub type HeldTitle {
-  HeldTitle(title_id: Int, revoked: Bool)
+  HeldTitle(title_id: Int, revoked: Bool, received_unix_seconds: Int)
 }
 
 /// What a character holds of one crafting material in its supply satchel
@@ -683,6 +686,17 @@ pub type FriendshipsRequest {
     session_epoch: SessionEpoch,
     friendship_id: Int,
   )
+  /// Gives the character's entry `friendship_id` the note `note`, in place: one statement, in the
+  /// transaction that holds the character's row lock, fenced by the epoch as an add is. Another
+  /// character's entry is none the character has; a note the table refuses answers
+  /// `FriendshipRefused`. Answered by `ForFriendships`.
+  SetFriendshipNote(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    friendship_id: Int,
+    note: String,
+  )
 }
 
 /// What a character info lookup asks the store.
@@ -751,8 +765,21 @@ pub type TitlesRequest {
   /// transaction that holds the character's row lock, that adds the row only while the
   /// character's `session_epoch` is still `session_epoch`, the one the login was told. A title
   /// the character already owns changes nothing, a revoked one stays revoked, so a retry is
-  /// safe. Answered by `ForTitles`.
+  /// safe. The row holds `received_unix_seconds`, the moment the character received the title.
+  /// Answered by `ForTitles`.
   SaveTitle(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    title_id: Int,
+    received_unix_seconds: Int,
+  )
+  /// Takes back the CharacterTitle id `title_id` the character owns: one statement, in the
+  /// transaction that holds the character's row lock, that sets the row's `revoked` only while
+  /// the character's `session_epoch` is still `session_epoch`. A row that is revoked already
+  /// changes nothing, so a retry is safe. Answered by `ForTitles`: `TitleSaved` for a row now
+  /// revoked, `TitleAlreadyStored` for one that was, `TitleNotOwned` for none.
+  RevokeTitle(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
@@ -1354,15 +1381,19 @@ pub type AchievementsAnswer {
   AchievementsRefused(constraint: String)
 }
 
-/// What the store answers a `SaveTitle` or a `SaveShownTitle`.
+/// What the store answers a `SaveTitle`, a `RevokeTitle` or a `SaveShownTitle`.
 pub type TitlesAnswer {
   /// The title is stored: for a `SaveTitle`, the character's `session_epoch` was the request's and
   /// it did not own the title; for a `SaveShownTitle`, it was the request's and the title is the
   /// character's shown title now.
   TitleSaved
-  /// A `SaveTitle` only: the character's `session_epoch` was the request's and it already owned
-  /// the title, by an earlier save whose answer was not seen.
+  /// A `SaveTitle`: the character's `session_epoch` was the request's and it already owned
+  /// the title, by an earlier save whose answer was not seen. A `RevokeTitle`: the title was
+  /// revoked already.
   TitleAlreadyStored
+  /// A `RevokeTitle` only: the character's `session_epoch` was the request's and it owns no row
+  /// of the title, so nothing was changed.
+  TitleNotOwned
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
   TitleNotHeld

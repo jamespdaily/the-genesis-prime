@@ -2041,8 +2041,8 @@ grade = "sure"
 name = "SizeEmptyBody"
 
 ["0x140001ba0"]
-statement = "The writer of a message with an empty body: writes nothing and succeeds. Messages 0x7e0 and 0x7a4 use it. It is also the check of prerequisite types 27, 30, 76, 142 and 167, among others: it returns 0, so each such condition fails."
-proof = "0x140001ba0 xor eax, eax; 0x140001ba2 ret. Registered as the writer of 0x7e0 (0x14006d75e lea rcx, [0x140001ba0]) and of 0x7a4 (0x14006d5a6 lea rcx, [0x140001ba0]). The prerequisite class 0x140b67740 holds it in its slots 0x170 (type 142), 0x2a8 (type 27), 0x2f0 (type 30), 0x300 (type 76), 0x590 (type 167): its bytes a0 1b 00 40 01 00 00 00 are at 0x140b678b0, 0x140b679e8, 0x140b67a30, 0x140b67a40, 0x140b67cd0, in that order. Other slots of the class hold it too: reading the class's first 0x700 bytes finds 40 slots with that address in all, among them slot 0x70 (type 243, record Prerequisite.prerequisiteTypeId.243)."
+statement = "The writer of a message with an empty body: writes nothing and succeeds. Messages 0x7e0 and 0x7a4 use it. It is also the check of prerequisite types 27, 30, 76, 142, 167, 193 and 203, among others: it returns 0, so each such condition fails."
+proof = "0x140001ba0 xor eax, eax; 0x140001ba2 ret. Registered as the writer of 0x7e0 (0x14006d75e lea rcx, [0x140001ba0]) and of 0x7a4 (0x14006d5a6 lea rcx, [0x140001ba0]). The prerequisite class 0x140b67740 holds it in its slots 0x170 (type 142), 0x2a8 (type 27), 0x2f0 (type 30), 0x2e0 (type 193), 0x300 (type 76), 0x348 (type 203), 0x590 (type 167): its bytes a0 1b 00 40 01 00 00 00 are at 0x140b678b0, 0x140b679e8, 0x140b67a20, 0x140b67a30, 0x140b67a40, 0x140b67a88, 0x140b67cd0, in the order of 142, 27, 193, 30, 76, 203, 167. Other slots of the class hold it too: reading the class's first 0x700 bytes finds 40 slots with that address in all, among them slot 0x70 (type 243, record Prerequisite.prerequisiteTypeId.243)."
 grade = "sure"
 name = "WriteEmptyBody"
 
@@ -5858,7 +5858,7 @@ grade = "fairly sure"
 gap = "Whether the client drops its held chat channels on a world change (message 0xad to another world) is not read; with one fixed id, the server's 0x1bc after each change makes or finds the channel either way."
 
 ["chat.item_link"]
-statement = "An item link in a chat line is a format of type 4 (an item by its Item2 id, from '<i N>') or type 9 (an item by its 64-bit GUID, from '<I N>'); the client's own line builder makes no type 8 format. The reader's client shows a type 4 link's item only when its own Item2 table holds the id: with no row the segment is a plain link with no uItem, and nothing fails. It shows a type 9 link's item only when the reader holds the item (the lookup is among the reader's own items), so a type 9 link shows no item to a reader who lacks it. The server must therefore rewrite each type 9 link as a type 8 record carrying the speaker's item (chat_format_item_record.random_stats, opcode.0x1c2); until it does, it relays the text and formats as sent."
+statement = "An item link in a chat line is a format of type 4 (an item by its Item2 id, from '<i N>') or type 9 (an item by its 64-bit GUID, from '<I N>'); the client's own line builder makes no type 8 format. The reader's client shows a type 4 link's item only when its own Item2 table holds the id: with no row the segment is a plain link with no uItem, and nothing fails. It shows a type 9 link's item only when the reader holds the item (the lookup is among the reader's own items), so a type 9 link shows no item to a reader who lacks it. The server must therefore rewrite each type 9 link as a type 8 record carrying the speaker's item (chat_format_item_record.random_stats, opcode.0x1c2)."
 proof = "Saved C 0x140409330.c (AddChatLinkToSegment, made under 8eb22adb6de47956), case 4: FUN_1400b5df0(DAT_140c658f0, id) looks the item up, FUN_140415c70 pushes it, and a zero result returns 1 before the uItem field is set; case 9: FindHeldItemByGuid(DAT_140c65898 + 0xa0, guid) and the uItem field is set only for a non-null result; case 8 builds the item from the link's own item data (BuildChatItemLink 0x1404112e0). 0x140402720: the tag switch gives 'I' type 9 and 'i' type 4 and no tag gives type 8 (the ParseChatText record)."
 grade = "fairly sure"
 gap = "Read from the decompile, not run. Whether a reader that holds a type 9 item shows it as the sender's item (the two clients' item ids and GUIDs are the server's own) is not traced."
@@ -12639,6 +12639,21 @@ proof = "As Prerequisite.prerequisiteTypeId.26."
 grade = "fairly sure"
 gap = "As Prerequisite.prerequisiteTypeId.26."
 name = "PrerequisiteInZone"
+
+["Prerequisite.prerequisiteTypeId.193"]
+statement = "Prerequisite type 193 ('Requirement not met', text 417456): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 12 condition(s) in 12 row(s); comparison 1: 12; 2 distinct value(s) (0, 53); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 73a2c399c3faf4ef): case 0xc1 (line 947) calls slot 0x2e0 of the prerequisite class 0x140b67740 with (comparison) and returns its result. Bytes at 0x140b67a20 (slot 0x2e0 of the class, read with client_pe.py): a0 1b 00 40 01 00 00 00, the address of 0x140001ba0 (xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 193`."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.203"]
+statement = "Prerequisite type 203 (no error text): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 7 condition(s) in 7 row(s); comparison 1: 7; 1 distinct value(s) (0); 1 distinct objectId(s) (0)."
+proof = "Saved C 0x1404a2100.c (hash 73a2c399c3faf4ef): case 0xcb (line 974) calls slot 0x348 of the prerequisite class 0x140b67740 with (the check's first unit, comparison) and returns its result. Bytes at 0x140b67a88 (slot 0x348, read with client_pe.py): a0 1b 00 40 01 00 00 00, the address of 0x140001ba0 (xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 203`."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.290"]
+statement = "Prerequisite type 290 (no error text): the world prime level the client holds (game word 0x6428, set by message 0xF1 word 1; the server sends 0) compared with the condition's value by the comparison (1 equal, 2 not equal, 3 value less than the level, 4 value at most the level, 5 level less than the value, 6 level at most the value; others fail). The unit and the objectId are not read. Prerequisite table (32131 rows): 7 condition(s) in 7 row(s); comparison 1: 4, comparison 4: 3; 3 distinct value(s) (0, 1, 5); 1 distinct objectId(s) (0). At level 0 the conditions of comparison 4 with value 0 hold and those of comparison 1 with value 1 do not."
+proof = "Saved C 0x1404a2100.c (hash 73a2c399c3faf4ef): case 0x122 (line 1266) calls slot 0x3a8 of the prerequisite class 0x140b67740 with (comparison, value). Slot 0x3a8 at 0x140b67ae8 (client_pe.py) holds 0x14049efa0, whose saved C (hash 6ba38d868f75acff) is ComparePrerequisiteValue(p1, comparison, *(game + 0x6428), value). ComparePrerequisiteValue 0x1404a2090 (same hash): 1 ==, 2 !=, 3 param_4 < param_3, 4 param_4 <= param_3, 5 param_3 < param_4, 6 param_3 <= param_4 with param_3 the measured word and param_4 the value, else false. Game word 0x6428 is the world prime level of message 0xF1 (record opcode.0xf1). Counts: every row of the Prerequisite table through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 290`."
+grade = "sure"
 
 ["Prerequisite.prerequisiteTypeId.27"]
 statement = "Prerequisite type 27 ('You are out of bounds', text 78874): always fails, whatever the unit, comparison, objectId and value: the client's check is the empty stub 0x140001ba0, which returns 0, so the condition never passes. Prerequisite table (32131 rows): 386 condition(s) in 339 row(s); comparison 1: 307, comparison 2: 79; 315 distinct value(s) (0, 187, 468, 506, 507, 508, 509, 555 ...); 10 distinct objectId(s) (0, 1136, 1950, 2860, 3349, 3740, 4621, 5747 ...)."
@@ -20209,9 +20224,9 @@ gap = "Layout read from the registration, reader or writer and handler, not chec
 
 ["opcode.0x3c9"]
 statement = "Message 0x3c9, world server to client: friend note changed. Body: friendship id (64 bits), note (wide text). It stores strNote and raises FriendshipUpdate(nId)."
-proof = "Reader 0x14009bf70. Handler 0x1405e0360."
+proof = "Reader 0x14009bf70. Handler 0x1405e0360. The client's own reader accepts the whole body: vector.opcode.0x3c9.body."
 grade = "fairly sure"
-gap = "Layout read from the registration, reader or writer and handler, not checked against a client capture."
+gap = "Layout read from the registration, reader and handler and accepted by the client's reader through the oracle; not checked against a client capture."
 
 ["opcode.0x3c6"]
 statement = "Message 0x3c6, world server to client: friend level changed. Body: realm (14 bits), character id (64 bits), level (32 bits, kept as nLevel). It raises FriendshipUpdate(nId)."
@@ -20231,6 +20246,21 @@ proof = "Reader 0x14009c1d0 (ReadBits8, ReadBytesAsBits count*8 bytes and count*
 grade = "fairly sure"
 gap = "The event the handler raises afterwards is not read."
 
+["vector.opcode.0x3ba.body"]
+statement = "Message 0x3ba's body read by the client: one invite (invite id 0x0102030405060708, realm 5, character id 1234, state 0, days until it expires 2.5, note \"Hi\", character name \"Zed Qu\", class 4, path 2, level 50), after the 16-bit count 1, are the 368 bits 01000807 06050403 02010580 34010000 00000000 00004080 089000d2 0018b400 ca00c800 4000a200 ea000800 c900 (46 bytes, the last 6 bits padding), which the reader takes whole."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3ba on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 6, bits_read 362, total_bits 368, id 954. The reader the client ran, 0x14009c100 with the entry reader 0x14009bfd0, is the layout of opcode.0x3ba; test/data/message/friendship_message_vector_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x3bb.body"]
+statement = "Message 0x3bb's body read by the client: invite id 0x0102030405060708 is the 64 bits 0807060504030201 (8 bytes), which the reader takes whole."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3bb on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 0, bits_read 64, total_bits 64, id 955. The reader the client ran is 0x1400806f0 and reads one 64-bit value, the layout of opcode.0x3bb; test/data/message/friendship_message_vector_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x3c9.body"]
+statement = "Message 0x3c9's body read by the client: friendship id 0x0102030405060708 and the note \"Hi\" are the 104 bits 08070605040302010448006900 (13 bytes: the id's 8 bytes, then the wide text of 2 units), which the reader takes whole."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3c9 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 0, bits_read 104, total_bits 104, id 969. The same bytes cut by one byte are refused at 96 bits, and one extra byte is accepted with 8 unread bits (the same tool, the same day); the reader 0x14009bf70 reads one 64-bit value and a wide text, the layout of opcode.0x3c9. test/data/message/friendship_message_vector_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
 ["opcode.0x3ba"]
 statement = "Message 0x3ba, world server to client: the friend invites received (raises FriendshipInvitesRecieved). Body: count (16 bits), then per invite, in wire order: invite id (64 bits, the key of the client's invite table: an id already held is skipped), realm (14 bits), character id (64 bits), state (3 bits: 0 makes the Lua table's bIsNew true, any other value is read by nothing), days until the invite expires (float32, fDaysUntilExpired: 0.0 means no expiry, any other value goes through FileTimeFromDays), note (wide text, strNote), the inviting character's name (wide text, strCharacterName), class id (14 bits, nClassId), path id (3 bits, nPathId), level (8 bits, nLevel)."
 proof = "Reader 0x14009c100 with entry reader 0x14009bfd0 (widths confirmed from its machine code). Handler 0x1405e05d0 stores each entry through the constructor 0x1405db4d0 and the Lua builder 0x1405db6b0 (GetInviteList) names the fields: bIsNew from the state, fDaysUntilExpired, strNote, strCharacterName, nClassId, nPathId, nLevel. The entry is 0x40 bytes in the client: id +0, realm +8, character id +0x10, state +0x18, float +0x1c, note +0x20, name +0x28, class +0x30, path +0x34, level +0x38."
@@ -20239,9 +20269,9 @@ gap = "The 3-bit state is read only as 0 or not 0; what the server's other value
 
 ["opcode.0x3bb"]
 statement = "Message 0x3bb, world server to client: a friend invite is gone. Body: the invite id (64 bits) and nothing else. The client finds the invite in its invite table by that id, raises FriendshipInviteRemoved and deletes it; an id it does not hold changes nothing."
-proof = "Registered in 0x14006c290 (line 859) with reader 0x1400806f0, one ReadUint64 into an 8-byte record, the reader of 0x3c3 too. Handler 0x1405e08f0."
+proof = "Registered in 0x14006c290 line 859 (saved C 73a2c399c3faf4ef): id 0x3bb, record 8 bytes, reader 0x1400806f0 (saved C 8eb22adb6de47956), one ReadUint64 into the 8-byte record, the reader of 0x3c3 too. Handler 0x1405e08f0 (saved C 2580df99bb1ce2aa). The client's own reader accepts the whole body: vector.opcode.0x3bb.body."
 grade = "fairly sure"
-gap = "Layout read from the registration, reader and handler, not checked against a client capture."
+gap = "Layout read from the registration, reader and handler and accepted by the client's reader through the oracle; not checked against a client capture."
 
 ["0x140402f20.ignore_table"]
 statement = "The ignore test in HandleServerChat uses the friendship manager's identity table: a 0x1c8 chat line whose sender identity is on the friend list with type 1 is dropped before ChatMessage is raised. This covers every channel, whispers included. The client filters ignored players' chat itself. The lookup compares the realm as well as the character id (equality 0x1404bc740), so an ignore entry's realm must equal the sender realm in the 0x1c8 record."

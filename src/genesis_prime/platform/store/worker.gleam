@@ -53,8 +53,9 @@
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
-//// - **An ignore or rival entry is one statement** (add_character_friendship.sql,
-////   retype_character_friendship.sql, remove_character_friendship.sql) after the character's row
+//// - **A friend, ignore or rival entry is one statement** (add_character_friendship.sql,
+////   retype_character_friendship.sql, remove_character_friendship.sql,
+////   set_character_friendship_note.sql) after the character's row
 ////   lock, fenced by the epoch; the find of a character by its folded name
 ////   (find_character_by_name.sql) is one read without a lock; the load reads the entries
 ////   (load_character_friendships.sql) in its own transaction.
@@ -115,10 +116,10 @@ import genesis_prime/platform/store/store.{
   QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
   RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
   SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetAccountCurrency, SetCurrency, SpendItem, SplitItem,
-  Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
-  TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable, UnlockPath, UnsetItem,
-  UsedSpawn, World,
+  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
+  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
+  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
+  UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/dynamic/decode
@@ -691,7 +692,7 @@ fn achievements(
 
 /// Runs the player's title save: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then save_character_titles.sql, which names the account,
-/// the character, the epoch and the title. A title stored is `TitleSaved`, one the character
+/// the character, the epoch, the title and the time it was received. A title stored is `TitleSaved`, one the character
 /// owns already `TitleAlreadyStored`, a character another login holds `TitleNotHeld`, and a
 /// refusal of a check `TitleRefused` (the transaction rolled back); `Error(Nil)` when the
 /// database is away. A save of the shown title is the same transaction with its own statement
@@ -701,8 +702,29 @@ fn titles(
   request: store.TitlesRequest,
 ) -> Result(store.TitlesAnswer, Nil) {
   case request {
-    store.SaveTitle(account_id:, character_id:, session_epoch:, title_id:) ->
-      title_saved(pool:, account_id:, character_id:, session_epoch:, title_id:)
+    store.SaveTitle(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      title_id:,
+      received_unix_seconds:,
+    ) ->
+      title_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        title_id:,
+        received_unix_seconds:,
+      )
+    store.RevokeTitle(account_id:, character_id:, session_epoch:, title_id:) ->
+      title_revoked(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        title_id:,
+      )
     store.SaveShownTitle(account_id:, character_id:, session_epoch:, title_id:) ->
       shown_title_saved(
         pool:,
@@ -720,6 +742,7 @@ fn title_saved(
   character_id character_id: CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   title_id title_id: Int,
+  received_unix_seconds received_unix_seconds: Int,
 ) -> Result(store.TitlesAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -731,6 +754,7 @@ fn title_saved(
         account_id,
         store.session_epoch_number(session_epoch),
         title_id,
+        received_unix_seconds,
       )
     })
   one_row_answer(
@@ -741,6 +765,43 @@ fn title_saved(
         sql.SaveCharacterTitlesRow(held: _, stored: 0) ->
           store.TitleAlreadyStored
         sql.SaveCharacterTitlesRow(held: _, stored: _) -> store.TitleSaved
+      }
+    },
+    refused: fn(constraint) { store.TitleRefused(constraint:) },
+  )
+}
+
+/// The revoke of a title: one transaction, the character's row lock and then
+/// revoke_character_titles.sql. A flag set is `TitleSaved`, a row revoked already
+/// `TitleAlreadyStored`, a title the character has no row for `TitleNotOwned`, a character a
+/// later login holds `TitleNotHeld`, and a refusal of a check `TitleRefused`.
+fn title_revoked(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  title_id title_id: Int,
+) -> Result(store.TitlesAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.revoke_character_titles(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        title_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.RevokeCharacterTitlesRow(held: 0, ..) -> store.TitleNotHeld
+        sql.RevokeCharacterTitlesRow(owned: 0, ..) -> store.TitleNotOwned
+        sql.RevokeCharacterTitlesRow(revoked: 0, ..) -> store.TitleAlreadyStored
+        sql.RevokeCharacterTitlesRow(..) -> store.TitleSaved
       }
     },
     refused: fn(constraint) { store.TitleRefused(constraint:) },
@@ -853,53 +914,65 @@ fn friendships(
       session_epoch:,
       friendship_id:,
       friendship_type:,
-    ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.retype_character_friendship(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          friendship_id,
-          friendship_type_number(friendship_type),
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          friendship_changed(
-            held: row.held,
-            changed: row.retyped,
-            friendship_id:,
+    ) ->
+      changing_one_friendship(
+        pool:,
+        account_id:,
+        character_id:,
+        friendship_id:,
+        statement: fn(connection, character_id, account_id) {
+          sql.retype_character_friendship(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            friendship_id,
+            friendship_type_number(friendship_type),
           )
         },
-        refused: FriendshipRefused,
+        counts: fn(row) { #(row.held, row.retyped) },
       )
-    }
-    RemoveFriendship(account_id:, character_id:, session_epoch:, friendship_id:) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.remove_character_friendship(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          friendship_id,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          friendship_changed(
-            held: row.held,
-            changed: row.removed,
-            friendship_id:,
+    RemoveFriendship(account_id:, character_id:, session_epoch:, friendship_id:) ->
+      changing_one_friendship(
+        pool:,
+        account_id:,
+        character_id:,
+        friendship_id:,
+        statement: fn(connection, character_id, account_id) {
+          sql.remove_character_friendship(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            friendship_id,
           )
         },
-        refused: FriendshipRefused,
+        counts: fn(row) { #(row.held, row.removed) },
       )
-    }
+    SetFriendshipNote(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      friendship_id:,
+      note:,
+    ) ->
+      changing_one_friendship(
+        pool:,
+        account_id:,
+        character_id:,
+        friendship_id:,
+        statement: fn(connection, character_id, account_id) {
+          sql.set_character_friendship_note(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            friendship_id,
+            note,
+          )
+        },
+        counts: fn(row) { #(row.held, row.changed) },
+      )
   }
 }
 
@@ -915,7 +988,34 @@ fn friendship_type_number(friendship_type: FriendshipType) -> Int {
   }
 }
 
-/// The answer to a retype or a remove from its statement's counts: `held` characters found (0 or
+/// The answer to a statement that changes the one entry `friendship_id` of a character, under the
+/// character's row lock: `statement` runs with the character's and the account's numbers, and
+/// `counts` reads the characters it found held (0 or 1) and the entries it changed (0 or 1) from
+/// the row it returns.
+fn changing_one_friendship(
+  pool pool: Pool,
+  account_id account_id: AccountId,
+  character_id character_id: store.CharacterId,
+  friendship_id friendship_id: Int,
+  statement statement: fn(pog.Connection, Int, Int) ->
+    Result(pog.Returned(row), pog.QueryError),
+  counts counts: fn(row) -> #(Int, Int),
+) -> Result(FriendshipsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    statement(connection, character_id, account_id)
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      let #(held, changed) = counts(row)
+      friendship_changed(held:, changed:, friendship_id:)
+    },
+    refused: FriendshipRefused,
+  )
+}
+
+/// The answer to a retype, a removal or a note from its statement's counts: `held` characters found (0 or
 /// 1) and `changed` entries found (0 or 1).
 fn friendship_changed(
   held held: Int,
@@ -3111,7 +3211,11 @@ fn load_character(
           store.HeldMaterial(material_id: row.material_id, count: row.count)
         }),
         titles: list.map(title_rows, fn(row) {
-          store.HeldTitle(title_id: row.title_id, revoked: row.revoked)
+          store.HeldTitle(
+            title_id: row.title_id,
+            revoked: row.revoked,
+            received_unix_seconds: row.received_unix_seconds,
+          )
         }),
         friendships: list.map(friendship_rows, fn(row) {
           store.HeldFriendship(

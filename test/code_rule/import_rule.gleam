@@ -496,6 +496,10 @@ pub const character_id_makers = [
     "the client's character info request names the character by its number on the wire",
   ),
   #(
+    "src/genesis_prime/character/friendship/friendship.gleam",
+    "the client's add by identity names the character by its number on the wire",
+  ),
+  #(
     "dev/load/load_walk.gleam",
     "a load run's character has a number it picked itself",
   ),

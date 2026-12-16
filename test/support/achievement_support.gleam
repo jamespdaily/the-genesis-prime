@@ -90,6 +90,15 @@ pub const use_checklist_type = 16
 /// The Achievement type of a checklist of schematics learned.
 pub const schematic_checklist_type = 44
 
+/// The Achievement type of a checklist of achievements (a meta): each slot names an Achievement row.
+pub const meta_checklist_type = 7
+
+/// The Achievement type of a checklist of items owned: each slot names an Item2 row.
+pub const item_gain_checklist_type = 9
+
+/// The Achievement type of a checklist of items consumed: each slot names an Item2 row.
+pub const item_use_checklist_type = 80
+
 /// The prerequisite of a tradeskill tier of exactly 1 in the Weaponsmith's tradeskill (type 19,
 /// comparison 1, TradeskillTier 65: tradeskill 2, tier 1), the client's `Prerequisite` 1048,
 /// which 24 of the 56 type 44 achievements that can earn name.
@@ -176,6 +185,24 @@ pub fn schematic_listing(
   typed_listing(id:, type_id: schematic_checklist_type, objects: schematics)
 }
 
+/// The same, a type 7 achievement whose slots name these achievements (Achievement rows).
+pub fn meta_listing(
+  id id: Int,
+  achievements achievements: List(Int),
+) -> Listed {
+  typed_listing(id:, type_id: meta_checklist_type, objects: achievements)
+}
+
+/// The same, a type 9 achievement whose slots name these Item2 rows, each one gained.
+pub fn item_gain_listing(id id: Int, items items: List(Int)) -> Listed {
+  typed_listing(id:, type_id: item_gain_checklist_type, objects: items)
+}
+
+/// The same, a type 80 achievement whose slots name these Item2 rows, each one consumed.
+pub fn item_use_listing(id id: Int, items items: List(Int)) -> Listed {
+  typed_listing(id:, type_id: item_use_checklist_type, objects: items)
+}
+
 /// The same, a type 1 achievement of this value whose objectId is this creature (a Creature2 row),
 /// with no slot: the client holds a counter's kills in word A and needs `value` of them.
 pub fn counter_listing(
@@ -258,6 +285,13 @@ pub type Added {
   AddedGroup(target_group_id: Int, type_id: Int, words: List(Int))
   /// A Prerequisite whose one condition is of this type, which the gate cannot read.
   AddedPrerequisite(prerequisite_id: Int, type_id: Int)
+  /// A Prerequisite whose one condition is of this type, comparison and value (the objectId 0).
+  AddedCondition(
+    prerequisite_id: Int,
+    type_id: Int,
+    comparison: Int,
+    value: Int,
+  )
 }
 
 /// Runs the body on the fixture's tables with these rows added and then these achievements added,
@@ -290,6 +324,19 @@ pub fn with_listed_and_added(
           )
         AddedPrerequisite(prerequisite_id:, type_id:) ->
           Ok(prerequisite_of_type(rows:, id: prerequisite_id, type_id:))
+        AddedCondition(prerequisite_id:, type_id:, comparison:, value:) ->
+          fixture_tables.add(
+            rows:,
+            table: "Prerequisite",
+            copy_of: dominion_only,
+            id: prerequisite_id,
+            with: [
+              #("prerequisiteTypeId0", Integer(type_id)),
+              #("prerequisiteComparisonId0", Integer(comparison)),
+              #("objectId0", Integer(0)),
+              #("value0", Integer(value)),
+            ],
+          )
         AddedGroup(target_group_id:, type_id:, words:) ->
           fixture_tables.add(
             rows:,

@@ -108,6 +108,17 @@ pub fn through_the_store(
         ),
       )
     }
+    store.Titles(store.RevokeTitle(..) as save) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Titles(
+        store.RevokeTitle(
+          ..save,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     store.Residence(store.SettleCharacter(..) as settle) -> {
       let session_epoch = login_epoch(stored:)
       store.Residence(
@@ -156,6 +167,17 @@ pub fn through_the_store(
         ),
       )
     }
+    store.Friendships(store.SetFriendshipNote(..) as note) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Friendships(
+        store.SetFriendshipNote(
+          ..note,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     store.Titles(store.SaveShownTitle(..) as shown) -> {
       let session_epoch = login_epoch(stored:)
       store.Titles(
@@ -168,7 +190,7 @@ pub fn through_the_store(
       )
     }
     store.Login(..) | store.Select(..) | store.World(..) ->
-      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a title save, a shown title save, a bind, a settle, an add, retype or removal of a friendship and a place save the stored character's"
+      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a title save or revoke, a shown title save, a bind, a settle, an add, retype, note or removal of a friendship and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
 }
