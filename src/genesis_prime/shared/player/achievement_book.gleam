@@ -147,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one) and 54 (the character's level): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
+      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 7 (a checklist of achievements, ticked by one of them completing in the same batch), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one) and 54 (the character's level): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
     ),
     gap.Entry(
       area: "Achievements",
@@ -195,11 +195,23 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "progress of types 1, 2, 5, 8, 16, 42, 44 and 54 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
+      missing: "progress of types 1, 2, 5, 7, 8, 16, 42, 44 and 54 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes and the slots a learn or a spend of a recipe owes and the metas an achievement completing owes wait for the end of the input, a save the store refuses is not tried again, and a save whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; a recipe is learned once, so the slot it owed stays unset; the next play loads what the store holds",
     ),
     gap.Entry(
       area: "Achievements",
       missing: "type 5 progress of the 42 rows (of the 135 type 5 rows of the Achievement table, the 28 guild rows apart) whose prerequisite names the prerequisite type 193 or 290, which the gate cannot read: the 10 rows behind type 290 are never ticked, and the 32 rows behind an or of type 193 and a level are ticked only at a level their other condition holds at, otherwise they are logged once as unread",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 7 progress of Achievement 7194: it is a listed meta that lists 6 guild achievements, which the earn rule refuses, so it can never complete",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 7 progress of the 41 checklist rows of 5 achievements that list a guild achievement (Achievements 4144, 4146, 5860, 7028 and 7194): 4 of the 5 are guild rows themselves, which the earn rule refuses, and only Achievement 7194 is listed",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 7 progress of the 2 checklist rows of objectId 0 (Achievements 1813 and 1814, bit 1): the client drops a row of objectId 0, so they are no slots and each of the two achievements needs one slot less",
     ),
     gap.Entry(
       area: "Achievements",

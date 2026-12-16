@@ -238,9 +238,24 @@ pub fn the_real_type_7_rows_are_indexed_and_a_listed_achievement_that_cannot_com
   assert list.any(printed, fn(line) {
     string.contains(line, "type 7 progress of Achievement 7194")
     && string.contains(line, "lists 6 guild achievements")
-    && string.contains(line, "41 checklist rows of 5 achievements")
   })
-    as "a gap line names the achievement and the 41 rows"
+    as "a gap line names the one listed meta that can never complete and its 6 guild achievements"
+  assert list.count(guild_listed, fn(slot) { slot.achievement_id == 7194 }) == 6
+    as "Achievement 7194 lists 6 guild achievements"
+  assert list.any(printed, fn(line) {
+    string.contains(
+      line,
+      "type 7 progress of the 41 checklist rows of 5 achievements",
+    )
+  })
+    as "a gap line states the 41 rows of 5 metas"
+  assert list.any(printed, fn(line) {
+    string.contains(
+      line,
+      "type 7 progress of the 2 checklist rows of objectId 0",
+    )
+  })
+    as "a gap line states the 2 rows of objectId 0 the client drops"
 }
 
 // ---------------------------------------------------------------------------------------------
