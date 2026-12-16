@@ -364,7 +364,7 @@ WHOLE_DATA_TESTS = {
     "test/tools/coverage/creature_set_reach_test.gleam": 1,
     "test/tools/coverage_test.gleam": 1,
     "test/unit/cast/cast_press_creature_test.gleam": 1,
-    "test/root/spell_sweep_wire_test.gleam": 9,
+    "test/root/spell_sweep_wire_test.gleam": 11,
     "test/tools/coverage/coverage_pool_test.gleam": 2,
     "test/shared/creature/creature_attack_guess_tables_test.gleam": 2,
     "test/shared/creature/spawn_test.gleam": 1,
