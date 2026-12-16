@@ -30,6 +30,7 @@
 ////   and no id to list sends no 0x856 (no UI script listens for the event it raises).
 
 import genesis_prime/character/quest/quest_reward_kind
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/profession_entry.{
@@ -301,13 +302,28 @@ fn measured(
   |> list.length
 }
 
-/// The TradeskillSchematic2 ids the client learns for itself for a character whose book is `book`.
+/// The tier the client measures for every entry of the book, active or not, by tradeskill id
+/// (`0x1405e4cd0` measures each record from its experience alone).
+fn measured_by_tradeskill(
+  book book: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+) -> Dict(Int, Int) {
+  let rows = tradeskill_tier.all(tables)
+  list.map(book, fn(entry) { #(entry.tradeskill_id, measured(entry:, rows:)) })
+  |> dict.from_list
+}
+
+/// The TradeskillSchematic2 ids the client learns for itself for a character whose book is `book`:
+/// at the login and at each 0x0860 (`schematic_book.learned_by_the_client`), derived from the
+/// book and never stored.
 pub fn auto_recipes(
   book book: List(store.HeldTradeskill),
   tables tables: table_store.Tables,
 ) -> Set(Int) {
-  let _ = #(book, tables)
-  set.new()
+  schematic_book.learned_by_the_client(
+    tables:,
+    measured: measured_by_tradeskill(book:, tables:),
+  )
 }
 
 /// The active word of an entry's record: 1 for an active entry, 0 for a dropped one.
@@ -356,23 +372,17 @@ pub fn login_list(
   learned learned: Set(Int),
   tables tables: table_store.Tables,
 ) -> List(Frame) {
-  let rows = tradeskill_tier.all(tables)
-  let measured_by_tradeskill =
-    list.map(book, fn(entry) { #(entry.tradeskill_id, measured(entry:, rows:)) })
-    |> dict.from_list
+  let learned_by_itself = auto_recipes(book:, tables:)
   let listed =
     set.to_list(learned)
     |> list.sort(int.compare)
     |> list.filter(fn(schematic_id) {
-      case
-        tradeskill_schematic2.get(
-          tables:,
-          id: TradeskillSchematic2Id(schematic_id),
-        )
-      {
-        Error(Nil) -> False
-        Ok(row) -> !learned_by_the_client(row:, measured_by_tradeskill:)
-      }
+      tradeskill_schematic2.get(
+        tables:,
+        id: TradeskillSchematic2Id(schematic_id),
+      )
+      |> result.is_ok
+      && !set.contains(learned_by_itself, schematic_id)
     })
   use <- bool.guard(when: book == [] && listed == [], return: [])
   [
@@ -390,22 +400,6 @@ pub fn login_list(
       ),
     ),
   ]
-}
-
-/// Whether the client adds the recipe at login without being told: the row has flags bit 0, its
-/// tradeskill has a record, and the row's tier is at most the tier measured for that record
-/// (`0x1405e4cd0.auto_learn`; flags bit 0 is `TradeskillSchematic2.flags.0.counts`).
-fn learned_by_the_client(
-  row row: tradeskill_schematic2.TradeskillSchematic2,
-  measured_by_tradeskill measured_by_tradeskill: Dict(Int, Int),
-) -> Bool {
-  case
-    int.bitwise_and(row.flags, 1),
-    dict.get(measured_by_tradeskill, row.trade_skill_id)
-  {
-    1, Ok(tier) -> row.tier <= tier
-    _, _ -> False
-  }
 }
 
 /// Whether the book holds the tradeskill as an active entry.
@@ -450,10 +444,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Tradeskills",
       missing: "the experience a swapped-out tradeskill keeps: a swap keeps the dropped entry's experience and a relearn gives it back, a server choice led by the tier table's relearnCost (nonzero in 43 of its 56 rows) and settled by no client code or table",
-    ),
-    gap.Entry(
-      area: "Tradeskills",
-      missing: "the recipes the client learns when a 0x0860 raises a tradeskill's tier: the client learns every TradeskillSchematic2 row of the tradeskill with flags bit 0 and a tier at most the new one (0x1405e52f0), the server holds none of them, so a later 0x085f for one adds a second copy on the client",
     ),
     gap.Entry(
       area: "Tradeskills",

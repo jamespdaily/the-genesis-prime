@@ -272,8 +272,15 @@ pub fn a_quest_reward_tier_raise_adds_the_new_tiers_recipes_and_a_later_item_lea
     driver.steps(state:, rules: asked.rules, messages: [
       character_message.Learn(from: state.unit, tradeskill_schematic2_id: own),
     ])
-  assert outs == []
-    as "the learn of the own recipe sends no 0x085F and asks no store"
+  assert dorian_support.frames_of(outs:) == []
+    as "the learn of the own recipe sends no 0x085F"
+  assert list.all(outs, fn(out) {
+    case out {
+      Ask(..) -> False
+      _ -> True
+    }
+  })
+    as "and asks no store: the step only logs that the set holds it"
   assert state.asking == None as "no ask is out"
   // The recipe with flags 0 is learned as before: one ask, the 0x085F after its answer.
   let #(_, outs) =

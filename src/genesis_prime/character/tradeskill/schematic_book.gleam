@@ -7,17 +7,19 @@
 ////                                  ─▶ Learned(0x85F's fields)  the store is asked, then the set and the frame follow
 //// taught(known, tables, recipes) ─▶ the set with the new ones, a 0x85F for each, the ids with no row
 //// judged(tables, stored) ─▶ the set the character enters with, and the ids that lost their row
+//// learned_by_the_client(tables, measured) ─▶ the recipes the client adds for itself at those tiers
 //// ```
 ////
 //// - **The set** is the TradeskillSchematic2 ids the character learned, kept as the store holds them
 ////   (character_schematic) and added to once the store has saved them.
 //// - **A recipe is told when the set lacks it, whether or not the store held it**: the client's
-////   learned list holds what the login list (0x856) names and what a 0x085F told it in this
-////   login, so a recipe the set lacks is one the client lacks (`opcode.0x85f`, 0x1405e4cd0).
-////   A recipe the set holds is told nothing: the set holds only recipes this login told the client
-////   or the entry loaded, which `tradeskill_book.login_list` names to the client or the client
-////   learns for itself at the login (`0x1405e4cd0`), and the client's list appends with no check
-////   for a duplicate (0x140003460), so a second frame would double its entry.
+////   learned list holds what the login list (0x856) names, what it learns for itself and what a
+////   0x085F told it in this login, so a recipe the set lacks is one the client lacks
+////   (`opcode.0x85f`, 0x1405e4cd0). The set holds those the client learns for itself
+////   (`learned_by_the_client`, derived from the book and never stored: the login at each record,
+////   a 0x0860 tier change in `0x1405e52f0`), the ones the entry loaded and the ones told. A recipe
+////   the set holds is told nothing, and the client's list appends with no check for a duplicate
+////   (0x140003460), so a second frame would double its entry.
 //// - **The frame** is 0x085F with the row's tradeSkillId, the recipe and the row's vectorX and
 ////   vectorY: the client's own Lua documentation of a schematic names them its position on the
 ////   crafting map, and the table holds non-zero values on the 507 variant rows and 0.0 on the
@@ -142,13 +144,22 @@ pub fn judged(
 }
 
 /// The TradeskillSchematic2 ids the client learns for itself, given the tier it measures for each
-/// tradeskill (`measured`, by tradeskill id).
+/// tradeskill (`measured`, by tradeskill id): every row with flags bit 0 whose tier is at most the
+/// measured tier of its tradeskill, and none of a tradeskill `measured` lacks (`0x1405e4cd0.auto_learn`
+/// at the login, `0x1405e52f0` at a 0x0860; flags bit 0 is `TradeskillSchematic2.flags.0.counts`).
 pub fn learned_by_the_client(
   tables tables: table_store.Tables,
   measured measured: Dict(Int, Int),
 ) -> Set(Int) {
-  let _ = #(tables, measured)
-  set.new()
+  tradeskill_schematic2.all(tables)
+  |> list.filter(fn(row) {
+    case int.bitwise_and(row.flags, 1), dict.get(measured, row.trade_skill_id) {
+      1, Ok(tier) -> row.tier <= tier
+      _, _ -> False
+    }
+  })
+  |> list.map(fn(row) { row.id })
+  |> set.from_list
 }
 
 /// 0x085F for a recipe learned.
