@@ -6,6 +6,8 @@
 //// is back. What a relay starts is linked to the process that calls `forward`,
 //// and stops with it.
 
+import gleam/erlang/process
+
 /// The Postgres server a relay passes connections to. `host` is a TCP host
 /// name or address; an address with a colon is IPv6.
 pub type Target {
@@ -38,6 +40,20 @@ pub fn refusing(to target: Target) -> Result(Relay, Failure) {
 /// its target, until the process that called this ends.
 @external(erlang, "relay_ffi", "forward")
 pub fn forward(relay: Relay) -> Result(Nil, Failure)
+
+/// A relay on `through`'s port, running in a process of its own that no test process is
+/// linked to; killing the process ends the relay and every connection it holds.
+pub fn forwarding_in_its_own_process(through: Relay) -> process.Pid {
+  let started = process.new_subject()
+  let relay_process =
+    process.spawn_unlinked(fn() {
+      let assert Ok(Nil) = forward(through) as "the relay listened"
+      process.send(started, Nil)
+      process.receive_forever(process.new_subject())
+    })
+  process.receive_forever(started)
+  relay_process
+}
 
 @external(erlang, "relay_ffi", "refusing")
 fn refusing_ffi(host: String, port: Int) -> Result(Relay, Failure)

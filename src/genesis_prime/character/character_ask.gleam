@@ -9,10 +9,11 @@
 ////                                     ─▶ Lost    reason 8, the pending work discarded,
 ////                                                nothing saved (the store may be committing)
 //// SavingPlace an answer of the save    ─▶ ReadSave   (saved: the lines)
-////             unavailable, not running, ended, no answer in time
-////                                     ─▶ WarnsAndGoesOn   a warning, then `then` goes on; for no
-////                                                answer in time it says whether the place was saved is
-////                                                unknown, as the store may have committed it
+////             unavailable, not running, ended, no answer in time, the server began stopping
+////                                     ─▶ SaveUnanswered   the outcome for `save_retry.decide`, which
+////                                                says whether the save is asked again; a give-up warns,
+////                                                and for no answer in time says whether the place was
+////                                                saved is unknown, as the store may have committed it
 //// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, Spending
 ////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
@@ -105,7 +106,7 @@
 //// Loading, Joining
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Unanswered   reason 8 logged as a warning, nothing saved
-//// either      the server began stopping ─▶ Stopped
+//// any other   the server began stopping ─▶ Stopped
 ////             an answer none it asked   ─▶ NotAsked
 //// ```
 ////
@@ -133,7 +134,6 @@ import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
@@ -141,6 +141,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
+import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/unit/unit_facts
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -419,9 +420,10 @@ pub type Next {
   NoMapHolds
   /// A summon the map did not answer: one system line says why, and the player goes on.
   NotAnswered(text: String)
-  /// There is no answer to read and the player goes on, with this line first; what follows the
-  /// ask (`AfterSave`) is as if it had answered.
-  WarnsAndGoesOn(level: LogLevel, text: String)
+  /// A save of the player's place that got no answer: `outcome` is what `save_retry.decide` reads
+  /// to say whether the same request is asked again, and `saved` what a warning says of the place
+  /// when it is not.
+  SaveUnanswered(outcome: save_retry.Outcome, saved: Saved)
   /// The connection ends with reason 8 and the ask's pending work is discarded. The end saves
   /// the player's place, unless the ask's own request did (a turn-in's: a later save would carry
   /// the log from before it, and the store may be committing it).
@@ -545,7 +547,12 @@ type MapOrEntry {
 
 fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
   case outcome {
-    StoppedWaiting -> Stopped
+    StoppedWaiting ->
+      case saved_then(kind:) {
+        Some(_) ->
+          SaveUnanswered(outcome: save_retry.StoppedWaiting, saved: NotSaved)
+        None -> Stopped
+      }
     Mapped(..) -> not_asked(kind:)
     Answered(answer:) ->
       case answer, expects(kind:) {
@@ -554,6 +561,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             kind:,
             why: "the store is unavailable",
             saved: NotSaved,
+            outcome: save_retry.Unavailable,
           )
         store.ForItems(answer:), ExpectsItems(read:) ->
           ReadStore(reading: read(answer))
@@ -592,18 +600,25 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
       }
     Misdirected -> not_asked(kind:)
     NotRunning ->
-      without_answer(kind:, why: "the store was not running", saved: NotSaved)
+      without_answer(
+        kind:,
+        why: "the store was not running",
+        saved: NotSaved,
+        outcome: save_retry.NotRunning,
+      )
     EndedBeforeAnswer ->
       without_answer(
         kind:,
         why: "the store ended before it answered",
         saved: NotSaved,
+        outcome: save_retry.EndedBeforeAnswer,
       )
     NoAnswerInTime ->
       without_answer(
         kind:,
         why: "the store gave no answer in time",
         saved: MaybeSaved,
+        outcome: save_retry.NoAnswerInTime,
       )
   }
 }
@@ -793,25 +808,30 @@ fn what(kind kind: Kind) -> String {
 
 /// What a save's log line says of the place when the ask got no answer: the store never took
 /// the request, or took it and may have committed it after the connection stopped waiting.
-type Saved {
+pub type Saved {
   NotSaved
   MaybeSaved
 }
 
-/// An ask that ended with no answer: a save goes on with a warning that says whether the place
-/// was saved; any other is lost, with the player's place saved by the connection's end unless
-/// the ask's own request saved it (a turn-in's), for the store may be committing it.
+/// The warning of a save that is given up: it says whether the place was saved, and `reason`.
+pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
+  case saved {
+    NotSaved -> "the place was not saved: " <> reason
+    MaybeSaved -> "whether the place was saved is unknown: " <> reason
+  }
+}
+
+/// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`;
+/// any other is lost, with the player's place saved by the connection's end unless the ask's own
+/// request saved it (a turn-in's), for the store may be committing it.
 fn without_answer(
   kind kind: Kind,
   why why: String,
   saved saved: Saved,
+  outcome outcome: save_retry.Outcome,
 ) -> Next {
   case saved_then(kind:) {
-    Some(_) ->
-      WarnsAndGoesOn(level: LogWarning, text: case saved {
-        NotSaved -> "the place was not saved: " <> why
-        MaybeSaved -> "whether the place was saved is unknown: " <> why
-      })
+    Some(_) -> SaveUnanswered(outcome:, saved:)
     None -> Lost(text: what(kind:) <> ": " <> why)
   }
 }
@@ -904,5 +924,18 @@ pub fn saved(answer answer: MoveAnswer) -> List(SaveLine) {
     ExperienceRefused -> [
       Fault(text: "the database refused the experience it was asked to save"),
     ]
+  }
+}
+
+/// What the store's answer to a save is to `save_retry.decide`.
+pub fn save_outcome(answer answer: MoveAnswer) -> save_retry.Outcome {
+  case answer {
+    PlaceSaved -> save_retry.Saved
+    NothingSaved -> save_retry.NothingSaved
+    PlaceRefused(..) -> save_retry.PlaceRefused
+    QuestLogRefused(..) -> save_retry.QuestLogRefused
+    ActionSetRefused(..) -> save_retry.ActionSetRefused
+    HealthRefused -> save_retry.HealthRefused
+    ExperienceRefused -> save_retry.ExperienceRefused
   }
 }

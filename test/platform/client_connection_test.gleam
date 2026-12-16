@@ -188,11 +188,10 @@ fn charged_at(
   monotonic_ms: Int,
 ) -> Result(client_connection.Link, Nil) {
   client_connection.charge(
-    session: link,
     link:,
     now: step.Now(monotonic_ms:, filetime: 0),
-    about: step.no_one,
     relinked: fn(link) { link },
+    ended: client_connection.ended_at_once(session: link, about: step.no_one),
   )
   |> result.replace_error(Nil)
 }

@@ -326,12 +326,12 @@ pub fn a_takeover_in_the_world_saves_the_place_then_writes_0x036a_reason_19_and_
   assert support.logs(taken) == []
 }
 
-// Kept: the host ends a connection past its limits with no
-// save, which the link's cause rows do not say.
-pub fn the_rate_and_the_held_bytes_limits_end_the_connection_in_the_world_without_a_save_test() -> Nil {
+// The host ends a connection past its limits through the one end of the connection
+// (`state.end_with`): the player's place is saved first, as for a broken frame, and nothing is
+// written to a client that is no client. The rate's end is a warning, the held bytes' an error
+// (`client_connection.charge` and `hold`).
+pub fn the_rate_limit_end_in_the_world_saves_the_place_before_it_stops_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The last 60 s save stands: a client past a limit is no client, and the
-  // limits end the connection inside the shared client connection code.
   let state =
     game_connection_support.entered_from(
       game_connection_support.in_select_from(
@@ -347,18 +347,55 @@ pub fn the_rate_and_the_held_bytes_limits_end_the_connection_in_the_world_withou
   let #(state, taken) =
     game_connection_support.read(state, support.pings(count: 8))
   assert !support.stops(taken)
-  let #(_, taken) = game_connection_support.read(state, support.ping(8))
-  assert support.stops(taken) && support.asked(taken) == None
-    as "a frame past the rate ends the connection and asks nothing"
+  let #(state, taken) = game_connection_support.read(state, support.ping(8))
+  assert game_connection_support.ask_request(taken)
+    == game_connection_support.save_asked(
+      1,
+      game_connection_support.entry_place(),
+    )
+    as "a frame past the rate ends the connection, and the place is saved first"
+  assert support.writes(taken) == [] && !support.stops(taken)
+    as "nothing is written and the connection stays until the save is answered"
+  let assert [line] = support.logs_of(step: taken, level: LogWarning)
+  assert line.text == "the client sent faster than the rate allows"
+    as "and one warning says what the client did"
   let #(_, taken) =
+    game_connection_support.answer(
+      state:,
+      taken:,
+      outcome: game_connection_support.place_saved(),
+    )
+  assert support.effects_of(taken) == [step.Stop]
+    as "once saved, the connection stops and writes nothing to a client that is no client"
+}
+
+pub fn the_held_bytes_limit_end_in_the_world_saves_the_place_before_it_stops_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, taken) =
     game_connection_support.read(game_connection_support.in_world(), <<
       0:size(
         { support.held_limit + 1 }
         * 8
       ),
     >>)
-  assert support.stops(taken) && support.asked(taken) == None
-    as "bytes past the held limit end it the same way"
+  assert game_connection_support.ask_request(taken)
+    == game_connection_support.save_asked(
+      1,
+      game_connection_support.entry_place(),
+    )
+    as "bytes past the held limit end the connection, and the place is saved first"
+  assert support.writes(taken) == [] && !support.stops(taken)
+  let assert [line] = support.logs_of(step: taken, level: LogError)
+  assert line.text == "the client sent more bytes than the server holds for it"
+    as "and one error line says what the client did"
+  let #(_, taken) =
+    game_connection_support.answer(
+      state:,
+      taken:,
+      outcome: game_connection_support.place_saved(),
+    )
+  assert support.effects_of(taken) == [step.Stop]
+    as "once saved, the connection stops and writes nothing"
 }
 
 /// A 0x0244 whose body is no frame under the session key.
@@ -538,7 +575,7 @@ pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started
       OwnEffect(CancelTimer(TimerId(17))),
       OwnEffect(CancelTimer(TimerId(18))),
     ]
-    as "the save timer is cancelled with the claim's wait, so no save fires while the claim is out; a firing already queued is dropped by the shell"
+    as "the save timer is cancelled with the claim's wait, so no save fires while the claim is out; a firing already queued is dropped by the shell; the save retry's timer is not a stay timer, so the character's rule cancels it (a periodic wait) or keeps it (an end's wait), and none runs here"
   let #(state, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))
   let #(state, taken) = game_connection_support.claimed(state:, taken:)

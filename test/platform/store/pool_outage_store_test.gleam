@@ -55,7 +55,7 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
       port: shared.settings.port,
     ))
     as "a free port for the relay"
-  let first_relay = start_relay(through)
+  let first_relay = relay.forwarding_in_its_own_process(through)
   let config =
     database_support.config(
       for: shared.settings,
@@ -85,7 +85,7 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
   ask_every_25_ms_until(store, fn() {
     ask_support.monotonic_ms() >= outage_ends_ms
   })
-  let _second_relay = start_relay(through)
+  let _second_relay = relay.forwarding_in_its_own_process(through)
   ask_every_25_ms_until(store, fn() {
     has_new_backends(shared:, database:, ended:, count: 2)
   })
@@ -137,21 +137,6 @@ fn ask_every_25_ms_until(store: Store, done: fn() -> Bool) -> Nil {
   let _answer = ask_for_no_account(store)
   ask_support.let_pass(ms: 25)
   ask_every_25_ms_until(store, done)
-}
-
-/// A relay on `through`'s port, running in a process of its own that no test
-/// process is linked to; killing the process ends the relay and every connection
-/// it holds.
-fn start_relay(through: relay.Relay) -> process.Pid {
-  let started = process.new_subject()
-  let relay_process =
-    process.spawn_unlinked(fn() {
-      let assert Ok(Nil) = relay.forward(through) as "the relay listened"
-      process.send(started, Nil)
-      process.receive_forever(process.new_subject())
-    })
-  process.receive_forever(started)
-  relay_process
 }
 
 /// Ends every backend open on `database`, as Postgres does when it drops its
