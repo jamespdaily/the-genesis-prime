@@ -36,6 +36,7 @@ import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/creature/creature_drop.{type Drop}
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import genesis_prime/shared/spell/spell_effect
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -180,15 +181,22 @@ fn refusal(
   }
   list.find_map(
     [
-      #(has(item.words.item_flags, held_flag_skips_salvage), error_unusable),
-      #(has(item_flags, item_flag_no_salvage), error_unusable),
+      #(
+        spell_effect.has_flag(item.words.item_flags, held_flag_skips_salvage),
+        error_unusable,
+      ),
+      #(spell_effect.has_flag(item_flags, item_flag_no_salvage), error_unusable),
       #(!has_type && exception == Error(Nil), error_unusable),
       #(
-        level < index.salvage_level && !has(flags, flag_auto_salvage),
+        level < index.salvage_level
+          && !spell_effect.has_flag(flags, flag_auto_salvage),
         error_level,
       ),
-      #(has(flags, flag_level_gate) && level < required, error_level),
-      #(has(flags, flag_needs_key), error_key),
+      #(
+        spell_effect.has_flag(flags, flag_level_gate) && level < required,
+        error_level,
+      ),
+      #(spell_effect.has_flag(flags, flag_needs_key), error_key),
     ],
     fn(check) {
       case check.0 {
@@ -197,10 +205,6 @@ fn refusal(
       }
     },
   )
-}
-
-fn has(flags flags: Int, bit bit: Int) -> Bool {
-  int.bitwise_and(flags, bit) != 0
 }
 
 /// What an item the client would send does: a bag with a record opens, and any other has no
@@ -216,7 +220,7 @@ fn allowed(
         why: "the item has a Salvage row and no SalvageException row, and no contents are recorded for it",
       )
     Ok(flags) ->
-      case has(flags, flag_auto_salvage) {
+      case spell_effect.has_flag(flags, flag_auto_salvage) {
         False ->
           NoEffect(
             why: "the item's SalvageException row does not hold the right-click bit",

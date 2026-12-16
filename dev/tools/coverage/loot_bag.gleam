@@ -20,6 +20,7 @@ import genesis_prime/data/table/salvage
 import genesis_prime/data/table/salvage_exception
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import genesis_prime/shared/spell/spell_effect
 import gleam/int
 import gleam/list
 import gleam/result
@@ -78,7 +79,7 @@ pub fn measure(
 ) -> Report {
   let bit_0 =
     list.filter(salvage_exception.all(tables), fn(row) {
-      int.bitwise_and(row.flags, 1) != 0
+      spell_effect.has_flag(row.flags, 1)
       && item2.get(tables:, id: Item2Id(row.item2_id)) != Error(Nil)
     })
   let named_bit_0 = set.from_list(list.map(bit_0, fn(row) { row.item2_id }))
@@ -87,7 +88,7 @@ pub fn measure(
       is_refused(tables:, item2_id: row.item2_id)
     })
   let #(keys, openable) =
-    list.partition(rest, fn(row) { int.bitwise_and(row.flags, 4) != 0 })
+    list.partition(rest, fn(row) { spell_effect.has_flag(row.flags, 4) })
   let with_a_record =
     list.count(openable, fn(row) {
       result.is_ok(loot_bag_content.get(contents:, bag_item2_id: row.item2_id))
@@ -103,14 +104,14 @@ pub fn measure(
     salvage_row_items: list.count(item2.all(tables), fn(row) {
       set.contains(types, row.item2_type_id)
       && !set.contains(named_bit_0, row.id)
-      && int.bitwise_and(row.flags, 0x100) == 0
+      && !spell_effect.has_flag(row.flags, 0x100)
     }),
   )
 }
 
 fn is_refused(tables tables: store.Tables, item2_id item2_id: Int) -> Bool {
   case item2.get(tables:, id: Item2Id(item2_id)) {
-    Ok(row) -> int.bitwise_and(row.flags, 0x100) != 0
+    Ok(row) -> spell_effect.has_flag(row.flags, 0x100)
     Error(Nil) -> False
   }
 }

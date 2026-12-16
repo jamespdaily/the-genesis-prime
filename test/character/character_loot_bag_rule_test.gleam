@@ -24,6 +24,7 @@
 //// (the client's tables hold no contents of a bag, and the keys are not modelled), and that a roll
 //// is over the sum of the recorded counts.
 
+import character/character_loot_support as loot
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
@@ -189,12 +190,6 @@ fn request_at(
       item_guid: guid,
     )),
   )
-}
-
-/// The word of the roll's 32 bits that falls at the point `point` of weights that add to `total`:
-/// the first word whose `word x total / 2^32` is `point`.
-fn word_at(point point: Int, total total: Int) -> Int {
-  { point * 4_294_967_296 + total - 1 } / total
 }
 
 fn drawn(
@@ -565,16 +560,24 @@ pub fn bag_roll_follows_the_recorded_drop_chance_test() -> Nil {
       #("the lowest word", 0, yield_b1),
       #(
         "the last point of the first item",
-        word_at(point: 26, total: 47),
+        loot.first_word_at(point: 26, total: 47),
         yield_b1,
       ),
       #(
         "the first point of the second",
-        word_at(point: 27, total: 47),
+        loot.first_word_at(point: 27, total: 47),
         yield_b2,
       ),
-      #("the last point of the second", word_at(point: 43, total: 47), yield_b2),
-      #("the first point of the third", word_at(point: 44, total: 47), yield_b3),
+      #(
+        "the last point of the second",
+        loot.first_word_at(point: 43, total: 47),
+        yield_b2,
+      ),
+      #(
+        "the first point of the third",
+        loot.first_word_at(point: 44, total: 47),
+        yield_b3,
+      ),
       #("the highest word", 4_294_967_295, yield_b3),
     ],
     fn(case_) {
