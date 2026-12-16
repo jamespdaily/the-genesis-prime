@@ -272,6 +272,8 @@ pub fn names_that_are_not_a_runs_are_never_swept_test() -> Nil {
 pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
+  // The run's own sweep drops every abandoned database it lists, so `dead` is made after it ended.
+  database_support.wait_for_the_runs_sweep(on: shared)
   // The run word of this VM (os pid and start time) is in every name, so a VM
   // that runs this test at the same time makes none of the same names; the
   // unique number alone counts from 1 in each VM.
@@ -378,6 +380,8 @@ pub fn the_wait_for_the_runs_sweep_returns_only_after_the_sweep_has_ended_test()
 pub fn the_sweep_logs_how_many_databases_it_swept_and_how_long_it_took_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()
+  // The run's own sweep drops every abandoned database it lists, so `dead` is made after it ended.
+  database_support.wait_for_the_runs_sweep(on: shared)
   let dead =
     "genesis_test_"
     <> ended_pid()

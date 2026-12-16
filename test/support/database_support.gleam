@@ -481,8 +481,12 @@ pub fn database_exists(on shared: Shared, name name: String) -> Bool {
 /// Returns once the sweep that `build_shared` started for this run has ended, at once when it has
 /// ended already. A test that counts the abandoned databases it made waits here first, because the
 /// run's own sweep would otherwise drop them before the test's sweep lists them.
-pub fn wait_for_the_runs_sweep(on _shared: Shared) -> Nil {
-  Nil
+pub fn wait_for_the_runs_sweep(on shared: Shared) -> Nil {
+  process.new_selector()
+  |> process.select_specific_monitor(process.monitor(shared.sweeper), fn(_down) {
+    Nil
+  })
+  |> open_wait.selected(what: "the run's sweep to end")
 }
 
 /// The Postgres backends open on `database`, in order.
