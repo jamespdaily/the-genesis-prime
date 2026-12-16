@@ -6,4 +6,4 @@
 alter table character_title
   add column received_unix_seconds bigint not null default 0,
   add constraint character_title_received_not_negative check (received_unix_seconds >= 0);
-comment on column character_title.received_unix_seconds is 'When the title was received, in unix seconds; the start of the lifetime of a title whose CharacterTitle row has one. 0 for a row stored before the time was kept, which no lifetime title is.';
+comment on column character_title.received_unix_seconds is 'When the title was received, in unix seconds: the start of the lifetime of a title whose lifetime is above 0. 0 is the Unix epoch, so such a title stored with 0 has run out.';

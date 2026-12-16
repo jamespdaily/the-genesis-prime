@@ -16,10 +16,9 @@
 
 import character/character_loot_support as loot
 import character/world_entry_support
-import genesis_prime/character/achievement_earn.{TitleSource, Titled}
+import genesis_prime/character/achievement_earn.{EarnedTitle, Titled}
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Rules}
 import genesis_prime/data/message/owned_title_update.{OwnedTitleUpdate}
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/character_title
@@ -168,8 +167,8 @@ pub fn a_missing_title_row_and_a_guild_row_grant_nothing_test() -> Nil {
   ]
   assert achievement_earn.titles_of(tables:, owned: [], changes:)
     == Titled(
-      grants: [TitleSource(achievement_id: titled.second, title_id: title)],
-      missing: [TitleSource(achievement_id: titled.first, title_id: missing)],
+      grants: [EarnedTitle(achievement_id: titled.second, title_id: title)],
+      missing: [EarnedTitle(achievement_id: titled.first, title_id: missing)],
     )
     as "the missing row is named, the guild row is not granted, and a part-way entry names nothing"
   // The rule: one warning names the title and the achievement, and the title is not asked.

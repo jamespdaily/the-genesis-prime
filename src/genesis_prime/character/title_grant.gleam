@@ -30,7 +30,9 @@ pub type Decision {
   /// a lifetime is granted as any other: the client counts the lifetime from the message that
   /// adds the entry (`opcode.0x18a.alert_text`).
   Granted
-  /// The character owns the title already, revoked or not: nothing is saved or sent.
+  /// The character owns the title already, revoked or not: nothing is saved or sent. That a
+  /// revoked title stays revoked when it is granted again is the server's guess: the client's
+  /// 0x18A add path clears the revoked word of an entry it holds.
   AlreadyOwned
   /// The CharacterTitle table has no row with the id.
   NoSuchTitle
@@ -45,8 +47,9 @@ pub type Refusal {
 
 /// The milliseconds the client's entry for `title` carries when the play is built at
 /// `now_unix_seconds`: 0 for a title whose row has no lifetime, the time left until the receipt
-/// plus the lifetime for one that has; otherwise why the title is left out (no row, or a lifetime
-/// that ran out at the end second, which the client's strict clock check no longer holds).
+/// plus the lifetime for one that has, at most the lifetime (a receipt later than the clock, which
+/// a clock stepped back makes, does not lengthen it); otherwise why the title is left out (no row,
+/// or a lifetime that ran out at the end second, which the client's strict clock check does not hold).
 fn remaining_milliseconds(
   tables tables: table_store.Tables,
   title title: HeldTitle,
@@ -56,7 +59,10 @@ fn remaining_milliseconds(
     Error(Nil) -> Error(NoRow)
     Ok(row) if row.life_time_seconds > 0 -> {
       let left =
-        title.received_unix_seconds + row.life_time_seconds - now_unix_seconds
+        int.min(
+          title.received_unix_seconds + row.life_time_seconds - now_unix_seconds,
+          row.life_time_seconds,
+        )
       case left > 0 {
         True -> Ok(left * 1000)
         False -> Error(Expired(seconds: row.life_time_seconds))
@@ -222,7 +228,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Titles",
-      missing: "a grant of a title the character owns: the server sends nothing and tells the player the title is held",
+      missing: "a grant of a title the character owns, revoked or not: the server sends nothing and a development command tells the player the title is held",
+    ),
+    gap.Entry(
+      area: "Titles",
+      missing: "a title whose lifetime ran out is not granted again: the stored row stays and the server sends no 0x18A for it, so it is left out of every list",
     ),
   ]
 }

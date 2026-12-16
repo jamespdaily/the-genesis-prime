@@ -645,17 +645,17 @@ pub fn applied(
 
 /// An achievement that names a title: the earned achievement and the CharacterTitle its
 /// `characterTitleId` names.
-pub type TitleSource {
-  TitleSource(achievement_id: Int, title_id: Int)
+pub type EarnedTitle {
+  EarnedTitle(achievement_id: Int, title_id: Int)
 }
 
 /// The titles the achievements completed by `changes` name, split by the table and the held set.
 pub type Titled {
   /// The titles to grant, one for each title id, in ascending achievement id.
   Titled(
-    grants: List(TitleSource),
+    grants: List(EarnedTitle),
     /// The titles no CharacterTitle row holds: the earn grants nothing and is logged once each.
-    missing: List(TitleSource),
+    missing: List(EarnedTitle),
   )
 }
 
@@ -663,8 +663,11 @@ pub type Titled {
 /// (a guild's row is not one the client holds, so it names none): a title the table lacks is
 /// `missing`, a title the character owns already (revoked or not) is left out, and a title two
 /// achievements of one earn name is granted for the first of them. Both lists are in ascending
-/// achievement id. That the server grants the title at the completion is a marked guess: the client
-/// has no rule that does, and only the 0x18A and 0x18B handlers add to its set.
+/// achievement id. Marked guesses of the server: it grants the title at the completion (the client
+/// has no rule that does, and only the 0x18A and 0x18B handlers add to its set), and a revoked title
+/// earned again stays revoked with nothing sent (the client's 0x18A add path would clear the flag).
+/// A play asks it of every achievement it holds, so a title lost after its achievement was saved
+/// is granted at the next play.
 pub fn titles_of(
   tables tables: table_store.Tables,
   owned owned: List(store.HeldTitle),
@@ -681,7 +684,7 @@ pub fn titles_of(
         when: !achievement_book.is_listed(row:) || row.character_title_id == 0,
         return: Error(Nil),
       )
-      Ok(TitleSource(
+      Ok(EarnedTitle(
         achievement_id: entry.achievement_id,
         title_id: row.character_title_id,
       ))

@@ -2835,10 +2835,6 @@ fn quest_asked(
   )
 }
 
-fn unix_seconds_of(now now: Now) -> Int {
-  step.unix_milliseconds(now:) / 1000
-}
-
 /// The client's 0x035D: a refusal is answered at once; an accepted turn-in asks the store, the
 /// intent staying unsettled until the answer.
 fn turn_in_asked(
@@ -2868,7 +2864,7 @@ fn turn_in_asked(
       wearer:,
       life: facts.life,
       tables:,
-      unix_seconds: unix_seconds_of(now:),
+      unix_seconds: step.unix_seconds_of(now:),
       unix_ms: step.unix_milliseconds(now:),
       logged: state.logged,
     )
@@ -2926,7 +2922,7 @@ fn completing(
           tradeskills: state.tradeskills,
           wearer:,
           tables:,
-          unix_seconds: unix_seconds_of(now:),
+          unix_seconds: step.unix_seconds_of(now:),
           unix_ms: step.unix_milliseconds(now:),
           logged: state.logged,
         )
@@ -2976,7 +2972,7 @@ fn titles_reconciled(
           state: State(..state, titles_owed: []),
           rules:,
           titles: owed,
-          received_unix_seconds: unix_seconds_of(now:),
+          received_unix_seconds: step.unix_seconds_of(now:),
         )
       case asked {
         [] -> achievements_started(state:, rules:, now:, facts:)
@@ -3109,7 +3105,7 @@ fn achievements_answered(
         state:,
         rules:,
         titles: list.map(titled.grants, fn(source) { source.title_id }),
-        received_unix_seconds: unix_seconds_of(now:),
+        received_unix_seconds: step.unix_seconds_of(now:),
       )
     #(state, list.flatten([logs, written, missing_title_logs(titled:), asked]))
   }
@@ -5520,7 +5516,7 @@ fn title_chosen(
           state:,
           rules:,
           title_id:,
-          received_unix_seconds: unix_seconds_of(now:),
+          received_unix_seconds: step.unix_seconds_of(now:),
           source: character_ask.ByDevCommand,
         )
       #(state, [info, ..asked])
@@ -5738,20 +5734,17 @@ fn title_revoke_answered(
     #(state, [log, ..written])
   }
   case answer {
-    store.TitleSaved | store.TitleAlreadyStored -> {
-      let #(state, written) =
-        writing(
-          state: State(
-            ..state,
-            titles: title_grant.with_revoked(owned: state.titles, title_id:),
-          ),
-          frames: [
-            character_frame.revoked_title_frame(title_id:),
-            chat.system_line_frame(text: named <> " revoked"),
-          ],
-        )
-      #(state, written)
-    }
+    store.TitleSaved | store.TitleAlreadyStored ->
+      writing(
+        state: State(
+          ..state,
+          titles: title_grant.with_revoked(owned: state.titles, title_id:),
+        ),
+        frames: [
+          character_frame.revoked_title_frame(title_id:),
+          chat.system_line_frame(text: named <> " revoked"),
+        ],
+      )
     store.TitleNotHeld ->
       not_revoked(not_held_log(named: revoke_named, holder: "a later login"))
     store.TitleNotOwned ->
@@ -5784,7 +5777,7 @@ fn title_show_requested(
       tables: rules.tables,
       owned: state.titles,
       title_id:,
-      now_unix_seconds: unix_seconds_of(now:),
+      now_unix_seconds: step.unix_seconds_of(now:),
     )
   {
     False -> #(state, [

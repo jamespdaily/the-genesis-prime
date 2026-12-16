@@ -158,9 +158,9 @@ pub fn owned_title_frame(title_id title_id: Int) -> Frame {
 }
 
 /// 0x18A for a title the character owns and was just stripped of: with the revoked bit set the
-/// client marks the entry it holds revoked, and only an entry it holds (`opcode.0x18a`, handler
-/// `0x1403ca390`), so the already-owned bit is 1 and the alert is the client's text for a lost
-/// title.
+/// client marks the entry it holds revoked, and only an entry it holds, and shows its text for a
+/// lost title (`opcode.0x18a`, handler `0x1403ca390`). Open: that branch never reads the
+/// already-owned bit, so any value reads the same; 1 is the server's guess.
 pub fn revoked_title_frame(title_id title_id: Int) -> Frame {
   owned_title_update_frame(update: OwnedTitleUpdate(
     title_id:,
