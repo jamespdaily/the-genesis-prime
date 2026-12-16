@@ -648,6 +648,21 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x3ed",
       ),
       Missing(
+        type_number: 0x03B3,
+        reason: "the add of a character by identity is logged and not carried out, so no invite or friend is made",
+        fact_key: "opcode.0x3b3",
+      ),
+      Missing(
+        type_number: 0x03BC,
+        reason: "the answer to an invite is logged and not carried out, so the invite stays in the player's list",
+        fact_key: "opcode.0x3bc",
+      ),
+      Missing(
+        type_number: 0x03C7,
+        reason: "the set of a friend's note is logged and not carried out, so the note does not change",
+        fact_key: "opcode.0x3c7",
+      ),
+      Missing(
         type_number: 0x0400,
         reason: "a dye's unlock is built for the sets the client's tables hold, each of one account entry: a set with several entries or a character scope is refused when the tables load; a use of a dye that unlocks only part of its set is not asked about, since 0x985 with 3 and the lists 0x983 and 0x984 are not sent; the one item the use takes from the stack is a guess, and an item whose row has no charge to take is answered as invalid",
         fact_key: "opcode.0x400",

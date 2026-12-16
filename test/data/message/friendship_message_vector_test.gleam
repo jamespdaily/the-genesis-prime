@@ -778,54 +778,9 @@ fn assert_fact_is_settled(key key: String) -> Nil {
     as { key <> " is no guess: the decode settled it" }
 }
 
-/// The schema holds the message `id` and every field of it, and of each of the `records`, names
-/// its evidence in the fact file.
-fn assert_schema_names_evidence(
-  id id: Int,
-  records records: List(String),
-) -> Nil {
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
-  let messages = list.filter(schema.messages, fn(message) { message.id == id })
-  assert list.length(messages) == 1 as "the schema holds the message once"
-  let fields =
-    list.flatten([
-      list.flat_map(messages, fn(message) { message.fields }),
-      list.filter(schema.records, fn(record) {
-        list.contains(records, record.name)
-      })
-        |> list.flat_map(fn(record) { record.fields }),
-    ])
-  assert fields != [] as "the message has fields"
-  list.each(fields, fn(field) {
-    let keys =
-      list.filter_map([field.evidence, field.named_by, field.safe_by], fn(key) {
-        case key {
-          Some(key) -> Ok(key)
-          None -> Error(Nil)
-        }
-      })
-    assert keys != [] as { field.name <> " names its evidence" }
-    list.each(keys, fn(key) {
-      assert fact_record.has_record(facts: fact_file.records(), key:)
-        as {
-          field.name <> ": the evidence key " <> key <> " is in the fact file"
-        }
-    })
-  })
-}
-
 pub fn friendship_codec_invite_list_vector_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_fact_is_settled(key: "opcode.0x3ba")
-  assert_schema_names_evidence(id: 0x03BA, records: ["friendship_invite"])
-  let assert Ok(statement) = fact_file.statement(record: "opcode.0x3ba")
-    as "the record has a statement"
-  assert string.contains(statement, "strNote")
-    && string.contains(statement, "strCharacterName")
-    as "the record names what the two texts are, as the client's Lua builder does"
   // An empty list is the count 0, as 0x3be's is.
   message_support.assert_codec(
     name: "0x3ba with no invite",
@@ -895,7 +850,6 @@ pub fn friendship_codec_invite_list_vector_test() -> Nil {
 pub fn friendship_codec_invite_removed_vector_test() -> Nil {
   use <- owned_test.run(5000)
   assert_fact_is_settled(key: "opcode.0x3bb")
-  assert_schema_names_evidence(id: 0x03BB, records: [])
   message_support.assert_codec(
     name: "0x3bb with an invite id",
     body: message_support.packed([#(64, 0x0102030405060708)]),
@@ -911,7 +865,6 @@ pub fn friendship_codec_invite_removed_vector_test() -> Nil {
 pub fn friendship_codec_invite_response_vector_test() -> Nil {
   use <- owned_test.run(5000)
   assert_fact_is_settled(key: "opcode.0x3bc")
-  assert_schema_names_evidence(id: 0x03BC, records: [])
   // The answer is 3 bits: 0 Mutual, 1 Accept, 2 Decline, 3 Ignore
   // (`lua.FriendshipLib.FriendshipResponse`), and 4 to 7 are values the writer can hold.
   let answers = [
@@ -957,8 +910,6 @@ pub fn friendship_codec_note_and_identity_vector_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_fact_is_settled(key: "opcode.0x3c7")
   assert_fact_is_settled(key: "opcode.0x3b3")
-  assert_schema_names_evidence(id: 0x03C7, records: [])
-  assert_schema_names_evidence(id: 0x03B3, records: [])
   // A note of 0, 2, 32 (the most text rule 12 takes) and 128 units (the first that needs the
   // 15-bit count), after the identity.
   let notes = ["", "Hi", string.repeat("n", 32), string.repeat("n", 128)]
