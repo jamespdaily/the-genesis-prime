@@ -1452,6 +1452,34 @@ pub fn pressed_striking_in(
   answered_by(state:, effects:, at: ms, struck:)
 }
 
+/// The state of a player under a live cast of Spell4 `spell4_id`: a cast aimed at the
+/// caster, which the cast of the first ability stands in for with that spell's id, as a
+/// spell that leaves the caster free (`free_while_live`), which blocks no press
+/// (`cost.casting`).
+pub fn under_a_cast_of(spell4_id spell4_id: Int, at ms: Int) -> State {
+  let #(state, _) =
+    pressed_raw(
+      state: cast_state.new(),
+      caster: caster(),
+      bag_index: 0,
+      target: 0,
+      at: ms,
+    )
+  cast_state.State(
+    ..state,
+    casts: dict.map_values(state.casts, fn(_, live) {
+      cast_state.Live(
+        ..live,
+        spell: Spell(
+          ..live.spell,
+          spell4_id: Spell4Id(spell4_id),
+          free_while_live: True,
+        ),
+      )
+    }),
+  )
+}
+
 /// A press of the bag index, as the rule gives it: a go it asks for is a `Strike`
 /// effect, not yet written.
 pub fn pressed_raw(

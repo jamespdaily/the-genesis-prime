@@ -1285,7 +1285,7 @@ pub type Used {
 }
 
 /// The item the caster holds at the place a 0x943 names: its Item2 and the charges it has
-/// left, which the use check reads (`item_use.check`).
+/// left, which the late use checks read (`item_use.late_check`).
 pub type ItemAtPlace {
   ItemAtPlace(item2_id: Item2Id, charges: Int)
 }
