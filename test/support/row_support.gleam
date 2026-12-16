@@ -11,6 +11,7 @@ import bots/row_run.{type Hooks, Hooks}
 import bots/tutorial_bot
 import genesis_prime/data/message/enter_world.{EnterWorld}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/chat/chat_channel
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -47,18 +48,23 @@ pub fn landing(world_id world_id: Int) -> Frame {
 pub fn route_frames(faction_id faction_id: Int) -> List(Frame) {
   [
     landing(world_id: 1),
-    ..list.map(bot_measure.route(faction_id:), fn(checkpoint) {
+    ..list.flat_map(bot_measure.route(faction_id:), fn(checkpoint) {
       case checkpoint {
-        Entered -> Frame(message_id: 0x01BC, body: <<>>)
-        QuestTold(quest_id:, state:) ->
-          quest_plan_support.told(quest: quest_id, state:)
-        ObjectiveCredited(quest_id:, objective_index:) ->
+        Entered ->
+          list.map(chat_channel.joined(), fn(_) {
+            Frame(message_id: 0x01BC, body: <<>>)
+          })
+        QuestTold(quest_id:, state:) -> [
+          quest_plan_support.told(quest: quest_id, state:),
+        ]
+        ObjectiveCredited(quest_id:, objective_index:) -> [
           quest_plan_support.credited(
             quest: quest_id,
             slot: objective_index,
             progress: 1,
-          )
-        Landed(world_id:) -> landing(world_id:)
+          ),
+        ]
+        Landed(world_id:) -> [landing(world_id:)]
       }
     })
   ]

@@ -491,6 +491,9 @@ pub fn a_row_is_measured_against_its_factions_route_test() -> Nil {
   // Quest 10521 is the first of the Dominion's route and no quest of the Exile's.
   let frames = [
     Frame(message_id: 0x01BC, body: <<>>),
+    Frame(message_id: 0x01BC, body: <<>>),
+    Frame(message_id: 0x01BC, body: <<>>),
+    Frame(message_id: 0x01BC, body: <<>>),
     quest_plan_support.told(quest: 10_521, state: 1),
   ]
   assert bot_measure.reached(faction_id: bot_measure.dominion_faction, frames:)
@@ -574,9 +577,7 @@ pub fn an_exile_row_may_end_on_either_side_of_level_5s_xp_and_no_other_gap_may_t
     )
   }
   assert bot_measure.compare_row(baseline: dominion(4), measured: dominion(5))
-    == Error(
-      bot_measure.Changed(baseline: dominion(4), measured: dominion(5)),
-    )
+    == Error(bot_measure.Changed(baseline: dominion(4), measured: dominion(5)))
     as "a Dominion row's level is held exactly"
 }
 

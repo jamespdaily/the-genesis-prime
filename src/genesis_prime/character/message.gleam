@@ -286,7 +286,7 @@ pub type Event {
   ZoneChanged(world_zone_id: Int)
   /// The client reported its terrain loaded (the first 0x00F2 of a stay) in WorldZone
   /// `world_zone_id`: the zone channel follows it, and the first report of the stay writes
-  /// the zone channel's 0x01BC again.
+  /// each joined channel's 0x01BC again.
   TerrainReady(world_zone_id: Int)
 }
 

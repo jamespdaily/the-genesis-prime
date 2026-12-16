@@ -213,7 +213,8 @@ pub fn player_sender(tell tell: Tell) -> Result(UnitAddress, Nil) {
     | step.Maps
     | step.Map(..)
     | step.CharacterNamed(..)
-    | step.ZoneChannel(..) -> Error(Nil)
+    | step.ZoneChannel(..)
+    | step.RealmChannel(..) -> Error(Nil)
   }
 }
 
