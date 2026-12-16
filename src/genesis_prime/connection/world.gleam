@@ -842,6 +842,7 @@ fn rejoin(
   told told: Option(String),
   written written: List(Effect(ConnectionEffect(Request))),
 ) -> exchange.Handled(Session) {
+  let session = Session(..session, starts: session.starts + 1)
   case
     world_entry.rejoining(
       character:,
@@ -1011,7 +1012,7 @@ pub fn entry_answered(
 
 /// What the unit of a join starts from beside the character: the connection's play, the counters
 /// its last unit left, and the connection's seed, from which the unit derives its stream for
-/// its address (genesis_prime/unit/state `stream_label`).
+/// its stay, the count of the connection's unit starts (genesis_prime/unit/state `stream_label`).
 fn origin_of(session session: Session, now now: Now) -> world_entry.Origin {
   world_entry.Origin(
     play: session.plays,

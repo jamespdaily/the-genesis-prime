@@ -24,7 +24,8 @@ pub fn started(
   holder holder: Holder,
   request request: PlayCharacter,
 ) -> exchange.Handled(Session) {
-  let session = Session(..session, plays: session.plays + 1)
+  let session =
+    Session(..session, plays: session.plays + 1, starts: session.starts + 1)
   let #(entry, effects) =
     world_entry.take(
       account_id: holder.account_id,

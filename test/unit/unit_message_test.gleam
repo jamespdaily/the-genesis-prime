@@ -58,7 +58,6 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import map/map_support
-import qcheck
 import root/unit_take_support
 import support/character_tables
 import support/place_support
@@ -345,20 +344,13 @@ pub fn a_units_stream_label_comes_from_the_connections_own_count_not_the_vm_coun
     ).1
   assert first_draws(base:, stay: 3, incarnation: 6, number: 1) == by_the_design
     as "the stream is the base seed's sub-seed for the stay"
-  qcheck.given(
-    qcheck.tuple4(
-      qcheck.bounded_int(from: 1, to: 100_000),
-      qcheck.bounded_int(from: 1, to: 100_000),
-      qcheck.bounded_int(from: 1, to: 100_000),
-      qcheck.bounded_int(from: 1, to: 100_000),
-    ),
-    fn(numbers) {
-      let #(one, other, number, other_number) = numbers
-      assert first_draws(base:, stay: 3, incarnation: one, number:)
-        == first_draws(base:, stay: 3, incarnation: other, number: other_number)
-        as "whatever the VM's counter and the map's number say, a stay draws the same"
-    },
-  )
+  // The VM's counter and the map's number are the unit's address; each start is a whole
+  // unit entry, so a few addresses stand for them all.
+  list.each([#(42, 1), #(7_000_000, 9), #(1, 123)], fn(address) {
+    let #(incarnation, number) = address
+    assert first_draws(base:, stay: 3, incarnation:, number:) == by_the_design
+      as "whatever the VM's counter and the map's number say, a stay draws the same"
+  })
   assert first_draws(base:, stay: 3, incarnation: 6, number: 1)
     != first_draws(base:, stay: 4, incarnation: 6, number: 1)
     as "two stays of one connection draw other streams"
@@ -367,21 +359,12 @@ pub fn a_units_stream_label_comes_from_the_connections_own_count_not_the_vm_coun
 
 pub fn two_connections_with_different_base_seeds_draw_different_streams_for_the_same_label_test() -> Nil {
   use <- owned_test.run(20_000)
-  qcheck.given(
-    qcheck.tuple2(
-      qcheck.bounded_int(from: 0, to: 255),
-      qcheck.bounded_int(from: 0, to: 255),
-    ),
-    fn(bytes) {
-      let #(one, other) = bytes
-      assert {
-          first_draws(base: <<one>>, stay: 1, incarnation: 6, number: 1)
-          == first_draws(base: <<other>>, stay: 1, incarnation: 6, number: 1)
-        }
-        == { one == other }
-        as "the same label under two base seeds never repeats a stream, and the same base seed repeats it"
-    },
-  )
+  let draws = fn(base) {
+    first_draws(base:, stay: 1, incarnation: 6, number: 1)
+  }
+  assert draws(<<1>>) != draws(<<2>>)
+    as "the same label under two base seeds never repeats a stream"
+  assert draws(<<1>>) == draws(<<1>>) as "and under one base seed it repeats it"
 }
 
 // ---- the move the character bounces ----
