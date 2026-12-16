@@ -5476,11 +5476,7 @@ fn title_chosen(
   title_id title_id: Int,
 ) -> #(State, List(Out)) {
   let info = Log(level: LogInfo, text: "dev command !title")
-  let told = fn(text) {
-    let #(state, written) =
-      writing(state:, frames: [chat.system_line_frame(text:)])
-    #(state, [info, ..written])
-  }
+  let told = command_told(state:, info:, text: _)
   let named = "title " <> int.to_string(title_id)
   case
     title_grant.decide(tables: rules.tables, owned: state.titles, title_id:)
@@ -5499,6 +5495,17 @@ fn title_chosen(
     title_grant.AlreadyOwned -> told(named <> " is already held")
     title_grant.NoSuchTitle -> told(named <> " is no title")
   }
+}
+
+/// A development command that changes nothing: its info log and the one system line that says why.
+fn command_told(
+  state state: State,
+  info info: Out,
+  text text: String,
+) -> #(State, List(Out)) {
+  let #(state, written) =
+    writing(state:, frames: [chat.system_line_frame(text:)])
+  #(state, [info, ..written])
 }
 
 /// The ask that saves the title `title_id` for the character, with the epoch of the login as the
@@ -5658,11 +5665,7 @@ fn title_revoked(
 ) -> #(State, List(Out)) {
   let info = Log(level: LogInfo, text: "dev command !title revoke")
   let named = "title " <> int.to_string(title_id)
-  let told = fn(text) {
-    let #(state, written) =
-      writing(state:, frames: [chat.system_line_frame(text:)])
-    #(state, [info, ..written])
-  }
+  let told = command_told(state:, info:, text: _)
   case title_grant.revocation(owned: state.titles, title_id:) {
     title_grant.Revokes -> {
       let #(state, asked) =
