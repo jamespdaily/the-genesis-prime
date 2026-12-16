@@ -31,7 +31,7 @@ fn rotations_of(frames: List(Frame)) -> List(reward_rotation.RewardRotation) {
 }
 
 pub fn the_whole_server_sends_the_rotation_at_a_play_and_answers_a_type_2_ask_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) { settings })

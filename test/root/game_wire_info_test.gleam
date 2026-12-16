@@ -229,7 +229,7 @@ fn notices_in(frames frames: List(Frame)) -> List(DisconnectNotice) {
 // ---- 23. a bot asks and decodes ----
 
 pub fn bot_asks_about_its_own_character_and_decodes_the_0x599_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
   let realm = realm_of(started)
@@ -364,7 +364,7 @@ fn found(
 // ---- 11. the registry decides ----
 
 pub fn registry_decides_online_not_the_stored_row_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
   let #(zed, _zed_id, have) =
@@ -414,7 +414,7 @@ pub fn registry_decides_online_not_the_stored_row_test() -> Nil {
 // ---- 13. a late answer ----
 
 pub fn late_answer_after_the_deadline_sends_nothing_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: with_a_short_ask_deadline)
@@ -451,7 +451,7 @@ pub fn late_answer_after_the_deadline_sends_nothing_test() -> Nil {
 // ---- 17. a close behind a backlog ----
 
 pub fn close_behind_a_lookup_backlog_ends_after_the_lookup_in_flight_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
   let #(zed, zed_id, have) =
@@ -507,7 +507,7 @@ type Stop {
 }
 
 pub fn server_stop_during_a_lookup_saves_the_place_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   stopped_during_a_lookup(WhileTheReadRuns)
   stopped_during_a_lookup(WhileTheDeadlineRuns)
 }

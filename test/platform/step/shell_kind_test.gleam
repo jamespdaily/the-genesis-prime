@@ -72,7 +72,7 @@ const packages = [
 ]
 
 pub fn a_rule_that_answers_a_caller_does_not_compile_against_the_connection_shell_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
   let project = shells_project(folder)
   planted(project, "connection_writes")
@@ -88,7 +88,7 @@ pub fn a_rule_that_answers_a_caller_does_not_compile_against_the_connection_shel
 }
 
 pub fn a_rule_that_writes_to_a_socket_does_not_compile_against_the_service_shell_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
   let project = shells_project(folder)
   planted(project, "service_replies")

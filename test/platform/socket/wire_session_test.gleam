@@ -186,7 +186,7 @@ fn reseeded(path: String, seed: Seed) -> Nil {
 /// it), each writes the required fields the live session did. This says no sub-seed reaches a byte, not that no draw
 /// is made.
 pub fn no_required_field_of_the_committed_session_depends_on_the_game_connections_seed_test() -> Nil {
-  use <- owned_test.run(240_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
   list.each([#("one", support.seed(1)), #("two", support.seed(2))], fn(named) {
@@ -206,7 +206,7 @@ pub fn no_required_field_of_the_committed_session_depends_on_the_game_connection
 }
 
 pub fn the_committed_session_replays_to_its_required_fields_with_the_recorded_seed_and_times_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let session = support.load(support.committed_session)
   assert list.map(session.connections, fn(connection) {
@@ -303,7 +303,7 @@ fn replayed_with_the_last(
 }
 
 pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_copy_of_it_test() -> Nil {
-  use <- owned_test.run(240_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The frame the recording lacks is one the server writes, and it decodes as a
   // server message: it is listed, not failed.
@@ -317,7 +317,7 @@ pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_
 }
 
 pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_not_write_test() -> Nil {
-  use <- owned_test.run(240_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The recording holds the frame twice, the server writes it once, so the
   // replay ends only by giving up (`give_up_wait_ms`, 5 s, for each wait). The
@@ -346,7 +346,7 @@ pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_no
 }
 
 pub fn the_committed_session_goes_red_when_a_copy_has_one_required_field_changed_test() -> Nil {
-  use <- owned_test.run(240_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let reader = support.committed_readers(rule: game_connection.rule_name)
   let #(number, _) = last_frame_of("character_list")
@@ -393,7 +393,7 @@ pub fn the_committed_session_goes_red_when_a_copy_has_one_required_field_changed
 }
 
 pub fn a_read_of_a_table_the_server_does_not_load_has_the_digest_the_committed_session_was_recorded_on_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   assert client_tables.digest_of_a_read_of([world.entry()])
     == table_store.digest(client_tables.shared())
@@ -401,7 +401,7 @@ pub fn a_read_of_a_table_the_server_does_not_load_has_the_digest_the_committed_s
 }
 
 pub fn every_recorded_session_replays_to_its_required_fields_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   list.each(support.recorded_sessions(), fn(folder) {
     let #(result, _logged) = support.replay_tree(folder:)
@@ -437,7 +437,7 @@ pub fn the_login_burst_ends_with_the_lists_in_the_recorded_order_test() -> Nil {
 }
 
 pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_bytes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
   let copy = folder <> "/session"
@@ -465,7 +465,7 @@ pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_byt
 }
 
 pub fn the_replay_logs_the_unhandled_messages_the_live_session_logged_and_nothing_else_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(result, logged) = support.replay_tree(folder: support.committed_session)
   assert result == Ok(Nil)
@@ -486,7 +486,7 @@ pub fn the_replay_logs_the_unhandled_messages_the_live_session_logged_and_nothin
 }
 
 pub fn every_message_a_recorded_session_replays_is_handled_or_logged_as_unhandled_by_its_id_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   list.each(support.recorded_sessions(), fn(folder) {
     let #(result, logged) = support.replay_tree(folder:)
@@ -505,7 +505,7 @@ pub fn every_message_a_recorded_session_replays_is_handled_or_logged_as_unhandle
 }
 
 pub fn a_client_message_nothing_handles_is_reported_by_its_id_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
   // The client sends one more message after its login: 0x0FFF, which no rule
@@ -552,7 +552,7 @@ pub fn a_client_message_nothing_handles_is_reported_by_its_id_test() -> Nil {
 /// the second account creates a character through one connection and logs in
 /// again: the live server's own recording of it, replayed.
 pub fn an_account_that_saves_and_logs_in_again_replays_from_the_one_fixture_test() -> Nil {
-  use <- owned_test.run(240_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
   let shared = database_support.shared()
@@ -761,7 +761,7 @@ pub fn a_session_whose_game_header_holds_a_camp_countdown_and_dev_commands_is_re
 }
 
 pub fn a_session_recorded_with_no_world_content_has_a_game_header_without_content_and_replays_with_no_spawns_test() -> Nil {
-  use <- owned_test.run(240_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
   let copy = folder <> "/session"
@@ -782,7 +782,7 @@ pub fn a_session_recorded_with_no_world_content_has_a_game_header_without_conten
 }
 
 pub fn a_session_whose_header_holds_a_manifest_is_replayed_over_the_real_content_key_and_every_content_derived_setting_comes_from_that_key_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())

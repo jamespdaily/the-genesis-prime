@@ -31,7 +31,7 @@ import tools/owned_test
 import unitest
 
 pub fn creature2_rows_decode_to_the_values_the_file_holds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let assert Ok(first) = creature2.get(tables, id.Creature2Id(1))
@@ -68,7 +68,7 @@ pub fn creature2_rows_decode_to_the_values_the_file_holds_test() -> Nil {
 }
 
 pub fn a_32_bit_integer_column_is_read_as_a_signed_number_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let assert Ok(first) = creature2.get(tables, id.Creature2Id(1))
@@ -81,7 +81,7 @@ pub fn a_32_bit_integer_column_is_read_as_a_signed_number_test() -> Nil {
 }
 
 pub fn a_32_bit_integer_column_the_client_reads_unsigned_is_read_as_an_unsigned_number_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let assert Ok(unlock) = level_up_unlock.get(tables, id.LevelUpUnlockId(36))
@@ -94,7 +94,7 @@ pub fn a_32_bit_integer_column_the_client_reads_unsigned_is_read_as_an_unsigned_
 }
 
 pub fn spell4_rows_decode_to_the_values_the_file_holds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let assert Ok(first) = spell4.get(tables, id.Spell4Id(1))
@@ -124,7 +124,7 @@ pub fn spell4_rows_decode_to_the_values_the_file_holds_test() -> Nil {
 }
 
 pub fn item2_rows_decode_to_the_values_the_file_holds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let assert Ok(first) = item2.get(tables, id.Item2Id(1))
@@ -159,7 +159,7 @@ pub fn item2_rows_decode_to_the_values_the_file_holds_test() -> Nil {
 }
 
 pub fn spline2_node_rows_decode_to_the_values_the_file_holds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let assert Ok(first) = spline2_node.get(tables, id.Spline2NodeId(41_581))
@@ -196,7 +196,7 @@ pub fn spline2_node_rows_decode_to_the_values_the_file_holds_test() -> Nil {
 }
 
 pub fn localized_text_rows_decode_to_the_values_the_file_holds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let assert Ok(first) = localized_text.get(tables, id.LocalizedTextId(1))

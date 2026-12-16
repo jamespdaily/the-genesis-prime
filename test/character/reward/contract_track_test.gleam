@@ -142,7 +142,7 @@ type Edit {
 }
 
 pub fn reward_tracks_load_and_a_missing_row_fails_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   assert list.map([pvp_track, pve_track], fn(track) {
       reward_track.get(tables:, id: RewardTrackId(track))

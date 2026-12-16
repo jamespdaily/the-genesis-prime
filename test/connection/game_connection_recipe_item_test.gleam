@@ -79,7 +79,7 @@ fn asked_of(taken taken: ConnectionStep(Request)) -> store.Request {
 /// store's answer, and the go, at once or at the end of the cast time, asks the store nothing,
 /// writes no 0x085F and sends no `Learn`.
 pub fn the_press_spends_once_and_the_go_teaches_nothing_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each([0, 2500], fn(cast_time_ms) {
     use tables <- recipe_rows(cast_time_ms:)
     let stored =
@@ -135,7 +135,7 @@ pub fn the_press_spends_once_and_the_go_teaches_nothing_test() -> Nil {
 /// store saved both at the press), the 0x085F was written once with the answer, and the cancel
 /// adds none and asks the store nothing.
 pub fn cancelling_after_the_press_keeps_item_spent_and_recipe_learned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- recipe_rows(cast_time_ms: 2500)
   let stored =
     support_items.stored_holding(items: [
@@ -195,7 +195,7 @@ pub fn cancelling_after_the_press_keeps_item_spent_and_recipe_learned_test() -> 
 /// An item with no charge to spend sends `Learn` for each recipe and no spend; a charged one
 /// sends the spend and no `Learn`.
 pub fn a_charge_less_teaching_item_sends_learn_and_no_spend_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- recipe_rows(cast_time_ms: 0)
   let stored =
     support_items.stored_holding(items: [
@@ -249,7 +249,7 @@ pub fn a_charge_less_teaching_item_sends_learn_and_no_spend_test() -> Nil {
 /// without an answer, the connection ends with reason 8 after saving the place, and the next
 /// login finds the item spent and the recipe held.
 pub fn a_committed_spend_with_a_lost_answer_reloads_item_and_recipe_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- recipe_rows(cast_time_ms: 0)
   let stored =
     support_items.stored_holding(items: [
@@ -297,7 +297,7 @@ pub fn a_committed_spend_with_a_lost_answer_reloads_item_and_recipe_test() -> Ni
 /// A second copy of the item, pressed after the recipe is held, is refused 180 and spends
 /// nothing: the character's set reaches the unit with the answer's copy.
 pub fn a_second_copy_is_refused_180_and_spends_nothing_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- recipe_rows(cast_time_ms: 0)
   let stored =
     support_items.stored_holding(items: [

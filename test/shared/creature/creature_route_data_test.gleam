@@ -298,7 +298,7 @@ pub fn the_offset_is_the_decoders_formula_on_hand_made_routes_test() -> Nil {
 /// on every spawn of the world database: the spawn starts at its node, and with its offset it stands the offset's length
 /// beside it, at the node's height.
 pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.route_data()])
   let spawns = route_world_data.spawns()
@@ -375,7 +375,7 @@ pub fn every_spawn_starts_at_its_node_and_the_offset_is_the_decoders_formula_tes
 /// of the sampler against the analytic bound), and a sphere through the nodes alone would not hold the walk of at
 /// least one of them.
 pub fn the_bound_contains_the_sampled_walk_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.route_data()])
   let spawns = route_world_data.spawns()
@@ -449,7 +449,7 @@ fn is_open(route route: Route) -> Bool {
 /// join of 1 unit or more) are counted, and the count is the one the route's gap states
 /// (`creature_route.jumping_open_loops`).
 pub fn no_one_way_spawn_route_jumps_and_the_open_loops_are_counted_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.route_data()])
   let spawns = route_world_data.spawns()

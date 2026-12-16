@@ -252,7 +252,7 @@ fn unread_matches(
 }
 
 pub fn a_spells_facing_is_the_arc_of_its_bases_target_angle_row_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)

@@ -2768,7 +2768,7 @@ fn held_work(timer timer: Bool) -> fn(stand_in_shell.Work) -> Nil {
 }
 
 pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and_the_line_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Lines: 1 accepted, 2 the ask, 3 the answer, then each row's lines from 4.
   // The first three rows hold the stand-in's step open until the replay has
   // returned, one for each action of the client that waits for work in flight;

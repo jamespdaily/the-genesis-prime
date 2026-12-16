@@ -123,7 +123,7 @@ fn objectives_of(
 
 pub fn every_seeded_creature_counts_for_its_objective_and_for_no_other_of_its_quest_test() -> Nil {
   // deadline: the client's whole tables and a migrated database are read once
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.route_data()])
   let tables = client_tables.shared()
@@ -279,7 +279,7 @@ fn reaches() -> List(Reach) {
 
 pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test() -> Nil {
   // deadline: the client's whole tables and every consumer's file are read once
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()

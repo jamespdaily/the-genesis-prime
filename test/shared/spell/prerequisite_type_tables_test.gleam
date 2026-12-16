@@ -219,7 +219,7 @@ fn undecided_types(
 }
 
 pub fn no_refusal_of_a_spell_row_names_a_stub_type_or_295_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
@@ -313,7 +313,7 @@ fn nesting(
 }
 
 pub fn every_gate_on_a_stub_type_or_295_decodes_to_a_condition_its_row_names_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
@@ -500,7 +500,7 @@ fn reads_under(
 }
 
 pub fn every_prerequisite_that_holds_or_nests_type_44_loads_and_stays_unread_only_where_its_tree_reads_a_set_or_unit_race_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
@@ -542,7 +542,7 @@ pub fn every_prerequisite_that_holds_or_nests_type_44_loads_and_stays_unread_onl
 }
 
 pub fn a_creature_a_type_44_group_lists_passes_comparison_1_and_creature_0_never_does_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
@@ -629,7 +629,7 @@ pub fn a_creature_a_type_44_group_lists_passes_comparison_1_and_creature_0_never
 }
 
 pub fn no_refusal_names_type_44_except_for_a_gate_whose_tree_reads_a_set_or_unit_race_or_whose_struck_unit_needs_a_faction_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()

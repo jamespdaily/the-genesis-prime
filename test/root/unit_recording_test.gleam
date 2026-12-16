@@ -74,7 +74,7 @@ fn unit_lines(lines lines: List(Line)) -> List(wire_recording.Input) {
 }
 
 pub fn the_connections_and_the_units_lines_reach_the_file_in_the_writers_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
   let time = driven_time.new()
   let TwoEntered(started:, first:, second:, first_have:, ..) =
@@ -121,7 +121,7 @@ pub fn the_connections_and_the_units_lines_reach_the_file_in_the_writers_order_t
 }
 
 pub fn a_second_stay_of_one_connection_writes_through_the_same_writer_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
   // A second stay of one connection is a second join of the connection's shell: the second
   // player camps out and plays again (`game_client.camp_and_play`), so the map starts another
@@ -171,7 +171,7 @@ fn so_far(path path: String) -> List(Line) {
 }
 
 pub fn a_connection_with_no_recorder_starts_no_writer_and_writes_no_unit_line_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Rows: a game connection of a recorded server has one writer, a child of the writer
   // supervisor, once it has played into the world; one of a server that records nothing has
   // none and no file.

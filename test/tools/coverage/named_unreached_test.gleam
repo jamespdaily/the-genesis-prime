@@ -486,7 +486,7 @@ fn assert_entries_named(
 }
 
 pub fn every_spell_the_real_tables_count_is_named_by_a_value_token_of_a_reached_spell_and_no_token_names_a_missing_row_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["coverage"])
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()

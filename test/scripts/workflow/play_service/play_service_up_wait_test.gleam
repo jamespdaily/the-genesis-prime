@@ -114,7 +114,7 @@ fn number(ran: support.Ran, key: String) -> Int {
 /// Rows of the stated margin: a start that says its line after the latest measured
 /// start, and after twice that, is waited for with the default limit.
 pub fn a_start_that_says_its_ready_line_within_the_stated_margin_is_waited_for_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let rows = [
     #("the latest measured start", latest_start_seconds),
     #("twice the latest measured start", 2 * latest_start_seconds),
@@ -153,7 +153,7 @@ pub fn the_poll_of_the_late_line_rows_divides_each_stated_start_test() -> Nil {
 /// under load (measured by the investigator of the step), so a limit made of a
 /// count of asks moves with the load; this one does not.
 pub fn a_start_that_never_says_its_ready_line_fails_at_the_limit_whatever_an_ask_costs_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let rows = [
     #("asks that cost nothing but the sleep", 0),
     #("asks that cost 0.5 s each", 500),
@@ -211,7 +211,7 @@ pub fn a_container_that_crashed_fails_at_the_first_ask_test() -> Nil {
 /// wait at the first ask, and no script of the folder reads it, so it cannot
 /// silently do nothing.
 pub fn the_asks_variable_no_longer_sets_the_limit_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use scene <- support.with_scene
   plant_server(scene, status: "running 0 0")
   let ran =
@@ -232,7 +232,7 @@ pub fn the_asks_variable_no_longer_sets_the_limit_test() -> Nil {
 /// The log is the margin's later evidence: the line of a start that came up holds
 /// the seconds waited, and the line of one that did not holds the limit in seconds.
 pub fn the_log_holds_the_seconds_waited_and_the_limit_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A start that never says its line: the library's log line holds the limit.
   {
     use scene <- support.with_scene

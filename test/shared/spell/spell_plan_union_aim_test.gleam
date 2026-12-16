@@ -925,7 +925,7 @@ fn child_on_each_ally(
 }
 
 pub fn a_child_started_on_each_ally_is_read_for_its_heals_absorbs_and_armor_at_the_primary_target_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A child a Proxy starts on a unit has that unit as its primary target. A struck creature
   // has no health, absorb or armor the caster's picture holds, so such a row is refused there
   // (`HealOnStruckUnit`, `AbsorptionOnStruckUnit`, `InterruptArmorOnStruckUnit`, each with its

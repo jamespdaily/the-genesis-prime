@@ -1,5 +1,5 @@
 //// Runs a test body in a process the test owns, so what a test started stops
-//// with it. A test's time limits only warn. Every test body runs inside `run`.
+//// with it. A test's deadline only warns; the runner's limit ends a test. Every test body runs inside `run`.
 
 import envoy
 import gleam/bool
@@ -9,11 +9,13 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 import support/fixed_seed
 import support/owned_key
 import tools/open_wait
 import tools/test_progress
+import tools/test_shard
 import unitest
 
 pub type Outcome(a) {
@@ -37,8 +39,14 @@ type Event(a) {
 }
 
 /// How long a one-time build may stay open, the body's own build or its wait
-/// for another test's build of the same key, before the test prints a warning.
-const build_limit_ms = 120_000
+/// for another test's build of the same key, before the test prints a warning:
+/// half the runner's limit (`runner_limit_ms`), so the warning is printed
+/// while the test still runs and a test the runner ends has named its build.
+const build_limit_ms = 30_000
+
+/// The runner's limit on one test, in milliseconds (`genesis_prime_test` gives it to
+/// unitest). No test's deadline is over it (`real_time_rule`).
+pub const runner_limit_ms = 60_000
 
 /// Runs a test body in its own process, with a deadline that warns. When the
 /// body returns or crashes, that process is killed, so every process linked to
@@ -57,9 +65,10 @@ const build_limit_ms = 120_000
 /// A wait of the body (a read of the server's frames, a poll of a state) has no
 /// limit of its own: it ends with the event it waits for. When the body passes
 /// its deadline, one `check WARNING` line names the waits still open, the
-/// innermost first, and the test goes on with no limit: a machine that runs the
-/// same work slower must not fail a test, and a body that never ends is ended
-/// by the CI job's limit, whose log holds the warning.
+/// innermost first, and the test goes on with no deadline: a machine that runs the
+/// same work slower must not fail a test on its deadline, and a body that never
+/// ends is ended by the runner at its limit (`runner_limit_ms`, or the limit of
+/// its part in `check`), which names the test and whose log holds the warning.
 ///
 /// A body that returns after more than half its deadline prints one
 /// `check WARNING` line with the test's name, the milliseconds of its own work
@@ -77,12 +86,45 @@ const build_limit_ms = 120_000
 /// While `GENESIS_TEST_PROGRESS_FILE` names a file, the test is listed in it from
 /// before its body starts until its process is gone (`test_progress`), which
 /// `./check` reads when it stops a hung run, to name the tests still running.
+///
+/// The runner ends a test that passes its limit (`runner_limit_ms`) by killing the
+/// process the test function runs in, which the body's process does not follow. A
+/// reaper watches the caller: when the caller ends before the run has, it kills the
+/// body's process and erases its terms, so the tests after it do not pay for them.
 pub fn run(timeout_ms: Int, body: fn() -> a) -> a {
+  run_in_shard(
+    shard: envoy.get("GENESIS_TEST_SHARD")
+      |> result.map(test_shard.parse)
+      |> result.unwrap(None),
+    timeout_ms:,
+    body:,
+  )
+}
+
+/// `run` for the shard given (`GENESIS_TEST_SHARD`, K of N), or none: a test of
+/// another shard is skipped before its body starts, as unitest's skip, which the
+/// runner reports. The test's module is the one its body was written in.
+pub fn run_in_shard(
+  shard shard: Option(#(Int, Int)),
+  timeout_ms timeout_ms: Int,
+  body body: fn() -> a,
+) -> a {
+  use <- unitest.guard(case shard {
+    Some(#(number, count)) ->
+      test_shard.owns(module: module_of(body), shard: number, count:)
+    None -> True
+  })
   run_listed_in(
     progress_file: envoy.get("GENESIS_TEST_PROGRESS_FILE") |> option.from_result,
     timeout_ms:,
     body:,
   )
+}
+
+/// The module a body was written in, as its path below `test/` without `.gleam`.
+fn module_of(body: fn() -> a) -> String {
+  let assert [module, ..] = string.split(body_name(body), ":")
+  string.replace(module, "@", "/")
 }
 
 /// `run` with the file that lists the running tests given, or none.
@@ -163,6 +205,7 @@ fn run_salted(
       process.sleep_forever()
     })
   let monitor = process.monitor(worker)
+  let reaper = start_reaper(caller: process.self(), worker:)
   let started = monotonic_milliseconds()
   let #(outcome, own_left) =
     wait(
@@ -180,6 +223,7 @@ fn run_salted(
       build_warned: False,
     )
   let used = timeout_ms - own_left
+  process.kill(reaper)
   // The body is ended first, so it puts nothing more, and then its terms are
   // counted and erased, whatever ended it: its return or a crash.
   process.kill(worker)
@@ -226,6 +270,26 @@ fn run_salted(
         }
       }
   }
+}
+
+/// A process that, when the caller ends before `process.kill` stops it, ends the body's
+/// process and erases its terms: the caller of a test the runner killed (its limit
+/// passed) cannot do it.
+fn start_reaper(
+  caller caller: process.Pid,
+  worker worker: process.Pid,
+) -> process.Pid {
+  process.spawn_unlinked(fn() {
+    let selector =
+      process.new_selector()
+      |> process.select_specific_monitor(process.monitor(caller), fn(_down) {
+        Nil
+      })
+    process.selector_receive_forever(selector)
+    process.kill(worker)
+    wait_until_dead(worker)
+    owned_key.erase_left(worker)
+  })
 }
 
 /// The warning for a body that passed its deadline: the waits it is inside,

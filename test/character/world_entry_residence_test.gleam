@@ -272,7 +272,7 @@ pub fn a_character_with_no_residence_is_sent_no_housing_message_test() -> Nil {
 }
 
 pub fn every_entry_of_a_character_with_a_residence_sends_0x10e_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let basics = fn(id) {
     [HousingBasics(residence_id: id, field_2: 0, privacy: 0)]
   }
@@ -671,7 +671,7 @@ fn bag_bases(frames frames: List(Frame)) -> List(Int) {
 }
 
 pub fn a_residence_settled_in_play_gives_the_item_at_the_next_join_not_before_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let house = recall_spells.house_item_base
   // A play with no residence: no item, and the character does not hold the flag.
   let #(effects, played, unit) =

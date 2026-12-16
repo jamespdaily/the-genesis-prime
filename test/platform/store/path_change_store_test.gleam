@@ -87,7 +87,7 @@ type Saved {
 }
 
 pub fn change_path_sets_the_path_and_the_time_and_debits_the_fee_together_only_for_the_current_login_and_the_held_state_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The character's path is 2 and it holds paths 0 and 2 (mask 5) when the rows start; a
   // paid change goes to path 0 at the time 5,000.
   let other_total = #(6, 7)
@@ -590,7 +590,7 @@ fn saved(
 // ---- races ----
 
 pub fn concurrent_path_changes_and_token_changes_never_double_spend_or_lose_an_add_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   two_characters_of_one_account_with_tokens_for_one()
   a_change_racing_a_turn_in_add()
   an_old_login_racing_the_new_epoch()
@@ -767,7 +767,7 @@ fn a_replay_after_the_commit() -> Nil {
 // ---- the migration over existing characters ----
 
 pub fn a_migration_over_existing_characters_leaves_their_change_time_null_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let files = database_support.migration_files()

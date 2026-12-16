@@ -46,7 +46,7 @@ import unit/cast/cast_support
 import unitest
 
 pub fn every_activate_spell_has_a_plan_or_a_reason_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -125,7 +125,7 @@ pub fn every_activate_spell_has_a_plan_or_a_reason_test() -> Nil {
 }
 
 pub fn an_activate_spell_whose_target_row_is_a_heal_is_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let activations = activate.activations(tables: client_tables.shared())
   let assert Ok(Planned(effects:, dropped:, ..)) =
@@ -329,7 +329,7 @@ fn heals_started(
 }
 
 pub fn an_activate_cast_of_spell_37605_lands_its_delayed_heal_on_the_player_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Spell4Effects 80113 (Spell4 37605, effectType 10, targetFlags 1: the caster, delay 500)
   // holds multiplier 1.5, flat part 0 and no parameter, so its value is 0 (`0x140565600`):
@@ -360,7 +360,7 @@ pub fn an_activate_cast_of_spell_37605_lands_its_delayed_heal_on_the_player_test
 }
 
 pub fn the_hoverboard_activate_spell_is_planned_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let activations = activate.activations(tables: client_tables.shared())
   let assert Ok(Planned(spell:, ..)) =
@@ -467,7 +467,7 @@ fn death_of_row(
 }
 
 pub fn every_activate_creatures_target_death_matches_its_conditions_row_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let activations = activate.activations(tables:)

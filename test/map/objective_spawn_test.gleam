@@ -686,7 +686,7 @@ pub fn objectives_whose_markers_are_shared_place_no_two_rows_at_one_place_test()
 }
 
 pub fn no_two_creatures_the_real_tables_place_stand_at_one_place_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -1524,7 +1524,7 @@ fn named_ids(placed placed: Placed) -> Dict(Int, #(Int, Int)) {
 
 pub fn a_placed_id_survives_every_change_of_the_real_stored_rows_test() -> Nil {
   // deadline: 11 s measured: the world database is imported and the client's tables placed over once for each change
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -1725,7 +1725,7 @@ fn candidates_of(
 
 pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_the_stored_ones_test() -> Nil {
   // deadline: 20 s measured: the world database is imported, and the client's tables placed over and the checklist indexes of every spawn assigned once
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -1779,7 +1779,7 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
 
 pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_the_gap_names_test() -> Nil {
   // deadline: 20 s measured: the world database is imported and the client's tables placed over once
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -1849,7 +1849,7 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
 ///   none of the rows. The count of rows the placement makes is the coverage run's,
 ///   not a literal here.
 pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -3014,7 +3014,7 @@ pub fn the_report_counts_click_targets_test() -> Nil {
 ///   stored-row sources, the world database's and the play database's, give the same
 ///   counts.
 pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -4055,7 +4055,7 @@ pub fn a_receiver_stands_on_the_ground_within_reach_and_at_the_circles_height_wh
 }
 
 pub fn the_receiver_block_follows_the_collects_and_no_placed_id_moves_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
   let worlds = [world, 22, 51, 426, 790, 825, 860, 990, 1061, 1064, 1387]
   let mines = [21_287, 21_340, 21_318, 21_313, 21_314, 21_315]
@@ -4130,7 +4130,7 @@ pub fn the_receiver_block_follows_the_collects_and_no_placed_id_moves_test() -> 
 }
 
 pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.tag("real_tables")
   use <- whole_data.sweep(needs: [
@@ -4245,7 +4245,7 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.tag("real_tables")
   use <- whole_data.sweep(needs: [
@@ -4297,7 +4297,7 @@ pub fn a_stand_whose_creature_has_no_creature2_row_is_reported_not_placed_test()
 }
 
 pub fn every_creature_the_training_simulations_objectives_and_receivers_name_is_stored_or_placed_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.tag("real_tables")
   use <- whole_data.sweep(needs: [

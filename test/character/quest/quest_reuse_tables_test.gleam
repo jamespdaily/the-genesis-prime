@@ -44,7 +44,7 @@ import tools/owned_test
 import unitest
 
 pub fn reused_objectives_are_those_with_too_few_units_for_every_type_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let spawn_counts =
@@ -103,7 +103,7 @@ pub fn reused_objectives_are_those_with_too_few_units_for_every_type_test() -> N
 }
 
 pub fn a_type_12_objective_of_count_1_is_never_reused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let reused =
@@ -124,7 +124,7 @@ pub fn a_type_12_objective_of_count_1_is_never_reused_test() -> Nil {
 }
 
 pub fn reused_unit_objectives_are_those_with_too_few_units_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   // Rows 8093, 16373, 16557 and 6692 name Creature2 23568, 52832, 54338 and 22429

@@ -102,7 +102,7 @@ const neighbourhood_units = 150.0
 const neighbour_tolerance = 15.0
 
 pub fn the_xenobreeders_height_is_the_retail_guess_and_near_its_cavern_neighbours_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())

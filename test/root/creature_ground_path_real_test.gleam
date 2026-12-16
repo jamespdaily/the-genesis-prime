@@ -52,7 +52,7 @@ fn eastern() -> Ground {
 /// -5264.2) in World 426, 14.76 units above the ground where it was highest: along the
 /// ground, it is within 1 of it at every unit along its length.
 pub fn the_world_426_example_walk_stays_within_one_unit_of_the_ground_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(terrain_support.real_folder_present())
   let height = height_of(eastern())
@@ -76,7 +76,7 @@ pub fn the_world_426_example_walk_stays_within_one_unit_of_the_ground_test() -> 
 /// terrain. The chords of a creature that is not within 2 of the ground at its spawn, and
 /// those that end where there is no ground, are not walked on the ground and are left out.
 pub fn over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -353,7 +353,7 @@ fn stands_over_a_unit(
 /// 0.001. The checks are this test's own, not the planner's.
 pub fn every_stored_creature_within_two_of_its_ground_starts_on_the_ground_test() -> Nil {
   // deadline: the import and the load of the whole world, shared with the tests that read it
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -406,7 +406,7 @@ fn string_of_first(off: List(#(Started, Float))) -> String {
 /// and its level when the row records one; only y may differ, and only for a row within 2 of its ground.
 pub fn grounding_a_stored_creature_changes_only_its_y_test() -> Nil {
   // deadline: the import and the load of the whole world, shared with the tests that read it
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -463,7 +463,7 @@ pub fn grounding_a_stored_creature_changes_only_its_y_test() -> Nil {
 /// that finds the ground those creatures stand on (the collision objects), and this test is then edited.
 pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_test() -> Nil {
   // deadline: the import and the load of the whole world, shared with the tests that read it
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   // The counts were made over the spawn.tsv the pin names; a republished file fails this test until
   // the pin and the counts are redone together.

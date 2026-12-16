@@ -458,7 +458,7 @@ fn run(ops ops: List(Op), fire_sweeps fire_sweeps: Bool) -> List(String) {
 }
 
 pub fn across_random_joins_moves_leaves_ends_sweeps_and_crashes_a_spawn_runs_exactly_while_seen_or_idle_under_70_seconds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use numbers <- qcheck.given(qcheck.generic_list(
     qcheck.bounded_int(from: 0, to: 1_000_000),
     qcheck.bounded_int(from: 1, to: 60),

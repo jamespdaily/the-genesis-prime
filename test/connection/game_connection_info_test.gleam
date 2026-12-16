@@ -251,7 +251,7 @@ pub fn frame_behind_a_lookup_waits_its_turn_test() -> Nil {
 }
 
 pub fn burst_of_lookups_is_answered_in_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   // Ids no character has, so each lookup is one read that finds no row.
   let ids =

@@ -48,7 +48,7 @@ fn scanned(
 }
 
 pub fn every_routed_spawn_is_caught_within_sixty_seconds_from_30_units_off_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(route_world_data.world_data_present())
   let spawns = route_world_data.spawns()

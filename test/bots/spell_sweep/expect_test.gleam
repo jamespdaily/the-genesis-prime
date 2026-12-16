@@ -46,7 +46,7 @@ fn raw_row(tables tables: table_store.Tables, base base: Int) -> spell4.Spell4 {
 /// has 500, both read from the client's rows; every ability of every class carries its raw
 /// row's cast time.
 pub fn expect_cast_time_from_raw_row_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let esper = the_ability(class_id: 3, base: 19_030)
@@ -72,7 +72,7 @@ pub fn expect_cast_time_from_raw_row_test() -> Nil {
 /// group names (SpellCoolDown.cooldownTime) is never what the expectation holds, so each
 /// ability that names a cooldown group is read from the Spell4 row too.
 pub fn expect_cooldown_from_raw_row_not_plan_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   assert the_ability(class_id: 3, base: 19_033).cooldown_ms == 45_000
@@ -104,7 +104,7 @@ pub fn expect_cooldown_from_raw_row_not_plan_test() -> Nil {
 /// (the client sends 0x9b for it); each ability's kind is the Spell4TargetMechanics row its
 /// Spell4Base names.
 pub fn expect_target_need_from_target_mechanic_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   assert list.map([0, 1, 2, 3, 4, 5, 6, 7, 8], fn(target_type) {
       target_mechanic.kind_of(target_type:)
@@ -140,7 +140,7 @@ pub fn expect_target_need_from_target_mechanic_test() -> Nil {
 /// its tier-1 Spell4, in row order: class 1's Spell4 58591 holds types 4 and 8 and
 /// Spell4 32078 holds none of 4.
 pub fn expect_effect_types_from_raw_rows_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let kick = the_ability(class_id: 1, base: 38_017)
@@ -167,7 +167,7 @@ pub fn expect_effect_types_from_raw_rows_test() -> Nil {
 /// holds 5 (the level-1 abilities, the innate and the Recall item). Each class of 1, 2, 3, 4,
 /// 5 and 7 is counted.
 pub fn expect_bag_count_per_class_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   list.each(gate.classes, fn(class_id) {
     let abilities = expected_of_class(class_id:)
@@ -183,7 +183,7 @@ pub fn expect_bag_count_per_class_test() -> Nil {
 /// A Spell4Base with no tier-1 Spell4 row (the client's bases 3, 17, 18, 33 and 268 have
 /// none) fails the load.
 pub fn expect_missing_tier_one_row_fails_load_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let choice: Choice =

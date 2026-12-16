@@ -184,11 +184,11 @@ const trainer_creatures = [
 ]
 
 pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test() -> Nil {
-  // A hang guard, not a result check: the world-data part took 162 s and 202 s on
-  // CI's runner in the two runs that passed and went past 300 s on a slow runner
-  // (the same run's glinter took 2.1 times, gleam-test 1.5 times and client-suite
-  // 1.8 times their passing runs). 600 s is three times the slowest passing run.
-  use <- owned_test.run(600_000)
+  // A hang guard, not a result check: the deadline is the shards' 60 s
+  // (`owned_test.runner_limit_ms`). The world-data part runs this test under its
+  // own 450 s limit (`part_limits` in `check`), which ends a hung test and names
+  // it; `check` fails the part for a test over 60 s that the row does not name.
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
@@ -651,7 +651,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
 }
 
 pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -718,7 +718,7 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
 }
 
 pub fn no_started_trainer_fights_on_sight_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(450_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(world_content_support.present())
@@ -792,7 +792,7 @@ pub fn no_started_trainer_fights_on_sight_test() -> Nil {
 }
 
 pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
@@ -832,7 +832,7 @@ pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
 /// the client names the zone from the WorldZone row. A later import that adds a spawn for
 /// another of the 55 terminals changes the count.
 pub fn every_bind_place_names_a_world_row_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
@@ -898,7 +898,7 @@ fn tool_units() -> List(#(Int, Int, Int, Int)) {
 }
 
 pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_count_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))

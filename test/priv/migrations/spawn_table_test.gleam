@@ -83,7 +83,7 @@ fn assert_refused_by(
 }
 
 pub fn each_spawn_constraint_refuses_its_own_bad_row_under_its_own_name_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #([#("entity_type", "37")], "spawn_entity_type_is_a_unit_type"),
@@ -127,7 +127,7 @@ pub fn each_spawn_constraint_refuses_its_own_bad_row_under_its_own_name_test() -
 }
 
 pub fn a_spawn_id_is_positive_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // TimerId(0) is the map's sweep, so no spawn is numbered 0.
   assert_refused_by(
     statement: "insert into spawn (id, source, source_row, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) overriding system value values (0, 'world_database', 1, 0, 73464, 3460, 0, 0, 0, 0, 0, 0, 0, 26565, 0, 1441, 1441, 0, 0)",
@@ -136,7 +136,7 @@ pub fn a_spawn_id_is_positive_test() -> Nil {
 }
 
 pub fn a_source_row_is_in_the_table_once_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   assert_refused_by(
     statement: insert_with([]) <> "; " <> insert_with([]),
     constraint: "spawn_source_row_is_unique",
@@ -144,7 +144,7 @@ pub fn a_source_row_is_in_the_table_once_test() -> Nil {
 }
 
 pub fn each_spawn_stat_and_import_constraint_refuses_its_own_bad_row_under_its_own_name_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Spawn 1 is the first Virtual Defense Dagun, which migration 0008 inserts.
   assert_refused_by(
     statement: "insert into spawn_stat (spawn_id, stat, value) values (1, 32, 1)",
@@ -169,7 +169,7 @@ pub fn each_spawn_stat_and_import_constraint_refuses_its_own_bad_row_under_its_o
 }
 
 pub fn the_daguns_of_migration_0008_are_27_server_choices_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(output) =
     database_support.psql(
@@ -204,7 +204,7 @@ fn run_row_with(count count: String) -> String {
 }
 
 pub fn a_location_count_of_one_zero_or_below_is_refused_by_its_check_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(["1", "0", "-3"], fn(count) {
     assert_refused_by(
       statement: planted_run <> "; " <> run_row_with(count:),
@@ -226,7 +226,7 @@ pub fn a_location_count_of_one_zero_or_below_is_refused_by_its_check_test() -> N
 }
 
 pub fn a_location_count_on_a_row_no_run_wrote_is_refused_by_its_own_check_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       // a row of the world database

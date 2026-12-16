@@ -56,7 +56,7 @@ fn import_into(
 }
 
 pub fn the_planted_file_imports_27_beasts_and_records_its_hash_and_row_count_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(counts) =
     import_into(database:, folder: content_support.fixture_folder)
@@ -91,7 +91,7 @@ pub fn the_planted_file_imports_27_beasts_and_records_its_hash_and_row_count_tes
 }
 
 pub fn a_second_import_changes_nothing_and_keeps_the_ids_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
     import_into(database:, folder: content_support.fixture_folder)
@@ -123,7 +123,7 @@ pub fn a_second_import_changes_nothing_and_keeps_the_ids_test() -> Nil {
 }
 
 pub fn a_changed_row_keeps_its_id_and_a_removed_row_is_deleted_and_server_choices_are_left_alone_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
     import_into(database:, folder: content_support.fixture_folder)
@@ -265,7 +265,7 @@ fn fields_replaced(
 }
 
 pub fn each_refusal_of_the_reader_names_its_line_and_column_and_writes_nothing_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #(
@@ -316,7 +316,7 @@ pub fn each_refusal_of_the_reader_names_its_line_and_column_and_writes_nothing_t
 }
 
 pub fn a_value_the_schema_refuses_is_reported_under_its_constraint_and_row_and_nothing_is_written_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   // The reader judges no range: a unit type of 37 and a faction of 16384 are the
   // schema's to refuse (migration 0008).
   let #(result, written) =
@@ -338,7 +338,7 @@ pub fn a_value_the_schema_refuses_is_reported_under_its_constraint_and_row_and_n
 }
 
 pub fn a_refusal_in_a_later_batch_rolls_back_the_earlier_batches_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   // 5,001 rows: the first batch of 5,000 writes, the second holds the bad row.
   let assert [header, first, ..] = string.split(fixture(), "\n")
   let rows =
@@ -366,7 +366,7 @@ pub fn a_refusal_in_a_later_batch_rolls_back_the_earlier_batches_test() -> Nil {
 }
 
 pub fn numbers_as_postgres_writes_them_import_as_the_numbers_they_are_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A whole number, a number with a positive exponent and one with a negative
   // exponent, as positions and as stat values, and a stat list of two.
   let text =
@@ -409,7 +409,7 @@ pub fn numbers_as_postgres_writes_them_import_as_the_numbers_they_are_test() -> 
 }
 
 pub fn a_stat_the_schema_refuses_is_reported_under_its_constraint_with_the_row_of_its_spawn_and_nothing_is_written_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Stat 40 is outside the 5 bits of a stat index (opcode.0x262).
   let #(result, written) =
     import_text(
@@ -445,7 +445,7 @@ fn routes_with_field(
 /// `movement_command.kind_5.timing`); the mode is 4 bits of the movement
 /// command (`movement_command.kind_5.fields`); the id is a row of `spawn.tsv`.
 pub fn spawn_route_import_reads_the_exact_header_and_refuses_bad_rows_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #(
@@ -550,7 +550,7 @@ fn import_pair_into(
 /// server's own is left alone, the schema's checks name themselves, and a
 /// refusal in the second batch undoes the first.
 pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(first) =
     import_into(database:, folder: content_support.fixture_folder)

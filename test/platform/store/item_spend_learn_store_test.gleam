@@ -208,7 +208,7 @@ fn rows() -> List(Row) {
 /// Each kind of spend commits the item's change and the recipes together, and rolls both back
 /// when the recipe's insert fails (the id 0 the check refuses).
 pub fn every_spend_kind_commits_item_and_recipe_together_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(rows(), fn(row) {
     let stored =
       account_store_support.stored_holding(worn: [], items: [row.item])
@@ -366,7 +366,7 @@ pub fn an_item_not_held_as_expected_learns_nothing_test() -> Nil {
 /// ran, committed nothing: the next entry loads the item unspent and no recipe. That the spend and
 /// the recipes are one transaction is the id 0 row of `every_spend_kind_commits_item_and_recipe_together_test`.
 pub fn an_interrupt_while_waiting_for_the_character_lock_commits_neither_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let pool_size = 5
   let stored =
     account_store_support.stored_holding_pooled(

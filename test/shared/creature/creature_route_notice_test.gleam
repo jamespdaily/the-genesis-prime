@@ -192,7 +192,7 @@ fn window_of(route route: Route) -> Int {
 }
 
 pub fn the_next_entry_equals_a_one_millisecond_scan_of_place_at_on_generated_routes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use drawn <- qcheck.run(
     qcheck.default_config() |> qcheck.with_test_count(100),
     drawn_cases(),

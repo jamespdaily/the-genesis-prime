@@ -216,7 +216,7 @@ fn entries(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
 }
 
 pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = the_world(time:)
   let pool = pog.named_connection(started.settings.pool.pool_name)
@@ -312,7 +312,7 @@ pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil
 }
 
 pub fn two_learns_in_one_buffered_input_are_taken_one_after_the_other_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = the_world(time:)
   let pool = pog.named_connection(started.settings.pool.pool_name)

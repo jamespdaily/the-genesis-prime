@@ -72,7 +72,7 @@ fn with_an_item_row(
 }
 
 pub fn every_type_4_objective_with_a_pane_or_link_and_an_item_row_has_a_source_in_the_rule_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let sources =
@@ -105,7 +105,7 @@ pub fn every_type_4_objective_with_a_pane_or_link_and_an_item_row_has_a_source_i
 }
 
 pub fn a_pane_group_naming_a_creature_without_a_row_or_a_spawn_is_refused_or_listed_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
   // The load: a pane whose group lists Creature2 99999999, which the table lacks, fails the
   // load naming the objective's column and the creature.
@@ -149,7 +149,7 @@ pub fn a_pane_group_naming_a_creature_without_a_row_or_a_spawn_is_refused_or_lis
 }
 
 pub fn the_coverage_measure_lists_each_class_with_its_count_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let report = collect_class.measure(tables: client_tables.every_table())
   let counts = [
@@ -182,7 +182,7 @@ pub fn the_coverage_measure_lists_each_class_with_its_count_test() -> Nil {
 }
 
 pub fn the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
@@ -252,7 +252,7 @@ fn startable_quests(
 
 pub fn stand_in_collect_objectives_unobtainable_test() -> Nil {
   // deadline: the client's whole tables and a migrated database are read once
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.every_table()

@@ -34,7 +34,7 @@ fn asked(body body: BitArray) -> BitArray {
 }
 
 pub fn a_0x07a5_in_the_world_is_answered_with_the_cast_and_a_level_above_the_players_ends_the_connection_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let state = in_world_at_level_4()
   // The cast rule's timer ids begin at 1000.
   list.each([#(4, 77_409), #(3, 77_407)], fn(case_) {

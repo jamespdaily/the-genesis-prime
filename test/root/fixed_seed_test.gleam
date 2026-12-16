@@ -383,7 +383,7 @@ pub fn name_in_a_fresh_node() -> Nil {
 }
 
 pub fn a_fresh_node_gets_the_seeds_of_the_body_that_started_it_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   let rows = [
     #("the body names no seed", "", "s"),
     #("the body names its seed", "x", "s"),

@@ -39,7 +39,7 @@ fn reached_ids() -> set.Set(Int) {
 }
 
 pub fn the_starting_set_reaches_the_nine_innate_roots_and_what_a_level_1_gate_lets_through_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let reached = reached_ids()
@@ -67,7 +67,7 @@ pub fn the_starting_set_reaches_the_nine_innate_roots_and_what_a_level_1_gate_le
 }
 
 pub fn the_spells_behind_a_gate_a_level_1_character_cannot_open_are_not_reached_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let reached = reached_ids()
@@ -88,7 +88,7 @@ pub fn the_spells_behind_a_gate_a_level_1_character_cannot_open_are_not_reached_
 }
 
 pub fn the_innate_slots_behind_a_level_gate_are_listed_with_the_gate_the_tables_name_and_none_is_open_at_level_1_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

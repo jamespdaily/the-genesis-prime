@@ -34,7 +34,7 @@ fn cast_rows(tables tables: Tables) -> List(quest_objective.QuestObjective) {
 }
 
 pub fn the_cast_objectives_without_a_spell_are_the_known_six_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -53,7 +53,7 @@ pub fn the_cast_objectives_without_a_spell_are_the_known_six_test() -> Nil {
 }
 
 pub fn no_cast_objective_belongs_to_a_timed_quest_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = cast_rows(tables:)
@@ -83,7 +83,7 @@ pub fn no_cast_objective_belongs_to_a_timed_quest_test() -> Nil {
 }
 
 pub fn the_self_aimed_objective_spells_plan_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let shortcuts = shortcut_spell.shortcuts(tables:)
@@ -142,7 +142,7 @@ fn targeted(tables tables: Tables, spell4_id spell4_id: Int) -> Bool {
 }
 
 pub fn the_targeted_objective_spells_plan_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let shortcuts = shortcut_spell.shortcuts(tables:)
@@ -221,7 +221,7 @@ fn target_cast_unread(
 }
 
 pub fn every_targeted_rows_cast_conditions_are_read_but_the_known_eleven_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

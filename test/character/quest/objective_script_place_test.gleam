@@ -888,7 +888,7 @@ fn item2_pairs(tables tables: table_store.Tables) -> List(#(Int, Int)) {
 }
 
 pub fn the_spell_advanced_set_names_every_type_42_and_item_objective_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let by_effect =
@@ -1049,7 +1049,7 @@ fn first_marker(
 }
 
 pub fn every_place_script_completes_at_its_marker_and_no_spell_advanced_one_completes_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
@@ -1151,7 +1151,7 @@ pub fn every_place_script_completes_at_its_marker_and_no_spell_advanced_one_comp
 }
 
 pub fn every_marked_stand_in_completes_on_accept_and_every_held_one_stays_open_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
@@ -1220,7 +1220,7 @@ pub fn every_marked_stand_in_completes_on_accept_and_every_held_one_stays_open_t
 }
 
 pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
@@ -1423,7 +1423,7 @@ fn place_of(
 }
 
 pub fn the_place_rows_are_the_listed_eight_and_the_twenty_three_others_stay_stand_ins_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
@@ -1486,7 +1486,7 @@ fn at_marker(
 }
 
 pub fn a_new_place_row_completes_at_its_markers_and_nowhere_else_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let arrivals = arrival_ids()
   // Each case: the objective, one of its markers and the side the 2 m beyond its radius lies
@@ -1548,7 +1548,7 @@ pub fn a_new_place_row_completes_at_its_markers_and_nowhere_else_test() -> Nil {
 }
 
 pub fn a_new_place_row_behind_other_objectives_waits_for_them_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let arrivals = arrival_ids()
   // Quest 9068's objective 18099 (index 2, flags 3) is closed until the two objectives before
@@ -1594,7 +1594,7 @@ pub fn a_new_place_row_behind_other_objectives_waits_for_them_test() -> Nil {
 }
 
 pub fn a_quest_of_three_arrival_rows_completes_at_its_last_marker_not_its_first_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
@@ -1648,7 +1648,7 @@ pub fn a_quest_of_three_arrival_rows_completes_at_its_last_marker_not_its_first_
 // `vendor` rows.
 
 pub fn the_four_equip_and_buy_quests_still_complete_on_accept_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let arrivals = arrival_ids()
   let held = content_support.objective_ids(table: held_objective.table)
@@ -1694,7 +1694,7 @@ pub fn the_four_equip_and_buy_quests_still_complete_on_accept_test() -> Nil {
 }
 
 pub fn the_equip_and_buy_objectives_are_stand_ins_on_accept_over_every_client_quest_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
@@ -1728,7 +1728,7 @@ pub fn the_equip_and_buy_objectives_are_stand_ins_on_accept_over_every_client_qu
 // open; each objective is a stand-in on accept.
 
 pub fn the_eight_cast_quests_still_complete_on_accept_over_every_client_quest_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = arrival_ids()

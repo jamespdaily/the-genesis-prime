@@ -28,14 +28,16 @@ the real toolchain, the real database or the real client:
   `gleam test -- ARGS` or `gleam run -m MODULE ARGS` the program is, and runs the `gleam`
   stub on that with PLANT_AS=built, so every behaviour above applies to it and the
   commands log shows `built test -- ARGS` for a start of the built code and
-  `gleam ...` only for what compiles; a test run given `--reporter table` prints the
-  rows planted for it in $PLANT_LOG.table.workers (the run with workers) or
-  $PLANT_LOG.table.serial, in unitest's own layout, and then unitest's `N passed` line
+  `gleam ...` only for what compiles; a test run given `--json-report PATH` is logged with the
+  path as `REPORT` (the real path is in $PLANT_LOG.report_path), and the stub copies to it the report
+  planted for it in $PLANT_LOG.report.workers (the run with workers), $PLANT_LOG.report.serial (the
+  run of the tag serial) or $PLANT_LOG.report.TAG (any other tag), in unitest's own layout, and writes
+  none when no file is planted; PLANT_DIES_BEFORE_REPORT makes such a run exit 1 after it listed its
+  tests, with no report; every test run prints unitest's `N passed` line
   (N is PLANT_PASSED_FIRST for the run with no tag, PLANT_PASSED_SERIAL for the serial run,
   PLANT_PASSED_GAPS for the run of the tag gaps, PLANT_PASSED_CODE_RULE for the tag code_rule,
   PLANT_PASSED_BOT_MEASURE for the tag bot_measure);
-  a run given GENESIS_TEST_DIRECTORY lists what that folder holds in $PLANT_LOG.shard (a run of
-  a tag but gaps, code_rule and bot_measure does not);
+  the GENESIS_TEST_SHARD each run was given is in $PLANT_LOG.shard;
 - `python3.13` is the real one, except for the run the stub stands in for:
   check_facts.py, which succeeds at once, and fails when the fact file holds
   PLANTED_FACT_ERROR;
@@ -58,6 +60,7 @@ The part names are the ones ./check prints.
 Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_*.py'
 """
 
+import json
 import os
 import re
 import shutil
@@ -86,10 +89,45 @@ NOT_TEST_RUNS = ("glinter", "squirrel", "tools/table_generator")
 
 GLEAM_STUB = """#!/bin/sh
 as=${PLANT_AS:-gleam}
-echo "$as $*" >>"$PLANT_LOG"
-echo "$as $* GENESIS_TEST_SKIP_SERIAL=$GENESIS_TEST_SKIP_SERIAL GENESIS_TEST_SKIP_WORLD_DATA=$GENESIS_TEST_SKIP_WORLD_DATA GENESIS_TEST_SKIP_REAL_START=$GENESIS_TEST_SKIP_REAL_START GENESIS_TEST_SKIP_BOT_MEASURE=$GENESIS_TEST_SKIP_BOT_MEASURE GENESIS_TEST_SKIP_CLIENT_ROWS=$GENESIS_TEST_SKIP_CLIENT_ROWS GENESIS_TEST_SKIP_REAL_TABLES=$GENESIS_TEST_SKIP_REAL_TABLES GENESIS_TEST_SKIP_SPELL_SWEEP=$GENESIS_TEST_SKIP_SPELL_SWEEP GENESIS_TEST_SKIP_VENDOR_SWEEP=$GENESIS_TEST_SKIP_VENDOR_SWEEP GENESIS_TEST_SKIP_ITEM_SWEEP=$GENESIS_TEST_SKIP_ITEM_SWEEP" >>"$PLANT_LOG.environment"
-echo "$as $* directory=$GENESIS_TEST_DIRECTORY" >>"$PLANT_LOG.directory"
-[ -z "$DATABASE_URL" ] || echo "$as $* url=$DATABASE_URL" >>"$PLANT_LOG.url"
+# A limit of a part's own (--timeout other than 60000) is taken out of the arguments, so the
+# tests of what each part runs stay as they are, and is logged beside the command, for the test
+# of the limits.
+limit=
+count=$#
+while [ "$count" -gt 0 ]; do
+  argument=$1
+  shift
+  count=$((count - 1))
+  if [ "$argument" = --timeout ] && [ "$1" != 60000 ]; then
+    limit=$1
+    shift
+    count=$((count - 1))
+    continue
+  fi
+  set -- "$@" "$argument"
+done
+# The command as logged: the path after --json-report is shown as REPORT, and kept in report.
+args=
+plain=
+report=
+previous=
+for argument in "$@"; do
+  if [ "$previous" = --json-report ]; then
+    report=$argument
+    shown=REPORT
+    echo "$argument" >>"$PLANT_LOG.report_path"
+  else
+    shown=$argument
+    [ "$argument" = --json-report ] || plain="${plain:+$plain }$argument"
+  fi
+  args="${args:+$args }$shown"
+  previous=$argument
+done
+[ -z "$limit" ] || echo "$as $args limit=$limit" >>"$PLANT_LOG.limit"
+echo "$as $args" >>"$PLANT_LOG"
+echo "$as $args GENESIS_TEST_SKIP_SERIAL=$GENESIS_TEST_SKIP_SERIAL GENESIS_TEST_SKIP_WORLD_DATA=$GENESIS_TEST_SKIP_WORLD_DATA GENESIS_TEST_SKIP_REAL_START=$GENESIS_TEST_SKIP_REAL_START GENESIS_TEST_SKIP_BOT_MEASURE=$GENESIS_TEST_SKIP_BOT_MEASURE GENESIS_TEST_SKIP_CLIENT_ROWS=$GENESIS_TEST_SKIP_CLIENT_ROWS GENESIS_TEST_SKIP_REAL_TABLES=$GENESIS_TEST_SKIP_REAL_TABLES GENESIS_TEST_SKIP_SPELL_SWEEP=$GENESIS_TEST_SKIP_SPELL_SWEEP GENESIS_TEST_SKIP_VENDOR_SWEEP=$GENESIS_TEST_SKIP_VENDOR_SWEEP GENESIS_TEST_SKIP_ITEM_SWEEP=$GENESIS_TEST_SKIP_ITEM_SWEEP" >>"$PLANT_LOG.environment"
+echo "$as $args shard=$GENESIS_TEST_SHARD" >>"$PLANT_LOG.shard"
+[ -z "$DATABASE_URL" ] || echo "$as $args url=$DATABASE_URL" >>"$PLANT_LOG.url"
 if [ -n "$PLANT_RENDEZVOUS" ]; then
   rendezvous="$PLANT_LOG.rendezvous"
   mkdir -p "$rendezvous"
@@ -106,7 +144,7 @@ if [ -n "$PLANT_RENDEZVOUS" ]; then
       done
     done
   }
-  case "$*" in
+  case "$plain" in
     "run -m glinter") touch "$rendezvous/glinter" ;;
     "run -m tools/table_generator check") touch "$rendezvous/table_generator" ;;
     "run -m squirrel check") touch "$rendezvous/squirrel" ;;
@@ -167,38 +205,7 @@ if [ "$1" = test ]; then
     *"--tag serial"*) echo "Seed: 222" ;;
     *) echo "Seed: 111" ;;
   esac
-  echo "$as $* peak_file=${GENESIS_LITERAL_PEAK_FILE:+given}" >>"$PLANT_LOG.peak"
-  # A run given a shard's folder (GENESIS_TEST_DIRECTORY), and the runs of the tests tagged gaps
-  # and code_rule, lists what the folder holds when it starts: `link PATH TARGET` for each symlink to a file that exists, `stray PATH` for
-  # anything else, PATH below the folder.
-  if [ -n "$GENESIS_TEST_DIRECTORY" ]; then
-    case "$*" in
-      *"--tag gaps"*) listed=yes ;;
-      *"--tag code_rule"*) listed=yes ;;
-      *"--tag bot_measure"*) listed=yes ;;
-      *"--tag"*) listed= ;;
-      *) listed=yes ;;
-    esac
-    case "$listed" in
-      "") ;;
-      *)
-        # One write, since the runs of the fast check start together and append to the same file.
-        block=$(
-          echo "shard $GENESIS_TEST_DIRECTORY"
-          [ -d "$GENESIS_TEST_DIRECTORY" ] || echo "missing $GENESIS_TEST_DIRECTORY"
-          find "$GENESIS_TEST_DIRECTORY" ! -type d 2>/dev/null | sort | while read -r entry; do
-            relative=${entry#"$GENESIS_TEST_DIRECTORY"/}
-            if [ -L "$entry" ] && [ -f "$entry" ]; then
-              echo "link $relative $(readlink "$entry")"
-            else
-              echo "stray $relative"
-            fi
-          done
-        )
-        printf '%%s\n' "$block" >>"$PLANT_LOG.shard"
-        ;;
-    esac
-  fi
+  echo "$as $args peak_file=${GENESIS_LITERAL_PEAK_FILE:+given}" >>"$PLANT_LOG.peak"
   # unitest's last line: the count of the tests that passed (PLANT_PASSED_FIRST for the run
   # with no tag, PLANT_PASSED_SERIAL for the serial run), and the skipped ones.
   case "$*" in
@@ -214,22 +221,6 @@ if [ "$1" = test ]; then
   else
     echo "$passed passed, no failures"
   fi
-  # A run with the table reporter prints the rows planted for it: the file
-  # $PLANT_LOG.table.workers for the run with workers, .table.serial for the serial run,
-  # in unitest's own layout (`| PASS | module | test | 67ms |`).
-  case "$*" in
-    *"--reporter table"*)
-      case "$*" in
-        *--workers*) rows="$PLANT_LOG.table.workers" ;;
-        *) rows="$PLANT_LOG.table.serial" ;;
-      esac
-      echo "+--------+--------+------+----------+"
-      echo "| Status | Module | Test | Duration |"
-      echo "+--------+--------+------+----------+"
-      [ -f "$rows" ] && cat "$rows"
-      echo "+--------+--------+------+----------+"
-      ;;
-  esac
   # The run keeps the literal allocator's highest carriers size in the file it is
   # given, as test/genesis_prime_test.gleam does; PLANT_LITERAL_PEAK is that many
   # bytes, and "none" writes no file.
@@ -247,7 +238,7 @@ if [ "$1" = test ]; then
     echo "$peak" >"$GENESIS_LITERAL_PEAK_FILE"
   fi
 fi
-if [ "$*" = "test -- --tag client_rows" ] && [ -n "$PLANT_CLIENT_ROWS_FAILS" ]; then
+if [ "$plain" = "test -- --tag client_rows" ] && [ -n "$PLANT_CLIENT_ROWS_FAILS" ]; then
   echo "planted stale client rows"
   exit 1
 fi
@@ -258,6 +249,20 @@ if [ "$1" = test ] && [ -n "$PLANT_LISTED_TESTS" ] && [ -n "$GENESIS_TEST_PROGRE
   now=$(date +%%s)
   printf 'start 1.1 %%s planted_test:one_that_ended_test\nend 1.1\n' $((now - 7)) >>"$GENESIS_TEST_PROGRESS_FILE"
   [ "$PLANT_LISTED_TESTS" = ended ] || printf 'start 1.2 %%s planted_test:one_that_hung_test\n' $((now - 5)) >>"$GENESIS_TEST_PROGRESS_FILE"
+fi
+# A run given --json-report PATH writes the report planted for it, as unitest writes its report
+# when the run ends; PLANT_DIES_BEFORE_REPORT: the run ends with status 1 and writes none.
+if [ "$1" = test ] && [ -n "$report" ]; then
+  [ -n "$PLANT_DIES_BEFORE_REPORT" ] && exit 1
+  case "$*" in
+    *"--tag serial"*) planted="$PLANT_LOG.report.serial" ;;
+    *"--tag "*)
+      arguments="$*"
+      planted="$PLANT_LOG.report.$(echo "${arguments##*--tag }" | cut -d' ' -f1)"
+      ;;
+    *) planted="$PLANT_LOG.report.workers" ;;
+  esac
+  [ -f "$planted" ] && cp "$planted" "$report"
 fi
 # PLANT_GLEAM_TEST_ABORTS: the run dies by that signal (ABRT, as the VM does when it aborts; KILL, as the kernel does
 # for a VM out of memory), after it has listed its tests.
@@ -405,7 +410,6 @@ class PlantedCheckCase(unittest.TestCase):
             (repository / "scripts" / script).parent.mkdir(parents=True, exist_ok=True)
             executable(repository / "scripts" / script, (REPOSITORY / "scripts" / script).read_text())
         (repository / "test" / "code_rule" / "planted_test.gleam").write_text('// a code-rule test, which names the tags "gaps" and "code_rule"\n')
-        (repository / "test" / "planted_bot_measure_test.gleam").write_text('// a bot-measure test: unitest.tag("bot_measure")\n')
         scripts = repository / SCRIPTS
         scripts.mkdir(parents=True)
         for name in ("check_support.py", "query_client.py", "ghidra_env.py", "formulas_by_hand.py"):
@@ -504,9 +508,10 @@ class PlantedCheckCase(unittest.TestCase):
         """A stub's side log, empty when it wrote none: `environment` holds the gleam
         commands with the value of GENESIS_TEST_SKIP_SERIAL each saw, `peak` the test
         commands with whether each was given the literal peak file, `erl` the
-        command line of each start of the built code, as the erl stub saw it, `directory`
-        the shard folder each was given, `shard` the listing of that folder, and `url`
-        the DATABASE_URL of each command that had one."""
+        command line of each start of the built code, as the erl stub saw it, `shard` the
+        GENESIS_TEST_SHARD each command was given, `report_path` the path each run was given
+        for its report, `limit` each command a part's own `--timeout`
+        (other than 60000) was given, and `url` the DATABASE_URL of each command that had one."""
         path = Path(str(self.log) + "." + suffix)
         return path.read_text() if path.exists() else ""
 
@@ -539,9 +544,10 @@ class Run:
     marker_ran: bool
     hang: str
     left_running: list[str]
-    directory: str
     shard: str
     url: str
+    report_paths: str
+    limits: str
 
     @property
     def output(self) -> str:
@@ -578,7 +584,8 @@ def shared_run(key: str, *arguments: str, client: bool = False, prepare=None, ha
         run = Run(
             done, case.commands(), case.side_log("environment"), case.side_log("peak"), case.side_log("erl"), took,
             case.marker.exists(), seconds, left,
-            case.side_log("directory"), case.side_log("shard"), case.side_log("url"),
+            case.side_log("shard"), case.side_log("url"), case.side_log("report_path"),
+            case.side_log("limit"),
         )
     finally:
         if seconds:
@@ -1012,7 +1019,7 @@ class ClientSuiteTest(unittest.TestCase):
         run = shared_run("tokens-on", client=True)
         self.assertEqual(run.done.returncode, 0, run.output)
         runs = [line for line in run.environment.splitlines() if line.startswith("built test")]
-        self.assertIn("built test -- --tag client_rows GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_START= GENESIS_TEST_SKIP_BOT_MEASURE= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP=", runs)
+        self.assertIn("built test -- --tag client_rows --json-report REPORT GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_START= GENESIS_TEST_SKIP_BOT_MEASURE= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP=", runs)
         self.assertIn("GENESIS_TEST_SKIP_CLIENT_ROWS=1", next(line for line in runs if "--workers" in line))
 
     def test_without_the_client_the_client_rows_test_never_starts(self):
@@ -1161,13 +1168,6 @@ class FastModeTest(unittest.TestCase):
         self.assertNotRegex(failed_line(self, run.output), r"\b(format|glinter|fact-checker)\b")
         self.assertIn("no test tagged gaps ran", run.output)
 
-    def test_a_fast_check_in_which_no_test_file_names_the_gaps_tag_fails_naming_the_gap_tests_part(self):
-        run = shared_run("fast-no-gap-file", "fast", prepare=lambda case: (case.repository / "test" / "code_rule" / "planted_test.gleam").write_text('// tagged "code_rule" only\n'))
-        self.assertNotEqual(run.done.returncode, 0, run.output)
-        self.assertRegex(failed_line(self, run.output), r"\bgap-tests\b")
-        self.assertNotRegex(failed_line(self, run.output), r"\b(format|glinter|fact-checker|code-rule-tests)\b")
-        self.assertIn("no test file names the tag gaps", run.output)
-
     def test_a_planted_code_rule_breach_fails_the_fast_check_naming_the_code_rule_tests_part(self):
         run = shared_run("fast-breach", "fast", prepare=lambda case: (case.repository / "test" / "code_rule" / "planted_test.gleam").write_text('// PLANTED_BREACH, which names the tags "gaps" and "code_rule"\n'))
         self.assertNotEqual(run.done.returncode, 0, run.output)
@@ -1181,41 +1181,14 @@ class FastModeTest(unittest.TestCase):
         self.assertNotRegex(failed_line(self, run.output), r"\b(format|glinter|fact-checker|gap-tests)\b")
         self.assertIn("no test tagged code_rule ran", run.output)
 
-    def test_a_fast_check_in_which_no_test_file_names_the_code_rule_tag_fails_naming_the_code_rule_tests_part(self):
-        run = shared_run("fast-no-code-rule-file", "fast", prepare=lambda case: (case.repository / "test" / "code_rule" / "planted_test.gleam").write_text('// tagged "gaps" only\n'))
-        self.assertNotEqual(run.done.returncode, 0, run.output)
-        self.assertRegex(failed_line(self, run.output), r"\bcode-rule-tests\b")
-        self.assertIn("no test file names the tag code_rule", run.output)
-
-    def test_the_code_rule_tests_read_a_folder_holding_the_files_that_name_the_tag_and_no_other(self):
-        def plant(case):
-            for name, text in (("code_rule/named_test", '// tagged "code_rule"\n'), ("spells/also_named_test", '// "code_rule"\n'), ("other_test", "// a test\n")):
-                file = case.repository / "test" / (name + ".gleam")
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text(text)
-
-        run = shared_run("fast-code-rule-folder", "fast", prepare=plant)
+    def test_the_fast_check_runs_each_tag_by_the_runners_own_filter_and_makes_no_folder_of_links(self):
+        run = shared_run("fast", "fast")
         self.assertEqual(run.done.returncode, 0, run.output)
-        held = sorted(path for path, _ in shard_listing(run, "code-rule-tests"))
-        self.assertEqual(held, ["code_rule/named_test.gleam", "code_rule/planted_test.gleam", "spells/also_named_test.gleam"])
-        for path, target in shard_listing(run, "code-rule-tests"):
-            self.assertRegex(target, r"^/.*/test/%s$" % re.escape(path), "each link goes to the file at its own path below test")
-        self.assertIn("build/chosen_tests/code-rule-tests/test", set(directories_given(run).values()))
-
-    def test_the_gap_tests_read_a_folder_holding_the_files_that_name_the_tag_and_no_other(self):
-        def plant(case):
-            for name, text in (("named_test", '// tagged "gaps"\n'), ("spells/also_named_test", '// "gaps"\n'), ("other_test", "// a test\n")):
-                file = case.repository / "test" / (name + ".gleam")
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text(text)
-
-        run = shared_run("fast-gap-folder", "fast", prepare=plant)
-        self.assertEqual(run.done.returncode, 0, run.output)
-        held = sorted(path for path, _ in shard_listing(run, "gap-tests"))
-        self.assertEqual(held, ["code_rule/planted_test.gleam", "named_test.gleam", "spells/also_named_test.gleam"])
-        for path, target in shard_listing(run, "gap-tests"):
-            self.assertRegex(target, r"^/.*/test/%s$" % re.escape(path), "each link goes to the file at its own path below test")
-        self.assertIn("build/chosen_tests/gap-tests/test", set(directories_given(run).values()))
+        tests = sorted(c for c in run.commands if c.startswith("built test"))
+        self.assertEqual(
+            tests, ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
+        self.assertEqual({line.rpartition(" shard=")[2] for line in run.shard.splitlines()}, {""}, "no run is given a shard")
+        self.assertFalse([c for c in run.commands if "chosen_tests" in c], run.commands)
 
     def test_the_fast_check_runs_the_six_parts_and_no_other(self):
         run = shared_run("fast", "fast")
@@ -1892,8 +1865,8 @@ class LiteralAreaTest(unittest.TestCase):
         peak_log = sorted(line for line in run.peak.splitlines() if line.startswith("built test"))
         self.assertEqual(peak_log, sorted(
             ["%s peak_file=given" % FIRST_RUN, "%s peak_file=" % SERIAL_RUN, "%s peak_file=" % BOT_MEASURE_RUN,
-             "built test -- --tag client_rows peak_file="]
-            + ["built test -- --tag %s peak_file=%s" % (tag, "given" if part in parts_with_a_peak() else "")
+             tag_run("client_rows") + " peak_file="]
+            + ["%s peak_file=%s" % (tag_run(tag), "given" if part in parts_with_a_peak() else "")
                for part, tag in tagged_parts()]))
 
     def test_the_part_is_skipped_when_the_build_it_needs_failed(self):
@@ -1912,12 +1885,28 @@ class LiteralAreaTest(unittest.TestCase):
 # change here with the measurement that justifies it.
 TEST_WORKERS = "2"
 
-# The two runs of the gleam-test part, as the check starts them: the unitest table reporter
-# prints each test's duration, which the summary adds up per module.
-FIRST_RUN = "built test -- --workers %s --reporter table --no-color" % TEST_WORKERS
-SERIAL_RUN = "built test -- --tag serial --reporter table --no-color"
-# The bot-measure part's one run: the files that name its tag, in a folder of their own.
-BOT_MEASURE_RUN = "built test -- --tag bot_measure --no-color"
+# The two runs of the gleam-test part, as the check starts them: each is ended at unitest's limit of
+# 60 s a test (--timeout, in milliseconds) and writes unitest's JSON report of each test's duration
+# (--json-report, the stub shows the file's path as REPORT), which the summary adds up per module.
+FIRST_RUN = "built test -- --workers %s --timeout 60000 --json-report REPORT --no-color" % TEST_WORKERS
+SERIAL_RUN = "built test -- --tag serial --timeout 60000 --json-report REPORT --no-color"
+def test_run_report_paths(run):
+    """The report files of the gleam-test part's two runs (a part with a limit of its own is given one too)."""
+    return [path for path in run.report_paths.splitlines() if Path(path).name.startswith("gleam-test.")]
+
+
+# The tags of the parts with a limit of its own (a row of part_limits in check): each such part's
+# run is given a report file, which the stub shows as REPORT.
+LIMITED_TAGS = ["bot_measure", "client_rows", "vendor_sweep", "world_data"]
+
+
+def tag_run(tag):
+    """The command of the part that runs the tag alone, with its report when its part has a limit."""
+    return "built test -- --tag " + tag + (" --json-report REPORT" if tag in LIMITED_TAGS else "")
+
+
+# The bot-measure part's one run: its tag, alone.
+BOT_MEASURE_RUN = "built test -- --tag bot_measure --no-color --json-report REPORT"
 
 
 WORLD_DATA = {"GENESIS_WORLD_DATA": "/planted/world-data"}
@@ -2002,13 +1991,13 @@ class BuiltCodeTest(unittest.TestCase):
                 FIRST_RUN,
                 SERIAL_RUN,
                 BOT_MEASURE_RUN,
-                "built test -- --tag client_rows",
+                tag_run("client_rows"),
                 "built test -- --tag real_start",
-                "built test -- --tag real_tables",
+                tag_run("real_tables"),
                 "built test -- --tag spell_sweep",
-                "built test -- --tag vendor_sweep",
+                tag_run("vendor_sweep"),
                 "built test -- --tag item_sweep",
-                "built test -- --tag world_data",
+                tag_run("world_data"),
             ]))
 
     def test_after_gleam_build_the_fast_check_starts_every_part_on_the_built_code_and_compiles_nothing(self):
@@ -2020,12 +2009,12 @@ class BuiltCodeTest(unittest.TestCase):
             ["built run -m glinter", "built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
 
     def test_a_part_is_started_with_the_packages_built_and_its_arguments_after_extra(self):
-        lines = [line for line in shared_run("full").erl.splitlines() if line.endswith("--tag serial --reporter table --no-color")]
+        lines = [line for line in shared_run("full").erl.splitlines() if "--tag serial --timeout 60000" in line]
         self.assertEqual(len(lines), 1, lines)
         self.assertRegex(
             lines[0],
             r"^erl -pa /\S+/build/dev/erlang/alpha/ebin -pa /\S+/build/dev/erlang/beta/ebin"
-            r" -eval genesis_prime@@main:run\(genesis_prime_test\) -noshell -extra --tag serial --reporter table --no-color$")
+            r" -eval genesis_prime@@main:run\(genesis_prime_test\) -noshell -extra --tag serial --timeout 60000 --json-report /\S+\.json --no-color$")
 
     def test_a_part_that_takes_no_arguments_is_started_with_none_after_extra(self):
         lines = [line for line in shared_run("full").erl.splitlines() if "run(glinter)" in line]
@@ -2113,7 +2102,7 @@ class TaggedPartTest(unittest.TestCase):
         self.assertEqual(run.done.returncode, 0, run.output)
         self.assertRegex(run.output, r"(?m)^  %s +ok\b" % part)
         runs = {line.split(" GENESIS_TEST_SKIP_SERIAL")[0]: line for line in run.environment.splitlines() if line.startswith("built test")}
-        own_run = "built test -- --tag " + tag
+        own_run = tag_run(tag)
         variable = "GENESIS_TEST_SKIP_" + tag.upper()
         self.assertIn(variable + "=1", runs[FIRST_RUN])
         for tagged in (SERIAL_RUN, own_run):
@@ -2121,7 +2110,7 @@ class TaggedPartTest(unittest.TestCase):
             self.assertNotIn(variable + "=1", runs[tagged])
 
     def check_the_fast_check_does_not_run_the_part(self, part: str, tag: str) -> None:
-        self.assertIn("built test -- --tag " + tag, shared_run("world-data-on", client=True, **WORLD_DATA).commands, "the full check runs the part")
+        self.assertIn(tag_run(tag), shared_run("world-data-on", client=True, **WORLD_DATA).commands, "the full check runs the part")
         for name, run in (("fast", shared_run("fast", "fast")), ("light", scoped_run("light-only", plant_light_changes))):
             with self.subTest(scope=name):
                 self.assertFalse([c for c in run.commands if tag in c], run.commands)
@@ -2142,34 +2131,22 @@ class TaggedPartTest(unittest.TestCase):
         run = shared_run("world-data-on", client=True, **WORLD_DATA)
         runs = [line.split(" GENESIS_TEST_SKIP_SERIAL")[0] for line in run.environment.splitlines() if line.startswith("built test")]
         self.assertEqual(sorted(runs), sorted(
-            [FIRST_RUN, SERIAL_RUN, BOT_MEASURE_RUN, "built test -- --tag client_rows"] + ["built test -- --tag " + tag for _, tag in tagged_parts()]))
+            [FIRST_RUN, SERIAL_RUN, BOT_MEASURE_RUN, tag_run("client_rows")] + [tag_run(tag) for _, tag in tagged_parts()]))
         self.assertEqual(
-            directories_given(run), {BOT_MEASURE_RUN: "build/chosen_tests/bot-measure/test"},
-            "no run of the full check is given a shard's folder but the bot-measure part's")
+            {line.rpartition(" shard=")[2] for line in run.shard.splitlines() if line.startswith("built test")}, {""},
+            "no run of the full check is given a shard")
+        self.assertFalse([c for c in run.commands if "chosen_tests" in c], "no run is given a folder of links")
 
     def test_the_bot_measure_part_runs_its_one_test_and_fails_when_none_is_selected(self):
-        def plant(case):
-            for name, text in (("root/named_test", 'unitest.tag("bot_measure")\n'), ("genesis_prime_test", '"bot_measure"\n'), ("other_test", "// a test\n")):
-                file = case.repository / "test" / (name + ".gleam")
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text(text)
-
-        run = part_run("bot-measure-folder", "bot-measure", prepare=plant)
+        run = part_run("bot-measure-run", "bot-measure")
         self.assertEqual(run.done.returncode, 0, run.output)
         self.assertRegex(run.output, r"(?m)^  bot-measure +ok\b")
-        held = sorted(path for path, _ in shard_listing(run, "bot-measure"))
-        self.assertEqual(
-            held, ["planted_bot_measure_test.gleam", "root/named_test.gleam"],
-            "the folder holds the files that name the tag, and not the runner that names every tag it skips")
-        self.assertEqual([c for c in run.commands if "bot_measure" in c], ["built test -- --tag bot_measure --no-color"], "the part runs the tag once")
+        self.assertEqual([c for c in run.commands if "bot_measure" in c], [BOT_MEASURE_RUN], "the part runs the tag once")
         self.assertNotIn("GENESIS_TEST_SKIP_BOT_MEASURE=1", run.environment, "the part's own run does not skip its tag")
         self.assertIn("\nbot_measure table\tplanted row\n", run.output, "the summary shows the table the test printed, though the part passed")
         ran_nothing = part_run("bot-measure-ran-nothing", "bot-measure", PLANT_PASSED_BOT_MEASURE="0")
         self.assertEqual(failed_line(self, ran_nothing.output), "check FAILED: bot-measure")
         self.assertIn("no test tagged bot_measure ran", ran_nothing.output)
-        no_file = part_run("bot-measure-no-file", "bot-measure", prepare=lambda case: (case.repository / "test" / "planted_bot_measure_test.gleam").unlink())
-        self.assertEqual(failed_line(self, no_file.output), "check FAILED: bot-measure")
-        self.assertIn("no test file names the tag bot_measure", no_file.output)
 
     def test_the_summary_shows_the_lines_a_sweep_part_printed_though_the_part_passed(self):
         for part in ("spell-sweep", "vendor-sweep", "item-sweep"):
@@ -2220,14 +2197,14 @@ class TaggedPartTest(unittest.TestCase):
                     self.assertFalse([c for c in run.commands if "--tag " + tag in c], run.commands)
                 else:
                     self.assertRegex(run.output, r"(?m)^  %s +ok\b" % part)
-                    self.assertIn("built test -- --tag " + tag, run.commands)
+                    self.assertIn(tag_run(tag), run.commands)
 
     def test_a_failing_tagged_run_fails_that_part_and_no_other(self):
         for part, tag in tagged_parts():
             with self.subTest(part=part):
                 def plant(case):
                     executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
-                        'if [ "$1" = test ] &&', 'if [ "$*" = "test -- --tag %s" ]; then exit 1; fi\nif [ "$1" = test ] &&' % tag))
+                        'if [ "$1" = test ] &&', 'if [ "$plain" = "test -- --tag %s" ]; then exit 1; fi\nif [ "$1" = test ] &&' % tag))
 
                 run = shared_run("%s-fails" % part, client=True, prepare=plant, **WORLD_DATA)
                 self.assertNotEqual(run.done.returncode, 0, run.output)
@@ -2245,27 +2222,42 @@ class TaggedPartTest(unittest.TestCase):
         self.assertRegex(failed_line(self, run.output), r"^check FAILED: gleam-test$")
 
 
-def plant_table_rows(case: PlantedCheckCase, run: str, rows: list[tuple[str, str, str, str]]) -> None:
-    """Plants the rows the test run `run` ("workers" or "serial") prints in its table:
-    (status, module, test, duration as unitest prints it)."""
-    text = "".join("| %-6s | %s | %s | %-8s |\n" % row for row in rows)
-    Path(str(case.log) + ".table." + run).write_text(text)
+def plant_report(case: PlantedCheckCase, run: str, tests: list[tuple]) -> None:
+    """Plants the report the test run `run` ("workers", "serial", or a tag) writes, as unitest's
+    --json-report does: each test is (outcome, module, function, duration in ms), where the
+    outcome is "passed" or "skipped"; ("failed" or "timeout", module, function, duration in ms,
+    file, line) is a failed one, a timeout with unitest's own kind and message."""
+    entries = []
+    for test in tests:
+        outcome, module, function, milliseconds = test[:4]
+        entry = {"module": module, "function": function, "duration_ms": milliseconds}
+        if outcome in ("failed", "timeout"):
+            file, line = test[4:6]
+            entry.update(outcome="failed", file=file, line=line)
+            if outcome == "timeout":
+                entry.update(kind="timeout", message="Test timed out after 60000ms")
+            else:
+                entry.update(kind="assert", message="Assertion failed", details="left: 1\nright: 2")
+        else:
+            entry["outcome"] = outcome
+        entries.append(entry)
+    Path(str(case.log) + ".report." + run).write_text(json.dumps({"seed": 111, "runtime_ms": 4321, "tests": entries}))
 
 
 # The modules a planted gleam-test part reports: twelve modules of 1 to 12 s in the run with
 # workers (m05_test as two tests of 2.0 and 3.5 s, and a skipped test beside them), and the
 # serial run adds 15 s to m01_test and 0.5 s to m02_test.
-MODULE_ROWS = [("PASS", "m%02d_test" % i, "a_test", "%dms" % (i * 1000)) for i in range(1, 13) if i != 5] + [
-    ("PASS", "m05_test", "a_test", "2000ms"),
-    ("PASS", "m05_test", "another_test", "3500ms"),
-    ("SKIP", "skipped_test", "a_test", "-"),
+MODULE_ROWS = [("passed", "m%02d_test" % i, "a_test", i * 1000) for i in range(1, 13) if i != 5] + [
+    ("passed", "m05_test", "a_test", 2000),
+    ("passed", "m05_test", "another_test", 3500),
+    ("skipped", "skipped_test", "a_test", 0),
 ]
-SERIAL_ROWS = [("PASS", "m01_test", "a_serial_test", "15000ms"), ("PASS", "m02_test", "a_serial_test", "500ms")]
+SERIAL_ROWS = [("passed", "m01_test", "a_serial_test", 15000), ("passed", "m02_test", "a_serial_test", 500)]
 
 
 def planted_modules(case: PlantedCheckCase) -> None:
-    plant_table_rows(case, "workers", MODULE_ROWS)
-    plant_table_rows(case, "serial", SERIAL_ROWS)
+    plant_report(case, "workers", MODULE_ROWS)
+    plant_report(case, "serial", SERIAL_ROWS)
 
 
 def slowest_modules(output: str) -> tuple[str, list[tuple[str, str]]]:
@@ -2298,13 +2290,36 @@ def slowest_tests(output: str) -> list[tuple[str, str, str]]:
     return found
 
 
+def failed_part_log(output: str, part: str) -> str:
+    """What the summary prints under `---- PART ----`, up to the next heading or the end."""
+    found = re.search(r"(?ms)^---- %s ----\n(.*?)(?=^---- |\Z)" % re.escape(part), output)
+    assert found, output
+    return found.group(1)
+
+
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class ModuleTimeTest(unittest.TestCase):
-    """The gleam-test part's two runs print unitest's table of each test's duration, and the
-    summary adds the durations up per test module and lists the ten slowest (a module's
+    """The gleam-test part's two runs write unitest's JSON report (--json-report), and the
+    summary adds the durations in it up per test module and lists the ten slowest (a module's
     tests run side by side, so the sum is the module's test time, not the span it took)."""
 
-    def test_the_summary_lists_the_ten_slowest_modules_with_their_tests_added_up_from_both_runs(self):
+    def test_the_first_and_the_serial_run_are_started_with_the_timeout_and_a_report_file_and_no_reporter_option(self):
+        run = shared_run("full")
+        self.assertIn(FIRST_RUN, run.commands)
+        self.assertIn(SERIAL_RUN, run.commands)
+        for command in (FIRST_RUN, SERIAL_RUN):
+            self.assertIn("--timeout 60000", command)
+            self.assertIn("--json-report REPORT", command)
+        for command in run.commands:
+            for removed in ("--reporter", "--sort", "--module"):
+                self.assertNotIn(removed, command)
+        paths = test_run_report_paths(run)
+        self.assertEqual(len(paths), 2, "one report file for each of the two runs")
+        self.assertEqual(len(set(paths)), 2, "each run has a file of its own")
+        for path in paths:
+            self.assertRegex(path, r"\.json$")
+
+    def test_the_summary_lists_the_ten_slowest_modules_from_the_report_of_both_runs(self):
         run = shared_run("module-times", prepare=planted_modules)
         self.assertEqual(run.done.returncode, 0, run.output)
         heading, found = slowest_modules(run.output)
@@ -2313,13 +2328,24 @@ class ModuleTimeTest(unittest.TestCase):
             ("16.0", "m01_test"), ("12.0", "m12_test"), ("11.0", "m11_test"), ("10.0", "m10_test"),
             ("9.0", "m09_test"), ("8.0", "m08_test"), ("7.0", "m07_test"), ("6.0", "m06_test"),
             ("5.5", "m05_test"), ("4.0", "m04_test")])
+
+    def test_the_total_test_time_is_the_report_sum_over_the_modules(self):
+        run = shared_run("module-times", prepare=planted_modules)
         # The balance of a shard is read from the sum of all its modules, not only the ten printed:
-        # 1 to 12 s, m05 as 2.0 + 3.5 s instead of 5, and the serial run's 15.0 + 0.5 s.
+        # 1 to 12 s, m05 as 2.0 + 3.5 s instead of 5, and the serial run's 15.0 + 0.5 s; the
+        # skipped test adds no time and its module is not counted.
         self.assertIn("  total test time: 94.0 s in 12 modules", run.output.splitlines())
 
-    def test_a_shard_summary_lists_its_30_slowest_tests_slowest_first_test(self):
+        def skipped(case):
+            plant_report(case, "workers", [("passed", "m01_test", "a_test", 1000), ("skipped", "skipped_test", "a_test", 0)])
+
+        only = shared_run("module-times-skipped", prepare=skipped)
+        self.assertEqual(slowest_modules(only.output)[1], [("1.0", "m01_test")])
+        self.assertIn("  total test time: 1.0 s in 1 modules", only.output.splitlines())
+
+    def test_a_shard_summary_lists_its_30_slowest_tests_from_the_report(self):
         def plant(case):
-            plant_table_rows(case, "workers", [("PASS", "m%02d_test" % (i % 7), "t%02d" % i, "%dms" % (i * 100 + 5)) for i in range(1, 41)])
+            plant_report(case, "workers", [("passed", "m%02d_test" % (i % 7), "t%02d" % i, i * 100 + 5) for i in range(1, 41)])
 
         found = slowest_tests(shared_run("test-times", prepare=plant).output)
         self.assertEqual(
@@ -2328,54 +2354,59 @@ class ModuleTimeTest(unittest.TestCase):
         )
 
         def few(case):
-            plant_table_rows(case, "workers", [("PASS", "m01_test", "a", "300ms"), ("PASS", "m02_test", "b", "900ms"), ("SKIP", "m03_test", "c", "-")])
+            plant_report(case, "workers", [("passed", "m01_test", "a", 300), ("passed", "m02_test", "b", 900), ("skipped", "m03_test", "c", 0)])
 
         self.assertEqual(
             slowest_tests(shared_run("test-times-few", prepare=few).output),
             [("0.9", "m02_test", "b"), ("0.3", "m01_test", "a")],
         )
 
-    def test_a_skipped_test_adds_no_time_and_its_module_is_not_listed(self):
-        def plant(case):
-            plant_table_rows(case, "workers", [("PASS", "m01_test", "a_test", "1000ms"), ("SKIP", "skipped_test", "a_test", "-")])
+    def test_a_run_that_wrote_no_report_still_passes_its_part_and_lists_no_times(self):
+        run = shared_run("full")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(run.output, r"(?m)^  gleam-test +ok\b")
+        paths = test_run_report_paths(run)
+        self.assertEqual(len(paths), 2, "both runs were asked for a report file")
+        self.assertFalse(any(Path(path).exists() for path in paths), "and the planted runs wrote none")
+        self.assertEqual(slowest_modules(run.output), ("", []))
+        self.assertEqual(slowest_tests(run.output), [])
+        self.assertNotIn("total test time", run.output)
 
-        run = shared_run("module-times-skipped", prepare=plant)
-        self.assertEqual(slowest_modules(run.output)[1], [("1.0", "m01_test")])
-        self.assertIn("  total test time: 1.0 s in 1 modules", run.output.splitlines())
-
-    def test_the_two_runs_are_started_with_the_table_reporter_and_no_colour(self):
-        commands = shared_run("full").commands
-        self.assertIn(FIRST_RUN, commands)
-        self.assertIn(SERIAL_RUN, commands)
-
-    def test_runs_that_printed_no_rows_leave_the_list_out(self):
-        output = shared_run("full").output
-        self.assertEqual(slowest_modules(output), ("", []))
-        self.assertNotIn("total test time", output)
-
-    def test_a_failing_part_prints_its_failed_rows_and_leaves_out_the_passed_and_skipped_ones(self):
-        def plant(case):
-            plant_table_rows(case, "workers", MODULE_ROWS + [("FAIL", "m03_test", "a_failing_test", "42ms")])
-            executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
-                'if [ "$1" = test ] && [ -n "$PLANT_GLEAM_TEST_SECONDS" ]',
-                'case "$*" in *"--workers"*) exit 1 ;; esac\nif [ "$1" = test ] && [ -n "$PLANT_GLEAM_TEST_SECONDS" ]'))
-
-        run = shared_run("module-times-fail", prepare=plant)
+    def test_a_run_that_died_before_its_report_is_named_by_the_progress_file(self):
+        run = shared_run("died-before-report", PLANT_LISTED_TESTS="1", PLANT_DIES_BEFORE_REPORT="1")
         self.assertNotEqual(run.done.returncode, 0, run.output)
         self.assertRegex(failed_line(self, run.output), r"\bgleam-test\b")
-        self.assertIn("a_failing_test", run.output)
-        self.assertNotIn("| PASS", run.output)
-        self.assertNotIn("| SKIP", run.output)
+        log = failed_part_log(run.output, "gleam-test")
+        self.assertRegex(log, r"the test run of gleam-test ended with status 1 and wrote no report")
+        self.assertRegex(log, r"(?m)^  still running: planted_test:one_that_hung_test \(\d+ s\)$")
+        self.assertNotIn("one_that_ended_test", log, "a test that ended is not named")
+
+    def test_a_timed_out_test_is_named_with_its_file_and_line_in_the_failed_parts_log(self):
+        run = shared_run("timed-out", prepare=timed_out_report)
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(failed_line(self, run.output), r"\bgleam-test\b")
+        log = failed_part_log(run.output, "gleam-test")
+        self.assertIn("timed out: m03_test a_hung_test at test/m03_test.gleam:42 (Test timed out after 60000ms)", log.splitlines())
+        self.assertIn("failed: m03_test a_failing_test at test/m03_test.gleam:17 (Assertion failed)", log.splitlines())
+
+    def test_a_failed_part_log_holds_no_passed_test_row(self):
+        run = shared_run("timed-out", prepare=timed_out_report)
+        log = failed_part_log(run.output, "gleam-test")
+        self.assertIn("m03_test", log, "the failed tests are named")
+        for passed in ("m01_test", "m12_test", "skipped_test", "a_serial_test"):
+            self.assertNotIn(passed, log)
 
 
-def directories_given(run: Run) -> dict[str, str]:
-    """The folder each run of the tests was given (GENESIS_TEST_DIRECTORY), by the run's command; runs given none are left out."""
-    given = {}
-    for line in run.directory.splitlines():
-        command, _, directory = line.rpartition(" directory=")
-        if directory and command.startswith("built test"):
-            given[command] = directory
-    return given
+def timed_out_report(case: PlantedCheckCase) -> None:
+    """Plants a first run that ends with status 1 and a report of passed, skipped, failed and timed-out tests."""
+    plant_report(case, "workers", MODULE_ROWS + [
+        ("timeout", "m03_test", "a_hung_test", 60000, "test/m03_test.gleam", 42),
+        ("failed", "m03_test", "a_failing_test", 42, "test/m03_test.gleam", 17),
+    ])
+    plant_report(case, "serial", SERIAL_ROWS)
+    executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
+        'if [ "$1" = test ] && [ -n "$PLANT_GLEAM_TEST_SECONDS" ]',
+        'case "$*" in *"--workers"*) exit 1 ;; esac\nif [ "$1" = test ] && [ -n "$PLANT_GLEAM_TEST_SECONDS" ]'))
 
 
 def part_run(key: str, *arguments: str, client: bool = False, prepare=None, timeout: float = 120, **settings: str) -> Run:
@@ -2418,16 +2449,16 @@ PART_RUNS = [
     ),
     (("gleam-test", "1/3"), False, ["gleam-build", "gleam-test"], [BUILD, FIRST_RUN, SERIAL_RUN], [], False),
     (("real-start",), True, ["gleam-build", "real-start"], [BUILD, "built test -- --tag real_start"], [], False),
-    (("bot-measure",), False, ["gleam-build", "bot-measure"], [BUILD, "built test -- --tag bot_measure --no-color"], [], False),
+    (("bot-measure",), False, ["gleam-build", "bot-measure"], [BUILD, BOT_MEASURE_RUN], [], False),
     (("spell-sweep",), True, ["gleam-build", "spell-sweep"], [BUILD, "built test -- --tag spell_sweep"], [], False),
-    (("vendor-sweep",), True, ["gleam-build", "vendor-sweep"], [BUILD, "built test -- --tag vendor_sweep"], [], False),
+    (("vendor-sweep",), True, ["gleam-build", "vendor-sweep"], [BUILD, tag_run("vendor_sweep")], [], False),
     (("item-sweep",), True, ["gleam-build", "item-sweep"], [BUILD, "built test -- --tag item_sweep"], [], False),
-    (("real-tables",), True, ["gleam-build", "real-tables"], [BUILD, "built test -- --tag real_tables"], [], False),
-    (("world-data",), True, ["gleam-build", "world-data"], [BUILD, "built test -- --tag world_data"], [], False),
+    (("real-tables",), True, ["gleam-build", "real-tables"], [BUILD, tag_run("real_tables")], [], False),
+    (("world-data",), True, ["gleam-build", "world-data"], [BUILD, tag_run("world_data")], [], False),
     (("migrations",), False, ["migrations"], [], [], True),
     (("squirrel",), False, ["gleam-build", "migrations", "squirrel"], [BUILD, "built run -m squirrel check"], [], True),
     (
-        ("client-suite",), True, ["gleam-build", "client-suite"], [BUILD, "built test -- --tag client_rows"],
+        ("client-suite",), True, ["gleam-build", "client-suite"], [BUILD, tag_run("client_rows")],
         CLIENT_SUITE_PYTHON_WITH_CLIENT, False,
     ),
     (("client-suite",), False, ["client-suite"], [], CLIENT_SUITE_PYTHON, False),
@@ -2542,7 +2573,7 @@ class PartRunTest(unittest.TestCase):
 
         def tagged_run_fails(case):
             executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
-                'if [ "$1" = test ] &&', 'if [ "$*" = "test -- --tag real_tables" ]; then exit 1; fi\nif [ "$1" = test ] &&'))
+                'if [ "$1" = test ] &&', 'if [ "$plain" = "test -- --tag real_tables" ]; then exit 1; fi\nif [ "$1" = test ] &&'))
 
         run = part_run("real-tables-fails", "real-tables", client=True, prepare=tagged_run_fails)
         self.assertEqual(failed_line(self, run.output), "check FAILED: real-tables")
@@ -2606,188 +2637,124 @@ class PartRunTest(unittest.TestCase):
         self.assertIn("check WARNING: literal area over %d%% of its region" % literal_limit_percent(), run.output)
 
 
-# The test files a shard planted repository holds below test/ (the repository's own
-# test/code_rule/planted_test.gleam is one more): the heavy modules of ./check, support files that
-# do not end in _test.gleam, a sub-folder, and files that are not Gleam. `SHARD_TREE_ADDED` and
-# `SHARD_TREE_REMOVED` make the second tree.
-SHARD_TREE_FILES = (
-    ["alpha_test", "beta_test", "gamma_test", "delta_test", "support_helper", "spells/flow_test", "spells/support"]
-    + ["m%02d_test" % i for i in range(30)]
-)
-SHARD_TREE_NOT_GLEAM = ["fixture/data.json", "notes.md"]
-SHARD_TREE_ADDED = ["added_one_test", "spells/added_test"]
-SHARD_TREE_REMOVED = ["beta_test", "m07_test"]
-
-# The shard of some modules, from the hash the check documents (h = (31 * h + byte) mod 1000003, the
-# shard h mod N + 1), worked out here in Python, so the awk of macOS and the awk of Ubuntu must agree.
-PINNED_SHARDS = {
-    2: {
-        "alpha_test": 1, "beta_test": 1, "gamma_test": 2, "delta_test": 2, "support_helper": 1,
-        "spells/flow_test": 1, "spells/support": 2, "m00_test": 2, "m07_test": 1, "m29_test": 2,
-        "code_rule/planted_test": 1,
-    },
-    3: {
-        "alpha_test": 2, "beta_test": 3, "gamma_test": 3, "delta_test": 2, "support_helper": 3,
-        "spells/flow_test": 3, "spells/support": 3, "m00_test": 1, "m07_test": 3, "m29_test": 1,
-        "code_rule/planted_test": 1,
-    },
-}
-
-# The shard (of 3) of the files the second tree adds, worked out the same way.
-PINNED_ADDED_SHARDS = {"added_one_test": 1, "spells/added_test": 1}
-
-
-# The shard of each heavy module, worked by hand from the seconds ./check keeps (the
-# biggest first, each on the least loaded shard): 3 shards load 203.4, 181.6, 224.0 seconds,
-# 2 shards 305.6 and 303.4.
-PINNED_HEAVY_SHARDS = {
-    2: {
-        "shared/spell/table_value_test": 1, "platform/store/account_store_test": 2, "scripts/data/apply_migrations_test": 2, "root/game_wire_quest_test": 1,
-        "character/quest/objective_test": 2, "root/migration_start_test": 1, "root/sigterm_test": 2, "shared/spell/spell_area_test": 1,
-        "shared/spell/spell_plan_lasting_test": 2, "character/ability/limited_action_set_test": 1,
-    },
-    3: {
-        "shared/spell/table_value_test": 1, "platform/store/account_store_test": 2, "scripts/data/apply_migrations_test": 3, "root/game_wire_quest_test": 3,
-        "character/quest/objective_test": 2, "root/migration_start_test": 1, "root/sigterm_test": 3, "shared/spell/spell_area_test": 2,
-        "shared/spell/spell_plan_lasting_test": 1, "character/ability/limited_action_set_test": 3,
-    },
-}
-
-
-def heavy_modules() -> list[tuple[str, float]]:
-    """The modules ./check places first, as (module, seconds), in its order."""
-    found = re.findall(r'(?m)^heavy_modules="([^"]*)"$', CHECK.read_text())
+def part_limits() -> list[tuple[str, int, list[str], str]]:
+    """The parts that run long tests, as (part, limit in ms, the tests allowed over 60 s, reason),
+    from the check's table."""
+    found = re.findall(r"(?ms)^part_limits='([^']*)'", CHECK.read_text())
     assert len(found) == 1, found
-    return [(entry.split(":")[0], float(entry.split(":")[1])) for entry in found[0].split()]
-
-
-def biggest_first(count: int) -> dict[str, int]:
-    """The shard of each heavy module: biggest first (equal seconds by name), each on the least loaded shard, ties to the lower."""
-    loads = [0.0] * count
-    owner = {}
-    for module, seconds in sorted(heavy_modules(), key=lambda entry: (-entry[1], entry[0])):
-        shard = loads.index(min(loads))
-        owner[module] = shard + 1
-        loads[shard] += seconds
-    return owner
-
-
-def plant_shard_tree(tree: str):
-    """Plants the test folder of the tree ("first", "second" with files added and removed, or
-    "reversed": the first with the planted check listing its heavy modules smallest first, so the
-    placement cannot rest on the order of that list), and a leftover link in the folder each shard
-    of 2 and 3 will build."""
-
-    def plant(case: PlantedCheckCase) -> None:
-        names = [name for name, _ in heavy_modules()] + SHARD_TREE_FILES
-        if tree == "second":
-            names = [name for name in names if name not in SHARD_TREE_REMOVED] + SHARD_TREE_ADDED
-        if tree == "reversed":
-            planted = case.repository / "check"
-            line = re.search(r'(?m)^heavy_modules="([^"]*)"$', planted.read_text())
-            reversed_list = " ".join(reversed(line.group(1).split()))
-            planted.write_text(planted.read_text().replace(line.group(0), 'heavy_modules="%s"' % reversed_list))
-        for name in names:
-            file = case.repository / "test" / (name + ".gleam")
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text("// a test\n")
-        for name in SHARD_TREE_NOT_GLEAM:
-            file = case.repository / "test" / name
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text("not a test\n")
-        for count in (2, 3):
-            for number in range(1, count + 1):
-                stale = case.repository / "build" / "chosen_tests" / ("shard-%d-of-%d" % (number, count)) / "test"
-                stale.mkdir(parents=True, exist_ok=True)
-                (stale / "stale_test.gleam").symlink_to(case.repository / "test" / "no_longer_there_test.gleam")
-
-    return plant
-
-
-def shard_runs(count: int, tree: str = "first") -> list[Run]:
     return [
-        part_run("shard-%s-%dof%d" % (tree, number, count), "gleam-test", "%d/%d" % (number, count), prepare=plant_shard_tree(tree))
-        for number in range(1, count + 1)
+        (row[0], int(row[1]), row[2].split(","), row[3])
+        for row in (line.split(" ", 3) for line in found[0].splitlines())
     ]
 
 
-def shard_listing(run: Run, part: str | None = None) -> list[tuple[str, str]]:
-    """The (path, target) of each symlink the shard's folder held when its first run started; fails on anything else in it.
-    With a part (a run of the fast check lists a folder for each of its test runs), the folder of build/chosen_tests/PART."""
-    lines = run.shard.splitlines()
-    if part is not None:
-        header = "shard build/chosen_tests/%s/test" % part
-        assert header in lines, run.shard
-        lines = lines[lines.index(header):]
-        end = [i for i, line in enumerate(lines[1:], start=1) if line.startswith("shard ")]
-        lines = lines[:end[0]] if end else lines
-    assert lines and lines[0].startswith("shard "), run.shard
-    assert not [line for line in lines if line.startswith(("missing", "stray"))], run.shard
-    return [tuple(line.split(" ")[1:]) for line in lines if line.startswith("link ")]
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class PartLimitTest(unittest.TestCase):
+    """A part whose whole job is one long measure ends its tests at a limit of its own."""
+
+    def test_a_part_that_runs_a_whole_measure_ends_its_tests_at_its_own_named_limit(self):
+        rows = part_limits()
+        self.assertEqual([part for part, *_ in rows], ["bot-measure", "vendor-sweep", "client-suite", "world-data"])
+        for part, limit, tests, reason in rows:
+            self.assertGreater(limit, 60000, part)
+            self.assertGreater(len(reason), 20, "%s names its reason" % part)
+            self.assertTrue(tests and all(test.endswith("_test") for test in tests), "%s names its tests: %s" % (part, tests))
+        limits = {part: limit for part, limit, *_ in rows}
+        ran = set()
+        for arguments, client, *_ in PART_RUNS:
+            part = arguments[0]
+            run = part_run_of(arguments, client)
+            tests = [c for c in run.commands if c.startswith("built test")]
+            ran.update([part] if tests else [])
+            for command in tests:
+                self.assertTrue("--timeout" not in command or "--timeout 60000" in command, command)
+            if part in limits and tests:
+                self.assertEqual(
+                    [line.rsplit(" limit=", 1)[1] for line in run.limits.splitlines()], [str(limits[part])], run.limits
+                )
+            else:
+                self.assertEqual(run.limits, "", "%s keeps the runner's 60 s" % part)
+        self.assertTrue(set(limits) <= ran, "each limited part ran: %s" % sorted(ran))
 
 
-def owners(count: int, tree: str = "first") -> dict[str, int]:
-    """The shard that held each file, by its path below test, read from the folders the runs of the count were given."""
-    held: dict[str, int] = {}
-    for number, run in enumerate(shard_runs(count, tree), start=1):
-        assert run.done.returncode == 0, run.output
-        for path, _ in shard_listing(run):
-            assert path not in held, "%s is in two shards" % path
-            held[path] = number
-    return held
+# The parts with a limit of their own: the part, its tag, whether the run needs the client, its settings.
+LIMITED_PARTS = [
+    ("bot-measure", "bot_measure", False, {}),
+    ("vendor-sweep", "vendor_sweep", True, {}),
+    ("client-suite", "client_rows", True, {}),
+    ("world-data", "world_data", True, WORLD_DATA),
+]
+
+
+def limited_part_run(part: str, key: str, tests: list[tuple]) -> Run:
+    """A planted run of a part with a limit of its own whose report lists `tests`."""
+    tag, client, settings = next((tag, client, settings) for name, tag, client, settings in LIMITED_PARTS if name == part)
+    return part_run("slow-%s-%s" % (part, key), part, client=client, prepare=lambda case: plant_report(case, tag, tests), **settings)
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class PartReportTest(unittest.TestCase):
+    """A part with a limit of its own writes the runner's JSON report and fails for a test that
+    ran over 60 s without being named for the part: the limit covers a whole part, so it must
+    not hide a test that slowed down."""
+
+    def test_each_part_with_a_limit_of_its_own_is_given_a_report_file(self):
+        for part, tag, client, settings in LIMITED_PARTS:
+            with self.subTest(part=part):
+                run = part_run_of((part,), client)
+                tests = [c for c in run.commands if c.startswith("built test") and "--tag %s" % tag in c]
+                self.assertEqual(len(tests), 1, run.commands)
+                self.assertIn("--json-report REPORT", tests[0])
+
+    def test_a_test_over_60_seconds_that_its_part_does_not_name_fails_the_part_and_is_named(self):
+        for part, *_ in LIMITED_PARTS:
+            with self.subTest(part=part):
+                run = limited_part_run(part, "unnamed", [("passed", "unnamed_test", "a_slow_test", 60001)])
+                self.assertNotEqual(run.done.returncode, 0, run.output)
+                self.assertEqual(failed_line(self, run.output), "check FAILED: " + part)
+                self.assertIn("unnamed_test a_slow_test took 60001 ms", run.output)
+
+    def test_a_test_at_60_seconds_or_one_the_part_names_passes_the_part(self):
+        rows = {part: tests for part, _, tests, _ in part_limits()}
+        for part, *_ in LIMITED_PARTS:
+            with self.subTest(part=part):
+                at = limited_part_run(part, "at", [("passed", "at_test", "a_test", 60000)])
+                self.assertEqual(at.done.returncode, 0, at.output)
+                named = limited_part_run(part, "named", [("passed", "named_test", rows[part][0], 120000)])
+                self.assertEqual(named.done.returncode, 0, named.output)
+
+    def test_a_test_named_for_another_part_does_not_pass_in_this_one(self):
+        rows = {part: tests for part, _, tests, _ in part_limits()}
+        run = limited_part_run("world-data", "of-another", [("passed", "named_test", rows["vendor-sweep"][0], 120000)])
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertIn(rows["vendor-sweep"][0] + " took 120000 ms", run.output)
+
+
+def planted_report_passing(case: PlantedCheckCase) -> None:
+    """Plants a report of one passed test for the run with workers, as a shard's first run writes."""
+    plant_report(case, "workers", [("passed", "m01_test", "a_test", 100)])
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class ShardTest(unittest.TestCase):
-    """`./check part gleam-test K/N` runs the tests of one of N shards: a folder below
-    build/chosen_tests of symlinks to the shard's files, given to the first run and the
-    serial run (GENESIS_TEST_DIRECTORY). The ten heaviest modules are placed first, by
-    the seconds ./check keeps for them; every other file by a hash of its path, so a file
-    keeps its shard when others are added."""
+    """`./check part gleam-test K/N` runs the tests of one of N shards: the first run and the
+    serial run are given the shard as GENESIS_TEST_SHARD=K/N, and the run itself decides
+    which modules it runs (test/tools/test_shard.gleam holds the rule and its tests, owned_test.run
+    applies it). No folder of symlinks is made."""
 
-    def test_the_shards_of_a_count_together_hold_every_gleam_file_of_the_test_folder_once(self):
-        for count in (2, 3):
-            with self.subTest(count=count):
-                held = owners(count)
-                every = sorted(
-                    [name + ".gleam" for name, _ in heavy_modules()] + [name + ".gleam" for name in SHARD_TREE_FILES]
-                    + ["code_rule/planted_test.gleam", "planted_bot_measure_test.gleam"])
-                self.assertEqual(sorted(held), every, "each file once: the files that are not Gleam and the leftover link are not held")
-                for number, run in enumerate(shard_runs(count), start=1):
-                    self.assertEqual(
-                        set(directories_given(run).values()), {"build/chosen_tests/shard-%d-of-%d/test" % (number, count)})
-                    for path, target in shard_listing(run):
-                        self.assertRegex(target, r"^/.*/test/%s$" % re.escape(path), "each link goes to the file at its own path below test")
-                for module, shard in PINNED_SHARDS[count].items():
-                    self.assertIn(module + ".gleam", held, "a pinned module the planted tree holds")
-                    self.assertEqual(held[module + ".gleam"], shard, module)
+    def shard_given(self, run: Run) -> dict[str, str]:
+        """The GENESIS_TEST_SHARD each start of the tests was given, by the run's command."""
+        given = {}
+        for line in run.shard.splitlines():
+            command, _, shard = line.rpartition(" shard=")
+            if command.startswith("built test"):
+                given[command] = shard
+        return given
 
-    def test_a_gleam_file_stays_in_its_shard_when_other_files_are_added(self):
-        before = owners(3)
-        after = owners(3, "second")
-        for added in SHARD_TREE_ADDED:
-            self.assertIn(added + ".gleam", after)
-            self.assertEqual(after[added + ".gleam"], PINNED_ADDED_SHARDS[added], added)
-        for removed in SHARD_TREE_REMOVED:
-            self.assertNotIn(removed + ".gleam", after)
-        kept = [path for path in before if path in after]
-        self.assertGreater(len(kept), 40)
-        for path in kept:
-            self.assertEqual(before[path], after[path], path)
-
-    def test_the_heaviest_modules_are_spread_over_the_shards_biggest_first(self):
-        for count in (2, 3):
-            with self.subTest(count=count):
-                held = owners(count, "reversed")
-                for module, shard in biggest_first(count).items():
-                    self.assertEqual(held[module + ".gleam"], shard, module)
-                    self.assertEqual(PINNED_HEAVY_SHARDS[count][module], shard, module)
-
-    def test_a_shard_run_gives_its_folder_to_the_first_run_and_the_serial_run_and_no_other_run(self):
-        run = part_run_of(("gleam-test", "2/3"), False)
+    def test_a_shard_run_gives_its_number_and_count_to_the_first_run_and_the_serial_run_and_no_other_run(self):
+        run = part_run("shard-2of3-passing", "gleam-test", "2/3", prepare=planted_report_passing)
         self.assertEqual(run.done.returncode, 0, run.output)
-        folder = "build/chosen_tests/shard-2-of-3/test"
-        self.assertEqual(directories_given(run), {FIRST_RUN: folder, SERIAL_RUN: folder})
+        self.assertEqual(self.shard_given(run), {FIRST_RUN: "2/3", SERIAL_RUN: "2/3"})
         skips = {line.split(" GENESIS_TEST_SKIP_SERIAL")[0]: line for line in run.environment.splitlines() if line.startswith("built test")}
         self.assertIn(
             "GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1",
@@ -2799,26 +2766,34 @@ class ShardTest(unittest.TestCase):
             with self.subTest(part=arguments):
                 other = part_run_of(arguments, True)
                 self.assertEqual(other.done.returncode, 0, other.output)
-                self.assertEqual(directories_given(other), {})
+                self.assertEqual(self.shard_given(other), {c: "" for c in self.shard_given(other)})
 
-    def test_a_shard_whose_first_run_ran_no_test_fails_the_part(self):
-        run = part_run("shard-first-ran-nothing", "gleam-test", "2/3", PLANT_PASSED_FIRST="0")
-        self.assertNotEqual(run.done.returncode, 0, run.output)
-        self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
-        self.assertIn("no test ran in shard 2/3", run.output)
+    def test_the_full_check_gives_no_shard_to_any_run_and_makes_no_folder_of_links(self):
+        run = shared_run("full")
+        runs = self.shard_given(run)
+        self.assertTrue(runs)
+        self.assertEqual(set(runs.values()), {""})
+        self.assertFalse([c for c in run.commands if "chosen_tests" in c], run.commands)
 
     def test_a_shard_whose_serial_run_ran_no_test_passes(self):
-        run = part_run("shard-serial-ran-nothing", "gleam-test", "2/3", PLANT_PASSED_SERIAL="0")
+        def plant(case):
+            planted_report_passing(case)
+            plant_report(case, "serial", [("skipped", "m02_test", "a_serial_test", 0)])
+
+        run = part_run("shard-serial-ran-nothing", "gleam-test", "2/3", prepare=plant)
         self.assertEqual(run.done.returncode, 0, run.output)
         self.assertRegex(run.output, r"(?m)^  gleam-test +ok\b")
 
-    def test_every_heavy_module_named_in_check_is_a_gleam_file_of_the_test_folder(self):
-        heavy = heavy_modules()
-        self.assertTrue(heavy, "check names the modules it places first")
-        for module, seconds in heavy:
-            with self.subTest(module=module):
-                self.assertTrue((REPOSITORY / "test" / (module + ".gleam")).is_file())
-                self.assertGreater(seconds, 0)
+    def test_a_run_that_counts_no_passed_test_fails_its_shard_by_the_report(self):
+        def plant(case):
+            plant_report(case, "workers", [("skipped", "m01_test", "a_test", 0), ("skipped", "m02_test", "a_test", 0)])
+
+        run = part_run("shard-first-ran-nothing", "gleam-test", "2/3", prepare=plant)
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
+        self.assertIn("no test ran in shard 2/3", run.output)
+        # The count is the report's: the run's own `N passed` line, here 12, does not make it pass.
+        self.assertNotIn("no test ran", part_run("shard-first-passes", "gleam-test", "2/3", prepare=planted_report_passing).output)
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
@@ -2828,7 +2803,7 @@ class WorkerCountTest(unittest.TestCase):
     def test_the_setting_is_given_to_the_test_run_as_the_worker_count(self):
         run = shared_run("workers-3", GENESIS_TEST_WORKERS="3")
         self.assertEqual(run.done.returncode, 0, run.output)
-        self.assertIn("built test -- --workers 3 --reporter table --no-color", run.commands)
+        self.assertIn("built test -- --workers 3 --timeout 60000 --json-report REPORT --no-color", run.commands)
 
     def test_the_worker_setting_reaches_the_fast_tagged_runs(self):
         run = shared_run("fast-workers-3", "fast", GENESIS_TEST_WORKERS="3")

@@ -63,7 +63,7 @@ delete from spawn where creature_id = 36884;",
 }
 
 pub fn the_server_starts_with_the_drop_records_loaded_and_the_coverage_counts_them_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // rows in a planted database appear in the term for the creature
   let database = database_support.new_database(on: database_support.shared())
   content_support.change(
@@ -195,7 +195,7 @@ update creature_drop_list set source = 'retail_record', import_id = 1, rank_gues
 }
 
 pub fn the_quest_items_on_the_lists_are_counted_by_class_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let measured = database_support.new_database(on: database_support.shared())
   without_the_xenobreeder(database: measured)
   // Three lists: 28739 holds a vendor item, a gated quest item (16136) and a start item
@@ -365,7 +365,7 @@ pub fn the_pickup_look_gap_names_the_item2_rows_the_client_leaves_out_test() -> 
 }
 
 pub fn the_coverage_run_counts_the_withheld_quest_items_per_faction_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let measured = database_support.new_database(on: database_support.shared())
   without_the_xenobreeder(database: measured)
   // Four lists. 28739 holds a vendor item, two Exile items (6954, 5607) and a Dominion item
@@ -535,7 +535,7 @@ join (values
 }
 
 pub fn loaded_drops_hold_no_stand_in_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   loaded_drops_hold_no_stand_in(tables: client_tables.with_content_tables())
@@ -545,7 +545,7 @@ pub fn loaded_drops_hold_no_stand_in_test() -> Nil {
 /// 0x1404445d0 gives the joined flags 0x10004 for). The four deprecated rows are of the play report of
 /// 2026-12-09 (the Warped Iron Breastplate is 7343) and are fixture rows beside the plain 14838.
 pub fn a_drop_list_item_with_item2_flags_0x4000_is_left_out_over_five_fixture_rows_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
   let deprecated =
     list.map([7343, 27_601, 27_602, 27_663], fn(id) {
@@ -580,7 +580,7 @@ join (values
 }
 
 pub fn empty_after_skip_counted_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   lists_with_deprecated_items(database:)
   let #(loaded, key) = content_support.load(database:)
@@ -595,7 +595,7 @@ pub fn empty_after_skip_counted_test() -> Nil {
 }
 
 pub fn loot_line_counts_skipped_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
   let measured = database_support.new_database(on: database_support.shared())
   lists_with_deprecated_items(database: measured)

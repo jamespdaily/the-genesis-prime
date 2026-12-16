@@ -480,7 +480,7 @@ fn spell_in_trees(
 }
 
 pub fn the_kits_five_rows_are_read_from_the_clients_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let plans = spell_plan.plans(tables: client_tables.shared())
   let charged_release = spell_in_trees(plans:, spell4_id: 34_720)

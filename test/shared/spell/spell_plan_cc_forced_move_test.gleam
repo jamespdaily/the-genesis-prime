@@ -218,7 +218,7 @@ pub fn a_state_that_is_not_a_throw_ignores_the_helper_it_names_test() -> Nil {
 }
 
 pub fn a_position_switch_state_carries_no_move_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let effects = spell4_effects.all(tables)
@@ -298,7 +298,7 @@ fn additional_of(
 }
 
 pub fn every_knockback_pull_and_pushback_row_names_a_helper_with_a_throw_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let effects = spell4_effects.all(tables)
@@ -398,7 +398,7 @@ fn helper_move(
 }
 
 pub fn exactly_twenty_spells_hold_both_a_helper_and_their_own_throw_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let effects = spell4_effects.all(tables)

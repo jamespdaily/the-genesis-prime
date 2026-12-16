@@ -193,9 +193,25 @@ jobs:
       - name: Build the oracle's Python venv again
         if: ${{ steps.oracle_venv.outcome == 'failure' }}
         run: scripts/setup/oracle_venv.sh
+      # Each test run of the part writes unitest's JSON report (the time of every test and the
+      # timeout that ended one); ./check copies it to CHECK_REPORT_DIR, which is kept for a week.
       - name: Check the part
         if: ${{ matrix.fast || needs.scope.outputs.light != 'true' }}
+        env:
+          CHECK_REPORT_DIR: ${{ runner.temp }}/check-reports
         run: ./check part ${{ matrix.name }}
+      - name: Name the part's reports
+        id: reports
+        if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') }}
+        run: echo "name=reports-$(echo '${{ matrix.name }}' | tr ' /' '--')" >> "$GITHUB_OUTPUT"
+      - name: Keep the part's reports
+        if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.reports.outputs.name }}
+          path: ${{ runner.temp }}/check-reports
+          if-no-files-found: ignore
+          retention-days: 7
       # Saved after the check (also a failed one) when the key was new.
       - name: Save the Gleam build
         if: ${{ always() && matrix.name == 'gleam-build' && steps.toolchain.outputs.gleam-cache-hit != 'true' }}

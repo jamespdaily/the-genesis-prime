@@ -120,7 +120,7 @@ fn full_bags() -> List(store.HeldItem) {
 /// A kill of a creature with a drop and a full bag makes no ask of the store of its own, so the
 /// first end of input asks the batch, and no second input is given.
 pub fn a_kill_whose_loot_makes_no_ask_still_asks_the_batch_in_the_same_input_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: listed())
   let state =
     in_the_world(
@@ -219,7 +219,7 @@ fn ended_by(
 /// The end of an input drains the owed kills only when the input goes on with a present player:
 /// the rows of the connection's `completing`, then a kill that waited for a pause to end.
 pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: listed())
   let now = world_entry_support.now()
   // A present player, the input going on: the unit is asked for the facts the drain reads, and
@@ -330,7 +330,7 @@ pub fn the_drain_fires_only_for_a_present_player_who_continues_test() -> Nil {
 /// A kill ticks the achievement, the store saves it once, the client is written one 0xAF after the
 /// answer, and the next play's 0xAE lists the saved entry with the words the 0xAF sent.
 pub fn a_kill_sends_one_0xaf_and_the_saved_row_is_in_the_next_plays_0xae_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: listed())
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let state = in_the_world(tables:, drops: creature_drop.none(), items: [])

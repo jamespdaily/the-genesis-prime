@@ -31,7 +31,7 @@ fn request(path path: Int) -> BitArray {
 }
 
 pub fn a_path_unlock_on_the_real_socket_sends_the_total_then_the_new_unlocked_paths_and_nothing_else_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) { settings })

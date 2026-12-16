@@ -88,7 +88,7 @@ pub fn a_go_tells_2_for_a_smallest_delay_of_1_on_a_node_with_an_until_removed_ef
 }
 
 pub fn a_node_whose_smallest_delay_is_1_is_told_2_only_when_it_holds_an_until_removed_row_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)

@@ -83,7 +83,7 @@ pub fn a_plane_of_vertices_reads_back_as_the_plane_test() -> Nil {
 const gentle = 2047
 
 pub fn a_cell_edge_reads_the_same_from_both_cells_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   qcheck.given(
     qcheck.tuple5(
       qcheck.fixed_length_list_from(
@@ -135,7 +135,7 @@ fn four_chunks(values: List(Int)) -> terrain.Ground {
 }
 
 pub fn a_hole_bit_marks_only_the_cell_it_is_the_low_corner_of_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   qcheck.given(
     qcheck.tuple3(
       qcheck.fixed_length_list_from(

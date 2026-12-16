@@ -67,7 +67,7 @@ type Saved {
 }
 
 pub fn unlock_path_sets_the_mask_and_debits_the_tokens_together_only_for_the_current_login_and_the_held_state_test() -> Nil {
-  use <- owned_test.run(90_000)
+  use <- owned_test.run(60_000)
   // The character's path is 2, so it holds bit 2 (4) when the rows start.
   let own = 4
   let other_total = #(6, 7)
@@ -352,7 +352,7 @@ fn mask_of(store store: Store, character_id character_id: CharacterId) -> Int {
 // ---- races ----
 
 pub fn concurrent_unlocks_and_token_changes_never_double_spend_or_lose_an_add_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   two_characters_of_one_account_with_tokens_for_one()
   an_unlock_racing_a_turn_in_add()
   an_old_login_racing_the_new_epoch()
@@ -567,7 +567,7 @@ pub fn a_created_character_holds_its_path_as_the_only_unlocked_path_test() -> Ni
 // ---- the migration over existing characters ----
 
 pub fn a_migration_over_existing_characters_gives_each_the_mask_of_its_own_path_test() -> Nil {
-  use <- owned_test.run(180_000)
+  use <- owned_test.run(60_000)
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let files = database_support.migration_files()

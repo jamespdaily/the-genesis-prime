@@ -191,7 +191,7 @@ pub fn a_session_key_of_another_size_is_not_folded_test() -> Nil {
 }
 
 pub fn decrypting_what_was_encrypted_gives_the_body_back_for_random_keys_and_bodies_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let largest_body = 131_064
   // A key is any 64-bit value but 0, which the client refuses. qcheck draws an
   // integer from at most 32 bits, so a key is two draws.

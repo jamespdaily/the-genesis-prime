@@ -433,7 +433,7 @@ fn every(
 }
 
 pub fn each_ability_with_a_proxy_at_a_friendly_area_gives_its_caster_what_its_text_says_and_nothing_more_with_no_ally_in_sight_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Texts: 245408 (Mental Boon heals "yourself and ... hurt allies every 0.5s"), 360845
   // (Mending Probes), 315699 (Runes of Protection), 287485 (Astral Infusion), 389501
   // (Flash restores health "to yourself and N allies"). The allies are the area's: the caster
@@ -550,7 +550,7 @@ pub fn each_ability_with_a_proxy_at_a_friendly_area_gives_its_caster_what_its_te
 }
 
 pub fn mental_boons_nimble_is_planned_and_lands_on_no_unit_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
   // Rows 84796, 84798, 84800, 84802 and 84804 (type 11, flags 2, property 39, 550 ms) sit
   // in 33258 and 36622 to 36625. Text 314819 names the Nimble. A flags 2 modifier lands on a

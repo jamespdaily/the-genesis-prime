@@ -80,7 +80,7 @@ const opening_levels = [
 ]
 
 pub fn the_slots_open_at_the_levels_the_client_tables_give_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
@@ -160,7 +160,7 @@ fn levels_slot_3_is_open_at(tables tables: table_store.Tables) -> List(Int) {
 }
 
 pub fn a_slot_row_the_rule_does_not_read_never_opens_and_a_missing_row_fails_the_load_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // (the row's changed cells, the levels 1 to 12 at which slot 3 opens, why)
   list.each(
     [
@@ -1480,7 +1480,7 @@ fn novice_loadouts(
 }
 
 pub fn every_classs_entry_bar_fits_the_slots_open_at_level_1_and_is_accepted_at_every_level_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -1557,7 +1557,7 @@ pub fn every_classs_entry_bar_fits_the_slots_open_at_level_1_and_is_accepted_at_
 }
 
 pub fn every_ability_the_book_offers_the_bar_is_a_class_ability_of_its_own_class_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

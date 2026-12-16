@@ -28,7 +28,7 @@ import support/tradeskill_learn_support as learning
 import tools/owned_test
 
 pub fn a_learned_tradeskill_is_in_the_login_list_after_a_relog_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   // The first login: the character learns tradeskill 1 and the store saves it.
   let #(player, rules) = driver.a_medic_at(level: 3)

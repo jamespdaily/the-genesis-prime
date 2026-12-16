@@ -129,7 +129,7 @@ fn counted(labels labels: List(String)) -> List(#(String, Int)) {
 }
 
 pub fn every_reward_row_of_the_client_decodes_to_a_variant_the_code_reads_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let rows = quest2_reward.all(client_tables.shared())
   let kinds = list.map(rows, quest_reward_kind.of_row)

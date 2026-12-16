@@ -282,7 +282,7 @@ pub fn type_3_is_read_for_the_rows_aimed_at_the_caster_or_the_struck_units_test(
 // ---- the client's own rows ----
 
 pub fn gates_two_caster_rows_are_read_from_the_clients_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let plans = spell_plan.plans(tables: client_tables.shared())
   // Gate, 20325, whose own spell 34355 holds 67776 and 67777.
@@ -313,7 +313,7 @@ pub fn gates_two_caster_rows_are_read_from_the_clients_tables_test() -> Nil {
 }
 
 pub fn every_type_3_row_aimed_at_another_unit_decodes_to_a_move_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["coverage"])
   use <- unitest.guard(client_tables.present())
   // Spell4Effects.targetFlags 2, 4 and 6 aim at the primary target, the area or both,

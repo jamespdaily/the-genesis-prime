@@ -2084,7 +2084,7 @@ fn hoverboard_clicked() -> List(Effect) {
 }
 
 pub fn the_hoverboard_activate_shows_the_restriction_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let effects = hoverboard_clicked()
   let instances =
     list.flat_map(go_targets(effects:), fn(target) {

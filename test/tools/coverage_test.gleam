@@ -376,7 +376,7 @@ fn heaviest_first(types: List(TypeLine)) -> Bool {
 }
 
 pub fn every_engine_of_the_clients_tables_gets_a_list_adding_up_to_its_non_zero_rows_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   list.each(engine.all(), fn(declared) {
@@ -1206,7 +1206,7 @@ pub fn the_coverage_measure_counts_the_creatures_that_fight_on_sight_and_the_fou
 }
 
 pub fn over_the_clients_tables_twenty_creatures_fight_on_sight_and_four_are_left_out_by_the_activate_spell_guess_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["coverage"])
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
@@ -1997,7 +1997,7 @@ pub fn the_coverage_run_lists_the_bind_spells_left_out_row_test() -> Nil {
 }
 
 pub fn the_coverage_run_states_25_service_link_leave_outs_naming_taxi_station_and_portal_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())

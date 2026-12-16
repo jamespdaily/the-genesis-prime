@@ -101,7 +101,7 @@ fn variants() -> List(#(Int, target_group_kind.Kind)) {
 }
 
 pub fn target_group_kind_reads_every_row_of_the_real_table_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let rows = target_group.all(client_tables.shared())
   assert list.length(rows) == 9644 as "TargetGroup.tbl holds 9,644 rows"

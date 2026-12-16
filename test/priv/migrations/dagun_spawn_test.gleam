@@ -57,7 +57,7 @@ const retail_first_three = [
 ]
 
 pub fn each_dagun_stands_at_the_offset_of_a_beast_point_from_the_exile_circles_centre_inside_the_dominion_circle_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
     import_world_data.import_spawns(

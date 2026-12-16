@@ -914,7 +914,7 @@ pub fn the_written_requirement_rule_checks_race_class_faction_proficiency_level_
 }
 
 pub fn every_item_row_agrees_with_the_clients_slot_rule_at_every_destination_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let found = real_slot_sweep()
@@ -925,7 +925,7 @@ pub fn every_item_row_agrees_with_the_clients_slot_rule_at_every_destination_tes
 }
 
 pub fn every_slotted_item_agrees_with_the_clients_requirement_rule_for_every_profile_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let found = real_requirement_sweep()
@@ -937,7 +937,7 @@ pub fn every_slotted_item_agrees_with_the_clients_requirement_rule_for_every_pro
 }
 
 pub fn every_proxy_row_is_refused_a_slot_and_is_not_equippable_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -960,7 +960,7 @@ pub fn every_proxy_row_is_refused_a_slot_and_is_not_equippable_test() -> Nil {
 }
 
 pub fn every_bag_row_goes_only_to_a_bag_slot_and_no_other_item_does_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let all = real_records()
@@ -1014,7 +1014,7 @@ pub fn a_row_that_requires_a_faction_is_refused_to_the_other_faction_test() -> N
 }
 
 pub fn a_row_with_a_race_or_class_mask_is_refused_to_a_player_outside_it_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let slotted = list.filter(real_records(), is_slotted)
@@ -1034,7 +1034,7 @@ pub fn a_row_with_a_race_or_class_mask_is_refused_to_a_player_outside_it_test() 
 }
 
 pub fn the_sweep_counts_every_cell_it_does_not_judge_and_names_why_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

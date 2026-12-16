@@ -87,7 +87,7 @@ pub fn item_stat_kind_accessors_answer_for_their_own_kind_only_test() -> Nil {
 }
 
 pub fn item_stat_kind_reads_every_cell_and_row_of_the_real_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let stats = item_stat.all(tables)

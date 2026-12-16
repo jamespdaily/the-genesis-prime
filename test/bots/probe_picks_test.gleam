@@ -103,7 +103,7 @@ fn reason_of(
 }
 
 pub fn the_lowest_id_of_each_digit_is_picked_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The ids 81344 to 81359: 81344 has no data, 81345 and 81346 are allowed, 81359 is refused for
   // a requirement; no id is not equippable.
@@ -137,7 +137,7 @@ pub fn the_lowest_id_of_each_digit_is_picked_test() -> Nil {
 }
 
 pub fn items_the_probe_cannot_judge_are_skipped_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Each row is an id the sweep calls allowed that the probe leaves out, with the word its reason
   // holds: the client's reply for such an item depends on a state the bot does not hold.
@@ -163,7 +163,7 @@ pub fn items_the_probe_cannot_judge_are_skipped_test() -> Nil {
 }
 
 pub fn the_not_equippable_pick_is_a_proxy_row_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let found = picked(first_id: 7343, answers: "0")
   assert pick_of(found, NotEquippable) == Ok(7343)
@@ -183,7 +183,7 @@ pub fn the_not_equippable_pick_is_a_proxy_row_test() -> Nil {
 }
 
 pub fn the_destination_slot_follows_the_client_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let flags_of = fn(item2_id) {

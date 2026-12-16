@@ -261,7 +261,7 @@ fn added_for(
 }
 
 pub fn game_connection_friendship_add_relog_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let account = other_account(stored:)
   let #(_, entries) =
@@ -322,7 +322,7 @@ fn without_realm(entry entry: FriendshipEntry) -> #(Int, Int, String, Int) {
 }
 
 pub fn game_connection_friendship_offline_target_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   // A character of another account that no connection holds: no session of it exists to find.
   let zed = target(stored:, account: other_account(stored:), name: "Zed Qu")
@@ -362,7 +362,7 @@ pub fn game_connection_friendship_offline_target_test() -> Nil {
 }
 
 pub fn game_connection_friendship_one_at_a_time_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let account = other_account(stored:)
   list.each(adds(), fn(add) {
@@ -509,7 +509,7 @@ pub fn game_connection_friendship_bad_bytes_test() -> Nil {
 }
 
 pub fn game_connection_friendship_store_down_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let zed = target(stored:, account: other_account(stored:), name: "Zed Qu")
   let bytes = friendship_support.menu_bytes(name: "Zed Qu", number: 1)
@@ -575,7 +575,7 @@ fn both_added(
 }
 
 pub fn game_connection_friendship_remove_relog_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let account = other_account(stored:)
   let #(state, held) = both_added(stored:, account:)
@@ -656,7 +656,7 @@ pub fn game_connection_friendship_remove_relog_test() -> Nil {
 }
 
 pub fn game_connection_friendship_remove_of_a_deleted_character_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let account = other_account(stored:)
   let assert [add, ..] = adds() as "the first add is the ignore"
@@ -875,7 +875,7 @@ fn refused(
 }
 
 pub fn a_hundred_adds_in_one_read_are_answered_0x3b5_in_order_one_ask_at_a_time_and_each_is_saved_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let account = other_account(stored:)
   let count = friendship_support.list_limit
@@ -937,7 +937,7 @@ pub fn a_hundred_adds_in_one_read_are_answered_0x3b5_in_order_one_ask_at_a_time_
 }
 
 pub fn the_101st_add_of_a_kind_is_refused_and_the_other_kind_still_adds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let account = other_account(stored:)
   let limit = friendship_support.list_limit
@@ -992,7 +992,7 @@ pub fn the_101st_add_of_a_kind_is_refused_and_the_other_kind_still_adds_test() -
 }
 
 pub fn a_full_list_is_sent_whole_in_the_0x3be_of_the_next_login_and_the_next_add_is_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let account = other_account(stored:)
   let limit = friendship_support.list_limit

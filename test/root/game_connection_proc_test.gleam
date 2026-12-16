@@ -160,7 +160,7 @@ fn stalker_in_world() -> game_connection.State {
 }
 
 pub fn a_stalker_pressing_stealth_twice_gets_the_procs_casts_and_empower_for_3_seconds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(state, entering) =
     pressed(
@@ -237,7 +237,7 @@ pub fn a_stalker_pressing_stealth_twice_gets_the_procs_casts_and_empower_for_3_s
 }
 
 pub fn a_stalker_killed_in_combat_gets_63366_twice_and_its_stealth_press_after_the_wake_is_not_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let state = stalker_in_world()
   let #(state, _) =
@@ -334,7 +334,7 @@ pub fn a_stalker_killed_in_combat_gets_63366_twice_and_its_stealth_press_after_t
 }
 
 pub fn a_stalkers_last_fighter_going_gone_leaves_combat_and_casts_63366_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let state = stalker_in_world()
   let #(state, _) =
@@ -378,7 +378,7 @@ pub fn a_stalkers_last_fighter_going_gone_leaves_combat_and_casts_63366_test() -
 }
 
 pub fn a_blow_whose_attack_spell_the_tables_lack_still_ends_the_stealth_and_logs_the_skipped_procs_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let state = stalker_in_world()
   let #(state, _) =
@@ -456,7 +456,7 @@ fn listed_on_unit(
 }
 
 pub fn a_stalker_in_combat_whose_stealth_a_creatures_blow_ends_gets_empower_listed_on_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let state = stalker_in_world()
   let #(state, threatened) =
@@ -496,7 +496,7 @@ pub fn a_stalker_in_combat_whose_stealth_a_creatures_blow_ends_gets_empower_list
 }
 
 pub fn a_stalker_alone_in_sight_gets_empower_listed_on_it_when_a_blow_ends_the_stealth_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(state, _) =
     connection_support.entered_on_the_clients_tables(
@@ -683,7 +683,7 @@ fn rolls_of_strike(bytes bytes: BitArray) -> hit.Rolls {
 }
 
 pub fn a_go_with_a_chance_proc_draws_exactly_the_draws_the_pending_events_need_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Each Impale go draws its strike's 12 bytes of rolls and then 8 bytes of rolls for the
   // gate rows of its go: blocks 0 and 1 of the unit's stream. The landing of the first strike
   // is one pending event and the proc one chance word: a draw of 4 bytes, which takes
@@ -719,7 +719,7 @@ pub fn a_go_with_a_chance_proc_draws_exactly_the_draws_the_pending_events_need_t
 }
 
 pub fn an_input_with_nothing_pending_draws_nothing_and_makes_no_second_call_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // No press, no go and no timer of Impale's cast lands a hit: the first strike is
   // never answered, so nothing is pending in the four inputs. Each go draws its strike's
   // 12 bytes and the 8 bytes of its gate rolls, so the second strike takes block 2.
@@ -748,7 +748,7 @@ pub fn an_input_with_nothing_pending_draws_nothing_and_makes_no_second_call_test
 }
 
 pub fn a_creature_blow_on_the_player_runs_the_proc_pass_with_draws_from_its_seed_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A creature's blow on the player draws its strike's 12 bytes of rolls from the player's
   // seed (block 0) and then, for the one pending event of the blow taken, the chance word
   // of the kind 16 proc (block 1); the second blow's rolls are block 2 and its word block 3.
@@ -799,7 +799,7 @@ fn proc_casts_after(
 }
 
 pub fn a_creatures_critical_blow_fires_a_kind_146_proc_filtered_to_its_attack_spells_group_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The Beast's strike with a crit chance of 1.0 draws a crit roll below it, so the blow
   // is a critical that the 12 damage does not take the shield down for; the proc's group
   // 134 is one of the groups of Spell4 5649, which the connection reads from the tables.
@@ -832,7 +832,7 @@ pub fn a_creatures_critical_blow_fires_a_kind_146_proc_filtered_to_its_attack_sp
 }
 
 pub fn a_creatures_blow_the_player_deflects_fires_a_kind_51_proc_filtered_to_its_attack_spells_group_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // GameFormula 1235 gives the deflect chance (`rating.formulas`): an intercept of 100 with
   // the knee above it makes it 100% at level 1, so every roll (a fraction below 1.0)
   // deflects the strike.
@@ -872,7 +872,7 @@ pub fn a_creatures_blow_the_player_deflects_fires_a_kind_51_proc_filtered_to_its
 }
 
 pub fn a_creatures_blow_that_depletes_the_shield_fires_a_kind_115_proc_filtered_to_its_attack_spells_group_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The player's shield holds 450 and takes at most 0.625 of the mitigated blow
   // (`player_life_test`): 3000 Magic damage takes all of it and leaves the health alive,
   // and it is no critical, so it is the shield going to 0 that fires the proc; the 12
@@ -903,7 +903,7 @@ pub fn a_creatures_blow_that_depletes_the_shield_fires_a_kind_115_proc_filtered_
 }
 
 pub fn a_proc_due_timer_starts_the_delayed_cast_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The Proc row's delayTime is 1000 ms (`Spell4Effects.delayTime`): the landing starts
   // a timer instead of the cast, and the cast starts when it fires. A chance of 1.0
   // takes no draw.

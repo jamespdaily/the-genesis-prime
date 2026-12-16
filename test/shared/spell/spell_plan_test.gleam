@@ -274,7 +274,7 @@ fn spell_spell4_without(
 }
 
 pub fn every_class_ability_of_the_clients_tables_builds_a_tree_and_the_nine_normal_ones_are_normal_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let plans = spell_plan.plans(tables:)
@@ -713,7 +713,7 @@ pub fn a_cost_of_a_slot_the_step_does_not_hold_fails_the_load_each_named_test() 
 }
 
 pub fn class_vital_cost_types_read_as_class_costs_on_every_row_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // 0x1403b3320 has a case of its own for the other types; 4, 12, 13, 14, 18 and 19
   // go to the class mechanic's check (0x1405e7980), which looks the vital up in the
@@ -1011,7 +1011,7 @@ pub fn the_cast_bar_of_each_method_follows_what_the_client_shows_test() -> Nil {
 }
 
 pub fn every_ability_of_the_clients_tables_builds_and_each_spell_shows_the_cast_bar_its_method_gives_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let plans = spell_plan.plans(tables:)
@@ -1467,7 +1467,7 @@ pub fn a_channel_without_spellchannelflags_bit_1_reads_a_phaseflags_1_row_with_n
 }
 
 pub fn effects_by_spell_holds_the_client_rows_but_for_the_phase_flags_the_rule_names_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let grouped = spell_plan.effects_by_spell(tables:)

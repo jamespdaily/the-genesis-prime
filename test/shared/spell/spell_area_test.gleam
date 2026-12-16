@@ -488,7 +488,7 @@ pub fn a_cast_whose_phase_the_client_does_not_compare_holds_every_hit_row_at_eac
 }
 
 pub fn every_phase_of_every_planned_spell_that_selects_the_area_has_hit_shapes_when_the_spell_has_hit_rows_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   // A go that selects units from the area but whose hit rows name no phase would strike nobody
@@ -515,7 +515,7 @@ pub fn every_phase_of_every_planned_spell_that_selects_the_area_has_hit_shapes_w
 }
 
 pub fn the_window_the_client_draws_a_row_in_holds_the_go_its_phase_names_for_every_planned_phased_spell_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   // A player's cast reads a hit row by its phase alone (a marked guess). It agrees with the
@@ -1911,7 +1911,7 @@ fn until_removed_row_in_mind_burst(
 }
 
 pub fn a_damage_row_that_lasts_until_removed_in_an_aura_gets_an_open_schedule_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   // Telekinetic Storm's child 32828 holds damage row 62036 (delay 1000, tick 1000,
@@ -2030,7 +2030,7 @@ pub fn a_damage_row_that_lasts_until_removed_in_an_aura_gets_an_open_schedule_te
 }
 
 pub fn the_gaps_name_the_tick_timing_guess_and_the_until_removed_damage_rows_still_open_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.tag("gaps")
   use <- unitest.guard(client_tables.present())
@@ -3304,7 +3304,7 @@ fn fixture_area_of(
 /// order 4, lowest health, is no area. An area that finds no allies, and a Proxy with a
 /// tickTime, which ticks on the units in the area, stay refused by name.
 pub fn an_area_that_finds_allies_builds_the_order_by_health_for_a_phase_that_selects_through_a_proxy_and_a_foes_area_stays_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let assert Some(kick_row) = client_kick().row
     as "Kick's area row 640 is built"
   assert friendly_kick_ordered(selection: 5)
@@ -3421,7 +3421,7 @@ fn areas_of_tier_1_trees(
 /// two. A third spell in either set needs the "Player area around another player" gap of
 /// `spell_area` to change.
 pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_children_with_an_area_of_their_own_start_on_an_ally_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -3496,7 +3496,7 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
 }
 
 pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_missing_health_select_and_no_other_spell_ordered_by_health_does_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -3640,7 +3640,7 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
 }
 
 pub fn a_periodic_proxy_aimed_at_the_area_ticks_its_phase_and_selects_nothing_at_the_go_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Nullifier's field 58868 holds the periodic Proxy 141450 aimed at the area (text 574032:
   // it ticks on the foes inside the field, and its go strikes nobody for it). The twin with
   // its tickTime cleared is a once Proxy aimed at the area, which strikes the units at the go.
@@ -3671,7 +3671,7 @@ pub fn a_periodic_proxy_aimed_at_the_area_ticks_its_phase_and_selects_nothing_at
 }
 
 pub fn a_periodic_area_proxy_with_no_area_row_or_one_ordered_by_health_leaves_its_ability_unplanned_and_closest_furthest_and_random_load_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Nullifier's field 58868 (area row 119, Closest) holds the periodic Proxy 141450. A
   // periodic Proxy that selected nothing would be an accepted press that does nothing, so
   // the checker refuses what a phase that selects is refused: a spell with no area row and an
@@ -3739,7 +3739,7 @@ pub fn a_periodic_area_proxy_with_no_area_row_or_one_ordered_by_health_leaves_it
 }
 
 pub fn a_spell_that_holds_a_proxy_naming_its_spell_in_data_bits01_beside_a_random_row_or_a_hit_on_the_target_is_planned_and_an_ally_one_is_refused_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -3849,7 +3849,7 @@ pub fn discharge_strikes_its_damage_row_141368_at_each_of_its_three_pulses_and_a
 }
 
 pub fn blade_dance_strikes_its_five_damage_rows_together_at_each_of_its_five_pulses_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   // Spell4 33009 (castMethod 1, spellChannelFlags 0, 5 pulses of 500 ms; text 244913 "every

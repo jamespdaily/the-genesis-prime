@@ -16,7 +16,7 @@ import tools/owned_test
 import unitest
 
 pub fn creature_route_coverage_counts_routes_and_walkers_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let measured = database_support.new_database(on: database_support.shared())
   // creature, entity type, world: a routed creature and a still one of type 0, a routed turret, a
   // routed type 5 and two routed type 11.

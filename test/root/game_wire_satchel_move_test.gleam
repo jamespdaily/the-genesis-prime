@@ -52,7 +52,7 @@ fn position(frames frames: List(Frame), message_id message_id: Int) -> Int {
 }
 
 pub fn a_player_moves_a_material_in_and_out_and_the_frames_follow_the_save_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) { settings })

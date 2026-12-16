@@ -66,7 +66,7 @@ pub fn the_lifetime_of_each_kind_of_row_test() -> Nil {
 }
 
 pub fn the_clients_timed_rows_are_37_and_each_fits_the_tooltips_31_bits_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = item2.all(tables)

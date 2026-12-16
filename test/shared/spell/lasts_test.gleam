@@ -17,8 +17,8 @@ import tools/owned_test
 import unitest
 
 pub fn no_spell_effect_row_both_lasts_until_removed_and_names_a_duration_test() -> Nil {
-  // deadline: 12 ms measured with the client's tables already read, 120 s for a cold read on a loaded machine: it reads every Spell4Effects row
-  use <- owned_test.run(120_000)
+  // deadline: 12 ms measured with the client's tables already read, 60 s (the runner's limit) for a cold read on a loaded machine: it reads every Spell4Effects row
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let both =

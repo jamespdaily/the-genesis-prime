@@ -58,7 +58,7 @@ const child_of_the_bar = 58_832
 /// are the sends after it ran out, which the test works out from the recorded times and the
 /// row's time. No recorded send falls in the queue window: the nearest, at 602844 ms, leaves 519.
 pub fn the_recorded_medic_default_attacks_replay_to_casts_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     world_with_the_markers_creatures(tables: character_tables.shared(), time:)

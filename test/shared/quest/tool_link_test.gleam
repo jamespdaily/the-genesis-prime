@@ -47,7 +47,7 @@ type Case {
 }
 
 pub fn the_link_of_a_row_is_the_spell_of_its_pane_else_the_only_spell_naming_its_quest_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(cases(), fn(row) {
     use tables <- fixture_tables.changes(edits: row.edits)
     assert tool_link.link_of(
@@ -166,7 +166,7 @@ fn shipped() -> List(#(Int, Int, Int, tool_link.Rule)) {
 }
 
 pub fn the_link_of_each_shipped_tool_row_is_the_spell_measured_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let listed = quest_log.listed_objectives(tables:)
@@ -231,7 +231,7 @@ fn aimed(
 }
 
 pub fn the_tool_spells_are_planned_aimed_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   let fixture = fixture_tables.shared()
   let linked = tool_objective.candidate_spells(tables: fixture)
   assert list.contains(linked, 28_447)

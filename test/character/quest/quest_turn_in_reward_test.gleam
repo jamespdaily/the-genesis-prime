@@ -455,7 +455,7 @@ fn placed_ids(turn_in turn_in: quest_turn_in.TurnIn) -> List(Int) {
 
 pub fn reward_rows_hold_no_stand_in_test() -> Nil {
   // deadline: the client's whole tables are read once
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["real_tables"])
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

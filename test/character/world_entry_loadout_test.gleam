@@ -1098,7 +1098,7 @@ pub fn a_held_rolled_item_is_sent_with_its_word_at_world_entry_test() -> Nil {
 /// No item the Novice loadouts wear has a kind-2 or kind-4 ItemStat entry, so every item the
 /// loadout puts on at entry is rolled with no byte and its word is 0.
 pub fn no_novice_loadout_item_has_a_random_stat_entry_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let loadouts =
@@ -1131,7 +1131,7 @@ pub fn no_novice_loadout_item_has_a_random_stat_entry_test() -> Nil {
 }
 
 pub fn starting_gear_holds_no_stand_in_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

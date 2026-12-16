@@ -213,7 +213,7 @@ pub fn activate_spell_with_an_unread_target_effect_is_planned_test() -> Nil {
 }
 
 pub fn every_client_side_interaction_activate_spell_is_planned_or_names_its_gap_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -609,7 +609,7 @@ fn assert_recall_spells_named(
 }
 
 pub fn every_recall_action_names_its_spell_from_the_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   assert_recall_spells_named(
     tables: fixture_tables.shared(),
     which: "the fixture",

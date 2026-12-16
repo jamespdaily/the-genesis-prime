@@ -30,7 +30,7 @@ CPUs), so every run is under the load of the others. The seed orders the tests a
 the run's GENESIS_TEST_SEED_SALT (test/support/fixed_seed.gleam), so each run's whole-server tests
 roll other dice: without it all runs would roll the same ones, and a test that depends on a
 roll could not fail here. A VM takes the file as its one argument
-because unitest runs one file per start. The skip variables are the ones ./check's test run
+because unitest runs one file per start (its positional filter), each with --timeout 60000, unitest's limit of a test, so a test that hangs under load ends its run as a failure that names the test. The skip variables are the ones ./check's test run
 sets: the tests tagged serial (they share a machine-wide resource, so VMs side by side
 would break them), world_data, real_start, bot_measure, real_tables, spell_sweep, vendor_sweep, item_sweep and client_rows are not run.
 
@@ -47,7 +47,7 @@ it is reported as "not repeated", never as passed, and its later runs do not sta
 
 Each failing run is printed as soon as it ends: its file, seed, why it failed (failing
 tests, killed by a signal, a non-zero exit, no result line, still going at the run limit), the command that repeats it
-(`GENESIS_TEST_SEED_SALT=SEED gleam test -- FILE --seed SEED`), the text of the warnings the run logged before its
+(`GENESIS_TEST_SEED_SALT=SEED gleam test -- FILE --seed SEED --timeout 60000`), the text of the warnings the run logged before its
 "Failures:" section (a refusal the server logged is among them, and the section hides it) and the part of its output that
 says why. The output of every run is kept in the folder the failure names. The script exits 1 when a run's tests failed, a run crashed or a run was killed at the limit, 2 for a setting or a
 git answer it cannot use, and 0 otherwise, warnings included. It starts `erl` from PATH, so run it in a shell that loaded the environment,
@@ -85,6 +85,11 @@ DEFAULT_BUDGET_SECONDS = 450
 WARNING = "check WARNING:"
 # The variable test/support/fixed_seed.gleam reads: the salt every seed of a whole-server test is derived with.
 SALT_VARIABLE = "GENESIS_TEST_SEED_SALT"
+# unitest's limit of a test, in milliseconds: the one ./check gives its runs (--timeout), so a test that
+# hangs under the load of the others ends its run as a failure naming it, long before the run limit.
+TEST_TIMEOUT_MS = 60000
+# The message unitest 2.0.0 prints under a test it ended at the limit.
+TIMED_OUT = re.compile(r"Test timed out after (\d+)ms")
 # The VM flag scripts/setup/environment.sh puts in ERL_AFLAGS for every VM that runs the tests.
 VM_FLAG = "+hmqd off_heap"
 
@@ -211,7 +216,7 @@ def built_command(file: str, seed: int) -> list[str]:
     for ebin in sorted(ROOT.glob("build/dev/erlang/*/ebin")):
         command += ["-pa", str(ebin)]
     command += ["-eval", "genesis_prime@@main:run(genesis_prime_test)", "-noshell", "-extra"]
-    return command + [file, "--seed", str(seed), "--no-color"]
+    return command + [file, "--seed", str(seed), "--timeout", str(TEST_TIMEOUT_MS), "--no-color"]
 
 
 class BudgetUnread(Exception):
@@ -267,6 +272,9 @@ def execute(run: Run, logs: Path, seconds: int, without_tests: set[str], deadlin
         except subprocess.TimeoutExpired:
             return Outcome(run, "timed_out", "still going after %d seconds and was killed" % seconds, log)
     if done.returncode != 0:
+        timed_out = TIMED_OUT.search(log.read_text(errors="replace"))
+        if timed_out is not None:
+            return Outcome(run, "failed", "a test timed out after %sms" % timed_out.group(1), log)
         return Outcome(run, "failed", describe_status(done.returncode), log)
     counted = PASSED_COUNT.search(log.read_text(errors="replace"))
     if counted is None:
@@ -279,7 +287,9 @@ def execute(run: Run, logs: Path, seconds: int, without_tests: set[str], deadlin
 
 def repeat_command(run: Run) -> str:
     """The command that repeats the run: the same test order and the same dice."""
-    return ". scripts/setup/environment.sh && %s=%d gleam test -- %s --seed %d" % (SALT_VARIABLE, run.seed, run.file, run.seed)
+    return ". scripts/setup/environment.sh && %s=%d gleam test -- %s --seed %d --timeout %d" % (
+        SALT_VARIABLE, run.seed, run.file, run.seed, TEST_TIMEOUT_MS,
+    )
 
 
 def report_failure(outcome: Outcome) -> None:

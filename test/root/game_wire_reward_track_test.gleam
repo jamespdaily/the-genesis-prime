@@ -24,7 +24,7 @@ import support/login_support
 import tools/owned_test
 
 pub fn the_whole_server_sends_the_contract_tracks_at_a_play_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) { settings })

@@ -232,7 +232,7 @@ const step_1_rows_sharing_a_marker = [
 ]
 
 pub fn every_row_of_the_arrival_table_passes_the_load_check_over_the_client_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let ids =
     content_support.objective_ids(table: arrival_objective.table)
@@ -246,7 +246,7 @@ pub fn every_row_of_the_arrival_table_passes_the_load_check_over_the_client_tabl
 }
 
 pub fn every_new_arrival_row_but_the_two_transport_officers_has_no_creature_the_client_offers_a_click_on_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let arrivals = content_support.objective_ids(table: arrival_objective.table)
@@ -276,7 +276,7 @@ pub fn every_new_arrival_row_but_the_two_transport_officers_has_no_creature_the_
 }
 
 pub fn the_new_arrival_rows_that_share_a_marker_with_an_earlier_objective_are_the_eight_the_migration_names_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sharing =
@@ -327,7 +327,7 @@ pub fn the_new_arrival_rows_that_share_a_marker_with_an_earlier_objective_are_th
 
 pub fn no_arrival_row_marker_holds_a_spawn_of_its_quests_giver_test() -> Nil {
   // deadline: the world database is imported and every stored spawn is read back once
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))

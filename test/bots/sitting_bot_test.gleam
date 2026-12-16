@@ -825,7 +825,7 @@ fn events_until(
 }
 
 pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lines_and_the_player_sees_the_bot_leave_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
   let #(zed, zed_character) =
@@ -925,7 +925,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
 }
 
 pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
   let #(zed, zed_character) =
@@ -1031,7 +1031,7 @@ fn send_sigterm() -> Nil
 fn restore_signal_handler() -> Nil
 
 pub fn a_sigterm_to_the_node_ends_the_sitting_bot_which_leaves_and_gives_its_tally_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The VM's signal handling is the node's: the bot's handler replaces OTP's
   // while it sits, so no other test may be running.
   use <- unitest.tag("serial")
@@ -1191,7 +1191,7 @@ fn assert_twelve_unjudged_lines(
 }
 
 pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none_says_pass_when_nothing_was_in_sight_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The bot's SIGTERM handler replaces OTP's while it sits, so no other test may be
   // running.
   use <- unitest.tag("serial")
@@ -2158,7 +2158,7 @@ pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_
 }
 
 pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   // A Megatech Battlebot (Creature2 24099) 3 from the place the bot is seated at.
   let battlebot =
@@ -2336,7 +2336,7 @@ fn events_while_time_runs(
 }
 
 pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   // A Megatech Battlebot (Creature2 24099) with 1 health, 3 from the place the bot is
   // seated at, that does not respawn inside the test: one press of the bot's armed attack
@@ -2525,7 +2525,7 @@ fn loot_sends_of(events events: List(sitting_bot.Event)) -> List(loot.Send) {
 }
 
 pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   // Two Megatech Battlebots (Creature2 24099) near the place the bot is seated at, that do not
   // respawn inside the test. The hunt holds the lowest unit id it has been shown when it
@@ -3885,7 +3885,7 @@ fn a_place_run(
 }
 
 pub fn a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A client sends no movement while its player stands (opcode.0x637), and sends one
   // every 125 ms while it moves (opcode.0xf1); the circle is the second and stand the
   // first. The place is the player's own, so the bot's lines reach the player.

@@ -202,7 +202,7 @@ fn the_faction_row() -> Nil {
 }
 
 pub fn a_proxy_row_has_digit_0_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -228,7 +228,7 @@ pub fn a_proxy_row_has_digit_0_test() -> Nil {
 }
 
 pub fn a_slotted_row_with_no_slot_flags_has_digit_0_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

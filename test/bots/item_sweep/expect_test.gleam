@@ -38,7 +38,7 @@ fn the_item(item item: Int) -> Expected {
 /// (`0x1404445d0`, `0x1403998e0`): the coverage line gives the count, and no row of the list is
 /// a proxy.
 pub fn the_item_list_holds_each_non_proxy_row_with_an_activate_spell_and_no_proxy_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

@@ -500,7 +500,7 @@ pub fn a_type_44_gate_on_a_struck_unit_is_decided_for_a_creature_group_and_not_b
 }
 
 pub fn no_planned_spell_holds_a_refused_damage_or_control_row_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let areas = spell_area.areas(tables:)

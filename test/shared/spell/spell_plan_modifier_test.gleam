@@ -662,7 +662,7 @@ pub fn a_stat_modifier_s_first_parameter_kind_reads_opens_a_named_question_or_is
 }
 
 pub fn the_kits_two_rows_are_read_from_the_clients_tables_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let plans = spell_plan.plans(tables: client_tables.shared())
   // Gate, 20325, whose own spell 34355 holds 67777.

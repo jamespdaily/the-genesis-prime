@@ -36,7 +36,7 @@ fn focus_columns(row row: spell4.Spell4) -> List(Option(Int)) {
 }
 
 pub fn every_book_row_with_a_focus_cost_plans_it_as_a_focus_cost_of_its_rows_amount_in_column_order_or_is_on_the_unplanned_list_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(unplanned) =

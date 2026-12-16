@@ -239,7 +239,7 @@ fn changes_of(outs outs: List(Out)) -> List(HeldAchievement) {
 // ---------------------------------------------------------------------------------------------
 
 pub fn quest_9019_family_is_offered_with_nothing_held_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(family, fn(quest_id) {
     let label = "quest " <> int.to_string(quest_id)
     let nothing = family_asker(quest_id:, held: [])
@@ -268,7 +268,7 @@ pub fn quest_9019_family_is_offered_with_nothing_held_test() -> Nil {
 }
 
 pub fn quest_9019_is_refused_when_one_of_its_achievements_is_held_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Each of the nine, complete, fails its nested row, so the prerequisite 22591 fails: code 12.
   list.each(nine, fn(id) {
     let asker =

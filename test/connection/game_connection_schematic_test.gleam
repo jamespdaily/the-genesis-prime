@@ -49,7 +49,7 @@ fn learn(
 }
 
 pub fn a_learn_writes_one_0x85f_and_saves_and_a_second_writes_nothing_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let state = support.in_world()
   let #(state, taken) = learn(state:, recipe:)
@@ -81,7 +81,7 @@ pub fn a_learn_writes_one_0x85f_and_saves_and_a_second_writes_nothing_test() -> 
 }
 
 pub fn a_learn_whose_answer_is_not_seen_tells_the_client_nothing_and_the_next_login_finds_the_recipe_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let stored = account_store_support.stored_holding(worn: [], items: [])
   let #(state, taken) = learn(state: support.in_world(), recipe:)
   assert store_support.stored_answer(stored:, taken:)

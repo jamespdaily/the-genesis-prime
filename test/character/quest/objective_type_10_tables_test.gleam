@@ -118,7 +118,7 @@ fn members_of(
 }
 
 pub fn the_type_10_rows_with_data_0_and_the_type_13_rows_count_no_unit_for_a_use_or_a_kill_over_the_client_tables_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let creatures = list.map(creature2.all(tables), fn(row) { row.id })

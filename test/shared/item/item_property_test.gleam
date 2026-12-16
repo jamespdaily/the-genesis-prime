@@ -116,7 +116,7 @@ pub fn an_item_without_flag_0x20_or_of_the_quest_item_family_is_not_sellable_tes
 }
 
 pub fn the_client_rule_makes_56437_item2_rows_sellable_and_every_bag_among_them_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let ids = list.map(item2.all(tables), fn(row) { row.id })
@@ -772,7 +772,7 @@ fn reason_of(kind: item_property.Gap) -> String {
 /// ItemStat kind, a support beyond its range, a resource maximum). A row is counted in its
 /// kinds from its own columns, not from the reader.
 pub fn every_client_item_of_the_four_kinds_is_read_or_refused_only_for_another_gap_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(late) = game_formula.get(tables:, id: GameFormulaId(1286))
@@ -851,7 +851,7 @@ pub fn every_client_item_of_the_four_kinds_is_read_or_refused_only_for_another_g
 /// maximum). The counts are the coverage measure of items' properties: 46,842 wearable
 /// rows, 42,343 given, 4,497 PvP and 2 for the budget's own gaps.
 pub fn every_client_wearable_row_is_given_or_unread_with_a_named_reason_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let wearable =

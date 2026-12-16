@@ -145,7 +145,7 @@ pub fn a_worn_item_whose_type_category_family_or_special_row_is_missing_fails_th
 }
 
 pub fn every_standing_root_is_planned_through_the_area_checker_or_left_out_with_an_unbuilt_reason_and_none_fails_the_load_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The load of the client's tables plans every root or fails (`client_tables.shared`).
   let tables = client_tables.shared()
@@ -220,7 +220,7 @@ pub fn every_standing_root_is_planned_through_the_area_checker_or_left_out_with_
 }
 
 pub fn the_coverage_lists_a_planned_standing_root_that_stands_only_in_part_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(report) = standing_root.measure(tables:)

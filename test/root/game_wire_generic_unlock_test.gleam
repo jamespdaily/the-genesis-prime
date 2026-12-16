@@ -58,7 +58,7 @@ fn count_of(
 }
 
 pub fn dye_use_whole_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) { settings })

@@ -769,7 +769,7 @@ pub fn a_routed_spawn_in_four_cells_is_told_once_per_move_test() -> Nil {
 }
 
 pub fn the_gate_is_inside_the_sight_sphere_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The sphere of sight holds the bound plus 1,024, the gate the bound plus 65: a player at the gate's edge sees the
   // spawn, so its viewer exists before the notice. 1,365 is the largest bound of the route rows' gates (1,430 less
   // the pad). Source: measured, the route rows' gates.

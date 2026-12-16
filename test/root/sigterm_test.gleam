@@ -98,7 +98,7 @@ fn closed_by(folder: String) -> List(wire_recording.Side) {
 }
 
 pub fn sigterm_stops_the_server_through_otp_and_its_recording_ends_with_its_closing_line_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use node, folder <- with_node(Serving)
   assert serving_node.await_output(node, ready_line)
     as "the node printed its ready line"
@@ -120,7 +120,7 @@ pub fn sigterm_stops_the_server_through_otp_and_its_recording_ends_with_its_clos
 /// The node is ended while its readiness ask still waits on a database that does
 /// not answer.
 pub fn sigterm_before_the_ready_line_ends_the_node_with_status_0_no_ready_line_and_no_error_in_its_output_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use node, folder <- with_node(UnreachableDatabase)
   assert serving_node.await_output(node, "the tree started")
     as "the tree started under the application"
@@ -136,7 +136,7 @@ pub fn sigterm_before_the_ready_line_ends_the_node_with_status_0_no_ready_line_a
 }
 
 pub fn a_sigterm_before_the_tree_starts_ends_the_node_with_status_0_and_no_error_in_its_output_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use node, folder <- with_node(StoppedBeforeTree)
   assert serving_node.await_output(node, "waiting for the stop")
     as "the node is before the start of its tree"
@@ -156,7 +156,7 @@ pub fn a_sigterm_before_the_tree_starts_ends_the_node_with_status_0_and_no_error
 }
 
 pub fn sigterm_while_the_probe_is_slow_prints_no_ready_line_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use node, _folder <- with_node(SlowStop)
   assert serving_node.await_output(node, "probing")
     as "the readiness ask asked, with Sessions suspended so the stop takes its time"
@@ -169,7 +169,7 @@ pub fn sigterm_while_the_probe_is_slow_prints_no_ready_line_test() -> Nil {
 }
 
 pub fn a_tree_that_gives_up_while_the_node_runs_ends_the_node_with_status_1_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use node, _folder <- with_node(GivesUp)
   assert serving_node.await_exit(node) == 1
     as "a tree that ends while the node is not stopping is fatal, though it ends with shutdown, so the host restarts the node"

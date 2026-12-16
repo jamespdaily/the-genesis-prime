@@ -556,7 +556,7 @@ pub fn a_kill_of_a_unit_of_the_group_sets_the_bit_of_its_index_and_a_use_and_a_k
 }
 
 pub fn a_type_10_group_objective_counts_nothing_for_a_stranger_a_counted_bit_or_an_unplaced_unit_and_the_data_0_and_type_13_rows_count_no_unit_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let counts_nothing = fn(
     edits: List(#(String, Int)),
     creature: Int,

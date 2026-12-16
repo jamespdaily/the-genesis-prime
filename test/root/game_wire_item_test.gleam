@@ -81,7 +81,7 @@ fn in_bags(bag_index bag_index: Int) -> item_place.ItemPlace {
 const chest_slot = item_place.ItemPlace(location: 0, bag_index: 0)
 
 pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_finds_it_all_after_a_relog_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- on_rows_without_paralytic_surges_recharge()
   // Supplier Ingavak (Creature2 28739) stands 3.0 from the player's edge, behind the
   // player, within the 9.0 a vendor request is answered up to (opcode.0x7ea); the Beast
@@ -453,7 +453,7 @@ fn refund_of(
 }
 
 pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use tables <- on_rows_without_paralytic_surges_recharge()
   // Supplier Ingavak sells the stimpack, which the client shows for 67 credits at his
   // multiplier 1.0, and the first of his items the client's own check lets a player wear

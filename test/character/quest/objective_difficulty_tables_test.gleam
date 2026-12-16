@@ -38,7 +38,7 @@ import unitest
 const largest_read_as_the_rows = 24
 
 pub fn every_creature_row_has_a_difficulty_id_the_client_reads_as_its_own_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let above =
@@ -84,7 +84,7 @@ fn killed(
 }
 
 pub fn quest_9940_counts_a_prime_kill_and_not_a_lower_rank_kill_through_the_real_tables_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let rows =

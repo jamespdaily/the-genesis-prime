@@ -136,7 +136,7 @@ insert into server_proxy (spell4_base_id, phase, spell4_id, source) values (9999
 }
 
 pub fn a_database_section_reads_the_pool_it_is_given_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["coverage"])
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
@@ -162,7 +162,7 @@ pub fn a_database_section_reads_the_pool_it_is_given_test() -> Nil {
 }
 
 pub fn the_coverage_run_holds_one_pool_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["coverage"])
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])

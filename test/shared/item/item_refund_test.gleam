@@ -61,7 +61,7 @@ fn shared_item_of(frame: Frame) -> SharedItem {
 }
 
 pub fn refund_records_match_the_client_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   // GameFormula 1205 holds 7,200,000 (2 hours) in its first integer and zero elsewhere, and is

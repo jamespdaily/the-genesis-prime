@@ -6,7 +6,7 @@
 %% that started the node, which reads the node's output and exit status from its
 %% mailbox, so every call here is made by that process.
 -module(serving_node_ffi).
--export([start/2, await_output/2, terminate/1, await_exit/1, output/1, root_ended/0]).
+-export([start/2, start/3, await_output/2, terminate/1, await_exit/1, output/1, root_ended/0]).
 
 %% Whether the application's root has ended: the node sets its status to stopping
 %% before it stops the application, so a node that is stopping may still have
@@ -18,11 +18,17 @@ root_ended() ->
 %% and value pairs added to the test VM's own. A guardian ends the node when the
 %% process that started it ends, however it ends.
 start(Module, Environment) ->
+    start(Module, Environment, []).
+
+%% As start/2, with Arguments after -extra, where the node's program reads them
+%% (argv).
+start(Module, Environment, Arguments) ->
     Erl = filename:join([code:root_dir(), "bin", "erl"]),
     Paths = fresh_node_ffi:project_paths(),
     Eval = "genesis_prime@@main:run(" ++ binary_to_list(Module) ++ ")",
     Port = open_port({spawn_executable, Erl},
-                     [{args, ["-noshell", "-pa" | Paths] ++ ["-eval", Eval]},
+                     [{args, ["-noshell", "-pa" | Paths] ++ ["-eval", Eval]
+                           ++ extra(Arguments)},
                       {env, fixed_seed_ffi:node_environment()
                             ++ database_support_ffi:environment(Environment)},
                       exit_status, stderr_to_stdout, binary]),
@@ -35,6 +41,9 @@ start(Module, Environment) ->
         end
     end),
     {node, Port, OsPid}.
+
+extra([]) -> [];
+extra(Arguments) -> ["-extra" | [binary_to_list(Argument) || Argument <- Arguments]].
 
 %% Whether the node printed Text before it ended. The wait has no limit of its
 %% own: a node that neither prints it nor ends keeps the test waiting, and the

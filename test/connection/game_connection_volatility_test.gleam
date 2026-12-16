@@ -321,7 +321,7 @@ fn engineer_holding(blasts blasts: Int) -> #(game_connection.State, Int, Int) {
 }
 
 pub fn electrocute_drops_the_volatility_bar_at_each_pulse_and_ends_when_it_cannot_pay_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   [
     Channel(
       name: "8.1",

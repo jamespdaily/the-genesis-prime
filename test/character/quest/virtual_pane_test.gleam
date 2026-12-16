@@ -81,7 +81,7 @@ fn class_of(
 const crystal_guardian = 11_925
 
 pub fn an_unlinked_type_32_slot_counts_by_its_pane_only_where_every_such_slot_of_its_quest_has_a_standing_creature_the_server_fights_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let scenes = [
     Scene(
       name: "a creature of the pane stands and is fought, though the pane's other creature (11924) has no stored row",

@@ -293,7 +293,7 @@ fn charged_to_level_1(
 }
 
 pub fn surge_then_quick_draw_casts_76002_and_pays_25_spell_power_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(state, _, _) = surging()
   let #(_, steps) = press(state:, bag_index: quick_draw, ms: 4000)
   let all = frames(steps:)
@@ -306,7 +306,7 @@ pub fn surge_then_quick_draw_casts_76002_and_pays_25_spell_power_test() -> Nil {
 }
 
 pub fn four_surged_quick_draws_spend_spell_power_to_0_and_end_surge_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(state, unit_id, surge_cast_id) = surging()
   let #(state, presses) = quick_draws(state:, count: 4)
   assert list.map(presses, fn(steps) { spell_power(frames: frames(steps:)) })
@@ -360,7 +360,7 @@ pub fn four_surged_quick_draws_spend_spell_power_to_0_and_end_surge_test() -> Ni
 }
 
 pub fn a_surged_charged_shot_pays_25_at_the_opening_press_and_nothing_at_release_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(state, _, _) = surging()
   let #(state, opening) = charged_to_level_1(state:, ms: 4000, after_ms: 600)
   let opened_frames = connection_support.written(taken: opening)
@@ -378,7 +378,7 @@ pub fn a_surged_charged_shot_pays_25_at_the_opening_press_and_nothing_at_release
 }
 
 pub fn a_surged_charged_shot_at_25_ends_surge_and_its_key_up_fires_the_surged_stage_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(state, unit_id, surge_cast_id) = surging()
   let #(state, _) = quick_draws(state:, count: 3)
   let #(state, opening) = charged_to_level_1(state:, ms: 13_000, after_ms: 600)
@@ -410,7 +410,7 @@ pub fn a_surged_charged_shot_at_25_ends_surge_and_its_key_up_fires_the_surged_st
 }
 
 pub fn after_surge_ends_mid_charge_a_bag_press_casts_plain_charged_shot_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(state, _, _) = surging()
   let #(state, _) = quick_draws(state:, count: 3)
   let #(state, _) = charged_to_level_1(state:, ms: 13_000, after_ms: 600)
@@ -427,7 +427,7 @@ pub fn after_surge_ends_mid_charge_a_bag_press_casts_plain_charged_shot_test() -
 }
 
 pub fn a_surged_charged_shot_press_under_its_open_threshold_pays_nothing_more_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(state, _, _) = surging()
   let #(state, _) = press_once(state:, bag_index: charged_shot, ms: 4000)
   let #(_, again) = press_once(state:, bag_index: charged_shot, ms: 4100)
@@ -442,7 +442,7 @@ pub fn a_surged_charged_shot_press_under_its_open_threshold_pays_nothing_more_te
 }
 
 pub fn a_held_quick_draw_swaps_at_each_repeat_while_surge_holds_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(state, _, _) = surging()
   let #(state, down) = key(state:, bag_index: quick_draw, held: 1, ms: 4000)
   let #(state, steps) =
@@ -463,7 +463,7 @@ pub fn a_held_quick_draw_swaps_at_each_repeat_while_surge_holds_test() -> Nil {
 }
 
 pub fn a_spellslinger_entry_lists_its_alternates_in_the_ability_book_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(_, entered) = entered()
   let entry = connection_support.written(taken: entered)
   let assert [tiers_frame] =
@@ -522,7 +522,7 @@ pub fn a_spellslinger_entry_lists_its_alternates_in_the_ability_book_test() -> N
 }
 
 pub fn a_second_surge_press_ends_surge_and_quick_draw_casts_plain_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let #(state, unit_id, surge_cast_id) = surging()
   let #(state, steps) = press(state:, bag_index: spell_surge, ms: 4000)
   assert connection_support.decoded(

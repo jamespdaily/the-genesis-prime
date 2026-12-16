@@ -42,7 +42,7 @@ fn milestone_days() -> List(Int) {
 }
 
 pub fn daily_login_records_match_the_client_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let rows = daily_login_reward.all(tables)
@@ -80,7 +80,7 @@ pub fn daily_login_records_match_the_client_test() -> Nil {
 }
 
 pub fn every_row_of_the_table_is_classified_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let rows = daily_login_reward.all(tables)

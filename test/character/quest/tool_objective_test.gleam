@@ -100,7 +100,7 @@ fn selected(
 }
 
 pub fn the_tool_load_check_refuses_each_row_a_press_could_not_finish_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   list.each(cases(), fn(row) {
     use tables <- fixture_tables.changes(edits: row.edits)
     let result =
@@ -306,7 +306,7 @@ fn cases() -> List(Case) {
 }
 
 pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(_, rows) = migrated()
   let ids =

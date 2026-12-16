@@ -50,7 +50,7 @@ import unitest
 /// - a chunk border reads the same from both chunks (0x14037d790: the border
 ///   vertices are shared), for 100 borders in each of the Western and Eastern files.
 pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -156,7 +156,7 @@ fn placed_over_the_real_ground() -> RealPlacement {
 /// World 22's markers 29628 and 45150 (ring radii 79.9 and 115, height -798.837) have
 /// rings that reach raw 0x1FFF cells, a floor 225 below the marker.
 pub fn a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_ring_band_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -215,7 +215,7 @@ pub fn a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_
 /// asked to stand on the ground: every placed row on its ring, over the real ground
 /// files, keeps the marker's height whatever ground lies under or over the slot.
 pub fn a_ring_creature_of_a_marker_off_the_ground_keeps_the_markers_height_over_the_real_ground_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -270,7 +270,7 @@ fn centre_rows_of(
 /// the band test's. A marker whose centre is more than 2 m off the ground read, or has none, is
 /// not asked to. Over the real tables, ground files and world database.
 pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -307,7 +307,7 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
 /// gaps name (`objective_spawn.gaps`): of every placed row, and of the receiver stands outside
 /// World 3460 by world.
 pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -359,7 +359,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
 /// at a circle that lies within the circle's radius of another it stands at. The tolerance is
 /// the 32-bit float a position is.
 pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -397,7 +397,7 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
 /// 44702 10, 10, 1.618. The 21 slots of 33429 are its 18 and the 3 receivers of Quest2 8156
 /// to 8164, one unit of three creatures, which stand on the ring and widen nothing.
 pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -509,7 +509,7 @@ fn asks_of_the_client(tables tables: table_store.Tables) -> List(Ask) {
 /// objectives are not dealt over several markers. The kill-plus-click pair on one marker and
 /// creature is quest 6591's Pyrius Octavian (Creature2 51440, marker 40836) alone.
 pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -575,7 +575,7 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
 /// decimals it writes, and the float32 column). Any other such row stands within the 2 m the
 /// client lifts a unit by.
 pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))

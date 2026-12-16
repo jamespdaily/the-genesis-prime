@@ -232,7 +232,7 @@ fn where(
 }
 
 pub fn every_creature_an_objective_lists_is_counted_by_its_use_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let linked = linked_by_their_rows(tables:)

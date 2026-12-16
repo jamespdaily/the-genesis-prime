@@ -10,12 +10,14 @@ import gleam/option.{Some}
 import gleam/string
 import root/ask_support
 import simplifile
+import support/already_there
 import support/driven_time
 import support/fixed_seed
 import support/mailbox_support
 import support/recording_support
 import tools/open_wait
 import tools/owned_test
+import tools/test_shard
 
 pub fn a_body_past_its_deadline_returns_its_value_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -63,7 +65,7 @@ pub fn the_deadline_warning_names_the_open_waits_innermost_first_test() -> Nil {
 pub fn the_build_warning_names_the_open_keys_test() -> Nil {
   use <- owned_test.run(10_000)
   assert owned_test.build_warning(test_name: "m:f", open: ["b", "a"])
-    == "check WARNING: test m:f has a one-time build open past 120000 ms: a > b"
+    == "check WARNING: test m:f has a one-time build open past 30000 ms: a > b"
     as "build b opened inside build a, so the keys read outermost first"
 }
 
@@ -219,4 +221,59 @@ pub fn a_run_leaves_its_owners_mailbox_as_it_was_test() -> Nil {
     as "a script issued after the body returned is still handed out"
   assert mailbox_support.queued(process.self()) == after_a_body_that_took_one
     as "a seed issued after the body returned is told to nothing"
+}
+
+@external(erlang, "owned_test_ffi", "run_unless_skipped")
+fn skipped_or_returned(body: fn() -> a) -> Result(a, Nil)
+
+pub fn a_test_outside_the_shard_is_reported_skipped_and_runs_no_body_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let module = "platform/socket/owned_test_test"
+  let own = test_shard.owner(module:, count: 3)
+  let other = own % 3 + 1
+  let before = mailbox_support.queued(process.self())
+  let reached = process.new_subject()
+  let outside =
+    skipped_or_returned(fn() {
+      owned_test.run_in_shard(
+        shard: Some(#(other, 3)),
+        timeout_ms: 10_000,
+        body: fn() {
+          process.send(reached, "the body ran")
+          7
+        },
+      )
+    })
+  assert outside == Error(Nil)
+    as "a test of another shard ends as unitest's skip, which the runner reports"
+  assert mailbox_support.queued(process.self()) == before
+    as "the body of a test outside the shard never ran: it sent nothing"
+  let inside =
+    skipped_or_returned(fn() {
+      owned_test.run_in_shard(
+        shard: Some(#(own, 3)),
+        timeout_ms: 10_000,
+        body: fn() {
+          process.send(reached, "the body ran")
+          7
+        },
+      )
+    })
+  assert inside == Ok(7) as "a test of the shard runs and returns"
+  assert mailbox_support.queued(process.self()) == before + 1
+    as "the body of a test inside the shard ran once"
+  assert already_there.message(
+      from: reached,
+      because: "the body sent it before it returned, and the caller took the end after",
+    )
+    == "the body ran"
+  let none =
+    skipped_or_returned(fn() {
+      owned_test.run_in_shard(
+        shard: option.None,
+        timeout_ms: 10_000,
+        body: fn() { 8 },
+      )
+    })
+  assert none == Ok(8) as "a run with no shard runs every test"
 }

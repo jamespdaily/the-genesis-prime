@@ -59,7 +59,7 @@ pub fn default_attack_spell_is_chosen_by_class_and_weapon_test() -> Nil {
 }
 
 pub fn every_playable_classs_attacks_plan_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -115,7 +115,7 @@ fn load_without(
 }
 
 pub fn playable_classes_have_both_attack_spells_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   assert load_without(spell4_id: 1) |> result.is_ok
     as "a load missing no attack spell's row loads"
   list.each(attacks, fn(row) {

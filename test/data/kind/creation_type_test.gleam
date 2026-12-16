@@ -69,7 +69,7 @@ pub fn creation_type_accepts_0_to_25_only_test() -> Nil {
 }
 
 pub fn creation_type_reads_every_row_of_the_real_table_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let rows = creature2.all(client_tables.shared())
   assert list.length(rows) == 56_369 as "Creature2.tbl holds 56,369 rows"

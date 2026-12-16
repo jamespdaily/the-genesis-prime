@@ -782,7 +782,7 @@ fn holds_a_chance(
 }
 
 pub fn every_periodic_heal_row_of_an_ability_pressed_at_a_player_is_read_as_a_ticking_heal_at_the_primary_target_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -848,7 +848,7 @@ pub fn every_periodic_heal_row_of_an_ability_pressed_at_a_player_is_read_as_a_ti
 }
 
 pub fn no_heal_row_of_the_clients_tables_holds_a_type_37_prerequisite_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -996,7 +996,7 @@ fn tree_heals(
 /// targetFlags 5, delay 0, no tickTime).
 /// Flash's Proxy row 180600 (flags 5) keeps its reading, a child on the caster.
 pub fn the_five_abilities_with_a_friendly_area_of_a_built_order_read_their_area_heals_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   list.each(
@@ -1074,7 +1074,7 @@ fn tree_proxies(
 /// HealShields 174070 (delay 10, so not an instant row), and the Proxy rows and the periodic heal 85062 of Mental Boon 33257 and Astral
 /// Infusion 35870, whose areas are ordered by health too and whose Proxies start on the caster.
 pub fn the_six_abilities_with_a_friendly_area_ordered_by_health_read_their_area_heals_and_the_proxy_ones_stay_as_they_were_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   list.each(
@@ -1235,7 +1235,7 @@ pub fn a_friendly_area_heal_behind_a_gate_the_strike_cannot_check_for_an_ally_ke
 /// the potion's place, which finds allies (mechanic 7, an area of order 1), so the potions
 /// are planned.
 pub fn a_healing_potions_area_heal_is_read_as_the_casters_own_heal_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = spell_plan.sources_of(tables:)

@@ -181,7 +181,7 @@ pub fn gate_fewer_than_six_classes_fails_test() -> Nil {
 /// 6 classes) with class, spell id, result and the live-sample flag, and each class has a
 /// spell the real client checks.
 pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let assert Ok(text) = simplifile.read(baseline_file)
     as "the baseline file is committed"

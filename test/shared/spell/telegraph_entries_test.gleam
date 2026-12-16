@@ -386,7 +386,7 @@ pub fn a_target_rows_entries_name_the_target_and_its_place_at_the_start_test() -
 }
 
 pub fn every_spells_entries_fit_the_wire_counts_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // The 0x7ff's counts are 8 bits (`opcode.0x7ff`): no spell of the client's table makes
   // more than 255 entries in either list, with a creature and a target both placed.

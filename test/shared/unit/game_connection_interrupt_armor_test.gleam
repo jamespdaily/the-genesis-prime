@@ -135,7 +135,7 @@ fn spectral_form_until(
 }
 
 pub fn an_esper_pressing_spectral_form_shows_one_interrupt_armor_for_five_seconds_to_itself_and_its_viewers_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let state = esper_in_a_fight()
   // The child's armor starts in the press's own millisecond or just after it and ends
@@ -170,7 +170,7 @@ pub fn an_esper_pressing_spectral_form_shows_one_interrupt_armor_for_five_second
 }
 
 pub fn a_viewer_arriving_while_the_armor_holds_is_created_with_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(holding, _) =
     spectral_form_until(state: esper_in_a_fight(), until_ms: 5900)

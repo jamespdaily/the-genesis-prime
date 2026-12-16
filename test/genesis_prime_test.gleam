@@ -5,19 +5,19 @@ import gleam/bool
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/result
 import gleam/string
 import gleam/time/duration
 import gleam/time/timestamp
 import shared/creature/spawn_support
-import simplifile
 import support/character_tables
-import support/chosen_tests
 import support/client_tables
+import support/fixed_seed
 import support/fixture_tables
+import support/item_sweep_support
 import support/literal_area
 import support/module_preload
 import support/spell_tables
+import support/world_content_support
 import tools/owned_test
 import unitest
 
@@ -87,23 +87,20 @@ import unitest
 /// Each phase of the warm-up prints a line when it ends (`warm_up_phase`), so the
 /// log of a run killed in it names the phase it was in.
 ///
-/// With `GENESIS_TEST_DIRECTORY` set to a folder, unitest reads its tests from that
-/// folder instead of `test`: `./check part gleam-test K/N` builds a folder of symlinks
-/// to the files of shard K of N, and the first run and the serial run both read it.
+/// With `GENESIS_TEST_SHARD=K/N`, a test of a module that shard K of N does not own is
+/// skipped before its body starts (`owned_test.run`, `tools/test_shard`): `./check part
+/// gleam-test K/N` sets it for its first run and its serial run.
 ///
-/// With `GENESIS_TEST_FILES` set to test files separated by spaces
-/// (`GENESIS_TEST_FILES="test/a_test.gleam test/b_test.gleam" gleam test`), one run
-/// reads only those files, from a folder of links as a shard's is; a name that is
-/// not a file ends the run at once, before the tables are warmed.
+/// One file is run by unitest's positional filter (`gleam test -- test/a_test.gleam`,
+/// or `test/a_test.gleam:LINE` for one test); `scripts/workflow/run_tests` runs several
+/// files one after the other. The runner ends a test that passes 60 s
+/// (`owned_test.runner_limit_ms`) and names it, with its file and line, in its report.
 ///
 /// With `GENESIS_LITERAL_PEAK_FILE` set to a file, the run keeps the literal
 /// allocator's highest carriers size in it (`literal_area`), which `./check`
 /// reads when the run has ended.
 pub fn main() -> Nil {
-  let test_directory =
-    shard_directory()
-    |> result.lazy_or(fn() { chosen_test_directory(argv.load().arguments) })
-    |> result.unwrap(unitest.default_options().test_directory)
+  let arguments = argv.load().arguments
   case envoy.get("GENESIS_LITERAL_PEAK_FILE") {
     Ok(file) -> literal_area.record_peak(into: file)
     Error(Nil) -> Nil
@@ -112,7 +109,7 @@ pub fn main() -> Nil {
     let _plans = spell_tables.fixture_plans()
     Nil
   })
-  case runs_chosen_tests(argv.load().arguments) {
+  case runs_chosen_tests(arguments) {
     True -> Nil
     False -> {
       warm_up_phase("preload", module_preload.load_project)
@@ -139,28 +136,62 @@ pub fn main() -> Nil {
       })
     }
   }
-  unitest.run(
-    unitest.Options(
-      ..unitest.default_options(),
-      test_directory:,
-      ignored_tags: list.append(
-        skipped_when_set("GENESIS_TEST_SKIP_SERIAL", tag: "serial"),
-        list.flatten([
-          skipped_when_set("GENESIS_TEST_SKIP_WORLD_DATA", tag: "world_data"),
-          skipped_when_set("GENESIS_TEST_SKIP_REAL_START", tag: "real_start"),
-          skipped_when_set("GENESIS_TEST_SKIP_BOT_MEASURE", tag: "bot_measure"),
-          skipped_when_set("GENESIS_TEST_SKIP_CLIENT_ROWS", tag: "client_rows"),
-          skipped_when_set("GENESIS_TEST_SKIP_REAL_TABLES", tag: "real_tables"),
-          skipped_when_set("GENESIS_TEST_SKIP_SPELL_SWEEP", tag: "spell_sweep"),
-          skipped_when_set(
-            "GENESIS_TEST_SKIP_VENDOR_SWEEP",
-            tag: "vendor_sweep",
-          ),
-          skipped_when_set("GENESIS_TEST_SKIP_ITEM_SWEEP", tag: "item_sweep"),
-        ]),
-      ),
-    ),
-  )
+  list.each(ahead_phases(arguments), run_ahead_phase)
+  unitest.defaults()
+  |> unitest.ignored_tags(skipped_tags(get: envoy.get, arguments:))
+  |> unitest.timeout(duration.milliseconds(owned_test.runner_limit_ms))
+  |> unitest.run
+}
+
+/// The one-time builds a run of one tag makes before the runner starts, as warm-up phases
+/// named by the tag: the runner's limit (`owned_test.runner_limit_ms`) runs the whole time a
+/// test is open, and a build a test pays for is thrown away when the runner ends that test, so
+/// a build that takes most of the limit is made here, as a full run makes its tables, and each
+/// test of the part then runs under the limit by its own work. The item sweep's run (the
+/// items of every spell, 56 s alone) is such a build, and so is the world content of the
+/// world-data part (210 s on a CI run, which the part's first test paid for).
+pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
+  let tags = tags_asked(arguments)
+  list.filter(["item_sweep", "world_data"], list.contains(tags, _))
+}
+
+/// The tags a run asks for: the argument after each `--tag`.
+fn tags_asked(arguments: List(String)) -> List(String) {
+  case arguments {
+    ["--tag", tag, ..rest] -> [tag, ..tags_asked(rest)]
+    [_, ..rest] -> tags_asked(rest)
+    [] -> []
+  }
+}
+
+fn run_ahead_phase(phase: String) -> Nil {
+  case phase {
+    "item_sweep" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !client_tables.present(), return: Nil)
+        // The run's connections take seeds named after a test body; this build
+        // has none, so the calling process is the body of the run's own name.
+        fixed_seed.enter(
+          name: "item_sweep_run",
+          salt: fixed_seed.salt(),
+          log: fixed_seed.new_log(),
+        )
+        let _run = item_sweep_support.run_of_all()
+        Nil
+      })
+    "world_data" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !world_content_support.present(), return: Nil)
+        fixed_seed.enter(
+          name: "world_data_run",
+          salt: fixed_seed.salt(),
+          log: fixed_seed.new_log(),
+        )
+        let _selection = world_content_support.selection()
+        Nil
+      })
+    _ -> Nil
+  }
 }
 
 /// The line a run prints when a warm-up phase ends, which the repeat job reads
@@ -200,14 +231,6 @@ fn warm_client_tables() -> Nil {
   Nil
 }
 
-/// The folder `GENESIS_TEST_DIRECTORY` names, when it is set to one.
-fn shard_directory() -> Result(String, Nil) {
-  case envoy.get("GENESIS_TEST_DIRECTORY") {
-    Ok("") | Error(Nil) -> Error(Nil)
-    Ok(directory) -> Ok(directory)
-  }
-}
-
 fn runs_chosen_tests(arguments: List(String)) -> Bool {
   list.any(arguments, fn(argument) {
     string.starts_with(argument, "--test")
@@ -215,38 +238,91 @@ fn runs_chosen_tests(arguments: List(String)) -> Bool {
   })
 }
 
-/// The folder unitest reads its tests from when the run names test files: one
-/// as an argument (`test/x_test.gleam` or `test/x_test.gleam:LINE`), the module
-/// of `--test=a/x_test.name`, or several in `GENESIS_TEST_FILES`, separated by
-/// spaces (`chosen_tests.files_named`; a run by `--tag` reads every file). unitest takes one file name as an argument and filters to it, so
-/// several files are named in the variable and the run is given none: the
-/// folder holds exactly those files (`chosen_tests`). A name that is not a file
-/// ends the run before any test runs. Anything else gives `Error(Nil)`, and the
-/// run reads the whole `test` folder.
-fn chosen_test_directory(arguments: List(String)) -> Result(String, Nil) {
-  let files =
-    chosen_tests.files_named(
-      arguments:,
-      files_variable: result.unwrap(envoy.get("GENESIS_TEST_FILES"), ""),
-    )
-  use <- bool.guard(when: files == [], return: Error(Nil))
-  let assert Ok(root) = simplifile.current_directory()
-    as "the working directory is known"
-  case chosen_tests.directory(files:, root:, into: "build/chosen_tests") {
-    Ok(directory) -> Ok(directory)
-    Error(chosen_tests.NoSuchFile(name:)) ->
-      panic as { "the test file " <> name <> " is not a file under test/" }
-    Error(chosen_tests.FolderFailed(reason:)) ->
-      panic as {
-        "the folder of the chosen test files could not be made: "
-        <> simplifile.describe_error(reason)
-      }
-  }
-}
-
-fn skipped_when_set(variable: String, tag tag: String) -> List(String) {
-  case envoy.get(variable) {
+fn skipped_when_set(
+  get: fn(String) -> Result(String, Nil),
+  variable variable: String,
+  tag tag: String,
+) -> List(String) {
+  case get(variable) {
     Ok("1") -> [tag]
     _ -> []
   }
+}
+
+/// The tags the first run skips: the tag of each skip setting that is set to 1, and
+/// `planted_hang` always (the fixture of the test that a hung test is ended runs only
+/// when that tag is asked for). A run that asks for a tag or a test by name skips none.
+pub fn skipped_tags(
+  get get: fn(String) -> Result(String, Nil),
+  arguments arguments: List(String),
+) -> List(String) {
+  case runs_chosen_tests(arguments) {
+    True -> []
+    False ->
+      list.flat_map(skip_settings, fn(setting) {
+        skipped_when_set(get, variable: setting.0, tag: setting.1)
+      })
+      |> list.append(["planted_hang"])
+  }
+}
+
+/// The skip setting of each tag, in the order the tags are listed.
+const skip_settings = [
+  #("GENESIS_TEST_SKIP_SERIAL", "serial"),
+  #("GENESIS_TEST_SKIP_WORLD_DATA", "world_data"),
+  #("GENESIS_TEST_SKIP_REAL_START", "real_start"),
+  #("GENESIS_TEST_SKIP_BOT_MEASURE", "bot_measure"),
+  #("GENESIS_TEST_SKIP_CLIENT_ROWS", "client_rows"),
+  #("GENESIS_TEST_SKIP_REAL_TABLES", "real_tables"),
+  #("GENESIS_TEST_SKIP_SPELL_SWEEP", "spell_sweep"),
+  #("GENESIS_TEST_SKIP_VENDOR_SWEEP", "vendor_sweep"),
+  #("GENESIS_TEST_SKIP_ITEM_SWEEP", "item_sweep"),
+]
+
+pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert ahead_phases(["--tag", "item_sweep", "--no-color"]) == ["item_sweep"]
+    as "the item sweep's one-time build is made before the runner's limit starts counting"
+  assert ahead_phases(["--no-color"]) == []
+    as "the first run builds no sweep ahead"
+  assert ahead_phases(["--tag", "serial"]) == []
+    as "another tag's run builds none"
+  assert ahead_phases(["--tag", "world_data"]) == ["world_data"]
+    as "the world-data part's world content is built before the runner's limit starts counting"
+  assert ahead_phases(["--tag", "vendor_sweep"]) == []
+    as "the other sweeps' runs build none"
+  assert ahead_phases(["--test", "a/b_test.c_test"]) == []
+    as "a run of one test by name builds none"
+}
+
+pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {
+  use <- owned_test.run(5000)
+  let all_set = fn(_variable) { Ok("1") }
+  let none_set = fn(_variable) { Error(Nil) }
+  assert skipped_tags(get: all_set, arguments: [])
+    == list.append(list.map(skip_settings, fn(row) { row.1 }), ["planted_hang"])
+    as "each setting set to 1 skips its tag in the first run, and the planted hang is always skipped"
+  assert skipped_tags(get: none_set, arguments: []) == ["planted_hang"]
+    as "no setting skips only the planted hang"
+  list.each(skip_settings, fn(row) {
+    let only_this = fn(variable) {
+      case variable == row.0 {
+        True -> Ok("1")
+        False -> Error(Nil)
+      }
+    }
+    assert skipped_tags(get: only_this, arguments: [])
+      == [row.1, "planted_hang"]
+      as { row.0 <> " set to 1 skips " <> row.1 }
+    let zero = fn(_variable) { Ok("0") }
+    assert skipped_tags(get: zero, arguments: []) == ["planted_hang"]
+      as "a setting that is not 1 skips nothing"
+  })
+  assert skipped_tags(get: all_set, arguments: ["--tag", "serial"]) == []
+    as "a run of a tag runs it whatever its setting, which is how each part of ./check runs its tag"
+  assert skipped_tags(get: all_set, arguments: ["--tag", "planted_hang"]) == []
+    as "the planted hang runs when its tag is asked for"
+  assert skipped_tags(get: all_set, arguments: ["--test", "a/b_test.c_test"])
+    == []
+    as "a run of a test by name skips no tag"
 }

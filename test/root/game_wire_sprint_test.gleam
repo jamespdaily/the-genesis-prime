@@ -58,7 +58,7 @@ fn speeds_of(frames frames: List(Frame), unit unit: Int) -> List(Float) {
 }
 
 pub fn entry_out_of_combat_at_setting_2_sends_the_cast_and_property_100_1_5_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) { settings })
@@ -107,7 +107,7 @@ fn sprint_cast_id(events events: List(game_client.CastEvent)) -> Int {
 }
 
 pub fn combat_entry_sends_0x7fe_and_property_100_1_0_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     world_with_a_dagun_on(tables: character_tables.shared(), blow: None, time:)

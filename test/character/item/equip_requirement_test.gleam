@@ -343,7 +343,7 @@ pub fn the_table_load_fails_when_a_prerequisite_or_item_special_an_item_names_is
 }
 
 pub fn the_clients_items_name_only_prerequisites_and_item_specials_it_holds_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   assert list.flat_map(item_property.requirements(), fn(requirement) {

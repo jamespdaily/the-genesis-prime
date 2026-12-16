@@ -448,7 +448,7 @@ fn children_of(
 }
 
 pub fn every_planned_spell_holds_exactly_the_rows_read_row_keeps_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let effects = spell4_effects.all(tables)

@@ -104,7 +104,7 @@ fn visit(
 }
 
 pub fn every_type_17_objective_of_a_quest_is_done_by_standing_in_the_zone_it_names_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let slots = type_17_slots(tables:)

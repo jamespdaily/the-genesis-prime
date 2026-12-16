@@ -3265,8 +3265,8 @@ fn plan_restricts_its_caster(spell spell: Spell) -> Bool {
 /// every Spell4 row the plan keeps; Spell4 46820 and 69798 hold both halves, so the
 /// population is not empty.
 pub fn no_spell_that_lands_a_change_on_another_player_and_restricts_its_caster_has_a_second_go_test() -> Nil {
-  // deadline: measured about 4 s here, 120 s for a loaded machine: it plans every Spell4 row of the client's tables
-  use <- owned_test.run(120_000)
+  // deadline: measured about 4 s here, 60 s (the runner's limit) for a loaded machine: it plans every Spell4 row of the client's tables
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
@@ -3301,7 +3301,7 @@ pub fn no_spell_that_lands_a_change_on_another_player_and_restricts_its_caster_h
 }
 
 pub fn the_rows_a_node_lists_on_a_player_a_press_names_are_the_changes_the_ledger_is_told_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

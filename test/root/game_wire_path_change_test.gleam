@@ -72,7 +72,7 @@ fn up_to_the_path(frames frames: List(Frame)) -> List(Frame) {
 }
 
 pub fn a_path_change_on_the_real_socket_sends_the_frames_in_order_and_a_refusal_sends_one_0x06b3_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) { settings })

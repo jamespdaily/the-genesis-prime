@@ -124,7 +124,7 @@ pub fn loadable_names_a_multiplier_that_is_not_finite_test() -> Nil {
 }
 
 pub fn the_derived_damage_effects_of_every_spell_are_its_type_8_rows_in_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = spell4_effects.all(tables)
@@ -167,7 +167,7 @@ pub fn the_derived_damage_effects_of_every_spell_are_its_type_8_rows_in_order_te
 }
 
 pub fn every_spell_whose_target_row_masks_no_state_passes_the_target_check_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.with_content_tables()

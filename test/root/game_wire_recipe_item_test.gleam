@@ -64,7 +64,7 @@ fn ids(frames frames: List(Frame)) -> List(Int) {
 }
 
 pub fn a_recipe_item_teaches_through_the_whole_server_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     login_support.start_with(time:, change: fn(settings) { settings })

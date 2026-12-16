@@ -114,6 +114,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/string
+import tools/owned_test
 
 /// A file the rule does not read, and why.
 pub type Exception {
@@ -578,6 +579,10 @@ pub fn genuine_real_time() -> List(Exception) {
       "starts the release's own node, whose processes cannot take the test's clock",
     ),
     Exception(
+      "test/root/runner_timeout_test.gleam",
+      "starts the test program in a VM of its own to see the runner end a test that hangs at its limit, which only a real wait of the runner can show",
+    ),
+    Exception(
       "test/root/table_loader/server_table_test.gleam",
       "starts a node of its own, whose processes cannot take the test's clock",
     ),
@@ -681,6 +686,14 @@ pub type Rule {
   EventualProbe
   /// A public test function that does not start with `use <- owned_test.run(`.
   TestBody
+  /// A call of `owned_test.run` whose deadline is a literal over `limit_ms`, the runner's
+  /// limit on one test: the runner ends such a test at the limit, so a longer deadline
+  /// would never be reached.
+  DeadlineLimit(
+    limit_ms: Int,
+    long: List(LongTest),
+    part_limits: List(#(String, Int)),
+  )
   /// A pong read (`game_client.read_until_pong`, `read_through_pong`) in a function not on
   /// the list `listed`, a listed function that reads none, and a list that is not exactly
   /// `most_rows` long, in order, once each.
@@ -718,6 +731,7 @@ pub fn rules() -> List(Rule) {
     RealClock(exceptions: exceptions()),
     EventualProbe,
     TestBody,
+    deadline_limit(),
     PongBarrier(listed: parse_list(text: source.read(list_path)), most_rows:),
     ReceiveBound(exceptions: receive_exceptions()),
   ]
@@ -729,6 +743,7 @@ pub fn name(rule rule: Rule) -> String {
     RealClock(..) -> "real clock"
     EventualProbe -> "eventual probe"
     TestBody -> "test body"
+    DeadlineLimit(..) -> "deadline limit"
     PongBarrier(..) -> "pong barrier"
     ReceiveBound(..) -> "receive bound"
   }
@@ -748,6 +763,8 @@ pub fn breaches(
     }
     EventualProbe -> list.flat_map(files, probe_breaches)
     TestBody -> list.flat_map(files, test_body_breaches)
+    DeadlineLimit(limit_ms:, long:, part_limits:) ->
+      list.flat_map(files, deadline_breaches(_, limit_ms, long, part_limits))
     PongBarrier(listed:, most_rows:) ->
       pong_breaches(files:, listed:, most_rows:)
     ReceiveBound(exceptions:) ->
@@ -763,7 +780,8 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
         repository.sources(["test"]),
         repository.erlang_sources(["test"]),
       )
-    EventualProbe | TestBody | PongBarrier(..) -> repository.sources(["test"])
+    EventualProbe | TestBody | DeadlineLimit(..) | PongBarrier(..) ->
+      repository.sources(["test"])
   }
 }
 
@@ -945,6 +963,248 @@ fn starts_inside_the_helper(body: List(glance.Statement)) -> Bool {
     | [glance.Expression(_), ..]
     | [] -> False
   }
+}
+
+// ── The deadline limit ──────────────────────────────────────────────────────
+
+/// A test whose deadline may be over the runner's limit: it is the whole job of its check
+/// part, which ends its tests at a limit of its own (`part_limits` in `check`).
+pub type LongTest {
+  LongTest(
+    path: String,
+    function: String,
+    part: String,
+    ci_ms: Int,
+    reason: String,
+  )
+}
+
+/// The tests that may ask for a deadline over the runner's limit, each with its longest time on
+/// CI, which `check`'s limit for its part is three times (`part_limits`; the bot test's limit is
+/// the 1500 s wall cap's less). The world-data tests passed under the part's earlier limit of
+/// 150 s and their own time is not reported, so 150 s is their bound.
+pub fn long_tests() -> List(LongTest) {
+  [
+    LongTest(
+      "test/root/game_wire_quest_test.gleam",
+      "twelve_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test",
+      "bot-measure",
+      740_861,
+      "twelve bots on fresh servers one after the other, the part's whole job (run 49633918748)",
+    ),
+    LongTest(
+      "test/root/vendor_sweep_gate_part_test.gleam",
+      "gate_part_runs_on_fresh_databases_test",
+      "vendor-sweep",
+      89_000,
+      "the vendor gate on fresh databases, the part's whole job (run 49608692889)",
+    ),
+    LongTest(
+      "test/tools/fixture_tables_test.gleam",
+      "the_committed_files_are_what_the_generator_makes_from_the_client_test",
+      "client-suite",
+      190_000,
+      "the generator reads the client for every table, the part's whole job (run 49592353055)",
+    ),
+    LongTest(
+      "test/data/table/world_data_counts_test.gleam",
+      "no_started_trainer_fights_on_sight_test",
+      "world-data",
+      150_000,
+      "loads the world content on a cold run: passed under 150 s (run 49608692889)",
+    ),
+    LongTest(
+      "test/data/table/receiver_class_tables_test.gleam",
+      "the_coverage_run_lists_the_receiver_gaps_with_their_counts_test",
+      "world-data",
+      150_000,
+      "loads the world content on a cold run: passed under 150 s (run 49608692889)",
+    ),
+    LongTest(
+      "test/data/table/collect_source_tables_test.gleam",
+      "the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test",
+      "world-data",
+      74_000,
+      "loads the world content on a cold run: 73.9 s on CI (run 49650860675); it moves to a pure test with the other world-data files",
+    ),
+    LongTest(
+      "test/tools/coverage_test.gleam",
+      "the_coverage_run_states_25_service_link_leave_outs_naming_taxi_station_and_portal_test",
+      "world-data",
+      61_500,
+      "loads the world content on a cold run: 61.4 s on CI (run 49659349226); it moves to a pure test with the other world-data files",
+    ),
+    LongTest(
+      "test/data/table/world_data_counts_test.gleam",
+      "every_bind_place_names_a_world_row_test",
+      "world-data",
+      61_500,
+      "imports the world database's spawns and builds the content tables on a cold run: 61.4 s on CI (run 49663773325); it moves to a pure test with the other world-data files",
+    ),
+    LongTest(
+      "test/shared/creature/spawn_summon_test.gleam",
+      "every_creature2_row_summons_the_same_after_the_drop_test",
+      "world-data",
+      88_000,
+      "a whole-table sweep of every Creature2 row, not a measure: 88 s on CI in the real-tables part (run 49593137589), where the whole-table rule refuses a load, so it runs after whole_data.sweep in the nightly world-data run",
+    ),
+  ]
+}
+
+/// The part limits `check` names (`part_limits`, one row of part, milliseconds, tests and reason each).
+pub fn part_limits(check_text check_text: String) -> List(#(String, Int)) {
+  list.map(limit_rows(check_text:), fn(row) {
+    let assert [part, milliseconds, ..] = row
+    let assert Ok(limit) = int.parse(milliseconds)
+      as "a part limit is a number of milliseconds"
+    #(part, limit)
+  })
+}
+
+/// The tests each part limit of `check` is for (the third column of its row, their names
+/// separated by commas), which `check` lets run over 60 s in that part.
+pub fn part_long_tests(
+  check_text check_text: String,
+) -> List(#(String, List(String))) {
+  limit_rows(check_text:)
+  |> list.map(fn(row) {
+    let assert [part, _, tests, ..] = row
+    #(part, string.split(tests, ","))
+  })
+}
+
+/// The rows of `check`'s table of part limits, each split at its spaces into part,
+/// milliseconds, tests and the reason as one text.
+fn limit_rows(check_text check_text: String) -> List(List(String)) {
+  let assert Ok(#(_, after)) = string.split_once(check_text, "\npart_limits='")
+    as "check holds its table of part limits"
+  let assert Ok(#(rows, _)) = string.split_once(after, "'")
+    as "the table of part limits ends with a quote"
+  list.map(string.split(rows, "\n"), fn(row) { string.split(row, " ") })
+}
+
+/// The row over the real tree: the runner's limit, the listed tests and `check`'s part limits.
+pub fn deadline_limit() -> Rule {
+  DeadlineLimit(
+    limit_ms: owned_test.runner_limit_ms,
+    long: long_tests(),
+    part_limits: part_limits(check_text: source.read("check")),
+  )
+}
+
+/// Each call of `owned_test.run` whose deadline is a literal over the limit, unless its test is
+/// in `long` and the deadline is not over its part's limit.
+fn deadline_breaches(
+  file: SourceFile,
+  limit_ms: Int,
+  long: List(LongTest),
+  part_limits: List(#(String, Int)),
+) -> List(Breach) {
+  let module = syntax.parse(file)
+  let functions = syntax.function_starts(module)
+  let deadline_breaches =
+    syntax.calls(module)
+    |> list.filter_map(fn(call) {
+      case call.called {
+        syntax.CalledThroughVariable(variable: "owned_test", label: "run") ->
+          case
+            syntax.argument(
+              arguments: call.arguments,
+              label: "timeout_ms",
+              position: syntax.FirstArgument,
+            )
+          {
+            Some(glance.Int(value:, ..)) ->
+              case int.parse(string.replace(value, "_", "")) {
+                Ok(deadline) if deadline > limit_ms -> {
+                  let function =
+                    syntax.enclosing(functions:, offset: call.function.start)
+                  let allowed_up_to =
+                    list.find(long, fn(row) {
+                      row.path == file.path && row.function == function
+                    })
+                    |> result.try(fn(row) {
+                      list.key_find(part_limits, row.part)
+                    })
+                    |> result.unwrap(limit_ms)
+                  case deadline > allowed_up_to {
+                    True ->
+                      Ok(Breach(
+                        path: file.path,
+                        line: syntax.line_of(file.text, call.function.start),
+                        rule: "asks for a deadline of "
+                          <> int.to_string(deadline)
+                          <> " ms, over its limit of "
+                          <> int.to_string(allowed_up_to)
+                          <> " ms (the runner's, or its part's for a test in `long_tests`)",
+                      ))
+                    False -> Error(Nil)
+                  }
+                }
+                Ok(_) | Error(Nil) -> Error(Nil)
+              }
+            Some(_) | None -> Error(Nil)
+          }
+        syntax.CalledByName(..)
+        | syntax.CalledThroughVariable(..)
+        | syntax.CalledOtherwise -> Error(Nil)
+      }
+    })
+  list.append(deadline_breaches, listed_test_breaches(file:, module:, long:))
+  |> list.sort(fn(a, b) { int.compare(a.line, b.line) })
+}
+
+/// The tag a part's tests carry (`check` runs a part's tag alone): the part's name with `_` for
+/// `-`, except client-suite, whose tests are tagged client_rows.
+pub fn part_tag(part part: String) -> String {
+  case part {
+    "client-suite" -> "client_rows"
+    _ -> string.replace(part, "-", "_")
+  }
+}
+
+/// A test of `long` in this file that is not there, or that does not carry its part's tag: its
+/// part's run would not hold it, and the run would end it at the runner's limit.
+fn listed_test_breaches(
+  file file: SourceFile,
+  module module: glance.Module,
+  long long: List(LongTest),
+) -> List(Breach) {
+  list.filter(long, fn(row) { row.path == file.path })
+  |> list.filter_map(fn(row) {
+    case
+      list.find(module.functions, fn(f) { f.definition.name == row.function })
+    {
+      Error(Nil) ->
+        Ok(Breach(
+          path: file.path,
+          line: 1,
+          rule: row.function
+            <> " is listed in `long_tests` and is not a function of this file",
+        ))
+      Ok(definition) ->
+        case
+          list.flat_map(definition.definition.body, syntax.tags_of)
+          |> list.contains(part_tag(part: row.part))
+        {
+          True -> Error(Nil)
+          False ->
+            Ok(Breach(
+              path: file.path,
+              line: syntax.line_of(
+                file.text,
+                definition.definition.location.start,
+              ),
+              rule: row.function
+                <> " is listed in `long_tests` for the part "
+                <> row.part
+                <> " and does not carry its tag `"
+                <> part_tag(part: row.part)
+                <> "`, so the part's run would not hold it",
+            ))
+        }
+    }
+  })
 }
 
 // ── The pong barrier ────────────────────────────────────────────────────────

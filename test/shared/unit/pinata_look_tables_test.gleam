@@ -126,7 +126,7 @@ pub fn the_load_fails_when_the_default_creature_or_a_cash_creature_is_missing_te
 }
 
 pub fn every_chest_creature_of_the_client_tables_has_a_display_with_an_asset_path_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let creatures =

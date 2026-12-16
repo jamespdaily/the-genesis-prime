@@ -142,7 +142,7 @@ fn proxies_of(
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn every_type_221_proxy_is_a_default_or_an_ability_branch_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -194,7 +194,7 @@ fn names_another_spell(
 }
 
 pub fn every_branch_resolves_to_the_tier_1_row_of_its_base_and_never_to_the_same_numbered_spell4_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -333,7 +333,7 @@ fn rows_of_class(
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn every_proxy_row_falls_in_exactly_one_class_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -362,7 +362,7 @@ pub fn every_proxy_row_falls_in_exactly_one_class_test() -> Nil {
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn a_proxy_row_with_flag_zero_plans_its_spell4_id_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -391,7 +391,7 @@ pub fn a_proxy_row_with_flag_zero_plans_its_spell4_id_test() -> Nil {
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn a_proxy_row_with_flag_one_plans_the_tier_one_of_its_base_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -427,7 +427,7 @@ pub fn a_proxy_row_with_flag_one_plans_the_tier_one_of_its_base_test() -> Nil {
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn no_flag_zero_proxy_row_has_a_gate_naming_its_own_number_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -463,7 +463,7 @@ pub fn no_flag_zero_proxy_row_has_a_gate_naming_its_own_number_test() -> Nil {
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn a_periodic_proxy_names_its_second_value_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -534,7 +534,7 @@ fn measured_counts(tables tables: store.Tables) -> List(#(String, Int)) {
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn the_proxy_gap_text_takes_its_count_from_the_classification_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["client_rows", "gaps"])
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -571,7 +571,7 @@ pub fn the_proxy_gap_text_takes_its_count_from_the_classification_test() -> Nil 
 // Reads the client's own tables, so the test runs alone in the client-suite part of
 // `./check` (tag `client_rows`).
 pub fn the_proxy_fact_records_exist_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

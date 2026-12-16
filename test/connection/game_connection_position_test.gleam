@@ -96,7 +96,7 @@ fn impale_pressed(
 }
 
 pub fn impale_at_the_back_of_a_creature_starts_39427_on_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(_, steps) = impale_pressed(state: stalker_with_a_beast_facing(yaw: 0.0))
   assert impale_children(steps:) == [#(39_427, beast)]
@@ -104,7 +104,7 @@ pub fn impale_at_the_back_of_a_creature_starts_39427_on_it_test() -> Nil {
 }
 
 pub fn impale_in_front_of_a_creature_starts_39426_on_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(_, steps) =
     impale_pressed(state: stalker_with_a_beast_facing(yaw: 3.1415927410125732))
@@ -113,7 +113,7 @@ pub fn impale_in_front_of_a_creature_starts_39426_on_it_test() -> Nil {
 }
 
 pub fn impale_at_the_side_of_a_creature_starts_39426_on_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let #(_, steps) =
     impale_pressed(state: stalker_with_a_beast_facing(yaw: 1.5707963705062866))
@@ -122,7 +122,7 @@ pub fn impale_at_the_side_of_a_creature_starts_39426_on_it_test() -> Nil {
 }
 
 pub fn impale_from_stealth_in_front_of_a_creature_starts_39427_on_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let state = stalker_with_a_beast_facing(yaw: 3.1415927410125732)
   // The Stalker's innate toggle (Spell4Base 30075) enters the stealth that caster gate 38585
