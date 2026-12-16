@@ -675,3 +675,24 @@ pub fn the_escapes_of_a_text_cell_are_read_back_as_they_are_written_test() -> Ni
       reason: fixture_rows.BadEscape,
     ))
 }
+
+pub fn the_roots_are_read_once_and_every_call_gives_the_same_roots_test() -> Nil {
+  use <- owned_test.run(5000)
+  let first = fixture_tables.roots()
+  assert first != [] as "the fixture holds roots"
+  assert literal_area.same_term(first, fixture_tables.roots())
+    as "a second call gives the very term the first read, not a second parse of roots.tsv"
+  assert first
+    == {
+      let assert Ok(text) =
+        simplifile.read(fixture_tables.folder <> "/roots.tsv")
+        as "roots.tsv is readable"
+      let assert Ok(parsed) = fixture_rows.parse_roots(text)
+        as "roots.tsv is roots"
+      parsed
+    }
+    as "the roots are the file's roots"
+  let assert [root, ..] = first
+  assert fixture_tables.root(root.table, root.id) == root.id
+    as "a root is named through the one read"
+}

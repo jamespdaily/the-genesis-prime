@@ -52,9 +52,22 @@ rows(Table) ->
 -spec patch(tuple(), [{integer(), tuple()}], [integer()]) -> tuple().
 patch(Table, Puts, Removes) ->
     Updates = maps:merge(maps:from_list(Puts), maps:from_keys(Removes, nil)),
-    Size = lists:max([tuple_size(Table) | [Id + 1 || Id <- maps:keys(Updates)]]),
-    list_to_tuple([case maps:find(Id, Updates) of
-                       {ok, Row} -> Row;
-                       error when Id < tuple_size(Table) -> element(Id + 1, Table);
-                       error -> nil
-                   end || Id <- lists:seq(0, Size - 1)]).
+    case lists:sort([Update || {Id, _} = Update <- maps:to_list(Updates), Id >= 0]) of
+        [] ->
+            Table;
+        Sorted ->
+            list_to_tuple(merge(tuple_to_list(Table), Sorted, 0))
+    end.
+
+%% The slots from position Position on: the held rows with each update put at its
+%% id, and gaps up to the last update past the end. One pass over both lists, which
+%% are in id order.
+merge(Rest, [], _Position) -> Rest;
+merge([_ | Held], [{Position, Row} | Updates], Position) ->
+    [Row | merge(Held, Updates, Position + 1)];
+merge([Row | Held], Updates, Position) ->
+    [Row | merge(Held, Updates, Position + 1)];
+merge([], [{Position, Row} | Updates], Position) ->
+    [Row | merge([], Updates, Position + 1)];
+merge([], Updates, Position) ->
+    [nil | merge([], Updates, Position + 1)].

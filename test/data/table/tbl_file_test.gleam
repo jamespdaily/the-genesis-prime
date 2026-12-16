@@ -24,7 +24,11 @@ import genesis_prime/data/table/localized_text
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spline2_node
 import gleam/bit_array
+import gleam/dict
+import gleam/dynamic.{type Dynamic}
+import gleam/int
 import gleam/list
+import qcheck
 import support/client_tables
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -352,4 +356,191 @@ pub fn a_file_cut_inside_its_record_block_has_no_record_block_test() -> Nil {
   assert tbl_file.records(cut)
     == Error(tbl_file.OutsideFile(tbl_file.RecordBlock))
     as "the header says the block holds more bytes than the file has"
+}
+
+// ---- patch ----
+
+/// A slot of a table of whole numbers: `gap()` where an id has no row.
+fn gap() -> Dynamic {
+  dynamic.nil()
+}
+
+fn held(row: Int) -> Dynamic {
+  dynamic.int(row)
+}
+
+/// The table `patch` rebuilt before it was made in one pass, kept as the oracle: every
+/// slot from 0 to the highest id any edit names (or the old size), each asked of the edits
+/// first, with a removed id a gap and a removal beating a put of the same id, then of the
+/// old table; an id below 0 names no slot.
+fn per_slot_rebuild(
+  slots slots: List(Dynamic),
+  puts puts: List(#(Int, Dynamic)),
+  removes removes: List(Int),
+) -> tbl_file.Table(Dynamic) {
+  let updates =
+    dict.merge(
+      dict.from_list(puts),
+      dict.from_list(list.map(removes, fn(id) { #(id, gap()) })),
+    )
+  let old =
+    list.index_map(slots, fn(slot, id) { #(id, slot) }) |> dict.from_list
+  let size =
+    list.fold(dict.keys(updates), list.length(slots), fn(size, id) {
+      int.max(size, id + 1)
+    })
+  let slots_of_all =
+    int.range(from: 0, to: size, with: [], run: fn(ids, id) { [id, ..ids] })
+    |> list.reverse
+  tbl_file.table_of(
+    list.map(slots_of_all, fn(id) {
+      case dict.get(updates, id), dict.get(old, id) {
+        Ok(row), _ -> row
+        Error(Nil), Ok(slot) -> slot
+        Error(Nil), Error(Nil) -> gap()
+      }
+    }),
+  )
+}
+
+pub fn a_patch_equals_the_per_slot_rebuild_on_random_tables_and_edits_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Slot values -1 are gaps; ids run from -2 (no slot) to past the end of the longest table.
+  let ids = qcheck.bounded_int(from: -2, to: 24)
+  let rows = qcheck.bounded_int(from: 0, to: 99)
+  let lengths = qcheck.bounded_int(from: 0, to: 14)
+  use #(slots, puts, removes) <- qcheck.given(qcheck.tuple3(
+    qcheck.generic_list(qcheck.bounded_int(from: -1, to: 99), lengths),
+    qcheck.generic_list(qcheck.tuple2(ids, rows), lengths),
+    qcheck.generic_list(ids, lengths),
+  ))
+  let slots =
+    list.map(slots, fn(slot) {
+      case slot {
+        -1 -> gap()
+        row -> held(row)
+      }
+    })
+  let puts = list.map(puts, fn(put) { #(put.0, held(put.1)) })
+  assert tbl_file.patch(tbl_file.table_of(slots), puts, removes)
+    == per_slot_rebuild(slots:, puts:, removes:)
+    as "the patched table is the rebuilt one slot for slot, gaps and size included"
+}
+
+/// A case of `a_patch_with_no_edits_the_first_or_the_last_slot_or_a_slot_past_the_end_behaves_as_before_test`.
+type PatchCase {
+  PatchCase(
+    reason: String,
+    table: List(Dynamic),
+    puts: List(#(Int, Dynamic)),
+    removes: List(Int),
+    patched: List(Dynamic),
+  )
+}
+
+pub fn a_patch_with_no_edits_the_first_or_the_last_slot_or_a_slot_past_the_end_behaves_as_before_test() -> Nil {
+  use <- owned_test.run(5000)
+  let table = [held(10), gap(), held(12)]
+  list.each(
+    [
+      PatchCase("no edits give the table itself", table, [], [], table),
+      PatchCase("no edits on an empty table", [], [], [], []),
+      PatchCase("a put of the first slot", table, [#(0, held(99))], [], [
+        held(99),
+        gap(),
+        held(12),
+      ]),
+      PatchCase("a removal of the first slot", table, [], [0], [
+        gap(),
+        gap(),
+        held(12),
+      ]),
+      PatchCase("a put of the last slot", table, [#(2, held(99))], [], [
+        held(10),
+        gap(),
+        held(99),
+      ]),
+      PatchCase("a removal of the last slot keeps the size", table, [], [2], [
+        held(10),
+        gap(),
+        gap(),
+      ]),
+      PatchCase("a put of a gap fills it", table, [#(1, held(99))], [], [
+        held(10),
+        held(99),
+        held(12),
+      ]),
+      PatchCase(
+        "a put past the end grows the table with gaps",
+        table,
+        [
+          #(5, held(99)),
+        ],
+        [],
+        [held(10), gap(), held(12), gap(), gap(), held(99)],
+      ),
+      PatchCase(
+        "a removal past the end grows the table with gaps",
+        table,
+        [],
+        [
+          4,
+        ],
+        [held(10), gap(), held(12), gap(), gap()],
+      ),
+      PatchCase(
+        "a removal beats a put of the same id",
+        table,
+        [#(0, held(99))],
+        [0],
+        [gap(), gap(), held(12)],
+      ),
+      PatchCase(
+        "the last of two puts of one id stands",
+        table,
+        [#(0, held(98)), #(0, held(99))],
+        [],
+        [held(99), gap(), held(12)],
+      ),
+      PatchCase(
+        "puts in any order land at their ids",
+        table,
+        [#(4, held(94)), #(0, held(90)), #(3, held(93))],
+        [],
+        [held(90), gap(), held(12), held(93), held(94)],
+      ),
+      PatchCase("a put in an empty table", [], [#(2, held(99))], [], [
+        gap(),
+        gap(),
+        held(99),
+      ]),
+      PatchCase(
+        "an id below 0 names no slot",
+        table,
+        [#(-1, held(99))],
+        [-3],
+        table,
+      ),
+    ],
+    fn(case_) {
+      assert tbl_file.patch(
+          tbl_file.table_of(case_.table),
+          case_.puts,
+          case_.removes,
+        )
+        == tbl_file.table_of(case_.patched)
+        as case_.reason
+      assert tbl_file.patch(
+          tbl_file.table_of(case_.table),
+          case_.puts,
+          case_.removes,
+        )
+        == per_slot_rebuild(
+          slots: case_.table,
+          puts: case_.puts,
+          removes: case_.removes,
+        )
+        as { case_.reason <> ": the oracle says the same" }
+    },
+  )
 }

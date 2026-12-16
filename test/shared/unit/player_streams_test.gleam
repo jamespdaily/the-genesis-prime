@@ -424,7 +424,7 @@ pub fn the_sprint_of_a_player_is_held_once_or_not_at_all_by_each_client_that_sho
   ]
   list.each(rows, fn(row) {
     let #(name, start, held) = row
-    let scenes = scene.orders_by_receiver(scene: start)
+    let scenes = scene.states_by_receiver(scene: start)
     assert scenes != [] as { name <> ": the scene has an order" }
     list.each(scenes, fn(done) {
       assert list.length(
