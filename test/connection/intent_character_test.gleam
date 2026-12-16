@@ -31,13 +31,21 @@ import genesis_prime/data/message/daily_login_rewards_request.{
   DailyLoginRewardsRequest,
 }
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/friendship_add_by_identity.{
+  FriendshipAddByIdentity,
+}
 import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
+import genesis_prime/data/message/friendship_invite_answer
+import genesis_prime/data/message/friendship_invite_response.{
+  FriendshipInviteResponse,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
 import genesis_prime/data/message/friendship_remove_by_name.{
   FriendshipRemoveByName,
 }
+import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -137,6 +145,19 @@ fn rows() -> List(Row) {
     )
   let remove_by_name =
     FriendshipRemoveByName(name: "Ab Cd", realm_name: "", friendship_type: 1)
+  let answer =
+    FriendshipInviteResponse(
+      invite_id: 77,
+      response: friendship_invite_answer.Decline,
+    )
+  let note = FriendshipSetNote(realm_id: 1, character_id: 1234, note: "hi")
+  let add_by_identity =
+    FriendshipAddByIdentity(
+      realm_id: 1,
+      character_id: 1234,
+      friendship_type: 1,
+      note: "hi",
+    )
   let unlock = PathUnlockRequest(path: 2)
   let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
   let take = TakeLoot(owner_unit_id: 7, loot_id: 0xC000_0001, one_item: 0)
@@ -426,6 +447,29 @@ fn rows() -> List(Row) {
       )),
       Refused,
       "0x03C2, the removal of the entry of the type 1 about the character Ab Cd",
+    ),
+    Row(
+      0x03BC,
+      bit_stream.must(answer, friendship_invite_response.encode),
+      character.Friendship(asked: friendship.AnswersInvite(message: answer)),
+      Refused,
+      "0x03BC, the decline of invite 77",
+    ),
+    Row(
+      0x03C7,
+      bit_stream.must(note, friendship_set_note.encode),
+      character.Friendship(asked: friendship.SetsNote(message: note)),
+      Refused,
+      "0x03C7, the note hi on the entry about character 1234 of realm 1",
+    ),
+    Row(
+      0x03B3,
+      bit_stream.must(add_by_identity, friendship_add_by_identity.encode),
+      character.Friendship(asked: friendship.AddsByIdentity(
+        message: add_by_identity,
+      )),
+      Refused,
+      "0x03B3, the add of character 1234 of realm 1 to the ignore list with a note",
     ),
     Row(
       0x015E,
