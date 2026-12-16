@@ -1374,7 +1374,7 @@ EVERY_PART = [
     "format", "gleam-build", "glinter", "generated-tables", "gleam-test", "real-start", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "real-tables", "world-data", "literal-area",
     "migrations", "squirrel", "client-suite", "fact-checker",
 ]
-QUICK_PARTS = ["format", "gleam-build", "glinter", "fact-checker"]
+QUICK_PARTS = ["format", "fact-checker", "gleam-build", "glinter"]
 
 # Files that guidance and untested tools are made of (the issue's light set), one per entry.
 LIGHT_FILES = [
