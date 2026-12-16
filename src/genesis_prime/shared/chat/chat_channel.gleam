@@ -196,7 +196,7 @@ pub fn gaps() -> List(gap.Entry) {
       "ActionEmote cannot be sent on by the client (flag 0x4 is unset) and the server's join does not make it (flag 0x80 is unset), so a line on it is refused as a channel the player does not hold; what flag 0x40 does is not read.",
     ),
     chat(
-      "An item link to a held item is relayed unchanged as a type 9 link, which shows its item only to a reader who holds it: the server does not yet rewrite it as a type 8 link carrying the speaker's item record, as the facts chat_format_item_record.random_stats and opcode.0x1c2 say it must, so another player sees a plain link.",
+      "An item link to a held item is relayed unchanged as a type 9 link, which shows its item only to a reader who holds it: the server does not rewrite it as a type 8 link carrying the speaker's item record, as the facts chat_format_item_record.random_stats and opcode.0x1c2 say it must, so another player sees a plain link.",
     ),
   ]
 }
