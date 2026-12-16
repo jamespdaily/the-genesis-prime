@@ -26,7 +26,9 @@
 ////
 //// - **A crafting material of a drop, a take or a gift goes to the supply satchel first**
 ////   (`genesis_prime/character/item/supply_satchel`): up to the satchel's limit, the rest to the
-////   bags by the choice below, and the whole item is refused when the bags cannot take the rest.
+////   bags by the choice below, and the whole item is refused when the bags cannot take the rest
+////   (the server's marked guess, 2026-12-16: no client record says what a split drop does, so
+////   nothing is half-taken).
 ////   A buy and a buy back never route. The purchase then carries the satchel's changes
 ////   (`Purchase.satchel`), which the store saves with the items; the answer `Bought` sends a
 ////   0x199 per changed material before the item frames, and a drop the satchel took whole sends
