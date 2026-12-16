@@ -1,10 +1,13 @@
 name: nightly
 
-# The whole-data sweeps of the world-data part: each reads a whole file of the world
-# database or the ground (every spawn, every route, every quest objective) and needs
-# several GiB of literals in one VM. A pull request's world-data leg skips them
-# (GENESIS_WHOLE_DATA unset); this run starts them. It is red when one fails, and the
-# run is the report: nothing writes an issue. Run it by hand from the Actions tab.
+# The parts a pull request's check leaves out, each in a job of its own so one red part
+# does not hide another. World-data: the whole-data sweeps, each of which reads a whole
+# file of the world database or the ground (every spawn, every route, every quest
+# objective) and needs several GiB of literals in one VM; a pull request's check does not
+# run that part (GENESIS_WHOLE_DATA unset); this run starts the sweeps. Bot measures: a
+# pull request runs the two bot-measure parts only when it changes a file the bots
+# exercise, so a change that did not is tested here. The run is red when a job fails and
+# is the report: nothing writes an issue. Run it by hand from the Actions tab.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -54,3 +57,59 @@ jobs:
         env:
           GENESIS_WHOLE_DATA: "1"
         run: ./check part world-data
+
+  bot-measure-exile:
+    runs-on: ubuntu-24.04
+    # The check stops a part at its wall cap of 1500 s (below), so 30 minutes covers the
+    # cold setup, that cap and the steps after it.
+    timeout-minutes: 30
+    env:
+      GENESIS_CHECK_BUDGET_SECONDS: "1200"
+      GENESIS_CHECK_WALL_CAP_SECONDS: "1500"
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - id: toolchain
+        uses: ./.github/actions/toolchain
+      # As check.yml sets them up; the part runs on committed fixtures, so it reads no client file.
+      - name: Set up the database and the client's data
+        uses: ./.github/actions/data-setup
+        with:
+          client-data-key: ${{ secrets.CLIENT_DATA_KEY }}
+      - name: Check the part
+        run: ./check part bot-measure-exile
+
+  bot-measure-dominion:
+    runs-on: ubuntu-24.04
+    # The check stops a part at its wall cap of 1500 s (below), so 30 minutes covers the
+    # cold setup, that cap and the steps after it.
+    timeout-minutes: 30
+    env:
+      GENESIS_CHECK_BUDGET_SECONDS: "1200"
+      GENESIS_CHECK_WALL_CAP_SECONDS: "1500"
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - id: toolchain
+        uses: ./.github/actions/toolchain
+      # As check.yml sets them up; the part runs on committed fixtures, so it reads no client file.
+      - name: Set up the database and the client's data
+        uses: ./.github/actions/data-setup
+        with:
+          client-data-key: ${{ secrets.CLIENT_DATA_KEY }}
+      - name: Check the part
+        run: ./check part bot-measure-dominion
