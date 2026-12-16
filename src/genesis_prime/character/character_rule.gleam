@@ -2218,6 +2218,7 @@ fn event_taken(
       let state =
         achievements_owed_by(state:, rules:, subjects: [
           achievement_earn.Creature(credit.creature_id.value),
+          achievement_earn.KilledUnit(unit: killed_unit(rules:, credit:, row:)),
         ])
       gained(
         state:,
@@ -3143,6 +3144,7 @@ fn used_creatures(
   case event {
     objective_event.Used(target:, by_item: False, ..) -> [
       achievement_earn.UsedCreature(target.creature_id.value),
+      achievement_earn.UsedUnit(unit: target),
     ]
     objective_event.Used(by_item: True, ..)
     | objective_event.TalkedTo(..)

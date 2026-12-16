@@ -137,15 +137,9 @@ pub fn a_subject_a_target_group_holds_completes_a_type_2_row_of_value_0_or_1_tes
           asker:,
         )
       }
-      assert achievement_earn.names(
-        tables:,
-        subject: subject(tables, beast),
-      )
+      assert achievement_earn.names(tables:, subject: subject(tables, beast))
         as { what <> ": a creature a group holds is named" }
-      assert !achievement_earn.names(
-        tables:,
-        subject: subject(tables, bruiser),
-      )
+      assert !achievement_earn.names(tables:, subject: subject(tables, bruiser))
         as { what <> ": a creature no group holds is named by nothing" }
       assert earned(beast).changes
         == [
@@ -213,8 +207,10 @@ pub fn a_level_or_a_reputation_that_reaches_the_value_completes_a_type_54_or_42_
     achievement_support.level_listing(id: 20_005, level: 50),
   ])
   let asker = achievement_support.exile(level: 10)
+  // The level 2 and level 50 rows (20004, 20005) are the rule part's; a level of 19 reaches 2.
   let earned = fn(held, subject) {
     achievement_support.earn_by(tables:, held:, subjects: [subject], asker:).changes
+    |> list.filter(fn(change) { change.achievement_id < 20_004 })
   }
   assert achievement_earn.names(tables:, subject: LevelReached(level: 20))
     as "a level is named by a level row"

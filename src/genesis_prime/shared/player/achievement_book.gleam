@@ -147,7 +147,23 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click) and 44 (a checklist of recipes, ticked by the character learning one): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it",
+      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed or used), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one) and 54 (the character's level): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 2 progress of the 2 rows that name no TargetGroup: Achievements 1457 and 2676 have objectId 0, so no kill or use ticks them",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 2 progress of a zone entered: a TargetGroup of type 1, 3, 9, 10, 11 or 12 holds a creature, so no TargetGroup holds a zone, and a zone entered ticks no type 2 row",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 2 progress in play: how many of the creatures the TargetGroups of the type 2 rows hold have no spawn row in the world data the server imported is not measured; a kill of one that has none cannot happen in play",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 75 progress of the 3 rows (Achievements 4260, 4276 and 4277, \"Earn N platinum\", counted in copper): there is no single event of credits earned, so no rule counts them",
     ),
     gap.Entry(
       area: "Achievements",

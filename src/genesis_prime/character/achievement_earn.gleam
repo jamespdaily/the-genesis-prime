@@ -1,6 +1,7 @@
 //// The rule that ticks the checklists of quests (type 6), of creatures killed (type 5), of zones
 //// entered (type 8), of creatures used (type 16) and of recipes learned (type 44) that events
-//// name, and completes the counters of one kill (type 1) that a kill names.
+//// name, and completes the counters of one kill (type 1), of a TargetGroup (type 2), of a level
+//// (type 54) and of a reputation level (type 42) that the events name.
 ////
 //// ```
 //// events (a completed quest, a killed creature, a zone entered, a creature used, a recipe learned) ─▶
@@ -54,6 +55,17 @@
 ////   held. That a kill ticks a type 1 row, and that a value of 0 counts as one kill (bezgelor
 ////   reads it so), are guesses of this server: the achievement's text ("You killed ...", the
 ////   creature token equal to the objectId) is the lead.
+//// - **A counter of creatures a TargetGroup holds** is a type 2 row, class 0 like type 1: its
+////   need is `value` and its progress word A. Its objectId is a TargetGroup row; a creature
+////   killed or used that the group holds (`target_group.holds`, which reads the creature as a
+////   unit) is one event. The rows with objectId 0 name no group and are not held. That a kill or
+////   a use counts, as one event, is a guess of this server (the text is the lead).
+//// - **A level row (type 54) and a reputation row (type 42)** are not counters of events: the
+////   client reads the character's own state, the level against `value` (class 8) and the
+////   reputation with the Faction2 row of objectId against the threshold of the level
+////   objectIdAlt (class 4), and neither reads word A. The server completes the row when the
+////   subject's level or standing level reaches the need, with word A 1. That these two events
+////   are the character's own is a guess of this server.
 //// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the
 ////   server holds no guild's list. A hidden row (flags bit 2) ticks like any other.
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the slots
@@ -63,8 +75,9 @@ import genesis_prime/character/quest/quest
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/faction2
 import genesis_prime/data/table/id.{
-  AchievementId, Creature2Id, TradeskillSchematic2Id, WorldZoneId,
+  AchievementId, Creature2Id, Faction2Id, TradeskillSchematic2Id, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_schematic2
@@ -85,6 +98,19 @@ import gleam/set
 /// The type of the achievements that count kills of a creature: class 0 for the client, so they
 /// have no checklist row.
 const kill_counter_type = 1
+
+/// The type of the achievements that count creatures killed or used that a TargetGroup holds:
+/// class 0 for the client, so they have no checklist row.
+const group_counter_type = 2
+
+/// The type of the achievements that a level completes (class 8 for the client: its progress is
+/// the player's level, `value` its need).
+const level_type = 54
+
+/// The type of the achievements that a reputation level with a faction completes (class 4 for the
+/// client: its progress is the player's reputation with the Faction2 `objectId`, its need the
+/// threshold of the reputation level `objectIdAlt`).
+const standing_type = 42
 
 /// The type of the achievements that are checklists of quests.
 const quest_checklist_type = 6
@@ -150,13 +176,28 @@ pub type Subject {
   ReputationLevel(faction2_id: Int, level: Int)
 }
 
+/// What a counted row waits for: a creature a TargetGroup holds, killed or used; a level; or a
+/// reputation level with a faction.
+type Need {
+  InGroup(tree: target_group.Tree)
+  LevelAtLeast(level: Int)
+  StandingAtLeast(faction2_id: Int, level: Int)
+}
+
+/// An achievement counted by events that name a unit, a level or a standing, not by a slot: it
+/// completes when its word A, which counts one for each event that meets its need, reaches `count`.
+type Counted {
+  Counted(achievement_id: Int, count: Int, need: Need)
+}
+
 /// The slots that name each subject, the counters of one kill that name each (each as a slot at bit
-/// 0), and the bits of the slots of each achievement.
+/// 0), the bits of the slots of each achievement and the counted rows in ascending achievement id.
 type Index {
   Index(
     by_subject: Dict(Subject, List(Slot)),
     counters: Dict(Subject, List(Slot)),
     slot_bits: Dict(Int, Int),
+    counted: List(Counted),
   )
 }
 
@@ -213,6 +254,7 @@ fn build(tables tables: table_store.Tables) -> Index {
       )
     })
   let counters = kill_counters(tables:)
+  let counted = counted_rows(tables:)
   let named = list.map(in_order, fn(found) { #(found.1, slot_of(found.0)) })
   Index(
     by_subject: grouped(named),
@@ -230,7 +272,74 @@ fn build(tables tables: table_store.Tables) -> Index {
         })
       },
     ),
+    counted:,
   )
+}
+
+/// The counted rows in ascending achievement id: a listed type 2 row whose objectId is a TargetGroup
+/// row, a type 54 row, and a type 42 row whose objectId is a Faction2 row. A type 2 row of a value
+/// over 1 waits for part-way progress and is not held.
+fn counted_rows(tables tables: table_store.Tables) -> List(Counted) {
+  achievement.all(tables)
+  |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
+  |> list.filter_map(fn(row) {
+    use <- bool.guard(
+      when: !achievement_book.is_listed(row:),
+      return: Error(Nil),
+    )
+    let counted = fn(count, need) {
+      Ok(Counted(achievement_id: row.id, count:, need:))
+    }
+    case row.achievement_type_id {
+      type_id if type_id == group_counter_type ->
+        case target_group.rows_of(tables:)(row.object_id) {
+          Ok(_) ->
+            counted(
+              int.max(row.value, 1),
+              InGroup(tree: target_group.load(
+                group: row.object_id,
+                rows: target_group.rows_of(tables:),
+              )),
+            )
+          Error(_) -> Error(Nil)
+        }
+      type_id if type_id == level_type -> counted(1, LevelAtLeast(row.value))
+      type_id if type_id == standing_type ->
+        faction2.get(tables:, id: Faction2Id(row.object_id))
+        |> result.try(fn(_) {
+          counted(
+            1,
+            StandingAtLeast(
+              faction2_id: row.object_id,
+              level: row.object_id_alt,
+            ),
+          )
+        })
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Whether an event that names this subject meets what a counted row waits for.
+fn meets(need need: Need, subject subject: Subject) -> Bool {
+  case need, subject {
+    InGroup(tree:), KilledUnit(unit:) | InGroup(tree:), UsedUnit(unit:) ->
+      target_group.holds(tree:, unit:)
+    LevelAtLeast(level:), LevelReached(level: reached) -> reached >= level
+    StandingAtLeast(faction2_id:, level:),
+      ReputationLevel(faction2_id: held_faction, level: reached)
+    -> held_faction == faction2_id && reached >= level
+    _, _ -> False
+  }
+}
+
+/// The counted rows an event that names this subject meets, in ascending achievement id.
+fn counted_by(
+  tables tables: table_store.Tables,
+  subject subject: Subject,
+) -> List(Counted) {
+  let Index(counted:, ..) = table_store.derived(tables:, key: index_key)
+  list.filter(counted, fn(row) { meets(need: row.need, subject:) })
 }
 
 /// The slots grouped under their subject, each group in the order given.
@@ -335,12 +444,14 @@ fn counters_of(
 }
 
 /// Whether an achievement of the index is ticked by an event that names this subject: a slot
-/// names it, or a counter of one kill does.
+/// names it, a counter of one kill does, or a counted row's need is met by it.
 pub fn names(
   tables tables: table_store.Tables,
   subject subject: Subject,
 ) -> Bool {
-  slots_of(tables:, subject:) != [] || counters_of(tables:, subject:) != []
+  slots_of(tables:, subject:) != []
+  || counters_of(tables:, subject:) != []
+  || counted_by(tables:, subject:) != []
 }
 
 /// The numbers the index holds one kind of subject under, in ascending order: `kind` is the
@@ -380,9 +491,8 @@ pub fn is_counted(
   tables tables: table_store.Tables,
   achievement_id achievement_id: Int,
 ) -> Bool {
-  let _ = tables
-  let _ = achievement_id
-  False
+  let Index(counted:, ..) = table_store.derived(tables:, key: index_key)
+  list.any(counted, fn(row) { row.achievement_id == achievement_id })
 }
 
 /// How many slots an achievement needs to complete: the slots it names, whatever its value
@@ -439,11 +549,30 @@ pub fn earned_by(
         )
       },
     )
+  let counted_outcomes =
+    list.flat_map(list.unique(subjects), fn(subject) {
+      counted_by(tables:, subject:)
+    })
+    |> list.unique
+    |> list.map(fn(row) {
+      tick_counted(
+        tables:,
+        row:,
+        met: list.count(subjects, fn(subject) {
+          meets(need: row.need, subject:)
+        }),
+        entry: entry_of(held:, achievement_id: row.achievement_id),
+        asker:,
+        now_filetime:,
+      )
+    })
+  let all = list.append(outcomes, counted_outcomes)
   Earned(
-    changes: list.filter_map(outcomes, fn(outcome) {
+    changes: list.filter_map(all, fn(outcome) {
       option.to_result(outcome.change, Nil)
-    }),
-    unread: list.flat_map(outcomes, fn(outcome) { outcome.unread }),
+    })
+      |> list.sort(fn(a, b) { int.compare(a.achievement_id, b.achievement_id) }),
+    unread: list.flat_map(all, fn(outcome) { outcome.unread }),
   )
 }
 
@@ -530,21 +659,13 @@ fn tick_achievement(
           || open == [],
         return: Ticked(change: option.None, unread: []),
       )
-      case
-        gate(tables:, achievement: row, checks: [
-          #(
-            row.prerequisite_id,
-            counting_itself(
-              asker:,
-              achievement_id: entry.achievement_id,
-              now_filetime:,
-            ),
-          ),
-          #(row.prerequisite_id_server, asker),
-        ])
-      {
-        Error(unread) -> Ticked(change: option.None, unread:)
-        Ok(Nil) ->
+      past_gate(
+        tables:,
+        achievement: row,
+        entry:,
+        asker:,
+        now_filetime:,
+        then: fn() {
           tick_open_slots(
             tables:,
             achievement: row,
@@ -553,7 +674,75 @@ fn tick_achievement(
             asker:,
             now_filetime:,
           )
-      }
+        },
+      )
+    }
+  }
+}
+
+/// The result of `then` when the achievement's own prerequisites hold for the asker, nothing quietly
+/// when one is unmet, and nothing with the reading it failed when the server cannot read one.
+fn past_gate(
+  tables tables: table_store.Tables,
+  achievement achievement: achievement.Achievement,
+  entry entry: store.HeldAchievement,
+  asker asker: quest.Asker,
+  now_filetime now_filetime: Int,
+  then then: fn() -> Ticked,
+) -> Ticked {
+  case
+    gate(tables:, achievement:, checks: [
+      #(
+        achievement.prerequisite_id,
+        counting_itself(
+          asker:,
+          achievement_id: entry.achievement_id,
+          now_filetime:,
+        ),
+      ),
+      #(achievement.prerequisite_id_server, asker),
+    ])
+  {
+    Error(unread) -> Ticked(change: option.None, unread:)
+    Ok(Nil) -> then()
+  }
+}
+
+/// The entry of a counted row once `met` events meet its need: word A counts them up to the row's
+/// count, and the entry is complete with the moment's time when it reaches it. A guild row, a
+/// complete entry and a gate that does not hold change nothing.
+fn tick_counted(
+  tables tables: table_store.Tables,
+  row row: Counted,
+  met met: Int,
+  entry entry: store.HeldAchievement,
+  asker asker: quest.Asker,
+  now_filetime now_filetime: Int,
+) -> Ticked {
+  case achievement.get(tables:, id: AchievementId(row.achievement_id)) {
+    Error(Nil) -> Ticked(change: option.None, unread: [])
+    Ok(achievement) -> {
+      use <- bool.guard(
+        when: !achievement_book.is_listed(row: achievement)
+          || entry.completed_filetime != 0
+          || met == 0,
+        return: Ticked(change: option.None, unread: []),
+      )
+      use <- past_gate(tables:, achievement:, entry:, asker:, now_filetime:)
+      let word_a = int.min(entry.word_a + met, row.count)
+      Ticked(
+        change: option.Some(
+          store.HeldAchievement(
+            ..entry,
+            word_a:,
+            completed_filetime: case word_a >= row.count {
+              True -> now_filetime
+              False -> 0
+            },
+          ),
+        ),
+        unread: [],
+      )
     }
   }
 }
