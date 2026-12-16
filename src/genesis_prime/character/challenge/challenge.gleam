@@ -93,6 +93,10 @@ pub type Reason {
   OfFlags
   /// A Combat row with flags 0 that holds no tier, or a tier that counts 0.
   ZeroTier
+  /// A Combat row with flags 0 and counting tiers that names no target group.
+  NoTarget
+  /// A Combat row with flags 0 and counting tiers whose triggerVolume2IdRestriction is set.
+  InTriggerVolume
 }
 
 /// Whether the server plays a row.

@@ -4,19 +4,25 @@
 ////   (`challengeTierId00` to `02`, 0 for none), whose `count` is the tier's goal, a reward track
 ////   (`rewardTrackId`, 0 for none) and a TargetGroup (`target`). The tests count each group of
 ////   the real table's 643 rows from the table itself, not from the module under test.
-//// - The first scope is Combat (type 0) with no flags and every tier counting above 0. Another
-////   type (1 Ability, 2 General, 4 Item, 5, 7 ChecklistActivate), a Combat row with flags set
-////   and a Combat row with a tier that counts 0 are named in the gaps with their row counts.
+//// - The first scope is Combat (type 0) with no flags, every tier counting above 0, a target and no
+////   trigger volume restriction. Another type (1 Ability, 2 General, 4 Item, 5, 7
+////   ChecklistActivate), a Combat row with flags set, a Combat row with a tier that counts 0, one
+////   with no target (the kill count reads the target group) and one with a trigger volume
+////   restriction (the rule reads no position) are named in the gaps with their row counts.
+//// - A row's reward track with no RewardTrackRewards row cannot give the player a 0x07CD entry
+////   (`contract_track.challenge_entry`), so the rows that name one are counted in the gaps.
 
 import genesis_prime/character/challenge/challenge
 import genesis_prime/data/gap
 import genesis_prime/data/table/challenge as challenge_table
 import genesis_prime/data/table/challenge_tier
+import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
   ChallengeTierId, RewardTrackId, TargetGroupId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/reward_track
+import genesis_prime/data/table/reward_track_rewards
 import genesis_prime/data/table/target_group
 import gleam/int
 import gleam/list
@@ -46,6 +52,11 @@ fn goals(
   })
 }
 
+/// The ids of the rows, comma separated.
+fn int_list(rows: List(challenge_table.Challenge)) -> String {
+  list.map(rows, fn(row) { int.to_string(row.id) }) |> string.join(", ")
+}
+
 pub fn the_real_challenge_rows_join_their_tiers_and_reward_tracks_and_the_types_outside_the_scope_are_in_the_gaps_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
@@ -73,6 +84,33 @@ pub fn the_real_challenge_rows_join_their_tiers_and_reward_tracks_and_the_types_
     == #("Challenge", "rewardTrackId", "RewardTrack", 999_999)
   assert planted("target", 999_999)
     == #("Challenge", "target", "TargetGroup", 999_999)
+  // The reward points are read from GameFormula 1268, so a load without the row fails.
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "GameFormula",
+      id: 1268,
+    )
+    as "the client's table holds the row"
+  assert fixture_tables.edited(
+      rows:,
+      entries: [
+        game_formula.entry(),
+        challenge_table.entry(),
+        challenge_tier.entry(),
+        reward_track.entry(),
+        target_group.entry(),
+      ],
+      requirements: challenge.requirements(),
+      derivations: [],
+    )
+    == Error(table_store.RowMissing(
+      from_table: "the challenge's reward points",
+      column: "GameFormula id",
+      to_table: "GameFormula",
+      id: 1268,
+    ))
+    as "a completion's points are GameFormula 1268's integers, so a load without the row fails"
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = challenge_table.all(tables)
@@ -107,18 +145,26 @@ pub fn the_real_challenge_rows_join_their_tiers_and_reward_tracks_and_the_types_
   let counted = list.filter(plain, fn(row) { !zero_tier(row) })
   assert list.length(counted) == 113
     as "113 Combat rows have no flags and only tiers that count above 0"
-  assert list.length(
-      list.filter(rows, fn(row) {
-        challenge.scope(tables, row) == challenge.First
-      }),
-    )
-    == 113
-    as "the first scope is those 113 rows"
+  let no_target = list.filter(counted, fn(row) { row.target == 0 })
+  let in_volume =
+    list.filter(counted, fn(row) {
+      row.target != 0 && row.trigger_volume2_id_restriction != 0
+    })
+  assert list.map(no_target, fn(row) { row.id }) == [750]
+    as "one of the 113 names no target group, so no kill can count for it"
+  assert list.map(in_volume, fn(row) { row.id }) == [248]
+    as "one of the other 112 holds a trigger volume restriction, which the rule does not read"
+  let first =
+    list.filter(rows, fn(row) {
+      challenge.scope(tables, row) == challenge.First
+    })
+  assert list.length(first) == 111
+    as "the first scope is those 113 rows less the two"
   let outside =
     list.filter(rows, fn(row) {
       challenge.scope(tables, row) != challenge.First
     })
-  assert list.length(outside) == 643 - 113
+  assert list.length(outside) == 643 - 111
   assert list.all(outside, fn(row) {
     case challenge.scope(tables, row) {
       challenge.Outside(challenge.OfType(challenge_type: kind)) ->
@@ -129,6 +175,9 @@ pub fn the_real_challenge_rows_join_their_tiers_and_reward_tracks_and_the_types_
         row.challenge_type_enum == 0
         && row.challenge_flags == 0
         && zero_tier(row)
+      challenge.Outside(challenge.NoTarget) -> list.contains(no_target, row)
+      challenge.Outside(challenge.InTriggerVolume) ->
+        list.contains(in_volume, row)
       challenge.First -> False
     }
   })
@@ -153,6 +202,32 @@ pub fn the_real_challenge_rows_join_their_tiers_and_reward_tracks_and_the_types_
           <> " rows of type 0 with a tier that counts 0",
       ],
     )
+  // The first scope's rows whose reward track has no reward row complete with no 0x07CD.
+  let rewardless =
+    list.filter(first, fn(row) {
+      row.reward_track_id != 0
+      && !list.any(reward_track_rewards.all(tables), fn(reward) {
+        reward_track_rewards.reward_track_id(reward)
+        == RewardTrackId(row.reward_track_id)
+      })
+    })
+  let tracks =
+    list.map(rewardless, fn(row) { row.reward_track_id })
+    |> list.unique
+    |> list.sort(int.compare)
+    |> list.map(int.to_string)
+    |> string.join(", ")
+  let needles =
+    list.append(needles, [
+      int.to_string(list.length(rewardless))
+        <> " rows of the first scope name a reward track with no reward row (tracks "
+        <> tracks
+        <> ")",
+      int.to_string(list.length(no_target) + list.length(in_volume))
+        <> " rows of type 0 with no flags and tiers above 0 are left out",
+      "no target (row " <> int_list(no_target) <> ")",
+      "a trigger volume restriction (row " <> int_list(in_volume) <> ")",
+    ])
   list.each(needles, fn(needle) {
     assert string.contains(text, needle)
       as { "the gaps say \"" <> needle <> "\"" }

@@ -20,24 +20,28 @@
 //// start with no cooldown and no check of the start location.
 
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules, Breaks}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/challenge_choice
 import genesis_prime/data/message/challenge_event
 import genesis_prime/data/message/challenge_record.{type ChallengeRecord}
 import genesis_prime/data/message/challenge_records
+import genesis_prime/data/message/reward_track_update
 import genesis_prime/data/table/challenge as challenge_table
 import genesis_prime/data/table/challenge_tier
-import genesis_prime/data/table/id.{ChallengeTierId}
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{ChallengeTierId, GameFormulaId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/int
 import gleam/list
 import gleam/result
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/fixture_tables
 import support/message_support
+import support/number_support
 import support/planted_table.{Integer}
 import tools/owned_test
 
@@ -99,16 +103,6 @@ fn events_of(outs outs: List(Out)) -> List(#(Int, Int, Int)) {
   })
 }
 
-/// Whether the outs end the connection as a message the server never sends.
-fn breaks(outs outs: List(Out)) -> Bool {
-  list.any(outs, fn(out) {
-    case out {
-      Breaks(..) -> True
-      _ -> False
-    }
-  })
-}
-
 /// Each message as its own step, the state each leaves the next: the outs of every step.
 fn each_step(
   state state: State,
@@ -131,11 +125,6 @@ fn one_step(
   let #(state, steps) = each_step(state:, rules:, messages: [message])
   let assert [outs] = steps
   #(state, outs)
-}
-
-/// The integers from 1 to `last`.
-fn up_to(last last: Int) -> List(Int) {
-  list.index_map(list.repeat(0, last), fn(_, index) { index + 1 })
 }
 
 fn chosen(challenge_id: Int, choice: Int) -> character_message.Message {
@@ -281,7 +270,7 @@ pub fn a_challenge_counts_its_tiers_and_ends_with_one_result_and_one_reward_test
   assert list.take(counts, 1) == [[#(1, 6, 0)]]
     as "the first kill sends the record with count 1 of 16, 6 percent"
   assert list.flatten(counts) |> list.map(fn(count) { count.0 })
-    == up_to(last: 16)
+    == number_support.counting(from: 1, count: 16)
     as "each kill of the target group counts once and sends one record"
   let events = list.map(steps, fn(outs) { events_of(outs:) })
   let at = fn(kill_number) {
@@ -303,6 +292,9 @@ pub fn a_challenge_counts_its_tiers_and_ends_with_one_result_and_one_reward_test
     as "no reward before the completion"
   assert list.drop(rewards, 15) == [1]
     as "the reward track 23 is sent once, with the completion"
+  let assert Ok(last) = list.last(steps)
+  assert reward_points(outs: last) == [formula_points(tables:, tiers: 3)]
+    as "the completion adds the three tiers' integers of GameFormula 1268"
   // After the end a kill of the target counts for nothing.
   let #(_, after) = one_step(state: finished, rules:, message: kill)
   assert frames_with(outs: after, id: records_id) == []
@@ -339,13 +331,151 @@ pub fn a_challenge_counts_its_tiers_and_ends_with_one_result_and_one_reward_test
     as "a second firing of the timer sends nothing: one result"
 }
 
+/// The reward entry of the 0x07CD the outs hold: its points.
+fn reward_points(outs outs: List(Out)) -> List(Int) {
+  frames_with(outs:, id: reward_track_id)
+  |> list.map(fn(frame) {
+    let assert Ok(sent) = reward_track_update.decode(frame.body)
+      as "a 0x07CD the server sent decodes"
+    sent.entry.points
+  })
+}
+
+/// The points of GameFormula 1268's first `tiers` integers: the first, second and third
+/// integers are the points of the first, second and third tier (a marked guess, bezgelor's
+/// reading).
+fn formula_points(tables tables: table_store.Tables, tiers tiers: Int) -> Int {
+  let assert Ok(formula) = game_formula.get(tables:, id: GameFormulaId(1268))
+  list.take([formula.dataint0, formula.dataint01, formula.dataint02], tiers)
+  |> int.sum
+}
+
+// An end sends the challenge's record first, with active 0 (0x14048ded0 clears the type's active
+// slot only on a record with active 0; the 0xC6 cases 3, 4 and 5 end in 0x14048d7a0, which removes
+// only the tracker), and 0x14048e2b0 cases 4 and 5 read the record's tiers achieved (word 0x20: 0
+// plays the fail sound, else the completed sound and the tier name at the index of word 0x24).
+pub fn a_challenge_that_ends_clears_the_clients_active_flag_with_a_record_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let #(entered, rules) = driver.a_player_in(tables:, level: 3, quests: [])
+  let from = entered.unit.address
+  let kill = driver.a_kill_of(creature: target_creature, from:)
+  let #(started, _) =
+    each_step(state: entered.character, rules:, messages: [
+      driver.a_zone_changed(world_zone_id: restriction_zone, from:),
+      chosen(challenge, activate),
+    ])
+  let #(counting, _) = each_step(state: started, rules:, messages: [kill, kill])
+  let ends = [
+    #("an abandon", chosen(challenge, abandon), 0, [#(challenge, 3, 0)]),
+    #(
+      "the time limit",
+      character_message.Timer(timer: character_message.ChallengeTimer),
+      time_limit_ms,
+      [#(challenge, 4, 0)],
+    ),
+    #(
+      "a leave of the area",
+      driver.a_zone_changed(world_zone_id: start_zone, from:),
+      0,
+      [#(challenge, 5, 0), #(0, 13, 0)],
+    ),
+  ]
+  list.each(ends, fn(end) {
+    let #(name, message, ms, events) = end
+    let #(after, outs) =
+      driver.steps_at(state: counting, rules:, ms:, messages: [message])
+    let assert [record] = records_of(outs:)
+      as { name <> " sends the challenge's record" }
+    assert #(record.challenge_id, record.active, record.tiers_achieved)
+      == #(challenge, 0, 0)
+      as {
+        name
+        <> " sends the record with active 0, which clears the client's active slot, and no tier"
+      }
+    assert events_of(outs:) == events as { name <> " sends its 0xC6 kind" }
+    assert list.take(challenge_frames(outs:), 2) == [records_id, event_id]
+      as { name <> " sends the record before the event" }
+    assert frames_with(outs:, id: reward_track_id) == []
+      as { name <> " with no tier reached gives no reward" }
+    // The challenge can be started again from the log.
+    let #(_, again) =
+      driver.steps(state: after, rules:, messages: [
+        driver.a_zone_changed(world_zone_id: restriction_zone, from:),
+        chosen(challenge, activate),
+      ])
+    assert list.contains(challenge_frames(outs: again), event_id)
+      as { name <> " leaves no challenge active: a start is answered" }
+  })
+}
+
+pub fn a_challenge_ended_after_a_tier_by_time_or_by_leaving_shows_a_success_and_rewards_the_tiers_reached_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let #(entered, rules) = driver.a_player_in(tables:, level: 3, quests: [])
+  let from = entered.unit.address
+  let kill = driver.a_kill_of(creature: target_creature, from:)
+  let #(started, _) =
+    each_step(state: entered.character, rules:, messages: [
+      driver.a_zone_changed(world_zone_id: restriction_zone, from:),
+      chosen(challenge, activate),
+    ])
+  let timer = character_message.Timer(timer: character_message.ChallengeTimer)
+  let leave = driver.a_zone_changed(world_zone_id: start_zone, from:)
+  // The goals are 4, 9 and 16: four kills reach tier 1 and nine reach tier 2.
+  list.each([#(4, 1), #(9, 2)], fn(case_) {
+    let #(kills, tiers) = case_
+    let #(counting, _) =
+      each_step(state: started, rules:, messages: list.repeat(kill, kills))
+    let #(_, by_time) =
+      driver.steps_at(state: counting, rules:, ms: time_limit_ms, messages: [
+        timer,
+      ])
+    let #(_, by_leaving) =
+      driver.steps(state: counting, rules:, messages: [leave])
+    list.each(
+      [#("the time limit", by_time, 4), #("a leave", by_leaving, 5)],
+      fn(end) {
+        let #(name, outs, kind) = end
+        let name = name <> " after " <> int.to_string(tiers) <> " tier(s)"
+        let assert [record] = records_of(outs:)
+          as { name <> " sends one record" }
+        assert #(
+            record.active,
+            record.tiers_achieved,
+            record.current_count,
+            record.last_reward_tier,
+          )
+          == #(0, tiers, kills, tiers - 1)
+          as {
+            name
+            <> ": the record shows the tiers reached, so the client plays the completed sound and names the tier at index "
+            <> int.to_string(tiers - 1)
+            <> " (0x14048e2b0 cases 4 and 5)"
+          }
+        assert list.take(events_of(outs:), 1) == [#(challenge, kind, 0)]
+        assert list.take(challenge_frames(outs:), 3)
+          == [records_id, event_id, reward_track_id]
+          as { name <> ": the record, the end, then the reward track" }
+        assert reward_points(outs:) == [formula_points(tables:, tiers:)]
+          as {
+            name
+            <> " rewards the tiers reached, each tier's integer of GameFormula 1268"
+          }
+      },
+    )
+  })
+}
+
 pub fn a_challenge_choice_out_of_zone_over_its_limit_or_malformed_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let #(entered, rules) = driver.a_player_in(tables:, level: 3, quests: [])
   let from = entered.unit.address
   let silent = fn(outs) {
-    challenge_frames(outs:) == [] && !breaks(outs:) && !driver.ends(outs:)
+    challenge_frames(outs:) == []
+    && !driver.breaks(outs:)
+    && !driver.ends(outs:)
   }
   // Out of the zone: not listed where the player is, and not in the restriction zone.
   let #(_, outs) =
@@ -421,19 +551,27 @@ pub fn a_challenge_choice_out_of_zone_over_its_limit_or_malformed_is_refused_tes
         as "a challenge of completionCount 1 that was completed once is not started again"
     },
   )
-  // Malformed: no row, a choice the server never gets, an answer to a share nobody sent.
+  // Malformed: no row, a choice the server never gets.
   let malformed = fn(message) {
     let #(_, outs) = driver.steps(state: listed, rules:, messages: [message])
-    breaks(outs:) && challenge_frames(outs:) == []
+    driver.breaks(outs:) && challenge_frames(outs:) == []
   }
   assert malformed(chosen(16_000, activate))
     as "a challenge id with no row ends the connection"
   assert malformed(chosen(challenge, 3))
     as "a choice other than 1, 2, 14 and 15 ends the connection"
-  assert malformed(chosen(challenge, accept_share))
-    as "an accept of a share the server never sent ends the connection"
-  assert malformed(chosen(challenge, reject_share))
-    as "a reject of a share the server never sent ends the connection"
+  // An answer to a share: the client's own AcceptSharedChallenge 0x140711ea0 and
+  // RejectSharedChallenge 0x140711f10 send it for any nonzero id from Lua, whether or not a share
+  // is pending and whether or not the id has a row, so the server gets no frame and keeps the
+  // connection.
+  list.each([challenge, 16_000], fn(id) {
+    list.each([accept_share, reject_share], fn(answer) {
+      let #(_, outs) =
+        driver.steps(state: listed, rules:, messages: [chosen(id, answer)])
+      assert silent(outs)
+        as "an answer to a share the server never sent gets no frame, and the connection goes on"
+    })
+  })
   // The codec refuses a nonzero value, which the client never sends.
   let body =
     message_support.packed([#(14, challenge), #(5, activate), #(32, 1)])
