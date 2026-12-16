@@ -657,16 +657,17 @@ pub fn titles_of(
 ) -> List(store.HeldTitle) {
   let assert Ok(returned) =
     pog.query(
-      "select title_id, revoked from character_title where character_id = $1 order by 1",
+      "select title_id, revoked, received_unix_seconds from character_title where character_id = $1 order by 1",
     )
     |> pog.parameter(pog.int(character_id))
     |> pog.returning({
       use title_id <- decode.field(0, decode.int)
       use revoked <- decode.field(1, decode.bool)
+      use received_unix_seconds <- decode.field(2, decode.int)
       decode.success(store.HeldTitle(
         title_id:,
         revoked:,
-        received_unix_seconds: 0,
+        received_unix_seconds:,
       ))
     })
     |> pog.execute(pool)

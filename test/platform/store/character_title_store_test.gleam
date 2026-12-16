@@ -15,8 +15,8 @@
 
 import genesis_prime/platform/store/store.{
   type AccountId, AccountId, CharacterLoaded, ForTitles, HeldTitle, RevokeTitle,
-  SaveTitle, TitleAlreadyStored, TitleNotHeld, TitleNotOwned,
-  TitleRefused, TitleSaved, Titles,
+  SaveTitle, TitleAlreadyStored, TitleNotHeld, TitleNotOwned, TitleRefused,
+  TitleSaved, Titles,
 }
 import genesis_prime/platform/store/worker
 import gleam/list
@@ -135,7 +135,11 @@ pub fn a_saved_title_loads_with_its_revoked_bit_test() -> Nil {
     revoked: True,
   )
   assert loaded(store:, account:, character_id: mine)
-    == [owned(3), HeldTitle(title_id: 9, revoked: True, received_unix_seconds: 0), owned(12)]
+    == [
+      owned(3),
+      HeldTitle(title_id: 9, revoked: True, received_unix_seconds: 0),
+      owned(12),
+    ]
     as "a load gives the three rows in title id order, the revoked bit as the row holds it"
   // A save that committed under one login is read by the next login's load: the save took the
   // character's row lock first, so the load that raises the epoch waits for it and then reads it.
@@ -221,7 +225,10 @@ pub fn a_title_save_with_an_old_epoch_is_refused_and_leaves_the_rows_unchanged_t
     == TitleAlreadyStored
     as "a revoked title saved again is already stored"
   assert rows_of(store:, character_id: mine)
-    == [owned(5), HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0)]
+    == [
+      owned(5),
+      HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0),
+    ]
     as "the revoked row stays revoked"
   assert save(
       store:,
@@ -233,7 +240,10 @@ pub fn a_title_save_with_an_old_epoch_is_refused_and_leaves_the_rows_unchanged_t
     == TitleNotHeld
     as "a save with the older epoch is not held"
   assert rows_of(store:, character_id: mine)
-    == [owned(5), HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0)]
+    == [
+      owned(5),
+      HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0),
+    ]
     as "the stale save wrote nothing"
   assert save(
       store:,
@@ -245,7 +255,10 @@ pub fn a_title_save_with_an_old_epoch_is_refused_and_leaves_the_rows_unchanged_t
     == TitleNotHeld
     as "a character the account does not hold is not held either"
   assert rows_of(store:, character_id: mine)
-    == [owned(5), HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0)]
+    == [
+      owned(5),
+      HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0),
+    ]
   let their_epoch =
     account_store_support.login_epoch(
       store:,
@@ -270,7 +283,10 @@ pub fn a_title_save_with_an_old_epoch_is_refused_and_leaves_the_rows_unchanged_t
     )
     == TitleSaved
   assert loaded(store:, account:, character_id: mine)
-    == [owned(5), HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0)]
+    == [
+      owned(5),
+      HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0),
+    ]
     as "a character loads only its own rows"
   assert loaded(store:, account:, character_id: theirs) == [owned(5), owned(7)]
     as "the other character loads its own two"
@@ -298,7 +314,10 @@ pub fn a_title_save_with_an_old_epoch_is_refused_and_leaves_the_rows_unchanged_t
   )
   refused(-1, "an id below 0 is refused by the table's check")
   assert rows_of(store:, character_id: mine)
-    == [owned(5), HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0)]
+    == [
+      owned(5),
+      HeldTitle(title_id: 8, revoked: True, received_unix_seconds: 0),
+    ]
     as "a refused save wrote nothing"
   assert save(
       store:,
@@ -337,6 +356,13 @@ pub fn a_titles_received_time_and_revoked_flag_round_trip_through_the_store_test
   assert loaded(store:, account:, character_id: mine)
     == [HeldTitle(title_id: 4, revoked: False, received_unix_seconds: received)]
     as "a load gives the received time back"
+  // The load raised the epoch, so the next save asks under the epoch of a new login.
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   assert save_at(
       store:,
       account:,

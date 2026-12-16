@@ -498,7 +498,7 @@ fn taken(
     character_message.TitleRevoked(title_id:) ->
       title_revoked(state:, rules:, title_id:)
     character_message.TitleShowRequested(title_id:) ->
-      title_show_requested(state:, rules:, title_id:)
+      title_show_requested(state:, rules:, now:, title_id:)
     character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
@@ -5671,6 +5671,7 @@ fn title_revoke_answered(
 fn title_show_requested(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   title_id title_id: Int,
 ) -> #(State, List(Out)) {
   let named = "title " <> int.to_string(title_id)
@@ -5679,7 +5680,7 @@ fn title_show_requested(
       tables: rules.tables,
       owned: state.titles,
       title_id:,
-      now_unix_seconds: 0,
+      now_unix_seconds: unix_seconds_of(now:),
     )
   {
     False -> #(state, [

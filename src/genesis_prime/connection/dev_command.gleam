@@ -29,7 +29,7 @@
 ////        nothing to add ─▶ one system line, nothing changes
 ////   Title                            ─▶ character `TitleGranted`
 ////        granted ─▶ the title saved, 0x18a, one system line
-////        owned, no such title, a lifetime, refused ─▶ one system line, nothing changes
+////        owned, no such title, refused ─▶ one system line, nothing changes
 ////   Go ─▶ dead ─▶ one system line, nothing changes
 ////      └ the Skyplot, no residence held ─▶ one system line, nothing changes
 ////      └ the map the player is in ─▶ info log, the current cast stopped, projector.placed_at,

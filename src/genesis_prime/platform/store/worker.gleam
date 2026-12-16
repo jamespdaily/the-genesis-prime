@@ -691,7 +691,7 @@ fn achievements(
 
 /// Runs the player's title save: one transaction, the character's row lock
 /// (lock_character_for_save.sql) and then save_character_titles.sql, which names the account,
-/// the character, the epoch and the title. A title stored is `TitleSaved`, one the character
+/// the character, the epoch, the title and the time it was received. A title stored is `TitleSaved`, one the character
 /// owns already `TitleAlreadyStored`, a character another login holds `TitleNotHeld`, and a
 /// refusal of a check `TitleRefused` (the transaction rolled back); `Error(Nil)` when the
 /// database is away. A save of the shown title is the same transaction with its own statement
@@ -706,9 +706,16 @@ fn titles(
       character_id:,
       session_epoch:,
       title_id:,
-      received_unix_seconds: _,
+      received_unix_seconds:,
     ) ->
-      title_saved(pool:, account_id:, character_id:, session_epoch:, title_id:)
+      title_saved(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        title_id:,
+        received_unix_seconds:,
+      )
     store.RevokeTitle(..) -> Ok(store.TitleNotOwned)
     store.SaveShownTitle(account_id:, character_id:, session_epoch:, title_id:) ->
       shown_title_saved(
@@ -727,6 +734,7 @@ fn title_saved(
   character_id character_id: CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   title_id title_id: Int,
+  received_unix_seconds received_unix_seconds: Int,
 ) -> Result(store.TitlesAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -738,6 +746,7 @@ fn title_saved(
         account_id,
         store.session_epoch_number(session_epoch),
         title_id,
+        received_unix_seconds,
       )
     })
   one_row_answer(
@@ -3121,7 +3130,7 @@ fn load_character(
           store.HeldTitle(
             title_id: row.title_id,
             revoked: row.revoked,
-            received_unix_seconds: 0,
+            received_unix_seconds: row.received_unix_seconds,
           )
         }),
         friendships: list.map(friendship_rows, fn(row) {
