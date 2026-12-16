@@ -329,17 +329,23 @@ pub fn the_twelve_rows_are_the_enabled_start_4_race_1_sex_1_creation_rows_test()
 }
 
 /// The two halves of the measure, each with the faction's number and its name in the keys.
-const halves = [#(167, "Exile"), #(166, "Dominion")]
+const halves = [
+  #(bot_measure.exile_faction, "Exile"),
+  #(bot_measure.dominion_faction, "Dominion"),
+]
 
 pub fn the_two_halves_hold_every_bot_row_once_six_of_each_faction_test() -> Nil {
   use <- owned_test.run(10_000)
   let rows = bot_measure.rows(creation_table.all(fixture_tables.shared()))
-  let exile = bot_measure.half(rows:, faction_id: 167)
-  let dominion = bot_measure.half(rows:, faction_id: 166)
+  let exile = bot_measure.half(rows:, faction_id: bot_measure.exile_faction)
+  let dominion =
+    bot_measure.half(rows:, faction_id: bot_measure.dominion_faction)
   assert list.length(exile) == 6 && list.length(dominion) == 6
     as "each half is six rows"
-  assert list.all(exile, fn(row) { row.faction_id == 167 })
-    && list.all(dominion, fn(row) { row.faction_id == 166 })
+  assert list.all(exile, fn(row) { row.faction_id == bot_measure.exile_faction })
+    && list.all(dominion, fn(row) {
+      row.faction_id == bot_measure.dominion_faction
+    })
     as "a half holds the rows of its faction only"
   assert list.sort(list.append(exile, dominion), fn(left, right) {
       int.compare(left.creation_id, right.creation_id)

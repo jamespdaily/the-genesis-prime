@@ -2813,14 +2813,20 @@ class ShardTest(unittest.TestCase):
         return given
 
     def test_the_heavy_modules_spread_over_the_gleam_test_shards_within_ten_percent_of_the_mean_of_their_seconds(self):
-        text = (REPOSITORY / "test" / "tools" / "test_shard.gleam").read_text()
-        body = text.split("pub fn heavy_modules()", 1)[1].split("\n}\n", 1)[0]
-        modules = [(name, float(seconds)) for name, seconds in re.findall(r'#\("([^"]+)", ([0-9.]+)\)', body)]
-        self.assertGreaterEqual(len(modules), 30, "the heavy list holds the modules the three shards printed as their slowest")
-        # The module's own placement: biggest first (equal seconds by name), on the shard of least load, a tie to the lower number.
-        loads = [0.0, 0.0, 0.0]
-        for _name, seconds in sorted(modules, key=lambda row: (-row[1], row[0])):
-            loads[loads.index(min(loads))] += seconds
+        # The placement is the code's: its test (test/tools/test_shard_test.gleam) runs it and pins the seconds of
+        # heavy modules it gives each shard, and `hashed_loads` holds the seconds of the hashed modules the heavy
+        # ones are placed on top of. This test adds the two as the files hold them, so it has no placement of its own.
+        placement_test = (REPOSITORY / "test" / "tools" / "test_shard_test.gleam").read_text()
+        pinned = re.search(r"float\.to_precision\(_, 1\)\)\s*==\s*\[([0-9., ]+)\]", placement_test)
+        self.assertIsNotNone(pinned, "the placement test pins the seconds of heavy modules on each of three shards")
+        heavy = [float(seconds) for seconds in pinned.group(1).split(",")]
+        source = (REPOSITORY / "test" / "tools" / "test_shard.gleam").read_text()
+        hashed_row = re.search(r"fn hashed_loads\(count: Int\).*?\b3 -> \[([0-9., ]+)\]", source, re.S)
+        self.assertIsNotNone(hashed_row, "hashed_loads holds the seconds of the hashed modules on each of three shards")
+        hashed = [float(seconds) for seconds in hashed_row.group(1).split(",")]
+        self.assertEqual(len(heavy), 3)
+        self.assertEqual(len(hashed), 3)
+        loads = [first + second for first, second in zip(heavy, hashed)]
         mean = sum(loads) / len(loads)
         for shard, load in enumerate(loads, 1):
             self.assertLessEqual(abs(load - mean) / mean, 0.10, "shard %d holds %.1f s of a mean %.1f s: %s" % (shard, load, mean, loads))

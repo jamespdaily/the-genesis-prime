@@ -153,6 +153,8 @@ class CheckWorkflowTest(unittest.TestCase):
         condition = field(saves[0], "if")
         self.assertIn("matrix.name == 'gleam-build'", condition, "no other leg saves")
         self.assertNotIn("github.event_name", condition, "a pull request saves as a push does")
+        self.assertIn("!cancelled()", condition, "a cancelled run saves nothing: a newer push cancels often and each save is one entry against the cache limit")
+        self.assertNotIn("always()", condition)
         self.assertEqual(field(saves[0], "key"), "${{ steps.toolchain.outputs.gleam-cache-key }}")
         output = field(without_comments(TOOLCHAIN.read_text()).split("outputs:")[1].split("gleam-cache-key:")[1], "value")
         self.assertEqual(output, "${{ steps.gleam.outputs.cache-primary-key }}")

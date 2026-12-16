@@ -211,9 +211,11 @@ jobs:
           path: ${{ runner.temp }}/check-reports
           if-no-files-found: ignore
           retention-days: 7
-      # Saved after the check (also a failed one) when the key was new.
+      # Saved after the check when the key was new, also after a failed check (a compile error leaves the modules built before it for
+      # the next push to restore by prefix) but not after a cancel: a newer push cancels a run often, and each save is one 94 MB entry
+      # against the repository's 10 GB cache limit.
       - name: Save the Gleam build
-        if: ${{ always() && matrix.name == 'gleam-build' && steps.toolchain.outputs.gleam-cache-hit != 'true' }}
+        if: ${{ !cancelled() && matrix.name == 'gleam-build' && steps.toolchain.outputs.gleam-cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
