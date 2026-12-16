@@ -16,10 +16,11 @@ import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/challenge_event.{ChallengeEvent}
 import genesis_prime/data/message/challenge_record.{ChallengeRecord}
 import genesis_prime/data/message/challenge_records.{ChallengeRecords}
-import genesis_prime/data/message/challenge_share_expired.{
-  ChallengeShareExpired,
-}
+import genesis_prime/data/message/challenge_share_expired.{ChallengeShareExpired}
 import genesis_prime/data/message/challenge_shared.{ChallengeShared}
+import genesis_prime/data/message/reward_track_entry.{RewardTrackEntry}
+import genesis_prime/data/message/reward_track_update.{RewardTrackUpdate}
+import genesis_prime/data/message/reward_tracks_reload.{RewardTracksReload}
 import gleam/int
 import gleam/list
 import support/message_support
@@ -118,4 +119,22 @@ pub fn the_challenge_messages_match_the_clients_readers_test() -> Nil {
     )
     == Error(bit_stream.UnexpectedValue("value", 1))
     as "opcode.0xc5: the client's senders write the value 0, so a 1 is not the client's message"
+  // 0x7CD: one reward track entry, written as each entry of the reload 0x7D3 is, whose layout is
+  // checked against the client's vector in contract_message_vector_test. The reload's body is a
+  // 32-bit count and then its entries, so one entry's bytes follow the count.
+  let entry =
+    RewardTrackEntry(
+      reward_track_id: 21,
+      points: 100,
+      claimed_milestones: 0,
+      field_5: 0,
+      reward_ids: [7, 8, 9],
+      active: 1,
+    )
+  let assert Ok(<<_count:size(32), one:bits>>) =
+    reward_tracks_reload.encode(RewardTracksReload(tracks: [entry]))
+  assert reward_track_update.encode(RewardTrackUpdate(entry:)) == Ok(one)
+    as "opcode.0x7cd: the body is one entry as opcode.0x7d3 writes each of its entries"
+  assert reward_track_update.decode(one) == Ok(RewardTrackUpdate(entry:))
+    as "opcode.0x7cd: the body reads back"
 }

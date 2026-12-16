@@ -151,6 +151,7 @@ import genesis_prime/data/message/reputation_changed.{type ReputationChanged}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/reward_properties.{type RewardProperties}
 import genesis_prime/data/message/reward_rotation.{type RewardRotation}
+import genesis_prime/data/message/reward_track_update.{type RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
@@ -366,6 +367,7 @@ pub type ServerMessage {
   SupplySatchelUpdate(message: SupplySatchelUpdate)
   UnitTitle(message: UnitTitle)
   RewardTracksReload(message: RewardTracksReload)
+  RewardTrackUpdate(message: RewardTrackUpdate)
   RewardRotation(message: RewardRotation)
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
@@ -769,6 +771,8 @@ pub fn decode(
     0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
+    0x07CD ->
+      decoded(body, message_id, reward_track_update.decode, RewardTrackUpdate)
     0x07CA -> decoded(body, message_id, reward_rotation.decode, RewardRotation)
     0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
     0x0598 ->
@@ -957,6 +961,7 @@ pub fn name(message: ServerMessage) -> String {
     SupplySatchelUpdate(..) -> "supply_satchel_update"
     UnitTitle(..) -> "unit_title"
     RewardTracksReload(..) -> "reward_tracks_reload"
+    RewardTrackUpdate(..) -> "reward_track_update"
     RewardRotation(..) -> "reward_rotation"
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"

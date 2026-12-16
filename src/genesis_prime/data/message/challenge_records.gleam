@@ -25,11 +25,25 @@ pub type ChallengeRecords {
 
 /// The message as the bytes of its body, or the first field that cannot be
 /// written.
-pub fn encode(_message: ChallengeRecords) -> Result(BitArray, EncodeError) {
-  Ok(<<>>)
+pub fn encode(message: ChallengeRecords) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.write_array(
+    "records",
+    message.records,
+    32,
+    challenge_record.write,
+  )
+  |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
-pub fn decode(_body: BitArray) -> Result(ChallengeRecords, DecodeError) {
-  Error(bit_stream.EndOfData)
+pub fn decode(body: BitArray) -> Result(ChallengeRecords, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(records, reader) <- result.try(bit_stream.read_array(
+    reader,
+    32,
+    challenge_record.read,
+  ))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(ChallengeRecords(records:))
 }

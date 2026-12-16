@@ -27,11 +27,18 @@ pub type ChallengeShared {
 
 /// The message as the bytes of its body, or the first field that cannot be
 /// written.
-pub fn encode(_message: ChallengeShared) -> Result(BitArray, EncodeError) {
-  Ok(<<>>)
+pub fn encode(message: ChallengeShared) -> Result(BitArray, EncodeError) {
+  bit_stream.new_writer()
+  |> bit_stream.write_unsigned("challenge_id", message.challenge_id, 14)
+  |> bit_stream.write_unsigned("sharer_id", message.sharer_id, 32)
+  |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
-pub fn decode(_body: BitArray) -> Result(ChallengeShared, DecodeError) {
-  Error(bit_stream.EndOfData)
+pub fn decode(body: BitArray) -> Result(ChallengeShared, DecodeError) {
+  let reader = bit_stream.new_reader(body)
+  use #(challenge_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
+  use #(sharer_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(ChallengeShared(challenge_id:, sharer_id:))
 }

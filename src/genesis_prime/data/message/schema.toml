@@ -4427,6 +4427,16 @@ fields = [
   { name = "tracks", kind = "array", count_bits = 32, element = "reward_track_entry", evidence = "opcode.0x7d3", named_by = "opcode.0x7d3" },
 ]
 
+[[message]]
+id = 0x07CD
+name = "reward_track_update"
+direction = "server_to_client"
+evidence = "opcode.0x7cd"
+summary = "one reward track of the player: the client stores the entry as the reload 0x07D3 does for each of its entries (an entry with the active bit becomes its type's active track), and ignores a track id that is unknown or of a type from 6 up"
+fields = [
+  { name = "entry", kind = "record", record = "reward_track_entry", evidence = "opcode.0x7cd", named_by = "opcode.0x7cd" },
+]
+
 [[record]]
 name = "reward_rotation_entry"
 evidence = "0x1400a1e20"
