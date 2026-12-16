@@ -58,6 +58,7 @@ import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_target.{UnitTarget}
@@ -109,6 +110,7 @@ fn heard(frames: List(Frame)) -> tutorial_bot.Units {
       others: dict.new(),
       spent: set.new(),
       dead: set.new(),
+      fighting: set.new(),
     ),
     frames:,
   )
@@ -131,6 +133,27 @@ pub fn a_creature_whose_death_news_came_in_an_earlier_read_is_not_chosen_test() 
   assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1002, beast_at))
     as "a dead unit is skipped for the next"
+}
+
+fn combat(unit_id unit_id: Int, in_combat in_combat: Int) -> Frame {
+  let assert Ok(body) =
+    unit_combat_state.encode(UnitCombatState(unit_id:, in_combat:))
+    as "0x89a encodes"
+  Frame(message_id: 0x089A, body:)
+}
+
+pub fn a_unit_is_fighting_from_its_0x89a_until_a_later_one_clears_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let units = heard([combat(unit_id: 0x1001, in_combat: 1)])
+  assert set.contains(units.fighting, 0x1001)
+    as "a 0x89a with the flag set puts the unit in a fight"
+  let units = tutorial_bot.hear(units:, frames: [])
+  assert set.contains(units.fighting, 0x1001)
+    as "a read with no 0x89a keeps the unit in the fight: the flag stays until a message with 0"
+  let units =
+    tutorial_bot.hear(units:, frames: [combat(unit_id: 0x1001, in_combat: 0)])
+  assert !set.contains(units.fighting, 0x1001)
+    as "a later 0x89a with the flag clear ends the fight"
 }
 
 pub fn a_unit_marked_alive_is_not_a_death_test() -> Nil {

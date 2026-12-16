@@ -53,7 +53,6 @@ import simplifile
 import support/character_support
 import support/driven_time
 import support/event_wait
-import support/fixed_seed
 import support/fixture_tables
 import support/game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
@@ -420,17 +419,17 @@ fn the_groups_hold_every_quest_once(
 pub fn six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
   use <- owned_test.run(891_000)
   use <- unitest.tag("bot_measure_exile")
-  // The seeds come from the test's name (`fixed_seed`), so renaming the test when the measure
-  // was split changed the half's dice. Run locally, every row ends on the seed names "exile",
-  // "exile 1" and "exile half" (193 s, 195 s and 151 s for the six rows), where they once hung a
-  // row (ESPer Exile): a bot killed while it waits for a quest's progress ends with the death
-  // halt. The other dice give other answers than the baseline's: on "exile" and "exile 1" the
-  // Engineer row ends at level 5 for the baseline's 4 and the Medic row at 4 for its 5 ("exile
-  // 1" also takes the Stalker row to 5 for its 4), and on "exile half" the Medic row ends with
-  // "the bot's unit died 3 times on quest 3486", as the test's own name and "exile 2" do
-  // (3 quests after the landing, where the baseline row finishes 17).
-  // The seed name "exile 3" gives the six rows the baseline's answers.
-  fixed_seed.name_the_seed(name: "exile 3")
+  // The seeds come from the test's name (`fixed_seed`), so renaming the test changes the
+  // dice, and a row must reach the baseline's quests on whatever dice the name gives.
+  // Open question, measured and not settled: the Medic's level here is 5 (4330 XP: no kill of
+  // unit 46's 5 XP, one kill more of unit 496's 30 XP) in three local runs of this test alone,
+  // and 4 in a local run of the whole part (with the other test of the tag) and on CI, on the
+  // same code and the same dice (the salt is empty in the part; `GENESIS_TEST_SEED_SALT` is set
+  // only by the repeat job, which skips this part). Two runs of this test alone (the default
+  // number of schedulers, and two under load) hold the same frames in the same count for every
+  // message id but 0x96e (a token); only the order in which frames of different processes
+  // reach the client's socket differs. So the dice and the fights are the same between them,
+  // and what differs when a second whole-server test runs in the VM is not found.
   a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
     faction_id: bot_measure.exile_faction,
     tag: "bot_measure_exile",
