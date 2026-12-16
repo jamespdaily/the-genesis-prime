@@ -1,7 +1,8 @@
 //// The character rule's note, retype, add by identity and removal of a friend entry: the client's
 //// 0x03C7 (set the note of the entry of a character), 0x03B3 (add a character by its realm and
-//// id, the message the client's SetType also sends with the held entry's identity and the new
-//// type), and 0x03C1 and 0x03C2 for a friend entry. Expected values come from these places.
+//// id: the client's `/friend` slash command with a target sends it with the type 0, and the
+//// friends window's own code never sends it), and 0x03C1 and 0x03C2 for a friend entry. Expected
+//// values come from these places.
 //// - `opcode.0x3c7`: the client sends the realm, the character id and the note, and checks the
 ////   note against text rule 12 first (`0x1403e0b60.rule_12.units`: 0 to 32 UTF-16 units, none of
 ////   `.refused_units`), so a note past it is result 10.
@@ -10,7 +11,9 @@
 //// - `opcode.0x3b3`: the realm, the character id, the type in 4 bits and the note; the client's
 ////   own character list knows an offline character, so the server asks no presence.
 //// - `opcode.0x3cb`: an entry of the held type 0 or 4 asked with the type 1 is retyped in place by
-////   the client (`opcode.0x3cb.retype_to_ignore`); the message is the id and the new type.
+////   the client (`opcode.0x3cb.retype_to_ignore`); the message is the id and the new type. The
+////   client has the type 4 for a friend and rival at once, which the server does not write, so a
+////   rival asked of a held friend and a friend asked of a held rival are not retyped.
 //// - `opcode.0x3c3`: a removed entry is sent as its friendship id.
 //// - `lua.FriendshipLib.FriendshipResult`: the numbers and texts of the results (3 PlayerAlreadyFriend,
 ////   5 FriendshipNotFound, 10 InvalidNote, 11 MaxFriends, 13 MaxIgnored).
@@ -286,11 +289,11 @@ pub fn friendship_rule_set_note_on_an_unlisted_character_test() -> Nil {
 
 // ---- 16. the retype ----
 
-/// The retypes the client's friends window can ask through 0x03B3 with the held entry's identity
-/// (`opcode.0x3b3`), as `#(held type, asked type)`: a friend becomes a rival or an ignore, a
-/// rival a friend or an ignore, an ignore a friend.
+/// The retypes the server writes through 0x03B3 or 0x03B4 with a held entry, as `#(held type,
+/// asked type)`: a friend or a rival becomes an ignore, and an ignore a friend
+/// (`opcode.0x3cb.retype_to_ignore`).
 fn retypes() -> List(#(Int, Int)) {
-  [#(0, 3), #(3, 0), #(0, 1), #(3, 1), #(1, 0)]
+  [#(0, 1), #(3, 1), #(1, 0)]
 }
 
 pub fn friendship_rule_set_type_keeps_the_note_test() -> Nil {
@@ -390,6 +393,35 @@ pub fn friendship_rule_set_type_keeps_the_note_test() -> Nil {
         <> int.to_string(to),
     )
   })
+  // A friend and rival at once is the client's type 4, which the server does not write: a rival
+  // asked of a held friend and a friend asked of a held rival are not retyped, so the store, which
+  // holds one entry per pair, answers with the row it holds.
+  list.each([#(0, 3), #(3, 0)], fn(row) {
+    let #(from, to) = row
+    let what =
+      "the entry of the type "
+      <> int.to_string(from)
+      <> " asked as "
+      <> int.to_string(to)
+    let #(state, rules, _) = holding_one(number: from, note: kept_note)
+    let request =
+      support.identity_request(row: support.any_row_of(number: to), note: "")
+    let #(_, outs) =
+      support.taken_asked(
+        state:,
+        rules:,
+        asked: support.add_by_identity(
+          realm_id: support.realm(),
+          character_id: other_number,
+          number: to,
+          note: "",
+        ),
+        own_realm: support.realm(),
+      )
+    assert outs
+      == [support.the_add(state:, rules:, request:, other: other_number)]
+      as { what <> ": asks the store to add the row, not to retype the entry" }
+  })
 }
 
 // ---- 17. the add by identity ----
@@ -399,7 +431,7 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
   let #(state, rules) = support.a_player()
   // The message names the character by realm and id, so no find of a name is asked and no
   // presence is read: the row is written for a character that is offline as well.
-  list.each([support.friend_row(), ..support.marks()], fn(row) {
+  list.each(support.marks(), fn(row) {
     let what = "the type " <> int.to_string(row.number)
     let request = support.identity_request(row:, note: "Hello")
     let #(held, outs) =
@@ -450,7 +482,7 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
       as { what <> ": and nothing else is written" }
   })
   // The checks of the message, in the order of the add by name.
-  let friend = support.friend_row()
+  let ignore = support.row_of(number: 1)
   let refused = fn(asked, result, what) {
     let #(done, outs) =
       support.taken_asked(state:, rules:, asked:, own_realm: support.realm())
@@ -467,7 +499,7 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
     support.add_by_identity(
       realm_id: support.realm(),
       character_id: other_number,
-      number: friend.number,
+      number: ignore.number,
       note: string.repeat("a", 33),
     ),
     invalid_note,
@@ -479,7 +511,7 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
     support.add_by_identity(
       realm_id: support.realm() + 1,
       character_id: other_number,
-      number: friend.number,
+      number: ignore.number,
       note: "",
     ),
     unknown_realm,
@@ -489,7 +521,7 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
     support.add_by_identity(
       realm_id: support.realm(),
       character_id: support.own_number(state:),
-      number: friend.number,
+      number: ignore.number,
       note: "",
     ),
     cannot_invite_self,
@@ -501,7 +533,7 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
     support.add_by_identity(
       realm_id: support.realm(),
       character_id: 9_223_372_036_854_775_808,
-      number: friend.number,
+      number: ignore.number,
       note: "",
     ),
     not_found,
@@ -515,7 +547,7 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
       asked: support.add_by_identity(
         realm_id: support.realm(),
         character_id: other_number,
-        number: friend.number,
+        number: ignore.number,
         note: "",
       ),
       own_realm: support.realm(),
@@ -532,7 +564,10 @@ pub fn friendship_rule_add_by_identity_of_an_offline_character_test() -> Nil {
     as "a character the store does not hold is result 0"
   assert done.friendships == [] as "and nothing is listed"
   // The types the server does not add by identity are logged as unhandled and keep the connection.
-  list.each([2, 4, 5, 8, 15], fn(number) {
+  // The type 0 of a character the player does not list is one of them: the client sends it for
+  // `/friend` with a target (0x1405e3030), which needs an invite, and a friend written at once
+  // would have none.
+  list.each([0, 2, 4, 5, 8, 15], fn(number) {
     let #(done, outs) =
       support.taken_asked(
         state:,
@@ -581,14 +616,28 @@ pub fn friendship_rule_friend_and_ignore_counts_are_separate_test() -> Nil {
       own_realm: support.realm(),
     )
   }
+  // A friend is written only for a character the player lists, as an ignore turned into a friend
+  // (a friend of a character not listed is logged as unhandled), so the character asked about
+  // holds an ignore entry of its own.
+  let ignored_entry =
+    support.entry(
+      id: support.first_id + 500,
+      other: new_number,
+      number: 1,
+      note: "",
+    )
   let full_of_friends =
     support.holding(state:, entries: support.entries(count: 100, number: 0))
   let full_of_ignored =
     support.holding(state:, entries: support.entries(count: 100, number: 1))
+  let friends_and_ignored = fn(count) {
+    support.holding(state:, entries: [
+      ignored_entry,
+      ..support.entries(count:, number: 0)
+    ])
+  }
   // 100 friends do not block an ignore.
-  let ignore = support.marks() |> list.first
-  let assert Ok(ignore) = ignore
-  assert ignore.number == 1 as "the first mark is the ignore"
+  let ignore = support.row_of(number: 1)
   let #(_, outs) = add(full_of_friends, 1)
   assert outs
     == [
@@ -600,22 +649,28 @@ pub fn friendship_rule_friend_and_ignore_counts_are_separate_test() -> Nil {
       ),
     ]
     as "100 friends do not block an ignore: the row is added"
-  // 100 ignores do not block a friend.
-  let #(_, outs) = add(full_of_ignored, 0)
+  // 100 ignores do not block a friend: the ignore of the character becomes a friend.
+  let ignores_with_the_character =
+    support.holding(state:, entries: [
+      ignored_entry,
+      ..support.entries(count: 99, number: 1)
+    ])
+  let #(_, outs) = add(ignores_with_the_character, 0)
   assert outs
     == [
-      support.the_add(
-        state: full_of_ignored,
+      support.the_retype(
+        state: ignores_with_the_character,
         rules:,
         request: support.identity_request(row: support.friend_row(), note: ""),
-        other: new_number,
+        friendship_id: ignored_entry.friendship_id,
       ),
     ]
-    as "100 ignores do not block a friend: the row is added"
+    as "100 ignores do not block a friend: the entry is retyped"
   // Each list is full for its own type: the 101st friend is result 11 and the 101st ignore 13.
-  let #(done, outs) = add(full_of_friends, 0)
+  let full_with_the_character = friends_and_ignored(100)
+  let #(done, outs) = add(full_with_the_character, 0)
   support.refused_with(
-    before: full_of_friends,
+    before: full_with_the_character,
     after: done,
     outs:,
     name: "",
@@ -632,16 +687,15 @@ pub fn friendship_rule_friend_and_ignore_counts_are_separate_test() -> Nil {
     as_well: "the 101st ignore",
   )
   // 99 of a type are not full.
-  let almost =
-    support.holding(state:, entries: support.entries(count: 99, number: 0))
+  let almost = friends_and_ignored(99)
   let #(_, outs) = add(almost, 0)
   assert outs
     == [
-      support.the_add(
+      support.the_retype(
         state: almost,
         rules:,
         request: support.identity_request(row: support.friend_row(), note: ""),
-        other: new_number,
+        friendship_id: ignored_entry.friendship_id,
       ),
     ]
     as "99 friends are not full"
