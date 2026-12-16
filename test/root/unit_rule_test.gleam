@@ -133,6 +133,7 @@ fn start(
     unrelayed_logged: set.from_list([2, 5]),
     sprint_setting: sprint_rule.sprint_setting,
     seed: <<1, 2, 3, 4>>,
+    stay: 1,
     schematics: set.new(),
   )
 }

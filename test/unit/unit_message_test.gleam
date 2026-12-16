@@ -304,55 +304,84 @@ pub fn a_kill_credit_while_entering_reads_the_loaded_quest_view_and_the_login_do
 
 // ---- the unit's own random stream ----
 
-pub fn a_unit_derives_its_random_stream_from_the_base_seed_and_its_address_test() -> Nil {
-  use <- owned_test.run(20_000)
+/// The first 32 bytes the unit of `stay` under the base seed `base` draws, when the map issues
+/// it the address `number` of the run `incarnation`.
+fn first_draws(
+  base base: BitArray,
+  stay stay: Int,
+  incarnation incarnation: Int,
+  number number: Int,
+) -> BitArray {
   let #(start, placement) =
     world_entry_support.start_inputs(class_id: 4, level: 1)
+  let assert Ok(unit) =
+    unit_entry.start(
+      start: UnitStart(..start, seed: base, stay:),
+      placement: Placement(
+        ..placement,
+        incarnation:,
+        address: map_support.address_in(incarnation:, number:),
+      ),
+      unit_settings: unit_take_support.the_unit_settings(),
+    )
+    as "the tables hold the level's rows"
+  random.bytes(random: unit.random, count: 32).1
+}
+
+// Design 6.5: the unit's stream is the sub-seed of the base seed for the label of its stay, the
+// connection's count of unit starts. The map's incarnation is a counter of the whole VM, so a
+// label made of it gave a test that fixes its seeds other dice by what else had started first.
+pub fn a_units_stream_label_comes_from_the_connections_own_count_not_the_vm_counter_test() -> Nil {
+  use <- owned_test.run(20_000)
   let base = <<1, 2, 3, 4, 5, 6, 7, 8>>
-  let settings = unit_take_support.the_unit_settings()
-  let stream_of = fn(number) {
-    let assert Ok(unit) =
-      unit_entry.start(
-        start: UnitStart(..start, seed: base),
-        placement: Placement(
-          ..placement,
-          address: map_support.address_in(
-            incarnation: placement.incarnation,
-            number:,
-          ),
-        ),
-        unit_settings: settings,
-      )
-      as "the tables hold the level's rows"
-    random.bytes(random: unit.random, count: 32).1
-  }
-  // Design 6.5: the unit's stream is the sub-seed of the base seed for the label made of the
-  // incarnation and the unit's address number, 64 bits each.
-  let by_the_design = fn(number) {
+  let by_the_design =
     random.bytes(
       random: random.new(
         seed: random.sub_seed(random: random.new(seed: base), label: <<
-          placement.incarnation:size(64),
-          number:size(64),
+          3:size(64),
         >>),
       ),
       count: 32,
     ).1
-  }
-  assert stream_of(5) == by_the_design(5)
-    as "the stream is the base seed's sub-seed for the address"
+  assert first_draws(base:, stay: 3, incarnation: 6, number: 1) == by_the_design
+    as "the stream is the base seed's sub-seed for the stay"
   qcheck.given(
-    qcheck.tuple2(
+    qcheck.tuple4(
+      qcheck.bounded_int(from: 1, to: 100_000),
+      qcheck.bounded_int(from: 1, to: 100_000),
       qcheck.bounded_int(from: 1, to: 100_000),
       qcheck.bounded_int(from: 1, to: 100_000),
     ),
     fn(numbers) {
-      let #(one, other) = numbers
-      assert { stream_of(one) == stream_of(other) } == { one == other }
-        as "the same address repeats its draws and two addresses never repeat one"
+      let #(one, other, number, other_number) = numbers
+      assert first_draws(base:, stay: 3, incarnation: one, number:)
+        == first_draws(base:, stay: 3, incarnation: other, number: other_number)
+        as "whatever the VM's counter and the map's number say, a stay draws the same"
     },
   )
-  assert bit_array.byte_size(stream_of(1)) == 32
+  assert first_draws(base:, stay: 3, incarnation: 6, number: 1)
+    != first_draws(base:, stay: 4, incarnation: 6, number: 1)
+    as "two stays of one connection draw other streams"
+  assert bit_array.byte_size(by_the_design) == 32
+}
+
+pub fn two_connections_with_different_base_seeds_draw_different_streams_for_the_same_label_test() -> Nil {
+  use <- owned_test.run(20_000)
+  qcheck.given(
+    qcheck.tuple2(
+      qcheck.bounded_int(from: 0, to: 255),
+      qcheck.bounded_int(from: 0, to: 255),
+    ),
+    fn(bytes) {
+      let #(one, other) = bytes
+      assert {
+          first_draws(base: <<one>>, stay: 1, incarnation: 6, number: 1)
+          == first_draws(base: <<other>>, stay: 1, incarnation: 6, number: 1)
+        }
+        == { one == other }
+        as "the same label under two base seeds never repeats a stream, and the same base seed repeats it"
+    },
+  )
 }
 
 // ---- the move the character bounces ----
@@ -1011,6 +1040,7 @@ fn joining_with(
       unrelayed_logged: set.new(),
       sprint_setting: sprint_rule.sprint_setting,
       seed: <<1, 2, 3>>,
+      stay: 1,
       ordinal: 1,
       stamp: world_entry_support.now(),
     ),

@@ -192,10 +192,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     unrelayed_logged: start.unrelayed_logged,
     random: random.new(seed: random.sub_seed(
       random: random.new(seed: start.seed),
-      label: stream_label(
-        incarnation: derived.incarnation,
-        address: derived.address,
-      ),
+      label: stream_label(stay: start.stay),
     )),
     copies: copies.entering(
       bars: start.bars,
@@ -266,13 +263,10 @@ pub fn level_in(unit unit: UnitCreatePlayer) -> Int {
   |> result.unwrap(1)
 }
 
-/// The label of a unit's random stream under the connection's base seed: the incarnation and the
-/// unit's address number, 64 bits each, a pair never issued twice on a node.
-pub fn stream_label(
-  incarnation incarnation: Int,
-  address address: UnitAddress,
-) -> BitArray {
-  <<incarnation:size(64), unit_address.number(address:):size(64)>>
+/// The label of a unit's random stream under the connection's base seed.
+pub fn stream_label(stay stay: Int) -> BitArray {
+  let _ = stay
+  panic as "the label is not built from the stay yet"
 }
 
 /// What the character's rules read of the unit at `now`: its picture, its life and its place

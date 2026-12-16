@@ -1020,6 +1020,7 @@ fn origin_of(session session: Session, now now: Now) -> world_entry.Origin {
     unrelayed_logged: session.carried.unrelayed_logged,
     sprint_setting: session.carried.sprint_setting,
     seed: client_connection.seed(session.link),
+    stay: session.starts,
     ordinal: client_connection.ordinal(session.link),
     stamp: now,
   )
