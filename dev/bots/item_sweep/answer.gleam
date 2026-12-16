@@ -4,6 +4,8 @@
 //// the item, has the answer of its own.
 
 import bots/item_bot
+import bots/sitting_bot/cast_checks
+import bots/sitting_bot/effects
 import bots/spell_sweep/answer.{type Timed} as spell_answer
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int
@@ -130,13 +132,37 @@ pub fn describe(answer answer: Answer) -> String {
 /// child casts rooted at `spell4_id` and the recipes the use taught. Any other answer gave
 /// nothing the sweep reads.
 pub fn gave(
-  answer _answer: Answer,
-  spell4_id _spell4_id: Int,
-  sent_ms _sent_ms: Int,
-  seen _seen: List(Timed),
-  frames _frames: List(Frame),
+  answer answer: Answer,
+  spell4_id spell4_id: Int,
+  sent_ms sent_ms: Int,
+  seen seen: List(Timed),
+  frames frames: List(Frame),
 ) -> Gave {
-  Gave(buffs: [], schematics: [])
+  case answer {
+    Used(cast: spell_answer.NoTargetInReach, ..) -> {
+      let buffs =
+        list.filter_map(seen, fn(timed) {
+          case
+            cast_checks.inside_window(sent_ms:, at_ms: timed.at_ms),
+            timed.effect
+          {
+            True,
+              effects.CastStarted(spell4_id: started, root_spell4_id: root, ..)
+              if root == spell4_id && started != spell4_id
+            -> Ok(started)
+            _, _ -> Error(Nil)
+          }
+        })
+      let schematics =
+        list.flat_map(frames, effects.read_schematic)
+        |> list.map(fn(learned) { learned.tradeskill_schematic2_id })
+      Gave(
+        buffs: list.sort(buffs, int.compare),
+        schematics: list.sort(schematics, int.compare),
+      )
+    }
+    _ -> Gave(buffs: [], schematics: [])
+  }
 }
 
 /// What the use gave as the baseline holds it: `buff:` and the child Spell4 ids, `schematic:` and

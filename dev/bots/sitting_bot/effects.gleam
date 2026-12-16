@@ -338,8 +338,16 @@ pub fn read_drop(frame frame: Frame) -> List(DropEffect) {
 }
 
 /// The recipes a 0x085F frame teaches, none for any other message.
-pub fn read_schematic(frame _frame: Frame) -> List(SchematicLearned) {
-  []
+pub fn read_schematic(frame frame: Frame) -> List(SchematicLearned) {
+  case frame.message_id {
+    0x085F ->
+      bot_frames.decoded(
+        [frame],
+        schematic_learned.message_id,
+        schematic_learned.decode,
+      )
+    _ -> []
+  }
 }
 
 /// The effect a cast message is, and the book after it: a start is kept, an end

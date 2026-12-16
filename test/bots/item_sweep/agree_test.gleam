@@ -253,8 +253,11 @@ pub fn a_proxy_row_with_no_child_cast_and_a_schematic_row_naming_a_schematic_it_
   assert differs(judged(665, [], [4417]), ["recipe", "no GiveSchematic"])
     as "a recipe where the rows hold no GiveSchematic effect differs"
   assert judged(74_063, [], []) == Gap(agree.NoChildCast)
-    as "item 74063 is the one Proxy row with no child cast, counted"
-  assert agree.gap_count(gap: agree.NoChildCast) == 1 as "one exception counted"
+    as "item 74063 is a Proxy row with no child cast, counted"
+  assert judged(73_584, [], []) == Gap(agree.NoChildCast)
+    as "item 73584's periodic child starts after the reply window, counted"
+  assert agree.gap_count(gap: agree.NoChildCast) == 2
+    as "two exceptions counted"
   assert agree.gave_agreement(
       row: the_item(item: 12_912),
       answer: cast,

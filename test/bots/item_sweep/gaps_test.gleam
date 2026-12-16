@@ -67,8 +67,9 @@ pub fn the_gap_text_states_the_gave_counts_and_676_consumed_8_kept_test() -> Nil
   list.each(
     [
       "684",
-      "315 gave a child cast",
+      "314 gave a child cast",
       "74063",
+      "73584",
       "245",
       "119",
       "676 consumed, 8 kept",

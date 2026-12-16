@@ -273,6 +273,17 @@ pub fn a_no_target_use_shows_what_it_gave_on_the_real_server_test() -> Nil {
     as "the rows that gave nothing are those with no effect row or other effects, and the exception"
   assert list.length(no_target) == agree.hidden_total()
     as "the run's no target answers are the counted ones"
+  let fate = fn(wanted: answer.Item) {
+    list.count(no_target, fn(row) {
+      case row.answer {
+        answer.Used(item:, ..) -> item == wanted
+        _ -> False
+      }
+    })
+  }
+  assert fate(answer.Removed) == agree.hidden_consumed
+    && fate(answer.Kept) == agree.hidden_kept
+    as "the no target answers consumed the item 676 times and kept it 8 times"
 }
 
 fn sum(numbers numbers: List(Int)) -> Int {

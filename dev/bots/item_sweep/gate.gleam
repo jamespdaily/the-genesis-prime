@@ -117,7 +117,8 @@ fn name(line line: Line) -> String {
 
 /// What one line says against its baseline line: every way it differs that is not a rise in
 /// rank fails (one failure, all its reasons), a changed fate of the item among them whatever the
-/// word does; a rise of the word with the fate unchanged is a note.
+/// word does, and a gave the baseline held that is lost or changed; a rise of the word with the fate
+/// unchanged, or a gave where the baseline had none, is a note.
 fn judge(was was: Line, now now: Line) -> Verdict {
   let by_rank =
     int.compare(spell_gate.rank(now.word), spell_gate.rank(was.word))
@@ -157,8 +158,23 @@ fn judge(was was: Line, now now: Line) -> Verdict {
         ]
         False, order.Gt -> []
       },
+      case was.gave != "-" && was.gave != now.gave {
+        True -> [
+          "gave " <> was.gave <> " -> " <> now.gave <> " (lost or changed)",
+        ]
+        False -> []
+      },
     ])
+  let gave_appeared = was.gave == "-" && now.gave != "-"
   case reasons, by_rank == order.Gt && was.word != now.word {
+    [], False if gave_appeared ->
+      Verdict(failures: [], notes: [
+        name(now)
+        <> ": gave "
+        <> now.gave
+        <> "; re-baseline to "
+        <> string.replace(render_line(line: now), "\t", " | "),
+      ])
     [], True ->
       Verdict(failures: [], notes: [
         name(now)

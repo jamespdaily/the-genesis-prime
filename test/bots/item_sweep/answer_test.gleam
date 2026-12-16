@@ -215,7 +215,8 @@ fn empty_go(at_ms at_ms: Int) -> spell_answer.Timed {
   )
 }
 
-fn schematic_frame(schematic schematic: Int) -> Frame {
+/// The 0x85F that teaches the recipe (tradeskill 3), as the server writes it.
+pub fn schematic_frame(schematic schematic: Int) -> Frame {
   let assert Ok(body) =
     schematic_learned.encode(SchematicLearned(
       tradeskill_id: 3,

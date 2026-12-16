@@ -26,7 +26,8 @@ pub type Gap {
   OtherTargetGroup
   /// 180: an item earlier in the run taught the same schematic.
   SchematicTaught
-  /// 1: item 74063's spell holds a Proxy effect and the server started no child cast.
+  /// 2: items 74063 and 73584 hold a Proxy effect and the server started no child cast inside the
+  /// reply window.
   NoChildCast
   /// The item is not in the bot's bag: the supply satchel took it, so there was nothing to use.
   NotInBag
@@ -59,7 +60,7 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(OtherTargetGroup, 18),
   #(SchematicTaught, 1),
   #(NotInBag, 1),
-  #(NoChildCast, 1),
+  #(NoChildCast, 2),
 ]
 
 /// The number of "no target" answers of each class in the run.
@@ -74,6 +75,12 @@ pub const hidden_counts: List(#(Hidden, Int)) = [
 pub fn gap_count(gap gap: Gap) -> Int {
   list.key_find(gap_counts, gap) |> result.unwrap(0)
 }
+
+/// Of the "no target" answers, the items the use removed (the sweep's `Removed` item) and the items
+/// it left in the bag (`Kept`: Item2.maxCharges 0).
+pub const hidden_consumed = 676
+
+pub const hidden_kept = 8
 
 /// The number of "no target" answers in the run, of every class.
 pub fn hidden_total() -> Int {
@@ -231,11 +238,47 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
   }
 }
 
-/// Where what a "no target" use gave stands to the rows of its spell.
+/// The Proxy items whose use starts no child cast inside the reply window (Spell4 79959 starts
+/// none in 129 s; Spell4 79520 starts its periodic child later than 30 s after the use); counted
+/// as `NoChildCast`.
+const no_child_items = [74_063, 73_584]
+
+/// Where what a "no target" use gave stands to the rows of its spell: a Proxy effect (26) gives
+/// a child cast, a GiveSchematic effect (38) teaches a recipe, and a use whose rows hold neither
+/// gives nothing. A buff or recipe the rows do not hold, or one the rows hold and the use did not
+/// give, differs; the Proxy of an item in `no_child_items` with no child cast is the counted exception. The rows
+/// name the effect, not the schematic, so which recipe is not held to them.
 pub fn gave_agreement(
-  row _row: Expected,
-  answer _answer: Answer,
-  gave _gave: Gave,
+  row row: Expected,
+  answer answer: Answer,
+  gave gave: Gave,
 ) -> Agreement {
-  Agrees
+  case answer {
+    Used(cast: spell_answer.NoTargetInReach, ..) -> {
+      let wants_buff = list.contains(row.effect_types, proxy_effect)
+      let wants_schematic = list.contains(row.effect_types, schematic_effect)
+      let excepted = list.contains(no_child_items, row.item2_id)
+      case wants_buff, gave.buffs, wants_schematic, gave.schematics {
+        True, [], _, _ if excepted -> Gap(gap: NoChildCast)
+        True, [], _, _ ->
+          Differs(
+            why: "the spell has a Proxy effect (26) and the server started no child cast",
+          )
+        _, _, True, [] ->
+          Differs(
+            why: "the spell has a GiveSchematic effect (38) and the server taught no recipe",
+          )
+        False, [_, ..], _, _ ->
+          Differs(
+            why: "the server started a buff child cast and the spell has no Proxy effect (26)",
+          )
+        _, _, False, [_, ..] ->
+          Differs(
+            why: "the server taught a recipe and the spell has no GiveSchematic effect (38)",
+          )
+        _, _, _, _ -> Agrees
+      }
+    }
+    _ -> Agrees
+  }
 }

@@ -148,13 +148,7 @@ const no_gave = answer.Gave(buffs: [], schematics: [])
 fn row_of(bot bot: Bot, expected expected: Expected) -> #(Bot, Row) {
   use <- bool.guard(when: !expect.casts(row: expected), return: #(
     bot,
-    Row(
-      expected:,
-      answer: NotSent,
-      gave: no_gave,
-      held_peak: 0,
-      held_after: 0,
-    ),
+    Row(expected:, answer: NotSent, gave: no_gave, held_peak: 0, held_after: 0),
   ))
   let bot = Bot(..bot, held_peak: 0)
   let bot = granted(bot:, item2_id: expected.item2_id)
@@ -464,15 +458,28 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Item sweep",
       missing: "the server answers \"no target\" to "
         <> int.to_string(agree.hidden_total())
-        <> " items whose spell is cast at no one, with the item consumed: "
+        <> " items whose spell is cast at no one: "
+        <> int.to_string(agree.hidden_consumed)
+        <> " consumed, "
+        <> int.to_string(agree.hidden_kept)
+        <> " kept (Item2.maxCharges 0 for the "
+        <> int.to_string(agree.hidden_kept)
+        <> "); "
         <> int.to_string(agree.hidden_count(hidden: agree.LostBuff))
-        <> " have a Proxy effect (type 26), "
+        <> " have a Proxy effect (type 26), of which "
+        <> int.to_string(
+        agree.hidden_count(hidden: agree.LostBuff)
+        - agree.gap_count(gap: agree.NoChildCast),
+      )
+        <> " gave a child cast and "
+        <> int.to_string(agree.gap_count(gap: agree.NoChildCast))
+        <> " gave none inside the reply window (item 74063 with Spell4 79959 starts none in 129 s; item 73584 with Spell4 79520 starts its periodic child 79521 later than 30 s after the use); "
         <> int.to_string(agree.hidden_count(hidden: agree.LostSchematic))
-        <> " a GiveSchematic effect (type 38), "
+        <> " have a GiveSchematic effect (type 38), each read as the recipe its 0x85F teaches; "
         <> int.to_string(agree.hidden_count(hidden: agree.NoEffectRows))
-        <> " no Spell4Effects row and "
+        <> " have no Spell4Effects row and "
         <> int.to_string(agree.hidden_count(hidden: agree.OtherEffects))
-        <> " other effects; the sweep reads no effect of the cast, so whether the buff or the schematic is given is not checked",
+        <> " other effects, which give nothing; whether retail sends a Proxy's child as a cast of its own, or folds it into the parent's go, is open until a retail capture of one shows it",
     ),
     gap.Entry(
       area: "Item sweep",
