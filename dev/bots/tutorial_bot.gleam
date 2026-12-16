@@ -2002,9 +2002,42 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
     )),
   )
   bot.env.advance(way.cast_ms)
-  let #(went, have) =
-    quest_bot.went(game: bot.game, have: bot.have, read: bot.env.reading)
-  Ok(took(bot:, frames: went.frames, have:))
+  went(bot:)
+}
+
+/// The bot after the go of the cast it let the cast time of pass, read for the objective's new
+/// progress. A cast that wrote none because the bot's own unit died, or because the server has
+/// nothing more to write, is the halt of the bot as it read it (`unwent`).
+fn went(bot bot: Bot) -> Result(Bot, Halt) {
+  case
+    quest_bot.went(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      silence: bot.env.silence,
+      own: bot.own,
+    )
+  {
+    Ok(#(went, have)) -> Ok(took(bot:, frames: went.frames, have:))
+    Error(unmet) -> Error(unwent(bot:, unmet:))
+  }
+}
+
+/// The halt of a go that wrote no objective progress. The bot has read what it did write, so
+/// a bot whose own unit died is a dead bot's halt, which the death flow takes past the landing.
+fn unwent(bot bot: Bot, unmet unmet: quest_bot.Unmet) -> Halt {
+  case unmet {
+    quest_bot.Died(frames:, have:) ->
+      Blocked(
+        bot: took(bot:, frames:, have:),
+        reason: "the bot's own unit died (0x88c) in the cast, which wrote no objective progress (0x361)",
+      )
+    quest_bot.NothingMore(frames:, have:) ->
+      Blocked(
+        bot: took(bot:, frames:, have:),
+        reason: "the cast's go wrote no objective progress (0x361) and the server has nothing more to write",
+      )
+  }
 }
 
 /// Presses the button of the tool's spell at the nearest unit not yet pressed of any of the
@@ -2043,9 +2076,7 @@ fn use_tool(
   case answered {
     PressConfirmed(..) -> {
       bot.env.advance(cast_ms)
-      let #(went, have) =
-        quest_bot.went(game: bot.game, have: bot.have, read: bot.env.reading)
-      Ok(took(bot:, frames: went.frames, have:))
+      went(bot:)
     }
     PressRefusedWith(results:) ->
       Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))

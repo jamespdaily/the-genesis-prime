@@ -429,10 +429,29 @@ pub fn presses_at_most(
   case dead, at_zero {
     True, _ -> Ok(#(seen, have))
     False, True -> {
-      let #(more, have) =
-        game_client.read_until(game:, have:, found: fn(more) {
-          died_in(frames: more, unit: target)
-        })
+      // The target's health is 0 and its death frame is still to come. It never comes when
+      // the caster itself died (`cast.died`, in the server's cast rule, ends the caster's own
+      // casts) or when the server has nothing more to write: the wait ends at the target's
+      // death, the caster's, or under `Final` at once, and the caller judges from the frames.
+      let ended = fn(frames) {
+        died_in(frames:, unit: target) || died_in(frames:, unit: caster)
+      }
+      let #(more, have) = case
+        waited_for_frames(
+          reading:,
+          game:,
+          have:,
+          silence:,
+          found: fn(more) { ended(list.append(seen, more)) },
+          waiting_for: "the death of unit "
+            <> int.to_string(target)
+            <> " after its health of 0, or of the caster, unit "
+            <> int.to_string(caster),
+        )
+      {
+        Ok(read) -> read
+        Error(Nil) -> #([], have)
+      }
       Ok(#(list.append(seen, more), have))
     }
     False, False if presses <= 1 -> Ok(#(seen, have))

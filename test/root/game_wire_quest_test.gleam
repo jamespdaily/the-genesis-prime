@@ -421,12 +421,15 @@ pub fn six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_
   use <- owned_test.run(891_000)
   use <- unitest.tag("bot_measure_exile")
   // The seeds come from the test's name (`fixed_seed`), so renaming the test when the measure
-  // was split changed the half's dice, and the Exile bots do not finish on every dice: run
-  // locally, the test's own name and the seed name "exile 2" end the Medic row with "the bot's
-  // unit died 3 times on quest 3486" (3 quests after the landing, where the baseline row
-  // finishes 17), and the seed names "exile", "exile half" and "exile 1" hang a row (ESPer
-  // Exile) until the part is ended. The seed name "exile 3" gives the six rows the baseline's
-  // answers.
+  // was split changed the half's dice. Run locally, every row ends on the seed names "exile",
+  // "exile 1" and "exile half" (193 s, 195 s and 151 s for the six rows), where they once hung a
+  // row (ESPer Exile): a bot killed while it waits for a quest's progress ends with the death
+  // halt. The other dice give other answers than the baseline's: on "exile" and "exile 1" the
+  // Engineer row ends at level 5 for the baseline's 4 and the Medic row at 4 for its 5 ("exile
+  // 1" also takes the Stalker row to 5 for its 4), and on "exile half" the Medic row ends with
+  // "the bot's unit died 3 times on quest 3486", as the test's own name and "exile 2" do
+  // (3 quests after the landing, where the baseline row finishes 17).
+  // The seed name "exile 3" gives the six rows the baseline's answers.
   fixed_seed.name_the_seed(name: "exile 3")
   a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
     faction_id: bot_measure.exile_faction,
