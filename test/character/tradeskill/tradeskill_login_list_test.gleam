@@ -29,6 +29,8 @@
 ////   discovered list is sent empty and the relearn time 0.
 
 import character/world_entry_support as support
+import genesis_prime/character/character
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/profession_entry.{
   type ProfessionEntry, ProfessionEntry,
@@ -44,6 +46,7 @@ import gleam/result
 import gleam/set
 import support/character_tables
 import support/fixture_tables
+import support/recipe_rows_support.{Recipe}
 import support/tradeskill_learn_support as learning
 import tools/owned_test
 
@@ -66,19 +69,30 @@ fn record(
 }
 
 /// The frames of a play of a level 3 Medic whom the store holds these tradeskills and recipes
-/// for, and the character the play builds.
-fn play(
+/// for, and the character the play builds, on these tables.
+fn play_on(
+  tables tables: table_store.Tables,
   book book: List(HeldTradeskill),
   recipes recipes: List(Int),
-) -> #(List(Frame), List(HeldTradeskill)) {
+) -> #(List(Frame), character.State) {
   let #(effects, character) =
     support.entry_with_tradeskills(
-      tables: character_tables.shared(),
+      tables:,
       character: support.character(class: 4, faction: 166, level: 3),
       tradeskills: book,
       schematics: recipes,
     )
-  #(support.frames_of(effects:), character.tradeskills)
+  #(support.frames_of(effects:), character)
+}
+
+/// The same on the committed rows, with the character's book.
+fn play(
+  book book: List(HeldTradeskill),
+  recipes recipes: List(Int),
+) -> #(List(Frame), List(HeldTradeskill)) {
+  let #(frames, character) =
+    play_on(tables: character_tables.shared(), book:, recipes:)
+  #(frames, character.tradeskills)
 }
 
 pub fn the_professions_list_is_one_frame_between_the_login_lists_and_the_quest_log_test() -> Nil {
@@ -328,4 +342,67 @@ pub fn the_login_list_names_only_the_learned_recipes_whose_flags_bit_0_is_clear_
       )
     },
   )
+}
+
+pub fn a_character_entering_at_tier_3_holds_its_auto_recipes_and_learning_one_is_already_known_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Tradeskill 16 at 2160 experience is tier 3. The committed rows give it 270 (tier 1) and 2966
+  // (tier 2) with flags bit 0; the two rows added are tier 3 and tier 4 with flags 1.
+  use tables, added <- recipe_rows_support.with_recipes(
+    recipes: [
+      Recipe(tradeskill: 16, tier: 3, flags: 1),
+      Recipe(tradeskill: 16, tier: 4, flags: 1),
+    ],
+    changes: [],
+  )
+  let assert [tier_3, tier_4] = added
+  let #(frames, character) =
+    play_on(tables:, book: [learning.held_active(16, 2160)], recipes: [])
+  assert set.to_list(character.schematics) |> list.sort(int.compare)
+    == list.sort([270, 2966, tier_3], int.compare)
+    as "the set holds the recipes of tiers 1 to 3 with flags bit 0 and not the tier 4 one"
+  assert !set.contains(character.schematics, tier_4)
+    as "a recipe above the measured tier is not held"
+  let assert [listing] = support.professions_lists(frames:)
+    as "the play sends one 0x856"
+  assert listing.learned_schematic2_ids == []
+    as "the login list names none of them: the client adds them itself"
+  assert schematic_book.learn(
+      known: character.schematics,
+      tables:,
+      schematic: tier_3,
+    )
+    == schematic_book.AlreadyKnown
+    as "learning one of them is told nothing and saved nowhere: the set holds it"
+}
+
+pub fn a_stored_recipe_row_of_an_auto_recipe_is_not_told_twice_and_not_saved_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Tradeskill 16 at 2160 experience is tier 3. Row 270 (tier 1, flags 9) is one the client learns
+  // itself; 2955 (flags 0) is not; the row added is tier 3 with flags 1. A character stored with
+  // 270 and 2955 is from before the set held the auto recipes.
+  use tables, added <- recipe_rows_support.with_recipes(
+    recipes: [Recipe(tradeskill: 16, tier: 3, flags: 1)],
+    changes: [],
+  )
+  let assert [tier_3] = added
+  let #(frames, character) =
+    play_on(tables:, book: [learning.held_active(16, 2160)], recipes: [
+      270,
+      2955,
+    ])
+  assert set.to_list(character.schematics) |> list.sort(int.compare)
+    == list.sort([270, 2955, 2966, tier_3], int.compare)
+    as "the set holds the stored auto recipe once, the stored manual one and the unstored auto ones"
+  let assert [listing] = support.professions_lists(frames:)
+    as "the play sends one 0x856"
+  assert listing.learned_schematic2_ids == [2955]
+    as "the login list names the stored recipe the client does not learn itself and not the others"
+  assert schematic_book.learn(
+      known: character.schematics,
+      tables:,
+      schematic: 270,
+    )
+    == schematic_book.AlreadyKnown
+    as "a learn of the stored auto recipe asks the store for nothing"
 }
