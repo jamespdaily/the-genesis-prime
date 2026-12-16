@@ -88,6 +88,7 @@ pub fn friendship_entry_realm_matches_chat_test() -> Nil {
       connection: ConnectionId(1),
       tables: character_tables.shared(),
       dev_commands: False,
+      items: [],
     )
   let assert [Said(speaker:, ..)] =
     list.filter_map(said, fn(effect) {

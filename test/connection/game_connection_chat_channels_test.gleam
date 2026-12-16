@@ -7,15 +7,23 @@
 //// `test/fixture/client_tables/ChatChannel.tsv`, equal to the real table's flags); the ids
 //// each 0x1bc carries are the server's choice, 1 for each row.
 
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/chat_format
+import genesis_prime/data/message/chat_format_item_guid.{ChatFormatItemGuid}
+import genesis_prime/data/message/chat_format_item_record.{ChatFormatItemRecord}
+import genesis_prime/data/message/chat_item_record.{ChatItemRecord}
 import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, OwnEffect, OwnEvent, Woken,
 }
+import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import support/chat_support
 import support/connection_rule_support as support
 import support/game_connection_support
@@ -161,6 +169,94 @@ pub fn game_connection_chat_trade_line_reaches_a_second_player_test() -> Nil {
   assert game_connection_support.written_ids(nothing) == []
     && support.logs(nothing) == []
     as "a player of another top zone gets nothing of a line told to 4961"
+}
+
+pub fn game_connection_chat_item_link_reaches_a_second_player_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let sword =
+    store.HeldItem(
+      item_guid: 77,
+      item2_id: Item2Id(1234),
+      location: 1,
+      bag_index: 0,
+      stack_count: 1,
+      words: store.ItemWords(
+        random_stats: 0x0123456789ABCD,
+        charges: 0,
+        item_flags: 0,
+        expires_at_unix_ms: None,
+        refund: None,
+      ),
+    )
+  let record =
+    ChatItemRecord(
+      item_guid: 77,
+      item_id: 1234,
+      character_id: 0,
+      field_4: 0x0123456789ABCD,
+      field_5: 0,
+      field_6: 0,
+      field_7: 0,
+      field_8: 0,
+      field_9: 0,
+      field_10: 0,
+      list_a: [],
+      list_b: [],
+    )
+  // The speaker's connection holds the sword and links it by its guid.
+  let #(_, said) =
+    game_connection_support.read(
+      game_connection_support.in_world_holding(items: [sword]),
+      game_connection_support.chat_line_formatted(
+        type_id: 11,
+        channel_id: 1,
+        text: "see [Sword]",
+        formats: [
+          chat_format.ItemGuid(ChatFormatItemGuid(
+            start: 4,
+            end: 11,
+            item_guid: 77,
+          )),
+        ],
+        message_id: 3,
+      ),
+    )
+  let assert [accept] = game_connection_support.written(taken: said)
+    as "opcode.0x1c2: the speaker's own line is shown by the accept alone"
+  let assert Ok(accepted) = chat_line_accepted.decode(accept.body)
+  assert accepted.items == [record]
+    as "0x140403400: the accept carries the item record, so the speaker's own client shows the link as the type 8 it rewrites it to"
+  let assert [#(_, chat_tell.ZoneLine(top_zone_id:, line:, ..))] =
+    game_connection_support.chat_tells(said)
+    as "one tell to the group of the speaker's top zone"
+  // A second player of the same top zone is written the line as the first told it.
+  let #(_, heard) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      OwnEvent(
+        Woken(
+          exchange.SentByChat(chat_tell.ZoneLine(
+            speaker: another_speaker(),
+            top_zone_id:,
+            line:,
+          )),
+        ),
+      ),
+    )
+  let assert [frame] = game_connection_support.written(taken: heard)
+  let assert Ok(chat_line.ChatLine(formats:, text:, ..)) =
+    chat_line.decode(frame.body)
+  assert formats
+    == [
+      chat_format.ItemRecord(ChatFormatItemRecord(
+        start: 4,
+        end: 11,
+        item: record,
+      )),
+    ]
+    as "0x140409330: the reader holds no item of guid 77, so a type 9 link would show as plain text; the type 8 link carries the item's data, and the reader's client builds the link from it (0x1404112e0)"
+  assert text == bit_stream.utf16_units("see [Sword]")
+    as "the text is as the speaker sent it"
 }
 
 pub fn game_connection_chat_bad_bytes_test() -> Nil {

@@ -136,6 +136,7 @@ pub fn take_on(
     connection: ConnectionId(1),
     tables:,
     dev_commands: False,
+    items: [],
   )
 }
 

@@ -630,6 +630,7 @@ fn taken(
           connection: rules.connection,
           tables: rules.tables,
           dev_commands: rules.dev_commands,
+          items: state.items,
         )
       chat_decided(state:, chat:, effects:)
     }

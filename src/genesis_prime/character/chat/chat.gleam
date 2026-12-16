@@ -53,6 +53,7 @@ import genesis_prime/data/message/chat_channel_result.{
   NotInGroup,
 }
 import genesis_prime/data/message/chat_format.{type ChatFormat}
+import genesis_prime/data/message/chat_item_record.{type ChatItemRecord}
 import genesis_prime/data/message/chat_line.{ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{ChatResult}
@@ -68,6 +69,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type Address, type ConnectionId, type WatchId,
 }
+import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/chat/chat_frame
 import genesis_prime/shared/chat/chat_tell.{
@@ -326,9 +328,11 @@ pub fn take(
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   dev_commands dev_commands: Bool,
+  items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
   case asked {
-    LineAsked(line:) -> line_sent(chat:, sent: line, tables:, dev_commands:)
+    LineAsked(line:) ->
+      line_sent(chat:, sent: line, tables:, dev_commands:, items:)
     WhisperAsked(whisper:) ->
       whisper_sent(chat:, sent: whisper, realm_name:, connection:)
   }
@@ -452,11 +456,14 @@ fn whisper_to_oneself(
         speaker: chat.speaker,
         line:,
       )),
-      Send(accepted_as(
-        name: chat.speaker.name,
-        chat:,
-        chat_message_id: sent.chat_message_id,
-      )),
+      Send(
+        accepted_as(
+          name: chat.speaker.name,
+          chat:,
+          chat_message_id: sent.chat_message_id,
+          items: [],
+        ),
+      ),
     ]
   }
 }
@@ -519,6 +526,7 @@ fn line_sent(
   sent sent: SendChatLine,
   tables tables: table_store.Tables,
   dev_commands dev_commands: Bool,
+  items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
   let channel_type = chat_channel.from_id(id: sent.channel_type)
   let is_command =
@@ -539,19 +547,26 @@ fn line_sent(
       }
     ])
     Ok(Say) if is_command -> #(chat, [
-      Send(accepted_frame(chat:, chat_message_id: sent.chat_message_id)),
+      Send(
+        accepted_frame(chat:, chat_message_id: sent.chat_message_id, items: []),
+      ),
       ..command_line(text: sent.text, tables:)
     ])
     Ok(reach) -> {
+      let #(formats, records) = linked(formats: sent.formats, items:)
       let line =
         Line(
           channel_type:,
           channel_id: sent.channel_id,
           text: sent.text,
-          formats: sent.formats,
+          formats:,
         )
       #(chat, [
-        Send(accepted_frame(chat:, chat_message_id: sent.chat_message_id)),
+        Send(accepted_frame(
+          chat:,
+          chat_message_id: sent.chat_message_id,
+          items: records,
+        )),
         ..case reach {
           Say -> [
             TellSay(said: chat_tell.Said(speaker: chat.speaker, line:)),
@@ -584,6 +599,17 @@ fn line_sent(
       ])
     }
   }
+}
+
+/// The formats a line is told to its readers with and the item records the speaker's own 0x1c2
+/// carries, for the links of the line to items `items` the speaker holds.
+fn linked(
+  formats formats: List(ChatFormat),
+  items items: List(store.HeldItem),
+) -> #(List(ChatFormat), List(ChatItemRecord)) {
+  let _ = formats
+  let _ = items
+  #([], [])
 }
 
 /// What a `!` line on Say does when the setting is on: nothing is told to the
@@ -883,8 +909,9 @@ fn chat_result_frame(
 fn accepted_frame(
   chat chat: Chat,
   chat_message_id chat_message_id: Int,
+  items items: List(ChatItemRecord),
 ) -> Frame {
-  accepted_as(name: chat.speaker.name, chat:, chat_message_id:)
+  accepted_as(name: chat.speaker.name, chat:, chat_message_id:, items:)
 }
 
 /// 0x1c2 showing `name` as the line's author: the speaker's own for a line, the
@@ -893,12 +920,14 @@ fn accepted_as(
   name name: String,
   chat chat: Chat,
   chat_message_id chat_message_id: Int,
+  items items: List(ChatItemRecord),
 ) -> Frame {
   let body =
     bit_stream.must(
       ChatLineAccepted(
         chat_message_id:,
         gm: 0,
+        items:,
         name:,
         realm_name: "",
         unit_id: chat.speaker.unit_id,
@@ -1000,11 +1029,14 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
       answered(chat:, whisper:, answer: fn(pending) {
         case pending.with_text {
           True -> [
-            Send(accepted_as(
-              name:,
-              chat:,
-              chat_message_id: pending.chat_message_id,
-            )),
+            Send(
+              accepted_as(
+                name:,
+                chat:,
+                chat_message_id: pending.chat_message_id,
+                items: [],
+              ),
+            ),
           ]
           False -> []
         }

@@ -30,6 +30,7 @@ import genesis_prime/data/message/chat_format_navigation_point.{
   ChatFormatNavigationPoint,
 }
 import genesis_prime/data/message/chat_format_quest_id.{ChatFormatQuestId}
+import genesis_prime/data/message/chat_item_record.{ChatItemRecord}
 import genesis_prime/data/message/chat_line.{ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{ChatResult}
@@ -240,6 +241,57 @@ pub fn the_accept_is_the_slot_the_name_the_realm_and_the_unit_with_no_item_recor
     value: ChatLineAccepted(
       chat_message_id: 5,
       gm: 0,
+      items: [],
+      name: "Ab Cd",
+      realm_name: "",
+      unit_id: 0x01020304,
+      premium_tier: 0,
+    ),
+    encode: chat_line_accepted.encode,
+    decode: chat_line_accepted.decode,
+  )
+}
+
+pub fn chat_link_message_0x1c2_item_records_vector_test() -> Nil {
+  use <- owned_test.run(5000)
+  message_support.assert_codec(
+    name: "opcode.0x1c2, 0x140085790: slot 5 in 16 bits, bGM 0, 2 item records in 5 bits, then each record as ReadChatItemRecord reads it (GUID 64, item id 18, character id 64, fields 4 to 10 in 64, 32, 64, 32, 32, 8 and 18 bits, list A with a 3-bit count and list B with a 4-bit count of 32-bit values): the first with a random-stat word in field 4 and zeros elsewhere, the second with every field set, then 'Ab Cd', an empty realm name, unit 0x01020304 in 32, premium tier 0 in 8",
+    body: message_support.hex(
+      "05 00 04 e2 9d 59 15 d1 8c 48 44 f3 aa 00 00 00 00 00 00 00 00 ff ee dd cc bb aa 99 88 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 0e 0c 0a 08 06 04 02 46 02 88 80 78 70 68 60 58 50 08 00 00 00 00 00 00 00 c0 b3 a2 91 08 19 2a 3b 4c 5d 6e 7f 80 f7 e6 d5 fc de bc 9a 28 f5 06 5e 11 11 11 11 22 22 22 22 33 33 33 33 43 44 44 44 54 55 55 55 a5 10 04 20 06 00 02 30 04 40 06 00 40 30 20 10 00 00",
+    ),
+    value: ChatLineAccepted(
+      chat_message_id: 5,
+      gm: 0,
+      items: [
+        ChatItemRecord(
+          item_guid: 0x1122334455667788,
+          item_id: 0x2ABCD,
+          character_id: 0,
+          field_4: 0x8899AABBCCDDEEFF,
+          field_5: 0,
+          field_6: 0,
+          field_7: 0,
+          field_8: 0,
+          field_9: 0,
+          field_10: 0,
+          list_a: [],
+          list_b: [],
+        ),
+        ChatItemRecord(
+          item_guid: 0x0102030405060708,
+          item_id: 0x00123,
+          character_id: 0x0A0B0C0D0E0F1011,
+          field_4: 1,
+          field_5: 0x12345678,
+          field_6: 0x0FEDCBA987654321,
+          field_7: 0x9ABCDEF0,
+          field_8: 0x13579BDF,
+          field_9: 0xA5,
+          field_10: 0x3C0DE,
+          list_a: [0x11111111, 0x22222222],
+          list_b: [0x33333333, 0x44444444, 0x55555555],
+        ),
+      ],
       name: "Ab Cd",
       realm_name: "",
       unit_id: 0x01020304,
@@ -366,10 +418,10 @@ pub fn a_format_of_type_8_holds_the_item_record_the_clients_reader_takes_test() 
       channel_id: 0,
       text: bit_stream.utf16_units("ab"),
       formats: [
-        ItemRecord(
-          ChatFormatItemRecord(
-            start: 0,
-            end: 2,
+        ItemRecord(ChatFormatItemRecord(
+          start: 0,
+          end: 2,
+          item: ChatItemRecord(
             item_guid: 0x1122334455667788,
             item_id: 0x2ABCD,
             character_id: 0x0102030405060708,
@@ -383,7 +435,7 @@ pub fn a_format_of_type_8_holds_the_item_record_the_clients_reader_takes_test() 
             list_a: [0x11111111, 0x22222222],
             list_b: [0x33333333, 0x44444444, 0x55555555],
           ),
-        ),
+        )),
       ],
       chat_message_id: 1,
     ),
