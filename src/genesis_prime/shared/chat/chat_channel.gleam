@@ -150,9 +150,10 @@ pub fn outcome(row_id row_id: Int) -> Result(Outcome, Nil) {
     19 | 32 ->
       Ok(Gap(reason: "the client may send on it and the server builds none"))
     18 -> Ok(Gap(reason: "no custom channel is created or joined"))
-    12 | 13 | 14 ->
-      Ok(Gap(reason: "the client holds it only when something joins it"))
-    28 -> Ok(Gap(reason: "the client holds it only when something joins it"))
+    12 | 13 | 14 | 28 ->
+      Ok(Gap(
+        reason: "the client cannot send on it (flag 0x4 is unset) and the server's join does not make it (flag 0x80 is unset); what flag 0x40 does is not read",
+      ))
     43 | 44 | 45 | 46 ->
       Ok(Gap(reason: "no rule picks the language rows a player joins"))
     _ -> Error(Nil)
@@ -183,7 +184,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The language rows ZoneGerman, ZoneFrench, NexusGerman and NexusFrench are joined by no one, because the client's code names no rule that picks a player's language rows, so a line on one is refused as a channel the player does not hold.",
     ),
     chat(
-      "LFG, Class and GuildRecruit are held by the client only when something joins them, and no one joins them, so a line on one is refused as a channel the player does not hold.",
+      "LFG, Class and GuildRecruit cannot be sent on by the client (flag 0x4 is unset) and the server's join does not make them (flag 0x80 is unset), so a line on one is refused as a channel the player does not hold; what flag 0x40 does is not read.",
     ),
     chat(
       "Support and Instance are channels the client may send on; the server builds none, so a line on either is refused for lack of permission and logged as unhandled.",
@@ -192,10 +193,10 @@ pub fn gaps() -> List(gap.Entry) {
       "Custom channels are not created: the client's create, join, leave, invite, kick, password and list requests for them (0x1BA, 0x1BD, 0x1BE, 0x1CD, 0x1CE, 0x1CF, 0x1D0 and 0x1D2) are logged as unhandled and left unanswered, and no Custom channel joins a player.",
     ),
     chat(
-      "ActionEmote is held by the client only when something joins it, and no one joins it, so a line on it is refused as a channel the player does not hold.",
+      "ActionEmote cannot be sent on by the client (flag 0x4 is unset) and the server's join does not make it (flag 0x80 is unset), so a line on it is refused as a channel the player does not hold; what flag 0x40 does is not read.",
     ),
     chat(
-      "An item link of the kind that names a held item by its guid shows its item only to a reader who holds that item, as the client's link builder looks it up in the reader's own bags, so a reader who does not hold it sees a plain link, and the server relays the link unchanged and decides nothing about who holds it.",
+      "An item link to a held item is relayed unchanged as a type 9 link, which shows its item only to a reader who holds it: the server does not yet rewrite it as a type 8 link carrying the speaker's item record, as the facts chat_format_item_record.random_stats and opcode.0x1c2 say it must, so another player sees a plain link.",
     ),
   ]
 }

@@ -701,9 +701,15 @@ fn checked(
         chat_channel.Party -> refused(NotInGroup)
         chat_channel.Support | chat_channel.Instance ->
           Error(Refused(result: NoPermissions, unhandled: True))
-        chat_channel.Zone | chat_channel.ZonePvP | chat_channel.Trade ->
-          Ok(Zone)
-        chat_channel.Nexus -> Ok(Realm)
+        chat_channel.Zone
+        | chat_channel.ZonePvP
+        | chat_channel.Trade
+        | chat_channel.Nexus ->
+          case chat_channel.outcome(row_id: chat_channel.id(channel_type)) {
+            Ok(chat_channel.Joined(scope: chat_channel.ZoneScope)) -> Ok(Zone)
+            Ok(chat_channel.Joined(scope: chat_channel.RealmScope)) -> Ok(Realm)
+            _ -> refused(NoPermissions)
+          }
         chat_channel.Other(..) -> refused(NoPermissions)
       }
     }
@@ -956,6 +962,10 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         True -> #(chat, [
           Send(chat_frame.line_frame(
             own_faction_id: chat.speaker.faction_id,
+            // Open: the client's reader of 0x1c8's unit id is not traced. A reader outside the
+            // speaker's map run holds no unit of that id, so the server sends 0 there; the
+            // channels that reach across runs (Nexus, flags 0x8AC) lack 0x10, so no bubble
+            // reads the id.
             speaker: case is_in_my_run(chat:, speaker:) {
               True -> speaker
               False -> Speaker(..speaker, unit_id: 0)

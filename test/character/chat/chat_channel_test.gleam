@@ -736,8 +736,8 @@ pub fn chat_channel_class_lfg_recruit_rows_are_gaps_test() -> Nil {
       )
     assert row_in_table.flags == 64
       as "flags 64: no 0x4, 0x8 or 0x80, so the client neither makes nor holds the channel"
-    assert string.contains(gap_text_naming(row.1), "no one joins")
-      as "the reason: the client holds the channel only when something joins it, and no rule of the server does"
+    assert string.contains(gap_text_naming(row.1), "flag 0x80 is unset")
+      as "the reason: the client cannot send on it and the server's join does not make it"
     let #(_, effects) =
       support.send(
         chat: support.in_zone(),
