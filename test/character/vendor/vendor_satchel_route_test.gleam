@@ -275,19 +275,18 @@ fn frame_ids(effects effects: List(Effect)) -> List(Int) {
 
 fn answered(
   purchase purchase: vendor_purchase.Purchase,
+  materials materials: List(HeldMaterial),
   answer answer: store.ItemsAnswer,
-) -> #(List(HeldItem), List(Effect)) {
-  let vendor_purchase.Answered(items:, effects:, ..) =
-    vendor_purchase.answered(
-      purchase:,
-      items: [],
-      currencies: vendor_support.credits(total: 0),
-      buyback: Buyback(next_id: 1, entries: []),
-      materials: [],
-      answer:,
-      now_unix_ms: 0,
-    )
-  #(items, effects)
+) -> vendor_purchase.Answered {
+  vendor_purchase.answered(
+    purchase:,
+    items: [],
+    currencies: vendor_support.credits(total: 0),
+    buyback: Buyback(next_id: 1, entries: []),
+    materials:,
+    answer:,
+    now_unix_ms: 0,
+  )
 }
 
 pub fn a_routed_drop_sends_the_update_and_no_item_frame_test() -> Nil {
@@ -301,8 +300,12 @@ pub fn a_routed_drop_sends_the_update_and_no_item_frame_test() -> Nil {
       materials: omniplasm_in_the_satchel(count: 4),
       items: [],
     )
-  let #(_, effects) =
-    answered(purchase: whole, answer: Bought(amount: 0, made: []))
+  let vendor_purchase.Answered(effects:, ..) =
+    answered(
+      purchase: whole,
+      materials: [],
+      answer: Bought(amount: 0, made: []),
+    )
   assert effects
     == [
       Send(frame: character_frame.supply_satchel_update_frame(
@@ -323,8 +326,12 @@ pub fn a_routed_drop_sends_the_update_and_no_item_frame_test() -> Nil {
     )
   let made =
     vendor_support.in_bag(guid: 900, item2_id: omniplasm, index: 0, count: 3)
-  let #(items, effects) =
-    answered(purchase: split, answer: Bought(amount: 0, made: [made]))
+  let vendor_purchase.Answered(items:, effects:, ..) =
+    answered(
+      purchase: split,
+      materials: [],
+      answer: Bought(amount: 0, made: [made]),
+    )
   assert items == [made] as "the bags hold the part the satchel did not take"
   assert frame_ids(effects:) == [0x0199, 0x0111]
     as "the update for the satchel's part, then the item frame of the bag's part"
@@ -339,8 +346,12 @@ pub fn a_routed_drop_sends_the_update_and_no_item_frame_test() -> Nil {
     taken(item2_id: Item2Id(stimpack), count: 3, materials: [], items: [])
   let stack =
     vendor_support.in_bag(guid: 901, item2_id: stimpack, index: 0, count: 3)
-  let #(_, effects) =
-    answered(purchase: plain, answer: Bought(amount: 0, made: [stack]))
+  let vendor_purchase.Answered(effects:, ..) =
+    answered(
+      purchase: plain,
+      materials: [],
+      answer: Bought(amount: 0, made: [stack]),
+    )
   assert frame_ids(effects:) == [0x0111] as "as before the satchel"
   // The satchel after the purchase is the saved counts, and the counts as they were when the
   // store did not save.
@@ -348,18 +359,20 @@ pub fn a_routed_drop_sends_the_update_and_no_item_frame_test() -> Nil {
     let held = omniplasm_in_the_satchel(count: 4)
     let assert Ok(purchase) =
       taken(item2_id: Item2Id(omniplasm), count: 3, materials: held, items: [])
-    assert vendor_purchase.satchel_after(
+    assert answered(
         purchase:,
+        materials: held,
         answer: Bought(amount: 0, made: []),
-        held:,
-      )
+      ).satchel
       == omniplasm_in_the_satchel(count: 7)
       as "a saved take raises the held count"
     list.each([ItemsNotSaved, SaveRefused(constraint: "any")], fn(answer) {
-      assert vendor_purchase.satchel_after(purchase:, answer:, held:) == held
+      assert answered(purchase:, materials: held, answer:).satchel == held
         as "a take the store did not save changes no count"
       assert !list.contains(
-        frame_ids(effects: answered(purchase:, answer:).1),
+        frame_ids(
+          effects: answered(purchase:, materials: held, answer:).effects,
+        ),
         0x0199,
       )
         as "no 0x0199 for a take that was not saved"

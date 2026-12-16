@@ -256,13 +256,6 @@ const cheat_reason = 4
 /// raises one loot-channel notice for it ("You receive [item]").
 pub const loot_reason = 15
 
-fn stub_materials(materials materials: List(store.HeldMaterial)) -> Nil {
-  case materials {
-    [] -> Nil
-    _ -> panic as "the satchel is not passed to the purchase yet"
-  }
-}
-
 /// What the client's 0x00BE is answered with: a refusal with the code of the first check it
 /// breaks, or the store's ask.
 pub fn take(
@@ -280,7 +273,6 @@ pub fn take(
   refund_window_ms refund_window_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
-  stub_materials(materials:)
   case
     vendor_trade.opened(
       trade:,
@@ -302,6 +294,7 @@ pub fn take(
         window:,
         items:,
         currencies:,
+        materials:,
         tables:,
         now_unix_ms:,
         refund_window_ms:,
@@ -329,7 +322,6 @@ pub fn take_back(
   now_unix_ms now_unix_ms: Int,
   logged logged: Set(String),
 ) -> Result(Taken, Refusal) {
-  stub_materials(materials:)
   case
     vendor_trade.opened(
       trade: buy_back_trade,
@@ -374,7 +366,7 @@ pub fn take_back(
             cost: entry.amount,
             currency_type_id: entry.currency_type_id,
             words: entry.words,
-            materials: [],
+            materials:,
             items:,
             currencies:,
             tables:,
@@ -392,6 +384,7 @@ fn buy_from(
   window window: vendor.Opened,
   items items: List(HeldItem),
   currencies currencies: Currencies,
+  materials materials: List(store.HeldMaterial),
   tables tables: table_store.Tables,
   now_unix_ms now_unix_ms: Int,
   refund_window_ms refund_window_ms: Int,
@@ -439,7 +432,7 @@ fn buy_from(
         currency_type_id: currency.credits_type,
       ),
     ),
-    materials: [],
+    materials:,
     items:,
     currencies:,
     tables:,
@@ -825,8 +818,10 @@ pub type Answered {
   )
 }
 
-/// What the store's answer leaves. A buy back takes its entry off the list, after the items it
-/// returns.
+/// What the store's answer leaves, with `materials` the satchel held before it. A buy back takes
+/// its entry off the list, after the items it returns. An answer that saved nothing changes
+/// no item, amount, entry or satchel count and takes no drop; a saved one applies the changes
+/// the purchase carried and, for a take, names the drop it took from the holder.
 pub fn answered(
   purchase purchase: Purchase,
   items items: List(HeldItem),
@@ -836,27 +831,6 @@ pub fn answered(
   answer answer: ItemsAnswer,
   now_unix_ms now_unix_ms: Int,
 ) -> Answered {
-  let _ = materials
-  let #(items, currencies, buyback, effects) =
-    settled(purchase:, items:, currencies:, buyback:, answer:, now_unix_ms:)
-  Answered(
-    items:,
-    currencies:,
-    buyback:,
-    satchel: [],
-    took: Error(Nil),
-    effects:,
-  )
-}
-
-fn settled(
-  purchase purchase: Purchase,
-  items items: List(HeldItem),
-  currencies currencies: Currencies,
-  buyback buyback: Buyback,
-  answer answer: ItemsAnswer,
-  now_unix_ms now_unix_ms: Int,
-) -> #(List(HeldItem), Currencies, Buyback, List(Effect)) {
   case answer {
     store.Bought(amount:, made:) -> {
       let reason = case purchase.kind {
@@ -877,15 +851,23 @@ fn settled(
           [Send(vendor_sale.removed_frame(buyback_id:))],
         )
       }
-      #(
-        list.append(inventory.grown(items:, grow: purchase.grow), made),
-        currency.with_amount(
+      Answered(
+        items: list.append(inventory.grown(items:, grow: purchase.grow), made),
+        currencies: currency.with_amount(
           currencies:,
           currency_type_id: purchase.currency_type_id,
           total: amount,
         ),
-        buyback,
-        list.flatten([
+        buyback:,
+        satchel: supply_satchel.after(
+          held: materials,
+          changes: purchase.satchel,
+        ),
+        took: case purchase.kind {
+          Taking(loot_id:) -> Ok(loot_id)
+          Bought | BoughtBack(..) | Given | Looted -> Error(Nil)
+        },
+        effects: list.flatten([
           case purchase.kind {
             Given | Looted | Taking(..) -> []
             Bought | BoughtBack(..) -> [
@@ -925,39 +907,33 @@ fn settled(
         ]),
       )
     }
-    ItemsNotSaved -> #(items, currencies, buyback, case purchase.kind {
-      Looted | Taking(..) -> [
-        vendor_trade.not_saved_log(what: not_bought(purchase:)),
-      ]
-      Given -> [
-        vendor_trade.not_saved_log(what: not_bought(purchase:)),
-        not_given(purchase:),
-      ]
-      Bought | BoughtBack(..) ->
-        vendor_trade.not_saved(what: not_bought(purchase:))
-    })
-    SaveRefused(constraint:) -> #(
-      items,
-      currencies,
-      buyback,
-      case purchase.kind {
-        Looted | Taking(..) -> [
+    ItemsNotSaved ->
+      unsaved(
+        purchase:,
+        items:,
+        currencies:,
+        buyback:,
+        materials:,
+        log: fn() { vendor_trade.not_saved_log(what: not_bought(purchase:)) },
+        reply: fn() { vendor_trade.not_saved(what: not_bought(purchase:)) },
+      )
+    SaveRefused(constraint:) ->
+      unsaved(
+        purchase:,
+        items:,
+        currencies:,
+        buyback:,
+        materials:,
+        log: fn() {
           vendor_trade.save_refused_log(
             what: not_bought(purchase:),
             constraint:,
-          ),
-        ]
-        Given -> [
-          vendor_trade.save_refused_log(
-            what: not_bought(purchase:),
-            constraint:,
-          ),
-          not_given(purchase:),
-        ]
-        Bought | BoughtBack(..) ->
+          )
+        },
+        reply: fn() {
           vendor_trade.save_refused(what: not_bought(purchase:), constraint:)
-      },
-    )
+        },
+      )
     store.ItemsSaved
     | store.ItemMade(..)
     | store.Sold(..)
@@ -969,28 +945,29 @@ fn settled(
   }
 }
 
-/// The loot id of the drop a saved take took from the holder: the id of a `Taking` purchase the
-/// store answered `Bought`; any other purchase or answer took none.
-pub fn took(
+/// What a purchase the store did not save leaves: everything as it was. A drop or a take is one
+/// log line; a gift is that line and a system line; a buy or a buy back is the vendor's refusal.
+fn unsaved(
   purchase purchase: Purchase,
-  answer answer: ItemsAnswer,
-) -> Result(Int, Nil) {
-  case answer {
-    store.Bought(..) ->
-      case purchase.kind {
-        Taking(loot_id:) -> Ok(loot_id)
-        Bought | BoughtBack(..) | Given | Looted -> Error(Nil)
-      }
-    ItemsNotSaved
-    | SaveRefused(..)
-    | store.ItemsSaved
-    | store.ItemMade(..)
-    | store.Sold(..)
-    | store.TurnedIn(..)
-    | store.CurrencySet(..)
-    | store.DailyLoginClaimed(..)
-    | store.DailyLoginAlreadyClaimed(..) -> Error(Nil)
-  }
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  buyback buyback: Buyback,
+  materials materials: List(store.HeldMaterial),
+  log log: fn() -> Effect,
+  reply reply: fn() -> List(Effect),
+) -> Answered {
+  Answered(
+    items:,
+    currencies:,
+    buyback:,
+    satchel: materials,
+    took: Error(Nil),
+    effects: case purchase.kind {
+      Looted | Taking(..) -> [log()]
+      Given -> [log(), not_given(purchase:)]
+      Bought | BoughtBack(..) -> reply()
+    },
+  )
 }
 
 /// The system line that says the items a command gave were not saved.
@@ -1042,25 +1019,4 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "a crafting material bought from a vendor or given as a quest reward goes to the bags, not the supply satchel: only a drop, a take and a gift route to the satchel, and no client code that chooses the place for a bought or rewarded item was found",
     ),
   ]
-}
-
-/// The satchel after a purchase the store answered: the counts the purchase changed when the
-/// answer is `Bought`, else the counts as they were.
-pub fn satchel_after(
-  purchase purchase: Purchase,
-  answer answer: ItemsAnswer,
-  held held: List(store.HeldMaterial),
-) -> List(store.HeldMaterial) {
-  case answer {
-    store.Bought(..) -> supply_satchel.after(held:, changes: purchase.satchel)
-    ItemsNotSaved
-    | SaveRefused(..)
-    | store.ItemsSaved
-    | store.ItemMade(..)
-    | store.Sold(..)
-    | store.TurnedIn(..)
-    | store.CurrencySet(..)
-    | store.DailyLoginClaimed(..)
-    | store.DailyLoginAlreadyClaimed(..) -> held
-  }
 }
