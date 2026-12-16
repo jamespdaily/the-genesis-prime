@@ -1044,7 +1044,7 @@ wait_for_status() {
 # for a test over 60 s that its row does not name (tests_over_the_runner_limit). Every other
 # part and the shards keep 60 s. The tests over 60 s are listed in test/code_rule/real_time_rule.gleam
 # (long_tests), which a test holds equal to this table.
-part_limits='bot-measure-exile 1197000 six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test,the_exile_medic_row_reaches_the_baseline_quests_on_three_seeds_test runs six Exile bots one after the other on fresh servers: the part took 399 s on CI, its six rows 385.8 s (run 49694548436); the three-seed test runs the Medic row alone on three seeds, about 35 s each in a local run, estimated at 130 s
+part_limits='bot-measure-exile 1197000 six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs six Exile bots one after the other on fresh servers: the part took 399 s on CI, its six rows 385.8 s (run 49694548436)
 bot-measure-dominion 1059000 six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs six Dominion bots one after the other on fresh servers: the part took 353 s on CI, its six rows 340.3 s (run 49694548436)
 vendor-sweep 267000 gate_part_runs_on_fresh_databases_test runs the vendor gate on fresh databases: 89 s on CI (run 49608692889)
 client-suite 570000 the_committed_files_are_what_the_generator_makes_from_the_client_test reads the client for every table: 190 s on CI (run 49592353055)
