@@ -11,8 +11,9 @@
 ////   taker; its outs are what each order must give once.
 //// - The final report is the unit's next report (`unit_state.reported`: the counter above the
 ////   unit's own, the place it stands at, the health a save keeps).
-//// - The stream of a unit is the sub-seed of the base seed for the label `<<incarnation:64,
-////   address number:64>>` (Design 6.5; genesis_prime/platform/random `sub_seed`).
+//// - The stream of a unit is the sub-seed of the base seed for the label of its stay on the
+////   connection (`unit/state` `stream_label`; Design 6.5; genesis_prime/platform/random
+////   `sub_seed`).
 
 import character/world_entry_support
 import genesis_prime/character/last_message

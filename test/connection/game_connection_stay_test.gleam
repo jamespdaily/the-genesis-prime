@@ -49,4 +49,8 @@ pub fn a_connections_second_unit_start_gets_a_label_the_first_never_had_test() -
   assert unit_state.stream_label(stay: first.stay)
     != unit_state.stream_label(stay: second.stay)
     as "the two starts' labels differ"
+  // A map change takes the same count: the Holocrypt's rejoin (`world.gleam` `rejoin`) is the
+  // dead player's second unit start on its connection.
+  assert start_of(taken: support.holocrypt_joining().1).stay == 2
+    as "a rejoin after a map change counts as the next unit start"
 }
