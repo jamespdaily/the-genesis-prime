@@ -11,6 +11,7 @@ import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError
 import genesis_prime/data/message/guild_bank_state.{type GuildBankState}
 import genesis_prime/data/message/guild_data.{type GuildData}
 import genesis_prime/data/message/guild_member.{type GuildMember}
+import gleam/result
 
 /// The message's number.
 pub const message_id = 0x0497
@@ -29,14 +30,53 @@ pub type GuildList {
   )
 }
 
-/// A stub: no codec yet.
+/// The message as the bytes of its body, or the first field that cannot be
+/// written.
 pub fn encode(message: GuildList) -> Result(BitArray, EncodeError) {
-  let _ = message
-  Error(bit_stream.ValueDoesNotFit("stub", 0, 0))
+  bit_stream.new_writer()
+  |> bit_stream.write_length("guild_count", message.guilds, 32)
+  |> bit_stream.write_unsigned("field_2", message.field_2, 32)
+  |> bit_stream.write_array_like(
+    "guilds",
+    message.guilds,
+    message.guilds,
+    guild_data.write,
+  )
+  |> bit_stream.write_array_like(
+    "members",
+    message.members,
+    message.guilds,
+    guild_member.write,
+  )
+  |> bit_stream.write_array_like(
+    "bank_states",
+    message.bank_states,
+    message.guilds,
+    guild_bank_state.write,
+  )
+  |> bit_stream.finish
 }
 
-/// A stub: no codec yet.
+/// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(GuildList, DecodeError) {
-  let _ = body
-  Error(bit_stream.EndOfData)
+  let reader = bit_stream.new_reader(body)
+  use #(guild_count, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(field_2, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(guilds, reader) <- result.try(bit_stream.read_array_counted(
+    reader,
+    guild_count,
+    guild_data.read,
+  ))
+  use #(members, reader) <- result.try(bit_stream.read_array_like(
+    reader,
+    guilds,
+    guild_member.read,
+  ))
+  use #(bank_states, reader) <- result.try(bit_stream.read_array_like(
+    reader,
+    guilds,
+    guild_bank_state.read,
+  ))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(GuildList(field_2:, guilds:, members:, bank_states:))
 }

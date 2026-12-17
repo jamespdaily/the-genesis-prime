@@ -11,6 +11,7 @@ import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError
 import genesis_prime/data/message/guild_bank_state.{type GuildBankState}
 import genesis_prime/data/message/guild_data.{type GuildData}
 import genesis_prime/data/message/guild_member.{type GuildMember}
+import gleam/result
 
 /// The message's number.
 pub const message_id = 0x0493
@@ -27,14 +28,27 @@ pub type GuildJoined {
   )
 }
 
-/// A stub: no codec yet.
+/// The message as the bytes of its body, or the first field that cannot be
+/// written.
 pub fn encode(message: GuildJoined) -> Result(BitArray, EncodeError) {
-  let _ = message
-  Error(bit_stream.ValueDoesNotFit("stub", 0, 0))
+  bit_stream.new_writer()
+  |> guild_data.write(message.guild)
+  |> guild_member.write(message.member)
+  |> guild_bank_state.write(message.bank_state)
+  |> bit_stream.write_unsigned("nameplate_flag", message.nameplate_flag, 1)
+  |> bit_stream.finish
 }
 
-/// A stub: no codec yet.
+/// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(GuildJoined, DecodeError) {
-  let _ = body
-  Error(bit_stream.EndOfData)
+  let reader = bit_stream.new_reader(body)
+  use #(guild, reader) <- result.try(guild_data.read(reader))
+  use #(member, reader) <- result.try(guild_member.read(reader))
+  use #(bank_state, reader) <- result.try(guild_bank_state.read(reader))
+  use #(nameplate_flag, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    1,
+  ))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(GuildJoined(guild:, member:, bank_state:, nameplate_flag:))
 }

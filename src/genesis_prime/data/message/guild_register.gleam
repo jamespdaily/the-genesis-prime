@@ -12,6 +12,7 @@
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
+import gleam/result
 
 /// The message's number.
 pub const message_id = 0x0481
@@ -34,14 +35,47 @@ pub type GuildRegister {
   )
 }
 
-/// A stub: no codec yet.
+/// The message as the bytes of its body, or the first field that cannot be
+/// written.
 pub fn encode(message: GuildRegister) -> Result(BitArray, EncodeError) {
-  let _ = message
-  Error(bit_stream.ValueDoesNotFit("stub", 0, 0))
+  bit_stream.new_writer()
+  |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
+  |> bit_stream.write_unsigned("guild_type", message.guild_type, 4)
+  |> bit_stream.write_wide_text("name", message.name)
+  |> bit_stream.write_wide_text("master_rank_name", message.master_rank_name)
+  |> bit_stream.write_wide_text("council_rank_name", message.council_rank_name)
+  |> bit_stream.write_wide_text("member_rank_name", message.member_rank_name)
+  |> guild_standard.write(message.standard)
+  |> bit_stream.write_unsigned("field_8", message.field_8, 1)
+  |> bit_stream.finish
 }
 
-/// A stub: no codec yet.
+/// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(GuildRegister, DecodeError) {
-  let _ = body
-  Error(bit_stream.EndOfData)
+  let reader = bit_stream.new_reader(body)
+  use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(guild_type, reader) <- result.try(bit_stream.read_unsigned(reader, 4))
+  use #(name, reader) <- result.try(bit_stream.read_wide_text(reader))
+  use #(master_rank_name, reader) <- result.try(bit_stream.read_wide_text(
+    reader,
+  ))
+  use #(council_rank_name, reader) <- result.try(bit_stream.read_wide_text(
+    reader,
+  ))
+  use #(member_rank_name, reader) <- result.try(bit_stream.read_wide_text(
+    reader,
+  ))
+  use #(standard, reader) <- result.try(guild_standard.read(reader))
+  use #(field_8, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(GuildRegister(
+    unit_id:,
+    guild_type:,
+    name:,
+    master_rank_name:,
+    council_rank_name:,
+    member_rank_name:,
+    standard:,
+    field_8:,
+  ))
 }

@@ -10,6 +10,7 @@
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
+import gleam/result
 
 /// The message's number.
 pub const message_id = 0x04B1
@@ -32,14 +33,40 @@ pub type GuildOperationRequest {
   )
 }
 
-/// A stub: no codec yet.
+/// The message as the bytes of its body, or the first field that cannot be
+/// written.
 pub fn encode(message: GuildOperationRequest) -> Result(BitArray, EncodeError) {
-  let _ = message
-  Error(bit_stream.ValueDoesNotFit("stub", 0, 0))
+  bit_stream.new_writer()
+  |> bit_stream.write_unsigned("realm_id", message.realm_id, 14)
+  |> bit_stream.write_unsigned("guild_id", message.guild_id, 64)
+  |> bit_stream.write_unsigned("field_3", message.field_3, 32)
+  |> bit_stream.write_unsigned("field_4", message.field_4, 64)
+  |> bit_stream.write_wide_text("name", message.name)
+  |> bit_stream.write_unsigned(
+    "operation",
+    guild_operation.to_value(message.operation),
+    6,
+  )
+  |> bit_stream.finish
 }
 
-/// A stub: no codec yet.
+/// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(GuildOperationRequest, DecodeError) {
-  let _ = body
-  Error(bit_stream.EndOfData)
+  let reader = bit_stream.new_reader(body)
+  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
+  use #(guild_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
+  use #(field_3, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(field_4, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
+  use #(name, reader) <- result.try(bit_stream.read_wide_text(reader))
+  use #(operation, reader) <- result.try(bit_stream.read_unsigned(reader, 6))
+  let operation = guild_operation.from_value(operation)
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(GuildOperationRequest(
+    realm_id:,
+    guild_id:,
+    field_3:,
+    field_4:,
+    name:,
+    operation:,
+  ))
 }

@@ -9,6 +9,7 @@
 //// message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import gleam/result
 
 /// The message's number.
 pub const message_id = 0x0491
@@ -29,14 +30,26 @@ pub type GuildInvite {
   )
 }
 
-/// A stub: no codec yet.
+/// The message as the bytes of its body, or the first field that cannot be
+/// written.
 pub fn encode(message: GuildInvite) -> Result(BitArray, EncodeError) {
-  let _ = message
-  Error(bit_stream.ValueDoesNotFit("stub", 0, 0))
+  bit_stream.new_writer()
+  |> bit_stream.write_wide_text("guild_name", message.guild_name)
+  |> bit_stream.write_wide_text("inviter_name", message.inviter_name)
+  |> bit_stream.write_unsigned("flags", message.flags, 32)
+  |> bit_stream.write_unsigned("guild_type", message.guild_type, 4)
+  |> bit_stream.write_unsigned("field_5", message.field_5, 64)
+  |> bit_stream.finish
 }
 
-/// A stub: no codec yet.
+/// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(GuildInvite, DecodeError) {
-  let _ = body
-  Error(bit_stream.EndOfData)
+  let reader = bit_stream.new_reader(body)
+  use #(guild_name, reader) <- result.try(bit_stream.read_wide_text(reader))
+  use #(inviter_name, reader) <- result.try(bit_stream.read_wide_text(reader))
+  use #(flags, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(guild_type, reader) <- result.try(bit_stream.read_unsigned(reader, 4))
+  use #(field_5, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
+  use Nil <- result.try(bit_stream.finish_reading(reader))
+  Ok(GuildInvite(guild_name:, inviter_name:, flags:, guild_type:, field_5:))
 }
