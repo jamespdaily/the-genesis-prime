@@ -373,6 +373,9 @@ pub fn a_craft_press_the_client_would_not_send_is_refused_with_0x7fc_285_and_cas
   assert support.started_timers(effects: second) == []
     && !confirms(effects: second, client_cast_id: client_cast_id + 1)
     as "and starts no second cast"
+  // A guess: the client keeps the one pending craft its press set, and only a 0x853 clears it.
+  assert results(effects: second) == [without_a_go(schematic: plain)]
+    as "and 0x853 with pass 0 tells the client that press is over"
   // The same press twice (the same cast id) is dropped as a repeat, which starts nothing.
   let #(state, _) = first_press()
   let #(_, repeated) =

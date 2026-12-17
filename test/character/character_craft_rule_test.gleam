@@ -144,7 +144,7 @@ type Told {
 }
 
 fn told(outs outs: List(Out)) -> List(Told) {
-  list.filter_map(driver.link_frames(outs:), fn(frame) {
+  list.filter_map(loot.written(outs:), fn(frame) {
     case frame.message_id {
       id if id == opcode_item_count_changed -> {
         let assert Ok(message) = item_count_changed.decode(frame.body)
@@ -478,6 +478,8 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
       opcode_craft_result,
     ]
     as "the frame ids in order"
+  assert driver.link_frames(outs: saved) == []
+    as "the frames ride in the unit's copy, which writes them once it holds the items"
   assert in_bags(state: after, item2: metal) == 2
     as "the bag's stack of the metal holds what the craft left"
   assert in_bags(state: after, item2: cloth) == 0
@@ -1007,4 +1009,78 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
     )
   assert inside_saved.schematics == inside.state.schematics
     as "no recipe is added inside a tier"
+  // The experience stops at the requiredXp of the tradeskill's top tier, 109134 for tradeskill
+  // 16 (tier 6), as bezgelor caps it: a craft of 10 at 109130 holds 109134, and one at the cap
+  // adds nothing.
+  let capped = fn(held: Int) {
+    let bench =
+      on_the_fixture(
+        Setup(..weapon_materials(), tradeskills: [
+          store.HeldTradeskill(
+            tradeskill_id: 16,
+            experience: held,
+            active: True,
+          ),
+        ]),
+      )
+    let #(asking, outs) = crafted(bench:, schematic: weapon, count: 1)
+    let assert store.CraftItem(experience_after:, ..) = the_ask(outs:)
+    let #(saved, saved_outs) =
+      answered(
+        state: asking,
+        rules: bench.rules,
+        answer: store.ItemMade(item_guid: made_guid),
+      )
+    #(experience_after, saved.tradeskills, told(outs: saved_outs))
+  }
+  let #(near_after, near_book, _) = capped(109_130)
+  assert near_after == 109_134
+    && near_book
+    == [
+      store.HeldTradeskill(tradeskill_id: 16, experience: 109_134, active: True),
+    ]
+    as "a craft near the top tier's requiredXp stops at it"
+  let #(top_after, _, top_told) = capped(109_134)
+  assert top_after == 109_134
+    as "a craft at the top tier's requiredXp adds nothing"
+  assert !list.any(top_told, fn(frame) {
+    case frame {
+      Skill(..) -> True
+      _ -> False
+    }
+  })
+    as "and 0x860 is not sent, the experience being as it was"
+  // A recipe whose tier row gives no experience (Cooking tier 1: craftXp 0) sends no 0x860.
+  let cooking_bench =
+    on_the_fixture(
+      Setup(
+        ..setup(),
+        schematics: [cooking],
+        tradeskills: [
+          store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+        ],
+        satchel: [store.HeldMaterial(material_id: cooking_satchel_id, count: 2)],
+        bags: [#(cooking_bag_item, 1)],
+      ),
+    )
+  let #(cooking_asking, _) =
+    crafted(bench: cooking_bench, schematic: cooking, count: 1)
+  let #(_, cooking_saved) =
+    answered(
+      state: cooking_asking,
+      rules: cooking_bench.rules,
+      answer: store.ItemMade(item_guid: made_guid),
+    )
+  assert !list.any(told(outs: cooking_saved), fn(frame) {
+    case frame {
+      Skill(..) -> True
+      _ -> False
+    }
+  })
+    as "a craft that adds no experience sends no 0x860"
+  assert list.contains(
+    told(outs: cooking_saved),
+    Result(pass: 1, schematic: cooking, item2: 29_521, experience: 0),
+  )
+    as "and 0x853 tells the experience 0"
 }
