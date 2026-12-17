@@ -30,6 +30,7 @@ fn request(path path: Int) -> BitArray {
   bit_stream.must(PathUnlockRequest(path:), path_unlock_request.encode)
 }
 
+// Whole server: the path unlock: no layer below holds the unit's forwarded combat fact, the store's commit and the frames' order together under a listener
 pub fn a_path_unlock_on_the_real_socket_sends_the_total_then_the_new_unlocked_paths_and_nothing_else_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

@@ -38,6 +38,7 @@ import support/login_support
 import tools/owned_test
 import unit/spell/level_up_support
 
+// Whole server: the level-up, the unlocked ability and the relog need the connection, the unit, the character and the store together under a listener
 /// The Medic of the marker ring that levels from 3 to 4 on the kill at slot 0: its abilities
 /// are the level-1 three, the innate and the Recall Ability item, then SpellLevel 614's base
 /// 26038 (Fissure) at bag index 5, written after the level and before the properties, on the whole server and again
@@ -238,6 +239,7 @@ fn frames_of_cast(
   })
 }
 
+// Whole server: the level-up cast is read by a second player in sight, which needs the map and two connections under a listener
 /// A Medic of level 3 one experience short of level 4 kills the creature at ring slot 0 in
 /// sight of a second player and, as the client does 2000 ms after the rise, asks for the
 /// fanfare of level 4 with 0x07A5: it is answered with the start and the go of Spell4 77409,
@@ -394,6 +396,7 @@ fn bar_shortcuts(frames frames: List(Frame)) -> List(#(Int, Int)) {
   |> list.map(fn(shortcut) { #(shortcut.bag_index, shortcut.object_id) })
 }
 
+// Whole server: the bar the client saves with the 0xb1 is read back in a later login, which needs the connection, the character and the store under a listener
 /// A Spellslinger of level 4 who sets its bar with the client's own 0xB1 (the 2026-11-19
 /// sitting's saves A and C, whose bytes the part 1 tests hold) and plays again after a camp.
 /// The class loadout is the three level 1 abilities in slots 0 to 2 (SpellLevel 1011, 1036 and

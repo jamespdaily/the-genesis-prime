@@ -13,6 +13,7 @@ import support/game_wire_support.{new_player, send_play, wait_for_frame}
 import support/login_support
 import tools/owned_test
 
+// Whole server: two bots on a real connection are each joined to every channel the server serves and a Trade line of one reaches the other, which no layer below holds
 pub fn whole_server_chat_bots_world_channels_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

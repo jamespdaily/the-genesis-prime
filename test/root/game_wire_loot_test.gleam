@@ -162,6 +162,7 @@ fn killed_for_a_drop(
   )
 }
 
+// Whole server: the loot of a kill and its take need the holder, the store's ask and the frames' order together under a listener, which no layer below holds
 pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_through_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
@@ -195,6 +196,7 @@ pub fn a_kill_sends_loot_notify_and_pickup_units_and_leaves_the_bags_alone_throu
   login_support.stop(started)
 }
 
+// Whole server: the loot of a kill and its take need the holder, the store's ask and the frames' order together under a listener, which no layer below holds
 pub fn a_kill_then_a_take_sends_the_bag_update_and_the_0x8a5_in_order_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
@@ -249,6 +251,7 @@ fn the_collect_quest_is_accepted(
   Nil
 }
 
+// Whole server: a taken crafting material: no layer below holds the socket, the store's commit of the count and the quest's objective frame together
 pub fn a_taken_material_raises_the_satchel_count_and_the_collect_objective_test() -> Nil {
   use <- owned_test.run(60_000)
   // A Medic with quest 9077 accepted kills the Beast whose list holds Omni-Plasm, material 11,

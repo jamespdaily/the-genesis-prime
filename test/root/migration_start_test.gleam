@@ -73,6 +73,7 @@ fn assert_refused(node: serving_node.Node, reason reason: String) -> Nil {
     as "no ready line was printed for a server that refused to start"
 }
 
+// Whole server: a real node started on a database missing its newest migration ends with status 1 naming it and prints no ready line
 pub fn a_database_missing_the_newest_migration_refuses_the_server_and_names_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let newest = newest_migration()
@@ -82,6 +83,7 @@ pub fn a_database_missing_the_newest_migration_refuses_the_server_and_names_it_t
   assert_refused(node, reason: "has not run the migration " <> newest)
 }
 
+// Whole server: a real node started on a fully migrated database prints its ready line and ends with status 0 at SIGTERM
 pub fn the_same_database_fully_migrated_starts_the_server_test() -> Nil {
   use <- owned_test.run(60_000)
   use node <- with_node_after(change: "select 1")
@@ -122,6 +124,7 @@ fn with_late_node(
   body(node)
 }
 
+// Whole server: a real node started while the database is down keeps asking and prints its ready line once the migrated database answers
 pub fn a_database_down_at_start_that_comes_up_migrated_gets_the_ready_line_late_test() -> Nil {
   use <- owned_test.run(60_000)
   use node <- with_late_node(change: "select 1")
@@ -132,6 +135,7 @@ pub fn a_database_down_at_start_that_comes_up_migrated_gets_the_ready_line_late_
     as "SIGTERM ends the node with status 0"
 }
 
+// Whole server: a real node started while the database is down ends with status 1 naming the migration when the database that comes up lacks one
 pub fn a_database_down_at_start_that_comes_up_missing_a_migration_ends_the_node_naming_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let newest = newest_migration()

@@ -493,6 +493,7 @@ fn characters_of(
   returned.rows
 }
 
+// Whole server: the tool logs in on a real login server, creates the row's character and reads its entry; no layer below holds the login, character creation and entry together
 pub fn the_tool_enters_the_world_as_the_row_through_a_real_login_and_refuses_an_account_that_holds_a_character_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- game_wire_support.on_rows_with_turrets_that_never_deflect()

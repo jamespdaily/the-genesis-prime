@@ -42,6 +42,7 @@ const recorded_sends_ms = [
 /// the class's level-1 abilities, which every Medic holds before it saves another).
 const child_of_the_bar = 58_832
 
+// Whole server: no layer below holds the target the 0x0185 sets, the class's attack the 0xE3 chooses and the cast frames the socket reads together under a listener
 /// The recording's 14 sends of 0xE3 with their bodies and their gaps, sent to a Medic of
 /// the bot world that holds a target, are answered with the class's attack casts: each
 /// cast the caster starts is of one of the class's two attack spells, no press is confirmed

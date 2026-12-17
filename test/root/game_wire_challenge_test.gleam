@@ -38,6 +38,7 @@ const event_id = 0x00C6
 /// The one reward track entry the completion sends.
 const reward_track_id = 0x07CD
 
+// Whole server: a bot's kill credits a challenge from the unit to the character and the frames go to the socket in the order the client reads them; no layer below holds them together
 pub fn a_challenge_plays_on_the_wire_with_the_log_the_update_and_the_result_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [

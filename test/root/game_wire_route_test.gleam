@@ -110,6 +110,7 @@ fn sees_it_walk(
   #(frames, have, beast.unit_id, walk)
 }
 
+// Whole server: a creature that walks a route is seen by viewers of one clock, which needs the map, the creature and the connections together under a listener
 pub fn a_routed_creature_is_seen_walks_is_struck_and_dies_through_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [
@@ -324,6 +325,7 @@ fn along_the_route(offset_ms offset_ms: Int) -> Float {
   0.5 *. int.to_float(out) /. 1000.0
 }
 
+// Whole server: a player who walks up to a patroller: the map's gate, the creature's distance rule and the connection's frames in a new order need all three under a listener
 pub fn a_player_walks_up_to_a_patroller_and_is_noticed_where_it_walked_to_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [

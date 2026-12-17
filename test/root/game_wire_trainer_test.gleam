@@ -215,6 +215,7 @@ fn entries(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
   )
 }
 
+// Whole server: a trainer click and a learn from its window are a new message in and a new order across the connection, the character and the store, over a real socket and a real database
 pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -311,6 +312,7 @@ pub fn a_trainer_click_then_a_learn_saves_the_row_and_writes_0x860_test() -> Nil
   login_support.stop(started)
 }
 
+// Whole server: the learns held in one buffered input are made by the link's unsettled intent, the client connection's asking check and the shell's selective wait, which no layer below shows
 pub fn two_learns_in_one_buffered_input_are_taken_one_after_the_other_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

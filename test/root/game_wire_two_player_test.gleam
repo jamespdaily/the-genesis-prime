@@ -46,6 +46,7 @@ fn moved_to(frame: Frame, unit_id: Int) -> #(Float, Float, Float) {
 // told sees it, which the first's 0x262 of it shows it has. The only frame
 // from another sender is the map's `Gone` when the second's connection ends, and
 // the first's connection writes a move that lands after it as nothing.
+// Whole server: two players on one map see each other appear, move and leave through the map's relay, which needs the map and two connections under a listener
 pub fn two_players_on_one_map_see_each_other_appear_move_and_leave_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -120,6 +121,7 @@ type Notice {
 // every legal order). After the create the first reads the 0x7ff, 0x7f4 and the 0x93a of property
 // 100; before it, the create lists Spell4 80529 and nothing of the sprint follows. The first reads
 // the 0x93a only when its create lacks the sprint, so it waits for no frame the server will not send.
+// Whole server: the rejoin in both orders of the second's sprint needs the map, the second connection and the first connection under a listener, since the order is between those three
 pub fn two_players_rejoin_reads_the_sprint_property_only_when_the_create_does_not_list_it_in_both_orders_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each([HeldUntilTheUnitBegins, Unheld], the_second_rejoins_with)

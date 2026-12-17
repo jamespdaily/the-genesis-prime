@@ -42,6 +42,7 @@ fn ids_from_the_path(
   list.take(from_path, count)
 }
 
+// Whole server: the path log is written straight after the 0x6BC at an entry, a new message order across the connection, the unit and the character; no layer below holds two entries of one connection
 pub fn world_entry_sends_0x6bc_0x6b4_the_episode_then_0x6bf_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -101,6 +102,7 @@ pub fn world_entry_sends_0x6bc_0x6b4_the_episode_then_0x6bf_test() -> Nil {
   login_support.stop(started)
 }
 
+// Whole server: the path log is written straight after the 0x6BC at an entry, a new message order across the connection, the unit and the character; no layer below holds two entries of one connection
 pub fn a_second_world_entry_clears_the_held_episodes_and_sends_the_episode_again_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

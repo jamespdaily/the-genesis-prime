@@ -137,6 +137,7 @@ fn giving_up(
 
 // ---- the bytes the server writes ----
 
+// Whole server: the replay client's sends and reads of a recorded echo session meet a started listener's connection, so what is compared is the bytes the server's own shell writes
 pub fn a_session_whose_bytes_the_server_writes_again_replays_to_its_end_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -169,6 +170,7 @@ pub fn a_session_whose_bytes_the_server_writes_again_replays_to_its_end_test() -
     as "a pong written elsewhere among the game frames replays to its end"
 }
 
+// Whole server: the first differing byte of a stream is found only by comparing the recording with what a listener's connection wrote over a real socket
 pub fn a_changed_byte_the_server_writes_fails_naming_the_connection_the_line_and_the_first_differing_byte_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -200,6 +202,7 @@ pub fn a_changed_byte_the_server_writes_fails_naming_the_connection_the_line_and
     as "the third line holds a record whose last byte is 8 where the server wrote 7: the ninth byte of its stream, with the bytes of both"
 }
 
+// Whole server: a connection the server's reader ends for a refused client byte is a real connection under a listener, where the recording goes on
 pub fn a_client_byte_the_servers_reader_refuses_fails_the_replay_with_the_servers_refusal_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -224,6 +227,7 @@ pub fn a_client_byte_the_servers_reader_refuses_fails_the_replay_with_the_server
     as "the failure carries the line the connection wrote when it refused"
 }
 
+// Whole server: a recorded read in two lines and in one give the same bytes only through a real connection's shell and socket, which buffers commands
 pub fn a_recorded_read_in_two_lines_gives_the_same_bytes_as_in_one_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -271,6 +275,7 @@ pub fn a_recorded_read_in_two_lines_gives_the_same_bytes_as_in_one_test() -> Nil
     as "the rule buffers commands, so one read or two give the same records"
 }
 
+// Whole server: the client's two sends reach a real shell as the one recorded read, shown only over a real socket by the shell's own count of the read's bytes
 pub fn a_read_the_client_sends_in_two_parts_is_reassembled_by_the_shell_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -348,6 +353,7 @@ pub fn a_read_the_client_sends_in_two_parts_is_reassembled_by_the_shell_test() -
     as "the shell held the first part and took the two parts as the one recorded read"
 }
 
+// Whole server: a record the recording holds in two writes and the server writes in one are compared on the stream of a real socket
 pub fn the_servers_writes_cut_differently_give_the_same_bytes_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -368,6 +374,7 @@ pub fn the_servers_writes_cut_differently_give_the_same_bytes_test() -> Nil {
     as "what is compared is the stream, so a record the recording holds in two writes is the one the server writes in one"
 }
 
+// Whole server: the order a real connection shell takes its inputs (a read, then a watch's end) is compared with the recording's, which only a running shell gives
 pub fn an_input_taken_out_of_the_recorded_order_fails_the_replay_as_an_ordering_failure_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -410,6 +417,7 @@ pub fn an_input_taken_out_of_the_recorded_order_fails_the_replay_as_an_ordering_
     as "the recording's next input is the read of line 3, and the shell took a watch's end"
 }
 
+// Whole server: a watch's end that a real shell takes and the recording holds no line for shows only in a running connection under a listener
 pub fn a_shell_that_takes_an_input_the_recording_does_not_hold_fails_naming_the_line_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -430,6 +438,7 @@ pub fn a_shell_that_takes_an_input_the_recording_does_not_hold_fails_naming_the_
 
 // ---- timers and the client's close ----
 
+// Whole server: a recorded timer fires at its line and not on real time, shown only by a real shell whose timer has 1 ms to run
 pub fn a_recorded_timer_fires_at_its_line_and_not_before_and_a_recorded_close_is_a_close_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -458,6 +467,7 @@ pub fn a_recorded_timer_fires_at_its_line_and_not_before_and_a_recorded_close_is
     as "the timer fired when the client reached its line, then the client closed and the shell took the close"
 }
 
+// Whole server: the replay's 5 s wait for a timer that no step of a real shell started
 pub fn a_timer_the_shell_never_started_fails_naming_it_after_5_s_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -480,6 +490,7 @@ pub fn a_timer_the_shell_never_started_fails_naming_it_after_5_s_test() -> Nil {
 
 // ---- the waits are bounded ----
 
+// Whole server: the replay's 5 s wait on a real shell that never takes the recording's third input
 pub fn a_shell_that_never_takes_its_next_input_fails_within_5_s_naming_the_input_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -504,6 +515,7 @@ pub fn a_shell_that_never_takes_its_next_input_fails_within_5_s_naming_the_input
     as "nothing delivers the message the recording holds, so the shell took 2 inputs and never the third"
 }
 
+// Whole server: the replay's 5 s wait on a real socket the server writes nothing more to
 pub fn a_server_that_writes_nothing_fails_within_5_s_naming_the_message_it_waited_for_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -531,6 +543,7 @@ pub fn a_server_that_writes_nothing_fails_within_5_s_naming_the_message_it_waite
     as "the second record is never written"
 }
 
+// Whole server: a real connection that the rule never ends, still open 5 s after the line where the recording says the server closed it
 pub fn a_server_that_does_not_close_where_the_recording_says_it_did_fails_after_5_s_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -581,6 +594,7 @@ fn accepted_record(seed: Seed, now: Now) -> BitArray {
   >>
 }
 
+// Whole server: each connection of a listener takes the seed and times of its own accept ordinal, which only a listener that accepts two connections shows
 pub fn a_listener_that_accepts_two_connections_gives_each_its_own_recorded_seed_and_times_by_accept_ordinal_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -590,6 +604,7 @@ pub fn a_listener_that_accepts_two_connections_gives_each_its_own_recorded_seed_
     as "each connection wrote the seed and the times of its own recording"
 }
 
+// Whole server: the seed and times a connection writes come from the recording of its accept ordinal, so a swapped one shows only in the bytes a real connection writes
 pub fn a_seed_or_a_time_taken_from_another_recording_shows_in_the_bytes_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -1976,6 +1991,7 @@ pub fn a_hand_off_key_that_outlived_its_lifetime_between_two_connections_is_refu
 
 // ---- the tree under replay ----
 
+// Whole server: an ask's own deadline runs on a real connection's shell beside a gate process that ignores it
 pub fn an_ask_nobody_answers_ends_at_its_own_deadline_and_the_replay_fails_where_the_recording_had_an_answer_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2030,6 +2046,7 @@ pub fn an_ask_nobody_answers_ends_at_its_own_deadline_and_the_replay_fails_where
     as "the 12 bytes of the ask's record, then the letter and the ask's number: the code is the third byte of the record"
 }
 
+// Whole server: a gate process that crashes on the first ask and the one its supervisor starts for the second are real processes beside a real connection's shell
 pub fn a_service_that_crashes_is_restarted_as_live_and_the_replay_fails_only_if_the_bytes_differ_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2144,6 +2161,7 @@ pub fn a_service_that_crashes_is_restarted_as_live_and_the_replay_fails_only_if_
     as "a process other than the one that crashed answered the second ask"
 }
 
+// Whole server: two replays at once each hold their own scripts, timers, listener and database, which only started listeners show
 pub fn two_replays_at_once_share_no_state_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2177,6 +2195,7 @@ pub fn two_replays_at_once_share_no_state_test() -> Nil {
     as "each replay had its own scripts, timers, listener and database"
 }
 
+// Whole server: a recording replays through a started listener against a rule whose state type gained a variant
 pub fn a_session_replays_against_a_rule_whose_internal_types_changed_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2193,6 +2212,7 @@ pub fn a_session_replays_against_a_rule_whose_internal_types_changed_test() -> N
 
 // ---- what the replay client keeps and bounds ----
 
+// Whole server: the order in which a real socket holds the server's two records and the client's next send is the replay's, so it shows only over a real socket
 pub fn a_write_that_arrives_before_the_read_it_follows_is_kept_for_its_own_expect_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2278,6 +2298,7 @@ pub fn a_recording_of_a_shutdown_is_refused_before_it_is_played_test() -> Nil {
     as "nor stop the tree while an ask waits"
 }
 
+// Whole server: a real shell that took the client's close and then waits on a process that never answers stays open, shown by the replay's 5 s wait
 pub fn a_shell_that_takes_the_clients_close_and_stays_open_fails_the_replay_after_5_s_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2307,6 +2328,7 @@ pub fn a_shell_that_takes_the_clients_close_and_stays_open_fails_the_replay_afte
     as "the recording says the connection ended, and its shell never did"
 }
 
+// Whole server: a started listener's end ends its real connections, and the restarted listener must be handed no script again, which only a listener killed under a replay shows
 pub fn a_listener_killed_under_replay_ends_its_connections_and_the_replay_fails_naming_the_connection_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2508,6 +2530,7 @@ pub fn a_second_shell_takes_its_players_script_by_ordinal_test() -> Nil {
   Nil
 }
 
+// Whole server: a stand-in's work and the link's recorded answer are taken by real processes in an order the test cannot fix, so the work's time from its cause shows only in them
 pub fn a_units_work_keeps_its_causes_time_when_the_link_takes_later_inputs_first_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2554,6 +2577,7 @@ pub fn a_units_work_keeps_its_causes_time_when_the_link_takes_later_inputs_first
     as "the work has the time of the read that caused it, not the later answer's"
 }
 
+// Whole server: the stand-in's work and the link's autonomous recorded answer are real processes, so the time of the work after the answer shows only in them
 pub fn a_recorded_answer_taken_before_the_work_read_k_caused_does_not_change_that_works_time_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -2622,6 +2646,7 @@ fn held_at(hold: Hold, at: Hold, work: stand_in_shell.Work) -> Nil {
   work.wait()
 }
 
+// Whole server: four holds at different points of a real stand-in's step show that the client fires a recorded timer only when no work is in flight
 pub fn the_client_fires_a_timer_only_when_no_work_is_in_flight_test() -> Nil {
   use <- owned_test.run(60_000)
   // Lines: 1 accepted, 2 first ask (work 0 starts timer 5, reference A),
@@ -2767,6 +2792,7 @@ fn held_work(timer timer: Bool) -> fn(stand_in_shell.Work) -> Nil {
   }
 }
 
+// Whole server: each row holds a real stand-in's step open, so the replay's wait for work in flight fails naming the connection and the line, which only running processes show
 pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and_the_line_test() -> Nil {
   use <- owned_test.run(60_000)
   // Lines: 1 accepted, 2 the ask, 3 the answer, then each row's lines from 4.
@@ -2953,6 +2979,7 @@ pub fn a_wait_for_work_in_flight_that_never_ends_fails_naming_the_connection_and
   })
 }
 
+// Whole server: a real shell that waits in an ask outside any step keeps taking its recorded answer while the client sends, which only a running shell shows
 pub fn the_replay_never_suspends_a_shell_that_is_asking_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -3005,6 +3032,7 @@ pub fn the_replay_never_suspends_a_shell_that_is_asking_test() -> Nil {
     as "the stand-in's answer is the recorded one of line 5"
 }
 
+// Whole server: a timer that a real stand-in shell starts is fired by the client at its recorded line and taken as a timer
 pub fn a_timer_a_shell_starts_fires_at_its_recorded_line_and_is_taken_as_that_kind_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -3084,6 +3112,7 @@ fn asking_quiet_in_the_step(
   }
 }
 
+// Whole server: the replay's wait while the link is between its clock call and its dispatch needs a listener's connection
 pub fn the_client_does_not_fire_a_timer_while_the_link_is_between_its_clock_call_and_its_dispatch_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -3120,6 +3149,7 @@ pub fn the_client_does_not_fire_a_timer_while_the_link_is_between_its_clock_call
     as "while the link was in its step, the client's wait for quiet did not end"
 }
 
+// Whole server: the replay of a session recorded with a unit's timer and the map's news goes through the listener and the shell, which no layer below holds
 pub fn a_recorded_session_with_a_unit_timer_and_map_news_replays_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder

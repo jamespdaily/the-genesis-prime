@@ -65,6 +65,7 @@ fn held(title_id title_id: Int) -> OwnedTitleEntry {
   OwnedTitleEntry(title_id:, revoked: 0, scheduled: 0, remaining_time: 0)
 }
 
+// Whole server: the owned and the shown title need the character's store save, the unit's copy, the map's relay to a viewer and the next login's create together under a listener
 pub fn a_saved_title_is_sent_at_entry_and_a_dev_grant_sends_0x18a_on_the_wire_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -137,6 +138,7 @@ fn shown_in(frames frames: List(Frame)) -> List(#(Int, Int)) {
   })
 }
 
+// Whole server: the owned and the shown title need the character's store save, the unit's copy, the map's relay to a viewer and the next login's create together under a listener
 pub fn a_chosen_title_shows_for_the_player_and_a_viewer_and_after_a_relog_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

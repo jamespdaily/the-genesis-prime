@@ -57,6 +57,7 @@ fn speeds_of(frames frames: List(Frame), unit unit: Int) -> List(Float) {
   })
 }
 
+// Whole server: the sprint's cast and its speed property at an entry or at a creature's first strike need the connection, the unit, the cast flow and the map together under a listener
 pub fn entry_out_of_combat_at_setting_2_sends_the_cast_and_property_100_1_5_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -106,6 +107,7 @@ fn sprint_cast_id(events events: List(game_client.CastEvent)) -> Int {
   cast_id
 }
 
+// Whole server: the sprint's cast and its speed property at an entry or at a creature's first strike need the connection, the unit, the cast flow and the map together under a listener
 pub fn combat_entry_sends_0x7fe_and_property_100_1_0_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

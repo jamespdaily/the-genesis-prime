@@ -90,6 +90,7 @@ fn the_nine_children_settings() -> List(ChildSettings) {
   ]
 }
 
+// Whole server: the tree's start order and each process's settings are those of the started tree, which only a whole node reaches
 pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_world_the_two_subtrees_and_the_closer_last_in_that_order_each_with_its_settings_stated_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -225,6 +226,7 @@ fn listener_limits(listener: process.Name(Nil)) -> #(Int, Int) {
   )
 }
 
+// Whole server: the tree's listeners and the settings each process takes are those of the started tree, which no layer below holds
 pub fn each_listener_holds_the_connections_its_setting_gives_with_one_acceptor_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -242,6 +244,7 @@ pub fn each_listener_holds_the_connections_its_setting_gives_with_one_acceptor_t
   login_support.stop(started)
 }
 
+// Whole server: the tree's listeners and the settings each process takes are those of the started tree, which no layer below holds
 pub fn the_hand_off_sessions_and_the_world_take_each_inputs_time_from_the_trees_service_time_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

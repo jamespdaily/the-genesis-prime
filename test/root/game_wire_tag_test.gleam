@@ -25,6 +25,7 @@ import support/game_wire_support.{
 import support/login_support
 import tools/owned_test
 
+// Whole server: a creature a player strikes first is tagged for the other players: the 0x93e to a second connection and the tag in a third's create tail need the map, the creature and three connections under a listener
 pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_tagged_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [

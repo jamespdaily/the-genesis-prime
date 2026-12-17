@@ -57,6 +57,7 @@ fn count_of(
   returned.rows
 }
 
+// Whole server: a dye used on the client's unlock request: no layer below holds the socket, the store's commit of the item's removal with the account's entry and the next entry's burst together
 pub fn dye_use_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

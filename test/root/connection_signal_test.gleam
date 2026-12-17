@@ -133,6 +133,7 @@ fn accepted_id(client: mug.Socket) -> Int {
   number
 }
 
+// Whole server: the registry's group of a connection id and a message delivered to it reach the connection process a listener accepts, as Woken in the order sent
 pub fn a_connection_joins_the_registry_as_it_is_accepted_and_a_delivered_message_reaches_the_rule_as_woken_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -160,6 +161,7 @@ pub fn a_connection_joins_the_registry_as_it_is_accepted_and_a_delivered_message
   ask_support.stop(server)
 }
 
+// Whole server: the group a connection leaves when the client's close ends its process, and the message dropped after it, show only on a connection under a listener
 pub fn a_connection_that_ended_leaves_its_group_and_a_message_to_it_is_dropped_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -189,6 +191,7 @@ pub fn a_connection_that_ended_leaves_its_group_and_a_message_to_it_is_dropped_t
   ask_support.stop(server)
 }
 
+// Whole server: a real target process ending reaches a connection under a listener as one WatchEnded with the watch's id
 pub fn a_watched_process_that_ends_comes_back_once_as_watch_ended_with_the_watchs_id_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -230,6 +233,7 @@ pub fn a_watched_process_that_ends_comes_back_once_as_watch_ended_with_the_watch
   ask_support.stop(server)
 }
 
+// Whole server: a connection process held suspended, with two messages queued in its mailbox, shows that a watch's end is taken before a message already queued
 pub fn a_watch_of_a_target_no_process_holds_ends_as_the_next_input_before_a_message_already_queued_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -255,6 +259,7 @@ pub fn a_watch_of_a_target_no_process_holds_ends_as_the_next_input_before_a_mess
   ask_support.stop(server)
 }
 
+// Whole server: a connection process held suspended, with a message queued in its mailbox, shows that two watches end in the order opened before that message
 pub fn two_watches_of_targets_no_process_holds_end_in_the_order_opened_before_the_next_mailbox_input_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -281,6 +286,7 @@ pub fn two_watches_of_targets_no_process_holds_end_in_the_order_opened_before_th
   ask_support.stop(server)
 }
 
+// Whole server: a timer a real connection shell starts fires once on the driven clock and reaches the rule as TimerFired, read from the record written to the socket
 pub fn a_timer_fires_once_as_timer_fired_with_its_id_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -308,6 +314,7 @@ pub fn a_timer_fires_once_as_timer_fired_with_its_id_test() -> Nil {
   ask_support.stop(server)
 }
 
+// Whole server: a real shell forgets a timer that fired, so the rule may start its id again and it fires again
 pub fn a_timer_started_again_with_the_same_id_after_it_fired_fires_again_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -338,6 +345,7 @@ pub fn a_timer_started_again_with_the_same_id_after_it_fired_fires_again_test() 
   ask_support.stop(server)
 }
 
+// Whole server: a real shell closes the socket of a connection whose rule starts a timer with an id the shell keeps for its own
 pub fn a_rule_that_starts_a_timer_with_a_negative_id_ends_its_connection_since_the_shell_keeps_those_ids_for_its_own_timers_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -364,6 +372,7 @@ pub fn a_rule_that_starts_a_timer_with_a_negative_id_ends_its_connection_since_t
   ask_support.stop(server)
 }
 
+// Whole server: a timer's timeout message and its cancel meet in a real connection process's mailbox, where a witness timer shows the cancelled one never reached the rule
 pub fn a_cancelled_timer_never_fires_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -390,6 +399,7 @@ pub fn a_cancelled_timer_never_fires_test() -> Nil {
   ask_support.stop(server)
 }
 
+// Whole server: the old timeout of a timer sits in a real connection's mailbox during an ask and is dropped by its reference when the outcome's step starts the timer again
 pub fn a_timer_that_fired_during_an_ask_and_is_started_again_by_its_outcome_is_not_fired_by_the_old_timeout_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -432,6 +442,7 @@ pub fn a_timer_that_fired_during_an_ask_and_is_started_again_by_its_outcome_is_n
   ask_support.stop(server)
 }
 
+// Whole server: the timeout of a timer sits in a real connection's mailbox during an ask and is dropped when the outcome's step cancels the timer
 pub fn a_timer_that_fired_during_an_ask_and_is_cancelled_by_its_outcome_never_reaches_the_rule_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -471,6 +482,7 @@ pub fn a_timer_that_fired_during_an_ask_and_is_cancelled_by_its_outcome_never_re
   ask_support.stop(server)
 }
 
+// Whole server: a message, a timeout and a watch's end queue in a real connection's mailbox during an ask and are taken after its outcome, in the order they arrived
 pub fn a_message_a_timeout_and_a_watch_end_that_arrive_during_an_ask_are_taken_after_its_outcome_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -540,6 +552,7 @@ pub fn a_message_a_timeout_and_a_watch_end_that_arrive_during_an_ask_are_taken_a
   ask_support.stop(server)
 }
 
+// Whole server: a timeout and the ask's outcome arrive in a real connection's mailbox in the test's order, and the outcome is taken before the timeout
 pub fn a_timer_that_fires_while_an_ask_waits_is_taken_after_the_asks_outcome_on_the_driven_clock_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -605,6 +618,7 @@ fn asked_through(
   }
 }
 
+// Whole server: a message in a real connection process's mailbox that no selector takes is logged by its kind, with the connection and the client's address named
 pub fn a_message_no_selector_takes_is_dropped_and_logged_by_its_kind_with_the_connection_named_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -658,6 +672,7 @@ pub fn a_message_no_selector_takes_is_dropped_and_logged_by_its_kind_with_the_co
 @external(erlang, "connection_actor_support_ffi", "kept_asks")
 fn kept_asks(connection: Pid) -> Int
 
+// Whole server: a late answer to a kept ask reaches a real connection process between steps and is dropped with the shell's monitor of the target
 pub fn a_late_answer_between_steps_gives_the_rule_no_input_and_drops_the_kept_ask_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -714,6 +729,7 @@ pub fn a_late_answer_between_steps_gives_the_rule_no_input_and_drops_the_kept_as
   ask_support.stop(server)
 }
 
+// Whole server: the end of a kept ask's target reaches a real connection process between steps and is dropped with the kept ask
 pub fn the_end_of_a_kept_asks_target_gives_the_rule_no_input_and_drops_the_kept_ask_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -824,6 +840,7 @@ fn command_with_wait_then_pong(
   Nil
 }
 
+// Whole server: the lookups of a real connection's shell are counted: a tell goes through the target resolved when the watch opened
 pub fn a_tell_goes_through_the_target_resolved_when_the_watch_opened_and_looks_nothing_up_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -880,6 +897,7 @@ pub fn a_tell_goes_through_the_target_resolved_when_the_watch_opened_and_looks_n
   ask_support.stop(server)
 }
 
+// Whole server: a real connection's shell sends a tell nowhere after its watch is dropped, and through the new resolve after the watch is opened again
 pub fn a_tell_after_the_watch_is_dropped_goes_nowhere_and_one_after_a_watch_opened_again_goes_through_the_new_resolve_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -959,6 +977,7 @@ pub fn a_tell_after_the_watch_is_dropped_goes_nowhere_and_one_after_a_watch_open
   ask_support.stop(server)
 }
 
+// Whole server: a real connection's shell forgets the way to a watched process once it ended, so a tell to it goes nowhere
 pub fn a_tell_after_the_watched_process_ended_goes_nowhere_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1007,6 +1026,7 @@ pub fn a_tell_after_the_watched_process_ended_goes_nowhere_test() -> Nil {
 
 // ---- a socket closed by the peer ----
 
+// Whole server: the peer's close arrives while a real shell arms its read and the arm fails (einval), which only a real socket and peer give; the rule gets a closed socket and no warning
 pub fn a_read_that_cannot_be_armed_because_the_peer_closed_reaches_the_rule_as_a_closed_socket_with_no_warning_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1054,6 +1074,7 @@ pub fn a_read_that_cannot_be_armed_because_the_peer_closed_reaches_the_rule_as_a
     as "a socket the peer closed is no warning, whichever call found it out"
 }
 
+// Whole server: a tell to a connection's address reaches the settings' deliver from a real connection with no watch, and one to a connection that is gone logs no warning on that connection's log
 pub fn a_tell_to_a_connection_is_delivered_with_no_watch_and_one_that_is_gone_is_dropped_with_no_warning_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1127,6 +1148,7 @@ pub fn a_tell_to_a_connection_is_delivered_with_no_watch_and_one_that_is_gone_is
     as "a connection that is gone is no warning: a player's viewers end all the time"
 }
 
+// Whole server: the group effects of a real connection's step are carried out by its shell, and the connection's end removes it from the registry's group
 pub fn a_join_makes_the_connection_a_member_of_the_group_and_a_leave_or_its_end_removes_it_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1189,6 +1211,7 @@ pub fn a_join_makes_the_connection_a_member_of_the_group_and_a_leave_or_its_end_
   ask_support.stop(server)
 }
 
+// Whole server: a tell to a zone channel reaches the settings' deliver by the channel's address from a real connection process, with no watch opened
 pub fn a_tell_to_a_zone_channel_is_delivered_with_no_watch_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1249,6 +1272,7 @@ pub fn a_tell_to_a_zone_channel_is_delivered_with_no_watch_test() -> Nil {
     as "a tell to a zone channel needs no watch and warns of none"
 }
 
+// Whole server: a real shell logs one error line for a rule that tells a creature directly and sends nothing
 pub fn a_rule_that_tells_a_creature_directly_is_logged_and_sends_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   let time = driven_time.new()
@@ -1310,6 +1334,7 @@ pub fn a_rule_that_tells_a_creature_directly_is_logged_and_sends_nothing_test() 
     as "and one error line says the rule has a bug"
 }
 
+// Whole server: a real shell sends a tell through the target of its own watch only, and logs nothing for a watch that found no process
 pub fn a_tell_through_a_watch_goes_through_that_watchs_target_only_and_one_through_a_watch_that_found_none_logs_nothing_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1389,6 +1414,7 @@ pub fn a_tell_through_a_watch_goes_through_that_watchs_target_only_and_one_throu
     as "a tell through a watch that found none is no warning: an offline whisper's target ends its watch instead"
 }
 
+// Whole server: each watch of a real shell resolved its target once and a tell goes through the way of its own watch, whichever watch was opened first
 pub fn a_tell_through_a_watch_reaches_the_process_its_own_watch_found_and_not_another_watchs_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()

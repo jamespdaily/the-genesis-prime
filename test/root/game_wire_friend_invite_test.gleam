@@ -65,6 +65,7 @@ fn plays(
   #(friend_bot.listing_in(frames: burst), have)
 }
 
+// Whole server: two bots in the world, one invites the other by name, both are shown their entry and the sender's note reaches its next login, over real sockets, both connections and the store, which no layer below holds together
 pub fn whole_server_friend_bots_invite_accept_note_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

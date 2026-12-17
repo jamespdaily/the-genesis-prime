@@ -52,6 +52,7 @@ import support/recording_support
 import tools/owned_test
 import unitest
 
+// Whole server: a sitting records each STS, auth and game connection of a real server, which no layer below holds
 pub fn a_sitting_records_each_sts_auth_and_game_connection_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
@@ -281,6 +282,7 @@ pub fn a_sitting_whose_account_the_database_lacks_is_refused_test() -> Nil {
     as "the fixture's own refusal of an account the database has none of"
 }
 
+// Whole server: a sitting records each STS, auth and game connection of a real server, which no layer below holds
 pub fn the_servers_start_records_a_connection_when_the_record_directory_is_set_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
