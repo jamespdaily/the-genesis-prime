@@ -510,12 +510,12 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
     as "and the client is told 0x853 pass 0"
 }
 
-pub fn a_craft_counts_the_type_33_objective_and_the_type_44_achievement_test() -> Nil {
+pub fn a_craft_counts_the_type_33_objective_and_the_item_gained_tick_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest 7415's objective 13485 is a type 33 on schematic 374; it names schematic 1243 here, a
   // plain recipe whose output is Item2 14892. The achievement of type 9 lists that item: the
   // client holds no rule for what ticks a tradeskill achievement, and a made item is a gained
-  // one (the existing rule; a type 44 slot is ticked by a recipe learned, a guess of the server).
+  // one (the existing rule). A craft owes no type 44 tick: that is a recipe learned.
   use tables <- achievement_support.with_listed_after(
     changes: [#("QuestObjective", 13_485, [#("data", Integer(weapon))])],
     listed: [

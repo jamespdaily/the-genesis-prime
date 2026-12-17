@@ -516,6 +516,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
+      missing: "a type 44 achievement tick from a craft: a craft owes none, as the client ticks it on a learned recipe",
+    ),
+    gap.Entry(
+      area: "Crafting",
       missing: "a flow that removes a recipe or lowers a tradeskill level: the tier a craft reaches is never lost",
     ),
     gap.Entry(
