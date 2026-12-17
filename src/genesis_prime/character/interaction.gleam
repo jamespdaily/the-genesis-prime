@@ -109,6 +109,7 @@ import genesis_prime/data/table/tradeskill
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
 import genesis_prime/platform/step/step.{type LogLevel, LogDebug, LogWarning}
+import genesis_prime/platform/store/store.{type HeldTradeskill}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
@@ -334,7 +335,7 @@ pub fn take(
   vendors vendors: Vendors,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
-  tradeskills tradeskills: List(Int),
+  tradeskills tradeskills: List(HeldTradeskill),
   logged logged: Set(String),
 ) -> Taken {
   case asked {
@@ -656,7 +657,7 @@ fn station_opened(
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
-  tradeskills tradeskills: List(Int),
+  tradeskills tradeskills: List(HeldTradeskill),
 ) -> Result(Nil, Declined) {
   click_check(
     click: StationClick,
@@ -693,13 +694,14 @@ fn station_opened(
 fn fits_station(
   tables tables: table_store.Tables,
   station station: Int,
-  tradeskills tradeskills: List(Int),
+  tradeskills tradeskills: List(HeldTradeskill),
 ) -> Bool {
-  list.any(tradeskills, fn(id) {
-    case tradeskill.get(tables:, id: TradeskillId(id)) {
+  list.any(tradeskills, fn(held) {
+    held.active
+    && case tradeskill.get(tables:, id: TradeskillId(held.tradeskill_id)) {
       Ok(row) ->
         int.bitwise_and(row.flags, crafting_flags) != 0
-        && { station == -1 || station == id }
+        && { station == -1 || station == held.tradeskill_id }
       Error(Nil) -> False
     }
   })
@@ -1007,11 +1009,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Station window",
-      missing: "a comparison of the station's tradeskill with the recipe's: the client opens its crafting window for any matching active tradeskill and does not compare them either (0x1403a0e80)",
+      missing: "a comparison of the station's tradeskill with the recipe's: the server holds the window for any matching active tradeskill, as the client's click test does (0x1403a0e80)",
     ),
     gap.Entry(
       area: "Station window",
-      missing: "the item location 5 (the crafting station's) has no name and no step builds it",
+      missing: "the item location 5 (96 slots, 0x1403faa60) has no name and no step builds it",
     ),
   ]
 }

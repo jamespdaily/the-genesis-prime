@@ -137,6 +137,24 @@ pub fn a_click_on_a_station_holds_the_window_only_for_a_player_the_client_would_
     why: "a tradeskill that is not the station's",
   )
   trainers.assert_declined(
+    trainers.taken_holding(
+      player: trainers.player(faction: Exile, level: 10),
+      picture: trainers.picture(
+        creature_id: weapons_station,
+        gap: 1.0,
+        alive: True,
+      ),
+      unit_id: trainers.unit,
+      kind: station_kind,
+      held: [
+        store.HeldTradeskill(tradeskill_id: 1, experience: 0, active: False),
+      ],
+      logged: set.new(),
+    ),
+    ["tradeskill"],
+    why: "Weaponsmithing held but not active",
+  )
+  trainers.assert_declined(
     click(creature_id: any_station, gap: 1.0, level: 10, tradeskills: [13]),
     ["tradeskill"],
     why: "a station of -1 and a tradeskill whose flags hold neither bit 4 nor bit 8",

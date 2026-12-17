@@ -23,6 +23,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_combat.{type Hostile, Attackable}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/unit/faction_level
@@ -190,6 +191,27 @@ pub fn taken_with(
   tradeskills tradeskills: List(Int),
   logged logged: Set(String),
 ) -> interaction.Taken {
+  taken_holding(
+    player:,
+    picture:,
+    unit_id:,
+    kind:,
+    held: list.map(tradeskills, fn(id) {
+      store.HeldTradeskill(tradeskill_id: id, experience: 0, active: True)
+    }),
+    logged:,
+  )
+}
+
+/// `taken` for a player who holds these tradeskills, active or not.
+pub fn taken_holding(
+  player player: interaction_player.Player,
+  picture picture: shown.Picture,
+  unit_id unit_id: Int,
+  kind kind: Int,
+  held held: List(store.HeldTradeskill),
+  logged logged: Set(String),
+) -> interaction.Taken {
   interaction.take(
     asked: interaction.RequestAsked(InteractionRequest(unit_id:, kind:)),
     player:,
@@ -198,7 +220,7 @@ pub fn taken_with(
     vendors: vendor_support.stocking(creature_ids: [74_812]),
     offers: fn(_) { interaction.NothingToOffer },
     talk_targets: fn(_, _) { False },
-    tradeskills:,
+    tradeskills: held,
     logged:,
   )
 }

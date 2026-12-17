@@ -2951,14 +2951,6 @@ fn trade_effects(
   #(logs, frames)
 }
 
-/// The ids of the tradeskills the character has active, which a crafting station's click
-/// is checked against (`0x1403a0e80`).
-fn active_tradeskills(state state: State) -> List(Int) {
-  state.tradeskills
-  |> list.filter(fn(held) { held.active })
-  |> list.map(fn(held) { held.tradeskill_id })
-}
-
 /// A request to talk to a unit: the dialog or the vendor's window opens (a tradeskill trainer's window
 /// is the client's own, so the server sends nothing), and a talk to a creature an objective names
 /// is counted, after the dialog is opened. The result sets the one window the player holds.
@@ -2986,7 +2978,7 @@ fn talked(
         )
       },
       talk_targets: objective.talk_targets(log: state.quests, tables:),
-      tradeskills: active_tradeskills(state:),
+      tradeskills: state.tradeskills,
       logged: state.logged,
     )
   let window = interaction.after(window: taken.window, held: state.window)
