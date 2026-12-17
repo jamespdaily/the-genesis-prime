@@ -1,7 +1,8 @@
 -- The character `$1` joins the custom chat channel named `$2`, or makes it and owns it when no
 -- channel has the name. The channel is found by the name whatever the case. `$3` is the
 -- password the character gave, empty for none; `$4` is the most channels a character may be in.
--- The checks are in this order, and the first that fails gives the result and changes nothing:
+-- The checks are in this order (bezgelor's chat core is the lead; the client does not state it),
+-- and the first that fails gives the result and changes nothing:
 --   23  the character is in `$4` channels already, whether or not the channel exists;
 --   12  the channel exists and the character is in it, whatever password it gave;
 --   2   the channel has a password and the one given is another (the empty one is none).

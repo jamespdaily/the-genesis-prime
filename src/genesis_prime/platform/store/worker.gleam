@@ -26,9 +26,14 @@
 ////   lock held elsewhere is ended by Postgres (57014), where an ended worker would leave
 ////   its backend waiting. With no time left the unit takes no connection. Reads wait for
 ////   no row lock and run as they are. Two gaps: the limit applies to each statement, not
-////   to the whole unit, so a unit with two waits (a create's account lock, then its insert
-////   behind another transaction's uncommitted insert of the same name) can run up to twice
-////   the time left; and a server stop shortens the asker's bound after the ask was made,
+////   to the whole unit, so a unit with several waits can run that many times the time left
+////   (a create's account lock, then its insert behind another transaction's uncommitted insert
+////   of the same name: two; a chat join's character row lock, name lock and the found channel's
+////   row lock inside its statement: three; a chat leave, kick, mute, moderator or password
+////   change's channel row lock, then a member row another transaction holds: two; a pass's
+////   channel row lock, the old owner's row and the target's row: three; a character's delete's
+////   character row lock, one wait for each of its channels' row locks, then the delete's own
+////   rows: the count of its channels and two); and a server stop shortens the asker's bound after the ask was made,
 ////   which the worker does not learn, so a worker behind a held row can be ended by the stop
 ////   before its limit, and its backend waits as before, on a node that is stopping.
 //// - **Failures.** `attempt` maps pog's `ConnectionUnavailable`,
@@ -68,16 +73,22 @@
 ////   on its own recorded clock. The database's clock set `last_saved_at` only for a character
 ////   that existed before migration 0071.
 //// - **A custom chat channel's write is one transaction** that takes its locks and then decides
-////   every check in one statement, so two asks at once never both pass a check. A join takes
-////   the character's row lock (lock_character_for_chat.sql), a lock on the folded name
-////   (lock_chat_name.sql) and then makes or joins the channel (join_or_create_chat_channel.sql),
-////   which takes the found channel's row lock. A leave, a kick, a mute, a moderator change and a
-////   password change take the channel's row lock (lock_chat_channel.sql) and then one statement
-////   (leave_chat_channel.sql, change_chat_member.sql, set_chat_password.sql). Passing ownership
-////   is two statements in that transaction (demote_chat_owner.sql, then promote_chat_owner.sql),
-////   as the one-owner index is not deferred. The table's trigger passes ownership on and
-////   deletes an empty channel when a member row goes. Each statement answers the number of the
-////   client's result (0 for done); the load of memberships and the member list are reads.
+////   every check in one statement, so two asks at once never both pass a check. Locks are taken
+////   in this order on every path, so none waits in a cycle: the character's row, then the name,
+////   then channel rows (lowest id first when several), then the member rows a statement changes.
+////   A join takes the character's row lock (lock_character_for_chat.sql), a lock on the folded
+////   name (lock_chat_name.sql) and then makes or joins the channel
+////   (join_or_create_chat_channel.sql), which takes the found channel's row lock. A leave, a
+////   kick, a mute, a moderator change and a password change take the channel's row lock
+////   (lock_chat_channel.sql) and then one statement (leave_chat_channel.sql, or
+////   change_chat_channel.sql by the client's ChatChannelAction number). Passing ownership is
+////   two statements in that transaction (change_chat_channel.sql with PassOwner, then
+////   promote_chat_owner.sql), as the one-owner index is not deferred. A character's delete
+////   takes the character's row and the row of each of its channels before it deletes
+////   (`delete_character`). The table's trigger passes ownership on and deletes an empty
+////   channel when a member row goes, on rows nothing else is changing because of those locks.
+////   Each statement answers the number of the client's result (0 for done); the load of
+////   memberships and the member list are reads.
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -1327,88 +1338,72 @@ fn chat(
       )
     }
     store.LeaveChatChannel(character_id:, channel_id:) ->
-      chat_unit(pool, fn(connection) {
-        use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
-        sql.leave_chat_channel(
-          connection,
-          channel_id,
-          store.character_id_number(character_id),
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) { chat_result(row.result) },
-        refused: store.ChatConstraintRefused,
+      channel_unit(
+        pool,
+        channel_id,
+        fn(connection) {
+          sql.leave_chat_channel(
+            connection,
+            channel_id,
+            store.character_id_number(character_id),
+          )
+        },
+        fn(row) { row.result },
       )
     store.KickChatMember(character_id:, channel_id:, target_id:) ->
-      changing_chat_member(pool, character_id, channel_id, target_id, 6)
+      changing_channel(pool, character_id, channel_id, target_id, Kicked, "")
     store.SetChatModerator(character_id:, channel_id:, target_id:, moderator:) ->
-      changing_chat_member(
+      changing_channel(
         pool,
         character_id,
         channel_id,
         target_id,
         case moderator {
-          True -> 2
-          False -> 3
+          True -> AddModerator
+          False -> RemoveModerator
         },
+        "",
       )
     store.SetChatMute(character_id:, channel_id:, target_id:, muted:) ->
-      changing_chat_member(
+      changing_channel(
         pool,
         character_id,
         channel_id,
         target_id,
         case muted {
-          True -> 4
-          False -> 5
+          True -> Muted
+          False -> Unmuted
         },
+        "",
       )
-    store.PassChatOwner(character_id:, channel_id:, target_id:) -> {
-      let asker = store.character_id_number(character_id)
-      let target = store.character_id_number(target_id)
-      chat_unit(pool, fn(connection) {
-        use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
-        use demoted <- result.try(sql.demote_chat_owner(
-          connection,
-          asker,
-          channel_id,
-          target,
-        ))
-        case demoted.rows {
-          [sql.DemoteChatOwnerRow(result: 0)] -> {
-            use promoted <- result.map(sql.promote_chat_owner(
-              connection,
-              channel_id,
-              target,
-            ))
-            case promoted.rows {
-              [_] -> demoted
-              _ ->
-                panic as "the target the demote found is promoted, the channel being locked"
-            }
-          }
-          _ -> Ok(demoted)
-        }
-      })
-      |> one_row_answer(
-        answer: fn(row) { chat_result(row.result) },
-        refused: store.ChatConstraintRefused,
+    store.PassChatOwner(character_id:, channel_id:, target_id:) ->
+      channel_unit(
+        pool,
+        channel_id,
+        pass_chat_owner(_, character_id, channel_id, target_id),
+        fn(row) { row.result },
       )
-    }
     store.SetChatPassword(character_id:, channel_id:, password:) ->
-      chat_unit(pool, fn(connection) {
-        use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
-        sql.set_chat_password(
-          connection,
-          store.character_id_number(character_id),
-          channel_id,
-          option.unwrap(password, ""),
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) { chat_result(row.result) },
-        refused: store.ChatConstraintRefused,
-      )
+      case password {
+        Some(password) if password != "" ->
+          changing_channel(
+            pool,
+            character_id,
+            channel_id,
+            character_id,
+            AddPassword,
+            password,
+          )
+        Some(_) | None ->
+          changing_channel(
+            pool,
+            character_id,
+            channel_id,
+            character_id,
+            RemovePassword,
+            "",
+          )
+      }
     store.LoadChatMemberships(character_ids:) -> {
       use rows <- result.map(
         query(fn() {
@@ -1450,27 +1445,128 @@ fn chat(
   }
 }
 
-/// The change of one member of a channel by the action `action` (change_chat_member.sql: 2 makes
-/// a moderator, 3 removes one, 4 mutes, 5 lets speak, 6 kicks), after the channel's row lock.
-fn changing_chat_member(
+/// The client's ChatChannelAction values (client-facts.toml, "lua.ChatSystemLib.ChatChannelAction"),
+/// which change_chat_channel.sql takes by number.
+type ChatChannelAction {
+  PassOwner
+  AddModerator
+  RemoveModerator
+  Muted
+  Unmuted
+  Kicked
+  AddPassword
+  RemovePassword
+}
+
+fn chat_channel_action_number(action: ChatChannelAction) -> Int {
+  case action {
+    PassOwner -> 1
+    AddModerator -> 2
+    RemoveModerator -> 3
+    Muted -> 4
+    Unmuted -> 5
+    Kicked -> 6
+    AddPassword -> 8
+    RemovePassword -> 9
+  }
+}
+
+/// change_chat_channel.sql's statement for the action: `target_id` is the member an action 1 to 6
+/// changes, and `password` is the one an AddPassword gives.
+fn change_chat_channel(
+  connection: pog.Connection,
+  character_id: CharacterId,
+  channel_id: Int,
+  target_id: CharacterId,
+  action: ChatChannelAction,
+  password: String,
+) -> Result(pog.Returned(sql.ChangeChatChannelRow), pog.QueryError) {
+  sql.change_chat_channel(
+    connection,
+    store.character_id_number(character_id),
+    channel_id,
+    store.character_id_number(target_id),
+    chat_channel_action_number(action),
+    password,
+  )
+}
+
+/// The two statements of passing ownership: the asker's flag is cleared (PassOwner), and when
+/// that was allowed the target is promoted. The target's row is there to promote, since the
+/// first statement found it and the channel's lock is held, as is a delete's of the target's
+/// character.
+fn pass_chat_owner(
+  connection: pog.Connection,
+  character_id: CharacterId,
+  channel_id: Int,
+  target_id: CharacterId,
+) -> Result(pog.Returned(sql.ChangeChatChannelRow), pog.QueryError) {
+  use demoted <- result.try(change_chat_channel(
+    connection,
+    character_id,
+    channel_id,
+    target_id,
+    PassOwner,
+    "",
+  ))
+  case demoted.rows {
+    [sql.ChangeChatChannelRow(result: 0)] -> {
+      use promoted <- result.map(sql.promote_chat_owner(
+        connection,
+        channel_id,
+        store.character_id_number(target_id),
+      ))
+      case promoted.rows {
+        [_] -> demoted
+        _ ->
+          panic as "the target the demote found is promoted, the channel being locked and a character's delete holding it too"
+      }
+    }
+    _ -> Ok(demoted)
+  }
+}
+
+/// A change of a channel or of one of its members by the action, in one `channel_unit`.
+fn changing_channel(
   pool: Pool,
   character_id: CharacterId,
   channel_id: Int,
   target_id: CharacterId,
-  action: Int,
+  action: ChatChannelAction,
+  password: String,
+) -> Result(store.ChatAnswer, Nil) {
+  channel_unit(
+    pool,
+    channel_id,
+    fn(connection) {
+      change_chat_channel(
+        connection,
+        character_id,
+        channel_id,
+        target_id,
+        action,
+        password,
+      )
+    },
+    fn(row) { row.result },
+  )
+}
+
+/// One write to a channel: its row lock (lock_chat_channel.sql), then the statements of `work`,
+/// the last of which gives one row whose result number `result_of` reads and `chat_result` makes
+/// the answer of, or `ChatConstraintRefused` with the constraint the database refused.
+fn channel_unit(
+  pool: Pool,
+  channel_id: Int,
+  work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
+  result_of: fn(row) -> Int,
 ) -> Result(store.ChatAnswer, Nil) {
   chat_unit(pool, fn(connection) {
     use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
-    sql.change_chat_member(
-      connection,
-      store.character_id_number(character_id),
-      channel_id,
-      store.character_id_number(target_id),
-      action,
-    )
+    work(connection)
   })
   |> one_row_answer(
-    answer: fn(row) { chat_result(row.result) },
+    answer: fn(row) { chat_result(result_of(row)) },
     refused: store.ChatConstraintRefused,
   )
 }

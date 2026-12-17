@@ -675,58 +675,91 @@ order by made.item_guid;
   |> pog.execute(db)
 }
 
-/// A row you get from running the `change_chat_member` query
-/// defined in `./src/genesis_prime/platform/store/sql/change_chat_member.sql`.
+/// A row you get from running the `change_chat_channel` query
+/// defined in `./src/genesis_prime/platform/store/sql/change_chat_channel.sql`.
 ///
 /// > 🐿️ This type definition was generated automatically using v4.7.0 of the
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
-pub type ChangeChatMemberRow {
-  ChangeChatMemberRow(result: Int)
+pub type ChangeChatChannelRow {
+  ChangeChatChannelRow(result: Int)
 }
 
-/// The character `$1` changes the member `$3` of the channel `$2` by the action `$4`: 2 makes a
-/// moderator, 3 removes the moderator flag, 4 mutes, 5 lets the member speak again, 6 kicks (the
-/// member row is deleted, and the table's trigger passes ownership on if the member owned the
-/// channel and deletes the channel if it has no member left). The checks are in this order, and
-/// the first that fails gives the result and changes nothing:
+/// The character `$1` makes the change `$4` to the channel `$2`. `$4` is the number of the client's
+/// ChatChannelAction (client-facts.toml, "lua.ChatSystemLib.ChatChannelAction"):
+/// 1 PassOwner       the asker's owner flag is cleared: the first half of passing ownership,
+/// which promote_chat_owner.sql finishes in the same transaction (the channel
+/// has at most one owner, by a unique index that is not deferred, so the two
+/// changes are two statements, this one first);
+/// 2 AddModerator    the member `$3` becomes a moderator;
+/// 3 RemoveModerator the member `$3` stops being one;
+/// 4 Muted           the member `$3` may not send lines;
+/// 5 Unmuted         the member `$3` may send lines again;
+/// 6 Kicked          the member `$3`'s row is deleted, and the table's trigger passes ownership
+/// on if the member owned the channel and deletes the channel if it has no
+/// member left;
+/// 8 AddPassword     the channel's password becomes `$5`, or none if `$5` is empty;
+/// 9 RemovePassword  the channel has no password.
+/// `$3` is the member changed by 1 to 6 and is not read by 8 and 9, and `$5` is read only by 8.
+/// The checks are in this order, and the first that fails gives the result and changes nothing:
 /// 1   the channel does not exist;
 /// 14  the asker is not in the channel;
-/// 3   the asker may not do it: only the owner makes or removes a moderator, and the owner
-/// or a moderator mutes, lets speak or kicks;
-/// 20  the asker and the member are one character;
-/// 14  the member is not in the channel.
-/// The result is 0 when the change was made; the numbers are those of the client's results.
+/// 3   the asker may not do it: only the owner does 1, 2, 3, 8 and 9, and the owner or a
+/// moderator does 4, 5 and 6 (a rule taken from bezgelor's chat core, which the client does
+/// not state: its senders' local checks are unread; a moderator may therefore mute or kick
+/// the owner, and only the owner sets the password);
+/// 20  1 to 6: the asker and the member are one character;
+/// 14  1 to 6: the member is not in the channel.
+/// The result is 0 when the change was made; the numbers are those of the client's results. A
+/// password the table refuses raises its constraint, which rolls the transaction back and leaves
+/// the old password.
 ///
 /// The statement runs after lock_chat_channel.sql in one transaction.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
-pub fn change_chat_member(
+pub fn change_chat_channel(
   db: pog.Connection,
   character_id: Int,
   channel_id: Int,
   character_id_1: Int,
   arg_4: Int,
-) -> Result(pog.Returned(ChangeChatMemberRow), pog.QueryError) {
+  arg_5: String,
+) -> Result(pog.Returned(ChangeChatChannelRow), pog.QueryError) {
   let decoder = {
     use result <- decode.field(0, decode.int)
-    decode.success(ChangeChatMemberRow(result:))
+    decode.success(ChangeChatChannelRow(result:))
   }
 
-  "-- The character `$1` changes the member `$3` of the channel `$2` by the action `$4`: 2 makes a
--- moderator, 3 removes the moderator flag, 4 mutes, 5 lets the member speak again, 6 kicks (the
--- member row is deleted, and the table's trigger passes ownership on if the member owned the
--- channel and deletes the channel if it has no member left). The checks are in this order, and
--- the first that fails gives the result and changes nothing:
+  "-- The character `$1` makes the change `$4` to the channel `$2`. `$4` is the number of the client's
+-- ChatChannelAction (client-facts.toml, \"lua.ChatSystemLib.ChatChannelAction\"):
+--   1 PassOwner       the asker's owner flag is cleared: the first half of passing ownership,
+--                     which promote_chat_owner.sql finishes in the same transaction (the channel
+--                     has at most one owner, by a unique index that is not deferred, so the two
+--                     changes are two statements, this one first);
+--   2 AddModerator    the member `$3` becomes a moderator;
+--   3 RemoveModerator the member `$3` stops being one;
+--   4 Muted           the member `$3` may not send lines;
+--   5 Unmuted         the member `$3` may send lines again;
+--   6 Kicked          the member `$3`'s row is deleted, and the table's trigger passes ownership
+--                     on if the member owned the channel and deletes the channel if it has no
+--                     member left;
+--   8 AddPassword     the channel's password becomes `$5`, or none if `$5` is empty;
+--   9 RemovePassword  the channel has no password.
+-- `$3` is the member changed by 1 to 6 and is not read by 8 and 9, and `$5` is read only by 8.
+-- The checks are in this order, and the first that fails gives the result and changes nothing:
 --   1   the channel does not exist;
 --   14  the asker is not in the channel;
---   3   the asker may not do it: only the owner makes or removes a moderator, and the owner
---       or a moderator mutes, lets speak or kicks;
---   20  the asker and the member are one character;
---   14  the member is not in the channel.
--- The result is 0 when the change was made; the numbers are those of the client's results.
+--   3   the asker may not do it: only the owner does 1, 2, 3, 8 and 9, and the owner or a
+--       moderator does 4, 5 and 6 (a rule taken from bezgelor's chat core, which the client does
+--       not state: its senders' local checks are unread; a moderator may therefore mute or kick
+--       the owner, and only the owner sets the password);
+--   20  1 to 6: the asker and the member are one character;
+--   14  1 to 6: the member is not in the channel.
+-- The result is 0 when the change was made; the numbers are those of the client's results. A
+-- password the table refuses raises its constraint, which rolls the transaction back and leaves
+-- the old password.
 --
 -- The statement runs after lock_chat_channel.sql in one transaction.
 with asker as (
@@ -738,19 +771,20 @@ decided as (
   select case
     when not exists (select 1 from character_chat_channel where channel_id = $2) then 1
     when not exists (select 1 from asker) then 14
-    when $4 in (2, 3) and not (select is_owner from asker) then 3
+    when $4 in (1, 2, 3, 8, 9) and not (select is_owner from asker) then 3
     when $4 in (4, 5, 6) and not (select is_owner or is_moderator from asker) then 3
-    when $1 = $3 then 20
-    when not exists (
+    when $4 in (1, 2, 3, 4, 5, 6) and $1 = $3 then 20
+    when $4 in (1, 2, 3, 4, 5, 6) and not exists (
       select 1 from character_chat_member where channel_id = $2 and character_id = $3
     ) then 14
     else 0
   end as result
 ),
-kicked as (
-  delete from character_chat_member
-  where channel_id = $2 and character_id = $3
-    and $4 = 6 and (select result from decided) = 0
+demoted as (
+  update character_chat_member
+  set is_owner = false
+  where channel_id = $2 and character_id = $1
+    and $4 = 1 and (select result from decided) = 0
   returning 1
 ),
 moderated as (
@@ -766,6 +800,19 @@ muted as (
   where channel_id = $2 and character_id = $3
     and $4 in (4, 5) and (select result from decided) = 0
   returning 1
+),
+kicked as (
+  delete from character_chat_member
+  where channel_id = $2 and character_id = $3
+    and $4 = 6 and (select result from decided) = 0
+  returning 1
+),
+passworded as (
+  update character_chat_channel
+  set password = case when $4 = 8 then nullif($5::text, '') else null end
+  where channel_id = $2
+    and $4 in (8, 9) and (select result from decided) = 0
+  returning 1
 )
 select (select result from decided)::int as result;
 "
@@ -774,6 +821,7 @@ select (select result from decided)::int as result;
   |> pog.parameter(pog.int(channel_id))
   |> pog.parameter(pog.int(character_id_1))
   |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.text(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -1621,92 +1669,6 @@ select
   |> pog.execute(db)
 }
 
-/// A row you get from running the `demote_chat_owner` query
-/// defined in `./src/genesis_prime/platform/store/sql/demote_chat_owner.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type DemoteChatOwnerRow {
-  DemoteChatOwnerRow(result: Int)
-}
-
-/// The first half of passing a channel's ownership: the owner `$1` of the channel `$2` stops being
-/// its owner, if the member `$3` may take it. The checks are in this order, and the first that
-/// fails gives the result and changes nothing:
-/// 1   the channel does not exist;
-/// 14  the asker is not in the channel;
-/// 3   the asker is not its owner;
-/// 20  the asker and the member are one character;
-/// 14  the member is not in the channel.
-/// The result is 0 when the asker's owner flag was cleared; the numbers are those of the client's
-/// results. promote_chat_owner.sql then gives the flag to the member in the same transaction: the
-/// channel has at most one owner (the table's unique index, which is not deferred), so the two
-/// changes are two statements, this one first.
-///
-/// The statement runs after lock_chat_channel.sql in one transaction.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn demote_chat_owner(
-  db: pog.Connection,
-  character_id: Int,
-  channel_id: Int,
-  character_id_1: Int,
-) -> Result(pog.Returned(DemoteChatOwnerRow), pog.QueryError) {
-  let decoder = {
-    use result <- decode.field(0, decode.int)
-    decode.success(DemoteChatOwnerRow(result:))
-  }
-
-  "-- The first half of passing a channel's ownership: the owner `$1` of the channel `$2` stops being
--- its owner, if the member `$3` may take it. The checks are in this order, and the first that
--- fails gives the result and changes nothing:
---   1   the channel does not exist;
---   14  the asker is not in the channel;
---   3   the asker is not its owner;
---   20  the asker and the member are one character;
---   14  the member is not in the channel.
--- The result is 0 when the asker's owner flag was cleared; the numbers are those of the client's
--- results. promote_chat_owner.sql then gives the flag to the member in the same transaction: the
--- channel has at most one owner (the table's unique index, which is not deferred), so the two
--- changes are two statements, this one first.
---
--- The statement runs after lock_chat_channel.sql in one transaction.
-with asker as (
-  select is_owner
-  from character_chat_member
-  where channel_id = $2 and character_id = $1
-),
-decided as (
-  select case
-    when not exists (select 1 from character_chat_channel where channel_id = $2) then 1
-    when not exists (select 1 from asker) then 14
-    when not (select is_owner from asker) then 3
-    when $1 = $3 then 20
-    when not exists (
-      select 1 from character_chat_member where channel_id = $2 and character_id = $3
-    ) then 14
-    else 0
-  end as result
-),
-demoted as (
-  update character_chat_member
-  set is_owner = false
-  where channel_id = $2 and character_id = $1 and (select result from decided) = 0
-  returning 1
-)
-select (select result from decided)::int as result;
-"
-  |> pog.query
-  |> pog.parameter(pog.int(character_id))
-  |> pog.parameter(pog.int(channel_id))
-  |> pog.parameter(pog.int(character_id_1))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
 /// A row you get from running the `fill_character_item_charges` query
 /// defined in `./src/genesis_prime/platform/store/sql/fill_character_item_charges.sql`.
 ///
@@ -1915,7 +1877,8 @@ pub type JoinOrCreateChatChannelRow {
 /// The character `$1` joins the custom chat channel named `$2`, or makes it and owns it when no
 /// channel has the name. The channel is found by the name whatever the case. `$3` is the
 /// password the character gave, empty for none; `$4` is the most channels a character may be in.
-/// The checks are in this order, and the first that fails gives the result and changes nothing:
+/// The checks are in this order (bezgelor's chat core is the lead; the client does not state it),
+/// and the first that fails gives the result and changes nothing:
 /// 23  the character is in `$4` channels already, whether or not the channel exists;
 /// 12  the channel exists and the character is in it, whatever password it gave;
 /// 2   the channel has a password and the one given is another (the empty one is none).
@@ -1955,7 +1918,8 @@ pub fn join_or_create_chat_channel(
   "-- The character `$1` joins the custom chat channel named `$2`, or makes it and owns it when no
 -- channel has the name. The channel is found by the name whatever the case. `$3` is the
 -- password the character gave, empty for none; `$4` is the most channels a character may be in.
--- The checks are in this order, and the first that fails gives the result and changes nothing:
+-- The checks are in this order (bezgelor's chat core is the lead; the client does not state it),
+-- and the first that fails gives the result and changes nothing:
 --   23  the character is in `$4` channels already, whether or not the channel exists;
 --   12  the channel exists and the character is in it, whatever password it gave;
 --   2   the channel has a password and the one given is another (the empty one is none).
@@ -3917,12 +3881,12 @@ pub type LockChatChannelRow {
 
 /// Takes the channel's row lock until the transaction ends, so a leave, a kick or any other change
 /// to the channel's members runs after the one before it and the statement that follows
-/// (leave_chat_channel.sql, change_chat_member.sql, demote_chat_owner.sql, set_chat_password.sql)
-/// takes its snapshot once the lock is held. The lock is `no key update`, which the insert of a
-/// member row (its foreign key check takes `for key share`) does not wait for but which a join to
-/// the name waits for (join_or_create_chat_channel.sql), so a join cannot add a member to a
-/// channel its last member is leaving. No row means no such channel, which the statement that
-/// follows answers.
+/// (leave_chat_channel.sql, change_chat_channel.sql, promote_chat_owner.sql) takes its snapshot
+/// once the lock is held. The lock is `no key update`, which the insert of a member row (its
+/// foreign key check takes `for key share`) does not wait for but which a join to the name waits
+/// for (join_or_create_chat_channel.sql), and which the delete of a member's character takes first
+/// (lock_character_chat_channels.sql), so a join cannot add a member to a channel its last member
+/// is leaving. No row means no such channel, which the statement that follows answers.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -3938,12 +3902,12 @@ pub fn lock_chat_channel(
 
   "-- Takes the channel's row lock until the transaction ends, so a leave, a kick or any other change
 -- to the channel's members runs after the one before it and the statement that follows
--- (leave_chat_channel.sql, change_chat_member.sql, demote_chat_owner.sql, set_chat_password.sql)
--- takes its snapshot once the lock is held. The lock is `no key update`, which the insert of a
--- member row (its foreign key check takes `for key share`) does not wait for but which a join to
--- the name waits for (join_or_create_chat_channel.sql), so a join cannot add a member to a
--- channel its last member is leaving. No row means no such channel, which the statement that
--- follows answers.
+-- (leave_chat_channel.sql, change_chat_channel.sql, promote_chat_owner.sql) takes its snapshot
+-- once the lock is held. The lock is `no key update`, which the insert of a member row (its
+-- foreign key check takes `for key share`) does not wait for but which a join to the name waits
+-- for (join_or_create_chat_channel.sql), and which the delete of a member's character takes first
+-- (lock_character_chat_channels.sql), so a join cannot add a member to a channel its last member
+-- is leaving. No row means no such channel, which the statement that follows answers.
 select channel_id
 from character_chat_channel
 where channel_id = $1
@@ -4895,8 +4859,8 @@ pub type PromoteChatOwnerRow {
 
 /// The second half of passing a channel's ownership: the member `$2` of the channel `$1` becomes its
 /// owner and no longer a moderator, as an owner is never one. It gives the member's id, one row
-/// when the member is in the channel and none otherwise. It runs after demote_chat_owner.sql
-/// answered 0, in the same transaction, when the channel has no owner.
+/// when the member is in the channel and none otherwise. It runs after change_chat_channel.sql
+/// (action 1) answered 0, in the same transaction, when the channel has no owner.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -4913,8 +4877,8 @@ pub fn promote_chat_owner(
 
   "-- The second half of passing a channel's ownership: the member `$2` of the channel `$1` becomes its
 -- owner and no longer a moderator, as an owner is never one. It gives the member's id, one row
--- when the member is in the channel and none otherwise. It runs after demote_chat_owner.sql
--- answered 0, in the same transaction, when the channel has no owner.
+-- when the member is in the channel and none otherwise. It runs after change_chat_channel.sql
+-- (action 1) answered 0, in the same transaction, when the channel has no owner.
 update character_chat_member
 set is_owner = true, is_moderator = false
 where channel_id = $1 and character_id = $2
@@ -6756,80 +6720,6 @@ select
   |> pog.parameter(pog.int(character_session_epoch))
   |> pog.parameter(pog.int(character_friendship_friendship_id))
   |> pog.parameter(pog.text(note))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
-/// A row you get from running the `set_chat_password` query
-/// defined in `./src/genesis_prime/platform/store/sql/set_chat_password.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type SetChatPasswordRow {
-  SetChatPasswordRow(result: Int)
-}
-
-/// The character `$1` sets the password of the channel `$2` to `$3`; the empty one removes it. The
-/// checks are in this order, and the first that fails gives the result and changes nothing:
-/// 1   the channel does not exist;
-/// 14  the asker is not in the channel;
-/// 3   the asker is not its owner.
-/// The result is 0 when the password was set; the numbers are those of the client's results. A
-/// password the table refuses raises its constraint, which rolls the transaction back and leaves
-/// the old password.
-///
-/// The statement runs after lock_chat_channel.sql in one transaction.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn set_chat_password(
-  db: pog.Connection,
-  character_id: Int,
-  channel_id: Int,
-  arg_3: String,
-) -> Result(pog.Returned(SetChatPasswordRow), pog.QueryError) {
-  let decoder = {
-    use result <- decode.field(0, decode.int)
-    decode.success(SetChatPasswordRow(result:))
-  }
-
-  "-- The character `$1` sets the password of the channel `$2` to `$3`; the empty one removes it. The
--- checks are in this order, and the first that fails gives the result and changes nothing:
---   1   the channel does not exist;
---   14  the asker is not in the channel;
---   3   the asker is not its owner.
--- The result is 0 when the password was set; the numbers are those of the client's results. A
--- password the table refuses raises its constraint, which rolls the transaction back and leaves
--- the old password.
---
--- The statement runs after lock_chat_channel.sql in one transaction.
-with asker as (
-  select is_owner
-  from character_chat_member
-  where channel_id = $2 and character_id = $1
-),
-decided as (
-  select case
-    when not exists (select 1 from character_chat_channel where channel_id = $2) then 1
-    when not exists (select 1 from asker) then 14
-    when not (select is_owner from asker) then 3
-    else 0
-  end as result
-),
-changed as (
-  update character_chat_channel
-  set password = nullif($3::text, '')
-  where channel_id = $2 and (select result from decided) = 0
-  returning 1
-)
-select (select result from decided)::int as result;
-"
-  |> pog.query
-  |> pog.parameter(pog.int(character_id))
-  |> pog.parameter(pog.int(channel_id))
-  |> pog.parameter(pog.text(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

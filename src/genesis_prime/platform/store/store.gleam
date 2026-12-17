@@ -676,10 +676,18 @@ pub type MailRequest {
 /// request names the login's epoch, since the chat service is the one writer. A refusal of a
 /// check is `ChatRefused` with the number the client names for it (`ChatRefusal`); a refusal of
 /// a constraint is `ChatConstraintRefused` with its name.
+///
+/// Who may do what, and the order of a join's checks, are rules the client does not state (its
+/// senders' local checks are unread). Their lead is bezgelor's chat core
+/// (`social/chat/core.ex`: `kick` and `set_muted` need the owner or a moderator; `set_password`
+/// and `set_moderator` need the owner; a join checks the limit, then the channel, then
+/// membership, then the password), taken as a retail record would be, until the client's checks
+/// are read.
 pub type ChatRequest {
   /// The character joins the channel named `name`, whatever the case, making it with the
   /// character as owner when no channel has the name. An empty `password` is the same as none:
-  /// it makes an open channel, and an open channel takes any text. The checks run in this order:
+  /// it makes an open channel, and an open channel takes any text. The checks run in this order
+  /// (bezgelor's lead, see the type):
   /// the character is in fewer than `chat_channel_limit` channels (`TooManyChatChannels`), the
   /// character is not a member of the channel (`AlreadyChatMember`), and the channel's password
   /// is empty or equals `password` (`WrongChatPassword`). Answered with `ChatJoined`, or
@@ -694,7 +702,8 @@ pub type ChatRequest {
   /// instant); a channel left with no member is deleted. Answered with `ChatDone`, or
   /// `ChatRefused` with `ChatChannelDoesNotExist` or `NotChatMember`.
   LeaveChatChannel(character_id: CharacterId, channel_id: Int)
-  /// The owner or a moderator removes the target from the channel. Nothing bans it, so it may
+  /// The owner or a moderator removes the target from the channel (bezgelor's lead, see the
+  /// type; the client's action 6, Kicked). Nothing bans it, so it may
   /// join again at once. A moderator may kick the owner, and the owner rule above then runs.
   /// Answered with `ChatDone` or `ChatRefused`.
   KickChatMember(
@@ -702,14 +711,16 @@ pub type ChatRequest {
     channel_id: Int,
     target_id: CharacterId,
   )
-  /// The owner makes the target the owner and becomes a plain member. Answered with `ChatDone`
+  /// The owner makes the target the owner and becomes a plain member (the client's action 1,
+  /// PassOwner; only the owner, bezgelor's lead). Answered with `ChatDone`
   /// or `ChatRefused`.
   PassChatOwner(
     character_id: CharacterId,
     channel_id: Int,
     target_id: CharacterId,
   )
-  /// The owner makes the target a moderator (`moderator` True) or a plain member again. Answered
+  /// The owner makes the target a moderator (`moderator` True) or a plain member again (the
+  /// client's actions 2 and 3; only the owner, bezgelor's lead). Answered
   /// with `ChatDone` or `ChatRefused`.
   SetChatModerator(
     character_id: CharacterId,
@@ -717,7 +728,8 @@ pub type ChatRequest {
     target_id: CharacterId,
     moderator: Bool,
   )
-  /// The owner or a moderator mutes the target (`muted` True) or lets it speak again. Answered
+  /// The owner or a moderator mutes the target (`muted` True) or lets it speak again (the
+  /// client's actions 4 and 5; bezgelor's lead). Answered
   /// with `ChatDone` or `ChatRefused`.
   SetChatMute(
     character_id: CharacterId,
@@ -725,8 +737,9 @@ pub type ChatRequest {
     target_id: CharacterId,
     muted: Bool,
   )
-  /// The owner gives the channel a password, or with an empty or no `password` removes it.
-  /// Answered with `ChatDone` or `ChatRefused`.
+  /// The owner gives the channel a password, or with an empty or no `password` removes it (the
+  /// client's actions 8 and 9; only the owner, bezgelor's lead). Answered with `ChatDone` or
+  /// `ChatRefused`.
   SetChatPassword(
     character_id: CharacterId,
     channel_id: Int,
