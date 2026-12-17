@@ -75,8 +75,14 @@ fn file_named(files: List(GeneratedFile), name: String) -> GeneratedFile {
 /// The paths the schema's messages, records and unions name, and the two modules that read the
 /// messages by number.
 fn named_paths(schema: message_schema.Schema) -> List(String) {
-  let _ = schema
-  []
+  let folder = "src/genesis_prime/data/message/"
+  list.flatten([
+    list.map(schema.messages, fn(message) { message.name }),
+    list.map(schema.records, fn(record) { record.name }),
+    list.map(schema.unions, fn(union) { union.name }),
+    ["client_message", "server_message"],
+  ])
+  |> list.map(fn(name) { folder <> name <> ".gleam" })
 }
 
 pub fn the_generated_file_set_equals_the_schemas_messages_without_a_literal_path_list_test() -> Nil {

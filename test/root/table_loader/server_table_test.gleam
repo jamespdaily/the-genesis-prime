@@ -1,51 +1,7 @@
-//// The tables the server loads at its start (`genesis_prime/data/table/loader/
+//// The tables the server loads at its start (`genesis_prime/root/table_loader/
 //// server_table`). Expected values are these.
-//// - The list: the tables the server's rules read, each with a committed fixture file. Of the client's 384,
-////   the BindPoint table (the bind points a character may hold and a terminal names,
-////   `genesis_prime/character/bind_point_held` and `genesis_prime/shared/creature/bind_creature`),
-////   the Creature2 table with its ArcheType, Difficulty, DisplayGroupEntry,
-////   DisplayInfo, OutfitGroupEntry, OverrideProperties, Resist and Tier, with
-////   InstancePortal and PathMission
-////   (`genesis_prime/shared/creature/spawn`),
-////   CharacterCreation (the create request's row, the Novice set), CharacterCustomization,
-////   CharacterCustomizationLabel (the look's rows and labels),
-////   CustomizationParameter and CustomizationParameterMap (the bone counts),
-////   WorldLocation2 (the start places), GameFormula and XpPerLevel (the
-////   starting level and the item formulas), ChatChannel and WorldZone (chat),
-////   and Item2, Item2Category, Item2Family, Item2Type, ItemSlot, Spell4,
-////   SpellLevel and CreatureLevel (the Novice loadout,
-////   `genesis_prime/shared/item/loadout`), with ItemDisplay and ItemDisplaySourceEntry
-////   (what a worn item is drawn with, `genesis_prime/shared/item/worn_visual`), and
-////   Quest2 and QuestObjective (the quests a saved log names and their
-////   objective slots, `genesis_prime/character/quest/quest_log`), and
-////   RewardPropertyPremiumModifier (the bag and bank slots of a signature
-////   tier, `genesis_prime/shared/item/reward_property`), CurrencyType (the cap of a
-////   currency, `genesis_prime/character/item/currency`), AccountCurrencyType (the account
-////   currencies a quest reward may add to,
-////   `genesis_prime/character/quest/quest_account_currency_reward`), RewardRotationEssence (the
-////   account currencies a rotation essence reward may give and the level each needs,
-////   `genesis_prime/character/quest/rotation_essence_reward`), RewardRotationContent (the
-////   contents of type 2 a rotation lists, `genesis_prime/character/reward/reward_rotation`), and TargetGroup (the groups of
-////   units a kill objective counts, `genesis_prime/data/world/target_group`), and
-////   Quest2Reward (the rewards of a quest a turn-in gives,
-////   `genesis_prime/character/quest/quest_turn_in`), and Quest2Difficulty and
-////   LevelDifferentialAttribute (the multipliers of a quest's experience and credits,
-////   `genesis_prime/character/quest/quest_turn_in`), and CommunicatorMessages (the rows that deliver a
-////   quest over the communicator), Faction2 and Faction2Relationship (the levels of one faction
-////   toward another, `genesis_prime/shared/unit/faction_level`), and TradeskillTier (the tradeskill
-////   and tier a type 19 prerequisite compares, `genesis_prime/shared/quest/prerequisite`), and
-////   Tradeskill (the tradeskills a trainer may teach, `genesis_prime/character/tradeskill/tradeskill_book`),
-////   and DailyLoginReward and AccountItem (the item each login day gives and whether the account
-////   keeps it, `genesis_prime/character/daily_login`),
-////   and PathLevel (the path level a total experience reaches, `genesis_prime/character/path_gain`),
-////   and HousingPlotInfo, HousingPlugItem and HousingBuild (the plots of the Skyplot property
-////   and the build its house plot's plug gives, `genesis_prime/character/residence/skyplot_plots`)
-////   and Salvage and SalvageException (the items the client sends a salvage request for,
-////   `genesis_prime/character/loot_bag`), and CharacterTitle (the titles a grant may give, those with no lifetime, and the ones
-////   an entry list leaves out, `genesis_prime/character/title_grant`)
-////   and Challenge and ChallengeTier (the challenges the Challenge log lists for a zone and the
-////   tiers each names, `genesis_prime/character/challenge/challenge`)
-////   are the ones a rule reads today.
+//// - The list: `server_table.entries()` is the list, with its doc comment saying what reads each
+////   table; each table of it has a committed fixture file.
 //// - The load: one file for each table of the list and no other is read, the
 ////   rows the rules follow are required, and a missing row fails the load. The
 ////   load runs in a fresh node, since it is under the server's own key, which
@@ -69,19 +25,13 @@ import support/planted_table
 import tools/owned_test
 import unitest
 
-/// The name of the fixture file a table of the list is read from.
-fn fixture_file(entry: table_store.Entry) -> String {
-  let _ = entry
-  ""
-}
-
 pub fn every_server_table_entry_has_a_fixture_file_without_a_literal_list_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("registry")
   let assert Ok(present) = simplifile.read_directory(fixture_tables.folder)
     as "the fixture's folder is readable"
   list.each(server_table.entries(), fn(entry) {
-    let file = fixture_file(entry)
+    let file = table_store.schema(entry).file
     assert list.contains(present, file <> ".tsv")
       as {
         file

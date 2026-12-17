@@ -517,7 +517,7 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(item_use.message_id, OnItsOwn, ItemUse, Unit, [], [AtWorld]),
+  Row(item_use.message_id, InsideWorldMessage, ItemUse, Unit, [], [AtWorld]),
   Row(ability_hold.message_id, InsideWorldMessage, Cast, Unit, [], [AtWorld]),
   Row(
     client_default_attack.message_id,

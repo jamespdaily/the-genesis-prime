@@ -19,26 +19,23 @@ import tools/coverage/sent_message
 import tools/owned_test
 import unitest
 
-/// The ids of the routing table's rows that arrive this way.
-fn table_ids(arrival arrival: routing.Arrival) -> List(Int) {
-  let _ = arrival
-  []
-}
-
 pub fn the_taken_and_carried_message_ids_are_computed_from_the_routing_table_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("registry")
   let carried = list.sort(game_connection.carried_message_ids(), int.compare)
   assert carried
-    == list.sort(table_ids(arrival: routing.InsideWorldMessage), int.compare)
+    == list.sort(
+      routing.message_ids(arrival: routing.InsideWorldMessage),
+      int.compare,
+    )
     as "the ids taken only inside 0x038C are the table's inside-world rows"
   let taken = list.sort(game_connection.taken_message_ids(), int.compare)
   assert taken
     == list.sort(
       list.flatten([
         [create_character.message_id],
-        table_ids(arrival: routing.OnItsOwn),
-        table_ids(arrival: routing.InsideWorldMessage),
+        routing.message_ids(arrival: routing.OnItsOwn),
+        routing.message_ids(arrival: routing.InsideWorldMessage),
       ]),
       int.compare,
     )
