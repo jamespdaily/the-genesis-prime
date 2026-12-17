@@ -1568,6 +1568,10 @@ pub type ChatAnswer {
   ChatJoined(membership: ChatMembership)
   /// The leave, kick, pass, moderator, mute or password change is stored.
   ChatDone
+  /// The leave is stored. `new_owner` is the member the channel's ownership passed to when the
+  /// leaver was the owner and a member remains, as the channel's members list shows it; none
+  /// when the leaver was not the owner or the channel was deleted.
+  ChatLeft(new_owner: Option(ChatMember))
   /// A check refused the request, so nothing changed.
   ChatRefused(refusal: ChatRefusal)
   /// The database refused the write for the constraint of this name, so nothing was stored.
