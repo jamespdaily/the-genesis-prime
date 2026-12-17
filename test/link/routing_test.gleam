@@ -626,6 +626,9 @@ const owners = [
   #(InsideWorldMessage, 0x078E, Character, []),
   #(InsideWorldMessage, 0x078F, Character, []),
   #(InsideWorldMessage, 0x00C5, Character, []),
+  // The bug report and the suggestion, which the character takes with no unit fact.
+  #(InsideWorldMessage, 0x0830, Character, []),
+  #(InsideWorldMessage, 0x0833, Character, []),
   // The salvage of a held item, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x015E, Character, []),
   #(InsideWorldMessage, 0x0416, Link, []),

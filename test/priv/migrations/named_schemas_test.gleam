@@ -46,6 +46,7 @@ const table_schemas = [
   #("character_title", "character"),
   #("character_tradeskill", "character"),
   #("residence", "character"),
+  #("support_report", "character"),
   #("arrival_objective", "content"),
   #("class_resource", "content"),
   #("class_resource_name", "content"),

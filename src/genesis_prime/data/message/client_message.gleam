@@ -284,8 +284,6 @@ pub type ClientMessage {
   DailyLoginRewardsRequest(message: DailyLoginRewardsRequest)
   PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest)
   GenericUnlockRequest(message: GenericUnlockRequest)
-  BugReport(message: BugReport)
-  Suggestion(message: Suggestion)
   GroupInvite(message: GroupInvite)
   GroupRequestJoin(message: GroupRequestJoin)
   GroupInviteResponse(message: GroupInviteResponse)
@@ -299,6 +297,8 @@ pub type ClientMessage {
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
+  BugReport(message: BugReport)
+  Suggestion(message: Suggestion)
 }
 
 /// Why a body is not a message the client sends.
@@ -582,8 +582,6 @@ pub fn decode(
         generic_unlock_request.decode,
         GenericUnlockRequest,
       )
-    0x0830 -> decoded(body, message_id, bug_report.decode, BugReport)
-    0x0833 -> decoded(body, message_id, suggestion.decode, Suggestion)
     0x0416 -> decoded(body, message_id, group_invite.decode, GroupInvite)
     0x0422 ->
       decoded(body, message_id, group_request_join.decode, GroupRequestJoin)
@@ -617,6 +615,8 @@ pub fn decode(
     0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
     0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
+    0x0830 -> decoded(body, message_id, bug_report.decode, BugReport)
+    0x0833 -> decoded(body, message_id, suggestion.decode, Suggestion)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -736,8 +736,6 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     PremiumLockboxKeyRequest(message:) ->
       premium_lockbox_key_request.encode(message)
     GenericUnlockRequest(message:) -> generic_unlock_request.encode(message)
-    BugReport(message:) -> bug_report.encode(message)
-    Suggestion(message:) -> suggestion.encode(message)
     GroupInvite(message:) -> group_invite.encode(message)
     GroupRequestJoin(message:) -> group_request_join.encode(message)
     GroupInviteResponse(message:) -> group_invite_response.encode(message)
@@ -751,6 +749,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
+    BugReport(message:) -> bug_report.encode(message)
+    Suggestion(message:) -> suggestion.encode(message)
   }
 }
 
@@ -861,8 +861,6 @@ pub fn message_id(message: ClientMessage) -> Int {
     DailyLoginRewardsRequest(..) -> daily_login_rewards_request.message_id
     PremiumLockboxKeyRequest(..) -> premium_lockbox_key_request.message_id
     GenericUnlockRequest(..) -> generic_unlock_request.message_id
-    BugReport(..) -> bug_report.message_id
-    Suggestion(..) -> suggestion.message_id
     GroupInvite(..) -> group_invite.message_id
     GroupRequestJoin(..) -> group_request_join.message_id
     GroupInviteResponse(..) -> group_invite_response.message_id
@@ -876,6 +874,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
+    BugReport(..) -> bug_report.message_id
+    Suggestion(..) -> suggestion.message_id
   }
 }
 
@@ -986,8 +986,6 @@ pub fn name(message: ClientMessage) -> String {
     DailyLoginRewardsRequest(..) -> "daily_login_rewards_request"
     PremiumLockboxKeyRequest(..) -> "premium_lockbox_key_request"
     GenericUnlockRequest(..) -> "generic_unlock_request"
-    BugReport(..) -> "bug_report"
-    Suggestion(..) -> "suggestion"
     GroupInvite(..) -> "group_invite"
     GroupRequestJoin(..) -> "group_request_join"
     GroupInviteResponse(..) -> "group_invite_response"
@@ -1001,6 +999,8 @@ pub fn name(message: ClientMessage) -> String {
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"
+    BugReport(..) -> "bug_report"
+    Suggestion(..) -> "suggestion"
   }
 }
 
