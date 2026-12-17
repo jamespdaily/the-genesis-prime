@@ -315,16 +315,10 @@ pub fn game_connection_friendship_add_relog_test() -> Nil {
       effects:,
     ))
     as "the play sends one 0x03BE"
-  assert list.map(listing.entries, without_realm)
-    == list.map(told, without_realm)
+  assert list.map(listing.entries, friendship_support.without_realm)
+    == list.map(told, friendship_support.without_realm)
     as "the list holds the entries the client was told of: the id, the other character, the note and the type 1 or 3"
   account_store_support.stop(stored.store)
-}
-
-/// An entry without its realm id: the add is told with the realm the connection serves, and the
-/// load of the world entry tests is built on realm 1.
-fn without_realm(entry entry: FriendshipEntry) -> #(Int, Int, String, Int) {
-  #(entry.friendship_id, entry.character_id, entry.note, entry.friendship_type)
 }
 
 pub fn game_connection_friendship_offline_target_test() -> Nil {
@@ -1094,7 +1088,7 @@ pub fn a_full_list_is_sent_whole_in_the_0x3be_of_the_next_login_and_the_next_add
   let ids = list.map(listing.entries, fn(entry) { entry.friendship_id })
   assert list.length(ids) == limit && list.sort(ids, by: int.compare) == ids
     as "the 0x03BE holds 100 entries in friendship id order"
-  assert list.map(listing.entries, without_realm)
+  assert list.map(listing.entries, friendship_support.without_realm)
     == list.map(held, fn(row) {
       #(
         row.friendship_id,

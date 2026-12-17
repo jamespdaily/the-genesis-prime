@@ -636,21 +636,13 @@ fn accept_refusal_text(refusal refusal: store.AcceptRefusal) -> String {
   }
 }
 
-/// The effects of an accept that ends with the result `result`: the 0x03C4 that names the sender,
+/// The effects of an accept that ends with the result `number`: the 0x03C4 that names the sender,
 /// the 0x03BB and the sender told the same result. The invite's timer is cancelled already.
 fn refused_accept(held held: Held, number number: Int) -> List(Effect) {
   [
     result(name: held.sender.name, number:),
     Send(frame: removed_frame(id: held.id)),
-    Shell(Tell(
-      to: held.from,
-      tell: friend_tell.Refused(
-        watch: held.watch,
-        inviter: held.sender.character_id,
-        invitee: held.invitee,
-        result: number,
-      ),
-    )),
+    sender_refused(held:, number:),
   ]
 }
 
@@ -663,15 +655,7 @@ pub fn due(
   case list.find(invites.held, fn(held) { held.id == invite }) {
     Ok(held) -> #(without_held(invites:, id: invite), [
       Send(frame: removed_frame(id: invite)),
-      Shell(Tell(
-        to: held.from,
-        tell: friend_tell.Refused(
-          watch: held.watch,
-          inviter: held.sender.character_id,
-          invitee: held.invitee,
-          result: timed_out,
-        ),
-      )),
+      sender_refused(held:, number: timed_out),
     ])
     Error(Nil) -> #(invites, [])
   }
@@ -800,16 +784,21 @@ fn closed(held held: Held, result result: Int) -> List(Effect) {
   [
     Send(frame: removed_frame(id: held.id)),
     Shell(CancelsTimer(invite: held.id)),
-    Shell(Tell(
-      to: held.from,
-      tell: friend_tell.Refused(
-        watch: held.watch,
-        inviter: held.sender.character_id,
-        invitee: held.invitee,
-        result:,
-      ),
-    )),
+    sender_refused(held:, number: result),
   ]
+}
+
+/// The tell that gives the sender of the held invite `held` the result `number`.
+fn sender_refused(held held: Held, number number: Int) -> Effect {
+  Shell(Tell(
+    to: held.from,
+    tell: friend_tell.Refused(
+      watch: held.watch,
+      inviter: held.sender.character_id,
+      invitee: held.invitee,
+      result: number,
+    ),
+  ))
 }
 
 /// The client's result `number` for the name the player typed.

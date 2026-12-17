@@ -179,9 +179,9 @@ fn invites_to(
   )
 }
 
-/// The one invite tell a step sends.
-fn the_invite(taken taken: ConnectionStep(Request)) -> FriendTell {
-  let assert [tell] = tells_of(taken:) as "the step sends one tell: the invite"
+/// The one tell a step sends: the invite, or the reply to it.
+fn the_tell(taken taken: ConnectionStep(Request)) -> FriendTell {
+  let assert [tell] = tells_of(taken:) as "the step sends one tell"
   tell
 }
 
@@ -204,7 +204,7 @@ fn invited_by_tell() -> #(
   FriendTell,
 ) {
   let #(sender, sending) = invites(sender: sender_in_world())
-  let invite = the_invite(taken: sending)
+  let invite = the_tell(taken: sending)
   let #(invitee, holding) = delivered(state: invitee_in_world(), tell: invite)
   let assert [held] = tells_of(taken: holding)
     as "the invitee tells the sender the invite is held"
@@ -214,11 +214,12 @@ fn invited_by_tell() -> #(
   #(sender, invitee, holding, invite)
 }
 
-/// The decline the client sends for the invite `id`: a 0x03BC with the answer 2.
-fn decline_bytes(id id: Int) -> BitArray {
+/// The answer the client sends for the invite `id`: a 0x03BC with the response `response`
+/// (0 Mutual, 2 Decline).
+fn answer_bytes(id id: Int, response response: Int) -> BitArray {
   support.keyed_world_message(
     message_id: 0x03BC,
-    body: message_support.packed([#(64, id), #(3, 2)]),
+    body: message_support.packed([#(64, id), #(3, response)]),
   )
 }
 
@@ -233,7 +234,7 @@ pub fn game_connection_friend_invite_decline_test() -> Nil {
   assert watch == invites_support.first_watch
     as "the first watch of the invites is the first of their range"
   let #(invitee, holding) =
-    delivered(state: invitee_in_world(), tell: the_invite(taken: sending))
+    delivered(state: invitee_in_world(), tell: the_tell(taken: sending))
   assert shown_ids(taken: holding) == [invites_support.first_invite_id]
     as "the invitee's client is shown the invite with the first id"
   assert list.map(support.timers_started(taken: holding), fn(started) {
@@ -249,7 +250,7 @@ pub fn game_connection_friend_invite_decline_test() -> Nil {
   let #(_, declining) =
     support.read(
       state: invitee,
-      bytes: decline_bytes(id: invites_support.first_invite_id),
+      bytes: answer_bytes(id: invites_support.first_invite_id, response: 2),
     )
   assert removed_ids(taken: declining) == [invites_support.first_invite_id]
     as "the invitee's client loses the invite"
@@ -331,7 +332,7 @@ pub fn game_connection_friend_invite_sender_changes_map_test() -> Nil {
     support.killed(support.watched_by(state: sender, viewers: [2]))
   let #(sender, _) = support.at_the_holocrypt_from(dead:)
   let #(_, holding) =
-    delivered(state: invitee_in_world(), tell: the_invite(taken: sending))
+    delivered(state: invitee_in_world(), tell: the_tell(taken: sending))
   let assert [held] = tells_of(taken: holding)
     as "the invitee tells the sender the invite is held"
   let #(sender, told) = delivered(state: sender, tell: held)
@@ -373,7 +374,7 @@ pub fn game_connection_friend_invite_sender_camps_test() -> Nil {
     rule_support.effects_of(sending)
     as "the sender's connection watches the invitee's"
   let #(invitee, holding) =
-    delivered(state: invitee_in_world(), tell: the_invite(taken: sending))
+    delivered(state: invitee_in_world(), tell: the_tell(taken: sending))
   let assert [held] = tells_of(taken: holding)
     as "the invitee tells the sender the invite is held"
   let #(camped, steps) = support.camp_steps(state: sender)
@@ -387,7 +388,7 @@ pub fn game_connection_friend_invite_sender_camps_test() -> Nil {
   let #(_, declining) =
     support.read(
       state: invitee,
-      bytes: decline_bytes(id: invites_support.first_invite_id),
+      bytes: answer_bytes(id: invites_support.first_invite_id, response: 2),
     )
   assert removed_ids(taken: declining) == [invites_support.first_invite_id]
     as "the invitee still holds the invite and may decline it"
@@ -470,7 +471,7 @@ pub fn game_connection_friend_invite_reply_to_an_invite_of_an_earlier_play_is_dr
     rule_support.effects_of(sending)
     as "the sender's connection watches the invitee's"
   let #(_, holding) =
-    delivered(state: invitee_in_world(), tell: the_invite(taken: sending))
+    delivered(state: invitee_in_world(), tell: the_tell(taken: sending))
   let assert [held] = tells_of(taken: holding)
     as "the invitee tells the sender the invite is held"
   let #(camped, _) = support.camp_steps(state: sender)
@@ -488,14 +489,6 @@ pub fn game_connection_friend_invite_reply_to_an_invite_of_an_earlier_play_is_dr
   let #(_, late) = delivered(state: again, tell: held)
   assert support.written_ids(late) == [] && tells_of(taken: late) == []
     as "the reply of the first play's invite is dropped: nothing is written or told"
-}
-
-/// The accept the client sends for the invite `id`: a 0x03BC with the answer 0 (Mutual).
-fn accept_bytes(id id: Int) -> BitArray {
-  support.keyed_world_message(
-    message_id: 0x03BC,
-    body: message_support.packed([#(64, id), #(3, 0)]),
-  )
 }
 
 /// The friendship id of the invitee's row about the sender in the rows the store answers.
@@ -534,15 +527,7 @@ fn accepts(
   invitee invitee: game_connection.State,
   id id: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  support.read(state: invitee, bytes: accept_bytes(id:))
-}
-
-/// The one tell of the invitee's connection about the accept the store answered: the sender's
-/// reply.
-fn accept_tell(taken taken: ConnectionStep(Request)) -> FriendTell {
-  let assert [tell] = tells_of(taken:)
-    as "the step tells the sender once, with the result of the accept"
-  tell
+  support.read(state: invitee, bytes: answer_bytes(id:, response: 0))
 }
 
 /// The entries of the 0x03B5 frames the step writes, in order.
@@ -553,11 +538,6 @@ fn added_entries(
     friendship_support.added_in(frames: support.written(taken:)),
     fn(added) { added.entry },
   )
-}
-
-/// What a client's list shows of an entry: the id, the other character, the note and the type.
-fn shape(entry entry: FriendshipEntry) -> #(Int, Int, String, Int) {
-  #(entry.friendship_id, entry.character_id, entry.note, entry.friendship_type)
 }
 
 /// The rows the 0x03B5 frames of the steps gave, as the store would hold them.
@@ -586,7 +566,7 @@ fn listed_after_a_relog(
       taken: entering,
     ))
     as "the world entry writes one 0x03BE"
-  list.map(listing.entries, shape)
+  list.map(listing.entries, friendship_support.without_realm)
 }
 
 pub fn game_connection_friend_invite_accept_test() -> Nil {
@@ -623,12 +603,15 @@ pub fn game_connection_friend_invite_accept_test() -> Nil {
   assert support.written_ids(answered)
     == [friendship_added.message_id, friendship_invite_removed.message_id]
     as "the invitee's client is shown the new entry, then loses the invite"
-  assert list.map(added_entries(taken: answered), shape)
-    == [shape(entry: entry_of(row: accepter_row()))]
+  assert list.map(
+      added_entries(taken: answered),
+      friendship_support.without_realm,
+    )
+    == [friendship_support.without_realm(entry: entry_of(row: accepter_row()))]
     as "the entry is the invitee's row about the sender"
   assert removed_ids(taken: answered) == [invites_support.first_invite_id]
     as "the invite that is lost is the one accepted"
-  let tell = accept_tell(taken: answered)
+  let tell = the_tell(taken: answered)
   assert tell
     == friend_tell.Accepted(
       watch: invites_support.first_watch,
@@ -640,8 +623,8 @@ pub fn game_connection_friend_invite_accept_test() -> Nil {
   let #(_, told) = delivered(state: sender, tell:)
   assert support.written_ids(told) == [friendship_added.message_id]
     as "the sender's client is shown its new entry, and nothing else"
-  assert list.map(added_entries(taken: told), shape)
-    == [shape(entry: entry_of(row: inviter_row()))]
+  assert list.map(added_entries(taken: told), friendship_support.without_realm)
+    == [friendship_support.without_realm(entry: entry_of(row: inviter_row()))]
     as "the entry is the sender's row about the invitee"
   assert unwatched(taken: told) == [invites_support.first_watch]
     as "the sender's connection releases the watch"
@@ -671,7 +654,7 @@ pub fn game_connection_friend_invite_sender_logs_out_test() -> Nil {
     == [friendship_added.message_id, friendship_invite_removed.message_id]
     as "the invitee's client is shown the new entry and loses the invite"
   assert listed_after_a_relog(rows: [inviter_row()])
-    == [shape(entry: entry_of(row: inviter_row()))]
+    == [friendship_support.without_realm(entry: entry_of(row: inviter_row()))]
     as "the sender's next 0x03BE carries the friend"
   // The sender played again before the accept: its epoch is not the invite's, so the store holds
   // none of the two rows, and the invitee is told the request was not found.
@@ -699,7 +682,7 @@ pub fn game_connection_friend_invite_sender_logs_out_test() -> Nil {
     == [friendship_result.message_id, friendship_invite_removed.message_id]
     as "the result comes before the loss of the invite, and no entry is added"
   assert added_entries(taken: refused) == [] as "no 0x03B5 is written"
-  let #(_, late) = delivered(state: again, tell: accept_tell(taken: refused))
+  let #(_, late) = delivered(state: again, tell: the_tell(taken: refused))
   assert support.written_ids(late) == [] && tells_of(taken: late) == []
     as "the new play of the sender takes nothing of the old invite"
 }
@@ -711,7 +694,7 @@ pub fn game_connection_friend_late_accept_after_the_sender_changes_character_tes
     accepts(invitee:, id: invites_support.first_invite_id)
   let #(_, answered) =
     support.answer(state: invitee, taken: asking, outcome: rows_stored())
-  let reply = accept_tell(taken: answered)
+  let reply = the_tell(taken: answered)
   // The sender camps and plays another character, which invites the same player.
   let #(camped, _) = support.camp_steps(state: sender)
   let #(again, _) =
@@ -731,7 +714,7 @@ pub fn game_connection_friend_late_accept_after_the_sender_changes_character_tes
     as "and releases no watch of the new character's invite"
   // The new character's own invite still answers: the invitee's reply to it reaches it.
   let #(_, holding) =
-    delivered(state: invitee_in_world(), tell: the_invite(taken: sending))
+    delivered(state: invitee_in_world(), tell: the_tell(taken: sending))
   let assert [held] = tells_of(taken: holding)
     as "the invitee tells the new invite's sender it is held"
   let #(_, told) = delivered(state: again, tell: held)
@@ -744,27 +727,33 @@ pub fn game_connection_friend_cross_invite_test() -> Nil {
   // A (42) invites B (43), and B invites A, before either has answered.
   let #(a, sending_a) = invites(sender: sender_in_world())
   let #(b, holding_b) =
-    delivered(state: invitee_in_world(), tell: the_invite(taken: sending_a))
-  let #(a, told_a) = delivered(state: a, tell: accept_tell(taken: holding_b))
+    delivered(state: invitee_in_world(), tell: the_tell(taken: sending_a))
+  let #(a, told_a) = delivered(state: a, tell: the_tell(taken: holding_b))
   assert results_of(taken: told_a) == [invites_support.friend_invited]
   let #(b, sending_b) = invites_to(sender: b, name: "Ab Cd", target: 42)
-  let #(a, holding_a) = delivered(state: a, tell: the_invite(taken: sending_b))
+  let #(a, holding_a) = delivered(state: a, tell: the_tell(taken: sending_b))
   assert shown_ids(taken: holding_a) == [invites_support.first_invite_id]
     as "A is shown B's invite"
-  let #(b, told_b) = delivered(state: b, tell: accept_tell(taken: holding_a))
+  let #(b, told_b) = delivered(state: b, tell: the_tell(taken: holding_a))
   assert results_of(taken: told_b) == [invites_support.friend_invited]
   let b_watch = invites_support.first_watch
   // B accepts A's invite.
   let #(b, asking) = accepts(invitee: b, id: invites_support.first_invite_id)
   let #(b, answered) =
     support.answer(state: b, taken: asking, outcome: rows_stored())
-  assert list.map(added_entries(taken: answered), shape)
-    == [shape(entry: entry_of(row: accepter_row()))]
+  assert list.map(
+      added_entries(taken: answered),
+      friendship_support.without_realm,
+    )
+    == [friendship_support.without_realm(entry: entry_of(row: accepter_row()))]
     as "B has one entry, about A"
   // A takes the accept: one entry, and B's invite to A, which A held, is dropped with result 3.
-  let #(_, told_a) = delivered(state: a, tell: accept_tell(taken: answered))
-  assert list.map(added_entries(taken: told_a), shape)
-    == [shape(entry: entry_of(row: inviter_row()))]
+  let #(_, told_a) = delivered(state: a, tell: the_tell(taken: answered))
+  assert list.map(
+      added_entries(taken: told_a),
+      friendship_support.without_realm,
+    )
+    == [friendship_support.without_realm(entry: entry_of(row: inviter_row()))]
     as "A has one entry, about B"
   assert removed_ids(taken: told_a) == [invites_support.first_invite_id]
     as "A's client loses B's invite"
@@ -809,7 +798,7 @@ pub fn game_connection_friend_accept_write_fails_test() -> Nil {
     as "the invitee's client gets the result, then loses the invite, and no entry"
   assert results_of(taken: refused) == [invites_support.request_not_found]
     as "the result is 7"
-  let #(_, told) = delivered(state: sender, tell: accept_tell(taken: refused))
+  let #(_, told) = delivered(state: sender, tell: the_tell(taken: refused))
   assert results_of(taken: told) == [invites_support.request_not_found]
     && added_entries(taken: told) == []
     as "the sender is told 7 and holds no entry"
@@ -847,7 +836,7 @@ pub fn game_connection_friend_invite_target_ends_after_the_write_test() -> Nil {
     && !rule_support.stops(ended)
     as "the sender is told the player is offline"
   assert listed_after_a_relog(rows: [inviter_row()])
-    == [shape(entry: entry_of(row: inviter_row()))]
+    == [friendship_support.without_realm(entry: entry_of(row: inviter_row()))]
     as "the sender's next 0x03BE carries the friend the store holds"
 }
 
@@ -858,7 +847,7 @@ pub fn game_connection_friend_invite_accept_relog_test() -> Nil {
     accepts(invitee:, id: invites_support.first_invite_id)
   let #(_, answered) =
     support.answer(state: invitee, taken: asking, outcome: rows_stored())
-  let #(_, told) = delivered(state: sender, tell: accept_tell(taken: answered))
+  let #(_, told) = delivered(state: sender, tell: the_tell(taken: answered))
   // Each client's list after a relog holds the rows its 0x03B5 gave, as the type 0 entry.
   let accepter_rows = rows_told(steps: [answered])
   let inviter_rows = rows_told(steps: [told])

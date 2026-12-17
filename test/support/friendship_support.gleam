@@ -671,3 +671,12 @@ pub fn remove_by_name_bytes(
 pub fn menu_bytes(name name: String, number number: Int) -> BitArray {
   client_bytes(message: message(name:, realm_name: "", number:, note: ""))
 }
+
+/// An entry without its realm id, as what a client's list shows of it: the id, the other
+/// character, the note and the type. The add is told with the realm the connection serves, and
+/// the tests that compare an entry with a stored row are built on realm 1.
+pub fn without_realm(
+  entry entry: friendship_entry.FriendshipEntry,
+) -> #(Int, Int, String, Int) {
+  #(entry.friendship_id, entry.character_id, entry.note, entry.friendship_type)
+}
