@@ -1,7 +1,7 @@
 //// What one game connection tells another about chat, with no answer awaited
-//// (genesis_prime/platform/step/step `Tell`): a line to the members of a zone, and a whisper's
-//// two replies. Every send of chat between characters is one of these, so two players
-//// who whisper each other at once never wait on each other. A line of local chat
+//// (genesis_prime/platform/step/step `Tell`): a line to the members of a zone, a whisper's two
+//// replies, and the notice of a mail saved for a player. Every send of chat between characters
+//// is one of these, so two players who whisper each other at once never wait on each other. A line of local chat
 //// (`Said`) is no tell between characters: the speaker tells it to its map, which
 //// relays it to the players that see the speaker (genesis_prime/map/map `Say`).
 //// The connection rule (genesis_prime/connection/connection) sends and takes them; the chat
@@ -11,10 +11,12 @@
 //// speaker conn ── Said ──▶ map ── Relayed(viewer's stay, Said) ──▶ each viewer conn
 //// speaker conn ── ZoneLine ─────────────▶ each member conn of ZoneChannel(run, top)
 //// speaker conn ── Whisper ──────────────▶ the target's conn (CharacterNamed, through a watch)
+//// sender conn  ── MailArrived ──────────▶ the recipient's conn (CharacterNamed, through a watch)
 //// target conn  ── Heard | NotHeard ─────▶ the speaker's conn (Connection)
 //// ```
 
 import genesis_prime/data/message/chat_format.{type ChatFormat}
+import genesis_prime/data/message/mail_entry.{type MailEntry}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
@@ -75,4 +77,7 @@ pub type Tell {
   /// The named connection holds no player in the world, so the whisper reached
   /// no one.
   NotHeard(whisper: Int)
+  /// A mail was saved for the player named: the recipient's connection tells its client the
+  /// mail (0x5A3, new-mail flag set) and keeps no list of it.
+  MailArrived(mail: MailEntry)
 }

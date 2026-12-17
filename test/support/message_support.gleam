@@ -61,6 +61,11 @@ pub fn basic_units(text text: String) -> List(Int) {
   list.map(string.to_utf_codepoints(text), string.utf_codepoint_to_int)
 }
 
+/// The bits of a wide text of these characters, which have no code point above the basic plane.
+pub fn basic_text_bits(text text: String) -> List(#(Int, Int)) {
+  wide_text_bits(units: basic_units(text))
+}
+
 /// The bytes 01 02 .. 10, the session key of the fact file's vectors.
 pub fn session_key() -> BitArray {
   <<1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16>>

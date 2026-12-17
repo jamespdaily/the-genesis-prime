@@ -93,13 +93,7 @@ pub fn in_world_holding_account_totals(
       reputations: [],
       account_currencies:,
     )
-  support.answer(
-    state:,
-    taken:,
-    outcome: step.Answer(
-      connection_exchange.FromGame(exchange.FromMap(support.map_answer(taken))),
-    ),
-  ).0
+  support.map_joined(state:, taken:).0
 }
 
 /// The tests' player of this class, level and experience entered into the real
