@@ -55,9 +55,9 @@ import tools/owned_test
 import unitest
 
 /// The generator's output, the committed codec files and the parsed schema, each computed once
-/// for the run: the generator writes 453 modules, so a test that called it again for each message
-/// it checks spent most of the file's time there. The values are never changed, so every test
-/// reads the same ones.
+/// for the run: the generator writes a module for each message, record and union, so a test
+/// that called it again for each message it checks spent most of the file's time there. The
+/// values are never changed, so every test reads the same ones.
 fn generated() -> List(GeneratedFile) {
   database_support.once("message_codec_test.generated", fn() {
     let assert Ok(files) = message_generator.generated_files()

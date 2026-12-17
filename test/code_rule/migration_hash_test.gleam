@@ -101,7 +101,9 @@ pub fn every_migration_of_the_real_tree_has_its_recorded_hash_test() -> Nil {
   let assert Ok(names) = simplifile.read_directory(migration_hash.folder)
     as "the hash folder is listed"
   let files =
-    list.map(names, fn(name) {
+    names
+    |> list.filter(string.ends_with(_, ".sha256"))
+    |> list.map(fn(name) {
       let path = migration_hash.folder <> "/" <> name
       let assert Ok(text) = simplifile.read(path)
         as { "could not read " <> path }
