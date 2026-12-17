@@ -43,9 +43,12 @@ fn comparisons(
   value value: Int,
   facts facts: CreatureFacts,
 ) -> List(Verdict) {
-  list.map([1, 2, 3, 4, 5, 6], fn(code) {
-    verdict(condition: #(type_id, code, object_id, value), facts:)
-  })
+  support.comparisons(
+    type_id:,
+    object_id:,
+    value:,
+    subject: prerequisite.of_creature(facts:),
+  )
 }
 
 pub fn creature_subject_reads_its_level_test() -> Nil {

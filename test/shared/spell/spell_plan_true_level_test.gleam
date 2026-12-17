@@ -11,13 +11,10 @@
 ////   the fixture.
 
 import genesis_prime/data/table/id.{PrerequisiteId}
-import genesis_prime/shared/quest/prerequisite.{
-  type Subject, Fails, Passes, Player, Subject,
-}
+import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
 import genesis_prime/shared/spell/spell_plan.{GatedOnCaster}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
 import shared/quest/prerequisite_support as support
 import support/client_tables
 import support/fixture_tables
@@ -26,14 +23,6 @@ import support/spell_tables
 import support/whole_data
 import tools/owned_test
 import unitest
-
-/// The caster's subject: a player whose true level is this.
-fn caster_of_true_level(true_level true_level: Int) -> Subject {
-  Subject(
-    ..support.holding(held: [], second_unit: None),
-    player: Some(Player(..support.player(), true_level:)),
-  )
-}
 
 pub fn rows_behind_true_level_plan_without_the_not_read_refusal_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -89,7 +78,7 @@ pub fn a_true_level_30_gate_applies_the_effect_at_level_30_test() -> Nil {
   list.each([1, 29], fn(true_level) {
     assert prerequisite.check(
         prerequisite: gate,
-        subject: caster_of_true_level(true_level:),
+        subject: support.player_at(level: 20, true_level:),
       )
       == Fails
       as { "true level " <> int.to_string(true_level) <> " is below 30" }
@@ -97,17 +86,13 @@ pub fn a_true_level_30_gate_applies_the_effect_at_level_30_test() -> Nil {
   list.each([30, 31, 50], fn(true_level) {
     assert prerequisite.check(
         prerequisite: gate,
-        subject: caster_of_true_level(true_level:),
+        subject: support.player_at(level: 20, true_level:),
       )
       == Passes
       as { "true level " <> int.to_string(true_level) <> " is at least 30" }
   })
   // The override does not lift it: a formula level of 50 over a true level of 29 fails.
-  let overridden =
-    Subject(
-      ..caster_of_true_level(true_level: 29),
-      player: Some(Player(..support.player(), level: 50, true_level: 29)),
-    )
+  let overridden = support.player_at(level: 50, true_level: 29)
   assert prerequisite.check(prerequisite: gate, subject: overridden) == Fails
     as "a level override of 50 over a true level of 29 does not pass"
 }

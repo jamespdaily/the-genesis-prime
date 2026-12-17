@@ -576,6 +576,27 @@ pub fn verdict(
   prerequisite.check(prerequisite: single(id: 1, condition:), subject:)
 }
 
+/// A subject that is the default player at this level (the formula level, override folded in)
+/// and this true level.
+pub fn player_at(level level: Int, true_level true_level: Int) -> Subject {
+  Subject(
+    ..holding(held: [], second_unit: None),
+    player: option.Some(Player(..player(), level:, true_level:)),
+  )
+}
+
+/// The verdicts of comparisons 1 to 6 of this type on this object and value.
+pub fn comparisons(
+  type_id type_id: Int,
+  object_id object_id: Int,
+  value value: Int,
+  subject subject: Subject,
+) -> List(prerequisite.Verdict) {
+  list.map([1, 2, 3, 4, 5, 6], fn(code) {
+    verdict(condition: #(type_id, code, object_id, value), subject:)
+  })
+}
+
 /// A player of race 3, class 5, level 20, path 1 (Settler), gender 1, in World
 /// 870 and in zone 1411 under 1305 under 1304.
 pub fn player() -> Player {
