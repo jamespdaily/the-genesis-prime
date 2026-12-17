@@ -6,4 +6,4 @@
 select character_id
 from character
 where character_id = $1 and account_id = $2
-for update;
+for no key update;

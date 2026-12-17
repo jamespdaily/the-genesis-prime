@@ -3068,7 +3068,7 @@ pub fn lock_character_for_save(
 select character_id
 from character
 where character_id = $1 and account_id = $2
-for update;
+for no key update;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
