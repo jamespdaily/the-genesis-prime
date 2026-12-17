@@ -1,0 +1,468 @@
+//// What the tests of the custom chat channels on the real store share (`character_chat_store_test`,
+//// `chat_store_test`): the rows of `"character".character_chat_channel` and
+//// `"character".character_chat_member` read and seeded straight from the database, a store on a
+//// database of its own with some characters, and the requests of the chat asked of a store. The
+//// columns are those of `priv/migrations/0092_chat_channel.sql`.
+
+import genesis_prime/platform/store/store.{
+  type AccountId, type ChatAnswer, type ChatMembership, ChatMembership,
+}
+import gleam/dynamic/decode
+import gleam/erlang/process
+import gleam/list
+import gleam/option.{type Option}
+import gleam/result
+import platform/store/account_store_support.{type Store}
+import pog
+import support/character_support
+import support/database_support
+import tools/open_wait
+
+/// A store on a database of its own and the characters of one account on it, ids in the order
+/// of `names`.
+pub type Cast {
+  Cast(
+    store: Store,
+    database: String,
+    account: AccountId,
+    characters: List(Int),
+  )
+}
+
+/// Names that pass the client's rule for a character's name, one for each character of a cast.
+const names = [
+  "Zed Qu", "Abe Cd", "Cy Dee", "Di Eff", "Ed Gee", "Fy Hix", "Gi Jay",
+]
+
+/// A store of `pool_size` connections and `count` characters of one account (at most 7).
+pub fn cast(pool_size pool_size: Int, characters count: Int) -> Cast {
+  let database = database_support.new_database(on: database_support.shared())
+  let store = account_store_support.start_store_in(database:, pool_size:)
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  let characters =
+    list.take(names, count)
+    |> list.map(fn(name) {
+      character_support.insert(
+        pool: store.pool,
+        account:,
+        name:,
+        class_id: 1,
+        path: 2,
+      )
+    })
+  Cast(store:, database:, account:, characters:)
+}
+
+/// The cast with its store stopped and a new store started on the same database, as a server
+/// restart leaves it.
+pub fn restart(cast cast: Cast, pool_size pool_size: Int) -> Cast {
+  account_store_support.stop(cast.store)
+  let store =
+    account_store_support.start_store_in(database: cast.database, pool_size:)
+  Cast(..cast, store:)
+}
+
+/// The one character of a cast of at least one.
+pub fn first(cast cast: Cast) -> Int {
+  let assert [character, ..] = cast.characters as "the cast has a character"
+  character
+}
+
+/// The character at `index` (from 0) of the cast.
+pub fn nth(cast cast: Cast, index index: Int) -> Int {
+  let assert Ok(character) = list.drop(cast.characters, index) |> list.first
+    as "the cast has that many characters"
+  character
+}
+
+/// A channel row as the tests read it.
+pub type Channel {
+  Channel(channel_id: Int, name: String, password: Option(String))
+}
+
+/// A member row as the tests read it.
+pub type Row {
+  Row(
+    channel_id: Int,
+    character_id: Int,
+    is_owner: Bool,
+    is_moderator: Bool,
+    is_muted: Bool,
+  )
+}
+
+/// Every channel row, by id.
+pub fn channels(store store: Store) -> List(Channel) {
+  read(
+    store:,
+    sql: "select channel_id, name, password from \"character\".character_chat_channel order by channel_id",
+    decoder: {
+      use channel_id <- decode.field(0, decode.int)
+      use name <- decode.field(1, decode.string)
+      use password <- decode.field(2, decode.optional(decode.string))
+      decode.success(Channel(channel_id:, name:, password:))
+    },
+  )
+}
+
+/// Every member row, by channel then character.
+pub fn rows(store store: Store) -> List(Row) {
+  read(
+    store:,
+    sql: "select channel_id, character_id, is_owner, is_moderator, is_muted from \"character\".character_chat_member order by channel_id, character_id",
+    decoder: {
+      use channel_id <- decode.field(0, decode.int)
+      use character_id <- decode.field(1, decode.int)
+      use is_owner <- decode.field(2, decode.bool)
+      use is_moderator <- decode.field(3, decode.bool)
+      use is_muted <- decode.field(4, decode.bool)
+      decode.success(Row(
+        channel_id:,
+        character_id:,
+        is_owner:,
+        is_moderator:,
+        is_muted:,
+      ))
+    },
+  )
+}
+
+/// The member rows of one channel, by character.
+pub fn rows_of(store store: Store, channel channel_id: Int) -> List(Row) {
+  list.filter(rows(store:), fn(row) { row.channel_id == channel_id })
+}
+
+/// The one row of the character in the channel.
+pub fn row_of(
+  store store: Store,
+  channel channel_id: Int,
+  character character_id: Int,
+) -> Row {
+  let assert [row] =
+    list.filter(rows_of(store:, channel: channel_id), fn(row) {
+      row.character_id == character_id
+    })
+    as "the character has one row in the channel"
+  row
+}
+
+/// The characters that own the channel: one when it is whole.
+pub fn owners_of(store store: Store, channel channel_id: Int) -> List(Int) {
+  rows_of(store:, channel: channel_id)
+  |> list.filter(fn(row) { row.is_owner })
+  |> list.map(fn(row) { row.character_id })
+}
+
+fn read(
+  store store: Store,
+  sql sql: String,
+  decoder decoder: decode.Decoder(row),
+) -> List(row) {
+  let assert Ok(returned) =
+    pog.query(sql)
+    |> pog.returning(decoder)
+    |> pog.execute(store.pool)
+    as "the rows were read"
+  returned.rows
+}
+
+/// A statement the test runs straight on the database, as it seeds a state the server reaches by
+/// a longer way, or the error the database gave.
+pub fn execute(
+  store store: Store,
+  sql sql: String,
+) -> Result(Nil, pog.QueryError) {
+  pog.query(sql) |> pog.execute(store.pool) |> result.replace(Nil)
+}
+
+/// The same for a statement the test expects the database to take.
+pub fn run(store store: Store, sql sql: String) -> Nil {
+  let assert Ok(Nil) = execute(store:, sql:) as "the statement was taken"
+  Nil
+}
+
+/// A channel row inserted with SQL: its id, or the error the table gave.
+pub fn insert_channel(
+  store store: Store,
+  name name: String,
+  password password: Option(String),
+) -> Result(Int, pog.QueryError) {
+  pog.query(
+    "insert into \"character\".character_chat_channel (name, password) values ($1, $2) returning channel_id",
+  )
+  |> pog.parameter(pog.text(name))
+  |> pog.parameter(pog.nullable(pog.text, password))
+  |> pog.returning(decode.at([0], decode.int))
+  |> pog.execute(store.pool)
+  |> result.map(fn(returned) {
+    let assert [channel_id] = returned.rows as "an insert returns its row's id"
+    channel_id
+  })
+}
+
+/// A member row inserted with SQL, with the flags given and the rest by the table's defaults.
+pub fn insert_member(
+  store store: Store,
+  channel channel_id: Int,
+  character character_id: Int,
+  owner is_owner: Bool,
+  moderator is_moderator: Bool,
+) -> Result(Nil, pog.QueryError) {
+  pog.query(
+    "insert into \"character\".character_chat_member (channel_id, character_id, is_owner, is_moderator) values ($1, $2, $3, $4)",
+  )
+  |> pog.parameter(pog.int(channel_id))
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.bool(is_owner))
+  |> pog.parameter(pog.bool(is_moderator))
+  |> pog.execute(store.pool)
+  |> result.replace(Nil)
+}
+
+/// The moment the character joined the channel, set to `at` (a timestamp text), as a test seeds
+/// an earlier join.
+pub fn set_joined_at(
+  store store: Store,
+  channel channel_id: Int,
+  character character_id: Int,
+  at at: String,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update \"character\".character_chat_member set joined_at = $3::timestamptz where channel_id = $1 and character_id = $2",
+    )
+    |> pog.parameter(pog.int(channel_id))
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.text(at))
+    |> pog.execute(store.pool)
+    as "joined_at was set"
+  Nil
+}
+
+/// The store's answer to the chat request.
+pub fn ask(
+  store store: Store,
+  request request: store.ChatRequest,
+) -> ChatAnswer {
+  let assert store.ForChat(answer) =
+    account_store_support.ask(store:, request: store.Chat(request:))
+    as "a chat request is answered with the answer of the chat"
+  answer
+}
+
+/// The store's answer to a chat request asked with the deadline `within_ms` from now.
+pub fn ask_within(
+  store store: Store,
+  request request: store.ChatRequest,
+  within_ms within_ms: Int,
+) -> store.Answer {
+  account_store_support.ask_within(
+    store:,
+    request: store.Chat(request:),
+    within_ms:,
+  )
+}
+
+/// The answers to the requests asked at the same moment, each by a process of its own, in the
+/// order of the requests.
+pub fn ask_together(
+  store store: Store,
+  requests requests: List(store.ChatRequest),
+) -> List(ChatAnswer) {
+  let answers = process.new_subject()
+  list.index_map(requests, fn(request, index) {
+    process.spawn(fn() {
+      process.send(answers, #(index, ask(store:, request:)))
+    })
+  })
+  let received =
+    list.map(requests, fn(_) {
+      open_wait.received(from: answers, what: "every chat request answered")
+    })
+  list.index_map(requests, fn(_, index) {
+    let assert Ok(#(_, answer)) =
+      list.find(received, fn(one) { one.0 == index })
+      as "every request was answered"
+    answer
+  })
+}
+
+/// The join of the character to the channel by name, with the password given or none.
+pub fn join(
+  store store: Store,
+  character character_id: Int,
+  name name: String,
+  password password: Option(String),
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.JoinChatChannel(
+      character_id: store.character_id(character_id),
+      name:,
+      password:,
+    ),
+  )
+}
+
+/// A join the store takes: the membership it answers.
+pub fn joined(
+  store store: Store,
+  character character_id: Int,
+  name name: String,
+) -> ChatMembership {
+  let assert store.ChatJoined(membership:) =
+    join(store:, character: character_id, name:, password: option.None)
+    as "the join is taken"
+  membership
+}
+
+/// The membership a join answers: the character in the channel with the flags.
+pub fn membership(
+  character character_id: Int,
+  channel channel_id: Int,
+  name name: String,
+  owner is_owner: Bool,
+) -> ChatMembership {
+  ChatMembership(
+    character_id: store.character_id(character_id),
+    channel_id:,
+    name:,
+    is_owner:,
+    is_moderator: False,
+    is_muted: False,
+  )
+}
+
+pub fn leave(
+  store store: Store,
+  character character_id: Int,
+  channel channel_id: Int,
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.LeaveChatChannel(
+      character_id: store.character_id(character_id),
+      channel_id:,
+    ),
+  )
+}
+
+pub fn kick(
+  store store: Store,
+  asker asker: Int,
+  channel channel_id: Int,
+  target target: Int,
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.KickChatMember(
+      character_id: store.character_id(asker),
+      channel_id:,
+      target_id: store.character_id(target),
+    ),
+  )
+}
+
+pub fn pass_owner(
+  store store: Store,
+  asker asker: Int,
+  channel channel_id: Int,
+  target target: Int,
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.PassChatOwner(
+      character_id: store.character_id(asker),
+      channel_id:,
+      target_id: store.character_id(target),
+    ),
+  )
+}
+
+pub fn set_moderator(
+  store store: Store,
+  asker asker: Int,
+  channel channel_id: Int,
+  target target: Int,
+  moderator moderator: Bool,
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.SetChatModerator(
+      character_id: store.character_id(asker),
+      channel_id:,
+      target_id: store.character_id(target),
+      moderator:,
+    ),
+  )
+}
+
+pub fn set_mute(
+  store store: Store,
+  asker asker: Int,
+  channel channel_id: Int,
+  target target: Int,
+  muted muted: Bool,
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.SetChatMute(
+      character_id: store.character_id(asker),
+      channel_id:,
+      target_id: store.character_id(target),
+      muted:,
+    ),
+  )
+}
+
+pub fn set_password(
+  store store: Store,
+  asker asker: Int,
+  channel channel_id: Int,
+  password password: Option(String),
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.SetChatPassword(
+      character_id: store.character_id(asker),
+      channel_id:,
+      password:,
+    ),
+  )
+}
+
+/// The memberships the store loads for the characters.
+pub fn load(
+  store store: Store,
+  characters characters: List(Int),
+) -> ChatAnswer {
+  ask(
+    store:,
+    request: store.LoadChatMemberships(character_ids: list.map(
+      characters,
+      store.character_id,
+    )),
+  )
+}
+
+/// The members the store lists for the channel.
+pub fn list_members(store store: Store, channel channel_id: Int) -> ChatAnswer {
+  ask(store:, request: store.ListChatMembers(channel_id:))
+}
+
+/// A channel made by the first of `members` joining it by name and the others after: the
+/// channel's id. The first is its owner and the rest are plain members.
+pub fn channel_of(
+  store store: Store,
+  name name: String,
+  members members: List(Int),
+) -> Int {
+  let assert [owner, ..rest] = members as "a channel has a first member"
+  let made = joined(store:, character: owner, name:)
+  list.each(rest, fn(character_id) {
+    let _member = joined(store:, character: character_id, name:)
+    Nil
+  })
+  made.channel_id
+}

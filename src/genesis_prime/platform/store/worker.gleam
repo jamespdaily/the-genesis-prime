@@ -561,6 +561,7 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Mail(request:) ->
       mail(pool, request)
       |> result.map(store.ForMail)
+    store.Chat(request: _) -> Error(Nil)
     Info(request:) ->
       info(pool, request)
       |> result.map(ForInfo)

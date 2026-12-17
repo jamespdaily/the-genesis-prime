@@ -32,6 +32,8 @@ const table_schemas = [
   #("character_achievement", "character"),
   #("character_action_amp", "character"),
   #("character_action_slot", "character"),
+  #("character_chat_channel", "character"),
+  #("character_chat_member", "character"),
   #("character_currency", "character"),
   #("character_friendship", "character"),
   #("character_item", "character"),
