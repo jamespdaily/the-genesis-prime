@@ -37,6 +37,7 @@ const operation_request_rewards = 16
 
 const day_ms = 86_400_000
 
+// Whole server: the daily login claim: no layer below holds the real socket, the store's claim transaction and the next entry's burst together
 pub fn daily_login_claim_walks_the_real_client_flow_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

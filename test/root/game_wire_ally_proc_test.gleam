@@ -101,6 +101,7 @@ fn heal_starts_in(frames frames: List(Frame)) -> List(#(Int, Int, Int, Int)) {
   )
 }
 
+// Whole server: the spellslinger's cast, the creature's hit and the heal on the ally need the map, the unit, the cast flow and two connections under a listener
 pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a_creature_hurts_it_once_in_two_seconds_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.guard(client_tables.present())

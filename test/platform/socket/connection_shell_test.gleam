@@ -93,6 +93,7 @@ pub fn a_frame_over_the_size_limit_logs_and_stops_test() -> Nil {
 
 // ---- the shell, on a real socket ----
 
+// Whole server: a real connection's shell writes the hello first and a pong for a ping that arrives in two halves
 pub fn a_client_gets_the_hello_and_a_pong_for_its_ping_test() -> Nil {
   use <- owned_test.run(30_000)
   use server <- serving(hello_rule_as_rule(), ask_support.beyond_the_test_ms)
@@ -105,6 +106,7 @@ pub fn a_client_gets_the_hello_and_a_pong_for_its_ping_test() -> Nil {
     as "the pong for 9"
 }
 
+// Whole server: a client's close ends the connection process Ranch lists with a normal end, as the one input after Accepted
 pub fn a_clients_close_ends_the_process_normally_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(rule, taken) = recording(hello_rule_as_rule())
@@ -137,6 +139,7 @@ pub fn a_clients_close_ends_the_process_normally_test() -> Nil {
     as "the client's close was the one input after Accepted"
 }
 
+// Whole server: a write that fails on a socket whose queue holds 64 MiB reaches the rule as WriteFailed, and the later Stop is not carried out, which only a real socket gives
 pub fn a_failed_write_reaches_the_rule_and_the_steps_later_effects_are_not_carried_out_test() -> Nil {
   use <- owned_test.run(60_000)
   // The rule writes 64 MiB to a client that never reads, then 1 KiB, then
@@ -168,6 +171,7 @@ pub fn a_failed_write_reaches_the_rule_and_the_steps_later_effects_are_not_carri
     as "the failed write came back as the next input after Accepted, before anything else"
 }
 
+// Whole server: a rule that crashes ends only its own connection process, and the listener still accepts and greets
 pub fn a_rule_that_crashes_ends_only_its_connection_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(rule, taken) = recording(crash_on_0xee_rule())
@@ -185,6 +189,7 @@ pub fn a_rule_that_crashes_ends_only_its_connection_test() -> Nil {
     as "the listener still accepts and greets"
 }
 
+// Whole server: a connection that crashes leaves a second open connection process answering its ping
 pub fn a_connection_that_crashes_leaves_another_open_connection_running_unchanged_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(rule, taken) = recording(crash_on_0xee_rule())
@@ -396,6 +401,7 @@ type Stalled {
   Stalled(shell: Pid, release: Subject(Nil))
 }
 
+// Whole server: the client's close arrives while a real shell is held between its write for a timer and its next read, and reaches the rule as a close
 pub fn a_close_between_the_shells_write_for_a_timer_and_its_next_read_reaches_the_rule_as_a_close_test() -> Nil {
   use <- owned_test.run(30_000)
   // The replay rule answers timer 1 with a record; this rule also starts timer
@@ -563,6 +569,7 @@ fn start_then_cancel_rule() -> HelloRule {
   )
 }
 
+// Whole server: a timer cancelled in the step that started it is dropped by a real shell though its firing is already in the mailbox
 pub fn a_timer_the_shell_cancelled_never_reaches_the_rule_test() -> Nil {
   use <- owned_test.run(30_000)
   // The scheduler fires every timer at once, as a timer already due when its cancel
@@ -625,6 +632,7 @@ type Scheduled {
   Scheduled(shell: Pid, after_ms: Int)
 }
 
+// Whole server: a real shell carries out the second start of a timer that fired, where one that kept the fired timer would refuse it and end its process
 pub fn a_fired_timer_can_be_started_again_under_its_id_test() -> Nil {
   use <- owned_test.run(30_000)
   // The scheduler fires the 1 ms start at once and only reports the 2 ms start the
@@ -668,6 +676,7 @@ pub fn a_fired_timer_can_be_started_again_under_its_id_test() -> Nil {
 
 // ---- a watched process that ends ----
 
+// Whole server: the socket shell exists only under a listener's connection, which no layer below holds: a rule that watches a process is given the end as the DOWN reason says
 pub fn the_socket_shell_gives_a_watch_ended_input_the_end_kind_of_the_down_test() -> Nil {
   use <- owned_test.run(60_000)
   // A rule that watches a connection gets the end as the DOWN reason says: a stop its supervisor

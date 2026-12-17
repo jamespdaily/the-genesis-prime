@@ -243,6 +243,7 @@ fn counts_of(report: Report) -> Result(List(Counted), Nil) {
   })
 }
 
+// Whole server: the real server boots in its own node and a bot plays the opening, which only a real node shows
 pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_start")
@@ -297,6 +298,7 @@ pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
     as "SIGTERM ends the node with status 0, the bot still connected"
 }
 
+// Whole server: a real node started on a folder with no tables ends with status 1 before its ready line, and its report names the first table file
 pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
@@ -316,6 +318,7 @@ pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil
     as "the report holds the node's last lines, naming the first table file"
 }
 
+// Whole server: the real node started with a record directory fills the health setting and installs the logger handler after the server's primary filters, which only a whole node reaches
 /// Source: `src/genesis_prime.gleam` (`run` fills `health` in and `start` installs the handler
 /// after the two primary-filter calls: the one place both are reached, since `start` is
 /// private) and `genesis_prime_step_runtime_ffi.erl:13-40` (the real server's two primary

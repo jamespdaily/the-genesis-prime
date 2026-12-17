@@ -38,6 +38,7 @@ fn two_players_enter_on(
   two_players_enter(started: started_on(tables:, time:), first_class:, level: 9)
 }
 
+// Whole server: a player's press is answered with 0x7fd, go and finish while a second player in sight reads the same cast, over two connections, the unit and the map
 pub fn a_players_press_is_answered_0x7fd_go_and_finish_and_a_player_in_sight_reads_the_same_cast_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -80,6 +81,7 @@ pub fn a_players_press_is_answered_0x7fd_go_and_finish_and_a_player_in_sight_rea
   login_support.stop(started)
 }
 
+// Whole server: a viewer that enters beside a casting Medic is created the Medic's unit with the cast listed and is written the cast's go and end, through the map
 /// `opcode.0x262.casts` and `cast.target_node_end`: a player that enters beside a Medic
 /// holding the bar of Gamma Rays (Spell4 29874, castTime 1250 ms) is created the Medic's
 /// unit with the cast listed, not yet gone, and named as its cast in progress; the
@@ -154,6 +156,7 @@ pub fn a_viewer_joining_beside_a_casting_player_shows_its_cast_bar_and_writes_it
   login_support.stop(started)
 }
 
+// Whole server: a Stalker's held Shred taps its stages again in the order of the driven clock's global cooldown while a player in sight reads the same casts, over two connections, the unit and the map
 pub fn a_stalkers_held_shred_taps_its_stages_again_and_a_player_in_sight_reads_the_same_casts_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -233,6 +236,7 @@ pub fn a_stalkers_held_shred_taps_its_stages_again_and_a_player_in_sight_reads_t
   login_support.stop(started)
 }
 
+// Whole server: a Stalker's connection that ends mid-hold is removed by the map for a player in sight while the server goes on
 pub fn a_stalkers_connection_ending_mid_hold_removes_it_for_a_player_in_sight_and_the_server_goes_on_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

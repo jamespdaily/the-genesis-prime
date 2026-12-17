@@ -408,6 +408,7 @@ fn stop(serving: Serving) -> Nil {
   application_support.stop(serving.tree)
 }
 
+// Whole server: the ready line and the login's Unavailable answer come from the real server's start against a database that does or does not answer, which no layer below holds
 pub fn a_database_that_does_not_answer_gets_a_warning_no_ready_line_and_a_login_answered_unavailable_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -438,6 +439,7 @@ pub fn a_database_that_does_not_answer_gets_a_warning_no_ready_line_and_a_login_
   stop(serving)
 }
 
+// Whole server: the ready line and the login's Unavailable answer come from the real server's start against a database that does or does not answer, which no layer below holds
 pub fn a_database_that_answers_gets_the_ready_line_once_the_probe_returns_test() -> Nil {
   use <- owned_test.run(60_000)
   let shared = database_support.shared()

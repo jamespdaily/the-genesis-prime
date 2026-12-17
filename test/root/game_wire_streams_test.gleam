@@ -68,6 +68,7 @@ fn moves_only_while_shown(ids ids: List(Int)) -> Bool {
   }).1
 }
 
+// Whole server: the viewer's reads of a walking player's moves come through the map's delayed sends over a real socket, which no layer below holds
 pub fn a_viewer_is_written_every_move_a_walking_player_makes_after_its_0x262_with_the_maps_sends_delayed_150_ms_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.guard(client_tables.present())

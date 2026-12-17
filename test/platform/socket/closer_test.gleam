@@ -24,6 +24,7 @@ import tools/log_capture
 import tools/owned_test
 import unitest
 
+// Whole server: the closer closes real Ranch listeners and logs what it could not close, which only a listener holds
 pub fn a_listener_the_closer_cannot_close_is_logged_as_a_warning_with_the_reason_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("serial")
@@ -64,6 +65,7 @@ pub fn a_listener_the_closer_cannot_close_is_logged_as_a_warning_with_the_reason
     as "and does not say every listener closed"
 }
 
+// Whole server: the closer closes real Ranch listeners and logs what it could not close, which only a listener holds
 pub fn a_listener_whose_supervisor_ends_while_the_close_waits_does_not_stop_the_closer_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("serial")

@@ -142,6 +142,7 @@ pub fn an_ask_reaches_the_rule_as_asked_and_its_reply_reaches_the_asker_test() -
   Nil
 }
 
+// Whole server: a real connection's ask is ended while the gate holds it, so the gate answers an asker that has gone and goes on to answer the next
 pub fn a_reply_to_an_asker_that_stopped_waiting_is_dropped_and_the_process_goes_on_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -213,6 +214,7 @@ pub fn the_trees_stop_arrives_as_stopping_with_the_childs_shutdown_time_from_its
     as "the deadline is the shutdown time from the stop's arrival, on the service's clock, which the stop did not move"
 }
 
+// Whole server: a service whose rule crashes is restarted empty by its supervisor, and an ask a real connection makes meanwhile ends before its answer
 pub fn a_crash_in_the_rule_restarts_it_empty_and_an_ask_made_meanwhile_gets_ended_before_answer_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")

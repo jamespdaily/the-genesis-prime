@@ -231,6 +231,7 @@ const our_modules = [
   "gleam@otp@static_supervisor", "gleam@otp@factory_supervisor",
 ]
 
+// Whole server: a listener's Ranch supervisors and the supervisors of the whole started tree exist only in a started server, which no layer below holds
 pub fn the_ranch_supervisors_of_each_listener_keep_the_pinned_flags_test() -> Nil {
   use <- owned_test.run(30_000)
   let server = ask_support.started_listener(time: driven_time.new())
@@ -276,6 +277,7 @@ pub fn a_supervisor_under_the_pgo_pool_outside_the_table_fails_with_its_name_tes
     as "a supervisor outside the table fails with its name"
 }
 
+// Whole server: a listener's Ranch supervisors and the supervisors of the whole started tree exist only in a started server, which no layer below holds
 pub fn every_supervisor_in_the_started_server_has_a_stated_restart_limit_test() -> Nil {
   use <- owned_test.run(60_000)
   let started = login_support.start(time: driven_time.new())

@@ -60,6 +60,7 @@ fn rows(
   rows
 }
 
+// Whole server: a client that floods after a kill is ended by the game listener's rate and its experience and quest rows are saved before the process stops, across the connection's end and the store
 pub fn a_client_that_floods_after_a_kill_leaves_its_experience_and_quest_rows_in_the_store_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [

@@ -79,6 +79,7 @@ type Watched {
   )
 }
 
+// Whole server: a stop that passes a periodic save's bound is a stop flow across the supervisor's exit, the connection's wait, the character and the store; no layer below holds the lines of the wait and of the end of one stop together
 pub fn a_stop_with_the_lock_held_past_the_bound_logs_the_loss_and_ends_in_time_test() -> Nil {
   use <- owned_test.run(30_000)
   assert shutdown_ms - send_deadline_ms == budget_ms
@@ -173,6 +174,7 @@ pub fn a_stop_with_the_lock_held_past_the_bound_logs_the_loss_and_ends_in_time_t
     as "the tree ended with the stop's reason, after both connections"
 }
 
+// Whole server: a stop that passes a periodic save's bound is a stop flow across the supervisor's exit, the connection's wait, the character and the store; no layer below holds the lines of the wait and of the end of one stop together
 /// A periodic save still waiting when the stop's bound passes is lost with its persistence
 /// unknown, and the end the stop then makes has no time left to save anything. Its line says
 /// that, and no more: the store may still have committed the periodic save after the

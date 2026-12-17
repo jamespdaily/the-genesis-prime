@@ -24,6 +24,7 @@ import unitest
 /// answered then and does not say an answer is right.
 const baseline_file = "test/fixture/vendor_sweep/baseline.tsv"
 
+// Whole server: the gate part holds the 150 stock rows to the baseline with a bot on a real connection beside each vendor, which no layer below holds
 /// The part: the sweep of the seven vendors held to the client and then to the baseline. Each
 /// of the 150 rows is held to the client's words and prices (`vendor_sweep.off_client`): the
 /// buy, the refund inside the window and the plain sale after it, which the driven clock's

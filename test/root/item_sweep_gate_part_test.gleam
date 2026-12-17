@@ -21,6 +21,7 @@ import unitest
 /// answered then and does not say an answer is right.
 const baseline_file = "test/fixture/item_sweep/baseline.tsv"
 
+// Whole server: the run of every item against its baseline is the item sweep's bots on a real connection, which no layer below holds
 /// The run lists one line for each Item2 row the client gives a spell and equals the committed
 /// baseline: a changed line fails, and the table, each note and the wall time are printed
 /// (`item_sweep time`, then `N ms`, N a measured number, so a run over the part's allowance

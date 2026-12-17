@@ -228,6 +228,7 @@ fn notices_in(frames frames: List(Frame)) -> List(DisconnectNotice) {
 
 // ---- 23. a bot asks and decodes ----
 
+// Whole server: a bot's 0x597 lookups of four characters (itself, another in the world, one stored, one unknown) are answered with 0x599 by the connection, the store and the registry over a real socket
 pub fn bot_asks_about_its_own_character_and_decodes_the_0x599_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -363,6 +364,7 @@ fn found(
 
 // ---- 11. the registry decides ----
 
+// Whole server: a character is online by the registry and not by its stored row, which changes when the character leaves the world on a real connection
 pub fn registry_decides_online_not_the_stored_row_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -413,6 +415,7 @@ pub fn registry_decides_online_not_the_stored_row_test() -> Nil {
 
 // ---- 13. a late answer ----
 
+// Whole server: a store answer that comes after the asker's deadline is dropped by a real connection, which ends with 0x036A reason 8 once
 pub fn late_answer_after_the_deadline_sends_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -450,6 +453,7 @@ pub fn late_answer_after_the_deadline_sends_nothing_test() -> Nil {
 
 // ---- 17. a close behind a backlog ----
 
+// Whole server: the client's close reaches a real connection's port while the first of 100 lookups is in flight, which only an armed real socket shows
 pub fn close_behind_a_lookup_backlog_ends_after_the_lookup_in_flight_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -506,6 +510,7 @@ type Stop {
   WhileTheDeadlineRuns
 }
 
+// Whole server: the server's stop while a lookup waits on a locked character table makes the connection tell reason 8 once, write no answer and save the place
 pub fn server_stop_during_a_lookup_saves_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   stopped_during_a_lookup(WhileTheReadRuns)

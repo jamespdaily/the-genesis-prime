@@ -256,6 +256,7 @@ fn start_recording(
   )
 }
 
+// Whole server: a real connection has one writer, a child of the writer supervisor, and the clock is called once for each of its accept, read and close
 pub fn a_connection_is_recorded_input_by_input_with_the_time_its_script_gave_each_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -377,6 +378,7 @@ fn grows(lines: List(wire_recording.Line), closing: Closing) -> Bool {
   |> list.all(fn(pair) { pair.0 < pair.1 })
 }
 
+// Whole server: the server's stop ends a real connection's recording with a closing line naming the server's side
 pub fn a_server_stop_ends_the_recording_from_the_servers_side_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -395,6 +397,7 @@ pub fn a_server_stop_ends_the_recording_from_the_servers_side_test() -> Nil {
   assert closing.by == Server as "the server's stop ended the connection"
 }
 
+// Whole server: a real connection killed after it took Stopping leaves a recording cut after the stop's line, with no closing line
 /// A connection that is killed after it took `Stopping` leaves a recording cut
 /// after the stop's line: the line is written before the rule's step, so the
 /// kill, whenever it comes, finds it on disk, and no closing line follows. The
@@ -449,6 +452,7 @@ pub fn a_connection_killed_after_it_took_stopping_leaves_a_recording_cut_after_t
     as "the header, the accept, its write and the stop, then nothing: killed before it closed"
 }
 
+// Whole server: a real connection whose recording cannot open (a file stands where the folder should be) closes before the accept's effect
 pub fn a_recording_that_cannot_be_written_ends_the_connection_before_the_steps_effects_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -469,6 +473,7 @@ pub fn a_recording_that_cannot_be_written_ends_the_connection_before_the_steps_e
   ask_support.stop(server)
 }
 
+// Whole server: each input of a real connection is recorded with the reading its script's clock gave at its cause, bounded by the test's own readings
 pub fn an_input_is_recorded_with_the_reading_its_scripts_clock_gave_at_its_cause_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -600,6 +605,7 @@ fn handing_settings(
   )
 }
 
+// Whole server: the shell's writer is held before the outcome of its ask is written, which only a listener's connection can show
 pub fn the_writer_a_shell_gives_its_ask_is_held_before_the_ask_is_answered_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -635,6 +641,7 @@ pub fn the_writer_a_shell_gives_its_ask_is_held_before_the_ask_is_answered_test(
     as "and only then made the ask, which the answer follows"
 }
 
+// Whole server: the connection shell gives its asks one writer and ends on a unit's failure notice, which only a listener's connection holds
 pub fn a_shell_gives_each_ask_its_connections_one_writer_and_a_failure_a_unit_reports_ends_the_connection_test() -> Nil {
   use <- owned_test.run(30_000)
   // The shell puts its writer in the request it asks (`Settings.recorded`), as the root does
@@ -742,6 +749,7 @@ fn stop_then_write_rule() -> step.ConnectionRule(Nil, Nil, Nil, Nil, Nil) {
   )
 }
 
+// Whole server: a write the real socket refuses after the rule's stop is marked write_failed in the connection's recording
 pub fn a_write_that_fails_after_the_rules_stop_is_marked_failed_in_the_recording_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder

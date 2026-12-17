@@ -97,6 +97,7 @@ fn closed_by(folder: String) -> List(wire_recording.Side) {
   })
 }
 
+// Whole server: a SIGTERM ends a real node with status 0 through OTP's stop callback and the connection's recording ends with its closing line
 pub fn sigterm_stops_the_server_through_otp_and_its_recording_ends_with_its_closing_line_test() -> Nil {
   use <- owned_test.run(60_000)
   use node, folder <- with_node(Serving)
@@ -117,6 +118,7 @@ pub fn sigterm_stops_the_server_through_otp_and_its_recording_ends_with_its_clos
     as "the application's stop callback ran: the stop went through OTP"
 }
 
+// Whole server: a SIGTERM while the readiness ask waits on a database that does not answer ends a real node with status 0 and no ready line
 /// The node is ended while its readiness ask still waits on a database that does
 /// not answer.
 pub fn sigterm_before_the_ready_line_ends_the_node_with_status_0_no_ready_line_and_no_error_in_its_output_test() -> Nil {
@@ -135,6 +137,7 @@ pub fn sigterm_before_the_ready_line_ends_the_node_with_status_0_no_ready_line_a
     as "no ready line is printed for a server that was stopped"
 }
 
+// Whole server: a SIGTERM before the tree starts ends a real node with status 0 and starts no tree
 pub fn a_sigterm_before_the_tree_starts_ends_the_node_with_status_0_and_no_error_in_its_output_test() -> Nil {
   use <- owned_test.run(60_000)
   use node, folder <- with_node(StoppedBeforeTree)
@@ -155,6 +158,7 @@ pub fn a_sigterm_before_the_tree_starts_ends_the_node_with_status_0_and_no_error
     as "no connection was made, so no recording is left without its closing line"
 }
 
+// Whole server: a SIGTERM while the readiness probe waits on a suspended Sessions ends a real node with status 0 and prints no ready line
 pub fn sigterm_while_the_probe_is_slow_prints_no_ready_line_test() -> Nil {
   use <- owned_test.run(60_000)
   use node, _folder <- with_node(SlowStop)
@@ -168,6 +172,7 @@ pub fn sigterm_while_the_probe_is_slow_prints_no_ready_line_test() -> Nil {
     as "the probe answered after the stop had begun and the tree was still ending: no ready line"
 }
 
+// Whole server: a tree that ends with shutdown while the node is not stopping ends the real node with status 1, so the host restarts it
 pub fn a_tree_that_gives_up_while_the_node_runs_ends_the_node_with_status_1_test() -> Nil {
   use <- owned_test.run(60_000)
   use node, _folder <- with_node(GivesUp)
@@ -180,6 +185,7 @@ pub fn a_tree_that_gives_up_while_the_node_runs_ends_the_node_with_status_1_test
     as "the node says why it ended"
 }
 
+// Whole server: a node that prints nothing more by the wait limit is killed and what it printed is kept, which only a real node shows
 /// A node that neither prints a line nor ends by the age the wait names is killed and what it
 /// printed is kept: the wait of a test that reports a hung node (`real_start_test.expect_output`).
 pub fn a_node_that_prints_nothing_for_the_wait_limit_is_ended_and_reported_test() -> Nil {

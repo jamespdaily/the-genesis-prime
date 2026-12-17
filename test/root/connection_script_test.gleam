@@ -124,6 +124,7 @@ pub fn the_servers_scheduler_sends_the_timer_to_the_subject_after_its_time_test(
     as "the timer's message names the timer and the reference of its start"
 }
 
+// Whole server: the server's own script feeds the recorder of a real connection, each input with the node's monotonic reading taken at its cause
 /// The server's own script (`script.operating_system`) feeds the recorder: each
 /// input is recorded with the node's monotonic reading taken at its cause.
 pub fn the_servers_script_gives_the_recorder_readings_between_the_tests_own_test() -> Nil {
@@ -234,6 +235,7 @@ fn one_session(server: ask_support.Server) -> BitArray {
   <<accepted:bits, read:bits>>
 }
 
+// Whole server: a given script gives the same bytes on two connections of a real listener
 pub fn a_given_script_gives_the_same_bytes_twice_test() -> Nil {
   use <- owned_test.run(30_000)
   let now = Now(monotonic_ms: -9, filetime: 123_456_789_012_345_678)
@@ -256,6 +258,7 @@ pub fn a_given_script_gives_the_same_bytes_twice_test() -> Nil {
   ask_support.stop(server)
 }
 
+// Whole server: each connection of one listener takes a script of its own, which shows in the time its records hold
 pub fn two_connections_of_one_listener_each_take_a_script_of_their_own_test() -> Nil {
   use <- owned_test.run(30_000)
   // Each call of `scripts` makes a script whose time is the number it drew,
@@ -293,6 +296,7 @@ fn accepted_script(record: BitArray) -> #(BitArray, Now) {
   #(seed, Now(monotonic_ms:, filetime:))
 }
 
+// Whole server: a listener that has no script to give closes the real connection with no accept's write
 pub fn a_connection_with_no_script_to_take_is_closed_and_takes_no_input_test() -> Nil {
   use <- owned_test.run(30_000)
   let server = start_script_rule(fn() { Error(Nil) })
@@ -309,6 +313,7 @@ pub fn a_connection_with_no_script_to_take_is_closed_and_takes_no_input_test() -
 
 // ---- timers through the script's scheduler ----
 
+// Whole server: a real shell starts a timer through the script's scheduler, and it fires when the scheduler says
 pub fn a_timer_starts_through_the_scripts_scheduler_and_fires_when_the_script_says_test() -> Nil {
   use <- owned_test.run(30_000)
   let started = process.new_subject()
@@ -494,6 +499,7 @@ fn accepted_id(client: mug.Socket) -> Int {
   number
 }
 
+// Whole server: a message delivered to a real shell between the parts of a recorded read waits in its mailbox until the whole read was taken
 pub fn a_message_delivered_between_the_parts_of_a_recorded_read_is_taken_after_the_read_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -533,6 +539,7 @@ pub fn a_message_delivered_between_the_parts_of_a_recorded_read_is_taken_after_t
   ask_support.stop(server)
 }
 
+// Whole server: a read that a real socket delivers in parts reaches the rule as one input, and the shell took no input for the first part
 pub fn a_recorded_read_the_socket_delivers_in_parts_reaches_the_rule_as_one_input_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -579,6 +586,7 @@ pub fn a_recorded_read_the_socket_delivers_in_parts_reaches_the_rule_as_one_inpu
   ask_support.stop(server)
 }
 
+// Whole server: a stop reaches a real shell while it holds part of a read, and it is the next input, the held part never being one
 pub fn a_stop_while_the_shell_holds_part_of_a_read_reaches_the_rule_as_stopping_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -615,6 +623,7 @@ pub fn a_stop_while_the_shell_holds_part_of_a_read_reaches_the_rule_as_stopping_
   assert closing.by == Server
 }
 
+// Whole server: a real shell's 5 s bound on a held read counts from its first part however many parts and exits of other processes come
 pub fn a_shell_that_waits_for_the_rest_of_a_read_gives_up_when_the_bound_its_first_part_started_fires_however_many_parts_come_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -688,6 +697,7 @@ pub fn a_shell_that_waits_for_the_rest_of_a_read_gives_up_when_the_bound_its_fir
   ask_support.stop(server)
 }
 
+// Whole server: a read that a real shell gets whole in parts starts one bound and cancels it when the read is complete, and a stale firing is dropped
 pub fn a_read_that_comes_whole_in_parts_starts_one_bound_and_cancels_it_when_the_read_is_complete_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -853,6 +863,7 @@ fn watching_two_units() -> #(ask_support.Server, mug.Socket, Subject(Hook)) {
   #(server, client, hooks)
 }
 
+// Whole server: a real connection shell counts a tell to its own unit as work in flight and balances it when the delivery finds no process
 pub fn the_connection_shell_balances_a_dispatch_to_its_own_unit_when_the_delivery_finds_no_process_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(server, client, hooks) = watching_two_units()

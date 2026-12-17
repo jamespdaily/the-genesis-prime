@@ -67,6 +67,7 @@ fn outcome_of(
   )
 }
 
+// Whole server: the guardian fight is a Medic bot on a real connection to a server of its own, which no layer below holds
 pub fn the_medic_plan_kills_a_difficulty_4_tank_guardian_before_it_kills_the_medic_test() -> Nil {
   use <- owned_test.run(60_000)
   let assert Ok(plan) =

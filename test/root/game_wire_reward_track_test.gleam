@@ -23,6 +23,7 @@ import support/game_wire_support.{new_player_at_level, send_play}
 import support/login_support
 import tools/owned_test
 
+// Whole server: the Contracts window's reward tracks at a play: the 0x7D3 and 0x252 after the quest log, read from a character's stored rows, need the store and the connection together under a listener
 pub fn the_whole_server_sends_the_contract_tracks_at_a_play_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

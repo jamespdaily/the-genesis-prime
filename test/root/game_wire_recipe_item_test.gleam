@@ -63,6 +63,7 @@ fn ids(frames frames: List(Frame)) -> List(Int) {
   list.map(frames, fn(frame) { frame.message_id })
 }
 
+// Whole server: the recipe item, a new item flow: the press's one store request that spends the item and saves the recipe, the 0x085F, and the refusal of a second copy need a real connection and a real database
 pub fn a_recipe_item_teaches_through_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

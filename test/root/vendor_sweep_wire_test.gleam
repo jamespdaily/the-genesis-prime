@@ -20,6 +20,7 @@ const dominion = 166
 
 const ingavak = 28_739
 
+// Whole server: a bot with 0 credits at a vendor on a real connection is refused every offered line with code 20, and the sale is not tried
 /// The same vendor and a character with 0 credits: every offered line is refused with code 20
 /// (not enough cash), the sale of what was not bought is not tried, and the one line that is
 /// not offered stays so.
@@ -39,6 +40,7 @@ pub fn a_character_without_credits_is_refused_every_buy_test() -> Nil {
   })
 }
 
+// Whole server: a bot of the other faction at a vendor on a real connection is refused the window with code 62, and the sweep goes on
 /// A Dominion character at an Exile vendor (faction 171): the client's check refuses the
 /// window with code 62 (the existing vendor facts: a vendor that is hostile to the player), the
 /// sweep records that as a line of every row, and the sale is not tried.

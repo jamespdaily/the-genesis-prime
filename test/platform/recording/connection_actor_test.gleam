@@ -209,6 +209,7 @@ pub fn the_connections_erlang_file_exports_only_ranch_and_socket_calls_test() ->
 
 // ---- starting ----
 
+// Whole server: fifty real clients connect at once to one listener, so only a listener holds the accept of each
 pub fn fifty_clients_that_connect_at_once_each_get_their_first_reply_test() -> Nil {
   use <- owned_test.run(60_000)
   let server = start(None)
@@ -224,6 +225,7 @@ pub fn fifty_clients_that_connect_at_once_each_get_their_first_reply_test() -> N
   ask_support.stop(server)
 }
 
+// Whole server: plain and reset hang-ups arrive at a listener's connection process, which only a real socket produces
 /// This test guards the quiet ending of a connection whose client closes or
 /// resets before its first read, not the handshake's own assertion, which the
 /// two hand-over tests catch. It reads the whole node's log and attributes a
@@ -360,6 +362,7 @@ pub fn a_parent_that_stops_before_the_handshake_ends_the_connection_with_no_reco
 
 // ---- memory ----
 
+// Whole server: the shell's heap is that of a process Ranch started under a listener
 pub fn a_connection_keeps_its_waiting_messages_off_its_heap_test() -> Nil {
   use <- owned_test.run(30_000)
   let server = start(None)
@@ -371,6 +374,7 @@ pub fn a_connection_keeps_its_waiting_messages_off_its_heap_test() -> Nil {
   ask_support.stop(server)
 }
 
+// Whole server: the size of a read comes from the socket a listener's connection holds
 pub fn no_read_a_rule_takes_holds_more_than_16384_bytes_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
@@ -407,6 +411,7 @@ pub fn no_read_a_rule_takes_holds_more_than_16384_bytes_test() -> Nil {
   ask_support.stop(server)
 }
 
+// Whole server: the socket's buffer is an option of a socket a listener accepted
 pub fn a_connections_socket_buffer_is_16384_bytes_test() -> Nil {
   use <- owned_test.run(30_000)
   let server = start(None)
@@ -420,6 +425,7 @@ pub fn a_connections_socket_buffer_is_16384_bytes_test() -> Nil {
 
 // ---- other processes' exits ----
 
+// Whole server: an exit signal reaches the connection process Ranch started under a listener
 pub fn an_exit_from_a_process_that_is_not_the_parent_gives_no_input_and_no_warning_test() -> Nil {
   use <- owned_test.run(30_000)
   let server = start(None)
@@ -447,6 +453,7 @@ pub fn an_exit_from_a_process_that_is_not_the_parent_gives_no_input_and_no_warni
 
 // ---- the log ----
 
+// Whole server: the log line names the connection and the peer address of an accepted socket
 pub fn a_line_the_rule_logs_carries_the_connection_and_the_peer_address_test() -> Nil {
   use <- owned_test.run(30_000)
   let server = start(None)
@@ -462,6 +469,7 @@ pub fn a_line_the_rule_logs_carries_the_connection_and_the_peer_address_test() -
   ask_support.stop(server)
 }
 
+// Whole server: the crash report names the connection and the peer address of an accepted socket
 pub fn a_crash_report_carries_the_connection_and_the_peer_address_test() -> Nil {
   use <- owned_test.run(30_000)
   let server = start(None)
@@ -475,6 +483,7 @@ pub fn a_crash_report_carries_the_connection_and_the_peer_address_test() -> Nil 
     as "the crash report names the connection and the client's address"
 }
 
+// Whole server: the crash report of a connection process under a listener leaves out its mailbox
 pub fn a_crash_report_leaves_out_the_messages_waiting_in_the_mailbox_test() -> Nil {
   use <- owned_test.run(30_000)
   use <- unitest.tag("serial")
@@ -525,6 +534,7 @@ fn first_error(lines: Subject(Line)) -> Line {
 
 // ---- stopping ----
 
+// Whole server: the recording is written by the server's connection under a listener and cut at a crash
 pub fn a_crash_leaves_the_recording_without_its_closing_line_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder

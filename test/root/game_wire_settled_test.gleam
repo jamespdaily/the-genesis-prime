@@ -50,6 +50,7 @@ fn walker_removed(frames frames: List(Frame)) -> Bool {
   list.contains(game_client.removals_in(frames:), walker)
 }
 
+// Whole server: a settled read waits for a map's send held inside the started tree, which a read to a pong misses
 pub fn a_settled_read_holds_news_a_map_sends_slowly_that_a_read_to_a_pong_misses_test() -> Nil {
   use <- owned_test.run(10_000)
   // The map holds its send until the test opens the gate, so the pong read's absence is not
@@ -110,6 +111,7 @@ pub fn a_settled_read_holds_news_a_map_sends_slowly_that_a_read_to_a_pong_misses
   )
 }
 
+// Whole server: a forwarder that holds the map's sends is no participant of the started tree's clock, so a settled read misses what it holds back
 pub fn a_settled_read_misses_news_a_process_outside_the_clock_holds_back_test() -> Nil {
   use <- owned_test.run(10_000)
   // The forwarder holds the map's sends until the test opens the gate.
@@ -138,6 +140,7 @@ pub fn a_settled_read_misses_news_a_process_outside_the_clock_holds_back_test() 
   login_support.stop(started)
 }
 
+// Whole server: a settled wait on the started tree for a frame that never comes fails naming the frame and why the participants are quiet
 pub fn a_settled_wait_for_a_frame_that_never_comes_fails_naming_the_frame_test() -> Nil {
   use <- owned_test.run(10_000)
   let time = driven_time.new()
@@ -168,6 +171,7 @@ pub fn a_settled_wait_for_a_frame_that_never_comes_fails_naming_the_frame_test()
   login_support.stop(started)
 }
 
+// Whole server: every process the started server tree holds is a participant of the clock or named as outside it, which only the started tree shows
 pub fn every_process_the_server_tree_starts_is_a_participant_or_named_as_outside_the_clock_test() -> Nil {
   use <- owned_test.run(10_000)
   let time = driven_time.new()
