@@ -4,11 +4,14 @@
 //// database of its own with some characters, and the requests of the chat asked of a store. The
 //// columns are those of `priv/migrations/0092_chat_channel.sql`.
 
+import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store.{
   type AccountId, type ChatAnswer, type ChatMembership, ChatMembership,
 }
+import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
@@ -145,6 +148,22 @@ pub fn row_of(
     })
     as "the character has one row in the channel"
   row
+}
+
+/// Whether the character's row is in the character table.
+pub fn character_exists(
+  store store: Store,
+  character character_id: Int,
+) -> Bool {
+  let assert [count] =
+    read(
+      store:,
+      sql: "select count(*)::int from \"character\".\"character\" where character_id = "
+        <> int.to_string(character_id),
+      decoder: decode.at([0], decode.int),
+    )
+    as "a count is one row"
+  count == 1
 }
 
 /// The characters that own the channel: one when it is whole.
@@ -286,6 +305,68 @@ pub fn ask_together(
       as "every request was answered"
     answer
   })
+}
+
+/// What a request asked with `start` came to: its answer, or the end of its worker before one.
+pub type Outcome {
+  Answered(store.Answer)
+  WorkerEnded
+}
+
+/// Starts the request on a worker of the store and returns at once; `outcome` waits for what
+/// it came to.
+pub fn start(
+  store store: Store,
+  request request: store.Request,
+) -> process.Selector(Outcome) {
+  let replies = process.new_subject()
+  let assert Ok(ToWorker(pid)) =
+    worker.ask(
+      store.name,
+      request,
+      account_store_support.ask_deadline(),
+      fn(answer) { process.send(replies, answer) },
+    )
+    as "the store started a worker"
+  process.new_selector()
+  |> process.select_map(replies, Answered)
+  |> process.select_specific_monitor(process.monitor(pid), fn(_down) {
+    WorkerEnded
+  })
+}
+
+/// What a request started with `start` came to, waiting for it.
+pub fn outcome(started started: process.Selector(Outcome)) -> Outcome {
+  open_wait.selected(
+    selector: started,
+    what: "a request's answer or the end of its worker",
+  )
+}
+
+/// The key of the advisory lock the gate of `gate_member_updates` waits for.
+pub const gate_key = 2377
+
+/// Makes every update of the member row of the character wait, before the row is written, for
+/// the advisory lock `gate_key` in shared mode, so a test that holds it in exclusive mode
+/// (`table_lock_support`) holds a request that changes that row after the statement that
+/// decided on it has read its snapshot. The statements that wait show in
+/// `load_wait_lock.waiting`. The database is the test's own.
+pub fn gate_member_updates(
+  store store: Store,
+  character character_id: Int,
+) -> Nil {
+  run(
+    store:,
+    sql: "create function chat_gate() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock_shared("
+      <> int.to_string(gate_key)
+      <> "); return new; end $$",
+  )
+  run(
+    store:,
+    sql: "create trigger chat_gate before update on \"character\".character_chat_member for each row when (old.character_id = "
+      <> int.to_string(character_id)
+      <> ") execute function chat_gate()",
+  )
 }
 
 /// The join of the character to the channel by name, with the password given or none.

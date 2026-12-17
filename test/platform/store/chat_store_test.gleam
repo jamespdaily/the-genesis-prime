@@ -31,11 +31,13 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import load/load_wait_lock
 import platform/store/account_store_support
 import platform/store/relay
 import pog
-import support/chat_store_support.{type Cast, Cast}
+import support/chat_store_support.{type Cast, Answered, Cast, WorkerEnded}
 import support/database_support
+import support/event_wait
 import support/number_support
 import support/table_lock_support
 import tools/owned_test
@@ -1732,6 +1734,180 @@ pub fn deleting_the_last_members_character_deletes_the_channel_test() -> Nil {
   assert chat_store_support.channels(store:) == []
     as "the channel with no member is deleted"
   assert chat_store_support.rows(store:) == [] as "and no member stands"
+  account_store_support.stop(store)
+}
+
+/// A transaction of the test's own that takes the channel's row lock, as a leave, a kick or a
+/// join does, runs `work` and holds what it took until released.
+fn hold_channel(
+  cast cast: Cast,
+  channel channel: Int,
+  work work: fn(pog.Connection) -> Nil,
+) -> table_lock_support.Lock {
+  table_lock_support.hold_open(pool: cast.store.pool, work: fn(connection) {
+    let assert Ok(_) =
+      pog.query(
+        "select channel_id from \"character\".character_chat_channel where channel_id = $1 for no key update",
+      )
+      |> pog.parameter(pog.int(channel))
+      |> pog.execute(connection)
+      as "the channel's row was locked"
+    work(connection)
+  })
+}
+
+/// The delete of the character, started and not waited for.
+fn start_delete(
+  cast cast: Cast,
+  character character: Int,
+) -> process.Selector(chat_store_support.Outcome) {
+  chat_store_support.start(
+    store: cast.store,
+    request: Select(DeleteCharacter(cast.account, store.character_id(character))),
+  )
+}
+
+fn waits_for_a_lock(cast cast: Cast, what what: String) -> Nil {
+  event_wait.until(what, fn() {
+    load_wait_lock.waiting(pool: cast.store.pool) >= 1
+  })
+}
+
+pub fn a_delete_waits_for_a_leave_in_flight_and_leaves_no_empty_channel_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The test's holder, the delete's worker and the test's own count take three connections.
+  let cast = chat_store_support.cast(pool_size: 3, characters: 2)
+  let store = cast.store
+  let owner = chat_store_support.nth(cast:, index: 0)
+  let member = chat_store_support.nth(cast:, index: 1)
+  let channel =
+    chat_store_support.channel_of(store:, name: "Guild", members: [
+      owner,
+      member,
+    ])
+  // The member's leave is in flight: it holds the channel and has deleted the member's row.
+  let leave =
+    hold_channel(cast:, channel:, work: fn(connection) {
+      let assert Ok(_) =
+        pog.query(
+          "delete from \"character\".character_chat_member where channel_id = $1 and character_id = $2",
+        )
+        |> pog.parameter(pog.int(channel))
+        |> pog.parameter(pog.int(member))
+        |> pog.execute(connection)
+        as "the member's row was deleted"
+      Nil
+    })
+  let deleted = start_delete(cast:, character: owner)
+  waits_for_a_lock(cast:, what: "the delete to wait for the leave")
+  table_lock_support.release_lock(leave)
+  assert chat_store_support.outcome(started: deleted)
+    == Answered(store.ForSelect(Deleted(CharacterDeleted)))
+    as "the owner's character is deleted"
+  assert chat_store_support.channels(store:) == []
+    as "the channel the two of them left has no member and is gone, its name free"
+  assert chat_store_support.rows(store:) == [] as "and no member row stands"
+  account_store_support.stop(store)
+}
+
+pub fn a_join_in_flight_is_not_lost_when_the_last_members_character_is_deleted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = chat_store_support.cast(pool_size: 3, characters: 2)
+  let store = cast.store
+  let last = chat_store_support.nth(cast:, index: 0)
+  let joiner = chat_store_support.nth(cast:, index: 1)
+  let channel =
+    chat_store_support.channel_of(store:, name: "Guild", members: [last])
+  // The joiner's join is in flight: it holds the channel and has added the member's row.
+  let join =
+    hold_channel(cast:, channel:, work: fn(connection) {
+      let assert Ok(_) =
+        pog.query(
+          "insert into \"character\".character_chat_member (channel_id, character_id) values ($1, $2)",
+        )
+        |> pog.parameter(pog.int(channel))
+        |> pog.parameter(pog.int(joiner))
+        |> pog.execute(connection)
+        as "the joiner's row was added"
+      Nil
+    })
+  let deleted = start_delete(cast:, character: last)
+  waits_for_a_lock(cast:, what: "the delete to wait for the join")
+  table_lock_support.release_lock(join)
+  assert chat_store_support.outcome(started: deleted)
+    == Answered(store.ForSelect(Deleted(CharacterDeleted)))
+    as "the last member's character is deleted"
+  assert chat_store_support.rows(store:)
+    == [
+      chat_store_support.Row(
+        channel_id: channel,
+        character_id: joiner,
+        is_owner: True,
+        is_moderator: False,
+        is_muted: False,
+      ),
+    ]
+    as "the joiner, told they joined, is in the channel and owns it"
+  account_store_support.stop(store)
+}
+
+pub fn a_pass_to_a_character_being_deleted_is_answered_not_a_crash_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The test's gate, the pass's worker, the delete's worker and the test's own count take four
+  // connections.
+  let cast = chat_store_support.cast(pool_size: 4, characters: 2)
+  let store = cast.store
+  let owner = chat_store_support.nth(cast:, index: 0)
+  let target = chat_store_support.nth(cast:, index: 1)
+  let channel =
+    chat_store_support.channel_of(store:, name: "Guild", members: [
+      owner,
+      target,
+    ])
+  chat_store_support.gate_member_updates(store:, character: owner)
+  // The gate holds the pass after its first statement has read the target's row and before it
+  // changes the owner's.
+  let gate =
+    table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
+      let assert Ok(_) =
+        pog.query(
+          "select count(*) from (select pg_advisory_xact_lock("
+          <> int.to_string(chat_store_support.gate_key)
+          <> ")) as taken",
+        )
+        |> pog.execute(connection)
+        as "the gate was taken"
+      Nil
+    })
+  let passed =
+    chat_store_support.start(
+      store:,
+      request: store.Chat(request: store.PassChatOwner(
+        character_id: store.character_id(owner),
+        channel_id: channel,
+        target_id: store.character_id(target),
+      )),
+    )
+  waits_for_a_lock(cast:, what: "the pass to wait at the gate")
+  let deleted = start_delete(cast:, character: target)
+  // The delete either waits for the pass, which holds the channel, or goes through.
+  event_wait.until("the delete to wait or to be through", fn() {
+    load_wait_lock.waiting(pool: store.pool) >= 2
+    || !chat_store_support.character_exists(store:, character: target)
+  })
+  table_lock_support.release_lock(gate)
+  let pass = chat_store_support.outcome(started: passed)
+  assert pass == Answered(store.ForChat(ChatDone))
+    || pass == Answered(store.ForChat(ChatRefused(NotChatMember)))
+    as "the pass is answered, done if it came first and not a member if the delete did"
+  assert pass != WorkerEnded as "the pass's worker did not crash"
+  assert chat_store_support.outcome(started: deleted)
+    == Answered(store.ForSelect(Deleted(CharacterDeleted)))
+    as "the target's character is deleted"
+  assert chat_store_support.owners_of(store:, channel:) == [owner]
+    as "the channel has one owner, the old one, whichever came first"
+  assert list.length(chat_store_support.rows_of(store:, channel:)) == 1
+    as "and the deleted character has no row"
   account_store_support.stop(store)
 }
 
