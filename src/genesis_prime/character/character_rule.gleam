@@ -4288,7 +4288,7 @@ fn roll_requested(
     Ok(range) ->
       draws_or(
         state:,
-        count: 4,
+        count: random.word_bytes,
         waiting: character.WaitingRoll(realm: own_realm, range:),
         otherwise: fn(state) { #(state, []) },
       )
@@ -4313,12 +4313,7 @@ fn roll_drawn(
           result: roll.result(range:, word:),
         ),
       ])
-    [] -> #(state, [
-      Log(
-        level: LogWarning,
-        text: "the host drew no word for a random roll, so it is not answered",
-      ),
-    ])
+    [] -> panic as "the host draws the word a roll asks for"
   }
 }
 

@@ -57,6 +57,29 @@ fn as_sent(recorded: Recorded) -> BitArray {
   }
 }
 
+pub fn a_random_roll_is_handled_with_the_group_gap_stated_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use <- unitest.tag("coverage")
+  let routing = coverage_support.engine_named("Client message routing")
+  let assert Measured(types:, ..) =
+    measurement.from_values(
+      engine: routing,
+      values: sent_message.all(),
+      starting: [],
+    )
+    as "the routing engine is measured over the ids the client sends"
+  let assert Ok(TypeLine(status:, ..)) =
+    list.find(types, fn(line) { line.type_number == 0x071B })
+    as "0x071B is an id the client sends"
+  let assert HandledWithGap(reason:, fact_key:, ..) = status
+    as "0x071B is handled with a stated gap: the result goes to the roller only"
+  assert fact_key == "0x14040aa40"
+    as "the gap names the client's print of a group member's roll"
+  assert string.contains(reason, "roller only")
+    as { "the reason says who is not told (" <> reason <> ")" }
+  assert !string.contains(reason, "#") as "the reason names no issue"
+}
+
 pub fn dropped_ids_are_handled_and_the_missing_replies_are_stated_test() -> Nil {
   use <- owned_test.run(30_000)
   use <- unitest.tag("coverage")

@@ -17,10 +17,14 @@
 ////   number, from a word of the connection's own random stream, so a replay of a seed rolls the
 ////   same numbers. The answer names the session's own realm and character whatever identity the
 ////   request holds, since the client sends zeros there.
+//// - Gap: the result is written to the roller only. The client also prints the roll of a member
+////   of the player's current group under the member's name (`0x14040aa40`), and the members of
+////   the roller's group are not told, since groups are not built.
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/random_roll_result.{RandomRollResult}
+import genesis_prime/platform/random
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/int
 
@@ -52,7 +56,7 @@ pub fn range(request request: RandomRollRequest) -> Result(Range, Refusal) {
 /// over the range's `max - min + 1` numbers, so 0 gives the minimum and the highest word the
 /// maximum.
 pub fn result(range range: Range, word word: Int) -> Int {
-  range.min + word * { range.max - range.min + 1 } / 4_294_967_296
+  range.min + random.scaled(word:, count: range.max - range.min + 1)
 }
 
 /// The line that logs a refused request.
