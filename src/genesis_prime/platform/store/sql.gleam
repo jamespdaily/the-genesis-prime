@@ -6502,6 +6502,59 @@ from written;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_support_report` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_support_report.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveSupportReportRow {
+  SaveSupportReportRow(report_id: Int)
+}
+
+/// Stores one bug report or suggestion of the character `$2` and returns the new row's id. `$1`
+/// is the kind ('bug' or 'suggestion'). A subcategory, a unit or a quest the client sent as 0
+/// (`$3`, `$4`, `$5`) is stored as null, for none. A text or a combination of kind and
+/// subcategory the table's checks refuse stores nothing and fails with the check's name; so does
+/// a character that is gone.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_support_report(
+  db: pog.Connection,
+  arg_1: String,
+  arg_2: Int,
+  arg_3: Int,
+  arg_4: Int,
+  arg_5: Int,
+  arg_6: String,
+) -> Result(pog.Returned(SaveSupportReportRow), pog.QueryError) {
+  let decoder = {
+    use report_id <- decode.field(0, decode.int)
+    decode.success(SaveSupportReportRow(report_id:))
+  }
+
+  "-- Stores one bug report or suggestion of the character `$2` and returns the new row's id. `$1`
+-- is the kind ('bug' or 'suggestion'). A subcategory, a unit or a quest the client sent as 0
+-- (`$3`, `$4`, `$5`) is stored as null, for none. A text or a combination of kind and
+-- subcategory the table's checks refuse stores nothing and fails with the check's name; so does
+-- a character that is gone.
+insert into support_report (kind, character_id, subcategory_id, unit_id, quest_id, text)
+values ($1, $2, nullif($3::int, 0), nullif($4::bigint, 0), nullif($5::bigint, 0), $6)
+returning report_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.text(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `select_one` query
 /// defined in `./src/genesis_prime/platform/store/sql/select_one.sql`.
 ///

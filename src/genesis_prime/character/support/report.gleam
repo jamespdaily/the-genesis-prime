@@ -9,13 +9,17 @@
 //// ```
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{type BugReport}
 import genesis_prime/data/message/suggestion.{type Suggestion}
 import genesis_prime/data/table/bug_subcategory
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
-import gleam/option.{type Option}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
 
 /// The most UTF-16 units a report's text holds: a marked guess. The client's own code caps
 /// nothing; the stock bug window disables its send button above 500 characters
@@ -68,29 +72,113 @@ pub type Plan {
   Save(draft: Draft)
 }
 
-/// What the rule does with the client's request: the stub decides nothing, and reads the table
-/// of the subcategories so that the server loads it.
-pub fn plan(asked _asked: Asked, tables tables: table_store.Tables) -> Plan {
-  let _subcategories = bug_subcategory.all(tables)
-  Settled(effects: [])
+/// What the rule does with the client's request. A bug report's subcategory must be a row of the
+/// client's BugSubcategory table (the client's report window offers those and no other; the
+/// value 0 is no row); the text of either kind must be 1 to `text_units` UTF-16 units. A refusal
+/// is a warning and asks nothing, a request that passes is a draft for the store, where the
+/// client's 0 for a unit or a quest means none.
+pub fn plan(asked asked: Asked, tables tables: table_store.Tables) -> Plan {
+  case asked {
+    ReportsBug(message:) ->
+      case
+        bug_subcategory.get(
+          tables:,
+          id: id.BugSubcategoryId(message.subcategory_id),
+        )
+      {
+        Error(Nil) ->
+          refused(
+            "a bug report names the subcategory "
+            <> int.to_string(message.subcategory_id)
+            <> ", which the client's table does not hold",
+          )
+        Ok(_) ->
+          checked(
+            text: message.description,
+            draft: Draft(
+              kind: store.BugKind,
+              subcategory_id: Some(message.subcategory_id),
+              unit_id: none_when_zero(message.unit_id),
+              quest_id: none_when_zero(message.quest_id),
+              text: message.description,
+            ),
+          )
+      }
+    Suggests(message:) ->
+      checked(
+        text: message.text,
+        draft: Draft(
+          kind: store.SuggestionKind,
+          subcategory_id: None,
+          unit_id: None,
+          quest_id: None,
+          text: message.text,
+        ),
+      )
+  }
 }
 
-/// The store's ask for the draft from the character `character_id`: the stub asks for nothing.
+/// The draft when its text is 1 to `text_units` units, a refusal when not.
+fn checked(text text: String, draft draft: Draft) -> Plan {
+  let units = list.length(bit_stream.utf16_units(text))
+  case units {
+    0 -> refused("the text is empty")
+    units if units > text_units ->
+      refused(
+        "the text holds "
+        <> int.to_string(units)
+        <> " UTF-16 units, over the "
+        <> int.to_string(text_units)
+        <> " the server keeps",
+      )
+    _ -> Save(draft:)
+  }
+}
+
+fn refused(why: String) -> Plan {
+  Settled(effects: [
+    Log(level: step.LogWarning, text: "report refused: " <> why),
+  ])
+}
+
+/// The client sends 0 for no unit and for no quest.
+fn none_when_zero(number: Int) -> Option(Int) {
+  case number {
+    0 -> None
+    number -> Some(number)
+  }
+}
+
+/// The store's ask for the draft from the character `character_id`.
 pub fn save_request(
-  draft _draft: Draft,
+  draft draft: Draft,
   character_id character_id: store.CharacterId,
 ) -> store.Request {
   store.Support(request: store.SaveReport(
     character_id:,
-    kind: store.BugKind,
-    subcategory_id: option.None,
-    unit_id: option.None,
-    quest_id: option.None,
-    text: "",
+    kind: draft.kind,
+    subcategory_id: draft.subcategory_id,
+    unit_id: draft.unit_id,
+    quest_id: draft.quest_id,
+    text: draft.text,
   ))
 }
 
-/// What the answer to the save leads to: the stub logs nothing.
-pub fn saved(answer _answer: store.SupportAnswer) -> List(Effect) {
-  []
+/// What the answer to the save leads to: a saved report is logged at info level, a refusal of the
+/// row as an error, since the rule checked what the table's checks hold.
+pub fn saved(answer answer: store.SupportAnswer) -> List(Effect) {
+  case answer {
+    store.ReportSaved(report_id:) -> [
+      Log(
+        level: step.LogInfo,
+        text: "report " <> int.to_string(report_id) <> " saved",
+      ),
+    ]
+    store.ReportRefused(constraint:) -> [
+      Log(
+        level: step.LogError,
+        text: "the store refused a report for the constraint " <> constraint,
+      ),
+    ]
+  }
 }
