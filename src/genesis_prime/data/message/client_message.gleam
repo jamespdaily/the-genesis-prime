@@ -170,6 +170,7 @@ import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
 import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
 import genesis_prime/data/message/watchdog_report.{type WatchdogReport}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_message.{type WorldMessage}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
@@ -216,6 +217,7 @@ pub type ClientMessage {
   FellBelowFloor(message: FellBelowFloor)
   SendChatLine(message: SendChatLine)
   SendWhisper(message: SendWhisper)
+  WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
   CastActivate(message: CastActivate)
   CastBindPoint(message: CastBindPoint)
@@ -375,6 +377,7 @@ pub fn decode(
     0x00FC -> decoded(body, message_id, fell_below_floor.decode, FellBelowFloor)
     0x01C3 -> decoded(body, message_id, send_chat_line.decode, SendChatLine)
     0x01D4 -> decoded(body, message_id, send_whisper.decode, SendWhisper)
+    0x0959 -> decoded(body, message_id, who_request.decode, WhoRequest)
     0x009A -> decoded(body, message_id, cast_ability.decode, CastAbility)
     0x0097 -> decoded(body, message_id, cast_activate.decode, CastActivate)
     0x0098 -> decoded(body, message_id, cast_bind_point.decode, CastBindPoint)
@@ -651,6 +654,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FellBelowFloor(message:) -> fell_below_floor.encode(message)
     SendChatLine(message:) -> send_chat_line.encode(message)
     SendWhisper(message:) -> send_whisper.encode(message)
+    WhoRequest(message:) -> who_request.encode(message)
     CastAbility(message:) -> cast_ability.encode(message)
     CastActivate(message:) -> cast_activate.encode(message)
     CastBindPoint(message:) -> cast_bind_point.encode(message)
@@ -780,6 +784,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     FellBelowFloor(..) -> fell_below_floor.message_id
     SendChatLine(..) -> send_chat_line.message_id
     SendWhisper(..) -> send_whisper.message_id
+    WhoRequest(..) -> who_request.message_id
     CastAbility(..) -> cast_ability.message_id
     CastActivate(..) -> cast_activate.message_id
     CastBindPoint(..) -> cast_bind_point.message_id
@@ -901,6 +906,7 @@ pub fn name(message: ClientMessage) -> String {
     FellBelowFloor(..) -> "fell_below_floor"
     SendChatLine(..) -> "send_chat_line"
     SendWhisper(..) -> "send_whisper"
+    WhoRequest(..) -> "who_request"
     CastAbility(..) -> "cast_ability"
     CastActivate(..) -> "cast_activate"
     CastBindPoint(..) -> "cast_bind_point"

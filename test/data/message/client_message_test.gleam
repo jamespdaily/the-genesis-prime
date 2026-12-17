@@ -150,6 +150,9 @@ import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale}
 import genesis_prime/data/message/vendor_sell_junk.{VendorSellJunk}
 import genesis_prime/data/message/watchdog_report.{WatchdogReport}
+import genesis_prime/data/message/who_request.{WhoRequest}
+import genesis_prime/data/message/who_term.{Race}
+import genesis_prime/data/message/who_term_race.{WhoTermRace}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
@@ -727,6 +730,15 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         name: "Ann",
         operation: guild_operation.Invite,
       )),
+    ),
+    #(
+      0x0959,
+      client_message.WhoRequest(
+        message: WhoRequest(
+          terms: [Race(WhoTermRace(race_id: 1))],
+          group_values: [],
+        ),
+      ),
     ),
     #(
       0x04DB,

@@ -781,7 +781,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.TakeMeHomeRequest(..)
     | client_message.GuildRegister(..)
     | client_message.GuildInviteResponse(..)
-    | client_message.GuildOperationRequest(..) -> Plain
+    | client_message.GuildOperationRequest(..)
+    | client_message.WhoRequest(..) -> Plain
   }
 }
 

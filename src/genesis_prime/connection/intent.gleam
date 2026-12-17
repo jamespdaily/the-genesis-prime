@@ -360,6 +360,7 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.TakeMeHomeRequest(..)
     | client_message.GuildRegister(..)
     | client_message.GuildInviteResponse(..)
-    | client_message.GuildOperationRequest(..) -> Outside
+    | client_message.GuildOperationRequest(..)
+    | client_message.WhoRequest(..) -> Outside
   }
 }
