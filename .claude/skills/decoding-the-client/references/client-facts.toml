@@ -11459,10 +11459,10 @@ grade = "fairly sure"
 gap = "Which sitting actions caused the 19 sends is not read (the recordings are encrypted wire). The player_character_state message already carries the character's input key set id (32 bits); how the server's id maps onto the 64-bit id here is not read."
 
 ["opcode.0x56f"]
-statement = "Message 0x56f (1391), world server to client: an input key set. Body: a count (32 bits), that many bindings, then the key set id (64 bits). Each binding is an input action id (14 bits) and twelve 32-bit values. The client stores the set in its key set hash under the id; when the id is the current key set (0 for the default kind, the character's id for the character kind) it reloads the key bindings from the set, calls the UI object to rebuild the input map and raises the UI event KeyBindingUpdated. It answers message 0x570."
-proof = "Registration in 0x14006c290 (saved C line 436): id 0x56f, record 0x18, writer 0x14008cb70 (count then bindings then u64), reader 0x14008cd00: ReadBits32 0x20 (count), space for count x 0x34 bytes, each by 0x14008c9d0 (ReadBits32 0xe, then twelve ReadBits32 0x20), then ReadUint64. Handler 0x1404d7090 (HandleMessage056F, HandleWorldMessage case 0x1403f0b86) calls 0x1404d7130 (StoreInputKeySet), then compares the id with the current key set kind at game object 0x7590 (3: id 0; 4: the id at DAT_140c635f0 0x16a0) and applies it. 8eb22adb6de47956 and 2580df99bb1ce2aa."
+statement = "Message 0x56f (1391), world server to client: an input key set. Body: a count (32 bits), that many bindings, then the key set id (64 bits). Each binding is an input action id (14 bits) and twelve 32-bit values, in order: the device of inputs 1, 2 and 3 (GameLib.CodeEnumInputDevice), the key code of inputs 1, 2 and 3, the modifier of inputs 1, 2 and 3 (GameLib.CodeEnumInputModifier bits), then three values the client writes as 0 and never reads. The client stores the set in its key set hash under the id; when the id is the current key set (0 for the account kind, the character's id for the character kind) it resets the bindings to the base map, applies each binding whose action id it knows (an unknown id is skipped, not refused) and raises the UI event KeyBindingUpdated. An empty set (count 0) leaves the base map's bindings and still raises the event. It answers message 0x570; the server sends the same layout back for every request, with count 0 when no set is saved, because the stock key binding window waits for KeyBindingUpdated."
+proof = "Registration in 0x14006c290 (saved C line 436): id 0x56f, record 0x18, writer 0x14008cb70 (count then bindings then u64), reader 0x14008cd00: ReadBits32 0x20 (count), space for count x 0x34 bytes, each by 0x14008c9d0 (ReadBits32 0xe, then twelve ReadBits32 0x20), then ReadUint64. Handler 0x1404d7090 (HandleMessage056F, HandleWorldMessage case 0x1403f0b86) calls 0x1404d7130 (StoreInputKeySet), then compares the id with the current key set kind at game object 0x7590 (3: id 0; 4: the id at DAT_140c635f0 0x16a0) and applies it. The twelve values: the save sender 0x1404db030 writes binding words 0x27, 0x2e, 0x35, 0x29, 0x30, 0x37, 0x28, 0x2f, 0x36 and three zeros; the Lua reader 0x1406f4860 with 0x1406f46d0 puts arInputs[1..3] (eDevice, eModifier, nCode) in words 0x27-0x29, 0x2e-0x30 and 0x35-0x37; the apply 0x1404d7330 reads the same nine and skips an action not found. Keybind.lua lines 461-471 wait for KeyBindingUpdated. 8eb22adb6de47956 and 2580df99bb1ce2aa."
 grade = "fairly sure"
-gap = "The meaning of the twelve values in each binding (key, modifier, device and so on) is not read; sending an empty set (count 0) is the safe value in the client's code but the resulting bindings are not read. An emulator run of 0x14008cd00 and 0x1404d7130 would settle it."
+gap = "Read from the saved C and the Lua; not run on an emulator. What a key code number names (scan code or virtual key) is not read."
 
 ["opcode.0x180"]
 statement = "Message 0x180 (384), client to world server: the Scientist path asks for a scanbot. Body: the scanbot profile (32 bits, read from the client's table DAT_140c4d470; what a value means is not read, and the value is 1 in every recording, 2026-11-04-combat) then a bool (1 bit): 0 when the request comes from the path's button, 1 when it comes from the game command. Sent when the player's path is the Scientist path and the scan cooldown has passed; when a path flag is set the client sends the empty message 0xf0 (or 0x15f from the game command variant) instead. The answer is the scanbot unit; without it no scanbot appears."
@@ -23341,3 +23341,260 @@ proof = "Saved C 0x1404739b0.c (made under 73a2c399c3faf4ef): the Emotes row loo
 grade = "fairly sure"
 gap = "Read from the decompile, not run."
 name = "PlayUnitEmote"
+["opcode.0x71b"]
+statement = "Message 0x71b (1819), client to world server: a random roll request. Body: the roller's identity (14-bit realm, 64-bit character id), the low bound (32 bits), the high bound (32 bits), the result (32 bits). The client sends the identity and the result as 0; only the two bounds carry meaning. It sends only from the slash commands random and roll, and only when the low bound is at most the high bound and the high bound is below 1000001 (compared unsigned, so a negative number is refused). With no argument the bounds are 1 and 100; with one argument they are 1 and that number; with two, the two numbers. A low bound of 0 is allowed. Three or more arguments send nothing."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 1008): id 0x71b, record 0x20, writer 0x1400a2a60, no reader. Writer 0x1400a2a60 (same hash): WriteCharacterIdentity (14-bit realm, then 64-bit id), the 32-bit word at record 0x10, the one at 0x14, then WriteUintBits 32 of the word at 0x18. Sender 0x14063f320 (saved C hash 8eb22adb6de47956): no argument stores 0x6400000001 at record 0x10 (low 1, high 100); one argument keeps low 1 and parses the high bound with 0x1407df510 (0x1407e1968 base 10); two arguments parse both; the send needs (uint)low <= high and high < 0xf4241; then SendWorldMessageKind0B 0x1403f4740. Registered by 0x14063ae00 (saved C hash 73a2c399c3faf4ef) at 0x14063b6f1 and 0x14063b71b under text ids 618615 ('random') and 618616 ('roll'), read with client_files.py text."
+grade = "fairly sure"
+gap = "Read from the saved C and the registration; not run on an emulator, and Ghidra's decompile check was not run this session (the Ghidra environment was not loaded). The parse of a text that is not a number (0x1407e1968) is not read: it is taken to give 0 or a partial number."
+
+["opcode.0x71c"]
+statement = "Message 0x71c (1820), world server to client: a random roll result. Body: the roller's identity (14-bit realm, 64-bit character id), the low bound, the high bound and the result (32 bits each). The client prints '<name> rolls <result> (<low>-<high>)' (text 618617) on chat channel 2. The name is the player's own when the identity is the player's; otherwise the roller must be a member of the player's current group, and the name is the member's. A roller who is not in the current group, or a result received while the player is in no group, prints nothing. The client does not check the result against the bounds."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 1019): id 0x71c, record 0x20, writer 0x1400a2a60, reader 0x1400a35a0. Reader 0x1400a35a0 (saved C hash 8eb22adb6de47956): ReadBits32 0xe, ReadUint64, then ReadBits32 0x20 three times. Handler 0x14040aa40 (same hash); its record holds the name rules. Text 618617 = '%s rolls %d (%d-%d)' (client_files.py text 618617)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Where the member's name is filled in the group member record is not traced to the group message reader."
+
+["0x14063f320"]
+statement = "The slash command handler for random and roll: builds and sends a random roll request (message 0x71b) from zero, one or two number arguments, with the bounds rules of that message's record."
+proof = "Saved C 0x14063f320.c (hash 8eb22adb6de47956). Registered twice by 0x14063ae00 (saved C hash 73a2c399c3faf4ef) with lea at 0x14063b6f1 and 0x14063b71b, text ids 0x97077 and 0x97078. Number parse 0x1407df510 calls 0x1407e1968 with base 10."
+grade = "fairly sure"
+gap = "Read from the saved C; the decompile check was not run this session."
+name = "SlashRandomRoll"
+
+["0x14040aa40"]
+statement = "Handles message 0x71c, a random roll result. With no player it does nothing. It formats text 618617 with the name, the result, the low and the high bound and prints it on chat channel 2. When the roller's identity equals the player's, the name is the player's (or empty). Otherwise it looks the roller up among the members of the player's current group; when the player has no current group or the roller is not found, it returns without printing."
+proof = "Saved C 0x14040aa40.c (hash 8eb22adb6de47956): returns 1 when DAT_140c65898 + 0x78 (the player) is null; GetLocalizedText 0x14034bdd0 of 0x97079; the identity is compared with the player's +0x1a0 (realm) and +0x1a8 (id); the own name is player +0x10 or the empty text 0x140b7b704; otherwise the game word 0x6c50 (the current group, record 0x14079ee60) is null -> return 1, else FindGroupMember 0x14079ee60, not found -> return 1, found -> the member record's name at +0x20; prints by 0x140003890(DAT_140c658a0, 2, 0, text, 0, 0)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run. The member record's name field (+0x20) is not traced to the group message reader."
+name = "HandleRandomRollResult"
+
+["0x14079ee60"]
+statement = "Finds a member in a group by identity: a halving search over the group's member list, which is kept sorted by character id and then by realm. It gives the member's index and whether the identity matched. The group it searches in the roll handler and in prerequisite type 106 is the player's current group, the group the client's group manager holds in its first slot (the game word 0x6c50); the second-slot group is at 0x6c58."
+proof = "Saved C 0x14079ee60.c (hash 8eb22adb6de47956): the member array at group +0x58 with its count at +0x60, compared on member +0x18 (character id) then +0x10 (realm). The group manager sits at game +0x6c10: HandleGroupJoin 0x140602320 (saved C hash e9b6b6af37d00314) stores the new group (0x88 bytes, class table 0x140b6f2f0) at manager +0x40 (= game 0x6c50) or +0x48 (= 0x6c58) and raises Group_Join; the game constructor 0x1403e1400 (saved C hash 73a2c399c3faf4ef, line 334) clears param_1[0xd8a] (= 0x6c50). HandleWorldMessage cases at 0x1403f0646, 0x1403f06a7, 0x1403f0723, 0x1403f082b and 0x1403f0870 compare the group id (group +0x48) with the message's. GroupLib getters read the group's flags word (+8): 0x140742480 bit 1, 0x1404de6d0 not bit 0, 0x140743df0 bits 0x10 and 0x20; prerequisite 0x14049e820 compares the member count (+0x60)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Earlier records that leave game word 0x6c50 unread (the quest-log walkers 0x1405fc800 and 0x1405fc900, and prerequisite type 106) are not rewritten here; each reads a field of this group object."
+name = "FindGroupMember"
+
+["opcode.0x830"]
+statement = "Message 0x830 (2096), client to world server: a bug report. Body: the bug subcategory id (16 bits, a BugSubcategory row, 0 when absent), a unit id (32 bits, the selected unit, 0 when none), a quest id (32 bits, 0 when none), then the description (wide text). The client sends it from GameLib.ReportBug, which caps nothing; the stock bug dialog disables its button above 500 characters and does not check for empty text."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 85): id 0x830, record 0x18, sizer 0x14007c940, writer 0x14007c990. Writer 0x14007c990 (saved C hash 8eb22adb6de47956): WriteBitsSlow 16 bits, 32 bits, 32 bits, then WriteWideText 0x140336040. Sender: GameLib.ReportBug 0x140700340 (its record). ErrorDialog.lua line 350 calls GameLib.ReportBug(tSub.nId, self.unitSelected, self.idQuest, Description:GetText()); OnDescriptionChanged lines 413-424 disables ReportBugBtn when Apollo.StringLength(strText) > 500. `gleam run -m tools/table_rows -- BugSubcategory`: 38 rows, ids 1 to 38; BugCategory: ids 1 to 10."
+grade = "fairly sure"
+gap = "Read from the saved C and the Lua; not run. The wide text writer's 15-bit count allows 32767 units on the wire; only the stock UI holds the 500 limit."
+
+["0x140700340"]
+statement = "GameLib.ReportBug(subcategory id, unit, quest id, text): sends message 0x830. The subcategory id is cut to 16 bits (0 when absent), the unit gives its unit id (0 when nil), the quest id is a number (0 when absent), and the text is converted from UTF-8 with no length cap and no empty check."
+proof = "Saved C 0x140700340.c (hash 8eb22adb6de47956): 0x140056d60 reads argument 1 (stored as u16), 0x1406622c0 reads argument 2 as a Game.Unit (its first u32 is the unit id, as Unit:Inspect 0x140661cd0 passes *puVar1 to FindUnit), 0x140056d60 argument 3, 0x14018f2d0 argument 4 (UTF-8 to wide, no cap), then SendWorldMessage 0x830."
+grade = "fairly sure"
+gap = "Read from the saved C; the decompile check was not run this session."
+name = "Lua_GameLib_ReportBug"
+
+["0x1406ffbf0"]
+statement = "GameLib.GetErrorCategories: lists the bug categories (table BugCategory) with their subcategories (table BugSubcategory, each with nId). The bug dialog's subcategory ids, which message 0x830 carries, come from here."
+proof = "Saved C 0x1406ffbf0.c (hash 8eb22adb6de47956): reads the tables through 0x140a69528 (BugCategory) and 0x140a69560 (BugSubcategory) and builds tSubCategories with nId."
+grade = "fairly sure"
+gap = "Read from the saved C; the order and filter of the rows are not read."
+name = "Lua_GameLib_GetErrorCategories"
+
+["opcode.0x833"]
+statement = "Message 0x833 (2099), client to world server: a suggestion. Body: one wide text. The client sends it from the slash command suggest with the command's argument text as typed, with no empty check and no length check, so an empty suggestion goes out as an empty text."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 87): id 0x833, record 8, sizer 0x14007ae30, writer 0x14007ae80 (WriteWideText of the record's text). Sender: slash handler 0x14063b9f0 (saved C hash 8eb22adb6de47956) passes *(param_1 + 8), the argument text, to SendWorldMessage; registered by 0x14063ae00 at 0x14063aee7 with text id 0xbd22 = 48418 ('suggest', client_files.py text 48418). The slash dispatcher calls handlers with an empty argument when none is typed (the roll handler's no-argument case)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run. The chat input box's own maximum length was not read, so the longest suggestion the stock UI can type is not known here; the wire allows 32767 units."
+
+["0x14063b9f0"]
+statement = "The slash command handler for suggest: sends message 0x833 with the argument text, unchecked."
+proof = "Saved C 0x14063b9f0.c (hash 8eb22adb6de47956): one SendWorldMessage 0x833 of *(param_1 + 8). Registered by 0x14063ae00 (saved C hash 73a2c399c3faf4ef) at 0x14063aee7 with text id 0xbd22."
+grade = "fairly sure"
+gap = "Read from the saved C; the decompile check was not run this session."
+name = "SlashSuggest"
+
+["opcode.0x571"]
+statement = "Message 0x571 (1393), client to world server: select the current input key set kind. Body: the kind (32 bits), a GameLib.CodeEnumInputSets value. The client sends whatever number the Lua passes, unchecked; the stock key binding window passes only 3 (Account) or 4 (Character). The client then asks for that kind's set with message 0x570 when it does not hold it (kind 3 asks for id 0, kind 4 for the character's id); for any other kind it asks for nothing. When the server later reports the kind in the player's state (message 0x25e), the client keeps 3 or 4 and turns any other value into 3."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 394): id 0x571, record 4, WriteUint32Body. Sender: GameLib.SetCurrInputKeySet 0x1406f5fe0 (its record). 0x1404db630 (saved C hash 8eb22adb6de47956) resets the bindings to UI/InputMap_Base.xml, then kind 4 calls LookUpOrRequestInputKeySet 0x1404d7330 with the character id and the send flag, kind 3 with id 0, any other kind returns 1. Handler 0x1403b5f80 (saved C hash 73a2c399c3faf4ef, lines 129-133): the kind is param_2[0x34]; when (kind - 3) > 1 (unsigned) it becomes 3. Keybind.lua: the set buttons carry only GameLib.CodeEnumInputSets.Account and Character; Revert uses GetCurrInputKeySet."
+grade = "fairly sure"
+gap = "Read from the saved C and the Lua; not run. An add-on can pass any number; what the client does with a kind other than 3 or 4 beyond asking for nothing is not read."
+
+["0x1406f5fe0"]
+statement = "GameLib.SetCurrInputKeySet(kind): stores the kind as the current input key set kind with no range check, resets the bindings to the base map and asks for the kind's set (message 0x570) when the client does not hold it, then sends message 0x571 with the kind. It returns true when the set's bindings were already present, false when it had to ask."
+proof = "Saved C 0x1406f5fe0.c (hash 8eb22adb6de47956): 0x140056d60 reads the number, stored at game 0x7590; calls 0x1404db630; SendWorldMessage 0x571 with the value; pushes the boolean of 0x1404db630's answer. Keybind.lua lines 461-471 wait for KeyBindingUpdated when it returns false."
+grade = "fairly sure"
+gap = "Read from the saved C; the decompile check was not run this session."
+name = "Lua_GameLib_SetCurrInputKeySet"
+
+["lua.GameLib.CodeEnumInputSets"]
+statement = "GameLib.CodeEnumInputSets: Default1 0, Default2 1, Default3 2, Account 3, Character 4, Count 6; no name has the value 5. Only Account and Character have a stored set: kind 3 is the account set (key set id 0) and kind 4 the character set (the character's id)."
+proof = "Enum setup in 0x140709460 (saved C made under 73a2c399c3faf4ef, line 839, whose loop the saved C hides): 0x14070abf5 leaq of the name CodeEnumInputSets with 0x14070abfc movl $0x11,%r8d; the pairs go to 0x1400eff50 with names Default1 (0x140b43c40), Default2 (0x140b43c30), Default3 (0x140b43c20), Account (0x140b43c18), Character (0x140b43c08), Count (0x140b43bfc) and values 0x14070ac59 movl $0x1,%r9d, 0x14070ac6e movl $0x2,%r9d, 0x14070ac83 movl $0x3,%r9d, 0x14070ac98 movl $0x4,%r9d, 0x14070acad movl $0x6,%r9d (Default1 takes the zeroed register). The kind rules: 0x1404db630 (saved C hash 8eb22adb6de47956) and the 0x25e handler 0x1403b5f80."
+grade = "sure"
+
+["lua.GameLib.CodeEnumInputDevice"]
+statement = "GameLib.CodeEnumInputDevice: None 0, Keyboard 1, Mouse 2. A binding input with device None carries modifier 0 and code 0."
+proof = "Saved C 0x140709460.c (made under 73a2c399c3faf4ef) lines 538-596: the table CodeEnumInputDevice gets None (bytes at 0x140b43a74 read 'None') with the number 0, Keyboard with 0x3ff0000000000000 (1.0), Mouse with 0x4000000000000000 (2.0). The None rule: 0x1406f46d0 (saved C hash 8eb22adb6de47956) stores modifier and code as 0 when eDevice is 0."
+grade = "sure"
+
+["lua.GameLib.CodeEnumInputModifier"]
+statement = "GameLib.CodeEnumInputModifier: Shift 1, Control 2, Alt 4. The values are bits."
+proof = "Enum setup in 0x140709460 (saved C line 804 hides the loop): 0x14070aa68 leaq of CodeEnumInputModifier with 0x14070aa6f movl $0x15,%r8d; then 0x14070aaab leaq Shift (0x140b43b30) with 0x14070aaba movl $0x1,%r9d, 0x14070aac8 leaq Control (0x140b43b28) with 0x14070aacf movl $0x2,%r9d, 0x14070aadd leaq Alt (0x1409f88a4) with 0x14070aae4 movl $0x4,%r9d, each passed to 0x1400eff50."
+grade = "sure"
+
+["0x1404db030"]
+statement = "Saves the current input key set: sends message 0x56f with every binding of the set. It collects each input action whose binding differs from the default map, merges in the set's stored bindings that were not replaced, stores the merged list as the client's copy and sends it, with the key set id 0 for the account set or the character's id for the character set. Each binding's twelve values are, in order: device of input 1, 2 and 3, key code of input 1, 2 and 3, modifier of input 1, 2 and 3, then three zeros."
+proof = "Saved C 0x1404db030.c (hash 8eb22adb6de47956): argument 0 takes the id at DAT_140c635f0 + 0x16a0 (character), else 0. Called from 0x1405212e0 (saved C hash 2580df99bb1ce2aa, line 358) with 0 when the kind at game 0x7590 is 4 and 1 when it is 3, after a KeyBindingKeyChanged change. The input map's slot 0x148 gives the binding and the default, slot 0x150 finds an action by id. The words written per binding: the action id (struct word 0), then words 0x27, 0x2e, 0x35, 0x29, 0x30, 0x37, 0x28, 0x2f, 0x36, then three words from a buffer cleared by 0x1407e4830(local_88, 0, 0x34). The word meanings: 0x1406f4860 (saved C hash 8eb22adb6de47956) reads idAction into word 0 and arInputs[1..3] into words 0x27, 0x2e and 0x35; 0x1406f46d0 stores each input as eDevice, eModifier, nCode."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. The default map compare (slot 0x148) is read by its use, not its body."
+name = "SaveInputKeySet"
+
+["0x1404d7330"]
+statement = "Looks up an input key set by id, or asks for it. When the client holds the set it applies each binding to the base map: the action is found by id, and a binding whose action id is unknown is skipped without error; the three trailing values of a binding are never read. When it does not hold the set and the send flag is set, it sends message 0x570 with the id and reports the set missing."
+proof = "Saved C 0x1404d7330.c (hash 8eb22adb6de47956): the hash at game 0x7920; per binding node: +0x14 -> word 0x27, +0x18 -> 0x2e, +0x1c -> 0x35, +0x20 -> 0x29, +0x24 -> 0x30, +0x28 -> 0x37, +0x2c -> 0x28, +0x30 -> 0x2f, +0x34 -> 0x36; values 10 to 12 are not read; an action not found by slot 0x150 is skipped. Absent and send flag set: SendWorldMessage 0x570, return 0; else return 1."
+grade = "fairly sure"
+gap = "Read from the saved C; not run. No check of the 14-bit action id against the InputAction table was found in this path or in the reader 0x14008c9d0."
+name = "LookUpOrRequestInputKeySet"
+
+["0x1404d7090"]
+statement = "Handles message 0x56f, an input key set: stores the set under its id; when the id is the current kind's id it resets the bindings to the base map, applies the set and raises KeyBindingUpdated. An empty set (count 0) leaves the base map's bindings in place and still raises KeyBindingUpdated. The stock key binding window, after selecting a kind the client does not hold, refreshes only on KeyBindingUpdated, so the server must answer every request (message 0x570) with a set, empty when none is saved, under the asked id."
+proof = "Saved C 0x1404d7090.c (hash 2580df99bb1ce2aa): StoreInputKeySet 0x1404d7130, the id compared with the kind at game 0x7590 (3: id 0; 4: the id at DAT_140c635f0 + 0x16a0), reset to UI/InputMap_Base.xml, LookUpOrRequestInputKeySet 0x1404d7330, RaiseUiEvent KeyBindingUpdated. Keybind.lua lines 461-471: when SetCurrInputKeySet returns false, the window waits for KeyBindingUpdated."
+grade = "fairly sure"
+gap = "Read from the saved C and the Lua; not run."
+name = "HandleInputKeySet"
+
+["opcode.0x6c5"]
+statement = "Message 0x6c5 (1733), client to world server: a player report. Body in order: the reported character's identity (14-bit realm then 64-bit character id), the reason (3 bits, IncidentReportLib.CodeEnumReportPlayerReason, 0 to 3), the source (4 bits, CodeEnumReportPlayerSource, 0 to 11), the report text (wide text: the reported line for a chat report, the typed name for a name report), a 64-bit context (the reported unit's id for a report made on a unit, else 0), a float (days from now of the report's time, 0 or less: the chat line's time for a chat report, the creation time otherwise), and one bit (the reporter asked to ignore the reported player permanently). The client adds no ignore entry itself; acting on the bit is the server's part."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 934): id 0x6c5, record 0x30, writer 0x14009fd30 (saved C made under 73a2c399c3faf4ef). Sender 0x14073e640 (its record). Bit widths in 0x14009fd30: the identity writer, 3 bits, 4 bits, the wide text, 64 bits, 32 bits, 1 bit. Float: DaysFromNow 0x1401e83a0 of the report's stored time. ReportPlayer.lua lines 215-240 drive SetPermanentIgnore from IgnorePlayerCheckbox; lines 257-262 hold a commented-out FriendshipLib.AddByName with the note that SetPermanentIgnore handles it."
+grade = "fairly sure"
+gap = "Read from the saved C and the Lua; not run, and the Ghidra decompile check was not run this session. That retail's server added the ignore entry is taken from the client sending the bit and adding none itself; no recording of a report was searched for."
+
+["0x14073e640"]
+statement = "Sends a prepared player report once (message 0x6c5): the reported identity, reason, source, report text, 64-bit context, the days from now of the report's time and the permanent ignore bit. A second call on the same report sends nothing. It checks no field; the reason and source are whatever the report holds."
+proof = "Saved C 0x14073e640.c (hash 8eb22adb6de47956): returns when the sent flag at report +0x10 is set; record: identity from +0x38/+0x40, reason +0x48, source +0x4c, text +0x30, 64-bit value +0x50, float DaysFromNow 0x1401e83a0(+0x58), bit +0x64; SendWorldMessage 0x6c5; sets the flag. Caller: the confirm action 0x14051c9d0 (saved C hash 8eb22adb6de47956), whose argument setter 0x14051cdc0 checks nothing, then raises ReportPlayerComplete."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+name = "SendIncidentReport"
+
+["lua.IncidentReportLib.CodeEnumReportPlayerReason"]
+statement = "IncidentReportLib.CodeEnumReportPlayerReason: Spam 0, Bot 1, Cheat 2, AFK 3."
+proof = "Bytes at 0x140c33860: four pairs of a pointer to a UTF-16 name and a value, read with ClientPE: Spam 0, Bot 1, Cheat 2, AFK 3. The builder 0x14073e860 walks it with 0x14073e8ba movl $0x4,%esi."
+grade = "sure"
+
+["lua.IncidentReportLib.CodeEnumReportPlayerSource"]
+statement = "IncidentReportLib.CodeEnumReportPlayerSource: Default 0, Mail 1, FriendRequest 2, PartyRequest 3, InWorld 4, Chat 5, GuildRequest 6, PvpMatch 7, TradeRequest 8, AccountFriendRequest 9, NeighborRequest 10, Overturn 11."
+proof = "Bytes at 0x140c34b50: twelve pairs of a pointer to a UTF-16 name and a value, read with ClientPE. The builder 0x14073e860 walks it with 0x14073eab0 movl $0xc,%esi."
+grade = "sure"
+
+["0x14073edb0"]
+statement = "IncidentReport:GetAvailableReasons: the reasons the client offers for the report's source. Sources Default, InWorld and PvpMatch offer all four reasons (0 to 3); Mail, FriendRequest, PartyRequest, Chat, GuildRequest and TradeRequest offer only Spam; AccountFriendRequest, NeighborRequest and Overturn offer none."
+proof = "Saved C 0x14073edb0.c (hash 8eb22adb6de47956): source tests on the report's +0x4c; mask 0x91 (sources 0, 4, 7) pushes 0 to 3; sources 1, 2, 3, 5, 6, 8 push 0; others push an empty table."
+grade = "fairly sure"
+gap = "Read from the saved C; not run. A chat report is built with reason Spam by ChatSystemLib.PrepareInfractionReport; whether retail's server refused a reason outside this list is not known from the client."
+name = "Lua_IncidentReport_GetAvailableReasons"
+
+["0x14073ef30"]
+statement = "IncidentReport:SetReason(reason): changes the reason only when the source is Default, InWorld or PvpMatch and the reason is below 4; otherwise it leaves the reason as built."
+proof = "Saved C 0x14073ef30.c (hash 8eb22adb6de47956): the source bit tested against mask 0x91, the value compared below 4, stored at +0x48."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+name = "Lua_IncidentReport_SetReason"
+
+["0x14073f1c0"]
+statement = "IncidentReport:SetPermanentIgnore(flag): stores whether the reporter asks to ignore the reported player permanently; it does nothing else on the client. The flag is sent as the last bit of message 0x6c5."
+proof = "Saved C 0x14073f1c0.c (hash 8eb22adb6de47956): the Lua truth of argument 2 stored at +0x64 and nothing more; 0x14073e640 writes +0x64 as the 1-bit field."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+name = "Lua_IncidentReport_SetPermanentIgnore"
+
+["0x14073e140"]
+statement = "Builds a player report from a name, a text, a reason, a source, a 64-bit context and an identity, with the report's time set to now. Unit:PrepareInfractionReport and the number form of GameLib.PrepareInfractionReport use it; the string form and the chat form use the other builder, 0x14073de90, which takes the time as an argument and sets the 64-bit context to 0."
+proof = "Saved C 0x14073e140.c (hash 8eb22adb6de47956): copies the name and text, stores the identity (words 7 and 8), reason (+0x48), source (+0x4c), the 64-bit value (word 10), GetSystemTimeAsFileTime into word 0xb (+0x58), clears word 0xc, then builds the description with 0x14073e320. The other builder 0x14073de90 (saved C hash 8eb22adb6de47956) takes a time and sets the 64-bit value to 0; ChatSystemLib.PrepareInfractionReport 0x140731740 uses it with reason 0, source 5 and the chat line's time."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+name = "IncidentReport_Init"
+
+["0x140661db0"]
+statement = "Unit:PrepareInfractionReport([reason]): prepares a report on a unit only when it is a player; source InWorld, reason Bot when no reason is given, and no report (nil) when the reason is above 3; the report text is empty and the name is the unit's name; the 64-bit context is the unit's id and the identity the unit's character identity. It does not check that the unit is the player's own, so an add-on can prepare a report on the player's own character; the stock context menu hides Report for the player's own unit."
+proof = "Saved C 0x140661db0.c (hash 8eb22adb6de47956): unit type compared with 0x14; argument 2 read by 0x140056d60 and nil returned when above 3, else 1 when absent; 0x14073e140 called with the unit name, a null text, the reason, source 4, the unit id (unit +8) and the identity at unit +0x1a0; no compare with the player unit. ContextMenuPlayer.lua line 337 shows Report only when unitTarget ~= unitPlayer."
+grade = "fairly sure"
+gap = "Read from the saved C and the Lua; not run."
+name = "Lua_Unit_PrepareInfractionReport"
+
+["0x1407058b0"]
+statement = "GameLib.PrepareInfractionReport(arg, [reason]): the reason is argument 2, or Bot when absent. With a number, prepares an InWorld report on the last targeted player record. With a string, prepares a Default-source report whose name and text are both the string, whose identity is zero and whose time is now; an empty string gives nil. With no argument, an empty Default-source report. The string form checks no name, so the player can report their own name; the stock ReportPlayer window lets the player type any name."
+proof = "Saved C 0x1407058b0.c (hash 8eb22adb6de47956): line 26 reads the reason (else 1); number path (Lua type 3) lines 33-47: 0x14070d100 (game 0x6410 slots) then 0x14073e140 with source 4; string path (Lua type 4) lines 58-90: an empty string returns nil, else 0x14073de90 with the string as name and text, a zeroed identity (local_58, local_50), source 0 and GetSystemTimeAsFileTime; no compare with the player's name. Fallback lines 92-112: source 0 and empty fields. ReportPlayer.lua lines 131-162: the name entry has no self check. IncidentReport:SetName 0x14073f060 changes the name and text only for source 0."
+grade = "fairly sure"
+gap = "Read from the saved C and the Lua; not run."
+name = "Lua_GameLib_PrepareInfractionReport"
+
+["opcode.0x6d1"]
+statement = "Message 0x6d1 (1745), client to world server: a support ticket. Body in order: the TicketCategory id (16 bits), the TicketSubCategory id (16 bits), three floats from the player's unit (likely its position), the subject (wide text, at most 100 units), the body (wide text, at most 500 units), and a 32-bit value the client also gives its text rules (likely the client language). The client sends it only with a player unit present, a category that is a TicketCategory row and a subcategory that is a TicketSubCategory row of that category; the stock window also requires a subject and a body that are not empty."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 86): id 0x6d1, record 0x28, writer 0x14007cc20 (saved C made under 6ba38d868f75acff). Sender 0x14051d2e0 and setter 0x14051d860 (their records). PlayerTicket.lua line 220 requires both texts to be non-empty; line 223 calls SetActionData with SubmitSupportTicket, the category, the subcategory, the subject and the body. Tables read with gleam run -m tools/table_rows: TicketCategory ids 1 to 5; TicketSubCategory 21 rows (ids 1 to 5, 7 to 21 and 33), each with ticketCategoryId."
+grade = "fairly sure"
+gap = "Read from the saved C, the Lua and the tables; not run. That the floats are the position and the last value the language are read from where the client takes them (unit words 0xf70 to 0xf78; the text table's dword 8, also passed to InitTextRules 0x1403e0b60), not from a reader that names them."
+
+["0x14051d2e0"]
+statement = "Submits a prepared support ticket (message 0x6d1) when its category and subcategory are set and the player's unit exists, then raises SupportTicketSubmitted."
+proof = "Saved C 0x14051d2e0.c (hash 8eb22adb6de47956): lines 15-17 test the category (+0x10) and subcategory (+0x14) against -1 and the player unit at game 0x6490 with its flag at 0xd50; lines 20-24 build the record (the two 16-bit ids, the unit's words 0xf70, 0xf74 and 0xf78, the subject +0x20, the body +0x40, dword 8 of DAT_140c7aac0); line 25 SendWorldMessage 0x6d1; line 26 SupportTicketSubmitted. Method table 0x140b6af60, constructor 0x14051d250."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+name = "SubmitSupportTicket"
+
+["0x14051d860"]
+statement = "Sets a support ticket's data from Lua (category, subcategory, subject, body): the category must be a TicketCategory row, the subcategory a TicketSubCategory row of that category, and a player unit must exist, or it raises a Lua error. A missing subject or body raises an error; an empty one is accepted. The subject is cut at 100 units and the body at 500 units."
+proof = "Saved C 0x14051d860.c (hash 8eb22adb6de47956): line 44 0x140242080 (TicketCategory) else 'must be a valid type'; line 50 0x1402424c0 (TicketSubCategory) else 'must be a valid subtype'; line 120 'subtype is not valid for type'; lines 54-56 'no player unit exists'; line 82 'valid text subject required' and line 109 'valid text body required' when the text is null; line 78 a 0 written at unit 100 of the subject when longer than 100; line 104 a 0 at unit 500 of the body when longer than 500."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+name = "SupportTicket_SetData"
+
+["opcode.0x972"]
+statement = "Message 0x972 (2418), world server to client: the result of a support ticket, one 32-bit value. The client raises AccountSupportTicketResult with the system chat channel and the value as a boolean; the stock chat log posts PlayerTicket_TicketSent for true and PlayerTicket_TicketFailed for false."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 152): id 0x972, record 4. Handler 0x140402ec0 (its record). ChatLog.lua lines 945-951."
+grade = "fairly sure"
+gap = "The boolean conversion for the format letter b in RaiseUiEvent is not traced; nonzero meaning true is assumed."
+
+["0x140402ec0"]
+statement = "Handles message 0x972, the support ticket result: raises AccountSupportTicketResult with a handle to chat channel 2 and the 32-bit value as a boolean."
+proof = "Saved C 0x140402ec0.c (hash 2580df99bb1ce2aa) line 10: RaiseUiEvent(game 0x7340, AccountSupportTicketResult, format at 0x1409ee784 'Hb', the channel 2 handle, the value)."
+grade = "fairly sure"
+gap = "Read from the saved C; the conversion for the letter b is not traced."
+name = "HandleSupportTicketResult"
+
+["opcode.0x33e"]
+statement = "Message 0x33e (830), world server to client: offer a customer survey. Body: the survey id (14 bits) and a 32-bit value. The client keeps a list of offered surveys: a repeat of the same id and value is ignored, the list holds at most 50 (the oldest is dropped), and it raises NewCustomerSurveyRequest with the count."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 1082): id 0x33e, reader 0x14007a220 (saved C hash 8eb22adb6de47956: 14 bits then 32 bits). Handler 0x1404b40b0 (its record)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run. What the 32-bit value means is not read; the survey table it points into is not found."
+
+["0x1404b40b0"]
+statement = "Handles message 0x33e, a customer survey offer: ignores an offer whose id and value are already listed, drops the oldest when the list already holds 50, appends the offer and raises NewCustomerSurveyRequest."
+proof = "Saved C 0x1404b40b0.c (hash 2580df99bb1ce2aa): line 23 the duplicate test on both words; line 27 the count compared above 0x31; line 53 RaiseUiEvent NewCustomerSurveyRequest."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+name = "HandleCustomerSurveyRequest"
+
+["opcode.0x33f"]
+statement = "Message 0x33f (831), client to world server: a customer survey answer. Body: the survey id (14 bits), the 32-bit value from the offer, four bytes of answers, then the comment (wide text). The client sends it only for a survey the server offered with message 0x33e."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 1108): id 0x33f, record 0x18, writer 0x1400a6830 (saved C hash 8eb22adb6de47956: 14 bits, 32 bits, WriteBytesAsBits of the record's bytes 8 to 12, the wide text). Sender 0x1404b41c0 (its record); Lua SendResult 0x14073d730; CustomerSurvey.lua line 153 and ExitWindow.lua call it."
+grade = "fairly sure"
+gap = "What each of the four answer bytes holds is not read from the Lua."
+
+["0x1404b41c0"]
+statement = "Sends a customer survey answer (message 0x33f) for an offered survey and removes it from the offered list."
+proof = "Saved C 0x1404b41c0.c (hash 8eb22adb6de47956): the entry is found in the list kept by 0x1404b40b0, removed, and SendWorldMessage 0x33f is called. Caller: Lua SendResult 0x14073d730 (saved C hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run."
+name = "SendCustomerSurveyResult"
+
+["opcode.0x78c"]
+statement = "Message 0x78c (1932), world server to client: ask for the list of loaded add-ons. Body: 16 bytes (four 32-bit values) that the client sends back unchanged in its answer, message 0x7b6. The client has no writer for it."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 135): id 0x78c, reader 0x14007fef0 (saved C hash 8eb22adb6de47956: four 32-bit reads). Handler 0x1403f42e0 (its record)."
+grade = "fairly sure"
+gap = "What the 16 bytes hold is not read; the client only echoes them."
+
+["0x1403f42e0"]
+statement = "Handles message 0x78c: lists the loaded add-ons except OptionsScreen, FrontEndScreen and ExternalTool, and answers with message 0x7b6: the 16 bytes of the request, the count, then for each add-on three values from the add-on's record (4 bits, a flag, 8 bits) and its name cut at 128 units."
+proof = "Saved C 0x1403f42e0.c (hash 8eb22adb6de47956), case 0x1403f11cd: the three names compared and skipped; each 0x18-byte entry takes the add-on's byte at +0x218, the byte at +0x108 widened to 32 bits, the byte at +0xf8 and the name; SendWorldMessageKind0B 0x7b6."
+grade = "fairly sure"
+gap = "What the three add-on fields mean is not read; the add-on record's layout is not settled."
+name = "HandleAddonListRequest"
+
+["opcode.0x7b6"]
+statement = "Message 0x7b6 (1974), client to world server: the list of loaded add-ons, sent only in answer to message 0x78c. Body: the request's four 32-bit values echoed, the count (32 bits), then per add-on: a 4-bit field, a 1-bit flag, an 8-bit field and the name (wide text, at most 128 units)."
+proof = "Registration in 0x14006c290 (saved C made under 73a2c399c3faf4ef, line 136): id 0x7b6, writer 0x140080220 (saved C hash 8eb22adb6de47956: four WriteUintBits of 0x20 bits, the count as 0x20 bits, then 0x14007ff70 per 0x18-byte entry). Entry writer 0x14007ff70 (saved C hash 8eb22adb6de47956): 4 bits of entry byte 0, 1 bit for entry word 4 nonzero, 8 bits of entry byte 8, WriteWideText of entry +0x10. Sender 0x1403f42e0 (its record); rg for 0x7b6 over all saved C in ~/.genesis-prime/decompiled finds it only in 0x14006c290 and 0x1403f42e0 (and 0x7b60 in 0x140475ef0)."
+grade = "fairly sure"
+gap = "The three per-add-on fields' meanings are not read; Ghidra was not used this session, so a sender without saved C would be missed."

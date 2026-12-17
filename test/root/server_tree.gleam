@@ -78,6 +78,7 @@ pub fn outside_the_clock(
 ) -> List(Outside) {
   let settings = started.settings
   let maps = process.named(settings.world.maps)
+  let who_table = process.named(settings.who.table)
   let closer = list.last(supervisor_children.in_start_order(started.tree))
   let is = fn(pid: Result(Pid, Nil)) {
     fn(member: Member) { pid == Ok(member.pid) }
@@ -113,6 +114,11 @@ pub fn outside_the_clock(
       name: "Maps",
       reason: "the registry actor that finds a map or starts it answers a call and holds no timer; it also takes each map's end (`MapEnded`), so a find right after a map ends can reach the dead map through it, a hop outside the clock that a test must not rely on",
       matches: is(maps),
+    ),
+    Outside(
+      name: "the who table",
+      reason: "the actor that owns the who list's ETS table applies the index's changes and answers a read; it holds no timer, and the index that sends it each change is the participant",
+      matches: is(who_table),
     ),
     Outside(
       name: "the closer",
