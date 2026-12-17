@@ -17,8 +17,8 @@
 //// - `opcode.0x3bc` response 0 (Mutual) is the Accept button of the invite list; the client's own
 ////   code writes the friend entries only when the server sends them (0x03B5), so each side's entry
 ////   is the server's to write and to send. [client]
-//// - `opcode.0x3bd`: the client sends the ids of the invites its list has shown, only when the count
-////   is 254 or fewer (sender 0x1405df820); the server takes it with no effect. [client]
+//// - `opcode.0x3bd`: the client sends the ids of the invites its list has shown, only when it has
+////   one and the count is 254 or fewer (sender 0x1405df820); the server takes it with no effect. [client]
 //// - Marked guesses (`friendship.gleam` `gaps()`): the wait of five minutes, results 21 and 18 for
 ////   an ignored or rival invitee, 2 to a sender the invitee ignores (the client cannot see
 ////   another player's list), 16 at 100 held invites, 9 at 20 pending ones, 4 for an invitee who
@@ -1432,7 +1432,7 @@ pub fn friendship_rule_accept_refused_side_gives_request_not_found_test() -> Nil
   use <- owned_test.run(10_000)
   let #(state, rules, own) = holding_one()
   let #(asked, _) = accepting(state:, rules:)
-  // The sender's side is not held (its login has moved on) or holds an ignore or a rival of the
+  // A side is not held (its login has moved on or the character is gone) or holds an ignore or a rival of the
   // pair: the invite no longer stands, which the client names as result 7 (a marked guess, as
   // the client has no result for it). The invitee's own side at the limit is the next test's.
   list.each(
@@ -1449,6 +1449,7 @@ pub fn friendship_rule_accept_refused_side_gives_request_not_found_test() -> Nil
         store.PairHeld,
       ),
       #("the sender's list is full", store.Inviter, store.ListFull),
+      #("the invitee's side is not held", store.Accepter, store.SideNotHeld),
     ],
     fn(row) {
       let #(what, role, refusal) = row
@@ -1569,6 +1570,18 @@ pub fn friendship_rule_invites_seen_is_taken_with_no_effect_test() -> Nil {
         int.to_string(count) <> " ids: no frame, no ask, no log and no change"
       }
   })
+}
+
+pub fn friendship_rule_invites_seen_count_0_is_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = holding_one()
+  let #(done, outs) =
+    seeing(state:, rules:, ids: invites_support.counting(to: 0))
+  let assert [Log(level: LogWarning, text:)] = outs
+    as "0 ids: one warning and nothing else"
+  assert string.contains(text, "0 ids")
+    as "the line names the count the client's sender never sends (it sends nothing for an empty queue)"
+  assert done == state as "no change"
 }
 
 pub fn friendship_rule_invites_seen_count_above_254_is_refused_test() -> Nil {
