@@ -44,6 +44,7 @@ import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/schematic_book
@@ -156,6 +157,7 @@ pub fn registry() -> List(Entry) {
     character_info.gaps(),
     friendship.gaps(),
     mail.gaps(),
+    report.gaps(),
     routing.gaps(),
     hello_reply.gaps(),
     dropped.gaps(),

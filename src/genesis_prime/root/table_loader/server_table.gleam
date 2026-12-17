@@ -11,6 +11,7 @@ import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/bind_point
+import genesis_prime/data/table/bug_subcategory
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/cc_states
 import genesis_prime/data/table/challenge
@@ -259,6 +260,7 @@ pub fn entries() -> List(store.Entry) {
     achievement_checklist.entry(),
     action_slot_prereq.entry(),
     bind_point.entry(),
+    bug_subcategory.entry(),
     cc_state_additional_data.entry(),
     cc_states.entry(),
     challenge.entry(),

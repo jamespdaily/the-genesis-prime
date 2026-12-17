@@ -22,6 +22,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
+import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/client_message.{type ClientMessage}
 import genesis_prime/data/message/create_character_carrier.{
@@ -316,9 +317,7 @@ fn taken(message message: ClientMessage) -> Taken {
         character.Friendship(asked: friendship.AnswersInvite(message:)),
       )
     client_message.FriendshipInvitesSeen(message:) ->
-      ByCharacter(
-        character.Friendship(asked: friendship.SeesInvites(message:)),
-      )
+      ByCharacter(character.Friendship(asked: friendship.SeesInvites(message:)))
     client_message.FriendshipSetNote(message:) ->
       ByCharacter(character.Friendship(asked: friendship.SetsNote(message:)))
     client_message.FriendshipAddByIdentity(message:) ->
@@ -331,6 +330,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Mail(asked: mail.Opens(message:)))
     client_message.MailDelete(message:) ->
       ByCharacter(character.Mail(asked: mail.Deletes(message:)))
+    client_message.BugReport(message:) ->
+      ByCharacter(character.Report(asked: report.ReportsBug(message:)))
+    client_message.Suggestion(message:) ->
+      ByCharacter(character.Report(asked: report.Suggests(message:)))
     client_message.DailyLoginRewardsRequest(..) ->
       ByCharacter(character.DailyLogin)
     client_message.TitleShowRequest(message:) ->
@@ -338,12 +341,10 @@ fn taken(message message: ClientMessage) -> Taken {
     client_message.GenericUnlockRequest(message:) ->
       ByCharacter(character.GenericUnlock(request: message))
     client_message.ChallengeChoice(message:) ->
-      ByCharacter(
-        character.ChallengeChoice(
-          challenge_id: message.challenge_id,
-          choice: message.choice,
-        ),
-      )
+      ByCharacter(character.ChallengeChoice(
+        challenge_id: message.challenge_id,
+        choice: message.choice,
+      ))
     client_message.ItemSalvageRequest(message:) ->
       ByCharacter(character.ItemSalvage(request: message))
     client_message.PathUnlockRequest(message:) ->

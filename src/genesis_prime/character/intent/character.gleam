@@ -15,6 +15,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
+import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/character_info_request.{
@@ -69,6 +70,8 @@ pub type Intent {
   Friendship(asked: friendship.Asked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
+  /// 0x0830, the bug report, and 0x0833, the suggestion.
+  Report(asked: report.Asked)
   /// 0x078F, the claim of the daily login rewards (its body is empty).
   DailyLogin
   /// 0x078E, the choice of the title the player shows (0 shows none).

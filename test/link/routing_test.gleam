@@ -367,11 +367,30 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
 /// `routing_rows_name_their_owner_test`.
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each([0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3], fn(message_id) {
+  list.each(
+    [0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3],
+    fn(message_id) {
+      let named = "0x" <> int.to_base16(message_id)
+      assert routing.route(AtWorld, InsideWorldMessage, message_id)
+        == Ok(routing.Friendship)
+        as { named <> " is the friendship row in the world" }
+      assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
+        == Error(Nil)
+        as {
+          named
+          <> " is not taken in character select: the connection logs it as unhandled"
+        }
+      assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
+        as { named <> " is not taken outside 0x038C" }
+    },
+  )
+  // The send, the open and the delete of a plain mail (opcode.0x168, opcode.0x122,
+  // opcode.0x11e): the same, as the mail row.
+  list.each([0x0168, 0x0122, 0x011E], fn(message_id) {
     let named = "0x" <> int.to_base16(message_id)
     assert routing.route(AtWorld, InsideWorldMessage, message_id)
-      == Ok(routing.Friendship)
-      as { named <> " is the friendship row in the world" }
+      == Ok(routing.Mail)
+      as { named <> " is the mail row in the world" }
     assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
       == Error(Nil)
       as {
@@ -381,13 +400,12 @@ pub fn routing_table_test() -> Nil {
     assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
       as { named <> " is not taken outside 0x038C" }
   })
-  // The send, the open and the delete of a plain mail (opcode.0x168, opcode.0x122,
-  // opcode.0x11e): the same, as the mail row.
-  list.each([0x0168, 0x0122, 0x011E], fn(message_id) {
+  // The bug report and the suggestion (opcode.0x830, opcode.0x833): the same, as the report row.
+  list.each([0x0830, 0x0833], fn(message_id) {
     let named = "0x" <> int.to_base16(message_id)
     assert routing.route(AtWorld, InsideWorldMessage, message_id)
-      == Ok(routing.Mail)
-      as { named <> " is the mail row in the world" }
+      == Ok(routing.Report)
+      as { named <> " is the report row in the world" }
     assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
       == Error(Nil)
       as {

@@ -601,6 +601,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Mail(request:) ->
       mail(pool, request)
       |> result.map(store.ForMail)
+    store.Support(request:) ->
+      support(pool, request)
+      |> result.map(store.ForSupport)
     store.Chat(request:) ->
       chat(pool, request)
       |> result.map(store.ForChat)
@@ -1289,6 +1292,15 @@ fn mail(
       )
     }
   }
+}
+
+/// Runs one of the player's report requests. The statement is not written, so every request is
+/// refused.
+fn support(
+  _pool: Pool,
+  _request: store.SupportRequest,
+) -> Result(store.SupportAnswer, Nil) {
+  Ok(store.ReportRefused(constraint: ""))
 }
 
 /// Runs a custom chat channels request: a write is one transaction of its locks and then its

@@ -21,11 +21,13 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
+import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/client_message
@@ -41,9 +43,7 @@ import genesis_prime/data/message/friendship_invite_answer
 import genesis_prime/data/message/friendship_invite_response.{
   FriendshipInviteResponse,
 }
-import genesis_prime/data/message/friendship_invites_seen.{
-  FriendshipInvitesSeen,
-}
+import genesis_prime/data/message/friendship_invites_seen.{FriendshipInvitesSeen}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
@@ -74,6 +74,7 @@ import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/suggestion.{Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
 import genesis_prime/data/message/take_loot.{TakeLoot}
@@ -138,6 +139,14 @@ fn rows() -> List(Row) {
       amp_ids: [5],
     )
   let asked = CharacterInfoRequest(kind: 3, realm: 1, character_id: 77)
+  let bug =
+    BugReport(
+      subcategory_id: 7,
+      unit_id: 0,
+      quest_id: 88,
+      description: "The door",
+    )
+  let suggestion = Suggestion(text: "Benches")
   let send =
     MailSend(
       recipient_name: "zed qu",
@@ -474,6 +483,20 @@ fn rows() -> List(Row) {
       character.Mail(asked: mail.Deletes(message: MailDelete(mail_ids: [7]))),
       Refused,
       "0x011E, the delete of mail 7",
+    ),
+    Row(
+      0x0830,
+      bit_stream.must(bug, bug_report.encode),
+      character.Report(asked: report.ReportsBug(message: bug)),
+      Refused,
+      "0x0830, a bug report of subcategory 7",
+    ),
+    Row(
+      0x0833,
+      bit_stream.must(suggestion, suggestion.encode),
+      character.Report(asked: report.Suggests(message: suggestion)),
+      Refused,
+      "0x0833, a suggestion",
     ),
     Row(
       0x03B4,

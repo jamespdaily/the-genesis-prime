@@ -690,6 +690,7 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.Friended(..)
       | character_message.Mailed(..)
       | character_message.MailEntered(..)
+      | character_message.ReportAsked(..)
       | character_message.RotationAsked(..)
       | character_message.TitleShowRequested(..)
       | character_message.Presence(..) -> panic as "the last out is an end"

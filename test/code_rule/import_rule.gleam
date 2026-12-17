@@ -563,6 +563,7 @@ pub const unit_fact_features = [
     0x03B3, 0x03B4, 0x03BC, 0x03BD, 0x03C1, 0x03C2, 0x03C7,
   ]),
   #("character/mail/mail", [0x0168, 0x0122, 0x011E]),
+  #("character/support/report", [0x0830, 0x0833]),
   #("character/path_window", [0x06BD, 0x06B2]),
   #("character/daily_login", [0x078F]),
   #("character/title_grant", [0x078E]),
