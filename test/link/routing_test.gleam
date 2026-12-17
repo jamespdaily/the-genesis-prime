@@ -584,6 +584,7 @@ const owners = [
   // The choice of the shown title and the claim of the daily login rewards, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x078E, Character, []),
   #(InsideWorldMessage, 0x078F, Character, []),
+  #(InsideWorldMessage, 0x00C5, Character, []),
   // The salvage of a held item, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x015E, Character, []),
   #(InsideWorldMessage, 0x0416, Link, []),

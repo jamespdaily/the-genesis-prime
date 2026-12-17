@@ -28,6 +28,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Settle
     | message.DailyLoginEntered
     | message.DailyLoginRequested
+    | message.ChallengeChosen(..)
     | message.GenericUnlockRequested(..)
     | message.ItemSalvageRequested(..)
     | message.PathExperienceAdd(..)
@@ -85,6 +86,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Settle
     | message.DailyLoginEntered
     | message.DailyLoginRequested
+    | message.ChallengeChosen(..)
     | message.GenericUnlockRequested(..)
     | message.ItemSalvageRequested(..)
     | message.PathExperienceAdd(..)

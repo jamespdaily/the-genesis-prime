@@ -1,6 +1,7 @@
 //// The rows the server requires of the client's tables: columns whose ids
 //// must all have a row in another table, checked at load.
 
+import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character_state
 import genesis_prime/character/item/currency
 import genesis_prime/character/path_gain
@@ -63,6 +64,8 @@ import gleam/list
 ///   (genesis_prime/shared/spell/crowd_control).
 /// - A Class row for each playable class and a Spell4 row for each of its two attack spells
 ///   (genesis_prime/unit/spell/class_attack).
+/// - The ChallengeTier row of each tier a Challenge row names, its TargetGroup row and its
+///   RewardTrack row (genesis_prime/character/challenge/challenge).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
@@ -85,5 +88,6 @@ pub fn all() -> List(store.Requirement) {
     rotation_essence_reward.requirements(),
     path_gain.requirements(),
     path_window.requirements(),
+    challenge.requirements(),
   ])
 }

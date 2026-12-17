@@ -31,6 +31,12 @@ import genesis_prime/data/message/buyback_added.{type BuybackAdded}
 import genesis_prime/data/message/buyback_list.{type BuybackList}
 import genesis_prime/data/message/buyback_removed.{type BuybackRemoved}
 import genesis_prime/data/message/camp_countdown.{type CampCountdown}
+import genesis_prime/data/message/challenge_event.{type ChallengeEvent}
+import genesis_prime/data/message/challenge_records.{type ChallengeRecords}
+import genesis_prime/data/message/challenge_share_expired.{
+  type ChallengeShareExpired,
+}
+import genesis_prime/data/message/challenge_shared.{type ChallengeShared}
 import genesis_prime/data/message/character_info_full_answer.{
   type CharacterInfoFullAnswer,
 }
@@ -181,6 +187,7 @@ import genesis_prime/data/message/reputation_changed.{type ReputationChanged}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/reward_properties.{type RewardProperties}
 import genesis_prime/data/message/reward_rotation.{type RewardRotation}
+import genesis_prime/data/message/reward_track_update.{type RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
@@ -379,6 +386,10 @@ pub type ServerMessage {
   ProfessionsList(message: ProfessionsList)
   AchievementList(message: AchievementList)
   AchievementUpdate(message: AchievementUpdate)
+  ChallengeRecords(message: ChallengeRecords)
+  ChallengeEvent(message: ChallengeEvent)
+  ChallengeShared(message: ChallengeShared)
+  ChallengeShareExpired(message: ChallengeShareExpired)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
   FriendshipAdded(message: FriendshipAdded)
@@ -393,6 +404,7 @@ pub type ServerMessage {
   SupplySatchelUpdate(message: SupplySatchelUpdate)
   UnitTitle(message: UnitTitle)
   RewardTracksReload(message: RewardTracksReload)
+  RewardTrackUpdate(message: RewardTrackUpdate)
   RewardRotation(message: RewardRotation)
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
@@ -764,6 +776,18 @@ pub fn decode(
       decoded(body, message_id, achievement_list.decode, AchievementList)
     0x00AF ->
       decoded(body, message_id, achievement_update.decode, AchievementUpdate)
+    0x00C7 ->
+      decoded(body, message_id, challenge_records.decode, ChallengeRecords)
+    0x00C6 -> decoded(body, message_id, challenge_event.decode, ChallengeEvent)
+    0x00A9 ->
+      decoded(body, message_id, challenge_shared.decode, ChallengeShared)
+    0x00AA ->
+      decoded(
+        body,
+        message_id,
+        challenge_share_expired.decode,
+        ChallengeShareExpired,
+      )
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
@@ -814,6 +838,8 @@ pub fn decode(
     0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
+    0x07CD ->
+      decoded(body, message_id, reward_track_update.decode, RewardTrackUpdate)
     0x07CA -> decoded(body, message_id, reward_rotation.decode, RewardRotation)
     0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
     0x0598 ->
@@ -1044,6 +1070,10 @@ pub fn name(message: ServerMessage) -> String {
     ProfessionsList(..) -> "professions_list"
     AchievementList(..) -> "achievement_list"
     AchievementUpdate(..) -> "achievement_update"
+    ChallengeRecords(..) -> "challenge_records"
+    ChallengeEvent(..) -> "challenge_event"
+    ChallengeShared(..) -> "challenge_shared"
+    ChallengeShareExpired(..) -> "challenge_share_expired"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
     FriendshipAdded(..) -> "friendship_added"
@@ -1058,6 +1088,7 @@ pub fn name(message: ServerMessage) -> String {
     SupplySatchelUpdate(..) -> "supply_satchel_update"
     UnitTitle(..) -> "unit_title"
     RewardTracksReload(..) -> "reward_tracks_reload"
+    RewardTrackUpdate(..) -> "reward_track_update"
     RewardRotation(..) -> "reward_rotation"
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"
