@@ -13,6 +13,9 @@
 ////  │    └─ one writer per recorded connection (recording on only)  temporary
 ////  ├─ hand-off: service shell + hand-off rule, named    permanent
 ////  ├─ sessions: service shell + sessions rule, named    permanent
+////  ├─ who supervisor (rest_for_one, 5 restarts in 60 s)  temporary
+////  │    ├─ who table: the owner of the who list's ETS table, named  permanent
+////  │    └─ who index: service shell + who index rule, named         permanent
 ////  ├─ world supervisor (rest_for_one, 3 restarts in 10 s)  permanent
 ////  │    ├─ creature registry: OTP's pg scope, named      permanent
 ////  │    ├─ unit registry: OTP's pg scope, named          permanent
@@ -162,10 +165,13 @@ import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type ConnectionRule, type Now, LogError}
 import genesis_prime/platform/step/watch
 import genesis_prime/platform/store/worker.{type Job}
+import genesis_prime/platform/who_index
+import genesis_prime/platform/who_table
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn
@@ -232,6 +238,8 @@ pub type Settings {
     /// each input's time from, and the scheduler their timers start on:
     /// `service_shell.real_time()` on a server, a driven clock's in a test.
     service_time: service_shell.ServiceTime,
+    /// The who list's subtree: the table and the index.
+    who: Who,
     /// The world subtree: Maps and the map supervisor.
     world: World,
     /// How long a write may wait for a client's socket, on every listener.
@@ -253,6 +261,25 @@ pub type Settings {
 /// than `intensity` restarts within `period_s` seconds end it.
 pub type Restarts {
   Restarts(intensity: Int, period_s: Int)
+}
+
+/// The who list's subtree: its two names and the times that bound its start.
+pub type Who {
+  Who(
+    /// The table's actor, which owns the who list's ETS table; the table is named by the same
+    /// atom (genesis_prime/platform/who_table).
+    table: Name(who_table.Command(WhoPlayer)),
+    /// The index service, which keeps the rows and watches their connections.
+    index: Name(
+      Call(who_index.Message(WhoPlayer), who_index.Outgoing(WhoPlayer)),
+    ),
+    /// How long the index has to stop.
+    index_shutdown_ms: Int,
+    /// How long a start of the index waits for the table's rows. It ends a start that finds the
+    /// table silent, and the supervisor counts that as a restart; a supervisor of children has
+    /// no shutdown time, so this also bounds how long a stop of the tree waits on a restart.
+    rows_call_ms: Int,
+  )
 }
 
 /// The world subtree's names and settings.
@@ -391,6 +418,7 @@ pub fn start(
       time: settings.service_time,
     ),
   ))
+  |> supervisor.add(who(settings))
   |> supervisor.add(world(settings))
   |> supervisor.add(login(settings, directory))
   |> supervisor.add(game(settings, directory))
@@ -492,7 +520,7 @@ pub fn directory(settings: Settings) -> Directory {
 /// How a shell finds the process an address names, for a `Watch`: a service,
 /// Maps or the store by its name, a connection in the registry, and the run of
 /// a map that Maps finds without starting it.
-fn locate(settings: Settings) -> Locate {
+pub fn locate(settings: Settings) -> Locate {
   let store = settings.store
   let hand_off = settings.hand_off
   let sessions = settings.sessions
@@ -516,6 +544,8 @@ fn locate(settings: Settings) -> Locate {
           life:,
         )
       step.Maps -> process.named(settings.world.maps)
+      step.WhoIndex -> process.named(settings.who.index)
+      step.WhoTable -> process.named(settings.who.table)
       step.Map(map:, incarnation:) ->
         find_run(settings:, map:, incarnation:)
         |> result.map(fn(found) { found.pid })
@@ -571,6 +601,8 @@ fn connection_locate(
       | step.Maps
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
+      | step.WhoIndex
+      | step.WhoTable
       | step.Creature(..)
       | step.Unit(..)
       | step.Connection(..) -> pids(address) |> result.map(watch.Watched)
@@ -644,7 +676,9 @@ fn connection_deliver(
       | step.Maps
       | step.Map(..)
       | step.Creature(..)
-      | step.CharacterNamed(..) ->
+      | step.CharacterNamed(..)
+      | step.WhoIndex
+      | step.WhoTable ->
         tell_a_connection(registry: settings.registry, to:, request:)
     }
   }
@@ -747,7 +781,9 @@ fn send_to_a_connection(
     | step.Maps
     | step.Map(..)
     | step.Creature(..)
-    | step.CharacterNamed(..) -> Error(Nil)
+    | step.CharacterNamed(..)
+    | step.WhoIndex
+    | step.WhoTable -> Error(Nil)
   }
 }
 
@@ -795,6 +831,85 @@ pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
     map_message.Tell(payload: map_message.KillCredit(credit:)) ->
       SentByKill(credit)
     map_message.Tell(payload: map_message.Fight(told:)) -> SentByFoe(told)
+  }
+}
+
+/// The who list's subtree: the table's actor, then the index, under a `rest_for_one` supervisor of
+/// their own, a temporary child of the server's. A restart of the index leaves the table and its
+/// rows, which the index takes back when it starts; a restart of the table, which loses its rows,
+/// restarts the index after it, with none. The supervisor ends when its children fail more than
+/// five times in a minute, and the server's tree keeps every other child: a who list is no reason
+/// to stop a node, so the supervisor is temporary and is not started again. The limit is a guess:
+/// the index has no reason to fail at all, so a repeated failure is a bug that restarting cannot
+/// mend, and five in a minute allows a short run of bad luck before it ends.
+pub fn who(
+  settings: Settings,
+) -> supervision.ChildSpecification(supervisor.Supervisor) {
+  let who = settings.who
+  supervisor.new(supervisor.RestForOne)
+  |> supervisor.restart_tolerance(intensity: 5, period: 60)
+  |> supervisor.add(who_table.supervised(who.table))
+  |> supervisor.add(
+    service_shell.supervised_from(
+      name: who.index,
+      shutdown_ms: who.index_shutdown_ms,
+      settings: fn() {
+        use held <- result.map(who_rows(settings))
+        service_shell.Settings(
+          rule: who_index.rule(held),
+          reach: service.Reach(
+            ..service.watch_only(locate: locate(settings)),
+            send: fn(to, change) { who_index_sent(who.table, to, change) },
+          ),
+          directory: service.no_asks,
+          shutdown_ms: who.index_shutdown_ms,
+          found_at: None,
+          time: settings.service_time,
+        )
+      },
+    ),
+  )
+  |> supervisor.supervised
+  |> supervision.restart(supervision.Temporary)
+}
+
+/// The rows the table holds, for the index's rule at a start: read once by a call that waits
+/// for the writers the table saw to end. A table that is not there or does not answer fails the
+/// start, and the supervisor counts a restart.
+fn who_rows(
+  settings: Settings,
+) -> Result(List(who_index.WhoRow(WhoPlayer)), actor.StartError) {
+  let who = settings.who
+  case who_table.rows(who.table, within_ms: who.rows_call_ms) {
+    Ok(held) -> Ok(held)
+    Error(who_table.TableNotRunning) ->
+      Error(actor.InitFailed("the who table is not running"))
+    Error(who_table.NoRowsInTime) ->
+      Error(actor.InitFailed("the who table gave no rows in time"))
+  }
+}
+
+/// What the index sends: a change to the table, by its name, from the index's own process. Any
+/// other address has no process that takes a message from the index.
+fn who_index_sent(
+  table: Name(who_table.Command(WhoPlayer)),
+  to: step.Address,
+  change: who_index.Outgoing(WhoPlayer),
+) -> Result(Nil, Nil) {
+  case to {
+    step.WhoTable -> who_table.apply(name: table, from: process.self(), change:)
+    step.Sessions
+    | step.HandOff
+    | step.Store
+    | step.Maps
+    | step.Map(..)
+    | step.Connection(..)
+    | step.Unit(..)
+    | step.Creature(..)
+    | step.CharacterNamed(..)
+    | step.ZoneChannel(..)
+    | step.RealmChannel(..)
+    | step.WhoIndex -> Error(Nil)
   }
 }
 
@@ -957,6 +1072,8 @@ fn reach_locate(
       | step.CharacterNamed(..), _
       | step.ZoneChannel(..), _
       | step.RealmChannel(..), _
+      | step.WhoIndex, _
+      | step.WhoTable, _
       -> base(address)
     }
   }
@@ -992,7 +1109,9 @@ fn map_reach(
             | step.Connection(..)
             | step.CharacterNamed(..)
             | step.ZoneChannel(..)
-            | step.RealmChannel(..) -> reach.send(to, outgoing)
+            | step.RealmChannel(..)
+            | step.WhoIndex
+            | step.WhoTable -> reach.send(to, outgoing)
           }
         },
         start_creature: fn(creature) {
@@ -1043,7 +1162,9 @@ fn map_reach(
         | step.Connection(..)
         | step.CharacterNamed(..)
         | step.ZoneChannel(..)
-        | step.RealmChannel(..) -> hooked.send(to, outgoing)
+        | step.RealmChannel(..)
+        | step.WhoIndex
+        | step.WhoTable -> hooked.send(to, outgoing)
       }
     },
     start_creature: hooked.start_creature,
@@ -1320,7 +1441,9 @@ fn creature_reach(
         | step.Creature(..)
         | step.CharacterNamed(..)
         | step.ZoneChannel(..)
-        | step.RealmChannel(..) -> Error(Nil)
+        | step.RealmChannel(..)
+        | step.WhoIndex
+        | step.WhoTable -> Error(Nil)
       }
     },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },

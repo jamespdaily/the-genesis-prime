@@ -282,13 +282,32 @@ pub fn supervised(
     outgoing,
   ),
 ) -> ChildSpecification(Nil) {
+  supervised_from(name:, shutdown_ms: settings.shutdown_ms, settings: fn() {
+    Ok(settings)
+  })
+}
+
+/// The service as `supervised` makes it, with its settings made by `settings` at each start
+/// and each restart, so a restart's rule is made from what the world holds then. An `Error` from
+/// it fails that start, and the supervisor counts it as a restart. The settings' own
+/// `shutdown_ms` is not read: `shutdown_ms` is the child's, as it is known before any start.
+pub fn supervised_from(
+  name name: Name(Call(message, outgoing)),
+  shutdown_ms shutdown_ms: Int,
+  settings settings: fn() ->
+    Result(
+      Settings(settings, state, request, message, answer, outgoing),
+      actor.StartError,
+    ),
+) -> ChildSpecification(Nil) {
   // The supervisor runs the start function, so its own pid is the parent.
   supervision.worker(fn() {
+    use settings <- result.try(settings())
     start(settings:, parent: process.self(), name: Some(name))
     |> result.map(fn(started) { actor.Started(pid: started.pid, data: Nil) })
   })
   |> supervision.restart(supervision.Permanent)
-  |> supervision.timeout(ms: settings.shutdown_ms)
+  |> supervision.timeout(ms: shutdown_ms)
 }
 
 /// Starts a service with no name as a child of the supervisor that runs this
@@ -752,7 +771,9 @@ fn deliver(
     | step.Creature(..)
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
-    | step.RealmChannel(..) -> Nil
+    | step.RealmChannel(..)
+    | step.WhoIndex
+    | step.WhoTable -> Nil
   }
   let _delivered = running.settings.reach.send(to, message)
   running
