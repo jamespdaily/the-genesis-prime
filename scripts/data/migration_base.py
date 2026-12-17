@@ -8,10 +8,11 @@ with HEAD and fails on every file under `priv/migrations/` that is modified, del
 renamed away; a file that is added passes, and so does a change that touches no
 migration. A database that ran a migration records its hash and the server refuses a
 database whose recorded hash differs (genesis_prime/platform/migration), so the fix of a migration
-is a new migration, and a row of test/code_rule/migration_hashes.txt is never the thing
-to edit: the list is the local guard (the code rule in test/code_rule/migration_hash.gleam
-compares the files with the list in the same tree), this script is the guard against the
-base, which still fails when a pull request changes a file together with its row.
+is a new migration, and a migration's hash file under test/code_rule/migration_hashes/ is never
+the thing to edit: the hash files are the local guard (the code rule in
+test/code_rule/migration_hash.gleam compares the migrations with their hash files in the same
+tree), this script is the guard against the base, which still fails when a pull request changes
+a file together with its hash file.
 
 Exit status: 0 no migration of BASE was changed, 1 one or more were (each line on stdout
 is what happened and the path, naming the file, then a line saying what to do), 2 the arguments
