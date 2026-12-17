@@ -492,6 +492,13 @@ pub type Address {
   /// ChatChannel row (`channel_type`, its row id): a group of the connections'
   /// registry, joined and left as `ZoneChannel` is, that spans every map and run.
   RealmChannel(channel_type: Int)
+  /// The process that keeps the who list's rows and holds each row's connection watch
+  /// (genesis_prime/platform/who_index): a connection tells it that its player entered the
+  /// world or left it.
+  WhoIndex
+  /// The process that owns the who list's table and is the only one that writes it
+  /// (genesis_prime/platform/who_table): the index sends it each change of a row.
+  WhoTable
 }
 
 /// One connection, unique for the node's life; the shell picks it when it

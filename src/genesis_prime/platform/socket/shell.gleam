@@ -1181,6 +1181,12 @@ fn tell(
         "a rule told a creature directly, which a connection does not: a creature is told through its map",
         step.no_one,
       )
+    step.WhoIndex | step.WhoTable ->
+      runtime.log(
+        LogError,
+        "a rule told the who list, which no connection does yet: a connection's tell to it has no route",
+        step.no_one,
+      )
     step.Sessions
     | step.HandOff
     | step.Store
