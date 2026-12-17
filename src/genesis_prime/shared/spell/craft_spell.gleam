@@ -6,7 +6,24 @@
 ////   not 22 (`0x1405a1970`: the client casts for such a recipe and sends 0x852 with the cast's
 ////   id; the other recipes it sends as 0x851 or as 0x852 with cast id 0).
 
+import gleam/bool
+import gleam/int
+import gleam/result
+
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/tradeskill_craft_result.{
+  type TradeskillCraftResult, TradeskillCraftResult,
+}
+import genesis_prime/data/table/id.{TradeskillSchematic2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/tradeskill_schematic2.{type TradeskillSchematic2}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+
+/// The flag the client's craft check reads for a plain recipe (`0x1405a1970`).
+const plain_flag = 8
+
+/// The tradeskill whose recipes the client crafts in the grid, never as a plain craft.
+const grid_tradeskill = 22
 
 /// What the cast rule needs to know of the recipe a press names: whether the server builds its
 /// craft, and why not when it does not.
@@ -15,11 +32,88 @@ pub type Verdict {
   NotBuilt(why: String)
 }
 
-/// The verdict on a press of `schematic_id` for `count` crafts.
+/// Whether a recipe is a plain one: its flags hold bit 8 and its tradeskill is not 22.
+pub fn is_plain(schematic schematic: TradeskillSchematic2) -> Bool {
+  int.bitwise_and(schematic.flags, plain_flag) != 0
+  && schematic.trade_skill_id != grid_tradeskill
+}
+
+/// The verdict on a press of `schematic_id` for `count` crafts: only a recipe of the table that
+/// is plain, for one craft, is built.
 pub fn verdict(
-  tables _tables: table_store.Tables,
-  schematic_id _schematic_id: Int,
-  count _count: Int,
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+  count count: Int,
 ) -> Verdict {
-  NotBuilt(why: "")
+  let named = "TradeskillSchematic2 " <> int.to_string(schematic_id)
+  case
+    tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
+    |> result.replace_error(named <> " is no row of the table")
+  {
+    Error(why) -> NotBuilt(why:)
+    Ok(schematic) ->
+      case is_plain(schematic:), count {
+        False, _ -> NotBuilt(why: named <> " is no plain recipe")
+        True, 1 -> Buildable
+        True, _ ->
+          NotBuilt(
+            why: named <> " for " <> int.to_string(count) <> " crafts at once",
+          )
+      }
+  }
+}
+
+/// The 0x853 that tells the client a craft it began made nothing: pass 0 with no item, no
+/// experience and no count, hot or cold 3 (the none the client's reader holds) and no returned
+/// materials. A marked guess from the client's Lua (`TradeskillSchematics.lua:577-580`,
+/// `CraftingResume.lua:58-70`): the client keeps the craft pending until a 0x853 arrives, so
+/// every craft that ends without its last go, or whose last go the character refuses, sends it.
+///
+/// A schematic id of more than 15 bits is no row the client holds, and its field cannot carry
+/// it: the answer is no frame.
+pub fn failed_frames(schematic_id schematic_id: Int) -> List(Frame) {
+  use <- bool.guard(when: schematic_id >= 32_768, return: [])
+  [
+    result_frame(
+      TradeskillCraftResult(
+        pass: 0,
+        schematic_id:,
+        item2_id: 0,
+        field_4: 0,
+        hot_or_cold: 3,
+        direction: 0,
+        experience: 0,
+        returned_materials: [],
+      ),
+    ),
+  ]
+}
+
+/// The 0x853 that tells the client a craft made `item2_id` and gave `experience`: pass 1.
+/// The reader's fourth value is written 0 (open in the schema), the hot or cold value 3 and the
+/// direction 0, as a craft that rolls none of them tells.
+pub fn passed_frame(
+  schematic_id schematic_id: Int,
+  item2_id item2_id: Int,
+  experience experience: Int,
+) -> Frame {
+  result_frame(
+    TradeskillCraftResult(
+      pass: 1,
+      schematic_id:,
+      item2_id:,
+      field_4: 0,
+      hot_or_cold: 3,
+      direction: 0,
+      experience:,
+      returned_materials: [],
+    ),
+  )
+}
+
+fn result_frame(result result: TradeskillCraftResult) -> Frame {
+  Frame(
+    message_id: tradeskill_craft_result.message_id,
+    body: bit_stream.must(result, tradeskill_craft_result.encode),
+  )
 }

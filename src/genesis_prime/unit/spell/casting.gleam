@@ -1597,7 +1597,15 @@ fn effect_carried(
         map: entered.map,
       )),
     ])
-    cast_state.Crafted(..) -> #(entered, [])
+    cast_state.Crafted(station_unit_id:, schematic_id:, count:) -> #(entered, [
+      out.ToCharacter(message: character_message.Craft(
+        from: entered.address,
+        station: station_unit_id,
+        schematic: schematic_id,
+        count:,
+        facts: unit_state.facts_of(entered:, now:),
+      )),
+    ])
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts

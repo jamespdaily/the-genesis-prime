@@ -993,6 +993,10 @@ pub type PressedFrom {
   /// point (`RecallBind`): its last go raises `Recalled` with the action, and the cast counts
   /// no objective.
   Recall(action: RecallAction)
+  /// A press of Craft at a station (`opcode.0x852`): its last go raises `Crafted` with the
+  /// station, the recipe and the count, and the cast counts no objective. A cast that ends
+  /// before its last go tells the client the result 0x853 with pass 0.
+  Craft(station_unit_id: Int, schematic_id: Int, count: Int)
 }
 
 /// The passed-in value the cast's heals and absorbs read in place of the caster's own: an
@@ -1000,7 +1004,7 @@ pub type PressedFrom {
 pub fn passed_in_of(live live: Live) -> Option(Float) {
   case live.pressed {
     Some(Item(passed_in:, ..)) -> Some(passed_in)
-    Some(QuestButton) | Some(Recall(..)) | None -> None
+    Some(QuestButton) | Some(Recall(..)) | Some(Craft(..)) | None -> None
   }
 }
 
@@ -1020,7 +1024,7 @@ pub fn named_unit(
 pub fn handed_down(live live: Live) -> Option(PressedFrom) {
   case live.pressed {
     Some(Item(..) as from) -> Some(from)
-    Some(QuestButton) | Some(Recall(..)) | None -> None
+    Some(QuestButton) | Some(Recall(..)) | Some(Craft(..)) | None -> None
   }
 }
 

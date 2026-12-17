@@ -83,6 +83,10 @@ const default_spell_formula = 414
 /// Transmat Terminal click casts (`opcode.0x98`, `spell4.8566`).
 const bind_spell_formula = 472
 
+/// The GameFormula row whose dataint0 is the spell of the craft cast, the one the client's
+/// Craft button casts (`opcode.0x852`, `0x1405a3ca0`, Spell4 70386).
+const craft_spell_formula = 417
+
 /// One of a creature's four activate columns.
 pub type Column {
   Column(prerequisite_id: Int, spell4_id: Int)
@@ -279,6 +283,9 @@ pub type Activations {
     /// GameFormula 472's dataint0: the Spell4 of the bind cast (`opcode.0x98`), planned
     /// among `spells`.
     bind_spell: Int,
+    /// GameFormula 417's dataint0: the Spell4 of the craft cast (`opcode.0x852`), planned among
+    /// `spells`.
+    craft_spell: Int,
     /// The BindPoint row each Creature2 with a bindPointId names, by Creature2 id: a creature
     /// with none, or whose id has no BindPoint row, is no bind creature, since the client offers
     /// it no bind (`interaction.kind_4.offer`).
@@ -307,6 +314,9 @@ pub fn derivation() -> table_store.Derivation {
         NoBindSpellFormula ->
           "the table GameFormula has no row "
           <> int.to_string(bind_spell_formula)
+        NoCraftSpellFormula ->
+          "the table GameFormula has no row "
+          <> int.to_string(craft_spell_formula)
         NoRecallFormula(formula:) ->
           "the table GameFormula has no row " <> int.to_string(formula)
         PrerequisiteNotLoaded(error:) -> spell_plan.describe(error:)
@@ -321,6 +331,7 @@ pub fn derivation() -> table_store.Derivation {
 type BuildError {
   NoDefaultSpellFormula
   NoBindSpellFormula
+  NoCraftSpellFormula
   NoRecallFormula(formula: Int)
   PrerequisiteNotLoaded(error: spell_plan.PlanError)
   LinkOrItemPrerequisiteNotLoaded(error: prerequisite.LoadError)
@@ -381,6 +392,11 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     |> result.map(fn(row) { row.dataint0 })
     |> result.replace_error(NoBindSpellFormula),
   )
+  use craft_spell <- result.try(
+    game_formula.get(tables:, id: GameFormulaId(craft_spell_formula))
+    |> result.map(fn(row) { row.dataint0 })
+    |> result.replace_error(NoCraftSpellFormula),
+  )
   use recalls <- result.try(
     recall_spells.recalls_of(tables:)
     |> result.map_error(fn(formula) { NoRecallFormula(formula:) }),
@@ -434,6 +450,7 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
       |> dict.from_list,
     default_spell:,
     bind_spell:,
+    craft_spell:,
     bind_points: bind_points_of(tables:),
     recalls:,
   ))
@@ -449,8 +466,8 @@ fn bind_points_of(tables tables: table_store.Tables) -> Dict(Int, BindPoint) {
   |> dict.from_list
 }
 
-/// The spells an activate cast can name: the default spell and the bind spell (when the tables
-/// hold their GameFormula rows), the recall spells (`recall_spells.spell_ids`), the spells in a creature's activate columns and the spells an item
+/// The spells an activate cast can name: the default spell, the bind spell and the craft spell (when
+/// the tables hold their GameFormula rows), the recall spells (`recall_spells.spell_ids`), the spells in a creature's activate columns and the spells an item
 /// casts when used that hold an Activate or a QuestAdvanceObjective row. These are the spells `planned_rows` reads
 /// and whose despawn rows the activate cast drops (`drops_despawn`).
 pub fn activated_spell_ids(
@@ -465,9 +482,14 @@ pub fn activated_spell_ids(
     game_formula.get(tables:, id: GameFormulaId(bind_spell_formula))
     |> result.map(fn(row) { row.dataint0 })
     |> result.unwrap(0)
+  let craft_spell =
+    game_formula.get(tables:, id: GameFormulaId(craft_spell_formula))
+    |> result.map(fn(row) { row.dataint0 })
+    |> result.unwrap(0)
   [
     default_spell,
     bind_spell,
+    craft_spell,
     ..list.flatten([
       recall_spells.spell_ids(tables:),
       list.flat_map(creature2.all(tables), fn(row) {

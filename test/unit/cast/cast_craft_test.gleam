@@ -286,12 +286,12 @@ pub fn a_craft_that_ends_without_its_go_takes_nothing_and_tells_0x853_pass_0_tes
       state:,
       press: press_of(
         client_cast_id: client_cast_id + 1,
-        schematic: 999_999_999,
+        schematic: 32_000,
         count: 1,
       ),
       at: 1200,
     )
-  assert results(effects: refused) == [without_a_go(schematic: 999_999_999)]
+  assert results(effects: refused) == [without_a_go(schematic: 32_000)]
     as "a refused press tells 0x853 with pass 0 too"
 }
 
@@ -312,8 +312,18 @@ pub fn a_craft_press_the_client_would_not_send_is_refused_with_0x7fc_285_and_cas
   }
   refused(
     "a schematic with no row",
-    press_of(client_cast_id:, schematic: 999_999_999, count: 1),
+    press_of(client_cast_id:, schematic: 32_000, count: 1),
   )
+  // A schematic id of more than 15 bits has no 0x853 either: the result's field cannot hold it.
+  let #(_, oversized) =
+    pressed(
+      state: cast_state.new(),
+      press: press_of(client_cast_id:, schematic: 999_999_999, count: 1),
+      at: pressed_at,
+    )
+  assert support.refusal_results(effects: oversized) == illegal
+    && results(effects: oversized) == []
+    as "a schematic id beyond 15 bits is refused with 0x7fc 285 and no 0x853"
   refused("a count of 0", press_of(client_cast_id:, schematic: plain, count: 0))
   refused("a count of 2", press_of(client_cast_id:, schematic: plain, count: 2))
   refused(
