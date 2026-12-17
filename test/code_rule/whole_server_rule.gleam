@@ -338,6 +338,14 @@ pub fn breaches(
   }
 }
 
+/// One breach for each whole-server test with no `// Whole server: <reason>` line
+/// directly above it, for each marker above a function that reaches no listener or
+/// application, and for each marker with no reason text.
+pub fn marker_breaches(files files: List(SourceFile)) -> List(Breach) {
+  let _ = files
+  panic as "the marker rule is not written yet"
+}
+
 /// One breach for each starter that is no public function of its module in the
 /// files, so a rename cannot drop tests from the count unseen.
 pub fn missing_starters(files files: List(SourceFile)) -> List(Breach) {

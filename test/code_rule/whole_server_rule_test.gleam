@@ -506,3 +506,93 @@ pub fn the_whole_server_tests_of_the_repository_equal_the_ceiling_test() -> Nil 
     ),
   )
 }
+
+/// A planted test module whose one whole-server test follows the `before` lines.
+fn marked_module(before: List(String)) -> SourceFile {
+  module(
+    "a_test",
+    list.flatten([
+      ["import genesis_prime/root/server", ""],
+      before,
+      ["pub fn a_test() {", "  server.start()", "}"],
+    ]),
+  )
+}
+
+pub fn a_test_that_reaches_a_listener_with_no_marker_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let no_marker =
+    "a whole-server test has no `// Whole server: <reason>` line directly above it"
+  assert whole_server_rule.marker_breaches(files: [marked_module([])])
+    == [Breach(path: "test/a_test.gleam", line: 3, rule: no_marker)]
+    as "no line above the test"
+  assert whole_server_rule.marker_breaches(files: [
+      marked_module(["// Whole server: a reason", "", "// another comment"]),
+    ])
+    == [Breach(path: "test/a_test.gleam", line: 6, rule: no_marker)]
+    as "a marker that is not directly above the test is none"
+  assert whole_server_rule.marker_breaches(files: [
+      marked_module(["// Whole server: a reason"]),
+    ])
+    == []
+    as "a marker directly above is clean"
+  assert whole_server_rule.marker_breaches(files: [
+      marked_module(["/// A doc line.", "// Whole server: a reason"]),
+    ])
+    == []
+    as "a marker between the doc lines and the function is clean"
+}
+
+pub fn a_marked_test_that_reaches_no_listener_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let file =
+    module("a_test", [
+      "// Whole server: it was once a whole-server test",
+      "pub fn pure_test() {",
+      "  Nil",
+      "}",
+      "",
+      "// Whole server: and this one",
+      "fn helper() {",
+      "  Nil",
+      "}",
+    ])
+  let no_listener =
+    "this `// Whole server:` marker is above a function that reaches no listener or application"
+  assert whole_server_rule.marker_breaches(files: [file])
+    == [
+      Breach(path: "test/a_test.gleam", line: 1, rule: no_listener),
+      Breach(path: "test/a_test.gleam", line: 6, rule: no_listener),
+    ]
+}
+
+pub fn a_marker_with_no_reason_text_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let no_reason = "the `// Whole server:` marker gives no reason"
+  list.each(
+    ["// Whole server:", "// Whole server:   ", "//   Whole server:"],
+    fn(marker) {
+      assert whole_server_rule.marker_breaches(files: [marked_module([marker])])
+        == [Breach(path: "test/a_test.gleam", line: 3, rule: no_reason)]
+        as marker
+    },
+  )
+}
+
+pub fn every_whole_server_test_of_the_repository_carries_its_marker_test() -> Nil {
+  use <- owned_test.run(20_000)
+  use <- unitest.tag("code_rule")
+  rule_report.check_breaches(
+    rule: "whole_server",
+    breaches: whole_server_rule.marker_breaches(
+      files: repository.sources([
+        "src",
+        "test",
+        "dev",
+      ]),
+    ),
+  )
+}
