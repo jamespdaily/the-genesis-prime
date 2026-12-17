@@ -693,6 +693,7 @@ pub fn request_name(request request: exchange.Request) -> String {
     connection_exchange.AskGame(exchange.TellLanding(..)) -> "TellLanding"
     connection_exchange.AskGame(exchange.TellSay(..)) -> "TellSay"
     connection_exchange.AskGame(exchange.TellChat(..)) -> "TellChat"
+    connection_exchange.AskGame(exchange.TellFriend(..)) -> "TellFriend"
     connection_exchange.AskGame(exchange.TellReady(..)) -> "TellReady"
     connection_exchange.AskGame(exchange.TellStealthChanged(..)) ->
       "TellStealthChanged"

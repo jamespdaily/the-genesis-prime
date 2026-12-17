@@ -428,6 +428,7 @@ fn is_pull(out: character_rule.Out) -> Bool {
     | character_rule.CancelsSaveRetry
     | character_rule.StartsQuestResetTimer(..)
     | character_rule.StartsDailyLoginTimer(..)
+    | character_rule.Invited(..)
     | character_rule.MovesDeadline(..)
     | character_rule.Chatted(..)
     | character_rule.Online(..)

@@ -7,6 +7,7 @@ import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
 import genesis_prime/character/character_rule
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/tutorial.{type Chain}
@@ -233,6 +234,10 @@ pub type Session {
     /// for the connection's life, so a reply to a whisper of an earlier stay in
     /// the world never meets a new whisper (genesis_prime/character/chat/chat).
     next_whisper: Int,
+    /// The numbers the connection's players count their friend invites by, which count for the
+    /// connection's life, so a reply to an invite of an earlier play never meets a new invite
+    /// (genesis_prime/character/friendship/friend_invite).
+    invite_numbers: friend_invite.Numbers,
     /// What the connection's life carries from one unit to the next: the counters the unit
     /// holds while it is in the world (`Carried`).
     carried: Carried,
@@ -377,6 +382,27 @@ pub fn report_deadline_of(timer timer: TimerId) -> Result(Int, Nil) {
   let TimerId(number) = timer
   case number >= report_deadline_base {
     True -> Ok(number - report_deadline_base)
+    False -> Error(Nil)
+  }
+}
+
+/// The first timer number of the held friend invites: the timer of invite `n` is this plus `n`. The
+/// numbers run from here up to the report deadlines' base, `friend_invite.id_bound` invites, and the
+/// host reads a timer as a report deadline first (`connection` `timer_due`), then as an invite timer,
+/// before it asks the unit's cast families, whose range covers these numbers too.
+const invite_timer_base = 1_000_000_000
+
+/// The timer of the held friend invite numbered `invite`.
+pub fn invite_timer(invite invite: Int) -> TimerId {
+  TimerId(invite_timer_base + invite)
+}
+
+/// The held invite an invite timer is for, when `timer` is one: a number from the invite base up to
+/// the report deadlines' base.
+pub fn invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
+  let TimerId(number) = timer
+  case number >= invite_timer_base && number < report_deadline_base {
+    True -> Ok(number - invite_timer_base)
     False -> Error(Nil)
   }
 }
@@ -912,6 +938,7 @@ fn carried_save(
         | character_rule.StartsSaveRetry(..)
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)
+        | character_rule.Invited(..)
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)

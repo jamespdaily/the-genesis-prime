@@ -130,6 +130,7 @@ import genesis_prime/character/daily_login
 import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/info/info
@@ -215,6 +216,7 @@ import genesis_prime/shared/creature/creature_drop.{
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
+import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
@@ -378,6 +380,9 @@ pub type Out {
   /// asked in, is online (`AskPresence`: the registry's group of the row's folded name) and takes
   /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
   Online(row: store.CharacterInfo, realm: Int)
+  /// A watch, unwatch, tell or timer of the friend invites that the host carries out as it does
+  /// for the chat's.
+  Invited(effect: friend_invite.ShellEffect)
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
@@ -511,6 +516,7 @@ fn sent_by(
     | character_message.SaveRetry
     | character_message.Chatted(..)
     | character_message.Told(..)
+    | character_message.FriendTold(..)
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
     | character_message.Friended(..)
@@ -695,6 +701,7 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
+    character_message.FriendTold(tell:) -> friend_told(state:, tell:)
     character_message.Informed(asked:, own_realm:) ->
       info_asked(state:, asked:, own_realm:)
     character_message.RotationAsked(content_type:) ->
@@ -1275,6 +1282,11 @@ fn friendship_asked(
         kind: character_ask.Finding(then:),
       )
     friendship.WriteAtOnce(change:) -> friendship_write(state:, rules:, change:)
+    friendship.Answers(message:) -> {
+      let #(invites, effects) =
+        friend_invite.answered(invites: state.invites, message:)
+      invite_decided(state:, invites:, effects:)
+    }
   }
 }
 
@@ -1296,6 +1308,27 @@ fn friendship_found(
   {
     Ok(friendship.Refused(effects:)) -> friendship_told(state:, effects:)
     Ok(friendship.Write(change:)) -> friendship_write(state:, rules:, change:)
+    Ok(friendship.Invite(request:, other:)) -> {
+      let #(invites, effects) =
+        friend_invite.start(
+          invites: state.invites,
+          sender: friend_tell.Sender(
+            realm_id: request.own_realm,
+            character_id: store.character_id_number(id: state.character_id),
+            name: state.loaded.name,
+            class_id: state.loaded.class_id.value,
+            path_id: state.loaded.path,
+            level: state.loaded.level,
+            account_id: rules.account_id,
+            epoch: state.saves.session_epoch,
+          ),
+          from: rules.connection,
+          name: request.name,
+          note: request.note,
+          other:,
+        )
+      invite_decided(state:, invites:, effects:)
+    }
     Error(Nil) -> #(state, [
       Ends(
         level: LogError,
@@ -1331,8 +1364,19 @@ fn friendship_listed(
   answer answer: store.FriendshipsAnswer,
 ) -> #(State, List(Out)) {
   case friendship.listed(change:, held: state.friendships, answer:) {
-    Ok(friendship.Listed(held:, effects:)) ->
-      friendship_told(state: State(..state, friendships: held), effects:)
+    Ok(friendship.Listed(held:, effects:)) -> {
+      let before = state.friendships
+      let #(state, told) =
+        friendship_told(state: State(..state, friendships: held), effects:)
+      let #(invites, dropped) =
+        friend_invite.entries_changed(
+          invites: state.invites,
+          before:,
+          after: held,
+        )
+      let #(state, invited) = invite_decided(state:, invites:, effects: dropped)
+      #(state, list.append(told, invited))
+    }
     Error(Nil) -> #(state, [
       Ends(
         level: LogError,
@@ -1342,24 +1386,67 @@ fn friendship_listed(
   }
 }
 
+/// The invites a step left and what it decided: the lines first, as the other rules' effects
+/// are, then the frames behind a pending level, then the watches, tells and timers in the order
+/// made.
+fn invite_decided(
+  state state: State,
+  invites invites: friend_invite.Invites,
+  effects effects: List(friend_invite.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        friend_invite.Log(level:, text:) -> AsLine(level:, text:)
+        friend_invite.Send(frame:) -> AsFrame(frame:)
+        friend_invite.Shell(effect:) -> AsCarried(Invited(effect:))
+      }
+    })
+  let #(state, written) = writing(state: State(..state, invites:), frames:)
+  #(state, list.flatten([logs, written, carried]))
+}
+
+/// What a friend tell from another connection leaves: an invite for this player, or a reply to
+/// an invite this player sent.
+fn friend_told(
+  state state: State,
+  tell tell: friend_tell.Tell,
+) -> #(State, List(Out)) {
+  let own = store.character_id_number(id: state.character_id)
+  case tell {
+    friend_tell.Invite(..) -> {
+      let #(invites, effects) =
+        friend_invite.invitee_told(
+          invites: state.invites,
+          friendships: state.friendships,
+          tell:,
+        )
+      invite_decided(state:, invites:, effects:)
+    }
+    friend_tell.Held(..) | friend_tell.Refused(..) | friend_tell.Accepted(..) -> {
+      let friend_invite.Decided(invites:, friendships:, effects:) =
+        friend_invite.sender_told(
+          invites: state.invites,
+          friendships: state.friendships,
+          own:,
+          tell:,
+        )
+      invite_decided(state: State(..state, friendships:), invites:, effects:)
+    }
+  }
+}
+
 /// The log lines and the frames of the friendship rule's effects, in order: the lines first, as
 /// the other rules' effects are, then the frames behind a pending level.
 fn friendship_told(
   state state: State,
   effects effects: List(friendship.Effect),
 ) -> #(State, List(Out)) {
-  let logs =
-    list.filter_map(effects, fn(effect) {
+  let #(logs, frames, _) =
+    sorted(effects:, by: fn(effect) {
       case effect {
-        friendship.Log(level:, text:) -> Ok(Log(level:, text:))
-        friendship.Send(..) -> Error(Nil)
-      }
-    })
-  let frames =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        friendship.Send(frame:) -> Ok(frame)
-        friendship.Log(..) -> Error(Nil)
+        friendship.Log(level:, text:) -> AsLine(level:, text:)
+        friendship.Send(frame:) -> AsFrame(frame:)
       }
     })
   let #(state, written) = writing(state:, frames:)
@@ -1772,9 +1859,13 @@ pub fn watch_ended(
   state state: State,
   watch watch: step.WatchId,
 ) -> Result(#(State, List(Out)), Nil) {
-  case chat.watch_ended(chat: state.chat, watch:) {
-    Ok(#(chat, effects)) -> Ok(chat_decided(state:, chat:, effects:))
-    Error(Nil) -> Error(Nil)
+  case friend_invite.watch_ended(invites: state.invites, watch:) {
+    Ok(#(invites, effects)) -> Ok(invite_decided(state:, invites:, effects:))
+    Error(Nil) ->
+      case chat.watch_ended(chat: state.chat, watch:) {
+        Ok(#(chat, effects)) -> Ok(chat_decided(state:, chat:, effects:))
+        Error(Nil) -> Error(Nil)
+      }
   }
 }
 
@@ -1882,6 +1973,13 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     | chat_tell.Heard(..)
     | chat_tell.NotHeard(..) -> []
   }
+}
+
+/// What the connection does with a friend tell when it holds no player in the world: an invite is
+/// answered `Refused` (the invitee is not in the world), a reply is dropped.
+pub fn friend_without_player(tell tell: friend_tell.Tell) -> List(Out) {
+  friend_invite.offline(tell:)
+  |> list.map(fn(effect) { Invited(effect:) })
 }
 
 fn dropped(state state: State, what what: String) -> #(State, List(Out)) {
@@ -2004,18 +2102,11 @@ fn bars_saved(
       class_bar: rules.loadout.abilities,
       save:,
     )
-  let answer =
-    list.filter_map(effects, fn(effect) {
+  let #(logs, answer, _) =
+    sorted(effects:, by: fn(effect) {
       case effect {
-        limited_action_set.Send(frame:) -> Ok(frame)
-        limited_action_set.Log(..) -> Error(Nil)
-      }
-    })
-  let logs =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        limited_action_set.Log(level:, text:) -> Ok(Log(level:, text:))
-        limited_action_set.Send(..) -> Error(Nil)
+        limited_action_set.Send(frame:) -> AsFrame(frame:)
+        limited_action_set.Log(level:, text:) -> AsLine(level:, text:)
       }
     })
   let class_bar = rules.loadout.abilities
@@ -2188,6 +2279,36 @@ fn then_told(first first: Told, second second: Told) -> Told {
     moves: list.append(first.moves, second.moves),
     released: list.append(first.released, second.released),
   )
+}
+
+/// What one effect of a rule is to the character: a log line, a frame of the character's own, or
+/// an out of another kind that the shell carries.
+type Sorted(carried) {
+  AsLine(level: LogLevel, text: String)
+  AsFrame(frame: Frame)
+  AsCarried(carried: carried)
+}
+
+/// The effects of a rule sorted by what `by` says each is: the log lines as outs, the frames and
+/// the carried ones, each kept in the order the rule made them.
+fn sorted(
+  effects effects: List(effect),
+  by by: fn(effect) -> Sorted(carried),
+) -> #(List(Out), List(Frame), List(carried)) {
+  let #(logs, frames, carried) =
+    list.fold(effects, #([], [], []), fn(done, effect) {
+      let #(logs, frames, carried) = done
+      case by(effect) {
+        AsLine(level:, text:) -> #(
+          [Log(level:, text:), ..logs],
+          frames,
+          carried,
+        )
+        AsFrame(frame:) -> #(logs, [frame, ..frames], carried)
+        AsCarried(carried: one) -> #(logs, frames, [one, ..carried])
+      }
+    })
+  #(list.reverse(logs), list.reverse(frames), list.reverse(carried))
 }
 
 /// What the character's own frames are held behind while a level is unapplied: the frames
@@ -2759,22 +2880,16 @@ fn standing_of(
 fn trade_effects(
   effects effects: List(vendor_trade.Effect),
 ) -> #(List(Out), List(Frame)) {
-  #(
-    list.filter_map(effects, fn(effect) {
+  let #(logs, frames, _) =
+    sorted(effects:, by: fn(effect) {
       case effect {
-        vendor_trade.Log(level:, text:) -> Ok(Log(level:, text:))
-        vendor_trade.Send(..) | vendor_trade.Refuse(..) -> Error(Nil)
-      }
-    }),
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        vendor_trade.Send(frame:) -> Ok(frame)
+        vendor_trade.Log(level:, text:) -> AsLine(level:, text:)
+        vendor_trade.Send(frame:) -> AsFrame(frame:)
         vendor_trade.Refuse(code:) ->
-          Ok(character_frame.generic_error_frame(code:))
-        vendor_trade.Log(..) -> Error(Nil)
+          AsFrame(frame: character_frame.generic_error_frame(code:))
       }
-    }),
-  )
+    })
+  #(logs, frames)
 }
 
 /// A request to talk to a unit: the dialog or the vendor's window opens (a tradeskill trainer's window
@@ -6947,6 +7062,11 @@ fn timer_fired(
         }
       }
     character_message.DailyLoginTimer -> daily_login_due(state:, rules:, now:)
+    character_message.InviteTimer(invite:) -> {
+      let #(invites, effects) =
+        friend_invite.due(invites: state.invites, invite:)
+      invite_decided(state:, invites:, effects:)
+    }
     character_message.ChallengeTimer ->
       challenge_stepped(
         state:,
@@ -7054,7 +7174,12 @@ fn pull(
       // A camp gives up the stay before it saves, as main's `LeavesWorld` did: the report is the
       // unit's after its casts ended, and a stop or a lost save still leaves the creatures told.
       let #(state, before) = case then {
-        after_save.Camped -> left_behind(state:, unit_told: True)
+        after_save.Camped -> {
+          let #(state, behind) = left_behind(state:, unit_told: True)
+          let #(invites, effects) = friend_invite.left(invites: state.invites)
+          let #(state, invited) = invite_decided(state:, invites:, effects:)
+          #(state, list.append(behind, invited))
+        }
         // A logout ends the connection, and the drops in the holder end with it.
         after_save.Leaving(..) -> #(
           State(

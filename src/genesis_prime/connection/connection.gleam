@@ -42,6 +42,7 @@
 //// - 0x0241 and the dropped rows are taken with nothing sent or logged (opcode.0x241).
 
 import genesis_prime/character/character_ask
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/character as connection_character
@@ -76,7 +77,7 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentBySessions, SentToCharacter, SentToLink,
+  SentByFriend, SentBySessions, SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -161,6 +162,7 @@ pub fn step(
               unhandled_channels_logged: set.new(),
               unknown_zones_logged: set.new(),
               next_whisper: 1,
+              invite_numbers: friend_invite.first_numbers(),
               carried: unit_carried.Carried(
                 move_seq: 0,
                 report_seq: 0,
@@ -213,6 +215,11 @@ fn connected(
       settled(handled: unit_told(session:, now:, from:, message:), now:)
     OwnEvent(Woken(message: SentByChat(tell:))) ->
       settled(handled: connection_character.told(session:, now:, tell:), now:)
+    OwnEvent(Woken(message: SentByFriend(tell:))) ->
+      settled(
+        handled: connection_character.friend_told(session:, now:, tell:),
+        now:,
+      )
     WatchEnded(watch:, ..) ->
       settled(handled: watch_ended(session:, now:, watch:), now:)
     OwnEvent(TimerFired(timer:)) ->
@@ -906,7 +913,18 @@ fn timer_due(
                 now:,
                 message: character_message.ReportLate(request:),
               )
-            Error(Nil) -> other_timer_fired(session:, now:, timer:)
+            Error(Nil) ->
+              case connection_state.invite_timer_of(timer:) {
+                Ok(invite) ->
+                  connection_character.taken(
+                    session:,
+                    now:,
+                    message: character_message.Timer(
+                      character_message.InviteTimer(invite:),
+                    ),
+                  )
+                Error(Nil) -> other_timer_fired(session:, now:, timer:)
+              }
           }
       }
   }
