@@ -15,13 +15,22 @@
 
 import genesis_prime/character/mail/mail
 import genesis_prime/data/message/mail_delete.{MailDelete}
+import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store
+import genesis_prime/platform/store/worker
+import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
+import pog
+import support/event_wait
 import support/mail_store_support as db
 import support/mail_support
+import support/table_lock_support
+import tools/open_wait
 import tools/owned_test
 
 const subject_fits = "character_mail_subject_fits"
@@ -43,7 +52,12 @@ type Cast {
 /// An account with two characters (Zed Qu, Abe Cd) on a store of its own, the first holding 500
 /// credits and logged in.
 fn cast() -> Cast {
-  let store = account_store_support.start_store(pool_size: 2)
+  cast_with(pool_size: 2)
+}
+
+/// `cast` on a pool of `pool_size` connections.
+fn cast_with(pool_size pool_size: Int) -> Cast {
+  let store = account_store_support.start_store(pool_size:)
   let #(account, mine, theirs) =
     account_store_support.two_characters(store:, class_id: 1)
   db.set_credits(store:, character_id: mine, amount: 500)
@@ -391,5 +405,94 @@ pub fn mail_store_open_is_idempotent_test() -> Nil {
   let assert store.MailMarked(..) = open([id]) as "the second open is answered"
   assert db.read_at(store:, mail_id: id) == seeded
     as "a second open leaves read_at as it was first set"
+  account_store_support.stop(store)
+}
+
+/// What a send of the crossing pair came to: its answer, or the end of its worker before one.
+type Outcome {
+  Answered(store.MailAnswer)
+  WorkerEnded
+}
+
+pub fn mail_store_crossing_sends_both_commit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Two workers, the test's lock and the test's count of waiting statements hold four connections.
+  let Cast(store:, account:, mine:, theirs:, epoch:) = cast_with(pool_size: 4)
+  db.set_credits(store:, character_id: theirs, amount: 500)
+  let their_epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(theirs),
+    )
+  db.gate_inserts(store:)
+  // The test holds the gate, so both sends wait inside their transaction, each holding its own
+  // sender's character row, before either checks the foreign key to the other's row.
+  let gate =
+    table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
+      let assert Ok(_) =
+        pog.query(
+          "select count(*) from (select pg_advisory_xact_lock("
+          <> int.to_string(db.gate_key)
+          <> ")) as taken",
+        )
+        |> pog.execute(connection)
+        as "the gate was taken"
+      Nil
+    })
+  let started =
+    list.map([#(mine, theirs, epoch), #(theirs, mine, their_epoch)], fn(pair) {
+      let #(sender, recipient, epoch) = pair
+      let replies = process.new_subject()
+      let assert Ok(ToWorker(pid)) =
+        worker.ask(
+          store.name,
+          store.Mail(request: store.SendMail(
+            account_id: account,
+            character_id: store.character_id(sender),
+            session_epoch: epoch,
+            recipient_id: store.character_id(recipient),
+            credits_held: 500,
+            cost: 50,
+            subject: "Hello",
+            body: "Body",
+            deliver_after_seconds: 0,
+          )),
+          account_store_support.ask_deadline(),
+          fn(answer) { process.send(replies, answer) },
+        )
+        as "the store started a worker"
+      let selector =
+        process.new_selector()
+        |> process.select_map(replies, fn(answer) {
+          let assert store.ForMail(answer) = answer
+            as "a mail request is answered with the answer of the mail"
+          Answered(answer)
+        })
+        |> process.select_specific_monitor(process.monitor(pid), fn(_down) {
+          WorkerEnded
+        })
+      selector
+    })
+  event_wait.until("both sends to wait at the gate", fn() {
+    load_wait_lock.waiting(pool: store.pool) >= 2
+  })
+  table_lock_support.release_lock(gate)
+  let outcomes =
+    list.map(started, fn(selector) {
+      open_wait.selected(
+        selector:,
+        what: "a send's answer or the end of its worker",
+      )
+    })
+  let sent = fn(outcome) {
+    case outcome {
+      Answered(store.MailSent(..)) -> True
+      Answered(_) | WorkerEnded -> False
+    }
+  }
+  assert list.all(outcomes, sent)
+    as "two players who mail each other at once are both sent: their character locks do not wait for each other's foreign key"
+  assert list.length(db.rows(store:)) == 2 as "both rows are written"
   account_store_support.stop(store)
 }

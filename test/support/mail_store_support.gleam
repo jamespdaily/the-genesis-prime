@@ -7,6 +7,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type MailAnswer, type SessionEpoch,
 }
 import gleam/dynamic/decode
+import gleam/int
 import gleam/option.{type Option}
 import platform/store/account_store_support.{type Store}
 import pog
@@ -211,5 +212,28 @@ pub fn delete(
       session_epoch: epoch,
       mail_ids:,
     ),
+  )
+}
+
+/// The key of the advisory lock the gate of `gate_inserts` waits for.
+pub const gate_key = 2326
+
+/// Makes every insert into the mail table wait, before its row is written, for the advisory lock
+/// `gate_key` in shared mode, so a test that holds it in exclusive mode (`table_lock_support`)
+/// holds every send of the store between its character lock and its foreign-key check. The
+/// statements that wait show in `load_wait_lock.waiting`. The database is the test's own.
+pub fn gate_inserts(store store: Store) -> Nil {
+  let run = fn(statement) {
+    let assert Ok(_) = pog.query(statement) |> pog.execute(store.pool)
+      as "the gate was made"
+    Nil
+  }
+  run(
+    "create function mail_gate() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock_shared("
+    <> int.to_string(gate_key)
+    <> "); return new; end $$",
+  )
+  run(
+    "create trigger mail_gate before insert on \"character\".character_mail for each row execute function mail_gate()",
   )
 }
