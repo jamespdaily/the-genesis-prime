@@ -22601,3 +22601,77 @@ proof = "Saved C: the call SendWorldMessageKind0B(DAT_140c65898, 0x42e, &local_4
 grade = "fairly sure"
 gap = "Read from the saved C; not run on an emulator. The fields of message 0x42E were not decoded: it is used only as an example of a client group message the server has no row for."
 name = "GroupLibSetLootRules"
+
+["0x1405a1970"]
+statement = "CraftingLib.CraftItem(schematic, ...): the craft request of every crafting window. It does nothing while the player is busy (the game's craft-busy word set). It needs the TradeskillSchematic2 row, an open interaction of the station kind the row needs (EngravingStation 79 for tradeskill 22, MasterCraftsman 87 for a universal row of flags bit 2 and tier 0, else CraftingStation 44), the output Item2 row, the Tradeskill row, and the character's profession record for the tradeskill unless the row's tier is 0. The count is Lua argument 2, or argument 3 when the tradeskill has flag 8 (argument 2 is then the catalyst), default 1; it must not exceed the most crafts the profession allows (0x1405e47c0) nor the most crafts the materials allow. The materials allow, per material slot with an item and a cost, the player's count of that Item2 over bags, bank, shared realm bank and supply satchel (location mask 0x406) divided by the cost less the talent reduction; a slot whose reduction covers the cost is skipped. A flag-8 tradeskill also checks the catalyst (its row's tradeskill and tier must match, and its count must cover the count). Then: when the row has flags bit 3 (bIsAutoCraft) or the tradeskill is 22, it casts the craft spell (GameFormula 417) through 0x140399630, which sends 0x852; otherwise it sends 0x851 when the tradeskill has flag 8 and 0x852 when it has not. Last it stores the pending craft (schematic and count) on the profession list. The client takes no item: the order the materials leave in is the server's."
+proof = "Saved C 0x1405a1970.c (73a2c399c3faf4ef) lines 28-30 (game+0x1ad0 busy), 51-58 (kind 0x4f / 0x57 / 0x2c, FUN_1403a0d20 must be non-zero), 59 (FUN_1400b5df0 on row word 3, the output Item2), 78 (tradeskill row and profession record unless tier word 7 is 0), 82-84 (uVar14 = tradeskill flags & 8; bVar1 = row flags word 8 & 8 or tradeskill 0x16), 93 (FUN_1400f26a0 Lua argument 2 + (flag 8), default 1), 99-102 (FUN_1405e47c0 bound), 103-133 (five slots words 9-13 with costs 14-18, FUN_1405e6300(list, 6, tradeskill, output+0x144, material+0x144), CountItemsOfItem2AtLocation(store, 0x406, item) / (cost - reduction)), 151-158 (catalyst), 162-169 (cast path), 172-176 (send), 178 (FUN_1405e65f0). Listing: 0x1405a1d77 mov edx, 0x851; 0x1405a1d7c test r13d, r13d; 0x1405a1d81 mov edx, 0x852; 0x1405a1d86 call 0x1403f4900. Lua: Tradeskills/TradeskillSchematics.lua 599, Crafting/Crafting.lua 464, CraftingGrid/CraftingGrid.lua 574, MasterCraftsman/MasterCraftsman.lua 192, Runecrafting/Runecrafting.lua 655; no stock call passes a count."
+grade = "fairly sure"
+gap = "Read from the decompile and the send listing, not run. What FUN_14039e400 does before the send, what the substitute 0x1405e6430 returns, and what the catalyst count's location mask is (the material check's iVar3 + 1) are not read."
+name = "CraftItem"
+
+
+["opcode.0x852"]
+statement = "Message 0x852 (2130), client to world server: a craft request, four 32-bit values in order: the cast's unique id (0 when no cast was started), the station unit id (the open interaction of the kind the recipe needs), the TradeskillSchematic2 id, and the count. CraftItem sends it in two cases: after starting the craft spell's cast for an auto-craft recipe (TradeskillSchematic2 flags bit 3) or a tradeskill 22 recipe, and without a cast for a recipe of a tradeskill without flag 8 (the circuit tradeskills 1, 12, 14, 21)."
+proof = "Registration 0x14006c290.c line 1092: id 0x852, record 0x10, writer WriteMessage023FBody 0x14007d4a0 (four 32-bit values). Senders: 0x1405a1d81 mov edx, 0x852 then 0x1405a1d86 call 0x1403f4900; 0x140399749 mov edx, 0x852 then 0x140399751 call 0x1403f4900 (the cast path). Record words: Saved C 0x1405a1970.c lines 86-100 (local_68 low 0, high the station unit; local_60 the schematic and the count); 0x140399630.c line 37 writes the cast's id."
+grade = "fairly sure"
+gap = "No recording holds a 0x852. Which server reply ends a circuit craft started this way is not read here (the circuit window then sends 0x84f)."
+
+
+["opcode.0x851"]
+statement = "Message 0x851 (2129), client to world server: the craft request of a flag-8 tradeskill (Cooking 2, Technologist 16, Architect 17) when the recipe is not an auto-craft: the four 32-bit values of 0x852 (cast id 0, station unit, schematic, count), then the catalyst Item2 id in 18 bits (0 for none)."
+proof = "Registration 0x14006c290.c line 1093: id 0x851, record 0x14, writer 0x1400a5a70. Writer 0x1400a5a70.c (6ba38d868f75acff): WriteMessage023FBody, then word 4 masked 0x3ffff (18 bits) or WriteBitsSlow(…, 0x12). Sender 0x1405a1d77 mov edx, 0x851 when the tradeskill flag test is non-zero."
+grade = "fairly sure"
+gap = "No recording holds a 0x851. The catalyst value is the Lua argument as CraftItem read it; its row checks are read only in the decompile."
+
+
+["0x140399630"]
+statement = "Starts the craft spell's cast for CraftItem and sends 0x852: it starts a local cast of the spell, writes the cast's unique id as the request's first value and the station unit (by the same station kind rule as CraftItem) as its second, then sends 0x852. A cast result other than 0 or 0x13d makes CraftItem report the cast failure and send nothing."
+proof = "Saved C 0x140399630.c (49fd5a78aaad3411) line 30 StartLocalCast, line 37 the cast's id; listing 0x14039971b cmp dword ptr [rax + 0x8], 0x16 / 0x140399721 mov edx, 0x4f / 0x140399732 mov edx, 0x57 / 0x140399739 mov edx, 0x2c / 0x140399741 call 0x1403a0d20 / 0x14039974e mov dword ptr [rsi + 0x4], eax / 0x140399749 mov edx, 0x852 / 0x140399751 call 0x1403f4900. Caller 0x1405a1970.c lines 162-169 (FindSpell of 0x1405a3ca0's spell, ReportCastFailure 0x1403a12a0 unless the result is 0 or 0x13d)."
+grade = "fairly sure"
+gap = "What result 0x13d names, and which cast messages the server must answer the started cast with, are not read."
+
+
+["0x1405a3ca0"]
+statement = "The craft spell id: GameFormula row 417's dataint0, read once and kept; 0 when the row is missing. Row 417 holds 70386, Spell4 'Crafting Spell - MBC - Tier 1' (base 47372, castTime 2500 ms), whose one effect (Spell4Effects 178474) is effect type 49 CraftItem."
+proof = "Saved C 0x1405a3ca0.c (73a2c399c3faf4ef): FindGameFormulaRow(0x1a1), *(row + 4). `gleam run -m tools/table_rows -- GameFormula 417`: dataint0 70386. `table_rows -- Spell4 70386`: castTime 2500, spell4BaseIdBaseSpell 47372. `table_rows -- Spell4Effects spellId=70386`: one row, effectType 49. Bytes at 0x140c34140 (Spell.CodeEnumSpellEffectType): 49 CraftItem."
+grade = "sure"
+
+
+["GameFormula.1091"]
+statement = "GameFormula 1091 dataint0 is 10: the most crafts one request of a flag-8 tradeskill may ask for (0x1405e47c0 allows 1 otherwise)."
+proof = "`gleam run -m tools/table_rows -- GameFormula 1091`: dataint0 10. Its use is the existing record of 0x1405e47c0."
+grade = "fairly sure"
+gap = "The bound is read from 0x1405e47c0's record, not re-read here; the stock UI never passes a count."
+
+
+["TradeskillSchematic2.flags.8"]
+statement = "TradeskillSchematic2 flags bit 3 (value 8) is bIsAutoCraft: the recipe is made by the plain craft button (one craft, no grid or circuit), through the craft spell's cast and message 0x852. 83 of the 2,867 rows have it: 7 Cooking (tradeskill 2) and 76 Technologist (tradeskill 16); no other tradeskill has one."
+proof = "Saved C 0x140599010.c (73a2c399c3faf4ef) lines 292-315 (bIsAutoCraft = flags >> 3 & 1); Tradeskills/TradeskillSchematics.lua 369-373 and 576-599 (SimpleCraftBtn shown only for bIsAutoCraft at a station, CraftItem(nSimpleCraftId)); CraftItem's cast test 0x1405a1970.c line 83. `gleam run -m tools/table_rows -- TradeskillSchematic2` counted by tradeSkillId and flags & 8."
+grade = "sure"
+
+
+["0x1400a4560"]
+statement = "Reader of message 0x853 (2131), world server to client, the craft result. Fields in order: pass (1 bit), the schematic crafted (15 bits), the item crafted (Item2, 18 bits), a 32-bit value nothing reads, the discovery hot-or-cold value (32 bits; 3 means none), the discovery direction (4 bits), the experience earned (32 bits, shown only), then a 32-bit count and that many 32-bit Item2 ids of returned materials."
+proof = "Saved C 0x1400a4560.c (8eb22adb6de47956): ReadBits32 1, 0xf, 0x12, 0x20, 0x20, 4, 0x20, 0x20 into words 0-7, then AllocateMessageSpace(count * 4) and ReadBytesAsBits. Registration 0x14006c290.c line 1066: id 0x853, record 0x28, no writer. Field use: 0x1405e6690 and 0x140430bf0; names from CraftingSummaryScreen.lua 138 (idSchematic, bPass, nEarnedXP, arMaterialReturnedIds, idSchematicCrafted, idItemCrafted)."
+grade = "fairly sure"
+gap = "No recording holds a 0x853. Word 3 is read and never used by the handler."
+
+
+["0x1405e6690"]
+statement = "Handler of message 0x853. On a pass it marks the pending craft's schematic in its tradeskill's bit list (the same list 0x856's bit array fills), and raises CraftingDiscoveryHotCold (hot-or-cold, direction) unless hot-or-cold is 3, and triggers tutorial 28. Pass or fail, it raises CraftingSchematicComplete with the pending craft's schematic (the one CraftItem stored, not the message's), pass, experience, the returned material ids that are not 0, the message's schematic and its item, then clears the pending craft. The summary window shows nothing when the item is 0."
+proof = "Saved C 0x1405e6690.c (e9b6b6af37d00314): `if (*param_2 != 0)` block (FUN_140245c00 of the pending id at +0x438, FUN_1405e6000, FUN_1407b0810(list + 0x78, index, 1), `param_2[4] != 3` -> RaiseUiEvent 'CraftingDiscoveryHotCold', TriggerTutorial 0x1c); FUN_140430bf0 call; clears +0x438. 0x140430bf0.c (2580df99bb1ce2aa): RaiseUiEvent 'CraftingSchematicComplete' 'ibiTii', skips zero ids. CraftingSummaryScreen.lua 138-141 returns when idItemCrafted == 0."
+grade = "fairly sure"
+gap = "What the tradeskill's bit list marks for the player (a guess: crafted at least once, the first-craft marker) is not read; no Lua key reads it."
+
+
+["Creature2.tradeSkillIdStation"]
+statement = "A creature's station tradeskill: 0 is no station (the click returns 3); a tradeskill id is a station of that tradeskill; -1 (0xffffffff, 27 rows) is a station of every tradeskill with flag 4 or 8 (1, 2, 12, 14, 16, 17, 21). Unit:GetCraftingStationTradeskills returns nil, every such tradeskill, or the one. The client never compares the station's tradeskill with the recipe's when crafting; it only makes the station clickable for a matching active profession."
+proof = "0x14065f3b0.c (73a2c399c3faf4ef) line 27 (row +0x44: 0 -> nil); 0x1403a0e80.c (8eb22adb6de47956); 0x1405a1970.c has no read of the station's row. `table_rows -- Tradeskill`: flags 4 or 8 on ids 1, 2, 12, 14, 16, 17, 21 (22 has 16, 13/15/18/19/20 have 2, 3 or 19)."
+grade = "fairly sure"
+gap = "The 27 rows are counted from the earlier map's dump, not re-counted here."
+
+["opcode.0x853"]
+statement = "Message 0x853 (2131), world server to client: the craft result. Body in order: pass (1 bit), the schematic crafted (15 bits), the item crafted (an Item2 id, 18 bits), a 32-bit value nothing reads, the discovery hot-or-cold value (32 bits; 3 means none), the discovery direction (4 bits), the experience earned (32 bits, shown only), then a 32-bit count and that many 32-bit Item2 ids of returned materials. The handler clears the craft the client keeps pending (the one CraftItem stored); only this message does, so a craft that ends without a result leaves the client holding it."
+proof = "Registration 0x14006c290.c line 1066: id 0x853, record 0x28, reader 0x1400a4560, no writer. Reader 0x1400a4560.c: ReadBits32 of 1, 0xf, 0x12, 0x20, 0x20, 4, 0x20 and 0x20 bits into words 0 to 7, then ReadBytesAsBits of the count times 4 bytes. Handler 0x1405e6690 (its own record). Lua: CraftingSummaryScreen.lua line 138 returns when idItemCrafted is 0."
+grade = "fairly sure"
+gap = "No recording holds a 0x853. The unused word and the discovery fields are sent as 0, 3 and 0; what the pending craft's clearing does to a window that is open is read from the handler's record, not run."

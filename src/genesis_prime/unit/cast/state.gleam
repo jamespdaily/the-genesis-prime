@@ -333,6 +333,12 @@ pub type Effect {
   /// window's recall buttons (`opcode.0x831`) and the cast ran its time out, so the connection
   /// asks the character rule to move the player where the action says.
   Recalled(action: RecallAction)
+  /// The last go of a craft cast (`cast.craft`): the player pressed Craft at the station
+  /// `station_unit_id` for the recipe `schematic_id`, `count` times (`opcode.0x852`), and the
+  /// cast ran its time out, so the connection asks the character rule to take the materials
+  /// and give the item. A craft that ends before its last go raises none and tells the client
+  /// the result 0x853 with pass 0 itself.
+  Crafted(station_unit_id: Int, schematic_id: Int, count: Int)
   /// The first go of a cast of a quest button's spell (`cast.shortcut`), by its Spell4 id, and
   /// the unit the press aimed it at: none for a spell that takes the caster.
   ShortcutCast(spell4_id: Int, target: Option(PressedAt))
@@ -2096,6 +2102,7 @@ pub fn without_cancels(
       | Activated(..)
       | Bound(..)
       | Recalled(..)
+      | Crafted(..)
       | ShortcutCast(..)
       | QuestAdvanced(..) -> True
     }

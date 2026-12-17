@@ -161,6 +161,7 @@ import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
+import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
@@ -258,6 +259,7 @@ pub type ClientMessage {
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
   TradeskillLearn(message: TradeskillLearn)
+  TradeskillCraft(message: TradeskillCraft)
   ChallengeChoice(message: ChallengeChoice)
   FriendshipAddRequest(message: FriendshipAddRequest)
   FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
@@ -478,6 +480,8 @@ pub fn decode(
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
     0x0857 ->
       decoded(body, message_id, tradeskill_learn.decode, TradeskillLearn)
+    0x0852 ->
+      decoded(body, message_id, tradeskill_craft.decode, TradeskillCraft)
     0x00C5 ->
       decoded(body, message_id, challenge_choice.decode, ChallengeChoice)
     0x03B4 ->
@@ -689,6 +693,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
     TradeskillLearn(message:) -> tradeskill_learn.encode(message)
+    TradeskillCraft(message:) -> tradeskill_craft.encode(message)
     ChallengeChoice(message:) -> challenge_choice.encode(message)
     FriendshipAddRequest(message:) -> friendship_add_request.encode(message)
     FriendshipRemoveByIdentity(message:) ->
@@ -813,6 +818,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
     TradeskillLearn(..) -> tradeskill_learn.message_id
+    TradeskillCraft(..) -> tradeskill_craft.message_id
     ChallengeChoice(..) -> challenge_choice.message_id
     FriendshipAddRequest(..) -> friendship_add_request.message_id
     FriendshipRemoveByIdentity(..) -> friendship_remove_by_identity.message_id
@@ -931,6 +937,7 @@ pub fn name(message: ClientMessage) -> String {
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
     TradeskillLearn(..) -> "tradeskill_learn"
+    TradeskillCraft(..) -> "tradeskill_craft"
     ChallengeChoice(..) -> "challenge_choice"
     FriendshipAddRequest(..) -> "friendship_add_request"
     FriendshipRemoveByIdentity(..) -> "friendship_remove_by_identity"

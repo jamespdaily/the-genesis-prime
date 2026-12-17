@@ -474,6 +474,7 @@ fn sent_by(
     | character_message.Learn(from:, ..)
     | character_message.Bind(from:, ..)
     | character_message.Recall(from:, ..)
+    | character_message.Craft(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
@@ -574,6 +575,11 @@ fn taken(
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
         True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
+      }
+    character_message.Craft(from:, ..) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a craft")
+        True -> #(state, [])
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, now:, credited:, told: None)

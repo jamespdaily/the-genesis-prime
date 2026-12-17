@@ -8,7 +8,7 @@
 ////                                                 ─▶ Hello, CharacterSelect, WorldEntry or WorldMessage
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
-////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
+////                                                    Activation, Binding, Recall, Craft, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
 ////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, TitleShow, GenericUnlock, Challenge, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
@@ -119,6 +119,7 @@ import genesis_prime/data/message/send_whisper
 import genesis_prime/data/message/sprint
 import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
+import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/supply_satchel_move_in
 import genesis_prime/data/message/supply_satchel_move_out
 import genesis_prime/data/message/take_loot
@@ -170,6 +171,9 @@ pub type Feature {
   /// The press of a recall button of the Stuck window, the client's cast of the recall spell
   /// (genesis_prime/unit/cast/cast `recall`).
   Recall
+  /// The press of Craft for a plain recipe at a station, the client's cast of the craft spell
+  /// (genesis_prime/unit/cast/cast `craft`).
+  Craft
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).
   Shortcut
@@ -493,6 +497,14 @@ const table = [
     [AtWorld],
   ),
   Row(stuck_recall.message_id, InsideWorldMessage, Recall, Unit, [], [AtWorld]),
+  Row(
+    tradeskill_craft.message_id,
+    InsideWorldMessage,
+    Craft,
+    Unit,
+    [],
+    [AtWorld],
+  ),
   Row(
     cast_objective_ability.message_id,
     InsideWorldMessage,

@@ -159,6 +159,19 @@ pub type Message {
     alive: Bool,
     map: MapId,
   )
+  /// The unit `from` ran a craft cast to its last go (the client's 0x0852 and the 70386 cast):
+  /// the player asked the station unit `station` to make the TradeskillSchematic2 id
+  /// `schematic` `count` times. The character judges the whole craft against the window it
+  /// holds, the recipes it knows, its tiers, its satchel, its bags and the unit's `facts`, and
+  /// takes the materials and gives the item or refuses with nothing taken. A craft of a unit
+  /// that is not the attached one is dropped.
+  Craft(
+    from: UnitAddress,
+    station: Int,
+    schematic: Int,
+    count: Int,
+    facts: unit_facts.Facts,
+  )
   /// A gain of experience from a source the connection still decides (a development
   /// command): the character takes it as it takes a kill's.
   Credited(credited: Credited)

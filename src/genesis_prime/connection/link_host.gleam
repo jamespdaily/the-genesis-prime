@@ -190,6 +190,7 @@ fn to_character(
     | character_message.Learn(..)
     | character_message.Bind(..)
     | character_message.Recall(..)
+    | character_message.Craft(..)
     | character_message.Timer(..)
     | character_message.Completing(..)
     | character_message.Drawn(..)

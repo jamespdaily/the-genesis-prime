@@ -91,6 +91,7 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/innate
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/unit/cast/cast
@@ -126,6 +127,7 @@ import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/item_use as item_use_message
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/eldan_augmentation
@@ -270,6 +272,31 @@ pub fn recall_message(
       press:,
       caster: world_cast.caster,
       activations: unit_settings.activations(unit_settings:),
+      now:,
+    )
+  })
+}
+
+/// The player's press of Craft at a station, its 0x852, from inside 0x038C in the world: the
+/// cast rule decides it as it decides a press of the player's own spell (`cast.craft`), and its
+/// last go raises the craft, which `effect_carried` sends to the character.
+pub fn craft_message(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: TradeskillCraft,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
+    cast.craft(
+      cast: entered.cast,
+      press:,
+      caster: world_cast.caster,
+      activations: unit_settings.activations(unit_settings:),
+      verdict: craft_spell.verdict(
+        tables: unit_settings.tables,
+        schematic_id: press.schematic_id,
+        count: press.count,
+      ),
       now:,
     )
   })
@@ -1570,6 +1597,7 @@ fn effect_carried(
         map: entered.map,
       )),
     ])
+    cast_state.Crafted(..) -> #(entered, [])
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts

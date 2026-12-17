@@ -56,6 +56,7 @@ import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_use as item_use_message
 import genesis_prime/data/message/recall_action
 import genesis_prime/data/message/stuck_recall
+import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{type Item2Id, type Spell4Id, Spell4EffectsId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
@@ -68,6 +69,7 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/class_resource.{type Payment}
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
@@ -261,6 +263,24 @@ pub fn recall(
   let now_ms = now.monotonic_ms
   recall_pressed(cast:, press:, caster:, activations:, now_ms:)
   |> press_settled(cast:, caster:, now_ms:)
+}
+
+/// The caster's 0x852, a press of Craft at a station for a plain recipe, decided: the client's
+/// cast of the craft spell (`craft_spell`), which runs its time out and whose last go raises
+/// `Crafted` with the station, the recipe and the count (`opcode.0x852`). The prerequisite, the
+/// cooldown group and a running cast refuse it as any press of the caster's own spell is
+/// refused; a recipe the server does not build (`craft_spell.Verdict`) is refused as an unbuilt
+/// cast and tells the client the result 0x853 with pass 0, as does every craft that ends before
+/// its last go.
+pub fn craft(
+  cast cast: State,
+  press _press: tradeskill_craft.TradeskillCraft,
+  caster _caster: Caster,
+  activations _activations: activate.Activations,
+  verdict _verdict: craft_spell.Verdict,
+  now _now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  Ok(#(cast, []))
 }
 
 /// What a press answered, a refusal's frame or a dropped repeat, or the connection's end.

@@ -138,7 +138,8 @@ import gleam/string
 /// 285 with the chat channels: two bots on a real connection are each joined to every channel the server serves, and a Trade line of one reaches the other, which no layer below holds.
 /// 286 with the challenge: a bot on a real connection enters a zone with a challenge, starts it with the client's 0xC5 and kills its target, and the server writes the log, the active record, the tier results and the reward track entry in the order the client reads them. No layer below holds the kill's credit from the unit to the character and the frames written to the socket together.
 /// 287 with the friend invite: two bots in the world, one invites the other by name, the other is shown the invite and accepts it, both are shown their entry and the sender's note reaches its next login, over real sockets, both connections and the store, which no layer below holds together.
-pub const ceiling = 287
+/// 288 with a craft at a station: a player clicks a Crafting Station, presses the client's 0x0852 for a plain recipe and is answered with the 0x07FD, then at the end of the 2500 ms cast the bags and the satchel hold what the store saved and the 0x0853 comes last, over a real socket, the connection, the unit's cast, the character and the store together, which no layer below holds.
+pub const ceiling = 288
 
 /// A function that starts the server's listener or application.
 pub type Starter {

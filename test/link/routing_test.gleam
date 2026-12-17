@@ -367,20 +367,23 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
 /// `routing_rows_name_their_owner_test`.
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each([0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3], fn(message_id) {
-    let named = "0x" <> int.to_base16(message_id)
-    assert routing.route(AtWorld, InsideWorldMessage, message_id)
-      == Ok(routing.Friendship)
-      as { named <> " is the friendship row in the world" }
-    assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
-      == Error(Nil)
-      as {
-        named
-        <> " is not taken in character select: the connection logs it as unhandled"
-      }
-    assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
-      as { named <> " is not taken outside 0x038C" }
-  })
+  list.each(
+    [0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3],
+    fn(message_id) {
+      let named = "0x" <> int.to_base16(message_id)
+      assert routing.route(AtWorld, InsideWorldMessage, message_id)
+        == Ok(routing.Friendship)
+        as { named <> " is the friendship row in the world" }
+      assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
+        == Error(Nil)
+        as {
+          named
+          <> " is not taken in character select: the connection logs it as unhandled"
+        }
+      assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
+        as { named <> " is not taken outside 0x038C" }
+    },
+  )
   // The unlock of a path: sent from inside 0x038C like every message of the world
   // (opcode.0x6bd), with the unit's combat fact forwarded with it.
   assert routing.route(AtWorld, InsideWorldMessage, 0x06BD)
@@ -502,6 +505,7 @@ const owners = [
   #(InsideWorldMessage, 0x0097, Unit, []),
   #(InsideWorldMessage, 0x0098, Unit, []),
   #(InsideWorldMessage, 0x0831, Unit, []),
+  #(InsideWorldMessage, 0x0852, Unit, []),
   #(InsideWorldMessage, 0x009D, Unit, []),
   #(InsideWorldMessage, 0x00B3, Unit, []),
   #(InsideWorldMessage, 0x0185, Unit, []),

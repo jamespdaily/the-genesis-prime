@@ -499,6 +499,13 @@ fn intended(
         now:,
         press:,
       )
+    intent_unit.Crafting(press:) ->
+      connection_casting.craft_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        press:,
+      )
     intent_unit.ShortcutPressed(press:) ->
       connection_casting.shortcut_message(
         entered: state,
