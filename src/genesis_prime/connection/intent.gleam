@@ -321,6 +321,9 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
     | client_message.PremiumLockboxKeyRequest(..)
-    | client_message.TakeMeHomeRequest(..) -> Outside
+    | client_message.TakeMeHomeRequest(..)
+    | client_message.GuildRegister(..)
+    | client_message.GuildInviteResponse(..)
+    | client_message.GuildOperationRequest(..) -> Outside
   }
 }
