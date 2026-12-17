@@ -32,6 +32,10 @@ pub const consume_charge = 1
 /// "You receive" toast.
 pub const salvage = 5
 
+/// The reason of the frames that tell the materials a craft took and the item it made: 17
+/// Crafting (`Item.CodeEnumItemUpdateReason`).
+pub const crafting = 17
+
 /// 0x111 for a stored item, added for `reason`: its every stored word goes to the frame
 /// (see `item_added_frame`), and its time left is its moment less `now_unix_ms`.
 pub fn held_item_frame(

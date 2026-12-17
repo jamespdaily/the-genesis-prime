@@ -770,8 +770,8 @@ pub fn a_craft_of_an_unknown_recipe_or_a_tier_too_high_is_refused_test() -> Nil 
     ),
     #(
       "a recipe with no row",
-      Setup(..weapon_materials(), schematics: [999_999_999]),
-      999_999_999,
+      Setup(..weapon_materials(), schematics: [32_000]),
+      32_000,
     ),
     #(
       "a tradeskill that is not active",
@@ -981,7 +981,23 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
   assert !list.contains(loot.ids(outs: saved_outs), opcode_schematic_learned)
     as "the client adds a tier's recipes for itself, so no 0x85F is sent"
   // A craft inside a tier adds no recipe.
-  let inside = on_the_fixture(weapon_materials())
+  let entered = on_the_fixture(weapon_materials())
+  // The set a character holds in play already has the recipes its tiers give, as world entry
+  // joins them (`auto_recipes_joined`); the planted state does not, so it is given them here.
+  let inside =
+    Bench(
+      ..entered,
+      state: State(
+        ..entered.state,
+        schematics: set.union(
+          entered.state.schematics,
+          tradeskill_book.auto_recipes(
+            book: entered.state.tradeskills,
+            tables: entered.rules.tables,
+          ),
+        ),
+      ),
+    )
   let #(inside_asking, _) = crafted(bench: inside, schematic: weapon, count: 1)
   let #(inside_saved, _) =
     answered(

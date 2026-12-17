@@ -141,6 +141,7 @@ import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/item/wearer
 import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
@@ -165,6 +166,7 @@ import genesis_prime/character/reward/contract_track.{
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
+import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
@@ -238,6 +240,7 @@ import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy.{
@@ -576,10 +579,19 @@ fn taken(
         False -> dropped(state:, what: "a recall")
         True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
       }
-    character_message.Craft(from:, ..) ->
+    character_message.Craft(from:, station:, schematic:, count:, facts:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a craft")
-        True -> #(state, [])
+        True ->
+          craft_taken(
+            state:,
+            rules:,
+            now:,
+            station:,
+            schematic:,
+            count:,
+            facts:,
+          )
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, now:, credited:, told: None)
@@ -1138,6 +1150,8 @@ fn read_store(
         entries:,
         answer:,
       )
+    character_ask.ReadCrafting(crafted:, facts:, answer:) ->
+      craft_answered(state:, rules:, now:, crafted:, facts:, answer:)
     character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
       loot_bag_answered(
         state:,
@@ -1595,6 +1609,7 @@ fn read_map(
     | character_ask.ClaimingDailyLogin(..)
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
+    | character_ask.Crafting(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
@@ -8132,6 +8147,239 @@ fn bag_saved(
     state,
     list.flatten([copied, told, items_timer(before:, after: items, now:)]),
   )
+}
+
+/// The craft the unit's cast raised at its last go: `craft.decide` judges it over what the
+/// character holds. One that makes nothing is logged and the client is told 0x853 pass 0 (it
+/// keeps a craft pending until that arrives); one it accepts asks the store for the materials,
+/// the item and the experience together, and the frames and the state wait for the answer.
+fn craft_taken(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  station station: Int,
+  schematic schematic: Int,
+  count count: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let decided = case state.asking {
+    Some(_) -> Error("another ask of the store is out")
+    None ->
+      craft.decide(
+        window: state.window,
+        station:,
+        player: standing_of(state:, place: facts.place),
+        facts:,
+        tables: rules.tables,
+        book: state.tradeskills,
+        known: state.schematics,
+        materials: state.materials,
+        items: state.items,
+        currencies: state.currencies,
+        logged: state.logged,
+        now_unix_ms: step.unix_milliseconds(now:),
+        schematic_id: schematic,
+        count:,
+      )
+      |> result.map_error(craft.refusal_text)
+  }
+  case decided {
+    Error(why) -> craft_refused(state:, schematic:, why:)
+    Ok(crafted) ->
+      asks_store(
+        state: State(..state, logged: crafted.logged),
+        request: store.Items(store.CraftItem(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          tradeskill_id: crafted.tradeskill_id,
+          experience: crafted.experience,
+          experience_after: crafted.experience_after,
+          taken: crafted.taken,
+          satchel: crafted.satchel,
+          placed: crafted.placed,
+        )),
+        kind: character_ask.Crafting(crafted:, facts:),
+      )
+  }
+}
+
+/// A craft that made nothing: the log says why and the client is told 0x853 pass 0.
+fn craft_refused(
+  state state: State,
+  schematic schematic: Int,
+  why why: String,
+) -> #(State, List(Out)) {
+  let #(state, written) =
+    writing(state:, frames: craft_spell.failed_frames(schematic_id: schematic))
+  #(state, [
+    Log(
+      level: LogWarning,
+      text: "the craft of the schematic "
+        <> int.to_string(schematic)
+        <> " made nothing: "
+        <> why,
+    ),
+    ..written
+  ])
+}
+
+/// The store answered a craft. Saved: the materials leave the bags and the satchel, the item is
+/// made (with the guid the store gave it) or its stack grows, the experience is added and the
+/// recipes the new tier teaches join the set; the client is told in that order, then the
+/// result. A save the store did not make changes nothing and tells pass 0. Any other answer ends
+/// the connection, the state kept.
+fn craft_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  crafted crafted: craft.Crafted,
+  facts facts: unit_facts.Facts,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let placed = crafted.placed
+  case answer, placed.make {
+    store.ItemMade(item_guid:), [stack] ->
+      craft_saved(state:, rules:, now:, crafted:, facts:, made: [
+        store.HeldItem(
+          item_guid:,
+          item2_id: placed.item2_id,
+          location: stack.location,
+          bag_index: stack.bag_index,
+          stack_count: stack.stack_count,
+          words: stack.words,
+        ),
+      ])
+    store.ItemsSaved, [] ->
+      craft_saved(state:, rules:, now:, crafted:, facts:, made: [])
+    store.ItemsNotSaved, _ ->
+      craft_refused(
+        state:,
+        schematic: crafted.schematic_id,
+        why: "a later login holds the character, or the bags, the satchel or the experience are not as held",
+      )
+    store.SaveRefused(constraint:), _ ->
+      craft_refused(
+        state:,
+        schematic: crafted.schematic_id,
+        why: "the store refused it by the constraint " <> constraint,
+      )
+    store.ItemMade(..), _
+    | store.ItemsSaved, _
+    | store.Bought(..), _
+    | store.Sold(..), _
+    | store.TurnedIn(..), _
+    | store.DailyLoginClaimed(..), _
+    | store.DailyLoginAlreadyClaimed(..), _
+    | store.CurrencySet(..), _
+    ->
+      items_answer_ends(
+        state:,
+        named: "the craft of the schematic "
+          <> int.to_string(crafted.schematic_id),
+        answer:,
+        held: "the bags, the satchel and the experience",
+        asked: "a craft",
+      )
+  }
+}
+
+/// The saved craft: the state changes, and the client is told in order.
+fn craft_saved(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  crafted crafted: craft.Crafted,
+  facts facts: unit_facts.Facts,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let placed = crafted.placed
+  let items =
+    list.append(
+      inventory.grown(
+        items: inventory.lowered(items: held_before, taken: crafted.taken),
+        grow: placed.grow,
+      ),
+      made,
+    )
+  let entry =
+    store.HeldTradeskill(
+      tradeskill_id: crafted.tradeskill_id,
+      experience: crafted.experience_after,
+      active: True,
+    )
+  let entry = case
+    list.find(state.tradeskills, fn(held) {
+      held.tradeskill_id == crafted.tradeskill_id
+    })
+  {
+    Ok(held) -> store.HeldTradeskill(..held, experience: entry.experience)
+    Error(Nil) -> entry
+  }
+  let state =
+    State(
+      ..state,
+      materials: supply_satchel.after(
+        held: state.materials,
+        changes: crafted.satchel,
+      ),
+      tradeskills: tradeskill_book.applied(book: state.tradeskills, changes: [
+        entry,
+      ]),
+    )
+  let #(state, joined) = auto_recipes_joined(state:, rules:)
+  let unix_ms = step.unix_milliseconds(now:)
+  let reason = item_frame.crafting
+  let frames =
+    list.flatten([
+      list.map(crafted.taken, fn(stack) {
+        inventory.lowered_frame(stack:, reason:)
+      }),
+      list.map(placed.grow, fn(growth) {
+        item_frame.count_changed_frame(
+          guid: growth.item_guid,
+          count: growth.new_count,
+          reason:,
+        )
+      }),
+      list.map(made, fn(stack) {
+        item_frame.held_item_frame(item: stack, now_unix_ms: unix_ms, reason:)
+      }),
+      character_frame.supply_satchel_frames(changes: crafted.satchel),
+      [tradeskill_book.frame(entry:)],
+      [
+        craft_spell.passed_frame(
+          schematic_id: crafted.schematic_id,
+          item2_id: placed.item2_id.value,
+          experience: crafted.experience_after - crafted.experience,
+        ),
+      ],
+    ])
+  // The frames are the client's own, written before the copy and what the items now held open.
+  let #(state, written) = writing(state:, frames:)
+  let #(state, left) =
+    items_left(
+      state:,
+      rules:,
+      now:,
+      facts:,
+      seq: None,
+      left: ItemsLeft(
+        logs: [],
+        frames: [],
+        items:,
+        currencies: state.currencies,
+        buyback: state.buyback,
+        // Recipes that joined without an item changing still reach the unit's copy.
+        spend_answered: case joined && items == held_before {
+          True -> Some(state.spend_answered)
+          False -> None
+        },
+        timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+      ),
+    )
+  #(state, list.append(written, left))
 }
 
 /// The client's unlock request for an item (0x0400), decided by `generic_unlock.decide`. A place
