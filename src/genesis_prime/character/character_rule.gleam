@@ -524,6 +524,7 @@ fn sent_by(
     | character_message.FriendTold(..)
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
+    | character_message.RollRequested(..)
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
@@ -729,6 +730,7 @@ fn taken(
       info_asked(state:, asked:, own_realm:)
     character_message.RotationAsked(content_type:) ->
       rotation_asked(state:, rules:, now:, content_type:)
+    character_message.RollRequested(..) -> #(state, [])
     character_message.Friended(asked:, own_realm:) ->
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->

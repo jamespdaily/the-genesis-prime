@@ -41,9 +41,7 @@ import genesis_prime/data/message/friendship_invite_answer
 import genesis_prime/data/message/friendship_invite_response.{
   FriendshipInviteResponse,
 }
-import genesis_prime/data/message/friendship_invites_seen.{
-  FriendshipInvitesSeen,
-}
+import genesis_prime/data/message/friendship_invites_seen.{FriendshipInvitesSeen}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
@@ -90,6 +88,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import support/message_support
 import tools/owned_test
 
 /// What the body cut one byte short gives.
@@ -747,4 +746,32 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
     as "the message decodes"
   assert intent.owner_of(message: character_message) == reader.Character
     as "the take is the character's"
+}
+
+pub fn roll_malformed_request_ends_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The body the client sends for a roll of 1 to 100 (`opcode.0x71b`: 174 bits, 22 bytes).
+  let body =
+    message_support.packed([
+      #(14, 0),
+      #(64, 0),
+      #(32, 1),
+      #(32, 100),
+      #(32, 0),
+    ])
+  assert result.is_ok(intent.for_character(message_id: 0x071B, body:))
+    as "the whole body is taken"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(
+      message_id: 0x071B,
+      body: intent_support.cut_short(body),
+    ),
+    message_id: 0x071B,
+  )
+    as "0x071B cut one byte short ends inside a field, so it is refused under its own id"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(message_id: 0x071B, body: <<>>),
+    message_id: 0x071B,
+  )
+    as "0x071B with no body is refused under its own id"
 }
