@@ -228,6 +228,7 @@ fn notices_in(frames frames: List(Frame)) -> List(DisconnectNotice) {
 
 // ---- 23. a bot asks and decodes ----
 
+// Whole server: the character info request (0x597) needs the connection, the character, the store and the registry under a listener; no layer below holds the socket's arming, the lock's wait or the registry's removal after a close
 pub fn bot_asks_about_its_own_character_and_decodes_the_0x599_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -363,6 +364,7 @@ fn found(
 
 // ---- 11. the registry decides ----
 
+// Whole server: the character info request (0x597) needs the connection, the character, the store and the registry under a listener; no layer below holds the socket's arming, the lock's wait or the registry's removal after a close
 pub fn registry_decides_online_not_the_stored_row_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -413,6 +415,7 @@ pub fn registry_decides_online_not_the_stored_row_test() -> Nil {
 
 // ---- 13. a late answer ----
 
+// Whole server: the character info request (0x597) needs the connection, the character, the store and the registry under a listener; no layer below holds the socket's arming, the lock's wait or the registry's removal after a close
 pub fn late_answer_after_the_deadline_sends_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -450,6 +453,7 @@ pub fn late_answer_after_the_deadline_sends_nothing_test() -> Nil {
 
 // ---- 17. a close behind a backlog ----
 
+// Whole server: the character info request (0x597) needs the connection, the character, the store and the registry under a listener; no layer below holds the socket's arming, the lock's wait or the registry's removal after a close
 pub fn close_behind_a_lookup_backlog_ends_after_the_lookup_in_flight_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -506,6 +510,7 @@ type Stop {
   WhileTheDeadlineRuns
 }
 
+// Whole server: the character info request (0x597) needs the connection, the character, the store and the registry under a listener; no layer below holds the socket's arming, the lock's wait or the registry's removal after a close
 pub fn server_stop_during_a_lookup_saves_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   stopped_during_a_lookup(WhileTheReadRuns)

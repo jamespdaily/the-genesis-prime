@@ -18,6 +18,7 @@ import support/game_wire_support.{new_player, send_play, start_with_creatures}
 import support/login_support
 import tools/owned_test
 
+// Whole server: the 0x262 of each planted spawn and the unit ids a second bot sees need the map, the creatures and two connections under a listener
 pub fn a_bot_entering_warfare_woods_is_written_one_0x262_for_each_planted_spawn_and_a_second_bot_sees_the_same_unit_ids_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

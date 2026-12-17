@@ -133,6 +133,7 @@ fn accepted_id(client: mug.Socket) -> Int {
   number
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_connection_joins_the_registry_as_it_is_accepted_and_a_delivered_message_reaches_the_rule_as_woken_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -160,6 +161,7 @@ pub fn a_connection_joins_the_registry_as_it_is_accepted_and_a_delivered_message
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_connection_that_ended_leaves_its_group_and_a_message_to_it_is_dropped_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -189,6 +191,7 @@ pub fn a_connection_that_ended_leaves_its_group_and_a_message_to_it_is_dropped_t
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_watched_process_that_ends_comes_back_once_as_watch_ended_with_the_watchs_id_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -230,6 +233,7 @@ pub fn a_watched_process_that_ends_comes_back_once_as_watch_ended_with_the_watch
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_watch_of_a_target_no_process_holds_ends_as_the_next_input_before_a_message_already_queued_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -255,6 +259,7 @@ pub fn a_watch_of_a_target_no_process_holds_ends_as_the_next_input_before_a_mess
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn two_watches_of_targets_no_process_holds_end_in_the_order_opened_before_the_next_mailbox_input_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -281,6 +286,7 @@ pub fn two_watches_of_targets_no_process_holds_end_in_the_order_opened_before_th
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_timer_fires_once_as_timer_fired_with_its_id_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -308,6 +314,7 @@ pub fn a_timer_fires_once_as_timer_fired_with_its_id_test() -> Nil {
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_timer_started_again_with_the_same_id_after_it_fired_fires_again_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -338,6 +345,7 @@ pub fn a_timer_started_again_with_the_same_id_after_it_fired_fires_again_test() 
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_rule_that_starts_a_timer_with_a_negative_id_ends_its_connection_since_the_shell_keeps_those_ids_for_its_own_timers_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -364,6 +372,7 @@ pub fn a_rule_that_starts_a_timer_with_a_negative_id_ends_its_connection_since_t
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_cancelled_timer_never_fires_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -390,6 +399,7 @@ pub fn a_cancelled_timer_never_fires_test() -> Nil {
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_timer_that_fired_during_an_ask_and_is_started_again_by_its_outcome_is_not_fired_by_the_old_timeout_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -432,6 +442,7 @@ pub fn a_timer_that_fired_during_an_ask_and_is_started_again_by_its_outcome_is_n
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_timer_that_fired_during_an_ask_and_is_cancelled_by_its_outcome_never_reaches_the_rule_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -471,6 +482,7 @@ pub fn a_timer_that_fired_during_an_ask_and_is_cancelled_by_its_outcome_never_re
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_message_a_timeout_and_a_watch_end_that_arrive_during_an_ask_are_taken_after_its_outcome_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -540,6 +552,7 @@ pub fn a_message_a_timeout_and_a_watch_end_that_arrive_during_an_ask_are_taken_a
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_timer_that_fires_while_an_ask_waits_is_taken_after_the_asks_outcome_on_the_driven_clock_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -605,6 +618,7 @@ fn asked_through(
   }
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_message_no_selector_takes_is_dropped_and_logged_by_its_kind_with_the_connection_named_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -658,6 +672,7 @@ pub fn a_message_no_selector_takes_is_dropped_and_logged_by_its_kind_with_the_co
 @external(erlang, "connection_actor_support_ffi", "kept_asks")
 fn kept_asks(connection: Pid) -> Int
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_late_answer_between_steps_gives_the_rule_no_input_and_drops_the_kept_ask_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -714,6 +729,7 @@ pub fn a_late_answer_between_steps_gives_the_rule_no_input_and_drops_the_kept_as
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn the_end_of_a_kept_asks_target_gives_the_rule_no_input_and_drops_the_kept_ask_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -824,6 +840,7 @@ fn command_with_wait_then_pong(
   Nil
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_tell_goes_through_the_target_resolved_when_the_watch_opened_and_looks_nothing_up_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -880,6 +897,7 @@ pub fn a_tell_goes_through_the_target_resolved_when_the_watch_opened_and_looks_n
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_tell_after_the_watch_is_dropped_goes_nowhere_and_one_after_a_watch_opened_again_goes_through_the_new_resolve_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -959,6 +977,7 @@ pub fn a_tell_after_the_watch_is_dropped_goes_nowhere_and_one_after_a_watch_open
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_tell_after_the_watched_process_ended_goes_nowhere_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1007,6 +1026,7 @@ pub fn a_tell_after_the_watched_process_ended_goes_nowhere_test() -> Nil {
 
 // ---- a socket closed by the peer ----
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_read_that_cannot_be_armed_because_the_peer_closed_reaches_the_rule_as_a_closed_socket_with_no_warning_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1054,6 +1074,7 @@ pub fn a_read_that_cannot_be_armed_because_the_peer_closed_reaches_the_rule_as_a
     as "a socket the peer closed is no warning, whichever call found it out"
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_tell_to_a_connection_is_delivered_with_no_watch_and_one_that_is_gone_is_dropped_with_no_warning_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1127,6 +1148,7 @@ pub fn a_tell_to_a_connection_is_delivered_with_no_watch_and_one_that_is_gone_is
     as "a connection that is gone is no warning: a player's viewers end all the time"
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_join_makes_the_connection_a_member_of_the_group_and_a_leave_or_its_end_removes_it_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1189,6 +1211,7 @@ pub fn a_join_makes_the_connection_a_member_of_the_group_and_a_leave_or_its_end_
   ask_support.stop(server)
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_tell_to_a_zone_channel_is_delivered_with_no_watch_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1249,6 +1272,7 @@ pub fn a_tell_to_a_zone_channel_is_delivered_with_no_watch_test() -> Nil {
     as "a tell to a zone channel needs no watch and warns of none"
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_rule_that_tells_a_creature_directly_is_logged_and_sends_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
   let time = driven_time.new()
@@ -1310,6 +1334,7 @@ pub fn a_rule_that_tells_a_creature_directly_is_logged_and_sends_nothing_test() 
     as "and one error line says the rule has a bug"
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_tell_through_a_watch_goes_through_that_watchs_target_only_and_one_through_a_watch_that_found_none_logs_nothing_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()
@@ -1389,6 +1414,7 @@ pub fn a_tell_through_a_watch_goes_through_that_watchs_target_only_and_one_throu
     as "a tell through a watch that found none is no warning: an offline whisper's target ends its watch instead"
 }
 
+// Whole server: what reaches a connection shell from other processes (messages, watches, timers, tells) is shown only by a connection under a listener
 pub fn a_tell_through_a_watch_reaches_the_process_its_own_watch_found_and_not_another_watchs_test() -> Nil {
   use <- owned_test.run(30_000)
   let time = driven_time.new()

@@ -22,6 +22,7 @@ import unitest
 /// answer is right.
 const baseline_file = "test/fixture/spell_sweep/baseline.tsv"
 
+// Whole server: the gate part runs the spell sweep of the six classes' bots on a fresh database and a real connection, which no layer below holds
 /// The part: the sweep of the six classes held to the baseline. It prints the table of each
 /// ability's answer and each note (the line to put in the baseline); a failure prints each line
 /// the gate names.
@@ -60,6 +61,7 @@ pub fn gate_part_runs_on_fresh_database_and_skips_without_client_test() -> Nil {
     }
 }
 
+// Whole server: the gate part runs the spell sweep of the six classes' bots on a fresh database and a real connection, which no layer below holds
 /// The first run posts its wall time before the part joins CI: the part prints
 /// `spell_sweep time` and `N ms` for a run of the six classes made here and not the kept one of
 /// the part's other test, and N is a measured number.

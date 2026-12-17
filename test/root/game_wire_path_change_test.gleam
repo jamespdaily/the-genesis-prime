@@ -71,6 +71,7 @@ fn up_to_the_path(frames frames: List(Frame)) -> List(Frame) {
   list.append(before, list.take(from, 1))
 }
 
+// Whole server: the 0x06B2, the one store request that writes the path, and the 0x06B3, 0x0967 and 0x06BC written in that order need the unit's forwarded combat fact, the store's commit and the frames' order together under a listener
 pub fn a_path_change_on_the_real_socket_sends_the_frames_in_order_and_a_refusal_sends_one_0x06b3_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

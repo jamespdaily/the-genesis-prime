@@ -54,6 +54,7 @@ fn dorian_walker_row() -> spawn.Row {
 
 // ---- 8. the end save of a closed connection ----
 
+// Whole server: a server stop while a store worker holds a character's save is a stop flow across the supervisor's exit, the connection's wait, the character and the store; no layer below shows the exit taken while the connection waits
 pub fn a_stop_while_the_end_save_waits_saves_the_place_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -81,6 +82,7 @@ pub fn a_stop_while_the_end_save_waits_saves_the_place_test() -> Nil {
 
 // ---- 9. the camp's save ----
 
+// Whole server: a server stop while a store worker holds a character's save is a stop flow across the supervisor's exit, the connection's wait, the character and the store; no layer below shows the exit taken while the connection waits
 pub fn a_stop_while_a_camp_save_waits_saves_the_place_and_ends_cleanly_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -160,6 +162,7 @@ fn turn_in_rows(
   rows
 }
 
+// Whole server: a server stop while a store worker holds a character's save is a stop flow across the supervisor's exit, the connection's wait, the character and the store; no layer below shows the exit taken while the connection waits
 pub fn a_stop_while_a_turn_in_waits_keeps_the_turn_in_test() -> Nil {
   use <- owned_test.run(60_000)
   // Dorian Walker stands 1.0 from the edge of where the player enters, and the player steps
@@ -236,6 +239,7 @@ pub fn a_stop_while_a_turn_in_waits_keeps_the_turn_in_test() -> Nil {
 
 // ---- 12. the periodic save ----
 
+// Whole server: a server stop while a store worker holds a character's save is a stop flow across the supervisor's exit, the connection's wait, the character and the store; no layer below shows the exit taken while the connection waits
 /// The periodic save is waited for by the same wait as the other saves (`asking.wait`), shown
 /// by the tests above; this test holds what is particular to its kind, and it passes before the
 /// wait outlasts the exit too: an exit that ended the wait leaves the periodic save to

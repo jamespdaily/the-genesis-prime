@@ -60,6 +60,7 @@ fn rows(
   rows
 }
 
+// Whole server: no layer below holds the game listener's limit, the connection's end, the store's pool and its reconnection together
 pub fn a_client_that_floods_after_a_kill_leaves_its_experience_and_quest_rows_in_the_store_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: [

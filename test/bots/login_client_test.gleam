@@ -170,6 +170,7 @@ fn login_ended(
   open_wait.received(from: ended, what: "the login to end")
 }
 
+// Whole server: the scripted client's STS login runs against the real server, which no layer below holds, so none shows the refusal raised at the request the server refused
 pub fn a_login_the_server_refuses_raises_refused_naming_the_request_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

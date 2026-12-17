@@ -49,6 +49,7 @@ type Flooded {
   )
 }
 
+// Whole server: a client floods the auth listener of the server's real tree over a real socket, which no layer below holds
 pub fn a_client_past_the_rate_gets_pongs_for_at_most_its_burst_and_is_closed_with_one_warning_test() -> Nil {
   use <- owned_test.run(60_000)
   let burst = client_connection.burst(login_support.servers_auth_rate())
@@ -65,6 +66,7 @@ pub fn a_client_past_the_rate_gets_pongs_for_at_most_its_burst_and_is_closed_wit
   assert of_level(flooded.lines, "error") == []
 }
 
+// Whole server: a client floods the auth listener of the server's real tree over a real socket, which no layer below holds
 pub fn the_rate_floods_recording_replays_to_the_same_stop_test() -> Nil {
   use <- owned_test.run(60_000)
   let burst = client_connection.burst(login_support.servers_auth_rate())
@@ -78,6 +80,7 @@ pub fn the_rate_floods_recording_replays_to_the_same_stop_test() -> Nil {
   Nil
 }
 
+// Whole server: a client floods the auth listener of the server's real tree over a real socket, which no layer below holds
 pub fn a_frame_header_over_the_size_limit_is_closed_with_an_error_and_nothing_written_test() -> Nil {
   use <- owned_test.run(60_000)
   let flooded = flood(sending: header_over_the_limit())
@@ -87,6 +90,7 @@ pub fn a_frame_header_over_the_size_limit_is_closed_with_an_error_and_nothing_wr
   assert of_level(flooded.lines, "warning") == []
 }
 
+// Whole server: a client floods the auth listener of the server's real tree over a real socket, which no layer below holds
 pub fn the_size_floods_recording_replays_to_the_same_stop_test() -> Nil {
   use <- owned_test.run(60_000)
   let flooded = flood(sending: header_over_the_limit())

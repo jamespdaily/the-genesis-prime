@@ -38,6 +38,7 @@ import support/login_vectors as vector
 import tools/open_wait
 import tools/owned_test
 
+// Whole server: the STS and auth logins run over real sockets against the server's listeners, which no layer below holds
 pub fn the_sts_login_runs_plain_to_m2_and_then_both_ways_on_rc4_under_k_one_state_per_direction_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -92,6 +93,7 @@ pub fn the_sts_login_runs_plain_to_m2_and_then_both_ways_on_rc4_under_k_one_stat
   login_support.stop(started)
 }
 
+// Whole server: the STS and auth logins run over real sockets against the server's listeners, which no layer below holds
 pub fn the_sts_and_auth_connections_take_their_time_from_the_trees_clock_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -128,6 +130,7 @@ pub fn the_sts_and_auth_connections_take_their_time_from_the_trees_clock_test() 
   login_support.stop(started)
 }
 
+// Whole server: the STS and auth logins run over real sockets against the server's listeners, which no layer below holds
 pub fn a_client_that_connects_to_the_auth_listener_gets_the_hello_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -162,6 +165,7 @@ pub fn a_client_that_connects_to_the_auth_listener_gets_the_hello_test() -> Nil 
   login_support.stop(started)
 }
 
+// Whole server: the STS and auth logins run over real sockets against the server's listeners, which no layer below holds
 pub fn a_login_request_with_the_stss_game_token_gets_0x591_then_0x3db_and_the_hand_off_keeps_the_session_key_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -220,6 +224,7 @@ pub fn a_login_request_with_the_stss_game_token_gets_0x591_then_0x3db_and_the_ha
   login_support.stop(started)
 }
 
+// Whole server: the STS and auth logins run over real sockets against the server's listeners, which no layer below holds
 pub fn a_client_that_reconnects_writing_login_start_before_connect_logs_in_to_the_game_token_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -267,6 +272,7 @@ fn session_key_of_a_login(ports: login_client.Ports) -> BitArray {
   exchange.session_key
 }
 
+// Whole server: the STS and auth logins run over real sockets against the server's listeners, which no layer below holds
 pub fn the_sts_login_of_one_test_ends_in_the_same_key_on_two_trees_and_in_another_on_a_second_connection_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

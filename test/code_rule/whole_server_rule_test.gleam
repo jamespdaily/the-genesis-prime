@@ -1,16 +1,15 @@
 //// The whole-server rule. A test is whole-server when it, or a function it
 //// reaches in a test module, refers to a function that starts the server's
-//// listener or application. The count is exact against `ceiling`: a new
-//// whole-server test raises it in its pull request, a cut lowers it. Every case
-//// is planted (made-up files, no process, no database) except the last three,
-//// which read the repository's files (`src`, `test` and `dev`).
+//// listener or application, and it carries a `// Whole server: <reason>` line
+//// directly above it (above its doc lines). Every case is planted (made-up
+//// files, no process, no database) except the last two, which read the
+//// repository's files (`src`, `test` and `dev`).
 
 import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type SourceFile, Breach, SourceFile}
 import code_rule/whole_server_rule
-import gleam/int
 import gleam/list
 import gleam/string
 import tools/owned_test
@@ -376,61 +375,6 @@ pub fn support_functions_that_call_each_other_in_a_cycle_end_the_search_test() -
   assert found([file]) == [#("through_the_cycle_test", 20)]
 }
 
-/// A test file with `count` whole-server tests and one pure test.
-fn tests_file(count: Int) -> SourceFile {
-  module(
-    "a_test",
-    list.flatten([
-      ["import genesis_prime/root/server", ""],
-      list.index_map(list.repeat(Nil, count), fn(_, index) {
-        "pub fn t" <> int.to_string(index) <> "_test() { server.start() }"
-      }),
-      ["pub fn pure_test() { Nil }"],
-    ]),
-  )
-}
-
-pub fn a_count_equal_to_the_ceiling_is_clean_and_one_above_or_below_is_a_breach_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
-  list.each(
-    [
-      #(2, 2, True, "equal"),
-      #(2, 3, False, "one above"),
-      #(2, 1, False, "one below"),
-      #(0, 0, True, "none, ceiling 0"),
-      #(0, 1, False, "one, ceiling 0"),
-    ],
-    fn(row) {
-      let #(ceiling, count, clean, reason) = row
-      let breaches =
-        whole_server_rule.breaches(files: [tests_file(count)], ceiling:)
-      assert { breaches == [] } == clean as reason
-    },
-  )
-}
-
-pub fn the_breach_says_whether_to_raise_or_lower_the_ceiling_and_names_the_count_test() -> Nil {
-  use <- owned_test.run(5000)
-  use <- unitest.tag("code_rule")
-  assert whole_server_rule.breaches(files: [tests_file(3)], ceiling: 2)
-    == [
-      Breach(
-        path: "test/code_rule/whole_server_rule.gleam",
-        line: 1,
-        rule: "3 whole-server tests, the ceiling is 2: a new one raises the ceiling in its pull request, with the reason",
-      ),
-    ]
-  assert whole_server_rule.breaches(files: [tests_file(1)], ceiling: 2)
-    == [
-      Breach(
-        path: "test/code_rule/whole_server_rule.gleam",
-        line: 1,
-        rule: "1 whole-server tests, the ceiling is 2: a cut lowers the ceiling to the count",
-      ),
-    ]
-}
-
 pub fn each_starter_is_a_public_function_of_its_module_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
@@ -467,46 +411,6 @@ pub fn each_starter_is_a_public_function_of_its_module_test() -> Nil {
   )
 }
 
-pub fn a_new_whole_server_test_planted_beside_the_repositorys_files_breaks_the_ceiling_test() -> Nil {
-  use <- owned_test.run(20_000)
-  use <- unitest.tag("code_rule")
-  let files = repository.sources(["src", "test", "dev"])
-  let count = list.length(whole_server_rule.whole_server_tests(files:))
-  let new_test =
-    module("planted_new_test", [
-      "import tools/wire_replay_support",
-      "",
-      "pub fn a_new_one_test() {",
-      "  wire_replay_support.run()",
-      "}",
-    ])
-  let beside = list.append(files, [new_test])
-  assert whole_server_rule.breaches(files: beside, ceiling: count)
-    == [
-      Breach(
-        path: "test/code_rule/whole_server_rule.gleam",
-        line: 1,
-        rule: int.to_string(count + 1)
-          <> " whole-server tests, the ceiling is "
-          <> int.to_string(count)
-          <> ": a new one raises the ceiling in its pull request, with the reason",
-      ),
-    ]
-    as "a test that reaches the replay's server through the support is one more"
-}
-
-pub fn the_whole_server_tests_of_the_repository_equal_the_ceiling_test() -> Nil {
-  use <- owned_test.run(20_000)
-  use <- unitest.tag("code_rule")
-  rule_report.check_breaches(
-    rule: "whole_server",
-    breaches: whole_server_rule.breaches(
-      files: repository.sources(["src", "test", "dev"]),
-      ceiling: whole_server_rule.ceiling,
-    ),
-  )
-}
-
 /// A planted test module whose one whole-server test follows the `before` lines.
 fn marked_module(before: List(String)) -> SourceFile {
   module(
@@ -530,18 +434,25 @@ pub fn a_test_that_reaches_a_listener_with_no_marker_is_a_breach_test() -> Nil {
   assert whole_server_rule.marker_breaches(files: [
       marked_module(["// Whole server: a reason", "", "// another comment"]),
     ])
-    == [Breach(path: "test/a_test.gleam", line: 6, rule: no_marker)]
-    as "a marker that is not directly above the test is none"
+    == [
+      Breach(
+        path: "test/a_test.gleam",
+        line: 3,
+        rule: "this `// Whole server:` marker is above a function that reaches no listener or application",
+      ),
+      Breach(path: "test/a_test.gleam", line: 6, rule: no_marker),
+    ]
+    as "a marker that is not directly above the test is none, and is itself misplaced"
   assert whole_server_rule.marker_breaches(files: [
       marked_module(["// Whole server: a reason"]),
     ])
     == []
     as "a marker directly above is clean"
   assert whole_server_rule.marker_breaches(files: [
-      marked_module(["/// A doc line.", "// Whole server: a reason"]),
+      marked_module(["// Whole server: a reason", "/// A doc line."]),
     ])
     == []
-    as "a marker between the doc lines and the function is clean"
+    as "a marker above the doc lines is clean"
 }
 
 pub fn a_marked_test_that_reaches_no_listener_is_a_breach_test() -> Nil {

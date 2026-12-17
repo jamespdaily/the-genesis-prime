@@ -16,6 +16,7 @@ import support/late_sends_support
 import support/login_support
 import tools/owned_test
 
+// Whole server: the entry of two players in a world with a creature, the second unit taking its Begin before the map's notice of sight, needs the map, the creature, two units and two connections under a listener
 pub fn the_second_players_sprint_in_its_create_ends_the_entry_in_a_world_with_a_creature_test() -> Nil {
   use <- owned_test.run(10_000)
   let time = driven_time.new()

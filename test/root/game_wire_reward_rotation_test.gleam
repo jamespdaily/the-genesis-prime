@@ -30,6 +30,7 @@ fn rotations_of(frames: List(Frame)) -> List(reward_rotation.RewardRotation) {
   })
 }
 
+// Whole server: the rotation essence 0x07CA after the Good contracts and the answer to a type 2 ask show in order after the play's own frames only on a real connection
 pub fn the_whole_server_sends_the_rotation_at_a_play_and_answers_a_type_2_ask_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

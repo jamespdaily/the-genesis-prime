@@ -137,6 +137,7 @@ fn lands_at_the_terminal(
     as "and so not where it stood when it pressed"
 }
 
+// Whole server: the recall needs the connection, the unit, the cast, the character and the map together under a listener (the 10 s cast, the leave and the join at the bind place), which no layer below holds
 pub fn a_recall_from_the_stuck_window_lands_at_the_terminal_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -174,6 +175,7 @@ pub fn a_recall_from_the_stuck_window_lands_at_the_terminal_test() -> Nil {
   login_support.stop(bound.started)
 }
 
+// Whole server: the recall needs the connection, the unit, the cast, the character and the map together under a listener (the 10 s cast, the leave and the join at the bind place), which no layer below holds
 pub fn a_recall_from_the_recall_frame_lands_at_the_terminal_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each([KeyDownThenUp, OnePress], fn(wire) {
@@ -247,6 +249,7 @@ fn count_of(frames frames: List(Frame), message_id message_id: Int) -> Int {
   list.count(frames, fn(frame) { frame.message_id == message_id })
 }
 
+// Whole server: the recall needs the connection, the unit, the cast, the character and the map together under a listener (the 10 s cast, the leave and the join at the bind place), which no layer below holds
 pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_skyplot_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -351,6 +354,7 @@ pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_
   login_support.stop(started)
 }
 
+// Whole server: the recall needs the connection, the unit, the cast, the character and the map together under a listener (the 10 s cast, the leave and the join at the bind place), which no layer below holds
 pub fn a_house_press_on_the_recall_bar_lands_in_the_owners_instance_of_the_skyplot_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

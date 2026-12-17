@@ -156,6 +156,7 @@ fn ignores_and_rivals(
   Added(zed:, yan:, bot: created.character_id, ignore:, rival:)
 }
 
+// Whole server: a bot's ignore and rival entries need the cipher, the 0x038C wrapper, the connection, the character and the store together under a listener; no layer below holds the drop, the login and the entry burst with the friends list together
 pub fn a_bot_that_ignores_and_rivals_characters_by_name_is_told_0x3b5_and_finds_both_in_the_0x3be_list_of_its_next_login_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -184,6 +185,7 @@ pub fn a_bot_that_ignores_and_rivals_characters_by_name_is_told_0x3b5_and_finds_
   login_support.stop(started)
 }
 
+// Whole server: a bot's ignore and rival entries need the cipher, the 0x038C wrapper, the connection, the character and the store together under a listener; no layer below holds the drop, the login and the entry burst with the friends list together
 pub fn a_bot_that_removes_an_entry_by_identity_or_by_name_is_told_0x3c3_and_the_next_login_list_lacks_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

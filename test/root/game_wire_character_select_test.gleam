@@ -86,6 +86,7 @@ fn put_session_key(started: login_support.Started, account: AccountId) -> Nil {
   )
 }
 
+// Whole server: the hello and the character list of a client with a held session key come only from a real listener's connection
 pub fn a_client_with_a_held_session_key_gets_the_hello_and_then_the_list_of_its_characters_test() -> Nil {
   use <- owned_test.run(60_000)
   // The list's path is the character's own: an entry built with path 0 fails the last assert.
@@ -126,6 +127,7 @@ pub fn a_client_with_a_held_session_key_gets_the_hello_and_then_the_list_of_its_
   login_support.stop(started)
 }
 
+// Whole server: the stop's 0x036a reason 8 is written by the supervisor's exit to an open connection under a listener
 pub fn an_open_game_connection_gets_0x036a_reason_8_when_the_server_stops_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -150,6 +152,7 @@ pub fn an_open_game_connection_gets_0x036a_reason_8_when_the_server_stops_test()
   Nil
 }
 
+// Whole server: the stop closes every listener before any connection drains, which only a started server shows
 /// The stop closes the STS, auth and game listeners to new sockets before it
 /// stops any connection (`genesis_prime/platform/socket/closer`). The game
 /// connection is held, so it takes no exit until the test lets it. The held
@@ -204,6 +207,7 @@ fn names_of(pool: pog.Connection) -> List(String) {
   returned.rows
 }
 
+// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
 pub fn a_created_character_is_stored_at_its_start_place_answered_with_create_ok_listed_and_played_into_the_world_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -279,6 +283,7 @@ pub fn a_created_character_is_stored_at_its_start_place_answered_with_create_ok_
   login_support.stop(started)
 }
 
+// Whole server: a map's crash ends the connections of its players and the server goes on, which needs the map, the connections and the supervisor together
 pub fn map_crash_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   // The player's map crashes: the connection stays open and the client is sent the world-entry
@@ -349,6 +354,7 @@ pub fn map_crash_whole_server_test() -> Nil {
 
 // ---- delete and rename ----
 
+// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
 pub fn a_player_who_moves_and_drops_is_saved_and_stands_where_it_left_at_the_next_login_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -431,6 +437,7 @@ pub fn a_player_who_moves_and_drops_is_saved_and_stands_where_it_left_at_the_nex
   login_support.stop(started)
 }
 
+// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
 pub fn a_stop_with_a_player_in_the_world_saves_the_place_it_last_stood_at_before_the_tree_ends_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -487,6 +494,7 @@ pub fn a_stop_with_a_player_in_the_world_saves_the_place_it_last_stood_at_before
   game_client.close(game:)
 }
 
+// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
 pub fn a_connection_that_crashes_saves_nothing_is_not_restarted_and_the_place_saved_before_stands_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -536,6 +544,7 @@ pub fn a_connection_that_crashes_saves_nothing_is_not_restarted_and_the_place_sa
   login_support.stop(started)
 }
 
+// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
 pub fn a_player_camps_returns_to_character_select_and_plays_the_same_character_again_at_the_place_it_camped_at_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

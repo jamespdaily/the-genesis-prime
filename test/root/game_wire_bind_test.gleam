@@ -24,6 +24,7 @@ import support/login_support
 import tools/owned_test
 import unit/cast/cast_support
 
+// Whole server: the bind at a Transmat Terminal is a cast and store flow: the 0x0098, the client's Yes in the 0x805, the one store request that saves the bind point and the 0x016D, and the 0x025E of the next entry need the connection, the unit, the character and the store together under a listener
 pub fn a_bind_at_a_terminal_reaches_the_client_and_the_next_entry_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

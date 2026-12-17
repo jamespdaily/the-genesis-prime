@@ -73,6 +73,7 @@ fn unit_lines(lines lines: List(Line)) -> List(wire_recording.Input) {
   })
 }
 
+// Whole server: the unit's recording holds an order or a start only a listener holds: the connection's file, the writer's order and a unit's lines under the server's tree
 pub fn the_connections_and_the_units_lines_reach_the_file_in_the_writers_order_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
@@ -120,6 +121,7 @@ pub fn the_connections_and_the_units_lines_reach_the_file_in_the_writers_order_t
     as "and the link's reads are lines of the same files"
 }
 
+// Whole server: the unit's recording holds an order or a start only a listener holds: the connection's file, the writer's order and a unit's lines under the server's tree
 pub fn a_second_stay_of_one_connection_writes_through_the_same_writer_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
@@ -170,6 +172,7 @@ fn so_far(path path: String) -> List(Line) {
   recording_support.lines_so_far(path:)
 }
 
+// Whole server: the unit's recording holds an order or a start only a listener holds: the connection's file, the writer's order and a unit's lines under the server's tree
 pub fn a_connection_with_no_recorder_starts_no_writer_and_writes_no_unit_line_test() -> Nil {
   use <- owned_test.run(60_000)
   // Rows: a game connection of a recorded server has one writer, a child of the writer

@@ -36,6 +36,7 @@ fn started(folder: String) -> ask_support.Server {
   )
 }
 
+// Whole server: the closing line names the side that began the end of a real connection and its recording, which only a listener's connection holds
 pub fn a_close_by_the_client_that_asks_before_it_stops_is_recorded_as_the_clients_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
@@ -60,6 +61,7 @@ pub fn a_close_by_the_client_that_asks_before_it_stops_is_recorded_as_the_client
   ask_support.stop(server)
 }
 
+// Whole server: the closing line names the side that began the end of a real connection and its recording, which only a listener's connection holds
 pub fn a_stop_of_the_server_that_asks_before_it_stops_is_recorded_as_the_servers_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder

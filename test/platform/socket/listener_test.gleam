@@ -32,6 +32,7 @@ pub fn a_name_no_listener_holds_has_no_port_and_cannot_be_closed_test() -> Nil {
     as "Ranch has no listener under a fresh name"
 }
 
+// Whole server: the listener's port, its sockets and its closing are Ranch's and exist only in a started listener
 pub fn a_listener_that_stopped_accepting_has_no_port_and_closing_it_again_is_ok_test() -> Nil {
   use <- owned_test.run(10_000)
   let server = ask_support.started_listener(time: driven_time.new())
@@ -46,6 +47,7 @@ pub fn a_listener_that_stopped_accepting_has_no_port_and_closing_it_again_is_ok_
   ask_support.stop(server)
 }
 
+// Whole server: the listener's port, its sockets and its closing are Ranch's and exist only in a started listener
 pub fn a_listener_ends_its_connections_within_the_shutdown_time_of_its_connection_settings_test() -> Nil {
   use <- owned_test.run(10_000)
   let server = ask_support.started_listener(time: driven_time.new())
@@ -55,6 +57,7 @@ pub fn a_listener_ends_its_connections_within_the_shutdown_time_of_its_connectio
   ask_support.stop(server)
 }
 
+// Whole server: the listener's port, its sockets and its closing are Ranch's and exist only in a started listener
 pub fn a_listener_that_stopped_accepting_closes_its_listening_socket_test() -> Nil {
   use <- owned_test.run(10_000)
   let server = ask_support.started_listener(time: driven_time.new())

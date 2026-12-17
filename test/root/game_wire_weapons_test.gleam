@@ -43,6 +43,7 @@ fn the_first_draws(time time: driven_time.Time) -> TwoEntered {
   )
 }
 
+// Whole server: the weapons toggle seen by a viewer and a new stay need the unit's stored state, the camp, the leave, the new unit's create and the viewer's creates together under a listener
 pub fn a_new_stay_starts_sheathed_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

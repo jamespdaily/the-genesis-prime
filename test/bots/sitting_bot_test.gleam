@@ -825,6 +825,7 @@ fn events_until(
   }
 }
 
+// Whole server: the bot, a player and the map run together under a listener: each sees the other appear, hear its say lines and see it leave, which no layer below holds
 pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lines_and_the_player_sees_the_bot_leave_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -925,6 +926,7 @@ pub fn a_sitting_bot_and_a_player_see_each_other_appear_hear_each_others_say_lin
   login_support.stop(started)
 }
 
+// Whole server: the follower reads the named player's moves from the map's relay over a real socket, which no layer below holds
 pub fn a_sitting_bot_that_follows_replays_the_named_players_moves_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -1031,6 +1033,7 @@ fn send_sigterm() -> Nil
 @external(erlang, "sitting_bot_signal_ffi", "restore_signal_handler")
 fn restore_signal_handler() -> Nil
 
+// Whole server: a SIGTERM reaches the node and ends the bot's real connection, which only a real node shows
 pub fn a_sigterm_to_the_node_ends_the_sitting_bot_which_leaves_and_gives_its_tally_test() -> Nil {
   use <- owned_test.run(60_000)
   // The VM's signal handling is the node's: the bot's handler replaces OTP's
@@ -1191,6 +1194,7 @@ fn assert_twelve_unjudged_lines(
   Nil
 }
 
+// Whole server: the bot's report of the four casts checks comes when its time is up, at SIGTERM and when the server ends its connection, each only over a real socket and the server's own close
 pub fn a_sitting_that_ends_prints_one_line_per_check_before_its_summary_and_none_says_pass_when_nothing_was_in_sight_test() -> Nil {
   use <- owned_test.run(60_000)
   // The bot's SIGTERM handler replaces OTP's while it sits, so no other test may be
@@ -2158,6 +2162,7 @@ pub fn a_creature_0x0262_frame_gives_a_creature_event_and_other_units_give_none_
     as "a unit id shown again after its 0x355 is not a repeat"
 }
 
+// Whole server: the server's own 0x0262 of a creature reaches the bot's log through its read loop; no layer below holds the server's picture, the socket and the read loop together
 pub fn a_creature_the_server_shows_the_bot_reaches_the_book_and_the_log_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -2336,6 +2341,7 @@ fn events_while_time_runs(
   }
 }
 
+// Whole server: the bot's sends and the server's cast and death frames are judged together on the bot's socket, which no layer below holds
 pub fn a_hunting_bot_draws_targets_auto_attacks_and_kills_a_creature_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -2525,6 +2531,7 @@ fn loot_sends_of(events events: List(sitting_bot.Event)) -> List(loot.Send) {
   })
 }
 
+// Whole server: the bot's walk and sends, the server's holder and its 0x0111 and 0x08A5 frames are judged together on the bot's socket, which no layer below holds
 pub fn a_looting_bot_takes_one_drop_then_vacuums_the_rest_through_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -3877,6 +3884,7 @@ fn a_place_run(
   #(seen, have)
 }
 
+// Whole server: a standing bot's connection sends no 0x0637 while a circling one sends one every 125 ms, so the server's relay shows the difference only over a real socket
 pub fn a_standing_bot_sends_no_movement_and_a_circling_bot_does_the_same_run_test() -> Nil {
   use <- owned_test.run(60_000)
   // A client sends no movement while its player stands (opcode.0x637), and sends one

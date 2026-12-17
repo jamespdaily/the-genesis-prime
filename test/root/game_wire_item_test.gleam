@@ -80,6 +80,7 @@ fn in_bags(bag_index bag_index: Int) -> item_place.ItemPlace {
 /// (`inventory_test`).
 const chest_slot = item_place.ItemPlace(location: 0, bag_index: 0)
 
+// Whole server: the bag, the vendor and the store run together on a real connection and a real database, which no layer below holds
 pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_finds_it_all_after_a_relog_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- on_rows_without_paralytic_surges_recharge()
@@ -452,6 +453,7 @@ fn refund_of(
   )
 }
 
+// Whole server: a bought item is refunded inside its window and sold plain after it; no layer below holds the vendor's 0x111 buy, the refund entry the item record carries and the 0x919 sale together
 pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- on_rows_without_paralytic_surges_recharge()

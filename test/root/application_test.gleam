@@ -87,6 +87,7 @@ fn settings(time time: driven_time.Time) -> server.Settings {
   )
 }
 
+// Whole server: the root's start of the tree and what it reports when the tree does not start are the application's own, which only a start of the application shows
 pub fn a_tree_started_under_the_root_gives_its_pid_and_a_monitor_on_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -104,6 +105,7 @@ pub fn a_tree_started_under_the_root_gives_its_pid_and_a_monitor_on_it_test() ->
   Nil
 }
 
+// Whole server: the root's start of the tree and what it reports when the tree does not start are the application's own, which only a start of the application shows
 pub fn a_tree_that_does_not_start_gives_the_reason_its_start_reported_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

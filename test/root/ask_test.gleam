@@ -76,6 +76,7 @@ import tools/wire_replay_support
 /// How long an ask whose deadline is meant to pass waits, in milliseconds.
 const short = 300
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn an_answer_before_the_deadline_comes_back_after_the_steps_effects_and_the_bytes_sent_during_the_ask_come_after_it_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -143,6 +144,7 @@ pub fn an_answer_before_the_deadline_comes_back_after_the_steps_effects_and_the_
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn the_directory_is_given_the_ask_counted_from_the_nodes_time_the_script_gave_for_the_input_test() -> Nil {
   use <- owned_test.run(30_000)
   // The script's clock and the node's time are two numbers of two clocks, as
@@ -190,6 +192,7 @@ pub fn the_directory_is_given_the_ask_counted_from_the_nodes_time_the_script_gav
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn an_ask_to_an_address_with_no_running_process_gives_not_running_at_once_and_sends_nothing_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -227,6 +230,7 @@ pub fn an_ask_to_an_address_with_no_running_process_gives_not_running_at_once_an
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn a_target_that_never_answers_gives_no_answer_in_time_and_not_before_the_deadline_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -244,6 +248,7 @@ pub fn a_target_that_never_answers_gives_no_answer_in_time_and_not_before_the_de
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn a_target_that_ends_before_answering_gives_ended_before_answer_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -262,6 +267,7 @@ pub fn a_target_that_ends_before_answering_gives_ended_before_answer_test() -> N
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn an_answer_after_the_deadline_gives_the_rule_no_input_and_is_never_taken_for_a_newer_asks_answer_test() -> Nil {
   use <- owned_test.run(30_000)
   // Connection shell only: the service shell makes no ask (its request type
@@ -326,6 +332,7 @@ pub fn an_answer_after_the_deadline_gives_the_rule_no_input_and_is_never_taken_f
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn a_replied_ask_monitors_its_target_while_it_waits_and_leaves_no_monitor_after_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -358,6 +365,7 @@ pub fn a_replied_ask_monitors_its_target_while_it_waits_and_leaves_no_monitor_af
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn a_stop_during_an_ask_ends_the_wait_at_once_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -392,6 +400,7 @@ pub fn a_stop_during_an_ask_ends_the_wait_at_once_test() -> Nil {
 /// between taking the exit and reading the node's time for the stop.
 const lags_ms = [0, 5, 50]
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn a_stop_during_an_ask_counts_its_deadline_from_the_stops_arrival_whatever_the_node_clock_lags_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(lags_ms, a_stop_arriving_with_a_lag)
@@ -487,6 +496,7 @@ const grain_ms = 2
 /// milliseconds.
 const slack_ms = 1500
 
+// Whole server: a server stop while a store worker holds a character's save is a stop flow across the supervisor's exit, the connection's wait, the character and the store, which no layer below holds
 pub fn the_connection_shell_notes_the_stop_whatever_the_wait_ended_with_test() -> Nil {
   use <- owned_test.run(60_000)
   assert stop_budget_ms == stop_shutdown_ms - stop_send_deadline_ms
@@ -632,6 +642,7 @@ fn worker_directory(
   }
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn a_recorded_session_with_asks_replays_to_the_same_bytes_with_no_other_process_test() -> Nil {
   use <- owned_test.run(60_000)
   use folder <- recording_support.in_folder
@@ -695,6 +706,7 @@ pub fn a_recorded_session_with_asks_replays_to_the_same_bytes_with_no_other_proc
     as "the session the shell recorded, two asks and a ping, writes the same bytes again"
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn a_connection_step_of_stop_then_write_still_writes_the_bytes_before_the_socket_closes_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -718,6 +730,7 @@ pub fn a_connection_step_of_stop_then_write_still_writes_the_bytes_before_the_so
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn the_writes_of_a_step_before_its_stop_leave_in_the_order_the_rule_gave_and_then_the_socket_closes_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -742,6 +755,7 @@ pub fn the_writes_of_a_step_before_its_stop_leave_in_the_order_the_rule_gave_and
   ask_support.stop(server)
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn the_write_of_a_step_before_its_ask_leaves_before_the_ask_is_made_test() -> Nil {
   use <- owned_test.run(30_000)
   let gate = process.new_name("gate")
@@ -909,6 +923,7 @@ fn on_the_nodes_time(scripts: Scripts) -> Scripts {
 
 // ---- a leave's ask of a map's run ----
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 pub fn a_directory_that_got_no_reply_in_time_gives_no_answer_in_time_at_once_and_sends_nothing_test() -> Nil {
   use <- owned_test.run(30_000)
   let server =
@@ -1025,6 +1040,7 @@ fn in_order_of_the_answers(frames frames: List(Frame)) -> List(Int) {
   })
 }
 
+// Whole server: the connection shell's asks run on a real connection under a listener, which no layer below holds
 /// Messages and timers that arrive while the connection waits on an ask are taken after its
 /// answer, in the order they arrived. Over the whole server, with the store's answer to a buy
 /// held by a lock on the character's credits row, two kills of the creature quest 1857 names,

@@ -63,6 +63,7 @@ fn plays(game game: game_client.Game, character character: Int) -> BitArray {
   have
 }
 
+// Whole server: plain mail: no layer below holds the sockets, the registry's watch that tells the recipient in the world, and the store's rows kept across the recipient's login together
 pub fn whole_server_mail_bots_send_read_delete_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

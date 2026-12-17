@@ -84,6 +84,7 @@ pub fn a_timer_start_a_waiting_client_took_is_not_kept_for_the_next_wait_test() 
   Nil
 }
 
+// Whole server: a replay whose table process ends fails as a replay failure, which only a replay through a real listener shows
 pub fn a_replay_whose_table_process_ends_fails_as_a_replay_failure_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder

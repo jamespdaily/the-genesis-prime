@@ -96,6 +96,7 @@ fn heard_lines(seat seat: Seat, count count: Int) -> #(List(Frame), Seat) {
   #(frames, Seat(..seat, have:))
 }
 
+// Whole server: the chat channels reach the right players across the registry, the map and the connections under a listener, which no layer below holds
 pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -256,6 +257,7 @@ pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_serv
   login_support.stop(started)
 }
 
+// Whole server: the chat channels reach the right players across the registry, the map and the connections under a listener, which no layer below holds
 pub fn a_member_whose_connection_crashes_leaves_its_groups_and_later_lines_reach_the_others_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

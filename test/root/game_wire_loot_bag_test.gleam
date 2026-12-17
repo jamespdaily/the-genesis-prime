@@ -56,6 +56,7 @@ fn rows_of(
   returned.rows
 }
 
+// Whole server: the opened loot bag: no layer below holds the socket, the roll's entropy, the store's one commit of the bag's removal with the item and the frames together
 pub fn bag_open_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

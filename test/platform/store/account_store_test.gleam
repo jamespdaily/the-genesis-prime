@@ -136,6 +136,7 @@ pub fn an_unknown_login_name_gives_no_such_account_test() -> Nil {
   account_store_support.stop(store)
 }
 
+// Whole server: the asking connection goes on after the store's answer, which needs a connection under a listener beside the store's worker
 pub fn with_no_database_connection_the_answer_is_unavailable_and_the_asking_connection_goes_on_test() -> Nil {
   use <- owned_test.run(60_000)
   let settings = database_support.settings()
@@ -177,6 +178,7 @@ pub fn with_no_database_connection_the_answer_is_unavailable_and_the_asking_conn
   account_store_support.stop(store)
 }
 
+// Whole server: the asking connection goes on after the store's answer, which needs a connection under a listener beside the store's worker
 pub fn a_query_still_running_at_the_askers_deadline_has_its_worker_ended_and_the_asker_gets_no_answer_in_time_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 3)
@@ -238,6 +240,7 @@ pub fn a_lock_released_and_the_pool_stopped_at_once_does_not_crash_the_test_test
   })
 }
 
+// Whole server: the asking connection goes on after the store's answer, which needs a connection under a listener beside the store's worker
 pub fn a_worker_that_crashes_gives_ended_before_answer_and_the_store_goes_on_serving_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
@@ -271,6 +274,7 @@ pub fn a_worker_that_crashes_gives_ended_before_answer_and_the_store_goes_on_ser
   account_store_support.stop(store)
 }
 
+// Whole server: the asking connection goes on after the store's answer, which needs a connection under a listener beside the store's worker
 pub fn with_the_stores_supervisor_not_running_an_ask_to_the_store_gives_not_running_and_the_connection_goes_on_test() -> Nil {
   use <- owned_test.run(60_000)
   // No process is started under this name.

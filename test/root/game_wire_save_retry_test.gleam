@@ -30,6 +30,7 @@ import support/login_support
 import support/stop_save_support
 import tools/owned_test
 
+// Whole server: no layer below holds the game listener's limit, the connection's end, the store's pool and its reconnection together
 pub fn a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_retry_timer_fires_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

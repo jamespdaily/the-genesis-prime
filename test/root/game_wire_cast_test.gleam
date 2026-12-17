@@ -38,6 +38,7 @@ fn two_players_enter_on(
   two_players_enter(started: started_on(tables:, time:), first_class:, level: 9)
 }
 
+// Whole server: the cast and its viewers' frames need the connection, the unit, the cast flow and the map together under a listener, which no layer below holds
 pub fn a_players_press_is_answered_0x7fd_go_and_finish_and_a_player_in_sight_reads_the_same_cast_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -80,6 +81,7 @@ pub fn a_players_press_is_answered_0x7fd_go_and_finish_and_a_player_in_sight_rea
   login_support.stop(started)
 }
 
+// Whole server: the cast and its viewers' frames need the connection, the unit, the cast flow and the map together under a listener, which no layer below holds
 /// `opcode.0x262.casts` and `cast.target_node_end`: a player that enters beside a Medic
 /// holding the bar of Gamma Rays (Spell4 29874, castTime 1250 ms) is created the Medic's
 /// unit with the cast listed, not yet gone, and named as its cast in progress; the
@@ -154,6 +156,7 @@ pub fn a_viewer_joining_beside_a_casting_player_shows_its_cast_bar_and_writes_it
   login_support.stop(started)
 }
 
+// Whole server: the cast and its viewers' frames need the connection, the unit, the cast flow and the map together under a listener, which no layer below holds
 pub fn a_stalkers_held_shred_taps_its_stages_again_and_a_player_in_sight_reads_the_same_casts_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -233,6 +236,7 @@ pub fn a_stalkers_held_shred_taps_its_stages_again_and_a_player_in_sight_reads_t
   login_support.stop(started)
 }
 
+// Whole server: the cast and its viewers' frames need the connection, the unit, the cast flow and the map together under a listener, which no layer below holds
 pub fn a_stalkers_connection_ending_mid_hold_removes_it_for_a_player_in_sight_and_the_server_goes_on_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
