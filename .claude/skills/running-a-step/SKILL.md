@@ -34,7 +34,7 @@ Test list (with a Design and its review when needed), shape (when processes chan
 - Every client address the step will cite in code has a fact record before the builder starts: the investigator or the client-decoder writes the missing ones, and Jim approves them in the batch with the test list. Seen: three pull requests of "Combat and creatures" (the table sweep, the equip add-on and the records pull request the sweep needed) failed the fact-checker in CI on a cited address with no record, each then waiting for Jim's approval.
 - Weigh at least two options; reject one only on a measured cost or a client fact. Take the one that removes the cause for every case shown.
 - Before approving, settle the review's open questions and trace every input the changed process takes.
-- Steps that share no function run at once; parts that share one are one build. At most three builders and two test runs run at once (Jim, 2026-12-10: the Mac has memory for a third builder; the test runs share one Postgres).
+- Steps that share no function run at once; parts that share one are one build. At most four builders and two test runs run at once, and a test run starts only while `uptime` load is under 6 (Jim, 2026-12-16; the test runs share one Postgres). A Design investigator takes no builder slot.
 - A step that builds on an unmerged step stacks on its branch (`gh stack link`, then `gh stack merge`); the base merges main at each builder session's start (no CI runs on a conflict).
 
 ## The shape
