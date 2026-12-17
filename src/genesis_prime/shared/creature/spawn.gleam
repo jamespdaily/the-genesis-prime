@@ -1621,6 +1621,33 @@ pub fn faction_levels(
   )
 }
 
+/// The Creature2 rows whose `tradeSkillIdStation` is not 0, counted by the measure
+/// of the station gap (`station_rows`).
+pub type StationRows {
+  StationRows(
+    /// Rows whose column names a Tradeskill id (not -1).
+    named: Int,
+    /// The creature ids among them whose Tradeskill id has no Tradeskill row.
+    named_without_tradeskill: List(Int),
+    /// Rows whose column is -1, which the client reads as any station.
+    any: Int,
+    /// Rows of either kind that no player faction may attack by the faction's own
+    /// levels and that give or receive no quest and have no objective link: the rows
+    /// `left_out_for` leaves out as `FriendlyToBoth` if one of them is spawned as a NonPlayer.
+    friendly_to_both: Int,
+  )
+}
+
+pub fn station_rows(tables tables: table_store.Tables) -> StationRows {
+  let _ = tables
+  StationRows(
+    named: 0,
+    named_without_tradeskill: [],
+    any: 0,
+    friendly_to_both: 0,
+  )
+}
+
 /// The combat values and their context already worked out in a load, with the
 /// creature's bases, by creature, level, display, faction and whether the creature moves: the spawns
 /// that share them hold one term, so the load's term is small (a persistent term

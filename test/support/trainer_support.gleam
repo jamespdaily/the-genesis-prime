@@ -167,12 +167,24 @@ pub fn player(
 }
 
 /// What the rule answers a request of `kind` for `unit_id` with, for the player over the
-/// picture, with the reasons already logged.
+/// picture, with the reasons already logged and no active tradeskill.
 pub fn taken(
   player player: interaction_player.Player,
   picture picture: shown.Picture,
   unit_id unit_id: Int,
   kind kind: Int,
+  logged logged: Set(String),
+) -> interaction.Taken {
+  taken_with(player:, picture:, unit_id:, kind:, tradeskills: [], logged:)
+}
+
+/// `taken` for a player whose active tradeskills have these ids.
+pub fn taken_with(
+  player player: interaction_player.Player,
+  picture picture: shown.Picture,
+  unit_id unit_id: Int,
+  kind kind: Int,
+  tradeskills tradeskills: List(Int),
   logged logged: Set(String),
 ) -> interaction.Taken {
   interaction.take(
@@ -183,6 +195,7 @@ pub fn taken(
     vendors: vendor_support.stocking(creature_ids: [74_812]),
     offers: fn(_) { interaction.NothingToOffer },
     talk_targets: fn(_, _) { False },
+    tradeskills:,
     logged:,
   )
 }

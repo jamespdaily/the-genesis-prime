@@ -2951,10 +2951,17 @@ fn trade_effects(
   #(logs, frames)
 }
 
+/// The ids of the tradeskills the character has active, which a crafting station's click
+/// is checked against (`0x1403a0e80`).
+fn active_tradeskills(state state: State) -> List(Int) {
+  state.tradeskills
+  |> list.filter(fn(held) { held.active })
+  |> list.map(fn(held) { held.tradeskill_id })
+}
+
 /// A request to talk to a unit: the dialog or the vendor's window opens (a tradeskill trainer's window
 /// is the client's own, so the server sends nothing), and a talk to a creature an objective names
-/// is counted, after the dialog is opened. The result sets both windows, so a vendor's and a
-/// trainer's are never open together.
+/// is counted, after the dialog is opened. The result sets the one window the player holds.
 fn talked(
   state state: State,
   rules rules: Rules,
@@ -2979,15 +2986,11 @@ fn talked(
         )
       },
       talk_targets: objective.talk_targets(log: state.quests, tables:),
+      tradeskills: active_tradeskills(state:),
       logged: state.logged,
     )
-  let #(vendor, trainer) = case taken.window {
-    interaction.Opens(opened:) -> #(Some(opened), None)
-    interaction.OpensTrainer(opened:) -> #(None, Some(opened))
-    interaction.Closes -> #(None, None)
-    interaction.Keeps -> #(state.vendor, state.trainer)
-  }
-  let state = State(..state, logged: taken.logged, vendor:, trainer:)
+  let window = interaction.after(window: taken.window, held: state.window)
+  let state = State(..state, logged: taken.logged, window:)
   let #(state, logs, frames, told) =
     list.fold(taken.effects, #(state, [], [], quiet), fn(so_far, effect) {
       let #(state, logs, frames, told) = so_far
@@ -4521,7 +4524,7 @@ fn bought(
       items: state.items,
       currencies: state.currencies,
       materials: state.materials,
-      opened: state.vendor,
+      opened: interaction.vendor_of(window: state.window),
       life: facts.life,
       player: standing_of(state:, place: facts.place),
       facts:,
@@ -4554,7 +4557,7 @@ fn bought_back(
       items: state.items,
       currencies: state.currencies,
       materials: state.materials,
-      opened: state.vendor,
+      opened: interaction.vendor_of(window: state.window),
       buyback: state.buyback,
       life: facts.life,
       player: standing_of(state:, place: facts.place),
@@ -4680,7 +4683,7 @@ fn sold(
       asked:,
       items: state.items,
       currencies: state.currencies,
-      opened: state.vendor,
+      opened: interaction.vendor_of(window: state.window),
       life: facts.life,
       player: standing_of(state:, place: facts.place),
       facts:,
@@ -4833,7 +4836,12 @@ fn tradeskill_taken(
   replaced replaced: Option(TradeskillId),
 ) -> #(State, List(Out)) {
   let named = "the learn of the tradeskill " <> int.to_string(learn.value)
-  case tradeskill_trainer.admits(opened: state.trainer, learn:) {
+  case
+    tradeskill_trainer.admits(
+      opened: interaction.trainer_of(window: state.window),
+      learn:,
+    )
+  {
     Error(not_taken) ->
       tradeskill_refused(
         state:,

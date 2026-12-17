@@ -1066,6 +1066,45 @@ pub fn a_class_trainer_with_no_quest_starts_test() -> Nil {
     as "a class trainer link is no service link"
 }
 
+pub fn a_creature_with_a_station_and_no_taxi_or_portal_link_starts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 `tradeSkillIdStation` (offset 120) marks kind 44 on the client
+  // (`0x140479560.station_kind`) and the click opens the client's own window
+  // (`0x14039d880`), which the server holds as the step's window, so a station is no
+  // service link. A taxi or a portal link stays one: the taxi kind sends 0x7ea
+  // (`0x140c48150`).
+  let station = [#("tradeSkillIdStation", Integer(1))]
+  let started_with = fn(changes, faction) {
+    selected_beast_changed(changes:, rows: [trainer_row(number: 1, faction:)])
+  }
+  let starts = started_with(station, 170)
+  assert started(starts) == [1]
+    as "a station and no link: a creature a player faction may attack starts"
+  assert left_out(selection: starts, reason: spawn.ServiceLink) == 0
+    as "a station is no service link"
+  let taxi = started_with([#("taxiNodeId", Integer(1)), ..station], 170)
+  assert started(taxi) == [] as "a station with a taxi link does not start"
+  assert left_out(selection: taxi, reason: spawn.ServiceLink) == 1
+    as "it is left out as a service link, for the taxi"
+  let portal = started_with([#("instancePortalId", Integer(1)), ..station], 170)
+  assert left_out(selection: portal, reason: spawn.ServiceLink) == 1
+    as "a station with a portal link is left out the same way"
+  let plain = started_with([], 170)
+  assert started(plain) == [1] as "no station and no link: unchanged, starts"
+  assert left_out(selection: plain, reason: spawn.ServiceLink) == 0
+  let friendly = started_with(station, 255)
+  assert started(friendly) == []
+    as "a station creature no player faction may attack, with no quest, does not start"
+  assert left_out(selection: friendly, reason: FriendlyToBoth) == 1
+    as "it is left out as Friendly to both, the case the station gap counts"
+  assert left_out(selection: friendly, reason: spawn.ServiceLink) == 0
+    as "and not as a service link"
+  assert string.contains(spawn.service_link_gap, "taxi")
+    && string.contains(spawn.service_link_gap, "portal")
+    as "the service-link gap names taxi and portal"
+  assert !string.contains(spawn.service_link_gap, "station") as "and no station"
+}
+
 pub fn a_creature_with_only_a_taxi_station_or_portal_link_is_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
   // The station click acts on the client with no answer from the server

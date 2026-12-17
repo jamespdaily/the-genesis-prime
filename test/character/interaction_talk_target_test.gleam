@@ -162,6 +162,7 @@ fn taken_in(
     vendors: vendor_support.stocking(creature_ids: []),
     offers: fn(_) { offer },
     talk_targets: objective.talk_targets(log:, tables:),
+    tradeskills: [],
     logged: set.new(),
   )
 }

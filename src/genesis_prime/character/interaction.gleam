@@ -105,6 +105,7 @@ import gleam/bool
 import gleam/dict
 import gleam/float
 import gleam/int
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
@@ -134,19 +135,58 @@ pub type Effect {
   RefuseVendor(unit_id: Int, code: Int)
 }
 
-/// What a message does to the window the player has open: a vendor's, which a purchase
-/// is made from (genesis_prime/character/vendor/vendor_purchase), or a tradeskill
-/// trainer's, which a learn is taken from (genesis_prime/character/tradeskill/tradeskill_trainer).
-/// The client has one interaction at a time, so one result sets both.
-pub type Window {
+/// The window the player has open: a vendor's, which a purchase is made from
+/// (genesis_prime/character/vendor/vendor_purchase), a tradeskill trainer's, which a learn
+/// is taken from (genesis_prime/character/tradeskill/tradeskill_trainer), or a crafting
+/// station's, which the client opens on its own and which no request of the server
+/// uses. The client has one interaction at a time, so the player holds one window.
+pub type OpenWindow {
   /// The vendor's window is open on this unit.
-  Opens(opened: vendor.Opened)
+  Vendor(opened: vendor.Opened)
   /// The tradeskill trainer's window is open on this unit.
-  OpensTrainer(opened: tradeskill_trainer.Opened)
+  Trainer(opened: tradeskill_trainer.Opened)
+  /// The crafting station's window is open on this unit.
+  Station(unit_id: Int)
+}
+
+/// What a message does to the window the player has open.
+pub type Window {
+  /// This window is open.
+  Opens(opened: OpenWindow)
   /// The player has no window open.
   Closes
   /// The window is as it was.
   Keeps
+}
+
+/// The vendor's window of the held window, if the held window is a vendor's.
+pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
+  case window {
+    Some(Vendor(opened:)) -> Some(opened)
+    Some(Trainer(..)) | Some(Station(..)) | None -> None
+  }
+}
+
+/// The trainer's window of the held window, if the held window is a trainer's.
+pub fn trainer_of(
+  window window: Option(OpenWindow),
+) -> Option(tradeskill_trainer.Opened) {
+  case window {
+    Some(Trainer(opened:)) -> Some(opened)
+    Some(Vendor(..)) | Some(Station(..)) | None -> None
+  }
+}
+
+/// The window after a message: what the message says, or the window as it was.
+pub fn after(
+  window window: Window,
+  held held: Option(OpenWindow),
+) -> Option(OpenWindow) {
+  case window {
+    Opens(opened:) -> Some(opened)
+    Closes -> None
+    Keeps -> held
+  }
 }
 
 /// The effects of a message, what it does to the vendor window and the reasons now
@@ -269,6 +309,7 @@ pub fn take(
   vendors vendors: Vendors,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
+  tradeskills _tradeskills: List(Int),
   logged logged: Set(String),
 ) -> Taken {
   case asked {
@@ -310,10 +351,12 @@ pub fn take(
                 effects: [
                   OpenVendor(unit_id: request.unit_id, vendor: opened),
                 ],
-                window: Opens(opened: vendor.Opened(
-                  unit_id: request.unit_id,
-                  vendor: opened,
-                )),
+                window: Opens(
+                  opened: Vendor(opened: vendor.Opened(
+                    unit_id: request.unit_id,
+                    vendor: opened,
+                  )),
+                ),
                 logged:,
               )
             Error(refusal) -> vendor_refused_with(refusal:, logged:)
@@ -323,7 +366,11 @@ pub fn take(
             trainer_opened(unit_id: request.unit_id, player:, facts:, tables:)
           {
             Ok(opened) ->
-              Taken(effects: [], window: OpensTrainer(opened:), logged:)
+              Taken(
+                effects: [],
+                window: Opens(opened: Trainer(opened:)),
+                logged:,
+              )
             Error(declined) -> declined_with(declined:, logged:)
           }
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
