@@ -59,6 +59,7 @@ import genesis_prime/data/message/friendship_invite_answer
 import genesis_prime/data/message/friendship_invite_response.{
   FriendshipInviteResponse,
 }
+import genesis_prime/data/message/friendship_invites_seen.{FriendshipInvitesSeen}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
@@ -69,12 +70,6 @@ import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/graphics_report.{GraphicsReport}
-import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
-import genesis_prime/data/message/guild_operation
-import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
-import genesis_prime/data/message/guild_register.{GuildRegister}
-import genesis_prime/data/message/guild_standard.{GuildStandard}
-import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/group_invite.{GroupInvite}
 import genesis_prime/data/message/group_invite_response.{GroupInviteResponse}
 import genesis_prime/data/message/group_kick.{GroupKick}
@@ -82,6 +77,12 @@ import genesis_prime/data/message/group_leave.{GroupLeave}
 import genesis_prime/data/message/group_promote.{GroupPromote}
 import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
+import genesis_prime/data/message/guild_operation
+import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_register.{GuildRegister}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
@@ -411,6 +412,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         requester_name: "Zed",
         answers_request: 1,
       )),
+    ),
+    #(
+      0x03BD,
+      client_message.FriendshipInvitesSeen(
+        message: FriendshipInvitesSeen(invite_ids: [77, 78]),
+      ),
     ),
     #(
       0x03C7,

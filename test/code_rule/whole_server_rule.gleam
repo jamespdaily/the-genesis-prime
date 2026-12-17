@@ -137,7 +137,8 @@ import gleam/string
 /// 283 and 284 with the spell sweep's Caster-kind lines: one test holds the 22 abilities that found no unit at the baseline's first form to the answer cast or effect, one holds every line that still answers no target to a reason from the client's rows. Each reads the run of the six classes' bots on a real connection to the ring's creature, which no layer below holds.
 /// 285 with the chat channels: two bots on a real connection are each joined to every channel the server serves, and a Trade line of one reaches the other, which no layer below holds.
 /// 286 with the challenge: a bot on a real connection enters a zone with a challenge, starts it with the client's 0xC5 and kills its target, and the server writes the log, the active record, the tier results and the reward track entry in the order the client reads them. No layer below holds the kill's credit from the unit to the character and the frames written to the socket together.
-pub const ceiling = 286
+/// 287 with the friend invite: two bots in the world, one invites the other by name, the other is shown the invite and accepts it, both are shown their entry and the sender's note reaches its next login, over real sockets, both connections and the store, which no layer below holds together.
+pub const ceiling = 287
 
 /// A function that starts the server's listener or application.
 pub type Starter {

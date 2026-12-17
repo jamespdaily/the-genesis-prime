@@ -1154,6 +1154,8 @@ fn read_store(
       friendship_found(state:, rules:, then:, answer:)
     character_ask.ReadListing(change:, answer:) ->
       friendship_listed(state:, change:, answer:)
+    character_ask.ReadAccepting(invite:, answer:) ->
+      friendship_accepted(state:, invite:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
     character_ask.ReadSavingTitle(
       title_id:,
@@ -1282,11 +1284,41 @@ fn friendship_asked(
         kind: character_ask.Finding(then:),
       )
     friendship.WriteAtOnce(change:) -> friendship_write(state:, rules:, change:)
-    friendship.Answers(message:) -> {
-      let #(invites, effects) =
-        friend_invite.answered(invites: state.invites, message:)
-      invite_decided(state:, invites:, effects:)
-    }
+    friendship.Answers(message:) ->
+      case
+        friend_invite.answered(
+          invites: state.invites,
+          friendships: state.friendships,
+          message:,
+        )
+      {
+        friend_invite.Settled(invites:, effects:) ->
+          invite_decided(state:, invites:, effects:)
+        friend_invite.Accepting(invites:, held:, effects:) -> {
+          let #(state, decided) = invite_decided(state:, invites:, effects:)
+          let #(state, asked) =
+            asks_store(
+              state:,
+              request: store.Friendships(request: store.AcceptFriendship(
+                accepter: store.AcceptParty(
+                  account_id: rules.account_id,
+                  character_id: state.character_id,
+                  session_epoch: state.saves.session_epoch,
+                ),
+                inviter: store.AcceptParty(
+                  account_id: held.sender.account_id,
+                  character_id: store.character_id(
+                    number: held.sender.character_id,
+                  ),
+                  session_epoch: held.sender.epoch,
+                ),
+                limit: friendship.list_limit,
+              )),
+              kind: character_ask.Accepting(invite: held),
+            )
+          #(state, list.append(decided, asked))
+        }
+      }
   }
 }
 
@@ -1381,6 +1413,32 @@ fn friendship_listed(
       Ends(
         level: LogError,
         text: "the write of a friend, ignore or rival entry was answered with none a write has",
+      ),
+    ])
+  }
+}
+
+/// The store's answer to the accept of the held invite `invite`. The ask ends here: the rows the
+/// store wrote are listed and sent, a refusal is told to both sides (`friend_invite.accept_answered`).
+fn friendship_accepted(
+  state state: State,
+  invite invite: friend_invite.Held,
+  answer answer: store.FriendshipsAnswer,
+) -> #(State, List(Out)) {
+  case
+    friend_invite.accept_answered(
+      invites: state.invites,
+      friendships: state.friendships,
+      held: invite,
+      answer:,
+    )
+  {
+    Ok(friend_invite.Decided(invites:, friendships:, effects:)) ->
+      invite_decided(state: State(..state, friendships:), invites:, effects:)
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the accept of a friend invite was answered with none an accept has",
       ),
     ])
   }
@@ -1540,6 +1598,7 @@ fn read_map(
     | character_ask.Informing(..)
     | character_ask.Finding(..)
     | character_ask.Listing(..)
+    | character_ask.Accepting(..)
     | character_ask.Settling
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"

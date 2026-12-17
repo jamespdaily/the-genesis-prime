@@ -35,6 +35,9 @@ import genesis_prime/data/message/friendship_entry.{
 import genesis_prime/data/message/friendship_invite_response.{
   type FriendshipInviteResponse,
 }
+import genesis_prime/data/message/friendship_invites_seen.{
+  type FriendshipInvitesSeen,
+}
 import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   type FriendshipRemoveByIdentity,
@@ -65,14 +68,14 @@ const other_character_gone = "character_friendship_other_character_exists"
 
 /// The most entries of one type a character holds. The client holds no limit
 /// (`GameFormula.friend_list_limit`), so this is the server's own guess.
-const list_limit = 100
+pub const list_limit = 100
 
 /// What the add and the removal of an ignore or rival entry leave of the client's rules.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Friend invites",
-      missing: "the answers 0 (accept), 1 and 3 to an invite (0x03BC): the rule logs each as unhandled and keeps the connection, so the invite stays held until its player declines it or its timer ends it, and no entry is made from it. The server's own choices, marked guesses: an invite waits 300 seconds; an invite to a character the sender ignores gets the result 21 and to one the sender lists as a rival the result 18; a sender whom the invited player ignores gets the result 2; an invited player who holds 100 invites gets 16 sent to the sender; a second invite to a player whose first invite is waiting gets 16; a sender with 20 invites that wait gets the result 9, and so does an invite whose number is at the bound of 1,000,000,000; the sender gets 17 once the invited side holds the invite; an invite from a sender whose invite the player holds replaces it, even at 100 invites, with the removal of the old one for the client and no tell to the first invite's sender; a sender whom the player later ignores, rivals or lists as a friend loses its invite, with 2 for an ignore or rival and 3 for a friend told to that sender; the invite that waits at the end of its timer gets 8; the days of the 0x03BA are the wait in days as a float32; an invite for a player who left the world, or whose connection ended, gets the result 4",
+      missing: "the answers 1 and 3 to an invite (0x03BC): the rule logs each as unhandled and keeps the connection, so the invite stays held until its player declines it, accepts it or its timer ends it, and no entry is made from it. The accept (answer 0) stores one friend row for each character in one transaction; the client has no result for an accept the store refuses (the sender's login moved on, either side lists the pair as an ignore or a rival, the sender's list is full, the database refuses the write), so the server sends the result 7 to both players, naming the sender in the invited player's 0x03C4, and 11 for the invited player's own full list, marked guesses. A connection that ends while the store writes may leave both rows stored with the sender told the result 4 (offline) and its list unchanged until its next login. The invites seen (0x03BD) are taken and change nothing, as the client's code shows no use of them on the server. The server's other own choices, marked guesses: an invite waits 300 seconds; an invite to a character the sender ignores gets the result 21 and to one the sender lists as a rival the result 18; a sender whom the invited player ignores gets the result 2; an invited player who holds 100 invites gets 16 sent to the sender; a second invite to a player whose first invite is waiting gets 16; a sender with 20 invites that wait gets the result 9, and so does an invite whose number is at the bound of 1,000,000,000; the sender gets 17 once the invited side holds the invite; an invite from a sender whose invite the player holds replaces it, even at 100 invites, with the removal of the old one for the client and no tell to the first invite's sender; a sender whom the player later ignores, rivals or lists as a friend loses its invite, with 2 for an ignore or rival and 3 for a friend told to that sender; the invite that waits at the end of its timer gets 8; the days of the 0x03BA are the wait in days as a float32; an invite for a player who left the world, or whose connection ended, gets the result 4",
     ),
     gap.Entry(
       area: "Friend entries",
@@ -111,6 +114,8 @@ pub type Asked {
   RemoveByName(message: FriendshipRemoveByName)
   /// The client's 0x03BC: the answer to the invite with this id.
   AnswersInvite(message: FriendshipInviteResponse)
+  /// The client's 0x03BD: the ids of the invites its list has shown.
+  SeesInvites(message: FriendshipInvitesSeen)
   /// The client's 0x03C7: set the note of the entry of the character with this realm and id.
   SetsNote(message: FriendshipSetNote)
   /// The client's 0x03B3: add the character with this realm and id.
@@ -171,6 +176,31 @@ pub type Plan {
   /// The client's answer to an invite: the invite rule (genesis_prime/character/friendship/friend_invite)
   /// takes it, as only it holds the invites.
   Answers(message: FriendshipInviteResponse)
+}
+
+/// The most invite ids the client's sender puts in one 0x03BD (opcode.0x3bd: it sends only when
+/// its queue's last index is below 254).
+const most_invites_seen = 254
+
+/// The client's 0x03BD: the ids the client's list has shown. The client's code shows no use of
+/// them on the server, so they change nothing; a count the client's sender cannot send (none, as
+/// it sends nothing for an empty queue, or more than 254) is logged.
+fn invites_seen(message message: FriendshipInvitesSeen) -> Plan {
+  let count = list.length(message.invite_ids)
+  case count >= 1 && count <= most_invites_seen {
+    True -> Settled(effects: [])
+    False ->
+      Settled(effects: [
+        Log(
+          level: LogWarning,
+          text: "the list of invites seen names "
+            <> int.to_string(count)
+            <> " ids, and the client's sender puts 1 to "
+            <> int.to_string(most_invites_seen)
+            <> " in one message",
+        ),
+      ])
+  }
 }
 
 /// What the rule does with the answer to the find of the name.
@@ -350,6 +380,7 @@ pub fn plan(
   case asked {
     SetsNote(message:) -> set_note(message:, own_realm:, held:)
     AnswersInvite(message:) -> Answers(message:)
+    SeesInvites(message:) -> invites_seen(message:)
     AddByName(message:) ->
       with_mark(asked:, number: message.friendship_type, then: fn(mark) {
         add_by_name(message:, mark:, own_realm:, realm_name:)
@@ -499,6 +530,7 @@ fn what_of(asked asked: Asked) -> String {
     RemoveByIdentity(..) -> "removal by identity"
     RemoveByName(..) -> "removal by name"
     AnswersInvite(..) -> "answer to an invite"
+    SeesInvites(..) -> "list of invites seen"
     SetsNote(..) -> "set of a note"
     AddsByIdentity(..) -> "add by identity"
   }
@@ -723,7 +755,9 @@ pub fn found(
     | store.FriendshipAlreadyStored(..)
     | store.FriendshipMissing
     | store.FriendshipNotHeld
-    | store.FriendshipRefused(..) -> Error(Nil)
+    | store.FriendshipRefused(..)
+    | store.FriendshipsAccepted(..)
+    | store.FriendshipAcceptRefused(..) -> Error(Nil)
   }
 }
 
@@ -812,6 +846,17 @@ fn held_of(
   other_number other_number: Int,
 ) -> Result(store.HeldFriendship, Nil) {
   list.find(held, fn(entry) { entry.other_character_id == other_number })
+}
+
+/// Whether the held list can take no new friend entry about the character numbered `other`: it
+/// holds the most friends it may (`list_limit`) and none of its entries is about `other`. An
+/// entry about `other` of any type is no new entry, so the store decides that pair.
+pub fn takes_no_friend_about(
+  held held: List(store.HeldFriendship),
+  other other: Int,
+) -> Bool {
+  list_is_full(held:, mark: Friend)
+  && held_of(held:, other_number: other) == Error(Nil)
 }
 
 /// Whether the list holds the most of the kind `mark` it may (`list_limit`), counted by exact type.
@@ -1004,6 +1049,8 @@ pub fn listed(
     | Retype(..), store.FriendshipAlreadyStored(..)
     | Remove(..), store.FriendshipAlreadyStored(..)
     | SetNote(..), store.FriendshipAlreadyStored(..)
+    | _, store.FriendshipsAccepted(..)
+    | _, store.FriendshipAcceptRefused(..)
     -> Error(Nil)
   }
 }

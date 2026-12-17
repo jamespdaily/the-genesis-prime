@@ -97,10 +97,13 @@
 //// Listing     an answer of the friendships ─▶ ReadListing   (FriendshipSaved, FriendshipAlreadyStored,
 ////                                                           FriendshipMissing, FriendshipNotHeld,
 ////                                                           FriendshipRefused)
+//// Accepting   an answer of the friendships ─▶ ReadAccepting   (FriendshipsAccepted, FriendshipAcceptRefused,
+////                                                           FriendshipRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                                (a find wrote nothing; a write may have committed, so
-////                                                no frame is sent and the next login loads the rows)
+////                                                (a find wrote nothing; a write or an accept may have
+////                                                committed, so no frame is sent and the next login
+////                                                loads the rows)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -131,6 +134,7 @@
 ////   connection's status list `holds_a_player`.
 
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
@@ -307,6 +311,10 @@ pub type Kind {
   /// removal (`change`, which holds the whole request, since the answer carries none of it): the
   /// held list and the client's frames wait for the answer.
   Listing(change: friendship.Change)
+  /// The accept of a held friend invite the store is asked to write, both friendship rows in
+  /// one transaction: `invite` is the held invite (the answer carries none of it), and the
+  /// invitee's list, the client's frames and the sender's tell wait for the answer.
+  Accepting(invite: friend_invite.Held)
   /// The residence a development command settles for the character, which the store is asked to
   /// save: the player stays in the world, and the answer is told as one system line.
   Settling
@@ -448,6 +456,8 @@ pub type Reading {
   ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
   /// The answer of the write of a friend, ignore or rival entry.
   ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
+  /// The answer of the write of an accepted invite's two rows.
+  ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
   ReadSettling(answer: store.ResidenceAnswer)
 }
@@ -515,6 +525,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Informing(..)
     | Finding(..)
     | Listing(..)
+    | Accepting(..)
     | Settling -> None
   }
 }
@@ -548,6 +559,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Informing(..)
     | Finding(..)
     | Listing(..)
+    | Accepting(..)
     | Settling
     | Summoning(..) -> True
   }
@@ -584,6 +596,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Informing(..)
     | Finding(..)
     | Listing(..)
+    | Accepting(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -751,6 +764,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
     Listing(change:) ->
       ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
+    Accepting(invite:) ->
+      ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
@@ -865,6 +880,7 @@ fn what(kind kind: Kind) -> String {
     Informing(..) -> "the character info lookup"
     Finding(..) -> "the find of a character by name"
     Listing(..) -> "the write of a friend, ignore or rival entry"
+    Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
   }
 }
@@ -930,6 +946,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
     Finding(..) -> asked_for(kind:, asked: "a find of a character by name")
     Listing(..) -> asked_for(kind:, asked: "a write of an entry")
+    Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->

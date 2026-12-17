@@ -22,8 +22,8 @@ import genesis_prime/data/message/friendship_invites_received.{
 }
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
-  type Address, type ConnectionId, type LogLevel, type WatchId, LogWarning,
-  WatchId,
+  type Address, type ConnectionId, type LogLevel, type WatchId, LogError,
+  LogWarning, WatchId,
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/friendship/friend_tell
@@ -111,6 +111,16 @@ pub type Decided {
   )
 }
 
+/// What the client's answer to an invite leaves.
+pub type Answer {
+  /// The answer is carried out by the rule alone: the invites and the effects.
+  Settled(invites: Invites, effects: List(Effect))
+  /// The player accepted: the invite is out of the held list and its timer is cancelled by
+  /// `effects`, and the store is asked to write the friendship of the two characters. `accepted`
+  /// carries the store's answer on.
+  Accepting(invites: Invites, held: Held, effects: List(Effect))
+}
+
 /// The numbers of a connection that has had no invite.
 pub fn first_numbers() -> Numbers {
   Numbers(next_id: 1, next_watch: first_watch)
@@ -147,6 +157,11 @@ const declined = 2
 
 /// The result for a sender the invited player lists as a friend when the list changes: a guess.
 const already_friend = 3
+
+/// The result for an accept the store refused for the sender's side or the pair, or whose write
+/// the database refused, and for an invite the sender can no longer stand behind: the client has no
+/// result for it, so the server picks 7 (`FriendshipRequestNotFound`), a guess.
+const request_not_found = 7
 
 /// The result for an invite to a player who left the world or whose connection ended: a guess.
 const player_offline = 4
@@ -287,22 +302,30 @@ pub fn sender_told(
         !list.any(friendships, fn(held) {
           held.friendship_id == entry.friendship_id
         })
-      Decided(
-        invites: without_pending(invites:, watch: sent.watch),
-        friendships: case added {
-          True -> list.append(friendships, [entry])
-          False -> friendships
-        },
-        effects: [
-          Shell(Unwatch(watch: WatchId(sent.watch))),
-          ..case added {
+      let listed = case added {
+        True -> list.append(friendships, [entry])
+        False -> friendships
+      }
+      // A held invite from the character now listed as a friend is closed, as after any change of
+      // the list: the two crossed invites, one accepted, leave the one entry.
+      let #(invites, closing) =
+        entries_changed(
+          invites: without_pending(invites:, watch: sent.watch),
+          before: friendships,
+          after: listed,
+        )
+      Decided(invites:, friendships: listed, effects: [
+        Shell(Unwatch(watch: WatchId(sent.watch))),
+        ..list.append(
+          case added {
             True -> [
               Send(frame: friendship.added_frame(entry:, realm_id: sent.realm)),
             ]
             False -> []
-          }
-        ],
-      )
+          },
+          closing,
+        )
+      ])
     }
     Ok(_), friend_tell.Invite(..) | Error(Nil), _ ->
       Decided(invites:, friendships:, effects: [
@@ -435,44 +458,192 @@ fn holding(
 }
 
 /// What the client's answer to an invite leaves: a decline closes the invite and tells its
-/// sender; the other answers are logged as unhandled and the invite stays held.
+/// sender; an accept closes it and has the store asked to write both rows, unless the player's list
+/// of friends is full and holds no entry about the sender, which is refused with the result 11 and
+/// no ask; the other answers are logged as unhandled and the invite stays held.
 pub fn answered(
   invites invites: Invites,
+  friendships friendships: List(store.HeldFriendship),
   message message: FriendshipInviteResponse,
-) -> #(Invites, List(Effect)) {
+) -> Answer {
   let id = message.invite_id
   case list.find(invites.held, fn(held) { held.id == id }) {
-    Error(Nil) -> #(invites, [
-      Log(
-        level: LogWarning,
-        text: "the answer to the friend invite "
-          <> int.to_string(id)
-          <> " is unhandled: this character holds no such invite, so nothing is sent",
-      ),
-    ])
+    Error(Nil) ->
+      Settled(invites:, effects: [
+        Log(
+          level: LogWarning,
+          text: "the answer to the friend invite "
+            <> int.to_string(id)
+            <> " is unhandled: this character holds no such invite, so nothing is sent",
+        ),
+      ])
     Ok(held) ->
       case message.response {
-        friendship_invite_answer.Decline -> #(
-          without_held(invites:, id:),
-          closed(held:, result: declined),
-        )
-        friendship_invite_answer.Mutual
-        | friendship_invite_answer.Accept
+        friendship_invite_answer.Decline ->
+          Settled(
+            invites: without_held(invites:, id:),
+            effects: closed(held:, result: declined),
+          )
+        friendship_invite_answer.Mutual ->
+          case
+            friendship.takes_no_friend_about(
+              held: friendships,
+              other: held.sender.character_id,
+            )
+          {
+            True ->
+              Settled(invites: without_held(invites:, id:), effects: [
+                Shell(CancelsTimer(invite: id)),
+                ..refused_accept(
+                  held:,
+                  number: friendship.result_number(
+                    refusal: friendship.MaxFriends,
+                  ),
+                )
+              ])
+            False ->
+              Accepting(invites: without_held(invites:, id:), held:, effects: [
+                Shell(CancelsTimer(invite: id)),
+              ])
+          }
+        friendship_invite_answer.Accept
         | friendship_invite_answer.Ignore
-        | friendship_invite_answer.Other(..) -> #(invites, [
-          Log(
-            level: LogWarning,
-            text: "the answer "
-              <> int.to_string(friendship_invite_answer.to_value(
-              message.response,
-            ))
-              <> " to the friend invite "
-              <> int.to_string(id)
-              <> " is unhandled: the server does not carry it out, so the invite stays held",
-          ),
-        ])
+        | friendship_invite_answer.Other(..) ->
+          Settled(invites:, effects: [
+            Log(
+              level: LogWarning,
+              text: "the answer "
+                <> int.to_string(friendship_invite_answer.to_value(
+                message.response,
+              ))
+                <> " to the friend invite "
+                <> int.to_string(id)
+                <> " is unhandled: the server does not carry it out, so the invite stays held",
+            ),
+          ])
       }
   }
+}
+
+/// What the store's answer to the accept of the invite `held` leaves, or `Error` when the answer
+/// is none an accept has. The rows stored: the invitee's row is listed and sent unless the list
+/// held it, the invite leaves the client's window and the sender is told the accept with its own
+/// row. A refusal: the result 11 when the invitee's own list is full, else 7, then the invite
+/// leaves the window and the sender is told the same result. The invite's timer was cancelled
+/// when the accept began.
+pub fn accept_answered(
+  invites invites: Invites,
+  friendships friendships: List(store.HeldFriendship),
+  held held: Held,
+  answer answer: store.FriendshipsAnswer,
+) -> Result(Decided, Nil) {
+  case answer {
+    store.FriendshipsAccepted(accepter: mine, inviter: theirs) -> {
+      let listed =
+        list.any(friendships, fn(entry) {
+          entry.friendship_id == mine.friendship_id
+        })
+      Ok(Decided(
+        invites:,
+        friendships: case listed {
+          True -> friendships
+          False -> list.append(friendships, [mine])
+        },
+        effects: list.flatten([
+          case listed {
+            True -> []
+            False -> [
+              Send(frame: friendship.added_frame(
+                entry: mine,
+                realm_id: held.sender.realm_id,
+              )),
+            ]
+          },
+          [
+            Send(frame: removed_frame(id: held.id)),
+            Shell(Tell(
+              to: held.from,
+              tell: friend_tell.Accepted(
+                watch: held.watch,
+                inviter: held.sender.character_id,
+                invitee: held.invitee,
+                entry: theirs,
+              ),
+            )),
+          ],
+        ]),
+      ))
+    }
+    store.FriendshipAcceptRefused(role:, refusal:) ->
+      Ok(
+        Decided(invites:, friendships:, effects: [
+          Log(
+            level: LogWarning,
+            text: "the accept of the friend invite "
+              <> int.to_string(held.id)
+              <> " stored nothing: the "
+              <> accept_role_text(role:)
+              <> " side "
+              <> accept_refusal_text(refusal:),
+          ),
+          ..refused_accept(held:, number: case role, refusal {
+            store.Accepter, store.ListFull ->
+              friendship.result_number(refusal: friendship.MaxFriends)
+            store.Accepter, store.SideNotHeld
+            | store.Accepter, store.PairHeld
+            | store.Inviter, store.SideNotHeld
+            | store.Inviter, store.PairHeld
+            | store.Inviter, store.ListFull
+            -> request_not_found
+          })
+        ]),
+      )
+    store.FriendshipRefused(constraint:) ->
+      Ok(
+        Decided(invites:, friendships:, effects: [
+          Log(
+            level: LogError,
+            text: "the database refused the accept of the friend invite "
+              <> int.to_string(held.id)
+              <> " by the constraint "
+              <> constraint
+              <> "; nothing was stored",
+          ),
+          ..refused_accept(held:, number: request_not_found)
+        ]),
+      )
+    store.CharacterFound(..)
+    | store.CharacterNotFound
+    | store.FriendshipSaved(..)
+    | store.FriendshipAlreadyStored(..)
+    | store.FriendshipMissing
+    | store.FriendshipNotHeld -> Error(Nil)
+  }
+}
+
+fn accept_role_text(role role: store.AcceptRole) -> String {
+  case role {
+    store.Accepter -> "invited player's"
+    store.Inviter -> "sender's"
+  }
+}
+
+fn accept_refusal_text(refusal refusal: store.AcceptRefusal) -> String {
+  case refusal {
+    store.SideNotHeld -> "is held by a later login"
+    store.PairHeld -> "holds the pair as an ignore or a rival"
+    store.ListFull -> "holds the most friends"
+  }
+}
+
+/// The effects of an accept that ends with the result `number`: the 0x03C4 that names the sender,
+/// the 0x03BB and the sender told the same result. The invite's timer is cancelled already.
+fn refused_accept(held held: Held, number number: Int) -> List(Effect) {
+  [
+    result(name: held.sender.name, number:),
+    Send(frame: removed_frame(id: held.id)),
+    sender_refused(held:, number:),
+  ]
 }
 
 /// What the timer of the invite `invite` leaves: a held invite is closed and its sender told it
@@ -484,15 +655,7 @@ pub fn due(
   case list.find(invites.held, fn(held) { held.id == invite }) {
     Ok(held) -> #(without_held(invites:, id: invite), [
       Send(frame: removed_frame(id: invite)),
-      Shell(Tell(
-        to: held.from,
-        tell: friend_tell.Refused(
-          watch: held.watch,
-          inviter: held.sender.character_id,
-          invitee: held.invitee,
-          result: timed_out,
-        ),
-      )),
+      sender_refused(held:, number: timed_out),
     ])
     Error(Nil) -> #(invites, [])
   }
@@ -621,16 +784,21 @@ fn closed(held held: Held, result result: Int) -> List(Effect) {
   [
     Send(frame: removed_frame(id: held.id)),
     Shell(CancelsTimer(invite: held.id)),
-    Shell(Tell(
-      to: held.from,
-      tell: friend_tell.Refused(
-        watch: held.watch,
-        inviter: held.sender.character_id,
-        invitee: held.invitee,
-        result:,
-      ),
-    )),
+    sender_refused(held:, number: result),
   ]
+}
+
+/// The tell that gives the sender of the held invite `held` the result `number`.
+fn sender_refused(held held: Held, number number: Int) -> Effect {
+  Shell(Tell(
+    to: held.from,
+    tell: friend_tell.Refused(
+      watch: held.watch,
+      inviter: held.sender.character_id,
+      invitee: held.invitee,
+      result: number,
+    ),
+  ))
 }
 
 /// The client's result `number` for the name the player typed.

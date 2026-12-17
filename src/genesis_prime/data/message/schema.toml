@@ -4333,6 +4333,16 @@ fields = [
 ]
 
 [[message]]
+id = 0x03BD
+name = "friendship_invites_seen"
+direction = "client_to_server"
+evidence = "opcode.0x3bd"
+summary = "the ids of the invites the client's list has shown, sent for 1 to 254 ids and never empty; the client's reader of the invite queue is its only sender"
+fields = [
+  { name = "invite_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x3bd", named_by = "opcode.0x3bd" },
+]
+
+[[message]]
 id = 0x03C7
 name = "friendship_set_note"
 direction = "client_to_server"

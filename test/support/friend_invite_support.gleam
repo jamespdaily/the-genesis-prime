@@ -9,7 +9,10 @@
 import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_rule.{type Out, type Rules, Invited}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, Ask, Invited,
+}
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/message as character_message
@@ -292,4 +295,55 @@ pub fn counting(to to: Int) -> List(Int) {
     [number, ..numbers]
   })
   |> list.reverse
+}
+
+/// The ask the accept of the held invite `held` makes for the character `state` under `rules`:
+/// the accepter's account, character and epoch, the sender's as the invite carries them, and the
+/// most friends a list holds, held as the kind `Accepting`.
+pub fn accept_ask(
+  state state: State,
+  rules rules: Rules,
+  held held: friend_invite.Held,
+) -> Out {
+  Ask(
+    request: store.Friendships(request: store.AcceptFriendship(
+      accepter: store.AcceptParty(
+        account_id: rules.account_id,
+        character_id: state.character_id,
+        session_epoch: state.saves.session_epoch,
+      ),
+      inviter: store.AcceptParty(
+        account_id: held.sender.account_id,
+        character_id: store.character_id(number: held.sender.character_id),
+        session_epoch: held.sender.epoch,
+      ),
+      limit: friendship_support.list_limit,
+    )),
+    kind: character_ask.Accepting(invite: held),
+  )
+}
+
+/// The store's answer to an accept: the accepter's friend row about the sender `sender`, with the
+/// friendship id `accepter_id`, and the sender's row about the accepter `own`, with
+/// `inviter_id`.
+pub fn accepted_rows(
+  own own: Int,
+  sender sender: Int,
+  accepter_id accepter_id: Int,
+  inviter_id inviter_id: Int,
+) -> store.FriendshipsAnswer {
+  store.FriendshipsAccepted(
+    accepter: friendship_support.entry(
+      id: accepter_id,
+      other: sender,
+      number: 0,
+      note: "",
+    ),
+    inviter: friendship_support.entry(
+      id: inviter_id,
+      other: own,
+      number: 0,
+      note: "",
+    ),
+  )
 }
