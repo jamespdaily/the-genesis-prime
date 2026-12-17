@@ -712,6 +712,11 @@ fn found(
         session,
         "the store answered the ask for the account with an answer for the player's ignore and rival entries",
       )
+    step.Answer(FromStore(store.ForMail(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the player's mail",
+      )
     step.Answer(FromStore(ForInfo(..))) ->
       end_for(
         session,

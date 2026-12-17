@@ -145,6 +145,9 @@ import genesis_prime/data/message/login_refused.{type LoginRefused}
 import genesis_prime/data/message/loot_notify.{type LootNotify}
 import genesis_prime/data/message/loot_remove.{type LootRemove}
 import genesis_prime/data/message/loot_taken.{type LootTaken}
+import genesis_prime/data/message/mail_deleted.{type MailDeleted}
+import genesis_prime/data/message/mail_inbox.{type MailInbox}
+import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
@@ -445,6 +448,9 @@ pub type ServerMessage {
   GuildResultNotice(message: GuildResultNotice)
   GuildResultNoticeSecond(message: GuildResultNoticeSecond)
   GuildRanks(message: GuildRanks)
+  MailInbox(message: MailInbox)
+  MailDeleted(message: MailDeleted)
+  MailResult(message: MailResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -943,6 +949,9 @@ pub fn decode(
         GuildResultNoticeSecond,
       )
     0x04C5 -> decoded(body, message_id, guild_ranks.decode, GuildRanks)
+    0x05A3 -> decoded(body, message_id, mail_inbox.decode, MailInbox)
+    0x05A7 -> decoded(body, message_id, mail_deleted.decode, MailDeleted)
+    0x05A2 -> decoded(body, message_id, mail_result.decode, MailResult)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1129,6 +1138,9 @@ pub fn name(message: ServerMessage) -> String {
     GuildResultNotice(..) -> "guild_result_notice"
     GuildResultNoticeSecond(..) -> "guild_result_notice_second"
     GuildRanks(..) -> "guild_ranks"
+    MailInbox(..) -> "mail_inbox"
+    MailDeleted(..) -> "mail_deleted"
+    MailResult(..) -> "mail_result"
   }
 }
 

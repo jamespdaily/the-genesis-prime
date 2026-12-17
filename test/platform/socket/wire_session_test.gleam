@@ -428,9 +428,9 @@ pub fn the_login_burst_ends_with_the_lists_in_the_recorded_order_test() -> Nil {
       }
     })
   let from_the_state =
-    list.drop_while(sent, fn(id) { id != 0x025E }) |> list.take(4)
-  assert from_the_state == [0x025E, 0x03BE, 0x03A6, 0x035F]
-    as "the live session's play sent the friends list and the status right after the character state and before the quest log, where the rule puts them"
+    list.drop_while(sent, fn(id) { id != 0x025E }) |> list.take(5)
+  assert from_the_state == [0x025E, 0x00AE, 0x03BE, 0x03A6, 0x035F]
+    as "the live session's play sent the achievement list, the friends list and the status right after the character state and before the quest log, where the rule puts them"
   assert list.count(sent, fn(id) { id == 0x03BE }) == 1
     && list.count(sent, fn(id) { id == 0x03A6 }) == 1
     as "once in the whole session: the one play"

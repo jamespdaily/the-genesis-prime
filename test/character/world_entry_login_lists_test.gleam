@@ -188,7 +188,7 @@ pub fn the_login_list_gaps_are_listed_with_their_reason_test() -> Nil {
   let rows = [
     #("friend invites", "no friend is stored"),
     #("account friends", "no friend is stored"),
-    #("mail", "stores no mail"),
+    #("mail", "read after the join"),
     #("collectibles", "the client waits for no message"),
     #("costume", "decompile of it failed"),
     #("display name", "no account name"),

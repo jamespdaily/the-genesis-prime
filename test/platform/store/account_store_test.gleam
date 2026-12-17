@@ -710,6 +710,68 @@ pub fn the_table_refuses_a_name_that_breaks_text_rule_0_by_character_name_follow
   account_store_support.stop(store)
 }
 
+pub fn follows_rule_0_agrees_with_the_tables_check_on_every_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  // The table refuses a name by `character_name_follows_rule_0`; any other answer (taken, or a
+  // name already there) means the check passed it.
+  let table_follows = fn(name) {
+    refusal_of(store:, account:, name:, class_id: 1, path: 0)
+    != "character_name_follows_rule_0"
+  }
+  let edges = [
+    "",
+    "Abcd",
+    "Abc",
+    "Abcde",
+    "Ab C",
+    "Ab Cd",
+    "Ab  Cd",
+    "Ab Cd Ef",
+    " Abc Def",
+    "Abc Def ",
+    "Ab1 Cd",
+    "Ab-Cd Ef",
+    "Ab_Cd Ef",
+    "Ab'c Def",
+    "Ab\nCd",
+    "Ab Cd\n",
+    "Ab\tCd",
+    "AbЖ Cd",
+    "Abcå Def",
+    "Abç Def",
+    string.repeat("A", 14) <> " " <> string.repeat("B", 15),
+    string.repeat("A", 15) <> " " <> string.repeat("B", 15),
+    string.repeat("é", 15) <> " " <> string.repeat("É", 14),
+    string.repeat("é", 16) <> " " <> string.repeat("é", 15),
+  ]
+  list.each(edges, fn(name) {
+    assert character_name.follows_rule_0(name:) == table_follows(name)
+      as {
+        "the Gleam rule and the table's check agree on " <> string.inspect(name)
+      }
+  })
+  // Each letter either side of the space, the listed ones and every other character of the
+  // code points up to 0x24F beyond ASCII.
+  list.each(number_support.counting(from: 1, count: 0x24F), fn(number) {
+    let assert Ok(codepoint) = string.utf_codepoint(number)
+    let character = string.from_utf_codepoints([codepoint])
+    list.each(
+      ["Ab" <> character <> " Cd", "Ab Cd" <> character, character <> "b Cd"],
+      fn(name) {
+        assert character_name.follows_rule_0(name:) == table_follows(name)
+          as {
+            "the Gleam rule and the table's check agree on "
+            <> string.inspect(name)
+          }
+      },
+    )
+  })
+  account_store_support.stop(store)
+}
+
 pub fn a_character_the_developer_tool_adds_is_listed_with_the_values_it_was_given_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)

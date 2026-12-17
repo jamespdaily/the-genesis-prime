@@ -66,6 +66,7 @@ import support/join_support
 import support/mailbox_support
 import support/place_support
 import support/supervisor_children
+import support/unit_driver
 import tools/open_wait
 import tools/owned_test
 
@@ -708,20 +709,27 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
     clock_origin_ms:,
   ) = answer
     as "the map took the player"
-  let #(waiting, hosted) =
+  let now =
+    Now(
+      monotonic_ms: support.now_ms,
+      filetime: game_connection_support.filetime,
+    )
+  let #(joined, hosted) =
     game_connection.step(
       state,
       Input(
-        now: Now(
-          monotonic_ms: support.now_ms,
-          filetime: game_connection_support.filetime,
-        ),
+        now:,
         event: OwnEvent(step.Answered(
           ask: ask.ask,
           outcome: step.Answer(connection_exchange.FromGame(FromMap(answer))),
         )),
       ),
     )
+  // The entry ends in the read of the character's due mail, and the shell takes no input while it
+  // is out.
+  let assert Some(inbox) = unit_driver.inbox_answer(taken: hosted)
+    as "the entry ends in the read of the inbox"
+  let #(waiting, _) = game_connection.step(joined, Input(now:, event: inbox))
   let assert [#(_, watched)] = support.watches(hosted)
     as "the host's step opens one watch, on its unit"
   #(
