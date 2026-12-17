@@ -806,6 +806,9 @@ pub fn a_member_who_leaves_loses_only_their_row_test() -> Nil {
     |> list.map(fn(row) { #(row.character_id, row.is_owner) })
     == [#(owner, True), #(stays, False)]
     as "only the leaver's row went"
+  assert chat_store_support.leave(store:, character: leaves, channel:)
+    == ChatRefused(NotChatMember)
+    as "a second leave finds the character no member"
   account_store_support.stop(store)
 }
 
@@ -1207,6 +1210,14 @@ pub fn passing_ownership_leaves_exactly_one_owner_and_the_old_owner_plain_test()
   let assert chat_store_support.Row(is_owner: True, is_moderator: False, ..) =
     chat_store_support.row_of(store:, channel:, character: moderator)
     as "the new owner is no moderator, as an owner never is"
+  assert chat_store_support.pass_owner(
+      store:,
+      asker: owner,
+      channel:,
+      target: moderator,
+    )
+    == ChatRefused(ChatNoPermission)
+    as "a second pass by the old owner is refused for no permission"
   account_store_support.stop(store)
 }
 
