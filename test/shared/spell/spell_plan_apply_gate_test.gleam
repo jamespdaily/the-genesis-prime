@@ -66,16 +66,11 @@ fn control_of(
   spell4_id spell4_id: Int,
   effect_id effect_id: Int,
 ) -> CrowdControl {
-  let assert Ok(spell) =
-    spell_tables.planned_alone(tables: fixture_tables.shared(), spell4_id:)
-    as "the client's spell plans"
-  let assert Ok(row) =
-    list.find(
-      spell_plan.payloads(spell:, as_kind: spell_plan.as_control),
-      fn(row) { row.effect_id == Spell4EffectsId(effect_id) },
-    )
-    as "the plan lists the row among the spell's states"
-  row
+  spell_tables.control_in(
+    tables: fixture_tables.shared(),
+    spell4_id:,
+    effect_id:,
+  )
 }
 
 pub fn damage_row_with_undecoded_gate_is_refused_at_load_naming_what_is_not_read_test() -> Nil {

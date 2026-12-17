@@ -274,6 +274,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
     ),
     NamedCheck(
       path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "every_true_level_condition_in_the_table_is_read_test",
+      reason: "reads every Prerequisite row for its 220 conditions of type 177 and decides the 138 rows of one condition at six true levels (checks the tables, 1 s)",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
       test_name: "the_numbers_no_record_explains_hold_no_prerequisite_type_row_test",
       reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
     ),
@@ -461,6 +466,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       path: "test/shared/spell/spell_plan_proc_test.gleam",
       test_name: "the_proc_rows_of_a_planned_tree_held_by_another_unit_are_read_for_an_ally_or_left_out_for_their_reason_test",
       reason: "reads every Proc row of the planned trees held by another unit",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/spell_plan_true_level_test.gleam",
+      test_name: "rows_behind_true_level_plan_without_the_not_read_refusal_test",
+      reason: "reads every Spell4Effects row of effect type 4 for the 49 behind a type 177 caster gate (checks the tables, 0.5 s)",
     ),
     NamedCheck(
       path: "test/shared/spell/spell_tier_test.gleam",

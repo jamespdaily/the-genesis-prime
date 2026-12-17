@@ -1208,6 +1208,23 @@ pub fn planned_alone(
   )
 }
 
+/// The CCStateSet row `effect_id` of the spell `spell4_id` in these tables, planned alone.
+pub fn control_in(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect_id effect_id: Int,
+) -> spell_plan.CrowdControl {
+  let assert Ok(spell) = planned_alone(tables:, spell4_id:)
+    as "the client's spell plans"
+  let assert Ok(row) =
+    list.find(
+      spell_plan.payloads(spell:, as_kind: spell_plan.as_control),
+      fn(row) { row.effect_id == id.Spell4EffectsId(effect_id) },
+    )
+    as "the plan lists the row among the spell's states"
+  row
+}
+
 /// The plan of one spell alone on these tables as a pressed ability, or why it fails.
 pub fn ability_planned_alone(
   tables tables: table_store.Tables,

@@ -162,6 +162,12 @@ pub fn settings_over(
       sessions_shutdown_ms: 1500,
       registry: registry.new(),
       service_time:,
+      who: server.Who(
+        table: process.new_name("who_table"),
+        index: process.new_name("who_index"),
+        index_shutdown_ms: 1500,
+        rows_call_ms: ask_support.beyond_the_test_ms,
+      ),
       world: world(),
       send_deadline_ms: ask_support.beyond_the_test_ms,
       connection_shutdown_ms: 2 * ask_support.beyond_the_test_ms,
