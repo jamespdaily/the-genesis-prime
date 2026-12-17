@@ -384,9 +384,9 @@ pub type ServerMessage {
   ReputationChanged(message: ReputationChanged)
   CurrencyGained(message: CurrencyGained)
   BindPoint(message: BindPoint)
+  TradeskillCraftResult(message: TradeskillCraftResult)
   SchematicLearned(message: SchematicLearned)
   TradeskillUpdate(message: TradeskillUpdate)
-  TradeskillCraftResult(message: TradeskillCraftResult)
   ProfessionsList(message: ProfessionsList)
   AchievementList(message: AchievementList)
   AchievementUpdate(message: AchievementUpdate)
@@ -770,10 +770,6 @@ pub fn decode(
       decoded(body, message_id, reputation_changed.decode, ReputationChanged)
     0x00DD -> decoded(body, message_id, currency_gained.decode, CurrencyGained)
     0x016D -> decoded(body, message_id, bind_point.decode, BindPoint)
-    0x085F ->
-      decoded(body, message_id, schematic_learned.decode, SchematicLearned)
-    0x0860 ->
-      decoded(body, message_id, tradeskill_update.decode, TradeskillUpdate)
     0x0853 ->
       decoded(
         body,
@@ -781,6 +777,10 @@ pub fn decode(
         tradeskill_craft_result.decode,
         TradeskillCraftResult,
       )
+    0x085F ->
+      decoded(body, message_id, schematic_learned.decode, SchematicLearned)
+    0x0860 ->
+      decoded(body, message_id, tradeskill_update.decode, TradeskillUpdate)
     0x0856 ->
       decoded(body, message_id, professions_list.decode, ProfessionsList)
     0x00AE ->
@@ -1076,9 +1076,9 @@ pub fn name(message: ServerMessage) -> String {
     ReputationChanged(..) -> "reputation_changed"
     CurrencyGained(..) -> "currency_gained"
     BindPoint(..) -> "bind_point"
+    TradeskillCraftResult(..) -> "tradeskill_craft_result"
     SchematicLearned(..) -> "schematic_learned"
     TradeskillUpdate(..) -> "tradeskill_update"
-    TradeskillCraftResult(..) -> "tradeskill_craft_result"
     ProfessionsList(..) -> "professions_list"
     AchievementList(..) -> "achievement_list"
     AchievementUpdate(..) -> "achievement_update"
