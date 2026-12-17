@@ -14,6 +14,7 @@ import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/result
+import gleam/string
 
 /// What the server wrote in answer to an action, each message kind decoded in the order it came,
 /// and every frame as it came.
@@ -125,7 +126,11 @@ fn asked(
   message_id message_id: Int,
   encoded encoded: Result(BitArray, error),
 ) -> #(Answer, BitArray) {
-  let assert Ok(body) = encoded as "a mail message encodes"
+  let body = case encoded {
+    Ok(body) -> body
+    Error(error) ->
+      panic as { "a mail message encodes: " <> string.inspect(error) }
+  }
   game_client.send_world(game:, message_id:, body:)
   read_answer(game:, have:)
 }

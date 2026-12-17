@@ -119,7 +119,7 @@ pub fn mail_rule_text_units_follow_rules_8_and_9_test() -> Nil {
   list.each(counted, fn(row) {
     let #(what, message, expected) = row
     assert refused(message:) == expected
-      as { what <> " is refused: " <> bool(expected) }
+      as { what <> " is refused: " <> string.inspect(expected) }
   })
   // The line breaks: the subject refuses both, the body passes both.
   list.each([0x0a, 0x0d], fn(unit) {
@@ -159,11 +159,4 @@ pub fn mail_rule_text_units_follow_rules_8_and_9_test() -> Nil {
     assert !refused(message: with_body(body: around(unit:)))
       as { "a body with " <> name <> " passes" }
   })
-}
-
-fn bool(value: Bool) -> String {
-  case value {
-    True -> "true"
-    False -> "false"
-  }
 }

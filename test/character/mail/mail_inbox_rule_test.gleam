@@ -17,11 +17,13 @@
 //// - The size of 20 mails to a frame is the server's guess: the client holds no limit.
 
 import character/world_entry_support
+import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{Ask}
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/mail_delete.{MailDelete}
+import genesis_prime/data/message/mail_entry.{type MailEntry}
 import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
@@ -39,7 +41,10 @@ const does_not_exist = 71
 const purse = 500
 
 /// The character's step on the world entry's read of the mail.
-fn entered(state state, rules rules) {
+fn entered(
+  state state: State,
+  rules rules: character_rule.Rules,
+) -> #(State, List(character_rule.Out)) {
   character_rule.step(
     state:,
     rules:,
@@ -63,7 +68,7 @@ fn rows(count count: Int) -> List(store.StoredMail) {
   })
 }
 
-fn entries_of(rows rows: List(store.StoredMail)) {
+fn entries_of(rows rows: List(store.StoredMail)) -> List(MailEntry) {
   list.map(rows, fn(row) {
     support.entry(
       mail_id: row.mail_id,

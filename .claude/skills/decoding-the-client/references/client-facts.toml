@@ -21717,3 +21717,45 @@ gap = "A unit outside the swept ranges is not run: the Basic Multilingual Plane 
 statement = "CheckTextRule on rule 8 (MailSubject): refuses the empty text, 50 'A' and 25 U+1F600 (50 units) and a text with a line feed or a carriage return between two letters; passes one 'A' and 49 'A'. On rule 9 (MailBody): passes the empty text, one 'A', 499 'A', 25 U+1F600 and a text with a line feed or a carriage return between two letters; refuses 500 'A'."
 proof = "The query process's emulate request (2026-12-16): CheckTextRule 0x1403e1170 with the text and rule 8 or 9, the rule planted at its slot (0x140c897f0 flags 0, least 1, bound 0x32; 0x140c89808 flags 0xc0, least 0, bound 500) as InitTextRules 0x1403e0b60 stores it, calls followed, the IsTextUnicode slot 0x140959030 stood in to return 0. Answer 1 passes, 0 refuses."
 grade = "sure"
+
+["0x14008a070"]
+statement = "The writer of messages 0x122 and 0x11e (mail opened, mail deleted): it writes the record's 32-bit count in 32 bits, then count times 8 bytes (the 64-bit mail ids) from the record's pointer."
+proof = "Registration in 0x14006c290 (saved C lines 385 and 386): ids 0x122 and 0x11e, record 0x10, sizer LAB_14008a050, writer FUN_14008a070, no reader. Writer 0x14008a070 (saved C): WriteBitsSlow of the count in 32 bits, then WriteBytesAsBits of count times 8 bytes (opcode.0x122, opcode.0x11e)."
+grade = "fairly sure"
+name = "WriteMailIds"
+gap = "Read from the saved C only."
+
+["0x1400a9f60"]
+statement = "The reader of message 0x5a3 (the inbox): a 1-bit flag, a 32-bit count, then count records, each read by 0x1400a9900."
+proof = "Saved C 0x1400a9f60.c (8eb22adb6de47956): ReadBits32 1 at +0, ReadBits32 32 at +4 as the count, records of 0x68 bytes by 0x1400a9900 (opcode.0x5a3)."
+grade = "fairly sure"
+name = "ReadMailInbox"
+gap = "Read from the saved C only."
+
+["0x1400a9900"]
+statement = "The reader of one mail record of message 0x5a3: a 64-bit id, a 32-bit sender type, a 14-bit value, two wide texts (subject and body), two 21-bit text ids, an 18-bit creature id, a 4-bit cash-on-delivery type, two 64-bit amounts, a 32-bit float of days to expiry, 32 bits of flags, the sender's realm id (14 bits) and character id (64 bits), and a 32-bit attachment count followed by the attachments."
+proof = "Saved C 0x1400a9900.c (8eb22adb6de47956): ReadUint64 +0, ReadBits32 32 at +8, 14 at +0xc, ReadWideText +0x10 and +0x18, ReadBits32 21 at +0x20 and +0x24, 18 at +0x28, 4 at +0x2c, ReadUint64 +0x30 and +0x38, ReadFloat +0x40, ReadBits32 32 at +0x44, ReadRealmCharacterId (14 then 64 bits), ReadBits32 32 at +0x58 as the attachment count (opcode.0x5a3)."
+grade = "fairly sure"
+name = "ReadMailRecord"
+gap = "Read from the saved C only."
+
+["0x1400a9450"]
+statement = "The reader of one attachment of a mail in message 0x5a3: an 18-bit item id, a 32-bit stack, a 32-bit value, a 64-bit random-stat word, a 32-bit rune-slot word, a 64-bit rune value, an 18-bit category id, five 32-bit float multipliers and eight 32-bit values of list B; as one record."
+proof = "Saved C 0x1400a9450.c (8eb22adb6de47956); layout offsets: item id +0, stack +4, u32 +8, word +0x10, rune slots +0x18, value +0x20, category id +0x28, multipliers +0x2c, list B +0x40 (opcode.0x5a3.attachment_properties)."
+grade = "fairly sure"
+name = "ReadMailAttachment"
+gap = "Read from the saved C only."
+
+["0x1400806f0"]
+statement = "A reader of one 64-bit value (ReadUint64) into an 8-byte record: the reader of message 0x5a7 (mail deleted) and of 0x3c3."
+proof = "Registered in 0x14006c290 (saved C line 514) as the reader of id 0x5a7 with record 8; one ReadUint64 (opcode.0x5a7)."
+grade = "fairly sure"
+name = "ReadUint64Body"
+gap = "Read from the saved C only."
+
+["0x14008e820"]
+statement = "The reader of message 0x5a2 (the result of a mail action): a 32-bit action, a 64-bit mail id and an 8-bit result."
+proof = "Registration in 0x14006c290 (saved C line 516): id 0x5a2, record 0x18, reader FUN_14008e820 (ReadBits32 32 at +0, ReadUint64 at +8, ReadBits32 8 at +0x10) (opcode.0x5a2)."
+grade = "fairly sure"
+name = "ReadMailResult"
+gap = "Read from the saved C only."

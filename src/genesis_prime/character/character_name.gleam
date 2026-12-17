@@ -15,6 +15,7 @@
 //// name and `follows_rule_0`, which a request that names a character is checked by before
 //// the store is asked.
 
+import genesis_prime/data/ascii
 import gleam/list
 import gleam/string
 
@@ -43,18 +44,8 @@ pub fn follows_rule_0(name name: String) -> Bool {
   && !string.starts_with(name, " ")
   && !string.ends_with(name, " ")
   && list.all(characters, fn(character) {
-    character == " " || is_letter(character:)
+    character == " "
+    || ascii.is_letter(character)
+    || string.contains(listed_letters, character)
   })
-}
-
-fn is_letter(character character: String) -> Bool {
-  case string.to_utf_codepoints(character) {
-    [codepoint] -> {
-      let value = string.utf_codepoint_to_int(codepoint)
-      { value >= 0x41 && value <= 0x5a }
-      || { value >= 0x61 && value <= 0x7a }
-      || string.contains(listed_letters, character)
-    }
-    _ -> False
-  }
 }

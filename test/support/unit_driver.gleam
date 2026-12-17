@@ -196,7 +196,7 @@ fn hosted(
 
 /// The entry's one store ask, the read of the character's due mail, answered with no mail, which
 /// sends nothing: the driver has no store, and the shell takes no input while an ask is out. A test
-/// that answers the ask itself says so with `leave_the_inbox_to_the_test`.
+/// that answers the ask itself says so with `hold_the_inbox_ask`.
 fn inbox_answered(
   run run: Run,
   taken taken: ConnectionStep(Request),
@@ -710,7 +710,7 @@ fn remember_join(run run: Run, ask ask: Option(Ask(Request))) -> Run {
 
 /// The entry's read of the due mail is no longer answered by the driver for the rest of this test:
 /// the test holds the ask and answers it.
-pub fn leave_the_inbox_to_the_test() -> Nil {
+pub fn hold_the_inbox_ask() -> Nil {
   replace_dynamic("the inbox is left to the test", True)
 }
 

@@ -78,7 +78,7 @@ fn loaded(stored stored: Stored) -> store.Character {
 /// The sender in the world as the store holds it: its own id, its name and the credits its rows
 /// hold, with the entry's one ask, the read of its due mail, answered by the store.
 fn sender_in_the_world(stored stored: Stored) -> game_connection.State {
-  unit_driver.leave_the_inbox_to_the_test()
+  unit_driver.hold_the_inbox_ask()
   let character = loaded(stored:)
   let #(state, joining) =
     support.joining_holding_currencies(
@@ -106,7 +106,7 @@ fn sender_in_the_world(stored stored: Stored) -> game_connection.State {
 /// The recipient's play: the character the store holds enters the world, and the store answers
 /// the entry's read of its due mail. Gives the connection and the frames the answer wrote.
 fn played(stored stored: Stored) -> #(game_connection.State, List(Frame)) {
-  unit_driver.leave_the_inbox_to_the_test()
+  unit_driver.hold_the_inbox_ask()
   let #(state, joining) =
     support.joining_saved(
       in_character_select: support.in_select(),
@@ -231,7 +231,7 @@ fn arrivals(taken taken: ConnectionStep(_)) -> List(MailEntry) {
 
 pub fn mail_rule_inbox_ask_follows_the_join_test() -> Nil {
   use <- owned_test.run(60_000)
-  unit_driver.leave_the_inbox_to_the_test()
+  unit_driver.hold_the_inbox_ask()
   let #(_, taken) = support.entered()
   assert list.contains(
     rule_support.effects_of(taken),
