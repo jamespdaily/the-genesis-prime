@@ -724,27 +724,36 @@ fn rewarded(
   tiers tiers: Int,
 ) -> #(Book, List(Frame), List(String)) {
   use <- bool.guard(row.reward_track_id == 0 || tiers <= 0, #(book, [], []))
-  let assert Ok(formula) =
-    game_formula.get(tables:, id: GameFormulaId(reward_formula))
-    as "GameFormula 1268 is required at load (requirements)"
-  let gained =
-    [formula.dataint0, formula.dataint01, formula.dataint02]
-    |> list.take(tiers)
-    |> int.sum
-  let held =
-    { dict.get(book.points, row.reward_track_id) |> result.unwrap(0) } + gained
-  let book =
-    Book(..book, points: dict.insert(book.points, row.reward_track_id, held))
-  case
-    contract_track.challenge_entry(
-      tables:,
-      owner:,
-      reward_track_id: row.reward_track_id,
-      points: held,
-    )
-  {
-    Ok(entry) -> #(book, [contract_track.entry_frame(entry:)], [])
-    Error(unproven) -> #(book, [], [contract_track.unproven_text(unproven)])
+  // The load requires the row (`requirements`), so a missing one is a table swapped after it.
+  case game_formula.get(tables:, id: GameFormulaId(reward_formula)) {
+    Error(Nil) -> #(book, [], [
+      "GameFormula " <> int.to_string(reward_formula) <> " has no row",
+    ])
+    Ok(formula) -> {
+      let gained =
+        [formula.dataint0, formula.dataint01, formula.dataint02]
+        |> list.take(tiers)
+        |> int.sum
+      let held =
+        { dict.get(book.points, row.reward_track_id) |> result.unwrap(0) }
+        + gained
+      let book =
+        Book(
+          ..book,
+          points: dict.insert(book.points, row.reward_track_id, held),
+        )
+      case
+        contract_track.challenge_entry(
+          tables:,
+          owner:,
+          reward_track_id: row.reward_track_id,
+          points: held,
+        )
+      {
+        Ok(entry) -> #(book, [contract_track.entry_frame(entry:)], [])
+        Error(unproven) -> #(book, [], [contract_track.unproven_text(unproven)])
+      }
+    }
   }
 }
 
