@@ -87,6 +87,23 @@ import genesis_prime/data/message/generic_unlock_result.{
   type GenericUnlockResult,
 }
 import genesis_prime/data/message/good_contracts.{type GoodContracts}
+import genesis_prime/data/message/group_add.{type GroupAdd}
+import genesis_prime/data/message/group_invite_result.{type GroupInviteResult}
+import genesis_prime/data/message/group_invited.{type GroupInvited}
+import genesis_prime/data/message/group_join.{type GroupJoin}
+import genesis_prime/data/message/group_join_request.{type GroupJoinRequest}
+import genesis_prime/data/message/group_left.{type GroupLeft}
+import genesis_prime/data/message/group_member_flags_changed.{
+  type GroupMemberFlagsChanged,
+}
+import genesis_prime/data/message/group_member_promoted.{
+  type GroupMemberPromoted,
+}
+import genesis_prime/data/message/group_operation_result.{
+  type GroupOperationResult,
+}
+import genesis_prime/data/message/group_remove.{type GroupRemove}
+import genesis_prime/data/message/group_request_result.{type GroupRequestResult}
 import genesis_prime/data/message/guild_invite.{type GuildInvite}
 import genesis_prime/data/message/guild_joined.{type GuildJoined}
 import genesis_prime/data/message/guild_list.{type GuildList}
@@ -393,6 +410,17 @@ pub type ServerMessage {
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
+  GroupInvited(message: GroupInvited)
+  GroupInviteResult(message: GroupInviteResult)
+  GroupJoinRequest(message: GroupJoinRequest)
+  GroupRequestResult(message: GroupRequestResult)
+  GroupJoin(message: GroupJoin)
+  GroupAdd(message: GroupAdd)
+  GroupRemove(message: GroupRemove)
+  GroupLeft(message: GroupLeft)
+  GroupMemberPromoted(message: GroupMemberPromoted)
+  GroupOperationResult(message: GroupOperationResult)
+  GroupMemberFlagsChanged(message: GroupMemberFlagsChanged)
   GuildInvite(message: GuildInvite)
   GuildJoined(message: GuildJoined)
   GuildList(message: GuildList)
@@ -830,6 +858,38 @@ pub fn decode(
         generic_unlock_result.decode,
         GenericUnlockResult,
       )
+    0x041F -> decoded(body, message_id, group_invited.decode, GroupInvited)
+    0x041D ->
+      decoded(body, message_id, group_invite_result.decode, GroupInviteResult)
+    0x0424 ->
+      decoded(body, message_id, group_join_request.decode, GroupJoinRequest)
+    0x0456 ->
+      decoded(body, message_id, group_request_result.decode, GroupRequestResult)
+    0x0427 -> decoded(body, message_id, group_join.decode, GroupJoin)
+    0x0405 -> decoded(body, message_id, group_add.decode, GroupAdd)
+    0x0450 -> decoded(body, message_id, group_remove.decode, GroupRemove)
+    0x042D -> decoded(body, message_id, group_left.decode, GroupLeft)
+    0x0447 ->
+      decoded(
+        body,
+        message_id,
+        group_member_promoted.decode,
+        GroupMemberPromoted,
+      )
+    0x0443 ->
+      decoded(
+        body,
+        message_id,
+        group_operation_result.decode,
+        GroupOperationResult,
+      )
+    0x0437 ->
+      decoded(
+        body,
+        message_id,
+        group_member_flags_changed.decode,
+        GroupMemberFlagsChanged,
+      )
     0x0491 -> decoded(body, message_id, guild_invite.decode, GuildInvite)
     0x0493 -> decoded(body, message_id, guild_joined.decode, GuildJoined)
     0x0497 -> decoded(body, message_id, guild_list.decode, GuildList)
@@ -1015,6 +1075,17 @@ pub fn name(message: ServerMessage) -> String {
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"
+    GroupInvited(..) -> "group_invited"
+    GroupInviteResult(..) -> "group_invite_result"
+    GroupJoinRequest(..) -> "group_join_request"
+    GroupRequestResult(..) -> "group_request_result"
+    GroupJoin(..) -> "group_join"
+    GroupAdd(..) -> "group_add"
+    GroupRemove(..) -> "group_remove"
+    GroupLeft(..) -> "group_left"
+    GroupMemberPromoted(..) -> "group_member_promoted"
+    GroupOperationResult(..) -> "group_operation_result"
+    GroupMemberFlagsChanged(..) -> "group_member_flags_changed"
     GuildInvite(..) -> "guild_invite"
     GuildJoined(..) -> "guild_joined"
     GuildList(..) -> "guild_list"

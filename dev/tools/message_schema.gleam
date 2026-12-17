@@ -717,9 +717,8 @@ fn check_count_fields_loop(
   case fields {
     [] -> Ok(Nil)
     [field, ..rest] ->
-      case field.kind {
-        UnsignedArrayCountedByField(count_field:, ..)
-        | ArrayOfRecordCountedByField(count_field:, ..) ->
+      case counting_field(field) {
+        Ok(count_field) ->
           case list.find(earlier, fn(before) { before.name == count_field }) {
             Error(Nil) ->
               Error(UnknownCountField(
@@ -739,7 +738,7 @@ fn check_count_fields_loop(
             Ok(_) ->
               Error(CountFieldNotUnsigned(field: field.name, count_field:))
           }
-        _ ->
+        Error(Nil) ->
           check_count_fields_loop(
             fields: rest,
             earlier: [field, ..earlier],
@@ -749,18 +748,22 @@ fn check_count_fields_loop(
   }
 }
 
+/// The name of the unsigned field an array field takes its count from, for an
+/// array that does.
+fn counting_field(field: Field) -> Result(String, Nil) {
+  case field.kind {
+    UnsignedArrayCountedByField(count_field:, ..)
+    | ArrayOfRecordCountedByField(count_field:, ..) -> Ok(count_field)
+    _ -> Error(Nil)
+  }
+}
+
 /// The array field that takes its count from the field `name`, when one does.
 pub fn counted_array(
   fields fields: List(Field),
   name name: String,
 ) -> Result(Field, Nil) {
-  list.find(fields, fn(field) {
-    case field.kind {
-      UnsignedArrayCountedByField(count_field:, ..)
-      | ArrayOfRecordCountedByField(count_field:, ..) -> count_field == name
-      _ -> False
-    }
-  })
+  list.find(fields, fn(field) { counting_field(field) == Ok(name) })
 }
 
 fn parse_field(
@@ -1054,16 +1057,14 @@ fn parse_array(
   case counted_by, count_field {
     Some(_), Some(_) -> Error(WrongTypeOfKey(field, "count_field"))
     None, Some(count_field) ->
-      case element {
-        "unsigned" -> {
+      case element, list.contains(record_names, element) {
+        "unsigned", _ -> {
           use bits <- result.map(element_bits(table:, field:))
           UnsignedArrayCountedByField(count_field:, bits:)
         }
-        _ ->
-          case list.contains(record_names, element) {
-            True -> Ok(ArrayOfRecordCountedByField(count_field:, record: element))
-            False -> Error(WrongTypeOfKey(field, "element"))
-          }
+        _, True ->
+          Ok(ArrayOfRecordCountedByField(count_field:, record: element))
+        _, False -> Error(UnknownRecord(field:, record: element))
       }
     Some(counted_by), None -> {
       case element, list.contains(record_names, element) {

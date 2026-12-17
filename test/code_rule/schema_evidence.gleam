@@ -33,11 +33,12 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import tools/message_schema.{
   type Direction, type Field, type Record, type Schema, type Union,
-  ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfRecordCountedByField, ArrayOfUnsigned,
-  ArrayOfWideText, ClientToServer, Constant, CountedWideText,
-  CountedWideTextWithoutTerminator, Endpoint, Float32, Guid, HalfFloatAtLeast,
-  OneRecord, RawBytes, ServerToClient, Unsigned, UnsignedArrayCountedBy,
-  UnsignedArrayCountedByField, UnsignedBelow, WholeFrame, WideText, WideUnits,
+  ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy,
+  ArrayOfRecordCountedByField, ArrayOfUnsigned, ArrayOfWideText, ClientToServer,
+  Constant, CountedWideText, CountedWideTextWithoutTerminator, Endpoint, Float32,
+  Guid, HalfFloatAtLeast, OneRecord, RawBytes, ServerToClient, Unsigned,
+  UnsignedArrayCountedBy, UnsignedArrayCountedByField, UnsignedBelow, WholeFrame,
+  WideText, WideUnits,
 }
 
 /// Each field, message or record of the schema that names no evidence or

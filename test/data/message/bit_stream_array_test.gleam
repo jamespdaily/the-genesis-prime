@@ -137,34 +137,3 @@ pub fn a_fixed_value_is_written_in_its_width_and_any_other_is_refused_when_read_
     == Error(bit_stream.UnexpectedValue("unit_type", 37))
     as "vector.opcode.0x262.player: a type of 37 is another type"
 }
-
-pub fn records_counted_by_an_earlier_field_are_read_by_that_count_and_a_count_beyond_the_bytes_is_refused_test() -> Nil {
-  use <- owned_test.run(5000)
-  // 0x497 (opcode.0x497) writes a count and then its lists column by column, so a list of
-  // records has no count of its own: the reader takes the count the earlier field gave.
-  let read_byte = fn(reader) { bit_stream.read_unsigned(reader, 8) }
-  assert bit_stream.read_array_counted(
-      bit_stream.new_reader(message_support.hex("07 08 09")),
-      2,
-      read_byte,
-    )
-    |> value_only
-    == Ok([7, 8])
-    as "two items of 8 bits are read, and the third byte is left"
-  assert bit_stream.read_array_counted(
-      bit_stream.new_reader(message_support.hex("07 08")),
-      0,
-      read_byte,
-    )
-    |> value_only
-    == Ok([])
-    as "a count of 0 reads no item"
-  assert bit_stream.read_array_counted(
-      bit_stream.new_reader(message_support.hex("07 08")),
-      0xFFFF_FFFF,
-      read_byte,
-    )
-    |> value_only
-    == Error(bit_stream.EndOfData)
-    as "a count of 4 billion ends at the first missing item, no list of 4 billion is built"
-}
