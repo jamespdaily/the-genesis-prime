@@ -144,6 +144,7 @@ import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
@@ -653,6 +654,15 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.StuckRecall(message: StuckRecall(
         action: RecallDeath,
         client_cast_id: 0x80002807,
+      )),
+    ),
+    #(
+      0x0852,
+      client_message.TradeskillCraft(message: TradeskillCraft(
+        client_cast_id: 0x80002808,
+        station_unit_id: 0x12346,
+        schematic_id: 1243,
+        count: 1,
       )),
     ),
     #(

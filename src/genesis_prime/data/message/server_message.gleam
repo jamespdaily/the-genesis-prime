@@ -223,6 +223,9 @@ import genesis_prime/data/message/spell_update.{type SpellUpdate}
 import genesis_prime/data/message/supply_satchel_update.{
   type SupplySatchelUpdate,
 }
+import genesis_prime/data/message/tradeskill_craft_result.{
+  type TradeskillCraftResult,
+}
 import genesis_prime/data/message/tradeskill_update.{type TradeskillUpdate}
 import genesis_prime/data/message/unit_cc_state_applied.{type UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{type UnitCcStateEnded}
@@ -386,6 +389,7 @@ pub type ServerMessage {
   ReputationChanged(message: ReputationChanged)
   CurrencyGained(message: CurrencyGained)
   BindPoint(message: BindPoint)
+  TradeskillCraftResult(message: TradeskillCraftResult)
   SchematicLearned(message: SchematicLearned)
   TradeskillUpdate(message: TradeskillUpdate)
   ProfessionsList(message: ProfessionsList)
@@ -775,6 +779,13 @@ pub fn decode(
       decoded(body, message_id, reputation_changed.decode, ReputationChanged)
     0x00DD -> decoded(body, message_id, currency_gained.decode, CurrencyGained)
     0x016D -> decoded(body, message_id, bind_point.decode, BindPoint)
+    0x0853 ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_craft_result.decode,
+        TradeskillCraftResult,
+      )
     0x085F ->
       decoded(body, message_id, schematic_learned.decode, SchematicLearned)
     0x0860 ->
@@ -1078,6 +1089,7 @@ pub fn name(message: ServerMessage) -> String {
     ReputationChanged(..) -> "reputation_changed"
     CurrencyGained(..) -> "currency_gained"
     BindPoint(..) -> "bind_point"
+    TradeskillCraftResult(..) -> "tradeskill_craft_result"
     SchematicLearned(..) -> "schematic_learned"
     TradeskillUpdate(..) -> "tradeskill_update"
     ProfessionsList(..) -> "professions_list"

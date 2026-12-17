@@ -563,6 +563,8 @@ pub fn own_request(
       ClaimDailyLogin(..request, account_id:, character_id:, session_epoch:)
     store.OpenBag(..) ->
       store.OpenBag(..request, account_id:, character_id:, session_epoch:)
+    store.CraftItem(..) ->
+      store.CraftItem(..request, account_id:, character_id:, session_epoch:)
   }
 }
 

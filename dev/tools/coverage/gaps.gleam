@@ -45,6 +45,7 @@ import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
+import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/item_price
@@ -163,6 +164,7 @@ pub fn registry() -> List(Entry) {
     challenge.gaps(),
     schematic_book.gaps(),
     tradeskill_book.gaps(),
+    craft.gaps(),
     achievement_book.gaps(),
     title_grant.gaps(),
     path_log.gaps(),

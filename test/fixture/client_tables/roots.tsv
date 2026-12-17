@@ -2851,3 +2851,9 @@ Creature2	56722	Weapons Crafting Station, faction 219, station 1 (Weaponsmith)	i
 Creature2	56724	Armor Crafting Station, faction 219, station 12 (Armorer)	interaction_station_test
 Creature2	6999	Cooking Workbench BBQ Pit, faction 219, station 2 (Cooking)	interaction_station_test
 Creature2	21793	Crafting Station Exile, faction 219, station -1 (any crafting tradeskill)	interaction_station_test
+Spell4	70386	Craft Item, the 2.5 s cast of the client's CraftItem (GameFormula 417's spell, Spell4Effects 178474 of type 49)	cast_craft_test, character_craft_rule_test, game_wire_craft_test
+TradeskillSchematic2	1243	a plain tradeskill 16 recipe of tier 1 (flags 8): 5 of Item2 14892 from 10 of 14781 and 4 of 14982, both satchel materials	cast_craft_test, character_craft_rule_test, craft_store_test, game_wire_craft_test
+TradeskillSchematic2	2940	a plain tradeskill 16 recipe of tier 2 (flags 8): 2 of Item2 14960 from 2 of 14782 and 2 of 14985	character_craft_rule_test
+TradeskillSchematic2	2941	a plain tradeskill 16 recipe of tier 3 (flags 8): 2 of Item2 14961 from 2 of 14783 and 2 of 14991	character_craft_rule_test
+TradeskillSchematic2	2987	a plain tradeskill 16 recipe of tier 2 (flags 8) whose output Item2 14775 is a satchel material and one of its own materials	character_craft_rule_test
+TradeskillSchematic2	1836	a plain tradeskill 2 recipe of tier 1 (flags 8): 1 of Item2 29521 from 1 of 18489 (no satchel material) and 2 of 14284 (a satchel material)	character_craft_rule_test, game_wire_craft_test

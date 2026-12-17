@@ -481,7 +481,8 @@ pub fn applied(
     | store.ChangePath(..)
     | store.TurnInQuest(..)
     | store.ClaimDailyLogin(..)
-    | store.OpenBag(..) -> panic as "only a spend or a delete is applied"
+    | store.OpenBag(..)
+    | store.CraftItem(..) -> panic as "only a spend or a delete is applied"
   }
 }
 

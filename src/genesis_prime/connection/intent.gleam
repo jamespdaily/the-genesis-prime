@@ -234,6 +234,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.ToggledWeapons(toggle:))
     client_message.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_message.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
+    client_message.TradeskillCraft(message: press) ->
+      ByUnit(unit.Crafting(press:))
     client_message.SendChatLine(message: line) ->
       ByCharacter(character.Chat(chat.LineAsked(line:)))
     client_message.SendWhisper(message: whisper) ->

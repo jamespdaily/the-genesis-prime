@@ -1,0 +1,154 @@
+-- A craft, all or none, in one statement: the materials the character `$1` of the account `$2`
+-- gives up, the item the craft makes and the experience it earns. Each stack of the lists `$7`
+-- to `$10` at the same position (an item's guid, the location it is held at, the count it is
+-- held with, the count taken) that is taken whole (the count taken is the count held) is
+-- deleted, and each taken in part is lowered by the count taken. Each material of the lists
+-- `$11` to `$13` (a material id, the count the supply satchel holds of it, the count it holds
+-- after) is written as a row of character_supply_satchel. Each stack of the lists `$15` to
+-- `$17` (an item's guid, the count it is held with, the count it holds after) is raised, and a
+-- stack of the Item2 `$14` is inserted at each place of the lists `$18` to `$24` (a location, a
+-- bag index, a count, the item's random-stat word, its charges, its flags byte and the Unix
+-- milliseconds it runs out, -1 for never). The experience of the character's row for the
+-- tradeskill `$4` is set to `$6`.
+--
+-- It changes only while the character is still held by the login that asks, that is while its
+-- `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
+-- the character's row for the tradeskill `$4` is active and holds exactly the experience `$5`,
+-- only when every stack taken is the character's, at the location named, with the count it is
+-- held with and at least the count taken, only while the satchel holds the count named for
+-- each material (no row is 0), and only when each stack to raise is the character's, of the
+-- Item2 `$14`, with the count it is held with; otherwise it changes nothing and returns no row.
+-- A count or an experience that a check of the tables refuses, and a place that holds an item
+-- after the statement's changes (a place a taken stack frees is free), break the statement's
+-- end and it changes nothing. Whether a stack may hold its new count is the Item2's
+-- maxStackCount, which the rule checks.
+--
+-- The rows it returns are one for each stack made, each with the item's word, charges, flags
+-- byte and the moment it runs out; one row with no stack when none is made. The statement runs
+-- after lock_character_for_save.sql in one transaction, so it waits for a login that is raising
+-- the epoch and then reads the epoch that login stored.
+with taken as (
+  select take.item_guid, take.location, take.held_count, take.taken_count
+  from unnest($7::bigint[], $8::int[], $9::int[], $10::int[])
+    as take (item_guid, location, held_count, taken_count)
+),
+satchel_changes as (
+  select change.material_id, change.held_count, change.new_count
+  from unnest($11::int[], $12::int[], $13::int[])
+    as change (material_id, held_count, new_count)
+),
+grown as (
+  select grow.item_guid, grow.held_count, grow.new_count
+  from unnest($15::bigint[], $16::int[], $17::int[])
+    as grow (item_guid, held_count, new_count)
+),
+allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and exists (
+      select 1
+      from character_tradeskill as held
+      where held.character_id = $1
+        and held.tradeskill_id = $4
+        and held.active
+        and held.experience = $5
+    )
+    and (
+      select count(*)
+      from taken
+      join character_item as held on held.item_guid = taken.item_guid
+      where held.character_id = $1
+        and held.location = taken.location
+        and held.stack_count = taken.held_count
+        and taken.taken_count >= 1
+        and taken.taken_count <= taken.held_count
+    ) = (select count(*) from taken)
+    and not exists (
+      select 1
+      from satchel_changes
+      where coalesce((
+        select held.count
+        from character_supply_satchel as held
+        where held.character_id = $1
+          and held.material_id = satchel_changes.material_id
+      ), 0) <> satchel_changes.held_count
+    )
+    and (
+      select count(*)
+      from grown
+      join character_item as held on held.item_guid = grown.item_guid
+      where held.character_id = $1
+        and held.item2_id = $14
+        and held.stack_count = grown.held_count
+    ) = (select count(*) from grown)
+),
+removed as (
+  delete from character_item as held
+  using taken
+  where held.item_guid = taken.item_guid
+    and held.character_id = $1
+    and taken.taken_count = taken.held_count
+    and exists (select 1 from allowed)
+  returning held.item_guid
+),
+lowered as (
+  update character_item as held
+  set stack_count = taken.held_count - taken.taken_count
+  from taken
+  where held.item_guid = taken.item_guid
+    and held.character_id = $1
+    and taken.taken_count < taken.held_count
+    and exists (select 1 from allowed)
+  returning held.item_guid
+),
+satchel as (
+  insert into character_supply_satchel (character_id, material_id, count)
+  select $1, satchel_changes.material_id, satchel_changes.new_count
+  from satchel_changes
+  where exists (select 1 from allowed)
+  on conflict (character_id, material_id) do update
+    set count = excluded.count
+  returning material_id
+),
+raised as (
+  update character_item as held
+  set stack_count = grown.new_count
+  from grown
+  where held.item_guid = grown.item_guid
+    and held.character_id = $1
+    and exists (select 1 from allowed)
+  returning held.item_guid
+),
+earned as (
+  update character_tradeskill as held
+  set experience = $6
+  where held.character_id = $1
+    and held.tradeskill_id = $4
+    and exists (select 1 from allowed)
+  returning held.tradeskill_id
+),
+made as (
+  insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+  select $1, $14, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
+  from unnest($18::int[], $19::int[], $20::int[], $21::bigint[], $22::int[], $23::int[], $24::bigint[])
+    as new_stack (location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+  where exists (select 1 from allowed)
+  returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
+)
+select
+  allowed.character_id,
+  made.item_guid,
+  made.item2_id,
+  made.location,
+  made.bag_index,
+  made.stack_count,
+  made.random_stats,
+  made.charges,
+  made.item_flags,
+  made.expires_at_unix_ms
+from allowed
+left join made on true
+order by made.item_guid;

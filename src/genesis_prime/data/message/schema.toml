@@ -4106,6 +4106,36 @@ fields = [
 ]
 
 [[message]]
+id = 0x0852
+name = "tradeskill_craft"
+direction = "client_to_server"
+evidence = "opcode.0x852"
+summary = "the client pressed Craft for a plain recipe at a station and started its own cast of the craft spell (GameFormula 417, Spell4 70386): its own id for the cast (0 for a circuit craft, which starts no cast), the station's unit id, the TradeskillSchematic2 id and the count; the client waits for the server's start of the cast (0x7FD) under that id and for the result (0x853) after it"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x852", named_by = "opcode.0x852" },
+  { name = "station_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x852", named_by = "opcode.0x852" },
+  { name = "schematic_id", kind = "unsigned", bits = 32, evidence = "opcode.0x852", named_by = "opcode.0x852" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "opcode.0x852", named_by = "opcode.0x852" },
+]
+
+[[message]]
+id = 0x0853
+name = "tradeskill_craft_result"
+direction = "server_to_client"
+evidence = "opcode.0x853"
+summary = "the end of a craft: whether it passed, the recipe, the item made, the experience earned and the materials returned; the handler clears the craft the client keeps pending, so every craft the client began ends with one, and a craft that ended without its go carries pass 0, item 0, experience 0 and no materials"
+fields = [
+  { name = "pass", kind = "unsigned", bits = 1, evidence = "opcode.0x853", named_by = "opcode.0x853" },
+  { name = "schematic_id", kind = "unsigned", bits = 15, evidence = "opcode.0x853", named_by = "opcode.0x853" },
+  { name = "item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x853", named_by = "opcode.0x853" },
+  { name = "field_4", kind = "unsigned", bits = 32, evidence = "opcode.0x853", open = "What is the reader's fourth value for? The reader 0x1400a4560 reads it and no use of it was traced; the server writes 0.", safe_by = "opcode.0x853" },
+  { name = "hot_or_cold", kind = "unsigned", bits = 32, evidence = "opcode.0x853", named_by = "opcode.0x853" },
+  { name = "direction", kind = "unsigned", bits = 4, evidence = "opcode.0x853", named_by = "opcode.0x853" },
+  { name = "experience", kind = "unsigned", bits = 32, evidence = "opcode.0x853", named_by = "opcode.0x853" },
+  { name = "returned_materials", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x853", named_by = "opcode.0x853" },
+]
+
+[[message]]
 id = 0x0857
 name = "tradeskill_learn"
 direction = "client_to_server"
