@@ -21,12 +21,11 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_rule.{type Rules}
-import genesis_prime/character/interaction.{Closes, Opens, Station}
+import genesis_prime/character/interaction.{Opens, Station}
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/intent
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/link/message as link_message
-import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
@@ -35,7 +34,6 @@ import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
-import gleam/string
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/trainer_support as trainers
@@ -82,21 +80,6 @@ fn click(
   )
 }
 
-/// Asserts the request is declined: one warning that holds each of the words, and no window.
-fn assert_declined(
-  taken taken: interaction.Taken,
-  words words: List(String),
-  why why: String,
-) -> Nil {
-  let assert [interaction.Log(level: LogWarning, text:)] = taken.effects
-    as { why <> ": a declined request is one warning the first time" }
-  list.each(words, fn(word) {
-    assert string.contains(text, word)
-      as { why <> ": the warning names " <> word }
-  })
-  assert taken.window == Closes as { why <> ": nothing is held" }
-}
-
 /// Asserts the request is taken: the window is held on the unit, and the server writes nothing.
 fn assert_held(taken taken: interaction.Taken, why why: String) -> Nil {
   assert taken.effects == [] as { why <> ": the client opens its own window" }
@@ -138,27 +121,27 @@ pub fn a_click_on_a_station_holds_the_window_only_for_a_player_the_client_would_
     why: "a gap just inside 9.0 holds",
   )
   // Each of these is a click the client would not send.
-  assert_declined(
+  trainers.assert_declined(
     click(creature_id: weapons_station, gap: 1.0, level: 9, tradeskills: [1]),
     ["level"],
     why: "level 9",
   )
-  assert_declined(
+  trainers.assert_declined(
     click(creature_id: weapons_station, gap: 1.0, level: 10, tradeskills: []),
     ["tradeskill"],
     why: "no tradeskill",
   )
-  assert_declined(
+  trainers.assert_declined(
     click(creature_id: weapons_station, gap: 1.0, level: 10, tradeskills: [12]),
     ["tradeskill"],
     why: "a tradeskill that is not the station's",
   )
-  assert_declined(
+  trainers.assert_declined(
     click(creature_id: any_station, gap: 1.0, level: 10, tradeskills: [13]),
     ["tradeskill"],
     why: "a station of -1 and a tradeskill whose flags hold neither bit 4 nor bit 8",
   )
-  assert_declined(
+  trainers.assert_declined(
     click(
       creature_id: weapons_station,
       gap: reach +. 0.1,
@@ -168,14 +151,14 @@ pub fn a_click_on_a_station_holds_the_window_only_for_a_player_the_client_would_
     ["too far"],
     why: "out of reach",
   )
-  assert_declined(
+  trainers.assert_declined(
     click(creature_id: trainers.thorpe, gap: 1.0, level: 10, tradeskills: [1]),
     ["station"],
     why: "word 0x44 is 0 on a trainer",
   )
   let picture =
     trainers.picture(creature_id: weapons_station, gap: 1.0, alive: True)
-  assert_declined(
+  trainers.assert_declined(
     trainers.taken_with(
       player: trainers.player(faction: Exile, level: 10),
       picture:,
@@ -205,7 +188,7 @@ pub fn a_hostile_or_dead_station_click_is_refused_as_the_client_refuses_test() -
     held(trainers.picture(creature_id: weapons_station, gap: 1.0, alive: True)),
     why: "the control: the Friendly live station holds",
   )
-  assert_declined(
+  trainers.assert_declined(
     held(trainers.picture(creature_id: weapons_station, gap: 1.0, alive: False)),
     ["dead"],
     why: "a dead station",
@@ -225,7 +208,7 @@ pub fn a_hostile_or_dead_station_click_is_refused_as_the_client_refuses_test() -
         hostile_to: Hostile(exile: True, dominion: True),
       ),
     )
-  assert_declined(held(hostile), ["Hostile"], why: "a Hostile station")
+  trainers.assert_declined(held(hostile), ["Hostile"], why: "a Hostile station")
 }
 
 /// A Dominion character of level 10 who holds Weaponsmithing, and the picture: the Weapons
@@ -250,16 +233,6 @@ fn a_player_at_the_station() -> #(State, Rules, shown.Picture) {
     trainers.rules_with_the_vendor(rules:),
     picture,
   )
-}
-
-fn click_on(
-  state state: State,
-  rules rules: Rules,
-  unit_id unit_id: Int,
-  kind kind: Int,
-  picture picture: shown.Picture,
-) -> State {
-  trainers.clicked(state:, rules:, unit_id:, kind:, picture:).0
 }
 
 /// The refusal outs of a buy of the first item of a vendor's window, and the reasons logged
@@ -310,7 +283,7 @@ pub fn one_window_is_held_at_a_time_and_a_vendor_or_trainer_action_against_anoth
   use <- owned_test.run(10_000)
   let #(state, rules, picture) = a_player_at_the_station()
   let vendor_open =
-    click_on(
+    trainers.clicked_state(
       state:,
       rules:,
       unit_id: trainers.vendor_unit,
@@ -320,7 +293,7 @@ pub fn one_window_is_held_at_a_time_and_a_vendor_or_trainer_action_against_anoth
   assert interaction.vendor_of(window: vendor_open.window) != None
     as "a vendor click holds the vendor's window"
   let trainer_open =
-    click_on(
+    trainers.clicked_state(
       state: vendor_open,
       rules:,
       unit_id: trainer_unit,
@@ -332,7 +305,7 @@ pub fn one_window_is_held_at_a_time_and_a_vendor_or_trainer_action_against_anoth
   assert interaction.vendor_of(window: trainer_open.window) == None
     as "and the vendor's is gone"
   let station_open =
-    click_on(
+    trainers.clicked_state(
       state: trainer_open,
       rules:,
       unit_id: trainers.unit,
@@ -342,7 +315,7 @@ pub fn one_window_is_held_at_a_time_and_a_vendor_or_trainer_action_against_anoth
   assert station_open.window == Some(Station(unit_id: trainers.unit))
     as "a station click replaces the trainer's window with the station's"
   let vendor_again =
-    click_on(
+    trainers.clicked_state(
       state: station_open,
       rules:,
       unit_id: trainers.vendor_unit,
@@ -377,7 +350,7 @@ pub fn any_0x7ea_but_a_station_click_ends_the_station_window_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules, picture) = a_player_at_the_station()
   let opened =
-    click_on(
+    trainers.clicked_state(
       state:,
       rules:,
       unit_id: trainers.unit,
@@ -396,7 +369,8 @@ pub fn any_0x7ea_but_a_station_click_ends_the_station_window_test() -> Nil {
     ],
     fn(row) {
       let #(unit_id, kind, what) = row
-      let after = click_on(state: opened, rules:, unit_id:, kind:, picture:)
+      let after =
+        trainers.clicked_state(state: opened, rules:, unit_id:, kind:, picture:)
       assert !holds_a_station(window: after.window)
         as { what <> " ends the station window" }
     },

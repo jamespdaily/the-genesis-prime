@@ -20,10 +20,10 @@
 
 import genesis_prime/character/character
 import genesis_prime/character/character_rule.{Log}
-import genesis_prime/character/interaction.{Closes, Opens, Trainer}
+import genesis_prime/character/interaction.{Opens, Trainer}
 import genesis_prime/character/tradeskill/tradeskill_trainer.{Opened}
 import genesis_prime/data/table/id.{TradeskillId}
-import genesis_prime/platform/step/step.{LogDebug, LogWarning}
+import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import gleam/list
 import gleam/option.{None, Some}
@@ -60,17 +60,11 @@ fn click(
   )
 }
 
-/// Asserts the request is declined: one warning that holds each of the words, and no window.
 fn assert_declined(
   taken taken: interaction.Taken,
   words words: List(String),
 ) -> Nil {
-  let assert [interaction.Log(level: LogWarning, text:)] = taken.effects
-    as "a declined request is one warning the first time its reason is met"
-  list.each(words, fn(word) {
-    assert string.contains(text, word) as { "the warning names " <> word }
-  })
-  assert taken.window == Closes as "a declined request leaves no window open"
+  trainers.assert_declined(taken:, words:, why: "a declined request")
 }
 
 pub fn a_trainer_click_opens_the_window_for_a_player_of_level_10_in_reach_test() -> Nil {

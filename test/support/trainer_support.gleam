@@ -22,6 +22,7 @@ import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/creature/creature_combat.{type Hostile, Attackable}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/unit/faction_level
@@ -29,8 +30,10 @@ import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import genesis_prime/unit/sight/shown
 import gleam/dict
+import gleam/list
 import gleam/option
 import gleam/set.{type Set}
+import gleam/string
 import support/character_tables
 import support/facts_support
 import support/game_connection_support as connection_support
@@ -259,4 +262,30 @@ pub fn clicked(
     now: world_entry_support.now(),
     message: forwarded(unit_id:, kind:, picture:),
   )
+}
+
+/// The state after the character takes the request (`clicked`).
+pub fn clicked_state(
+  state state: State,
+  rules rules: Rules,
+  unit_id unit_id: Int,
+  kind kind: Int,
+  picture picture: shown.Picture,
+) -> State {
+  clicked(state:, rules:, unit_id:, kind:, picture:).0
+}
+
+/// Asserts the request is declined: one warning that holds each of the words, and no window.
+pub fn assert_declined(
+  taken taken: interaction.Taken,
+  words words: List(String),
+  why why: String,
+) -> Nil {
+  let assert [interaction.Log(level: LogWarning, text:)] = taken.effects
+    as { why <> ": a declined request is one warning the first time" }
+  list.each(words, fn(word) {
+    assert string.contains(text, word)
+      as { why <> ": the warning names " <> word }
+  })
+  assert taken.window == interaction.Closes as { why <> ": nothing is held" }
 }
