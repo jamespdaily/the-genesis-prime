@@ -3743,6 +3743,66 @@ for update;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `lock_character_chat_channels` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_character_chat_channels.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockCharacterChatChannelsRow {
+  LockCharacterChatChannelsRow(channel_id: Int)
+}
+
+/// Takes the row lock of each custom chat channel the account's character `$1` is in, lowest
+/// channel id first, until the transaction ends, so the delete of the character that follows
+/// (delete_character.sql) removes its member rows with no leave, kick, pass or join of those
+/// channels in flight, and the trigger that keeps a channel whole decides on rows nothing is
+/// changing. Every other request that changes member rows takes the one channel's lock; a
+/// request that takes several takes them in this order, so none waits in a cycle. The lock is
+/// `no key update`, as lock_chat_channel.sql's is. A character the account does not have locks
+/// nothing, so another account's character, which a modified client could name, costs its
+/// channels nothing.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_character_chat_channels(
+  db: pog.Connection,
+  member_character_id: Int,
+  character_account_id: Int,
+) -> Result(pog.Returned(LockCharacterChatChannelsRow), pog.QueryError) {
+  let decoder = {
+    use channel_id <- decode.field(0, decode.int)
+    decode.success(LockCharacterChatChannelsRow(channel_id:))
+  }
+
+  "-- Takes the row lock of each custom chat channel the account's character `$1` is in, lowest
+-- channel id first, until the transaction ends, so the delete of the character that follows
+-- (delete_character.sql) removes its member rows with no leave, kick, pass or join of those
+-- channels in flight, and the trigger that keeps a channel whole decides on rows nothing is
+-- changing. Every other request that changes member rows takes the one channel's lock; a
+-- request that takes several takes them in this order, so none waits in a cycle. The lock is
+-- `no key update`, as lock_chat_channel.sql's is. A character the account does not have locks
+-- nothing, so another account's character, which a modified client could name, costs its
+-- channels nothing.
+select channel.channel_id
+from character_chat_channel as channel
+where channel.channel_id in (
+  select member.channel_id
+  from character_chat_member as member
+  join character on character.character_id = member.character_id
+  where member.character_id = $1 and character.account_id = $2
+)
+order by channel.channel_id
+for no key update of channel;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(member_character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `lock_character_for_chat` query
 /// defined in `./src/genesis_prime/platform/store/sql/lock_character_for_chat.sql`.
 ///

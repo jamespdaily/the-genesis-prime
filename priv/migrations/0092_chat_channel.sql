@@ -8,10 +8,13 @@
 --
 -- A member row is the player's place in a channel and outlives their logins. The channel has at
 -- most one owner (the partial unique index), and an owner is never also a moderator. When a
--- member row goes, whatever the reason (the player leaves, is kicked or is deleted), the
--- trigger below keeps the channel whole: it passes ownership to a moderator, else the member
--- who joined first (the lowest character id on a tie), and deletes a channel left with no
--- member, so the name is free again.
+-- member row goes (the player leaves, is kicked or is deleted), the trigger below keeps the
+-- channel whole: it passes ownership to a moderator, else the member who joined first (the
+-- lowest character id on a tie), and deletes a channel left with no member, so the name is
+-- free again. It decides on the rows as they stand, so each request that removes a member row
+-- holds the channel's row lock first (the store's worker: lock_chat_channel.sql for a leave, a
+-- kick or a pass, lock_character_chat_channels.sql for a character's delete); a request that
+-- cannot hold it, such as a delete run by hand in a console, can leave a channel with no member.
 create table "character".character_chat_channel (
   channel_id bigint generated always as identity,
   name text not null,
@@ -28,7 +31,7 @@ create unique index character_chat_channel_name_unique
 comment on table "character".character_chat_channel is 'A custom chat channel: its name as first typed and its password, if it has one.';
 comment on column "character".character_chat_channel.channel_id is 'The channel''s key in every later message about it, never made twice.';
 comment on column "character".character_chat_channel.name is 'The name as the first member typed it; the channel is found by it whatever the case.';
-comment on column "character".character_chat_channel.password is 'The password a player must give to join; empty for an open channel.';
+comment on column "character".character_chat_channel.password is 'The password a player must give to join; null for an open channel.';
 comment on column "character".character_chat_channel.created_at is 'When the channel was made.';
 
 create table "character".character_chat_member (

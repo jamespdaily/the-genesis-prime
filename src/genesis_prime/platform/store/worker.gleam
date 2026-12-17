@@ -4339,8 +4339,12 @@ type CreateRow {
   NoAccountRow
 }
 
-/// Deletes the account's character with the id in one statement, which names
-/// the account too; `Error(Nil)` when the database is away.
+/// Deletes the account's character with the id, which the statement names the account for too,
+/// after the character's row lock (lock_character_for_save.sql, so a join of the character
+/// that is in flight ends first) and the row locks of its custom chat channels
+/// (lock_character_chat_channels.sql): the delete removes member rows, and the table's trigger
+/// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing.
+/// `Error(Nil)` when the database is away.
 fn delete_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -4351,6 +4355,16 @@ fn delete_character(
   use rows <- result.map(
     query(fn() {
       in_transaction(pool, fn(connection) {
+        use _ <- result.try(sql.lock_character_for_save(
+          connection,
+          character_id,
+          account_id,
+        ))
+        use _ <- result.try(sql.lock_character_chat_channels(
+          connection,
+          character_id,
+          account_id,
+        ))
         sql.delete_character(connection, character_id, account_id)
       })
     }),
