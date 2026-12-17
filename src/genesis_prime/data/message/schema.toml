@@ -1894,6 +1894,149 @@ fields = [
   { name = "world_zone_id", kind = "unsigned", bits = 15, evidence = "opcode.0x1da", named_by = "opcode.0x1da" },
 ]
 
+[[message]]
+id = 0x0959
+name = "who_request"
+direction = "client_to_server"
+evidence = "opcode.0x959"
+summary = "a /who search: the terms the client parsed, then the group values, one per 'or' typed, each the number of terms before that 'or'; a /who with no words sends no term and no group value"
+fields = [
+  { name = "terms", kind = "array", count_bits = 32, element = "who_term", evidence = "opcode.0x959", named_by = "opcode.0x959" },
+  { name = "group_values", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x959", named_by = "0x140646ff0" },
+]
+
+[[message]]
+id = 0x095A
+name = "who_response"
+direction = "server_to_client"
+evidence = "opcode.0x95a"
+summary = "the /who answer: the players found, then the result; the Who window keeps the list only for the results OK and Partial"
+fields = [
+  { name = "entries", kind = "array", count_bits = 32, element = "who_entry", evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+  { name = "result", kind = "unsigned", bits = 2, evidence = "opcode.0x95a", open = "Which number is each GameLib.CodeEnumWhoResult name (OK, Partial, UnderCooldown)? The client keeps the list for OK and Partial and the numbers are not read (lua.GameLib.CodeEnumWhoResult); the server sends 0, 1 and 2 as its own guess." },
+]
+
+[[record]]
+name = "who_entry"
+evidence = "opcode.0x95a"
+summary = "one player of a /who answer: name, realm name, level, race, class, sex, faction, path and WorldZone id; the client drops an entry whose path is above 3 or whose WorldZone has no row"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+  { name = "realm_name", kind = "wide_text", evidence = "opcode.0x95a", open = "What does the realm name of a who entry show? The client reads it and does not put it in the entry's table (opcode.0x95a); the server sends the realm's name.", safe_by = "opcode.0x95a" },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+  { name = "race_id", kind = "unsigned", bits = 5, evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+  { name = "class_id", kind = "unsigned", bits = 5, evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+  { name = "sex", kind = "unsigned", bits = 2, evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+  { name = "faction_id", kind = "unsigned", bits = 14, evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+  { name = "path", kind = "unsigned", bits = 3, evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+  { name = "world_zone_id", kind = "unsigned", bits = 15, evidence = "opcode.0x95a", named_by = "opcode.0x95a" },
+]
+
+[[union]]
+name = "who_term"
+evidence = "0x140c1ed80"
+summary = "one term of a /who search: the kind in 4 bits picks the layout of its value, and the client's writer fails on a kind of 9 or more"
+tag_bits = 4
+refused_from = 9
+variants = [
+  { tag = 0, name = "level", record = "who_term_level", named_by = "0x140c1ed80" },
+  { tag = 1, name = "race", record = "who_term_race", named_by = "0x140c1ed80" },
+  { tag = 2, name = "path", record = "who_term_path", named_by = "0x140c1ed80" },
+  { tag = 3, name = "class", record = "who_term_class", named_by = "0x140c1ed80" },
+  { tag = 4, name = "zone", record = "who_term_zone", named_by = "0x140c1ed80" },
+  { tag = 5, name = "guild", record = "who_term_guild", named_by = "0x140c1ed80" },
+  { tag = 6, name = "player", record = "who_term_player", named_by = "0x140c1ed80" },
+  { tag = 7, name = "word", record = "who_term_word", named_by = "0x140c1ed80" },
+  { tag = 8, name = "faction", record = "who_term_faction", named_by = "0x140c1ed80" },
+]
+
+[[record]]
+name = "who_term_level"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 0, a level range: the lowest level and the highest level plus 1, so the top is exclusive (chat.who_terms)"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 0, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "lowest", kind = "unsigned", bits = 32, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "top", kind = "unsigned", bits = 32, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+]
+
+[[record]]
+name = "who_term_race"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 1: a Race id"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 1, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "race_id", kind = "unsigned", bits = 14, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+]
+
+[[record]]
+name = "who_term_path"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 2: a path, 0 Soldier, 1 Settler, 2 Scientist, 3 Explorer"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 2, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "path", kind = "unsigned", bits = 3, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+]
+
+[[record]]
+name = "who_term_class"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 3: a Class id"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 3, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "class_id", kind = "unsigned", bits = 14, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+]
+
+[[record]]
+name = "who_term_zone"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 4: a WorldZone id"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 4, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "world_zone_id", kind = "unsigned", bits = 15, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+]
+
+[[record]]
+name = "who_term_guild"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 5: the guild text as typed"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 5, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "text", kind = "wide_text", evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+]
+
+[[record]]
+name = "who_term_player"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 6: the player text as typed"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 6, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "text", kind = "wide_text", evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+]
+
+[[record]]
+name = "who_term_word"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 7, a bare word: the text with the race, path (4 when the word names no path), class, WorldZone and second WorldZone it matches, each 0 for none"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 7, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "text", kind = "wide_text", evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "race_id", kind = "unsigned", bits = 14, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "path", kind = "unsigned", bits = 3, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "class_id", kind = "unsigned", bits = 14, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "world_zone_id", kind = "unsigned", bits = 15, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "second_world_zone_id", kind = "unsigned", bits = 14, evidence = "0x140c1ed80", open = "Why does the client look the zone of a bare word up twice and send the second as 14 bits? The server ignores it (chat.who_terms, 0x140647c90)." },
+]
+
+[[record]]
+name = "who_term_faction"
+evidence = "0x140c1ed80"
+summary = "a /who term of kind 8: a faction, 166 Dominion or 167 Exile"
+fields = [
+  { name = "kind", kind = "constant", bits = 4, value = 8, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+  { name = "faction_id", kind = "unsigned", bits = 14, evidence = "0x140c1ed80", named_by = "0x140c1ed80" },
+]
+
 [[union]]
 name = "chat_format"
 evidence = "0x140085ca0"
