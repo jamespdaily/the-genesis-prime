@@ -3,12 +3,14 @@
 ////
 //// A record inside a message body: one member record of a guild: the
 //// character's identity, rank, name, gender, class, path, level, days since
-//// last online (0 is online), PvP wins and losses, note and community plot
-//// index; the client's roster row builder 0x1405808c0 gives them to Lua as
-//// nRank (value + 1), strName, eClass, ePathType, nLevel, fLastOnline,
-//// nPvPWins, nPvPLosses, strNote and nCommunityReservedPlotIndex. Its fields
-//// are listed in `schema.toml` with the client's evidence, and the fact file's
-//// `0x140090590` names the record.
+//// last online (0 is online), PvP wins, losses and draws, note and community
+//// plot index; the client's roster row builder 0x1405808c0 gives them to Lua
+//// as nRank (value + 1), strName, eClass, ePathType, nLevel, fLastOnline,
+//// nPvPWins, nPvPLosses, strNote and nCommunityReservedPlotIndex (it reads
+//// nPvPDraws from the losses word, so the draws reach Lua only through
+//// GetMyPvpRatings of the player's own entry). Its fields are listed in
+//// `schema.toml` with the client's evidence, and the fact file's `0x140090590`
+//// names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -31,11 +33,7 @@ pub type GuildMember {
     last_online_days: Int,
     pvp_wins: Int,
     pvp_losses: Int,
-    /// Open: What does the client use the value at offset 0x3c of the member
-    /// record for? The roster row builder reads nPvPDraws from the object field
-    /// it reads nPvPLosses from, and no reader of this value was found
-    /// (0x140090590).
-    field_12: Int,
+    pvp_draws: Int,
     note: String,
     /// Open: What do the bits of the value at offset 0x48 of the member record
     /// mean? The client keeps bit 1 at guild offset 0x37c for the player's own
@@ -59,7 +57,7 @@ pub fn write(writer writer: Writer, record record: GuildMember) -> Writer {
   |> bit_stream.write_float32_bits("last_online_days", record.last_online_days)
   |> bit_stream.write_unsigned("pvp_wins", record.pvp_wins, 32)
   |> bit_stream.write_unsigned("pvp_losses", record.pvp_losses, 32)
-  |> bit_stream.write_unsigned("field_12", record.field_12, 32)
+  |> bit_stream.write_unsigned("pvp_draws", record.pvp_draws, 32)
   |> bit_stream.write_wide_text("note", record.note)
   |> bit_stream.write_unsigned("field_14", record.field_14, 32)
   |> bit_stream.write_unsigned("plot_index", record.plot_index, 32)
@@ -80,7 +78,7 @@ pub fn read(reader: Reader) -> Result(#(GuildMember, Reader), DecodeError) {
   ))
   use #(pvp_wins, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(pvp_losses, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(field_12, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(pvp_draws, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(note, reader) <- result.try(bit_stream.read_wide_text(reader))
   use #(field_14, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(plot_index, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
@@ -97,7 +95,7 @@ pub fn read(reader: Reader) -> Result(#(GuildMember, Reader), DecodeError) {
       last_online_days:,
       pvp_wins:,
       pvp_losses:,
-      field_12:,
+      pvp_draws:,
       note:,
       field_14:,
       plot_index:,

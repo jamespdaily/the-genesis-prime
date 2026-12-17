@@ -12,7 +12,8 @@
 //// - `lua.GuildLib.GuildResult`: the 128 result numbers, of which the table of
 ////   `guild_codec_result_values_test` holds each one the first guild steps send.
 //// - `permission.bits`: bit n of a rank's permissions is GuildPermission row n, bit 0 means the
-////   rank is not valid; the master rank's mask is computed from the loaded table.
+////   rank is not valid; the master rank's mask is checked against the loaded table only in the
+////   nightly whole-data sweep, and a pull request run checks the constant.
 //// - `0x1403e0b60.rule_2` and `0x1403e0b60.rule_4`: the client's own text rules for a guild name
 ////   (3 to 25 units) and a rank name (1 to 16 units). The reader of a wide text does not check
 ////   them: the client's dialog does, so a body over them is readable and decodes.
@@ -160,7 +161,7 @@ fn member(character_id character_id: Int, name name: String) -> GuildMember {
     last_online_days: 0x3f800000,
     pvp_wins: 5,
     pvp_losses: 6,
-    field_12: 7,
+    pvp_draws: 7,
     note: "Hi",
     field_14: 8,
     plot_index: 9,
@@ -240,8 +241,12 @@ fn guild(id id: Int, name name: String, full full: Bool) -> GuildData {
       False -> ""
     },
     info_message: "",
-    field_37: 5,
-    field_38: counting(from: 20, count: 24),
+    queue_state: 5,
+    pvp_wins: 0x17161514,
+    pvp_losses: 0x1b1a1918,
+    pvp_draws: 0x1f1e1d1c,
+    pvp_rating: 0x23222120,
+    field_42: counting(from: 36, count: 8),
     creation_date_days: 0x40000000,
   )
 }
@@ -558,7 +563,7 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
     encode: guild_joined.encode,
     decode: guild_joined.decode,
   )
-  // 0x497: the count of guilds and a second value, then the guilds, then one member record and
+  // 0x497: the count of guilds and the index of the guild whose nameplate flag is set, then the guilds, then one member record and
   // one bank state for each guild, column by column.
   message_support.assert_vector(
     name: "vector.opcode.0x497.body",
@@ -566,7 +571,7 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
       "0200000009000000110000000000000006530075006e000100000002100000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000005006040002c0006006100005800170061c000840023000000020000000401f00008002000050d1bc7500000000700000000000000000000000000000000000102030405060708090a0b0c0d0e0f000010000000000508a0a8b0b8c0c8d0d8e0e8f0f90109111921293139414951500000020110000000000000083298032803080000000000108000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000280302000160003003088002c00038030e000420011800000010000000a00f000040010000a868de3a0000000038000000000000000000000000000000000008101820283038404850586068707880000000000000284585c5054686c6064787c7074888c8084989c9094a8aca0a000000500020040000000000002000000040a004f006d00000008000000000050000000000e04f01000080010000c0010000000112401a00020000400200004000300400000000000020000000402004f006d00000008000000000050000000000e04f01000080010000c0010000000112401a000200004002000040000000000000004080c0004181c1014282c2024383c3034484c4044585c5054686c6064787c7074888c8084989c9098a00000000000000c0000000000000004080c0004181c1014282c2024383c3034484c4044585c5054686c6064787c7074888c8084989c9090a0100000000000000",
     ),
     value: GuildList(
-      field_2: 9,
+      nameplate_guild_index: 9,
       guilds: [
         guild(id: 0x11, name: "Sun", full: False),
         guild(id: 0x22, name: "Sea", full: False),
@@ -586,7 +591,12 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
   message_support.assert_vector(
     name: "vector.opcode.0x497.empty_body",
     body: message_support.hex("0000000009000000"),
-    value: GuildList(field_2: 9, guilds: [], members: [], bank_states: []),
+    value: GuildList(
+      nameplate_guild_index: 9,
+      guilds: [],
+      members: [],
+      bank_states: [],
+    ),
     encode: guild_list.encode,
     decode: guild_list.decode,
   )
@@ -595,7 +605,7 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
   assert result.is_error(
     guild_list.encode(
       GuildList(
-        field_2: 9,
+        nameplate_guild_index: 9,
         guilds: [guild(id: 0x11, name: "Sun", full: False)],
         members: [],
         bank_states: [bank(withdrawn: 1, repair: 2)],
@@ -655,11 +665,8 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
   assert open
     == [
       "guild_data.field_33",
-      "guild_data.field_37",
-      "guild_data.field_38",
+      "guild_data.field_42",
       "guild_invite.field_5",
-      "guild_list.field_2",
-      "guild_member.field_12",
       "guild_member.field_14",
       "guild_operation_request.field_3",
       "guild_operation_request.field_4",
@@ -837,7 +844,7 @@ fn sent_results() -> List(#(Int, guild_result.GuildResult)) {
 pub fn guild_codec_result_values_test() -> Nil {
   use <- owned_test.run(10_000)
   // `lua.GuildLib.GuildResult` gives each number; the result is the last 8 bits of 0x4C9 and
-  // 0x4CA (reader 0x140091f70 and the second's), after the identity, the rank index and a name.
+  // 0x4CA (reader 0x140091e50, shared), after the identity, the rank index and a name.
   assert list.length(sent_results()) == 32 as "the steps send 32 results"
   list.each(sent_results(), fn(row) {
     let #(number, result) = row
@@ -982,11 +989,11 @@ pub fn client_facts_guild_records_test() -> Nil {
   })
   // The function records of the readers and writers, each keyed by its own address.
   let functions = [
-    "0x140090230", "0x1400904f0", "0x1400901b0", "0x140090790", "0x140090730",
-    "0x140090590", "0x140090840", "0x140091630", "0x1400915f0", "0x140090b40",
-    "0x14007e610", "0x140584360", "0x1400922d0", "0x140091dc0", "0x140091c10",
-    "0x140091f70", "0x140092060", "0x140092160", "0x140091e50", "0x140092230",
-    "0x140093050",
+    "0x140090230", "0x1400904f0", "0x140090470", "0x140090530", "0x1400901b0",
+    "0x140090790", "0x140090730", "0x140090590", "0x140090840", "0x140091630",
+    "0x1400915f0", "0x140090b40", "0x14007e610", "0x140584360", "0x1400922d0",
+    "0x140091dc0", "0x140091c10", "0x140091f70", "0x140092060", "0x140092160",
+    "0x140091e50", "0x140092230", "0x140093050",
   ]
   list.each(functions, fn(key) {
     assert fact_record.has_record(facts: fact_file.records(), key:)

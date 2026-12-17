@@ -5073,23 +5073,23 @@ fields = [
 
 [[record]]
 name = "guild_standard_part"
-evidence = "0x140090230"
+evidence = "0x140090470"
 summary = "one part of a guild standard (the banner): the part's id and its three colour ids, each in 14 bits; the client reads them as idPart and idColor1 to idColor3 of the standard table the Guild window builds"
 fields = [
-  { name = "part_id", kind = "unsigned", bits = 14, evidence = "0x140090230", named_by = "0x140090230" },
-  { name = "color_1", kind = "unsigned", bits = 14, evidence = "0x140090230", named_by = "0x140090230" },
-  { name = "color_2", kind = "unsigned", bits = 14, evidence = "0x140090230", named_by = "0x140090230" },
-  { name = "color_3", kind = "unsigned", bits = 14, evidence = "0x140090230", named_by = "0x140090230" },
+  { name = "part_id", kind = "unsigned", bits = 14, evidence = "0x140090470", named_by = "0x140090470" },
+  { name = "color_1", kind = "unsigned", bits = 14, evidence = "0x140090470", named_by = "0x140090470" },
+  { name = "color_2", kind = "unsigned", bits = 14, evidence = "0x140090470", named_by = "0x140090470" },
+  { name = "color_3", kind = "unsigned", bits = 14, evidence = "0x140090470", named_by = "0x140090470" },
 ]
 
 [[record]]
 name = "guild_standard"
-evidence = "0x1400904f0"
+evidence = "0x140090530"
 summary = "a guild's standard: the background icon, the foreground icon and the scan lines, each one guild_standard_part (the client's GetStandard keys them tBackgroundIcon, tForegroundIcon and tScanLines)"
 fields = [
-  { name = "background_icon", kind = "record", record = "guild_standard_part", evidence = "0x1400904f0", named_by = "0x1400904f0" },
-  { name = "foreground_icon", kind = "record", record = "guild_standard_part", evidence = "0x1400904f0", named_by = "0x1400904f0" },
-  { name = "scan_lines", kind = "record", record = "guild_standard_part", evidence = "0x1400904f0", named_by = "0x1400904f0" },
+  { name = "background_icon", kind = "record", record = "guild_standard_part", evidence = "0x140090530", named_by = "0x140090530" },
+  { name = "foreground_icon", kind = "record", record = "guild_standard_part", evidence = "0x140090530", named_by = "0x140090530" },
+  { name = "scan_lines", kind = "record", record = "guild_standard_part", evidence = "0x140090530", named_by = "0x140090530" },
 ]
 
 [[record]]
@@ -5107,7 +5107,7 @@ fields = [
 [[record]]
 name = "guild_member"
 evidence = "0x140090590"
-summary = "one member record of a guild: the character's identity, rank, name, gender, class, path, level, days since last online (0 is online), PvP wins and losses, note and community plot index; the client's roster row builder 0x1405808c0 gives them to Lua as nRank (value + 1), strName, eClass, ePathType, nLevel, fLastOnline, nPvPWins, nPvPLosses, strNote and nCommunityReservedPlotIndex"
+summary = "one member record of a guild: the character's identity, rank, name, gender, class, path, level, days since last online (0 is online), PvP wins, losses and draws, note and community plot index; the client's roster row builder 0x1405808c0 gives them to Lua as nRank (value + 1), strName, eClass, ePathType, nLevel, fLastOnline, nPvPWins, nPvPLosses, strNote and nCommunityReservedPlotIndex (it reads nPvPDraws from the losses word, so the draws reach Lua only through GetMyPvpRatings of the player's own entry)"
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140090590", named_by = "0x140090590" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x140090590", named_by = "0x140090590" },
@@ -5120,7 +5120,7 @@ fields = [
   { name = "last_online_days", kind = "float32", evidence = "0x140090590", named_by = "0x140090590" },
   { name = "pvp_wins", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
   { name = "pvp_losses", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
-  { name = "field_12", kind = "unsigned", bits = 32, evidence = "0x140090590", open = "What does the client use the value at offset 0x3c of the member record for? The roster row builder reads nPvPDraws from the object field it reads nPvPLosses from, and no reader of this value was found (0x140090590)." },
+  { name = "pvp_draws", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
   { name = "note", kind = "wide_text", evidence = "0x140090590", named_by = "0x140090590" },
   { name = "field_14", kind = "unsigned", bits = 32, evidence = "0x140090590", open = "What do the bits of the value at offset 0x48 of the member record mean? The client keeps bit 1 at guild offset 0x37c for the player's own entry and its use was not traced (0x140090590)." },
   { name = "plot_index", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
@@ -5148,7 +5148,7 @@ fields = [
 [[record]]
 name = "guild_data"
 evidence = "0x140090840"
-summary = "a guild's data as the client keeps it: id, name, flags, type, ten ranks (slots with an empty name and permissions 0x1 are unused), standard, member and online counts, influence, money, war coins, ten bank tab names, perks, message of the day, info message and creation date"
+summary = "a guild's data as the client keeps it: id, name, flags, type, ten ranks (slots with an empty name and permissions 0x1 are unused), standard, member and online counts, influence, money, war coins, ten bank tab names, perks, message of the day, info message, queue state, the guild's PvP wins, losses, draws and rating and creation date"
 fields = [
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140090840", named_by = "0x140090840" },
   { name = "name", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
@@ -5186,8 +5186,12 @@ fields = [
   { name = "perks", kind = "array", count_bits = 32, element = "guild_perk", evidence = "0x140090840", named_by = "0x140090840" },
   { name = "message_of_the_day", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
   { name = "info_message", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
-  { name = "field_37", kind = "unsigned", bits = 3, evidence = "0x140090840", open = "What do the 3 bits mean? The client keeps them at guild offset 0x230 and no reader of them was found (0x140090840)." },
-  { name = "field_38", kind = "raw_bytes", count = 24, evidence = "0x140090840", open = "What do the six 32-bit values mean? The client keeps the first four at guild offsets 0x1fc to 0x208 and uses them with the member's values for a ratio; the last two are not read (0x140090790)." },
+  { name = "queue_state", kind = "unsigned", bits = 3, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "pvp_wins", kind = "unsigned", bits = 32, evidence = "0x140090790", named_by = "0x140090790" },
+  { name = "pvp_losses", kind = "unsigned", bits = 32, evidence = "0x140090790", named_by = "0x140090790" },
+  { name = "pvp_draws", kind = "unsigned", bits = 32, evidence = "0x140090790", named_by = "0x140090790" },
+  { name = "pvp_rating", kind = "unsigned", bits = 32, evidence = "0x140090790", named_by = "0x140090790" },
+  { name = "field_42", kind = "raw_bytes", count = 8, evidence = "0x140090790", open = "What do the last two of the six 32-bit values mean? The client's guild copy keeps the first four (wins, losses, draws and rating) and copies neither of these, and no other reader of them was found (0x140090790)." },
   { name = "creation_date_days", kind = "float32", evidence = "0x140090840", named_by = "0x140090840" },
 ]
 
@@ -5238,13 +5242,13 @@ id = 0x0491
 name = "guild_invite"
 direction = "server_to_client"
 evidence = "opcode.0x491"
-summary = "a guild invites the player: the guild's name, the inviter's name, the flags, the guild type and a 64-bit value; the handler raises GuildInvite and keeps the invite until the player answers with 0x490"
+summary = "a guild invites the player: the guild's name, the inviter's name, the flags, the guild type and a 64-bit value the invite's spam report is filed under; the handler raises GuildInvite and keeps the invite until the player answers with 0x490"
 fields = [
   { name = "guild_name", kind = "wide_text", evidence = "0x1400922d0", named_by = "opcode.0x491" },
   { name = "inviter_name", kind = "wide_text", evidence = "0x1400922d0", named_by = "opcode.0x491" },
   { name = "flags", kind = "unsigned", bits = 32, evidence = "0x1400922d0", named_by = "opcode.0x491" },
   { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x1400922d0", named_by = "opcode.0x491" },
-  { name = "field_5", kind = "unsigned", bits = 64, evidence = "0x1400922d0", open = "What does the 64-bit value mean? The client stores it as the invite's sixth value, probably the guild's id, and no use was traced (opcode.0x491)." },
+  { name = "field_5", kind = "unsigned", bits = 64, evidence = "0x1400922d0", open = "Does the 64-bit value hold the inviter's id or the guild's id? The client stores it as the id of the invite-spam report that GuildLib.PrepareInfractionReportInvite builds, and with 0 that call returns nothing, so the report button of the invite fails; which id the report needs is not read (opcode.0x491)." },
 ]
 
 [[message]]
@@ -5265,10 +5269,10 @@ id = 0x0497
 name = "guild_list"
 direction = "server_to_client"
 evidence = "opcode.0x497"
-summary = "the guilds the player is in at world entry: a count, a 32-bit value, then that many guild data, then that many member records of the player, then that many bank states"
+summary = "the guilds the player is in at world entry: a count, the index of the guild whose nameplate flag is set, then that many guild data, then that many member records of the player, then that many bank states"
 fields = [
   { name = "guild_count", kind = "unsigned", bits = 32, evidence = "0x140091c10", named_by = "opcode.0x497" },
-  { name = "field_2", kind = "unsigned", bits = 32, evidence = "0x140091c10", open = "What does the 32-bit value after the count mean? The reader reads it and the handler's use was not traced (opcode.0x497)." },
+  { name = "nameplate_guild_index", kind = "unsigned", bits = 32, evidence = "0x140091c10", named_by = "opcode.0x497" },
   { name = "guilds", kind = "array", count_field = "guild_count", element = "guild_data", evidence = "0x140091c10", named_by = "opcode.0x497" },
   { name = "members", kind = "array", counted_by = "guilds", element = "guild_member", evidence = "0x140091c10", named_by = "opcode.0x497" },
   { name = "bank_states", kind = "array", counted_by = "guilds", element = "guild_bank_state", evidence = "0x140091c10", named_by = "opcode.0x497" },

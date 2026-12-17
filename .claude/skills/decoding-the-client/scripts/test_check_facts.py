@@ -411,6 +411,34 @@ RDATA_CONSTANT = 0x140B79D14  # a constant in .rdata (formulas_by_hand.py)
 
 
 @cs.needs_client
+class NamedTestFileTest(unittest.TestCase):
+    def problems(self, files: dict[str, str], **fields) -> list[Problem]:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for relative in files:
+                (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                (root / relative).write_text("")
+            return check_facts.named_test_file_problems({"k": record(key="k", **fields)}, root)
+
+    def test_a_proof_naming_a_test_file_the_repository_lacks_is_one_failing_problem(self):
+        found = self.problems({}, proof="test/data/message/missing_test.gleam asserts the bytes")
+        self.assertEqual([(p.where, p.warns) for p in found], [("k", False)])
+        self.assertIn("test/data/message/missing_test.gleam", found[0].what)
+        self.assertIn("proof", found[0].what)
+
+    def test_a_test_file_the_repository_holds_is_no_problem(self):
+        files = {"test/data/message/held_test.gleam": ""}
+        self.assertEqual(self.problems(files, proof="test/data/message/held_test.gleam asserts it"), [])
+
+    def test_a_file_named_in_the_statement_or_gap_is_checked_too(self):
+        found = self.problems({}, statement="Checked in test/a_test.gleam.", gap="Not in test/b_test.gleam.")
+        self.assertEqual(sorted(p.what.split()[0] for p in found), ["gap", "statement"])
+
+    def test_a_file_named_twice_in_one_field_is_one_problem(self):
+        found = self.problems({}, proof="test/a_test.gleam and again test/a_test.gleam")
+        self.assertEqual(len(found), 1)
+
+
 class FunctionEntriesTest(unittest.TestCase):
     """The name rule on the real client: .pdata lists no leaf function."""
 

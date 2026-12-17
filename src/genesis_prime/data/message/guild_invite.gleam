@@ -3,10 +3,10 @@
 ////
 //// Message 0x0491 (guild_invite), server to client: a guild invites the
 //// player: the guild's name, the inviter's name, the flags, the guild type and
-//// a 64-bit value; the handler raises GuildInvite and keeps the invite until
-//// the player answers with 0x490. Its fields are listed in `schema.toml` with
-//// the client's evidence, and the fact file's `opcode.0x491` names the
-//// message.
+//// a 64-bit value the invite's spam report is filed under; the handler raises
+//// GuildInvite and keeps the invite until the player answers with 0x490. Its
+//// fields are listed in `schema.toml` with the client's evidence, and the fact
+//// file's `opcode.0x491` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import gleam/result
@@ -23,9 +23,11 @@ pub type GuildInvite {
     inviter_name: String,
     flags: Int,
     guild_type: Int,
-    /// Open: What does the 64-bit value mean? The client stores it as the
-    /// invite's sixth value, probably the guild's id, and no use was traced
-    /// (opcode.0x491).
+    /// Open: Does the 64-bit value hold the inviter's id or the guild's id? The
+    /// client stores it as the id of the invite-spam report that
+    /// GuildLib.PrepareInfractionReportInvite builds, and with 0 that call
+    /// returns nothing, so the report button of the invite fails; which id the
+    /// report needs is not read (opcode.0x491).
     field_5: Int,
   )
 }

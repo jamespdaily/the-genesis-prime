@@ -5,7 +5,7 @@
 //// the foreground icon and the scan lines, each one guild_standard_part (the
 //// client's GetStandard keys them tBackgroundIcon, tForegroundIcon and
 //// tScanLines). Its fields are listed in `schema.toml` with the client's
-//// evidence, and the fact file's `0x1400904f0` names the record.
+//// evidence, and the fact file's `0x140090530` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,

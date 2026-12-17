@@ -5,7 +5,7 @@
 //// the part's id and its three colour ids, each in 14 bits; the client reads
 //// them as idPart and idColor1 to idColor3 of the standard table the Guild
 //// window builds. Its fields are listed in `schema.toml` with the client's
-//// evidence, and the fact file's `0x140090230` names the record.
+//// evidence, and the fact file's `0x140090470` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,

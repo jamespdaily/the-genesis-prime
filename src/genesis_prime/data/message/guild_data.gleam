@@ -4,9 +4,10 @@
 //// A record inside a message body: a guild's data as the client keeps it: id,
 //// name, flags, type, ten ranks (slots with an empty name and permissions 0x1
 //// are unused), standard, member and online counts, influence, money, war
-//// coins, ten bank tab names, perks, message of the day, info message and
-//// creation date. Its fields are listed in `schema.toml` with the client's
-//// evidence, and the fact file's `0x140090840` names the record.
+//// coins, ten bank tab names, perks, message of the day, info message, queue
+//// state, the guild's PvP wins, losses, draws and rating and creation date.
+//// Its fields are listed in `schema.toml` with the client's evidence, and the
+//// fact file's `0x140090840` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -59,13 +60,16 @@ pub type GuildData {
     perks: List(GuildPerk),
     message_of_the_day: String,
     info_message: String,
-    /// Open: What do the 3 bits mean? The client keeps them at guild offset
-    /// 0x230 and no reader of them was found (0x140090840).
-    field_37: Int,
-    /// Open: What do the six 32-bit values mean? The client keeps the first
-    /// four at guild offsets 0x1fc to 0x208 and uses them with the member's
-    /// values for a ratio; the last two are not read (0x140090790).
-    field_38: BitArray,
+    queue_state: Int,
+    pvp_wins: Int,
+    pvp_losses: Int,
+    pvp_draws: Int,
+    pvp_rating: Int,
+    /// Open: What do the last two of the six 32-bit values mean? The client's
+    /// guild copy keeps the first four (wins, losses, draws and rating) and
+    /// copies neither of these, and no other reader of them was found
+    /// (0x140090790).
+    field_42: BitArray,
     creation_date_days: Int,
   )
 }
@@ -113,8 +117,12 @@ pub fn write(writer writer: Writer, record record: GuildData) -> Writer {
   |> bit_stream.write_array("perks", record.perks, 32, guild_perk.write)
   |> bit_stream.write_wide_text("message_of_the_day", record.message_of_the_day)
   |> bit_stream.write_wide_text("info_message", record.info_message)
-  |> bit_stream.write_unsigned("field_37", record.field_37, 3)
-  |> bit_stream.write_raw_bytes("field_38", record.field_38, 24)
+  |> bit_stream.write_unsigned("queue_state", record.queue_state, 3)
+  |> bit_stream.write_unsigned("pvp_wins", record.pvp_wins, 32)
+  |> bit_stream.write_unsigned("pvp_losses", record.pvp_losses, 32)
+  |> bit_stream.write_unsigned("pvp_draws", record.pvp_draws, 32)
+  |> bit_stream.write_unsigned("pvp_rating", record.pvp_rating, 32)
+  |> bit_stream.write_raw_bytes("field_42", record.field_42, 8)
   |> bit_stream.write_float32_bits(
     "creation_date_days",
     record.creation_date_days,
@@ -172,8 +180,12 @@ pub fn read(reader: Reader) -> Result(#(GuildData, Reader), DecodeError) {
     reader,
   ))
   use #(info_message, reader) <- result.try(bit_stream.read_wide_text(reader))
-  use #(field_37, reader) <- result.try(bit_stream.read_unsigned(reader, 3))
-  use #(field_38, reader) <- result.try(bit_stream.read_raw_bytes(reader, 24))
+  use #(queue_state, reader) <- result.try(bit_stream.read_unsigned(reader, 3))
+  use #(pvp_wins, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(pvp_losses, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(pvp_draws, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(pvp_rating, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(field_42, reader) <- result.try(bit_stream.read_raw_bytes(reader, 8))
   use #(creation_date_days, reader) <- result.try(bit_stream.read_float32_bits(
     reader,
   ))
@@ -215,8 +227,12 @@ pub fn read(reader: Reader) -> Result(#(GuildData, Reader), DecodeError) {
       perks:,
       message_of_the_day:,
       info_message:,
-      field_37:,
-      field_38:,
+      queue_state:,
+      pvp_wins:,
+      pvp_losses:,
+      pvp_draws:,
+      pvp_rating:,
+      field_42:,
       creation_date_days:,
     ),
     reader,
