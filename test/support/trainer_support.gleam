@@ -112,6 +112,30 @@ pub fn picture(
   ])
 }
 
+/// The creature `creature_id` as a static object, unit 40 in a picture, `gap` from the player's
+/// edge straight ahead of the player at the entry place, with another player as unit 9.
+pub fn object_picture(
+  creature_id creature_id: Int,
+  gap gap: Float,
+) -> shown.Picture {
+  let faction_id = faction_of(creature_id:)
+  dict.from_list([
+    #(
+      unit,
+      shown.ShownObject(
+        spawn_id: SpawnId(1),
+        creature_id: Creature2Id(creature_id),
+        faction_id:,
+        checklist_index: 0,
+        place: vendor_support.ahead_of_the_player(hit_radius: radius, gap:),
+        hit_radius: radius,
+        hostile_to: hostile_to(faction_id:),
+      ),
+    ),
+    #(another_player, shown.ShownPlayer(state: player_state_support.a_player())),
+  ])
+}
+
 /// `picture` with Dorian Walker (a vendor) as unit 41, in reach.
 pub fn picture_with_the_vendor(
   creature_id creature_id: Int,
