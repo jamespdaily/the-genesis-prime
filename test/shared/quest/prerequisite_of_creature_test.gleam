@@ -18,40 +18,15 @@
 ////   no shield, and one sent without stat 19 has full breath, GameFormula 55's dataint0, 100.
 
 import genesis_prime/shared/quest/prerequisite.{
-  type CreatureFacts, type Verdict, CreatureFacts, Factions, Fails, Passes,
-  Player, Vital,
+  type CreatureFacts, type Verdict, CreatureFacts, Fails, Passes, Vital,
 }
 import gleam/list
-import gleam/option.{None}
 import shared/quest/prerequisite_support as support
 import tools/owned_test
 
-/// A creature of level 9 and class 23, with factions 1441 and 1500, out of combat, with 40
-/// of 52 health, 2 of 3 Interrupt Armor, no shield maximum, difficulty 6 and the Creature2 row
-/// 73464, struck by the unit 1.
+/// A creature of level 9 and class 23: `support.creature_facts`.
 fn facts() -> CreatureFacts {
-  CreatureFacts(
-    player: Player(
-      race_id: 0,
-      class_id: 23,
-      level: 9,
-      path: 0,
-      gender: 0,
-      world_id: 3460,
-      zones: [],
-    ),
-    factions: Factions(current: 1441, base: 1500),
-    in_combat: False,
-    health: Vital(current: 40.0, maximum: 52.0),
-    shield: Vital(current: 0.0, maximum: 0.0),
-    armor: Vital(current: 2.0, maximum: 3.0),
-    difficulty: 6,
-    creature_id: 73_464,
-    under: [],
-    caster_unit: 1,
-    creature: support.pose(x: 0.0, z: 0.0, yaw: 0.0),
-    caster: None,
-  )
+  support.creature_facts()
 }
 
 fn verdict(

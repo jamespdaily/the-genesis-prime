@@ -404,6 +404,9 @@ pub type Player {
     /// The level the client's formulas read: the level override when it is not 0,
     /// else the level.
     level: Int,
+    /// The level the unit holds without the override, the one type 177 reads
+    /// (`Prerequisite.prerequisiteTypeId.177`, `0x1404a2100` case 0xb1).
+    true_level: Int,
     /// The path (0 Soldier, 1 Settler, 2 Scientist, 3 Explorer).
     path: Int,
     /// The gender (0 male, 1 female).
@@ -430,11 +433,13 @@ pub fn player_of(
   world_id world_id: Int,
   zone zone: Int,
   level level: Int,
+  true_level true_level: Int,
 ) -> Player {
   Player(
     race_id: race_id.value,
     class_id: class_id.value,
     level:,
+    true_level:,
     path:,
     gender:,
     world_id:,
