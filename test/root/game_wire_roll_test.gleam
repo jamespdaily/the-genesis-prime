@@ -10,8 +10,7 @@
 ////   answer names the connection's own player.
 
 import bots/game_client
-import genesis_prime/data/message/random_roll_result.{type RandomRollResult}
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/data/message/random_roll_result
 import gleam/list
 import support/driven_time
 import support/game_connection_support as connection_support
@@ -54,9 +53,17 @@ pub fn roll_whole_server_slash_roll_test() -> Nil {
       game:,
       have:,
       what: "the 0x071C answers of the two requests the client may send",
-      found: fn(frames) { list.length(results_in(frames:)) >= 2 },
+      found: fn(frames) {
+        list.length(connection_support.decoded(
+          frames,
+          0x071C,
+          random_roll_result.decode,
+        ))
+        >= 2
+      },
     )
-  let assert [first, second] = results_in(frames:)
+  let assert [first, second] =
+    connection_support.decoded(frames, 0x071C, random_roll_result.decode)
     as "exactly two results: the refused request is not answered"
   assert first.realm == realm && first.character_id == character
     as "opcode.0x71c: the answer names the roller's own realm and character"
@@ -75,9 +82,4 @@ pub fn roll_whole_server_slash_roll_test() -> Nil {
     as "a range of one number gives that number, and the answers keep the order asked"
   game_client.close(game:)
   login_support.stop(started)
-}
-
-/// The 0x071C results among the frames read, decoded.
-fn results_in(frames frames: List(Frame)) -> List(RandomRollResult) {
-  connection_support.decoded(frames, 0x071C, random_roll_result.decode)
 }

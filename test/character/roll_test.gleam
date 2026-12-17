@@ -17,7 +17,7 @@ import genesis_prime/character/character_rule.{type Out, type Rules, Draw, Log}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/roll/roll
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
-import genesis_prime/data/message/random_roll_result.{type RandomRollResult}
+import genesis_prime/data/message/random_roll_result
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{LogWarning}
 import gleam/int
@@ -27,6 +27,7 @@ import gleam/string
 import qcheck
 import support/character_rule_driver_support as driver
 import support/friendship_support
+import support/game_connection_support as connection_support
 import tools/owned_test
 
 /// What the client sends for the range: the identity and the result as zeros.
@@ -51,17 +52,6 @@ fn rolled(
       character_message.Drawn(entropy:),
     ])
   #(waiting, asking, answering)
-}
-
-/// The result frames among the outs, decoded.
-fn results_in(outs outs: List(Out)) -> List(RandomRollResult) {
-  driver.link_frames(outs:)
-  |> list.filter(fn(frame) { frame.message_id == 0x071C })
-  |> list.map(fn(frame) {
-    let assert Ok(answer) = random_roll_result.decode(frame.body)
-      as "the result the rule wrote decodes"
-    answer
-  })
 }
 
 pub fn roll_draws_within_range_test() -> Nil {
@@ -116,7 +106,12 @@ pub fn roll_draws_within_range_test() -> Nil {
       0x80000000:32,
     >>)
   assert asking == [Draw(count: 4)] as "a request draws four bytes, one word"
-  let assert [answer] = results_in(outs: answering)
+  let assert [answer] =
+    connection_support.decoded(
+      driver.link_frames(outs: answering),
+      0x071C,
+      random_roll_result.decode,
+    )
     as "the draw's answer writes one result"
   assert answer.result == 51 as "the middle word gives 51 in 1 to 100"
   use #(min, span, word) <- qcheck.given(qcheck.tuple3(
@@ -180,7 +175,13 @@ pub fn roll_answer_carries_roller_identity_and_range_test() -> Nil {
     rolled(state:, rules:, request: asked(min: 10, max: 20), entropy: <<
       0x80000000:32,
     >>)
-  let assert [answer] = results_in(outs: answering) as "one result is written"
+  let assert [answer] =
+    connection_support.decoded(
+      driver.link_frames(outs: answering),
+      0x071C,
+      random_roll_result.decode,
+    )
+    as "one result is written"
   assert answer
     == random_roll_result.RandomRollResult(
       realm: 1,
@@ -210,7 +211,13 @@ pub fn roll_request_ignores_identity_bytes_test() -> Nil {
     )
   let #(_, _, answering) =
     rolled(state:, rules:, request: other_identity, entropy: <<0:32>>)
-  let assert [answer] = results_in(outs: answering) as "one result is written"
+  let assert [answer] =
+    connection_support.decoded(
+      driver.link_frames(outs: answering),
+      0x071C,
+      random_roll_result.decode,
+    )
+    as "one result is written"
   assert answer.realm == 1
     && answer.character_id == friendship_support.own_number(state:)
     as "the answer names the session's own realm and character, not the bytes' identity"

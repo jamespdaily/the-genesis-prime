@@ -4303,16 +4303,23 @@ fn roll_drawn(
   range range: roll.Range,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
-  let assert [word, ..] = random.words(bytes: entropy)
-    as "the host drew the four bytes a roll asked for"
-  writing(state, [
-    roll.frame(
-      realm:,
-      character_id: store.character_id_number(id: state.character_id),
-      range:,
-      result: roll.result(range:, word:),
-    ),
-  ])
+  case random.words(bytes: entropy) {
+    [word, ..] ->
+      writing(state, [
+        roll.frame(
+          realm:,
+          character_id: store.character_id_number(id: state.character_id),
+          range:,
+          result: roll.result(range:, word:),
+        ),
+      ])
+    [] -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the host drew no word for a random roll, so it is not answered",
+      ),
+    ])
+  }
 }
 
 /// The store is asked to save the turn-in with the place the facts hold: the entropy rolls its
