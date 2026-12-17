@@ -438,7 +438,7 @@ pub fn a_test_that_reaches_a_listener_with_no_marker_is_a_breach_test() -> Nil {
       Breach(
         path: "test/a_test.gleam",
         line: 3,
-        rule: "this `// Whole server:` marker is above a function that reaches no listener or application",
+        rule: "this `// Whole server:` marker is above no whole-server test",
       ),
       Breach(path: "test/a_test.gleam", line: 6, rule: no_marker),
     ]
@@ -471,7 +471,7 @@ pub fn a_marked_test_that_reaches_no_listener_is_a_breach_test() -> Nil {
       "}",
     ])
   let no_listener =
-    "this `// Whole server:` marker is above a function that reaches no listener or application"
+    "this `// Whole server:` marker is above no whole-server test"
   assert whole_server_rule.marker_breaches(files: [file])
     == [
       Breach(path: "test/a_test.gleam", line: 1, rule: no_listener),
