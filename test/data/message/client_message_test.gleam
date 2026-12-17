@@ -68,6 +68,13 @@ import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/graphics_report.{GraphicsReport}
+import genesis_prime/data/message/group_invite.{GroupInvite}
+import genesis_prime/data/message/group_invite_response.{GroupInviteResponse}
+import genesis_prime/data/message/group_kick.{GroupKick}
+import genesis_prime/data/message/group_leave.{GroupLeave}
+import genesis_prime/data/message/group_promote.{GroupPromote}
+import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
+import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
@@ -345,6 +352,57 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.FriendshipInviteResponse(message: FriendshipInviteResponse(
         invite_id: 77,
         response: friendship_invite_answer.Decline,
+      )),
+    ),
+    #(
+      0x0416,
+      client_message.GroupInvite(message: GroupInvite(
+        name: "Zed",
+        realm_name: "Aria",
+      )),
+    ),
+    #(
+      0x0422,
+      client_message.GroupRequestJoin(message: GroupRequestJoin(
+        name: "Zed",
+        realm_name: "Aria",
+      )),
+    ),
+    #(
+      0x041A,
+      client_message.GroupInviteResponse(message: GroupInviteResponse(
+        invite_id: 9,
+        accepted: 1,
+        roles: 5,
+      )),
+    ),
+    #(
+      0x042B,
+      client_message.GroupLeave(message: GroupLeave(group_id: 77, disband: 1)),
+    ),
+    #(
+      0x0428,
+      client_message.GroupKick(message: GroupKick(
+        group_id: 77,
+        realm_id: 1,
+        character_id: 7,
+      )),
+    ),
+    #(
+      0x0446,
+      client_message.GroupPromote(message: GroupPromote(
+        group_id: 77,
+        realm_id: 1,
+        character_id: 7,
+      )),
+    ),
+    #(
+      0x0453,
+      client_message.GroupRequestAnswer(message: GroupRequestAnswer(
+        request_token: 12,
+        accepted: 1,
+        requester_name: "Zed",
+        answers_request: 1,
       )),
     ),
     #(

@@ -900,6 +900,7 @@ fn imports(
       case field.kind, message_schema.named_values(field:) {
         message_schema.ArrayOfRecord(record:, ..), _
         | message_schema.ArrayOfRecordCountedBy(record:, ..), _
+        | message_schema.ArrayOfRecordCountedByField(record:, ..), _
         | message_schema.OneRecord(record:), _
         -> Ok(#(record, message_schema.type_name(record)))
         _, Some(named_values) ->
@@ -1093,7 +1094,8 @@ fn kind_type(kind: Kind) -> String {
     message_schema.ArrayOfWideText(..) -> "List(String)"
     message_schema.OneRecord(record:) -> message_schema.type_name(record)
     message_schema.ArrayOfRecord(record:, ..)
-    | message_schema.ArrayOfRecordCountedBy(record:, ..) ->
+    | message_schema.ArrayOfRecordCountedBy(record:, ..)
+    | message_schema.ArrayOfRecordCountedByField(record:, ..) ->
       "List(" <> message_schema.type_name(record) <> ")"
     message_schema.ArrayOfUnsigned(..)
     | message_schema.ArrayOfFloat32(..)
@@ -1194,6 +1196,10 @@ fn write_step(
       "write_unsigned_array_like",
       [name, value, value, int.to_string(bits)],
     )
+    message_schema.ArrayOfRecordCountedByField(record:, ..) -> #(
+      "write_array_like",
+      [name, value, value, record <> ".write"],
+    )
     message_schema.Constant(bits:, value: constant) -> #("write_constant", [
       name,
       int.to_string(constant),
@@ -1272,6 +1278,10 @@ fn read_step(field: Field) -> List(String) {
     message_schema.UnsignedArrayCountedByField(count_field:, bits:) -> #(
       "read_unsigned_array_counted",
       ["reader", count_field, int.to_string(bits)],
+    )
+    message_schema.ArrayOfRecordCountedByField(count_field:, record:) -> #(
+      "read_array_counted",
+      ["reader", count_field, record <> ".read"],
     )
     message_schema.Constant(bits:, value:) -> #("read_constant", [
       "reader",

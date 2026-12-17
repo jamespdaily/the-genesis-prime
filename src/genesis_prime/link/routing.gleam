@@ -75,6 +75,13 @@ import genesis_prime/data/message/friendship_set_note
 import genesis_prime/data/message/game_hello_reply
 import genesis_prime/data/message/generic_unlock_request
 import genesis_prime/data/message/graphics_report
+import genesis_prime/data/message/group_invite
+import genesis_prime/data/message/group_invite_response
+import genesis_prime/data/message/group_kick
+import genesis_prime/data/message/group_leave
+import genesis_prime/data/message/group_promote
+import genesis_prime/data/message/group_request_answer
+import genesis_prime/data/message/group_request_join
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set_request
@@ -934,6 +941,41 @@ const table = [
   Row(trade_cancel.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
   Row(
     input_key_set_request.message_id,
+    InsideWorldMessage,
+    Dropped,
+    Link,
+    [],
+    [AtWorld],
+  ),
+  Row(group_invite.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    group_request_join.message_id,
+    InsideWorldMessage,
+    Dropped,
+    Link,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_invite_response.message_id,
+    InsideWorldMessage,
+    Dropped,
+    Link,
+    [],
+    [AtWorld],
+  ),
+  Row(group_leave.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(group_kick.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    group_promote.message_id,
+    InsideWorldMessage,
+    Dropped,
+    Link,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_request_answer.message_id,
     InsideWorldMessage,
     Dropped,
     Link,
