@@ -1385,7 +1385,7 @@ pub fn friendship_store_accept_stale_epoch_of_either_side_test() -> Nil {
 }
 
 pub fn friendship_store_accept_crossing_at_once_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let Match(store:, accepter:, inviter:) = matched(pool_size: 4)
   // Each round is a new pair of characters, so each round's two accepts make the rows: one by
   // each side naming the other as its inviter, started together. The locks are taken lower
@@ -1418,14 +1418,14 @@ pub fn friendship_store_accept_crossing_at_once_test() -> Nil {
     })
   list.each(pairs, fn(pair) {
     let #(one, other) = pair
-    let _ =
+    let _one_accepts =
       process.spawn(fn() {
         process.send(answers, #(
           pair,
           accept(store:, accepter: one, inviter: other),
         ))
       })
-    let _ =
+    let _other_accepts =
       process.spawn(fn() {
         process.send(answers, #(
           pair,
@@ -1499,7 +1499,7 @@ fn befriended(
         class_id: 1,
         path: 2,
       )
-    let _ =
+    let _row =
       added(
         store:,
         account: owner.account_id,
@@ -1556,17 +1556,17 @@ fn assert_the_limit_holds_for(role role: store.AcceptRole) -> Nil {
 }
 
 pub fn friendship_store_accept_inviter_side_at_the_limit_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   assert_the_limit_holds_for(role: Inviter)
 }
 
 pub fn friendship_store_accept_accepter_side_at_the_limit_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   assert_the_limit_holds_for(role: Accepter)
 }
 
 pub fn friendship_store_accept_pair_held_as_another_type_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The row of another type is held by the accepter, then by the inviter, as an ignore and as a
   // rival.
   let cases = [
