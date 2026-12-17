@@ -67,6 +67,17 @@
 ////   answers them (`saved_at_unix_ms`), without moving them, so the entry counts the time away
 ////   on its own recorded clock. The database's clock set `last_saved_at` only for a character
 ////   that existed before migration 0071.
+//// - **A custom chat channel's write is one transaction** that takes its locks and then decides
+////   every check in one statement, so two asks at once never both pass a check. A join takes
+////   the character's row lock (lock_character_for_chat.sql), a lock on the folded name
+////   (lock_chat_name.sql) and then makes or joins the channel (join_or_create_chat_channel.sql),
+////   which takes the found channel's row lock. A leave, a kick, a mute, a moderator change and a
+////   password change take the channel's row lock (lock_chat_channel.sql) and then one statement
+////   (leave_chat_channel.sql, change_chat_member.sql, set_chat_password.sql). Passing ownership
+////   is two statements in that transaction (demote_chat_owner.sql, then promote_chat_owner.sql),
+////   as the one-owner index is not deferred. The table's trigger passes ownership on and
+////   deletes an empty channel when a member row goes. Each statement answers the number of the
+////   client's result (0 for done); the load of memberships and the member list are reads.
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -261,6 +272,21 @@ const character_friendship_not_self = "character_friendship_not_self"
 const character_friendship_note_fits_the_client =
   "character_friendship_note_fits_the_client"
 
+/// The checks and foreign keys of the custom chat channel tables that a write answers
+/// `ChatConstraintRefused` for: a name or a password the table's limits refuse, and a character
+/// that does not exist (a join whose member row names it). The other keys cannot break: the
+/// identity makes each channel's id, the name is looked up under a lock before it is inserted,
+/// the one-owner index and the owner-is-not-moderator check hold because the statements clear a
+/// flag before they set the other, and a member row's channel is the row found or made in the
+/// same statement.
+const character_chat_channel_name_fits = "character_chat_channel_name_fits"
+
+const character_chat_channel_password_fits =
+  "character_chat_channel_password_fits"
+
+const character_chat_member_character_exists =
+  "character_chat_member_character_exists"
+
 /// The check of the character table (migration 0061) that a bind point's id fits 16 bits, which
 /// a bind refused answers `BindRefused` with.
 const character_bind_point_id_is_16_bits = "character_bind_point_id_is_16_bits"
@@ -316,6 +342,9 @@ pub fn mapped_constraints() -> List(String) {
     character_supply_satchel_count_fits_16_bits,
     character_supply_satchel_material_below_512,
     character_shown_title_id_fits_14_bits,
+    character_chat_channel_name_fits,
+    character_chat_channel_password_fits,
+    character_chat_member_character_exists,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -561,7 +590,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Mail(request:) ->
       mail(pool, request)
       |> result.map(store.ForMail)
-    store.Chat(request: _) -> Error(Nil)
+    store.Chat(request:) ->
+      chat(pool, request)
+      |> result.map(store.ForChat)
     Info(request:) ->
       info(pool, request)
       |> result.map(ForInfo)
@@ -1246,6 +1277,226 @@ fn mail(
         refused: store.MailRefused,
       )
     }
+  }
+}
+
+/// Runs a custom chat channels request: a write is one transaction of its locks and then its
+/// statement (see the header); a load of memberships and a member list are one read each. A
+/// refusal of a check is `ChatRefused` with the client's number, a refusal of a constraint
+/// `ChatConstraintRefused`, `Error(Nil)` when the database is away.
+fn chat(
+  pool: Pool,
+  request: store.ChatRequest,
+) -> Result(store.ChatAnswer, Nil) {
+  case request {
+    store.JoinChatChannel(character_id:, name:, password:) -> {
+      let number = store.character_id_number(character_id)
+      chat_unit(pool, fn(connection) {
+        use _ <- result.try(sql.lock_character_for_chat(connection, number))
+        use _ <- result.try(sql.lock_chat_name(connection, name))
+        sql.join_or_create_chat_channel(
+          connection,
+          number,
+          name,
+          option.unwrap(password, ""),
+          store.chat_channel_limit,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          let sql.JoinOrCreateChatChannelRow(
+            result:,
+            channel_id:,
+            name:,
+            is_owner:,
+          ) = row
+          case result {
+            0 ->
+              store.ChatJoined(store.ChatMembership(
+                character_id:,
+                channel_id:,
+                name:,
+                is_owner:,
+                is_moderator: False,
+                is_muted: False,
+              ))
+            result -> chat_result(result)
+          }
+        },
+        refused: store.ChatConstraintRefused,
+      )
+    }
+    store.LeaveChatChannel(character_id:, channel_id:) ->
+      chat_unit(pool, fn(connection) {
+        use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
+        sql.leave_chat_channel(
+          connection,
+          channel_id,
+          store.character_id_number(character_id),
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { chat_result(row.result) },
+        refused: store.ChatConstraintRefused,
+      )
+    store.KickChatMember(character_id:, channel_id:, target_id:) ->
+      changing_chat_member(pool, character_id, channel_id, target_id, 6)
+    store.SetChatModerator(character_id:, channel_id:, target_id:, moderator:) ->
+      changing_chat_member(
+        pool,
+        character_id,
+        channel_id,
+        target_id,
+        case moderator {
+          True -> 2
+          False -> 3
+        },
+      )
+    store.SetChatMute(character_id:, channel_id:, target_id:, muted:) ->
+      changing_chat_member(
+        pool,
+        character_id,
+        channel_id,
+        target_id,
+        case muted {
+          True -> 4
+          False -> 5
+        },
+      )
+    store.PassChatOwner(character_id:, channel_id:, target_id:) -> {
+      let asker = store.character_id_number(character_id)
+      let target = store.character_id_number(target_id)
+      chat_unit(pool, fn(connection) {
+        use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
+        use demoted <- result.try(sql.demote_chat_owner(
+          connection,
+          asker,
+          channel_id,
+          target,
+        ))
+        case demoted.rows {
+          [sql.DemoteChatOwnerRow(result: 0)] -> {
+            use promoted <- result.map(sql.promote_chat_owner(
+              connection,
+              channel_id,
+              target,
+            ))
+            case promoted.rows {
+              [_] -> demoted
+              _ ->
+                panic as "the target the demote found is promoted, the channel being locked"
+            }
+          }
+          _ -> Ok(demoted)
+        }
+      })
+      |> one_row_answer(
+        answer: fn(row) { chat_result(row.result) },
+        refused: store.ChatConstraintRefused,
+      )
+    }
+    store.SetChatPassword(character_id:, channel_id:, password:) ->
+      chat_unit(pool, fn(connection) {
+        use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
+        sql.set_chat_password(
+          connection,
+          store.character_id_number(character_id),
+          channel_id,
+          option.unwrap(password, ""),
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { chat_result(row.result) },
+        refused: store.ChatConstraintRefused,
+      )
+    store.LoadChatMemberships(character_ids:) -> {
+      use rows <- result.map(
+        query(fn() {
+          sql.load_chat_memberships(
+            pool.connection,
+            list.map(character_ids, store.character_id_number),
+          )
+        }),
+      )
+      store.ChatMemberships(
+        list.map(rows, fn(row) {
+          store.ChatMembership(
+            character_id: store.character_id(row.character_id),
+            channel_id: row.channel_id,
+            name: row.name,
+            is_owner: row.is_owner,
+            is_moderator: row.is_moderator,
+            is_muted: row.is_muted,
+          )
+        }),
+      )
+    }
+    store.ListChatMembers(channel_id:) -> {
+      use rows <- result.map(
+        query(fn() { sql.list_chat_members(pool.connection, channel_id) }),
+      )
+      store.ChatMembers(
+        list.map(rows, fn(row) {
+          store.ChatMember(
+            character_id: store.character_id(row.character_id),
+            name: row.name,
+            is_owner: row.is_owner,
+            is_moderator: row.is_moderator,
+            is_muted: row.is_muted,
+          )
+        }),
+      )
+    }
+  }
+}
+
+/// The change of one member of a channel by the action `action` (change_chat_member.sql: 2 makes
+/// a moderator, 3 removes one, 4 mutes, 5 lets speak, 6 kicks), after the channel's row lock.
+fn changing_chat_member(
+  pool: Pool,
+  character_id: CharacterId,
+  channel_id: Int,
+  target_id: CharacterId,
+  action: Int,
+) -> Result(store.ChatAnswer, Nil) {
+  chat_unit(pool, fn(connection) {
+    use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
+    sql.change_chat_member(
+      connection,
+      store.character_id_number(character_id),
+      channel_id,
+      store.character_id_number(target_id),
+      action,
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) { chat_result(row.result) },
+    refused: store.ChatConstraintRefused,
+  )
+}
+
+/// One chat write's transaction: its locks and its statement, from the pool, with the unit's
+/// limit.
+fn chat_unit(
+  pool: Pool,
+  work: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  attempt(fn() { in_transaction(pool, work) })
+}
+
+/// The answer for the number a chat statement gives, which is the client's result: 0 is done.
+/// The statements give no other number.
+fn chat_result(result: Int) -> store.ChatAnswer {
+  case result {
+    0 -> store.ChatDone
+    1 -> store.ChatRefused(store.ChatChannelDoesNotExist)
+    2 -> store.ChatRefused(store.WrongChatPassword)
+    3 -> store.ChatRefused(store.ChatNoPermission)
+    12 -> store.ChatRefused(store.AlreadyChatMember)
+    14 -> store.ChatRefused(store.NotChatMember)
+    20 -> store.ChatRefused(store.InvalidChatTarget)
+    23 -> store.ChatRefused(store.TooManyChatChannels)
+    _ -> panic as "a chat statement answers only the client's results it names"
   }
 }
 

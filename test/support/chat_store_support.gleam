@@ -230,7 +230,7 @@ pub fn set_joined_at(
 ) -> Nil {
   let assert Ok(_) =
     pog.query(
-      "update \"character\".character_chat_member set joined_at = $3::timestamptz where channel_id = $1 and character_id = $2",
+      "update \"character\".character_chat_member set joined_at = $3::text::timestamptz where channel_id = $1 and character_id = $2",
     )
     |> pog.parameter(pog.int(channel_id))
     |> pog.parameter(pog.int(character_id))
