@@ -162,19 +162,12 @@ pub fn told(
   now now: Now,
   tell tell: chat_tell.Tell,
 ) -> Handled(Session) {
-  case connection_state.held_in_the_world(session) {
-    Some(_) -> taken(session:, now:, message: character_message.Told(tell:))
-    None ->
-      finished(
-        carried_out(
-          session:,
-          original: session,
-          now:,
-          outs: character_rule.without_player(tell:),
-          written: [],
-        ),
-      )
-  }
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.Told(tell:),
+    without: character_rule.without_player(tell:),
+  )
 }
 
 /// What another player's connection told this one about a friend invite
@@ -186,16 +179,31 @@ pub fn friend_told(
   now now: Now,
   tell tell: friend_tell.Tell,
 ) -> Handled(Session) {
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.FriendTold(tell:),
+    without: character_rule.friend_without_player(tell:),
+  )
+}
+
+/// The message taken by the character when the session holds a player in the world; with none,
+/// the outs `without` are carried out.
+fn taken_or_without(
+  session session: Session,
+  now now: Now,
+  message message: character_message.Message,
+  without without: List(character_rule.Out),
+) -> Handled(Session) {
   case connection_state.held_in_the_world(session) {
-    Some(_) ->
-      taken(session:, now:, message: character_message.FriendTold(tell:))
+    Some(_) -> taken(session:, now:, message:)
     None ->
       finished(
         carried_out(
           session:,
           original: session,
           now:,
-          outs: character_rule.friend_without_player(tell:),
+          outs: without,
           written: [],
         ),
       )
