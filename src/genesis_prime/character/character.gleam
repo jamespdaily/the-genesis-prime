@@ -22,6 +22,7 @@ import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
+import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
 import genesis_prime/character/message as character_message
@@ -118,6 +119,9 @@ pub type State {
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
+    /// The friend invites the character holds and has sent, as a map change keeps them and a
+    /// camp closes them (genesis_prime/character/friendship/friend_invite).
+    invites: Invites,
     /// The account's daily login row: the days counted, the last day counted and the day the
     /// rewards were claimed through, as the store held them at login and as the rule counted
     /// them since (genesis_prime/character/daily_login).

@@ -2071,6 +2071,7 @@ pub fn mapped_logging(
     | connection_exchange.AskGame(exchange.TellSay(..))
     | connection_exchange.AskGame(exchange.TellUnit(..))
     | AskGame(TellChat(..))
+    | AskGame(exchange.TellFriend(..))
     | connection_exchange.AskGame(exchange.AskPresence(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }

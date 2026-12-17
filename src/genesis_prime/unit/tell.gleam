@@ -11,8 +11,8 @@ import genesis_prime/platform/socket/exchange.{
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
   type Request, AskMap, AskMapRun, AskPresence, TellBroadcast, TellChat,
-  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
+  TellCreature, TellFriend, TellLanding, TellLifeChanged, TellMove, TellMoved,
+  TellReady, TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
   TellVisibilityChanged,
 }
 import genesis_prime/unit/state as unit_state
@@ -90,6 +90,7 @@ pub fn told_to_the_map(
     AskGame(TellSay(unit:, said:)) -> Ok(map_message.Say(from: unit, said:))
     AskGame(TellMove(..))
     | AskGame(TellChat(..))
+    | AskGame(TellFriend(..))
     | AskGame(TellUnit(..))
     | AskStore(..)
     | AskHandOff(..)

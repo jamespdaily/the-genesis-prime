@@ -5,7 +5,8 @@
 //// - `opcode.0x3b4`, `FriendshipLib.AddByName.callers`: the client sends the target's name, a
 ////   realm name, a type and a note; the context menu sends type 1 (Ignore) or 3 (Rival).
 //// - `opcode.0x3b4.type_values`, `lua.FriendshipLib.CharacterFriendshipType`: the 4-bit type holds
-////   0 to 15; the server adds types 1 and 3 and logs every other as unhandled.
+////   0 to 15; the server invites for type 0 (`friendship_invite_rule_test`), adds types 1 and 3
+////   and logs every other as unhandled.
 //// - `0x1403e0b60.rule_12.units` and `.refused_units`: the note's text rule 12, 0 to 32 UTF-16
 ////   units, none of the refused units.
 //// - `FriendshipLib.AddByName.name_bound`: a name over 30 units cannot be a character's.
@@ -328,10 +329,10 @@ pub fn friendship_rule_types_the_server_does_not_handle_are_logged_test() -> Nil
       int.range(from: 0, to: 16, with: [], run: fn(numbers, number) {
         [number, ..numbers]
       }),
-      fn(number) { number != 1 && number != 3 },
+      fn(number) { number != 0 && number != 1 && number != 3 },
     )
-  assert list.length(unhandled) == 14
-    as "the 4-bit type holds 16 values and the server handles two"
+  assert list.length(unhandled) == 13
+    as "the 4-bit type holds 16 values and the server handles three: the invite, the ignore and the rival"
   // The type gate runs first: a note the rule refuses, a realm that is not this one and a name of
   // 31 units are still only logged.
   let variants = [

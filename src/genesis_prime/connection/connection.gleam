@@ -76,7 +76,7 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentBySessions, SentToCharacter, SentToLink,
+  SentByFriend, SentBySessions, SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -213,6 +213,11 @@ fn connected(
       settled(handled: unit_told(session:, now:, from:, message:), now:)
     OwnEvent(Woken(message: SentByChat(tell:))) ->
       settled(handled: connection_character.told(session:, now:, tell:), now:)
+    OwnEvent(Woken(message: SentByFriend(tell:))) ->
+      settled(
+        handled: connection_character.friend_told(session:, now:, tell:),
+        now:,
+      )
     WatchEnded(watch:, ..) ->
       settled(handled: watch_ended(session:, now:, watch:), now:)
     OwnEvent(TimerFired(timer:)) ->
@@ -900,7 +905,18 @@ fn timer_due(
                 now:,
                 message: character_message.ReportLate(request:),
               )
-            Error(Nil) -> other_timer_fired(session:, now:, timer:)
+            Error(Nil) ->
+              case connection_state.invite_timer_of(timer:) {
+                Ok(invite) ->
+                  connection_character.taken(
+                    session:,
+                    now:,
+                    message: character_message.Timer(
+                      character_message.InviteTimer(invite:),
+                    ),
+                  )
+                Error(Nil) -> other_timer_fired(session:, now:, timer:)
+              }
           }
       }
   }

@@ -10,12 +10,13 @@ import genesis_prime/platform/socket/exchange.{
 } as _
 import genesis_prime/platform/step/step.{type Address, type Now}
 import genesis_prime/shared/chat/chat_tell.{type Tell as ChatTell}
+import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
-  AskPresence, Change, Event, SentByChat, Strike, TellBroadcast, TellChat,
-  TellCreature, TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
-  TellVisibilityChanged,
+  AskPresence, Change, Event, SentByChat, SentByFriend, Strike, TellBroadcast,
+  TellChat, TellCreature, TellFriend, TellLanding, TellLifeChanged, TellMove,
+  TellMoved, TellReady, TellReleased, TellSay, TellSnapshot, TellStealthChanged,
+  TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -25,6 +26,7 @@ import genesis_prime/unit/message.{type HostTold}
 /// place that lists every `Request` variant by hand, so a new variant is placed once.
 pub type RequestKind {
   ChatTellKind(tell: ChatTell)
+  FriendTellKind(tell: FriendTell)
   UnitTellKind(told: HostTold, stamp: Now)
   MapJoinKind(map: MapId, join: map_message.Message)
   OtherKind
@@ -34,6 +36,7 @@ pub type RequestKind {
 pub fn kind_of(request request: Request) -> RequestKind {
   case request {
     AskGame(TellChat(tell:)) -> ChatTellKind(tell:)
+    AskGame(TellFriend(tell:)) -> FriendTellKind(tell:)
     AskGame(TellUnit(told:, stamp:, ..)) -> UnitTellKind(told:, stamp:)
     AskGame(AskMap(map:, message: map_message.Join(..) as join)) ->
       MapJoinKind(map:, join:)
@@ -68,6 +71,7 @@ pub fn told_to_a_connection(
 ) -> Result(Message, Nil) {
   case kind_of(request:) {
     ChatTellKind(tell:) -> Ok(SentByChat(tell:))
+    FriendTellKind(tell:) -> Ok(SentByFriend(tell:))
     UnitTellKind(..) | MapJoinKind(..) | OtherKind -> Error(Nil)
   }
 }
@@ -77,7 +81,8 @@ pub fn told_to_a_connection(
 pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
   case kind_of(request:) {
     UnitTellKind(told:, stamp:) -> Ok(#(mail.FromHost(told:), stamp))
-    ChatTellKind(..) | MapJoinKind(..) | OtherKind -> Error(Nil)
+    ChatTellKind(..) | FriendTellKind(..) | MapJoinKind(..) | OtherKind ->
+      Error(Nil)
   }
 }
 

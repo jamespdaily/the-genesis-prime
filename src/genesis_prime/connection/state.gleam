@@ -376,6 +376,24 @@ pub fn report_deadline_of(timer timer: TimerId) -> Result(Int, Nil) {
   }
 }
 
+/// The first timer number of the held friend invites: the timer of invite `n` is this plus `n`. The
+/// numbers run from here up to the report deadlines' base, `friend_invite.id_bound` invites, and the
+/// host reads a timer as a report deadline first (`connection` `timer_due`), then as an invite timer,
+/// before it asks the unit's cast families, whose range covers these numbers too.
+const invite_timer_base = 1_000_000_000
+
+/// The timer of the held friend invite numbered `invite`.
+pub fn invite_timer(invite invite: Int) -> TimerId {
+  TimerId(invite_timer_base + invite)
+}
+
+/// The held invite an invite timer is for, when `timer` is one: a number from the invite base up to
+/// the report deadlines' base.
+pub fn invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
+  let _ = timer
+  Error(Nil)
+}
+
 /// The end of a connection that has begun: its first cause's notice stands whatever causes
 /// follow, and the earliest deadline of the causes is its time.
 pub type EndBegun {
@@ -904,6 +922,7 @@ fn carried_save(
         | character_rule.StartsSaveRetry(..)
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)
+        | character_rule.Invited(..)
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)

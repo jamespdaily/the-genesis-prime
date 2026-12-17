@@ -730,9 +730,9 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "Message",
-      variants: ["SentByChat"],
+      variants: ["SentByChat", "SentByFriend"],
       cover: Independent(
-        "a whisper's reply or a watch's end between characters, resolved by the reply or the watch end and outside the map",
+        "a whisper's reply, a friend invite or its reply, or a watch's end between characters, resolved by the reply or the watch end and outside the map",
       ),
     ),
     Row(

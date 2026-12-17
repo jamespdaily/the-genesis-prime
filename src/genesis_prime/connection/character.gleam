@@ -39,6 +39,7 @@ import genesis_prime/character/character_rule.{
   ToUnit, WaitsForTheStop,
 }
 import genesis_prime/character/chat/chat
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/chat as connection_chat
@@ -49,14 +50,15 @@ import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}
-import genesis_prime/platform/socket/exchange.{Continue, Done} as connection_exchange
+import genesis_prime/platform/socket/exchange.{AskGame, Continue, Done} as connection_exchange
 import genesis_prime/platform/step/step.{
-  type Now, type WatchId, CancelTimer, OwnEffect, StartTimer,
+  type Now, type WatchId, CancelTimer, OwnEffect, StartTimer, Unwatch, Watch,
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/player/place_save
-import genesis_prime/unit/exchange.{type Handled}
+import genesis_prime/unit/exchange.{type Handled, TellFriend}
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
@@ -169,6 +171,31 @@ pub fn told(
           original: session,
           now:,
           outs: character_rule.without_player(tell:),
+          written: [],
+        ),
+      )
+  }
+}
+
+/// What another player's connection told this one about a friend invite
+/// (genesis_prime/shared/friendship/friend_tell): the character takes it with the player in the
+/// world; with none, the outs of `character_rule.friend_without_player` are carried out (an
+/// invite is answered `Refused`, a reply is dropped).
+pub fn friend_told(
+  session session: Session,
+  now now: Now,
+  tell tell: friend_tell.Tell,
+) -> Handled(Session) {
+  case connection_state.held_in_the_world(session) {
+    Some(_) ->
+      taken(session:, now:, message: character_message.FriendTold(tell:))
+    None ->
+      finished(
+        carried_out(
+          session:,
+          original: session,
+          now:,
+          outs: character_rule.friend_without_player(tell:),
           written: [],
         ),
       )
@@ -416,6 +443,14 @@ fn carried_out(
         written: list.append(written, effects),
       )
     }
+    [character_rule.Invited(effect:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [invite_effect(effect:)]),
+      )
     [character_rule.RunCommand(command:), ..rest] ->
       case rest {
         [] -> connection_chat.Command(session:, written:, command:)
@@ -921,5 +956,31 @@ pub fn completing(
         connection_state.NoPlayer | connection_state.Paused(..) -> handled
       }
     connection_exchange.Asking(..) | Done(..) -> handled
+  }
+}
+
+/// The shell's effect for a watch, tell or timer of the friend invites.
+fn invite_effect(
+  effect effect: friend_invite.Effect,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  case effect {
+    friend_invite.Watch(watch:, target:) -> Watch(watch:, target:)
+    friend_invite.Unwatch(watch:) -> Unwatch(watch:)
+    friend_invite.TellWatched(watch:, tell:) ->
+      OwnEffect(step.TellWatched(watch:, request: AskGame(TellFriend(tell))))
+    friend_invite.Tell(to:, tell:) ->
+      OwnEffect(step.Tell(
+        to: step.Connection(to),
+        request: AskGame(TellFriend(tell)),
+      ))
+    friend_invite.StartsTimer(invite:) ->
+      OwnEffect(StartTimer(
+        timer: connection_state.invite_timer(invite:),
+        after_ms: friend_invite.timeout_ms,
+      ))
+    friend_invite.CancelsTimer(invite:) ->
+      OwnEffect(CancelTimer(timer: connection_state.invite_timer(invite:)))
+    friend_invite.Send(..) | friend_invite.Log(..) ->
+      panic as "the character writes a frame and a line of the invites itself"
   }
 }

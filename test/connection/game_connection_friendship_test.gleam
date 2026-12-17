@@ -22,7 +22,7 @@
 //// - `opcode.0x3bc`, `opcode.0x3c7`: the client's reader of the answer to an invite (the id in 64
 ////   bits, the answer in 3) and of the note (the identity, then a wide text) refuses a body that
 ////   ends inside a field, so such a body ends the connection like a short 0x03B4; a whole body is
-////   taken. The answer to an invite is, until the rule for it exists, logged as unhandled with
+////   taken. The answer to an invite whose id the player does not hold is logged as unhandled with
 ////   nothing asked or written; the note is answered by the rule.
 //// - A write whose answer is not seen may have committed, so the connection tells the client
 ////   nothing, ends with reason 8 after the place is saved, and the next login loads the rows
@@ -517,7 +517,7 @@ pub fn game_connection_friend_bad_bytes_test() -> Nil {
       bodies: support.short_bodies(whole:),
       frame: fn(body) { support.keyed_world_message(message_id:, body:) },
     )
-    // The control: the same frame whole is taken. The invite answer is logged as unhandled; the
+    // The control: the same frame whole is taken. The invite answer names an invite the player does not hold and is logged as unhandled; the
     // note is built: the player lists no character 1234, so the one answer is the 0x03C4 of the
     // result "no entry", and nothing is asked or ended.
     let #(_, taken) =

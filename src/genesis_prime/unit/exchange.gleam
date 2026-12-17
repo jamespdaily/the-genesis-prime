@@ -26,6 +26,7 @@ import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
   type PlayerStrike,
 }
+import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/unit/message.{type HostTold}
@@ -130,6 +131,10 @@ pub type GameAsk {
   /// zone line or a whisper's reply (genesis_prime/shared/chat/chat_tell). Never asked,
   /// and never told to a map.
   TellChat(tell: ChatTell)
+  /// What a `Tell` effect sends the connection of another player, or the connection that holds a
+  /// character's name: a friend invite or a reply to one (genesis_prime/shared/friendship/friend_tell).
+  /// Never asked, and never told to a map.
+  TellFriend(tell: FriendTell)
   /// What a `Tell` effect sends the run of a map (genesis_prime/platform/step/step `Map`): the player
   /// of the unit `from` tells the creature `unit_id` of life `life`
   /// `payload`, a strike, a move, an answer or an effect of its casts
@@ -192,6 +197,9 @@ pub type Message {
   /// or a whisper's reply, written while this player is in the world
   /// (genesis_prime/character/chat/chat).
   SentByChat(tell: ChatTell)
+  /// What the connection of another player sent it without waiting: a friend invite, or a reply
+  /// to the invite this player sent (genesis_prime/shared/friendship/friend_tell).
+  SentByFriend(tell: FriendTell)
 }
 
 /// What the link takes from a unit.
