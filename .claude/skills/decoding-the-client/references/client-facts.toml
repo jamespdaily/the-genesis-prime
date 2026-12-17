@@ -22460,11 +22460,11 @@ gap = "Which role bits a script can set was not traced; the stock window passes 
 name = "WriteGroupInviteResponse"
 
 ["0x140082c10"]
-statement = "Writes message 0x42b: a 64-bit group id and one bit."
-proof = "Saved C: WriteUint64, WriteBits width 1. Registered in 0x14006c290 (saved C line 230). GroupLib.DisbandGroup 0x140742af0 writes bit 1 and GroupLib.LeaveGroup 0x140743070 writes bit 0."
+statement = "Writes a 64-bit value, then one bit (1 when the record's second word is not 0). Four messages share it as their writer: 0x42b (a group id and the disband bit), 0xb6 (an item guid and the to-bank bit, record opcode.0xb6), 0x3a1 and 0x265."
+proof = "Saved C 0x140082c10.c (8eb22adb6de47956): 64 bits through WriteBitsSlow or the fast path, then (int)param_2[1] != 0 in one bit. Registered in 0x14006c290 (saved C) line 230 (0x42b), line 323 (0xb6), line 846 (0x3a1) and line 933 (0x265), each with record size 0x10 and LAB_140082c00. GroupLib.DisbandGroup 0x140742af0 writes bit 1 and GroupLib.LeaveGroup 0x140743070 writes bit 0."
 grade = "fairly sure"
-gap = "The Lua functions are read as the senders from their names in GroupLib's table."
-name = "WriteGroupLeave"
+gap = "The Lua functions are read as the senders of 0x42b from their names in GroupLib's table. The senders of 0x3a1 and 0x265 are not read here."
+name = "WriteU64AndBit"
 
 ["0x140083320"]
 statement = "Writes messages 0x428 and 0x446: a 64-bit group id, a 14-bit realm id and a 64-bit character id."
@@ -23256,3 +23256,45 @@ proof = "Saved C 0x14042b770 (2580df99bb1ce2aa): a new table; for each of the co
 grade = "fairly sure"
 gap = "Read from Ghidra's decompile."
 name = "HandleOwnedItemAuctions"
+
+["opcode.0xb6"]
+statement = "Message 0xb6 (182, BagItemToBank), client to world server: move a held item between the bag and a bank by right-click. Body: the item's guid (64 bits), then one bit. The bit is 1 for a right-click on a bag window slot (location 1) while the player's interaction kind is 66 (bank) or 67 (realm bank): the item goes into the open bank, and the body does not say which bank or which slot, so the server takes the bank from the open interaction kind and picks the slot. The bit is 0 for a right-click on a bank window slot (location 2) or a realm bank window slot (location 10): the item goes back to the bag. The client makes no interaction test on the bit 0 path, so the server must refuse it when no bank of that item's location is open. Nothing is sent when the clicked slot holds no item. The sender runs no move check and keeps no waiting state for this message."
+proof = "Registration in 0x14006c290 (saved C line 323): (0xb6, 0x10, LAB_140082c00, FUN_140082c10), the writer of a 64-bit value and one bit (record 0x140082c10). Sender BagWindowOnButtonUp 0x1406d34c0 (saved C, 73a2c399c3faf4ef, lines 198-208 and 302-311). Bit 1 path: 0x1406d398b call qword ptr [rax + 0x238] (window location 1); 0x1406d399c mov eax, dword ptr [rcx + 0x6644]; 0x1406d39a2 sub eax, 0x42; 0x1406d39a5 cmp eax, r13d; 0x1406d39a8 ja (kinds 0x42 and 0x43 only); 0x1406d39be call 0x1403ac780 (the held item at the slot, record 0x1403ac780); 0x1406d39dc call qword ptr [rdx + 0x30] (the item's guid); 0x1406d39df mov dword ptr [rbp - 0x21], r13d, with r13d set by 0x1406d3801 xor esi, esi and 0x1406d3806 lea r13d, [rsi + 0x1]; 0x1406d39ee mov edx, 0xb6. Bit 0 path: 0x1406d3cc9 call qword ptr [rax + 0x240] (location 2) and 0x1406d3cdd call qword ptr [rax + 0x248] (location 10), each jne 0x1406d4325; 0x1406d4340 call 0x1403ac780; 0x1406d435e call qword ptr [rdx + 0x30]; 0x1406d4361 mov dword ptr [rbp - 0x21], esi; 0x1406d4364 jmp 0x1406d39e3 (the same send). No 0x6644 test lies between 0x1406d3cc9 and the send."
+grade = "fairly sure"
+gap = "esi is read as 0 at 0x1406d4361 from its set at 0x1406d3801 and from the decompile (local_80 low word cleared); the paths between were not all walked by hand. The server's answer (the item moved message 0x569 or another) is not read here. The interaction kinds 0x42 and 0x43 are named bank and realm bank from SetInteraction's ShowBank and ShowRealmBank (record 0x1403a71f0). Not sent live: no recording holds 0xb6 (the investigator's search of 83 sittings)."
+
+["0x1406d34c0.right_click_branches"]
+statement = "The order in which the bag window's right-click handler picks what a right-click on a held item does, after the ItemClick event: a vendor sale in a bag window at a vendor; message 0xb6 with bit 1 in a bag window while the bank or realm bank interaction is open; a mail attachment (UI event MailAddAttachment) in a bag window at a mailbox, only when the player has the Trading property; kinds 72 and 73; a trade offer (OfferTradeItem, record 0x1403a6b50) in a bag window while a trade record exists and its second flag word is set; message 0xb6 with bit 0 in a bank or realm bank window; and further kinds after. So a right-click on a bag item during a trade offers it, which is a second way into message 0x18d beside the drag."
+proof = "Saved C 0x1406d34c0.c (73a2c399c3faf4ef): lines 157-160 the vendor test (game 0x6644 minus 0x28 masked with 0xfffffff6, and not 0x30); lines 198-208 kinds 0x42 and 0x43 and the 0xb6 send; lines 211-246 kind 0x44, HasTradingRewardProperty then RaiseUiEvent 'MailAddAttachment'; lines 247-279 kinds 0x48 and 0x49; lines 280-300 the trade record at game 0x6718 not 0, slot kind 2, 5 or 6, record word 0x10 not 0, FUN_14053bc30 false, the item found, then FUN_1403a6b50(game, slot) at 0x1406d34c0 line 297; lines 302-311 window location 2 or 10 and the 0xb6 send with bit 0 (record opcode.0xb6); line 313 kinds 0x56 and 0x45."
+grade = "fairly sure"
+gap = "Read from the decompile only. The trade record's word 0x10 is not named here (record 0x1403a6e60 names the record's fields), FUN_14053bc30 and FUN_140569a20 are not read, and kinds 0x48, 0x49, 0x56 and 0x45 are not followed."
+
+["0x1406d5a40"]
+statement = "The factory of a bag window (the BagWindow form element). It reads the element's attributes IsBank and IsSharedRealmBank as decimal numbers and fixes the window's location for its life: 10 (realm bank) when IsSharedRealmBank is not 0, else 2 (bank) when IsBank is not 0, else 1 (bag). In the stock UI only BankViewer.xml sets IsBank=\"1\" and only RealmBankViewer.xml sets IsSharedRealmBank=\"1\"."
+proof = "0x1406d5a91 lea rdx, [rip + 0x466728] (0x140b3c1c0, 'IsBank' in UTF-16); 0x1406d5ac2 call 0x1407df428 (swscanf '%d', 0x1409e4114); 0x1406d5ac7 lea rdx, [rip + 0x46670a] (0x140b3c1d8, 'IsSharedRealmBank'); 0x1406d5b00 mov eax, 0xa; 0x1406d5b0a cmp dword ptr [rsp + 0x44], ebx; 0x1406d5b0e setne bl; 0x1406d5b11 inc ebx; 0x1406d5b13 cmp dword ptr [rsp + 0x54], r15d; 0x1406d5b18 cmovne ebx, eax; 0x1406d5b45 call 0x1406d0410 (the constructor, which stores the location at window 0x44c, record 0x1406d34c0). Stock UI: grep of ~/.genesis-prime/client-files/UI for IsBank=\"[0-9]\" and IsSharedRealmBank=\"[0-9]\" finds one each, in BankViewer/BankViewer.xml and RealmBankViewer/RealmBankViewer.xml."
+grade = "sure"
+name = "CreateBagWindow"
+
+["0x140426890"]
+statement = "Closes the bank window when the bank interaction ends: raises the UI event HideBank, then, when the player's interaction kind is still 66 (bank), ends it by SetInteraction with unit 0 and kind 0x65 (101), which sends message 0x7ea {0, 101}. SetInteraction calls it as the close step of a previous interaction of kind 66. The realm bank twin 0x1404268d0 raises HideRealmBank and ends kind 67 the same way."
+proof = "Saved C 0x140426890.c (cc54e920d5411539): RaiseUiEvent 'HideBank'; game 0x6644 == 0x42 then SetInteraction(game, 0, 0x65, 1). Saved C 0x1404268d0.c: 'HideRealmBank' and 0x43. Callers: SetInteraction 0x1403a71f0 saved C line 160 (case 0x42) and line 163 (case 0x43, 0x1404268d0); a grep of all saved C for FUN_140426890 finds only these two files. SetInteraction sends 0x7ea {unit, kind} when its fourth argument is set (line 234-236, record opcode.0x7ea)."
+grade = "fairly sure"
+gap = "Read from the decompile only. The stock BankViewer.lua answers HideBank by closing its form; whether any server message also raises HideBank was not searched."
+name = "HideBankWindow"
+
+["0x14042f110"]
+statement = "The Lua functions Event_CancelBanking (0x14042f110) and Event_CancelRealmBanking (0x14042f140): when the player's interaction kind is 66 (bank), respectively 67 (realm bank), they end it with SetInteraction(unit 0, kind 0x65, send), so the client sends message 0x7ea {0, 101}. The stock BankViewer.lua and RealmBankViewer.lua call them when the player closes the window. Event_CloseBankWindow (0x14042e540) and Event_CloseRealmBankWindow (0x14042e590) do the same and first raise HideBank, respectively HideRealmBank; the stock UI does not call them. Closing the bank therefore reaches the server as the interaction end it already treats as the client's own end."
+proof = "0x14042f11b cmp dword ptr [rcx + 0x6644], 0x42; 0x14042f124 xor edx, edx; 0x14042f126 lea r9d, [rdx + 0x1]; 0x14042f12a lea r8d, [rdx + 0x65]; 0x14042f12e call 0x1403a71f0. 0x14042f14b cmp dword ptr [rcx + 0x6644], 0x43, then the same call at 0x14042f15e. Name and function pairs in the client's global Lua table: 0x140c591f0 (Event_CloseBankWindow, 0x14042e540), 0x140c59200 (Event_CloseRealmBankWindow, 0x14042e590), 0x140c59210 (Event_CancelBanking, 0x14042f110), 0x140c59220 (Event_CancelRealmBanking, 0x14042f140), read from the exe's bytes. Saved C 0x14042e540.c and 0x14042e590.c (cc54e920d5411539). Stock UI: BankViewer/BankViewer.lua line 303 and RealmBankViewer/RealmBankViewer.lua line 279 (OnWindowClosed). Server: character/interaction.gleam treats 0x7ea {0, 0x65} as the client's own end."
+grade = "sure"
+name = "Lua_Event_CancelBanking"
+
+["Creature2.activationFlags.bank"]
+statement = "Two Creature2 activationFlags bits make a bank creature. Bit 0x1 offers interaction kind 66 (bank): 18 of the 56,369 Creature2 rows have it (18838, 26373, 32536, 34606, 34607, 35693, 40530, 42328, 45021, 45057, 59243, 59244, 59311, 59446, 59454, 59471, 71324, 71447). Bit 0x10000000 offers kind 67 (realm bank): one row, 75889. The chooser sets both with no game mode or other test."
+proof = "UpdateUnitActivationStates 0x140479560: 0x140479e7c test byte ptr [rbx + 0x2c], 0x1; 0x140479e82 mov byte ptr [rbx + 0x2ba4], 0x1 (0x1914 + 66 x 0x48); 0x140479e89 test dword ptr [rbx + 0x2c], 0x10000000; 0x140479e92 mov byte ptr [rbx + 0x2bec], 0x1 (0x1914 + 67 x 0x48); the second 0x10000000 test at 0x140479f8b. Unit word 0x2c is activationFlags (record 0x140479560). Rows: `gleam run -m tools/table_rows -- Creature2` (2026-12-17), every row's activationFlags masked with 0x1 and with 0x10000000."
+grade = "sure"
+
+["GameFormula.237"]
+statement = "GameFormula row 237 is the mailbox range: dataint0 20 and datafloat0 20.0, and the client reads its datafloat0 only in its three mailbox functions (the nearest-mailbox tracker, AtMailbox and the mail-with-attachments check). It is not a bank reach in the client. The client's own reach for a bank, like every creature window, is the interaction kind table's range, 6.0 for kinds 49, 66, 67, 68, 75, 76 and 82, plus 3.0, tested before it sends 0x7ea (record opcode.0x7ea)."
+proof = "Row: `gleam run -m tools/table_rows -- GameFormula 237` (dataint0 = 20, datafloat0 = 20.0). Readers: a grep of all saved C in ~/.genesis-prime/decompiled for FindGameFormulaRow(0xed) finds 0x14062a160 (TrackNearestMailbox), 0x14062a5f0 (SendMailWithAttachments) and 0x1406b4cf0 (IsAtMailbox), each reading row offset 0x18 (datafloat0). Range table: bytes at 0x140c493f0 (kind 66), 0x140c49438 (67), 0x140c49678 (75), 0x140c496c0 (76), 0x140c49870 (82) and 0x140c48f28 (49) each read 0x40c00000 (6.0), the table SetInteraction indexes at 0x140c48160 + kind x 0x48."
+grade = "fairly sure"
+gap = "The reader search is a grep of the saved C (27,248 files), which covers only the functions saved; an objdump search of the text section for mov ecx, 0xed directly before call 0x140200220 found one site, so a reader that loads 0xed another way may be missed. The range table bytes are read from the file image; a runtime writer of the table was not searched."
