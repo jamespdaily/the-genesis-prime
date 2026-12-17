@@ -19,7 +19,7 @@ the real toolchain, the real database or the real client:
   registry`), when a file under test holds PLANTED_REGISTRY_FAILURE; a test run
   takes PLANT_GLEAM_TEST_SECONDS and dies by the signal PLANT_GLEAM_TEST_ABORTS names (ABRT is
   signal 6, KILL is 9), after it listed its tests, and `gleam run -m glinter` takes
-  PLANT_GLINTER_SECONDS; with
+  PLANT_GLINTER_SECONDS, and `gleam run -m tools/table_generator` fails when PLANT_GENERATOR_FAILS is set; with
   PLANT_RENDEZVOUS set, the plain test run (`gleam test -- --workers N`) waits until
   glinter, table_generator, squirrel, the world-data run and the boot-test run have each started, so a part
   that is not run beside the test run makes it fail;
@@ -36,6 +36,7 @@ the real toolchain, the real database or the real client:
   tests, with no report; every test run prints unitest's `N passed` line
   (N is PLANT_PASSED_FIRST for the run with no tag, PLANT_PASSED_SERIAL for the serial run,
   PLANT_PASSED_GAPS for the run of the tag gaps, PLANT_PASSED_CODE_RULE for the tag code_rule,
+  PLANT_PASSED_REGISTRY for the tag registry,
   PLANT_PASSED_BOT_MEASURE for the tags bot_measure_exile and bot_measure_dominion);
   the GENESIS_TEST_SHARD each run was given is in $PLANT_LOG.shard;
 - `python3.13` is the real one, except for the run the stub stands in for:
@@ -83,6 +84,9 @@ CHECK = REPOSITORY / "check"
 SCRIPTS = Path(".claude") / "skills" / "decoding-the-client" / "scripts"
 LIVE_SCRIPTS = Path(".claude") / "skills" / "playing-live" / "scripts"
 PYTHON = shutil.which("python3.13")
+
+# The one module of the quick set the planted repository holds.
+PLANTED_QUICK_MODULE = "test_planted_quick.py"
 
 RUNNABLE = PYTHON is not None and shutil.which("bash") is not None and CHECK.is_file()
 
@@ -192,6 +196,11 @@ for _ in range(int(sys.argv[1])):
         ;;
     esac
     case "$3" in
+      tools/table_generator)
+        [ -n "$PLANT_GENERATOR_FAILS" ] && { echo "planted: a generated file differs from what the generator writes"; exit 1; }
+        ;;
+    esac
+    case "$3" in
       %(not_tests)s) exit 0 ;;
     esac
     ;;
@@ -215,6 +224,7 @@ if [ "$1" = test ]; then
     *"--tag serial"*) passed=${PLANT_PASSED_SERIAL:-3} ;;
     *"--tag gaps"*) passed=${PLANT_PASSED_GAPS:-1} ;;
     *"--tag code_rule"*) passed=${PLANT_PASSED_CODE_RULE:-1} ;;
+    *"--tag registry"*) passed=${PLANT_PASSED_REGISTRY:-1} ;;
     *"--tag bot_measure"*) passed=${PLANT_PASSED_BOT_MEASURE:-1} ;;
     *"--tag"*) passed=1 ;;
     *) passed=${PLANT_PASSED_FIRST:-12} ;;
@@ -423,6 +433,10 @@ class PlantedCheckCase(unittest.TestCase):
             "import unittest\n\n\nclass Planted(unittest.TestCase):\n    def test_passes(self):\n        pass\n"
         )
         self.plant_integration_test(fails=False)
+        # One module of the quick set of Python tests, which ./check fast runs.
+        (repository / "scripts" / "setup" / PLANTED_QUICK_MODULE).write_text(
+            "import unittest\n\n\nclass Planted(unittest.TestCase):\n    def test_passes(self):\n        pass\n"
+        )
         tools = self.root / "tools"
         executable(tools / "gleam", GLEAM_STUB)
         executable(tools / "erl", ERL_STUB)
@@ -672,9 +686,11 @@ class BudgetTest(unittest.TestCase):
     # The slowest of 3 full checks on the idle development Mac, with the parts beside
     # each other and 2 test workers, was 125 s, times 1.25, rounded up; the fast
     # check's budget, 35 s, was set when glinter was its longest part; with 2 test
-    # workers in each tag part, three warm runs on 2026-12-15 took 36, 38 and 26 s.
+    # workers in each tag part, three warm runs on 2026-12-15 took 36, 38 and 26 s; with the
+    # registry tests, generated-tables and the quick Python set added, three warm runs on
+    # 2026-12-17 took 49, 39 and 41 s: 49 times 1.25, rounded up (the header of ./check says so).
     FULL_BUDGET = 157
-    FAST_BUDGET = 35
+    FAST_BUDGET = 62
 
     def test_the_budgets_the_check_has_when_none_is_set_are_the_measured_ones(self):
         for name, args, budget in (("full", (), self.FULL_BUDGET), ("fast", ("fast",), self.FAST_BUDGET)):
@@ -800,6 +816,15 @@ class HungPartTest(unittest.TestCase):
         run = self.part_and_drop()
         self.assert_stopped_as_hung(run, "format")
         self.assertNotIn("WARNING", run.output, "a hung run is failed, not warned")
+
+    def test_ci_only_checks_are_stopped_as_hung_like_any_part(self):
+        paths = ("test/planted_changed_test.gleam",)
+        run = shared_run(
+            "hung-ci-only", "ci-only", "main", client=True, prepare=plant_ci_only(*paths, existing=paths),
+            hang=lambda seconds: dict(PLANT_GLEAM_TEST_SECONDS=seconds), timeout=40,
+            GENESIS_CHECK_CI_ONLY_BUDGET_SECONDS=str(self.BUDGET),
+        )
+        self.assert_stopped_as_hung(run, "changed-tests")
 
     def test_a_part_that_keeps_using_cpu_past_three_times_its_budget_ends_and_passes(self):
         # Budget 2, so a part with no CPU use would be stopped at 6 s; this one burns CPU for 9.
@@ -1139,14 +1164,14 @@ class BranchHoldsMainTest(unittest.TestCase):
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class FastModeTest(unittest.TestCase):
     """`./check fast` is the format check, the build with
-    warnings as errors, glinter, the runs of the tests tagged gaps and code_rule and
-    the fact checker, and nothing else: no other run of tests, so none of the tests
-    tagged registry that are not also tagged gaps.
+    warnings as errors, glinter, the runs of the tests tagged gaps, code_rule and registry,
+    the generated-tables check where the client is, the quick set of Python tests and the fact
+    checker, and nothing else: no other run of tests.
 
     The planted `gleam` stands for the tools: it fails the format check on a
     planted format error, the gap tests on a planted gap-test failure, the code-rule
     tests on a planted breach and the fact checker on a planted fact-file error.
-    What these tests hold is that the fast check runs each of those six and fails,
+    What these tests hold is that the fast check runs each of those and fails,
     naming the part, when one fails."""
 
     def test_a_planted_fact_file_error_fails_the_fast_check_naming_the_fact_checker_part(self):
@@ -1189,15 +1214,17 @@ class FastModeTest(unittest.TestCase):
         self.assertEqual(run.done.returncode, 0, run.output)
         tests = sorted(c for c in run.commands if c.startswith("built test"))
         self.assertEqual(
-            tests, ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
+            tests, FAST_TAG_RUNS)
         self.assertEqual({line.rpartition(" shard=")[2] for line in run.shard.splitlines()}, {""}, "no run is given a shard")
         self.assertFalse([c for c in run.commands if "chosen_tests" in c], run.commands)
 
-    def test_the_fast_check_runs_the_six_parts_and_no_other(self):
+    def test_the_fast_check_runs_the_parts_it_names_and_no_other(self):
         run = shared_run("fast", "fast")
         self.assertEqual(run.done.returncode, 0, run.output)
         listed = re.findall(r"^\s*([a-z-]+)\s+(?:ok|FAILED)\b", run.output, re.MULTILINE)
-        self.assertEqual(sorted(listed), ["code-rule-tests", "fact-checker", "format", "gap-tests", "gleam-build", "glinter"])
+        self.assertEqual(
+            sorted(listed),
+            ["code-rule-tests", "fact-checker", "format", "gap-tests", "gleam-build", "glinter", "quick-python", "registry-tests"])
         commands = run.commands
         self.assertTrue(any(c.startswith("gleam format --check") for c in commands), commands)
         self.assertIn("gleam build --warnings-as-errors", commands)
@@ -1215,8 +1242,8 @@ class FastModeTest(unittest.TestCase):
         tests = [c for c in run.commands if c.startswith("built test")]
         self.assertEqual(
             sorted(tests),
-            ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"],
-            "the two tagged runs run their modules at once, as the full check's test run does; the other tests run in the full check")
+            FAST_TAG_RUNS,
+            "the tagged runs run their modules at once, as the full check's test run does; the other tests run in the full check")
         for command in tests:
             self.assertLess(
                 run.commands.index("gleam build --warnings-as-errors"), run.commands.index(command),
@@ -1310,12 +1337,20 @@ class WarnOnlyPartsTest(PlantedCheckCase):
         self.assertRegex(self.failed_line(done.stdout), r"\bglinter\b")
         self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("glinter", "fail")])
 
-    def test_a_form_problem_of_the_fact_file_warns_logs_one_fire_and_the_part_passes(self):
+    def test_a_form_problem_of_the_fact_file_warns_logs_one_fire_and_the_part_passes_in_a_part_run(self):
         self.plant_fact_file("# PLANTED_FACT_FORM\n")
-        done = self.run_check("fast")
+        done = self.run_check("part", "fact-checker")
         self.assertEqual(done.returncode, 0, self.output(done))
         self.assertRegex(done.stdout, r"(?m)^check WARNING: rule fact_checker_form\b")
         self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("fact_checker_form", "warn")])
+
+    def test_fast_fails_on_fact_file_form_problem(self):
+        self.plant_fact_file("# PLANTED_FACT_FORM\n")
+        done = self.run_check("fast")
+        self.assertNotEqual(done.returncode, 0, self.output(done))
+        self.assertRegex(self.failed_line(done.stdout), r"^check FAILED: fact-checker$")
+        self.assertIn("rule fact_checker_form", done.stdout)
+        self.assertEqual([(fire[1], fire[2]) for fire in self.fires()], [("fact_checker_form", "fail")])
 
     def test_a_fact_file_error_fails_the_part_and_logs_a_failure(self):
         self.plant_fact_file("# PLANTED_FACT_ERROR\n")
@@ -1326,6 +1361,12 @@ class WarnOnlyPartsTest(PlantedCheckCase):
 
 
 FACT_FILE = ".claude/skills/decoding-the-client/references/client-facts.toml"
+# The runs of the tests of one tag that ./check fast makes, sorted.
+FAST_TAG_RUNS = [
+    "built test -- --tag code_rule --workers 2 --no-color",
+    "built test -- --tag gaps --workers 2 --no-color",
+    "built test -- --tag registry --workers 2 --no-color",
+]
 FACT_CHECKER_COMMAND = "python3.13 -I .claude/skills/decoding-the-client/scripts/check_facts.py"
 
 
@@ -1337,10 +1378,13 @@ def plant_fact_file_error(case: PlantedCheckCase) -> None:
 
 def foreign_commands(commands: list[str]) -> list[str]:
     """The psql and python3.13 commands that are not the fact checker's call (its own script,
-    and on a machine with the client the `-c` lookup of the client's path before it)."""
+    and on a machine with the client the `-c` lookup of the client's path before it) or a run of
+    one module of the quick set."""
     return [
         c for c in commands
-        if c.startswith(("psql", "python3.13")) and c not in (FACT_CHECKER_COMMAND, "python3.13 -I -c ")
+        if c.startswith(("psql", "python3.13"))
+        and c not in (FACT_CHECKER_COMMAND, "python3.13 -I -c ")
+        and not c.startswith("python3.13 -I -m unittest discover -s scripts/")
     ]
 
 
@@ -2191,7 +2235,7 @@ class BuiltCodeTest(unittest.TestCase):
         self.assertEqual(self.compiles_after_the_build(run.commands), [])
         self.assertEqual(
             sorted(c for c in run.commands if c.startswith("built ")),
-            ["built run -m glinter", "built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
+            sorted(["built run -m glinter", *FAST_TAG_RUNS]))
 
     def test_a_part_is_started_with_the_packages_built_and_its_arguments_after_extra(self):
         lines = [line for line in shared_run("full").erl.splitlines() if "--tag serial --timeout 60000" in line]
@@ -2704,7 +2748,7 @@ class PartRunTest(unittest.TestCase):
 
     def test_a_part_run_that_names_no_part_or_a_bad_shard_is_refused_with_the_usage_and_runs_nothing(self):
         for arguments in (
-            (), ("nonesuch",), ("literal-area",), ("gap-tests",), ("code-rule-tests",), ("format", "1/3"), ("gleam-test",), ("gleam-test", "0/3"),
+            (), ("nonesuch",), ("literal-area",), ("gap-tests",), ("code-rule-tests",), ("registry-tests",), ("quick-python",), ("format", "1/3"), ("gleam-test",), ("gleam-test", "0/3"),
             ("gleam-test", "4/3"), ("gleam-test", "a/b"), ("gleam-test", "1/0"), ("gleam-test", "1/3", "x"),
         ):
             with self.subTest(arguments=arguments):
@@ -3071,7 +3115,7 @@ class WorkerCountTest(unittest.TestCase):
         tests = [c for c in run.commands if c.startswith("built test")]
         self.assertEqual(
             sorted(tests),
-            ["built test -- --tag code_rule --workers 3 --no-color", "built test -- --tag gaps --workers 3 --no-color"])
+            sorted(c.replace("--workers 2", "--workers 3") for c in FAST_TAG_RUNS))
 
     def test_an_empty_worker_setting_gives_the_tagged_runs_the_default_count(self):
         # `${GENESIS_TEST_WORKERS:-2}` takes the default for an empty setting as for an unset one.
@@ -3080,7 +3124,7 @@ class WorkerCountTest(unittest.TestCase):
         tests = [c for c in run.commands if c.startswith("built test")]
         self.assertEqual(
             sorted(tests),
-            ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
+            sorted(FAST_TAG_RUNS))
 
     def test_without_the_setting_the_test_run_has_two_workers(self):
         run = shared_run("full")
@@ -3159,6 +3203,294 @@ class ClientTableMergeTest(unittest.TestCase):
                 capture_output=True, text=True, check=True,
             )
         self.assertEqual(union.stdout.splitlines(), ["1\tone", "2\ttwo", "3\tthree", "4\tfour"])
+
+
+SLOW_MODULES = ("test_check_script", "test_merge_when_green", "test_repeat_tests")
+PASSING_MODULE = "import unittest\n\n\nclass Planted(unittest.TestCase):\n    def test_passes(self):\n        pass\n"
+FAILING_MODULE = "import unittest\n\n\nclass Planted(unittest.TestCase):\n    def test_fails(self):\n        self.fail('PLANTED_QUICK_FAILURE')\n"
+# The stub of scripts/workflow/run_tests the planted repository has: it logs its arguments.
+RUN_TESTS_STUB = """#!/bin/sh
+echo "run_tests $*" >>"$PLANT_LOG"
+"""
+
+
+def plant_module(name: str, text: str):
+    def plant(case: PlantedCheckCase) -> None:
+        folder = case.repository / "scripts" / "setup"
+        (folder / name).write_text(text)
+    return plant
+
+
+def header_text() -> str:
+    """The comment block that opens ./check, as one text."""
+    header = []
+    for line in CHECK.read_text().splitlines():
+        if not line.startswith("#"):
+            break
+        header.append(line)
+    return "\n".join(header)
+
+
+def check_variable(name: str) -> list[str]:
+    found = re.findall(r'(?m)^%s="([^"]*)"$' % name, CHECK.read_text())
+    assert len(found) == 1, (name, found)
+    return found[0].split()
+
+
+def plant_changes_to(*paths: str, existing: tuple[str, ...] = ()):
+    """Plants (on main) the files at `existing`, then changes each of `paths` on the branch."""
+    def plant(case: PlantedCheckCase) -> None:
+        for path in existing:
+            target = case.repository / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("// planted\n")
+        executable(case.repository / "scripts" / "workflow" / "run_tests", RUN_TESTS_STUB)
+        for path in paths:
+            commit_new_file(case, path)
+    return plant
+
+
+def plant_ci_only(*paths: str, existing: tuple[str, ...] = ()):
+    """test_check_script is planted (passing) in the repository, then plant_changes_to the paths."""
+    def plant(case: PlantedCheckCase) -> None:
+        plant_module("test_check_script.py", PASSING_MODULE)(case)
+        plant_changes_to(*paths, existing=existing)(case)
+    return plant
+
+
+def ci_only_rows() -> set[tuple[str, str]]:
+    """The rows of ci_only_triggers in ./check, as (pattern, check)."""
+    text = CHECK.read_text()
+    block = re.search(r"(?ms)^ci_only_triggers=\((.*?)^\)", text)
+    assert block, "./check has no ci_only_triggers"
+    return {tuple(row.split("|", 1)) for row in re.findall(r'(?m)^\s*"([^"]+)"', block.group(1))}
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class QuickCheckTest(unittest.TestCase):
+    """`./check fast` runs the checks that have failed in CI after passing here: the tests tagged
+    registry, the generated-tables check, a quick set of the Python tests, the fact file's form,
+    the whole-data tag. `./check ci-only BASE` runs the checks that stay CI-only, by the paths
+    the branch changed."""
+
+    def test_fast_runs_registry_tests_part(self):
+        def plant(case):
+            (case.repository / "test" / "planted_registry_test.gleam").write_text("// PLANTED_REGISTRY_FAILURE\n")
+
+        run = shared_run("fast-registry-failure", "fast", prepare=plant)
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(failed_line(self, run.output), r"^check FAILED: registry-tests$")
+        self.assertIn("built test -- --tag registry --workers 2 --no-color", run.commands)
+
+    def test_registry_part_fails_when_no_registry_test_counted(self):
+        run = shared_run("fast-registry-ran-nothing", "fast", PLANT_PASSED_REGISTRY="0")
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(failed_line(self, run.output), r"^check FAILED: registry-tests$")
+        self.assertIn("no test tagged registry ran", run.output)
+
+    def test_registry_tests_part_is_refused_alone(self):
+        run = shared_run("part-registry-tests", "part", "registry-tests")
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertIn("usage", run.output.lower())
+        self.assertFalse([c for c in run.commands if c.startswith("built test")], run.commands)
+        self.assertIn("registry-tests", parts_reported(shared_run("fast", "fast").output), "the part exists, in ./check fast")
+
+    def test_fast_runs_generated_tables_or_skips_without_client(self):
+        with_client = shared_run("fast-client", "fast", client=True)
+        self.assertEqual(with_client.done.returncode, 0, with_client.output)
+        self.assertIn("built run -m tools/table_generator check", with_client.commands)
+        self.assertRegex(with_client.output, r"(?m)^  generated-tables +ok\b")
+        without = shared_run("fast", "fast")
+        self.assertEqual(without.done.returncode, 0, without.output)
+        self.assertRegex(without.output, r"(?m)^  generated-tables +skipped \(.*GENESIS_NO_CLIENT=1")
+        self.assertNotIn("built run -m tools/table_generator check", without.commands)
+        failing = shared_run("fast-generator-fails", "fast", client=True, PLANT_GENERATOR_FAILS="1")
+        self.assertNotEqual(failing.done.returncode, 0, failing.output)
+        self.assertRegex(failed_line(self, failing.output), r"^check FAILED: generated-tables$")
+
+    def test_fast_runs_quick_python_set(self):
+        run = shared_run("fast-quick-failure", "fast", prepare=plant_module("test_planted_quick_failure.py", FAILING_MODULE))
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(failed_line(self, run.output), r"^check FAILED: quick-python$")
+        self.assertIn("test_planted_quick_failure", run.output)
+        self.assertIn("python3.13 -I -m unittest discover -s scripts/setup -p test_planted_quick_failure.py", run.commands)
+        # The slow modules stay in CI's tools job, whatever they hold.
+        slow = shared_run("fast-slow-module", "fast", prepare=lambda case: [plant_module(name + ".py", FAILING_MODULE)(case) for name in SLOW_MODULES])
+        self.assertEqual(slow.done.returncode, 0, slow.output)
+        self.assertFalse([c for c in slow.commands if any(name in c for name in SLOW_MODULES)], slow.commands)
+
+    def test_whole_data_sweep_without_tag_fails_fast(self):
+        def plant(case):
+            import importlib.util
+
+            spec = importlib.util.spec_from_file_location("whole_data_tag", HERE / "test_whole_data_tag.py")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            shutil.copyfile(HERE / "test_whole_data_tag.py", case.repository / "scripts" / "setup" / "test_whole_data_tag.py")
+            for name, count in module.WHOLE_DATA_TESTS.items():
+                path = case.repository / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("".join('pub fn t%d_test() {\n  unitest.tag("world_data")\n  whole_data.sweep(x)\n}\n' % n for n in range(count)))
+            (case.repository / "test" / "planted_untagged_test.gleam").write_text("pub fn planted_test() {\n  whole_data.sweep(x)\n}\n")
+
+        run = shared_run("fast-whole-data", "fast", prepare=plant)
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(failed_line(self, run.output), r"^check FAILED: quick-python$")
+        self.assertIn("test_whole_data_tag", run.output)
+        clean = shared_run("fast-whole-data-tagged", "fast", prepare=lambda case: plant(case) or (case.repository / "test" / "planted_untagged_test.gleam").unlink())
+        self.assertEqual(clean.done.returncode, 0, clean.output)
+
+    def ci_only(self, key: str, *paths: str, existing: tuple[str, ...] = (), **settings: str) -> Run:
+        return shared_run(key, "ci-only", "main", client=True, prepare=plant_ci_only(*paths, existing=existing), **settings)
+
+    def test_ci_only_selects_checks_by_changed_paths(self):
+        script = self.ci_only("ci-only-check", "check")
+        self.assertEqual(script.done.returncode, 0, script.output)
+        self.assertIn("python3.13 -I -m unittest discover -s scripts/setup -p test_check_script.py", script.commands)
+        self.assertRegex(script.output, r"(?m)^ci-only: .*test_check_script.* because check$")
+        self.assertFalse([c for c in script.commands if "test_planted_changed" in c or " test -- " in c], script.commands)
+        rows = self.ci_only("ci-only-rows", "test/fixture/client_tables/planted.txt", existing=("test/fixture/client_tables/planted.txt",))
+        self.assertEqual(rows.done.returncode, 0, rows.output)
+        self.assertTrue([c for c in rows.commands if "--tag client_rows" in c], rows.commands)
+        tests = self.ci_only("ci-only-tests", "test/planted_changed_test.gleam", existing=("test/planted_changed_test.gleam",))
+        self.assertEqual(tests.done.returncode, 0, tests.output)
+        self.assertIn("built test -- test/planted_changed_test.gleam --no-color", tests.commands)
+        guidance = self.ci_only("ci-only-guidance", "CLAUDE.md", existing=("CLAUDE.md",))
+        self.assertEqual(guidance.done.returncode, 0, guidance.output)
+        self.assertFalse([c for c in guidance.commands if c.startswith(("built test", "python3.13 -I -m unittest"))], guidance.commands)
+
+    def test_ci_only_with_no_trigger_starts_nothing(self):
+        run = self.ci_only("ci-only-guidance", "CLAUDE.md", existing=("CLAUDE.md",))
+        self.assertEqual(run.done.returncode, 0, run.output)
+        lines = [line for line in run.output.splitlines() if line.strip()]
+        self.assertEqual(len(lines), 1, run.output)
+        self.assertRegex(lines[0], r"^ci-only: ")
+        self.assertEqual([c for c in run.commands if not c.startswith(("git", "psql"))], [], run.commands)
+
+    def test_ci_only_runs_its_checks_as_parts_after_the_one_build(self):
+        # A changed client fixture and a changed test file select two checks that both start the built
+        # code. gleam-build is the only part that compiles (the header says why), so neither runs `gleam
+        # test`, and the summary lists each as a part, with the watchdog and the budget of the check.
+        paths = ("test/fixture/client_tables/planted.txt", "test/planted_changed_test.gleam")
+        run = self.ci_only("ci-only-both", *paths, existing=paths)
+        self.assertEqual(run.done.returncode, 0, run.output)
+        compiling = [c for c in run.commands if c.startswith("gleam ")]
+        self.assertEqual(compiling, ["gleam build --warnings-as-errors"], run.commands)
+        self.assertFalse([c for c in run.commands if c.startswith("run_tests")], run.commands)
+        built = [index for index, c in enumerate(run.commands) if c.startswith("built test")]
+        self.assertEqual(len(built), 2, run.commands)
+        self.assertLess(run.commands.index("gleam build --warnings-as-errors"), min(built), run.commands)
+        for part in ("gleam-build", "client-suite", "changed-tests"):
+            self.assertRegex(run.output, r"(?m)^  %s +ok\b" % part)
+        self.assertRegex(run.output, r"(?m)^check passed \(ci-only\), wall time \d+s, budget \d+s$")
+
+    def test_ci_only_names_the_failed_check_and_prints_its_log(self):
+        def plant(case):
+            plant_module("test_check_script.py", FAILING_MODULE)(case)
+            plant_changes_to("check")(case)
+
+        run = shared_run("ci-only-failing", "ci-only", "main", client=True, prepare=plant)
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(failed_line(self, run.output), r"^check FAILED: test_check_script$")
+        self.assertIn("PLANTED_QUICK_FAILURE", run.output)
+
+    def test_ci_only_runs_each_module_fast_leaves_out(self):
+        # A module added to quick_python_slow is left out of ./check fast and runs in ./check ci-only
+        # when the script or a file of scripts changed, with no second list to add it to.
+        def plant(case):
+            text = (case.repository / "check").read_text()
+            self.assertIn('quick_python_slow="', text)
+            (case.repository / "check").write_text(text.replace('quick_python_slow="', 'quick_python_slow="test_planted_slow ', 1))
+            (case.repository / "scripts" / "workflow").mkdir(parents=True, exist_ok=True)
+            (case.repository / "scripts" / "workflow" / "test_planted_slow.py").write_text(PASSING_MODULE)
+            for name in SLOW_MODULES:
+                folder = next(f for f in ("setup", "workflow", "data") if (REPOSITORY / "scripts" / f / (name + ".py")).exists())
+                (case.repository / "scripts" / folder).mkdir(parents=True, exist_ok=True)
+                (case.repository / "scripts" / folder / (name + ".py")).write_text(PASSING_MODULE)
+            plant_changes_to("check")(case)
+
+        run = shared_run("ci-only-every-slow-module", "ci-only", "main", client=True, prepare=plant)
+        self.assertEqual(run.done.returncode, 0, run.output)
+        for name in ("test_planted_slow", *SLOW_MODULES):
+            self.assertTrue([c for c in run.commands if c.endswith("-p %s.py" % name)], (name, run.commands))
+        fast = shared_run("fast-with-a-slow-module", "fast", prepare=lambda case: plant(case))
+        self.assertEqual(fast.done.returncode, 0, fast.output)
+        self.assertFalse([c for c in fast.commands if "test_planted_slow" in c], fast.commands)
+
+    def test_the_old_script_path_module_is_in_the_quick_set(self):
+        run = shared_run("fast-old-script-path", "fast", prepare=plant_module("test_no_old_script_path_remains.py", FAILING_MODULE))
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(failed_line(self, run.output), r"^check FAILED: quick-python$")
+        self.assertEqual(check_variable("quick_python_slow"), list(SLOW_MODULES))
+
+    def test_a_python_module_with_no_test_is_no_failure_in_the_quick_set(self):
+        # A file named test_*.py that holds no test (a tool: test_list_check.py) ends with status 5.
+        run = shared_run("fast-module-with-no-test", "fast", prepare=plant_module("test_planted_tool.py", "import unittest\n"))
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertIn("python3.13 -I -m unittest discover -s scripts/setup -p test_planted_tool.py", run.commands)
+        self.assertRegex(run.output, r"(?m)^  quick-python +ok\b")
+
+    def test_each_ci_only_row_names_the_paths_its_module_reads(self):
+        rows = ci_only_rows()
+        scripts = ".claude/skills/decoding-the-client/scripts"
+        reads = {
+            "test_check_script": [
+                ".github/workflows/check.yml", ".tool-versions", ".gitattributes",
+                scripts + "/check_support.py", scripts + "/query_client.py", scripts + "/ghidra_env.py", scripts + "/formulas_by_hand.py",
+                "test/tools/test_shard.gleam", "test/tools/test_shard_test.gleam", "test/fixture/client_tables/**",
+            ],
+            "test_repeat_tests": [".github/workflows/check.yml", "test/genesis_prime_test.gleam"],
+            "client-suite": [
+                "test/fixture/client_tables/**", scripts + "/**", ".claude/skills/playing-live/scripts/**",
+            ],
+        }
+        for check, paths in reads.items():
+            for path in paths:
+                self.assertIn((path, check), rows, "%s reads %s" % (check, path))
+
+    def test_the_header_names_the_gap_of_the_bot_closure_and_what_ci_only_runs(self):
+        text = header_text().replace("\n#", "")
+        self.assertIn("import closure", text, "the header names the files test_check_script reads that no row selects")
+        self.assertNotIn("no watchdog", text)
+        found = re.search(r"\./check ci-only BASE\s+(.*?)\s+A part run starts", text, re.DOTALL)
+        self.assertTrue(found, "the header describes ci-only")
+        self.assertRegex(found.group(1), r"setup check")
+        self.assertRegex(found.group(1), r"watchdog")
+
+    def test_the_tools_row_names_the_two_steps_that_stay_in_ci(self):
+        tools = next(line for line in header_text().splitlines() if line.startswith("#   tools:"))
+        workflow = (REPOSITORY / ".github" / "workflows" / "check.yml").read_text()
+        for script in ("cited_things", "migration_base"):
+            self.assertIn(script + ".py", workflow, "a step of the tools job runs it")
+            self.assertIn(script, tools)
+
+    def test_the_quick_sets_folders_are_the_tools_jobs_folders(self):
+        workflow = (REPOSITORY / ".github" / "workflows" / "check.yml").read_text()
+        found = re.search(r"for folder in ([a-z ]+); do\s+python3\.13 -I -m unittest discover -s \"scripts/\$folder\"", workflow)
+        self.assertTrue(found, "the tools job runs the Python tests of a list of folders")
+        self.assertEqual(check_variable("quick_python_folders"), ["scripts/" + folder for folder in found.group(1).split()])
+
+    def test_ci_only_budget_is_its_slowest_check_times_one_and_a_quarter(self):
+        tools = next(line for line in header_text().splitlines() if line.startswith("#   tools:"))
+        slowest = int(re.search(r"test_check_script alone takes (\d+) s", tools).group(1))
+        self.assertRegex(CHECK.read_text(), r"(?m)^ci_only_budget=\$\{GENESIS_CHECK_CI_ONLY_BUDGET_SECONDS:-%d\}$" % -(-slowest * 5 // 4))
+
+    def test_light_scope_runs_exactly_fast_parts(self):
+        run = scoped_run("light-only", plant_light_changes)
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertEqual(without_branch_current(run.output), QUICK_PARTS, run.output)
+        self.assertEqual(check_variable("fast_parts"), QUICK_PARTS)
+        self.assertEqual(check_variable("fast_tag_parts"), ["gap-tests", "code-rule-tests", "registry-tests"])
+        self.assertEqual(check_variable("fast_other_parts"), ["generated-tables", "quick-python"])
+        self.assertFalse([c for c in run.commands if "--tag registry" in c], run.commands)
+
+    def test_fast_budget_row_equals_remeasured_value(self):
+        found = re.search(r"re-measured\D+(\d+), (\d+) and (\d+) s.*?budget (\d+) s", header_text().replace("\n#", ""), re.DOTALL)
+        self.assertTrue(found, "the header states the runs of ./check fast that set its budget")
+        *walls, budget = map(int, found.groups())
+        self.assertEqual(budget, -(-max(walls) * 5 // 4), "the slowest of the runs, times 1.25, rounded up")
+        self.assertEqual(budget, BudgetTest.FAST_BUDGET)
+        self.assertRegex(CHECK.read_text(), r"(?m)^fast_budget=\$\{GENESIS_CHECK_FAST_BUDGET_SECONDS:-%d\}$" % budget)
 
 
 class HeaderTest(unittest.TestCase):
