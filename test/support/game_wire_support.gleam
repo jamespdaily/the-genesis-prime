@@ -321,9 +321,23 @@ pub type TwoEntered {
   )
 }
 
-/// The messages of an entry burst the client reads before the zone channel's.
+/// `ids`, the ids of an entry burst, with the Challenge log's list, 0xC7, right after the path's
+/// 0x6B4 (`world_entry`), as the burst is at the place `character_support.insert_at_level` stores
+/// (world 1387, zone 1100, which sits in top zone 137, where the fixture's Challenge rows 178 and
+/// on are listed). A zone with no challenge row writes no 0xC7, so the entry of the created
+/// character at zone 6009 is `game_client.world_entry_ids` itself.
+pub fn with_challenges(ids ids: List(Int)) -> List(Int) {
+  list.flat_map(ids, fn(id) {
+    case id {
+      0x06B4 -> [id, 0x00C7]
+      _ -> [id]
+    }
+  })
+}
+
+/// The messages of an entry burst the client reads before the zone channel's, at that place.
 pub fn burst_length() -> Int {
-  list.length(game_client.world_entry_ids)
+  list.length(with_challenges(ids: game_client.world_entry_ids))
 }
 
 /// A player of an account of its own with a character, connected in character
