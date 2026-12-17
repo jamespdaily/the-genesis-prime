@@ -96,6 +96,7 @@ effectful_modules = [
   { module = "genesis_prime/platform/health/looker", reason = "the actor that asks each running map for its look every few seconds and writes the look record's file" },
   { module = "genesis_prime/platform/health/look_file", reason = "writes the look record's file: a temporary sibling, then a rename onto the fixed name that does not ask the node's file server" },
   { module = "genesis_prime/platform/health/status", reason = "starts the supervisor that owns the health report's sampler" },
+  { module = "genesis_prime/platform/who_table", reason = "the actor that owns the who list's table: it is the only process that writes it, and it holds a read for the end of a writer that has not ended" },
   { module = "genesis_prime/platform/socket/closer", reason = "closes every listener to new sockets when the server stops" },
   { module = "genesis_prime/platform/seed", reason = "draws a seed from the operating system's random source" },
   { module = "genesis_prime/platform/socket/script", reason = "draws a connection's seed from the operating system and starts its timers with the operating system's timer" },

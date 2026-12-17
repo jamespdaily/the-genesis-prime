@@ -1822,7 +1822,9 @@ fn threatened_told(fighter fighter: Fighter) -> Told {
     | step.Unit(..)
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
-    | step.RealmChannel(..) ->
+    | step.RealmChannel(..)
+    | step.WhoIndex
+    | step.WhoTable ->
       panic as "a creature's address is a Creature address"
   }
 }

@@ -602,12 +602,25 @@ pub fn settings(
     sessions_shutdown_ms: 5000,
     registry: registry.new(),
     service_time: service_shell.real_time(),
+    who: who(),
     world: world(spawns),
     send_deadline_ms: 2000,
     connection_shutdown_ms: 5000,
     login: login(),
     game: game(tables:, spawns:),
     health: None,
+  )
+}
+
+/// The who list's names and times. The index has 5 s to stop, as every service has. Its start waits 2 s
+/// for the table's rows, a guess: a table that is up answers at once, so a longer wait only keeps a
+/// supervisor that cannot restart anything waiting on a table that is not answering.
+fn who() -> server.Who {
+  server.Who(
+    table: process.new_name("who_table"),
+    index: process.new_name("who_index"),
+    index_shutdown_ms: 5000,
+    rows_call_ms: 2000,
   )
 }
 

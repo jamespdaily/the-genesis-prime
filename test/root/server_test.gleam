@@ -75,14 +75,15 @@ fn the_first_five(settings: server.Settings) -> List(process.Pid) {
   [pool, store, writers, hand_off, sessions]
 }
 
-/// What each of the tree's nine children states, in start order.
-fn the_nine_children_settings() -> List(ChildSettings) {
+/// What each of the tree's ten children states, in start order.
+fn the_ten_children_settings() -> List(ChildSettings) {
   [
     ChildSettings(restart: Permanent, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
     ChildSettings(restart: Permanent, shutdown_ms: Some(1500)),
+    ChildSettings(restart: Temporary, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: None),
     ChildSettings(restart: Permanent, shutdown_ms: None),
@@ -99,15 +100,20 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
   let children = supervisor_children.in_start_order(started.tree)
   assert list.take(children, 5) == the_first_five(settings)
     as "the pool starts first, then the store, the writers, the hand-off and Sessions"
-  assert list.length(children) == 9
-    as "the world subtree, the login subtree, the game subtree and the closer follow Sessions"
+  assert list.length(children) == 10
+    as "the who list's subtree, the world subtree, the login subtree, the game subtree and the closer follow Sessions"
   assert supervisor_flags.read(started.tree)
     == Flags(static_supervisor.OneForOne, 3, 10)
     as "one-for-one, 3 restarts in 10 seconds"
   assert supervisor_children.settings_in_start_order(started.tree)
-    == the_nine_children_settings()
-    as "each child is permanent; the pool, the store, the writers and the three subtrees are supervisors, the hand-off, Sessions and the closer stop within their own times"
-  let assert [_, _, _, _, _, world, _, game, _closer] = children
+    == the_ten_children_settings()
+    as "each child is permanent except the who list's subtree, which is temporary so a who list that keeps failing ends alone; the pool, the store, the writers and the four subtrees are supervisors, the hand-off, Sessions and the closer stop within their own times"
+  let assert [_, _, _, _, _, who, world, _, game, _closer] = children
+  assert supervisor_flags.read(who)
+    == Flags(static_supervisor.RestForOne, 5, 60)
+    as "the who list's subtree is rest for one, so a restarted table, which loses its rows, restarts the index after it, and it allows 5 restarts in 60 seconds"
+  let assert [_table, _index] = supervisor_children.in_start_order(who)
+    as "the who list's subtree holds the table, then the index"
   let world_children = supervisor_children.in_start_order(world)
   let assert Ok(maps) = process.named(settings.world.maps)
     as "Maps is registered"
@@ -174,18 +180,18 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
       )
     })
   let children = supervisor_children.in_start_order(with_health.tree)
-  assert list.length(children) == 10
-    as "the status supervisor is one more child than the nine the tree holds without it"
-  let assert [status, ..nine] = children
-    as "the tree holds the status supervisor and the nine"
-  assert list.take(nine, 5) == the_first_five(with_health.settings)
+  assert list.length(children) == 11
+    as "the status supervisor is one more child than the ten the tree holds without it"
+  let assert [status, ..ten] = children
+    as "the tree holds the status supervisor and the ten"
+  assert list.take(ten, 5) == the_first_five(with_health.settings)
     as "the pool, the store, the writers, the hand-off and Sessions follow the status supervisor in the same order"
   assert supervisor_children.settings_in_start_order(with_health.tree)
     == [
       ChildSettings(restart: Temporary, shutdown_ms: None),
-      ..the_nine_children_settings()
+      ..the_ten_children_settings()
     ]
-    as "the status supervisor is temporary and a supervisor; the nine state what they state without it"
+    as "the status supervisor is temporary and a supervisor; the ten state what they state without it"
   assert supervisor_flags.read(status)
     == Flags(static_supervisor.OneForOne, 3, 60)
     as "the status supervisor is one-for-one and allows 3 restarts in 60 seconds"
