@@ -2128,65 +2128,32 @@ pub fn without_cancels(
   })
 }
 
-/// Whether a timer holds QuestAdvanceObjective rows back for their delay, which the caster's
-/// death leaves running (`cast.died`).
-pub fn is_quest_advance(due due: Due) -> Bool {
-  case due {
-    QuestAdvanceDue(..) -> True
-    Go(..)
-    | Finish(..)
-    | StartChild(..)
-    | NodesEnd(..)
-    | StateEnd(..)
-    | ModifierStart(..)
-    | TargetModifierStart(..)
-    | ForcedMoveStart(..)
-    | PlayerChangeEnd(..)
-    | ModifierEnd(..)
-    | RestrictionEnd(..)
-    | CooldownModifierStarts(..)
-    | CooldownModifierEnds(..)
-    | ProcDue(..)
-    | StartHeld
-    | RepeatHeld
-    | WindowEnd(..)
-    | ChargeStep(..)
-    | ChargeLevel(..)
-    | Tick(..) -> False
-  }
-}
-
-/// Whether a timer is a recharge step of an ability.
-fn is_charge_step(due due: Due) -> Bool {
-  case due {
-    ChargeStep(..) -> True
-    Go(..)
-    | Finish(..)
-    | StartChild(..)
-    | NodesEnd(..)
-    | StateEnd(..)
-    | ModifierStart(..)
-    | TargetModifierStart(..)
-    | ForcedMoveStart(..)
-    | PlayerChangeEnd(..)
-    | ModifierEnd(..)
-    | RestrictionEnd(..)
-    | CooldownModifierStarts(..)
-    | CooldownModifierEnds(..)
-    | ProcDue(..)
-    | QuestAdvanceDue(..)
-    | StartHeld
-    | RepeatHeld
-    | WindowEnd(..)
-    | ChargeLevel(..)
-    | Tick(..) -> False
-  }
-}
-
-/// Whether the timer outlives the caster's death: a delayed quest advance (`is_quest_advance`)
-/// and a recharge step of an ability, which is the player's and no cast's.
+/// Whether the timer outlives the caster's death: a timer that holds QuestAdvanceObjective
+/// rows back for their delay (`cast.died`), and a recharge step of an ability, which is the
+/// player's and no cast's.
 pub fn survives_death(due due: Due) -> Bool {
-  is_quest_advance(due:) || is_charge_step(due:)
+  case due {
+    QuestAdvanceDue(..) | ChargeStep(..) -> True
+    Go(..)
+    | Finish(..)
+    | StartChild(..)
+    | NodesEnd(..)
+    | StateEnd(..)
+    | ModifierStart(..)
+    | TargetModifierStart(..)
+    | ForcedMoveStart(..)
+    | PlayerChangeEnd(..)
+    | ModifierEnd(..)
+    | RestrictionEnd(..)
+    | CooldownModifierStarts(..)
+    | CooldownModifierEnds(..)
+    | ProcDue(..)
+    | StartHeld
+    | RepeatHeld
+    | WindowEnd(..)
+    | ChargeLevel(..)
+    | Tick(..) -> False
+  }
 }
 
 /// Whether the timer waits for the start or the end of the caster's own change `source`: a

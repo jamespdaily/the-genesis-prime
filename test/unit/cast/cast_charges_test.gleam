@@ -34,11 +34,6 @@ fn holding(most most: Int) -> cast_state.Caster {
   })
 }
 
-/// The ids of the messages the effects write, in order.
-fn written_ids(effects effects: List(cast_state.Effect)) -> List(Int) {
-  list.map(support.writes(effects:), fn(frame) { frame.message_id })
-}
-
 fn position_of(ids ids: List(Int), id id: Int) -> Int {
   case list.key_find(list.index_map(ids, fn(found, at) { #(found, at) }), id) {
     Ok(at) -> at
@@ -58,7 +53,7 @@ pub fn a_cast_that_spends_the_last_charge_sends_0x914_after_the_cast_result_test
     )
   assert support.refusal_results(effects:) == []
     as "a press with a charge held is accepted"
-  let ids = written_ids(effects:)
+  let ids = support.written_ids(effects:)
   let confirmed = position_of(ids:, id: spell_cast_confirmed.message_id)
   let told = position_of(ids:, id: ability_charges.message_id)
   assert confirmed >= 0 as "the press is confirmed (0x7fd)"
