@@ -45,11 +45,6 @@ import tools/owned_test
 /// The ten item ids of a send: 80 raw bytes, all 0 for a plain mail.
 const no_items = <<0:size(640)>>
 
-/// The bits of a wide text of these characters.
-fn text_bits(text text: String) -> List(#(Int, Int)) {
-  message_support.wide_text_bits(units: message_support.basic_units(text))
-}
-
 /// The widths of the client's writer 0x140089b50, in its order. The ten item ids are 640 bits,
 /// the first byte the lowest.
 fn send_bits(
@@ -63,8 +58,8 @@ fn send_bits(
   items items: Int,
 ) -> List(#(Int, Int)) {
   list.flatten([
-    text_bits(text: recipient),
-    text_bits(text: realm),
+    message_support.basic_text_bits(text: recipient),
+    message_support.basic_text_bits(text: realm),
     subject,
     body,
     [#(64, gift), #(64, 0), #(2, speed), #(32, unit), #(640, items)],
@@ -78,8 +73,8 @@ pub fn mail_codec_send_vector_test() -> Nil {
     body: message_support.packed(send_bits(
       recipient: "Ab Cd",
       realm: "Realm",
-      subject: text_bits(text: "Hi"),
-      body: text_bits(text: "Hello there"),
+      subject: message_support.basic_text_bits(text: "Hi"),
+      body: message_support.basic_text_bits(text: "Hello there"),
       gift: 0,
       speed: 1,
       unit: 0,
@@ -108,8 +103,8 @@ pub fn mail_codec_send_vector_test() -> Nil {
     body: message_support.packed(send_bits(
       recipient: "Zed",
       realm: "",
-      subject: text_bits(text: "S"),
-      body: text_bits(text: ""),
+      subject: message_support.basic_text_bits(text: "S"),
+      body: message_support.basic_text_bits(text: ""),
       gift: 18_446_744_073_709_551_615,
       speed: 3,
       unit: 4_294_967_295,
@@ -152,8 +147,8 @@ pub fn mail_codec_overlong_text_decodes_test() -> Nil {
         body: message_support.packed(send_bits(
           recipient: "Zed",
           realm: "",
-          subject: text_bits(text: subject),
-          body: text_bits(text: body),
+          subject: message_support.basic_text_bits(text: subject),
+          body: message_support.basic_text_bits(text: body),
           gift: 0,
           speed: 0,
           unit: 0,
@@ -186,8 +181,8 @@ fn entry_bits(entry entry: MailEntry) -> List(#(Int, Int)) {
       #(32, entry.sender_type),
       #(14, entry.text_value),
     ],
-    text_bits(text: entry.subject),
-    text_bits(text: entry.body),
+    message_support.basic_text_bits(text: entry.subject),
+    message_support.basic_text_bits(text: entry.body),
     [
       #(21, entry.subject_text_id),
       #(21, entry.body_text_id),
@@ -406,10 +401,10 @@ pub fn mail_codec_unknown_mail_frame_is_unhandled_test() -> Nil {
   // The control: a whole 0x168 is taken, not unhandled.
   let whole =
     message_support.packed(send_bits(
-      recipient: "Zed",
+      recipient: "Zed Ash",
       realm: "",
-      subject: text_bits(text: "S"),
-      body: text_bits(text: "B"),
+      subject: message_support.basic_text_bits(text: "S"),
+      body: message_support.basic_text_bits(text: "B"),
       gift: 0,
       speed: 0,
       unit: 0,

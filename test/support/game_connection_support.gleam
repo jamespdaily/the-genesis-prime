@@ -282,41 +282,10 @@ pub fn answer(
   feed(state:, event: step.OwnEvent(step.Answered(ask: ask.ask, outcome:)))
 }
 
-/// The connection after the map took the player (`taken` is the join's ask): the step of the
-/// map's answer, as the entry wrote it, with the state after the entry's one store ask, the read
-/// of the character's due mail (`mail.inbox_request`), answered with no mail, which sends nothing.
-/// A test that holds the ask itself uses `map_joined`.
-pub fn map_took(
-  state state: game_connection.State,
-  taken taken: ConnectionStep(Request),
-) -> #(game_connection.State, ConnectionStep(Request)) {
-  let #(state, entered) = map_joined(state:, taken:)
-  #(inbox_answered(state:, entered:), entered)
-}
-
-/// `state` after the read of the character's due mail that `entered` ends in is answered with no
-/// mail, which sends nothing; `state` when `entered` asks nothing of the kind.
-pub fn inbox_answered(
-  state state: game_connection.State,
-  entered entered: ConnectionStep(Request),
-) -> game_connection.State {
-  case support.asked(entered) {
-    Some(ask) ->
-      case ask.request {
-        AskStore(store.Mail(store.ListDueMail(..))) ->
-          answer(
-            state:,
-            taken: entered,
-            outcome: step.Answer(FromStore(store.ForMail(store.DueMail([])))),
-          ).0
-        AskStore(_) | AskGame(_) | AskHandOff(_) | AskSessions(_) -> state
-      }
-    None -> state
-  }
-}
-
-/// The map's answer to the join, taken: the entry, which ends in the read of the character's
-/// due mail.
+/// The map's answer to the join, taken: the entry as it wrote it. The entry's one store ask, the
+/// read of the character's due mail (`mail.inbox_request`), is answered with no mail by the unit
+/// driver, which sends nothing; a test that holds the ask itself calls
+/// `unit_driver.leave_the_inbox_to_the_test` first.
 pub fn map_joined(
   state state: game_connection.State,
   taken taken: ConnectionStep(Request),
@@ -1038,7 +1007,7 @@ pub fn entered_saved(
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) =
     joining_saved(in_character_select:, character:, saved_health:)
-  map_took(state:, taken:)
+  map_joined(state:, taken:)
 }
 
 /// `in_character_select` after the store gave `character` with the experience its
@@ -1149,7 +1118,7 @@ pub fn entered_with_items(
       quests: [],
       items:,
     )
-  map_took(state:, taken:).0
+  map_joined(state:, taken:).0
 }
 
 /// The connection after the store gave the tests' character these quest rows and
@@ -1175,7 +1144,7 @@ pub fn entered_under(
       saved_experience: None,
       quests:,
     )
-  map_took(state:, taken:)
+  map_joined(state:, taken:)
 }
 
 /// The connection after the store gave the tests' character exactly these items and
@@ -1193,7 +1162,7 @@ pub fn entered_with_items_and_quests(
       quests:,
       items:,
     )
-  map_took(state:, taken:).0
+  map_joined(state:, taken:).0
 }
 
 /// The connection in the world, with its burst taken, for a character whose
@@ -1210,7 +1179,7 @@ pub fn in_world_holding(
       quests: [],
       items:,
     )
-  map_took(state:, taken:).0
+  map_joined(state:, taken:).0
 }
 
 /// The tests' player's health at full: 736, the Engineer's level 1 maximum
@@ -1299,7 +1268,7 @@ pub fn in_world_as_exile_holding(
       saved_experience: None,
       quests:,
     )
-  map_took(state:, taken:).0
+  map_joined(state:, taken:).0
 }
 
 /// The connection in the world, with its burst taken, made with the
@@ -1415,7 +1384,7 @@ pub fn entered_stocking_with_quests(
         ),
       ),
     )
-  map_took(state:, taken:).0
+  map_joined(state:, taken:).0
 }
 
 /// The client's 0x00BE for the stock position and the quantity of lots (`vendor_purchase`),
@@ -2727,7 +2696,7 @@ pub fn entered_as_with_quests_in(
       saved_experience: None,
       quests:,
     )
-  map_took(state:, taken:)
+  map_joined(state:, taken:)
 }
 
 /// `entered_with_quests_on` for a character whose store holds these items besides the
@@ -2748,7 +2717,7 @@ pub fn entered_with_quests_and_items_on(
       quests:,
       items: list.append(world_entry_support.novice_items(character:), items),
     )
-  map_took(state:, taken:)
+  map_joined(state:, taken:)
 }
 
 /// `entered_with_quests_and_items_on` with the development commands on, for a character that
@@ -2804,7 +2773,7 @@ pub fn entered_with_dev_commands(
         ),
       ),
     )
-  map_took(state:, taken:).0
+  map_joined(state:, taken:).0
 }
 
 /// The Medic of these tables in the world, whose log holds these quests.
@@ -2821,7 +2790,7 @@ pub fn medic_in_holding(
       saved_experience: None,
       quests:,
     )
-  map_took(state:, taken:).0
+  map_joined(state:, taken:).0
 }
 
 /// The place of the Stalker's Stealth in its ability bag: Spell4 46073, whose press

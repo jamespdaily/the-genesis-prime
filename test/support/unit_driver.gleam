@@ -41,6 +41,7 @@ import genesis_prime/platform/step/step.{
   type Effect, type Event, type Input, type Now, Effects, EffectsThenAsk, Input,
   OwnEffect, OwnEvent, Watch, Woken,
 }
+import genesis_prime/platform/store/store
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange.{
   type Answer, type LinkMail, type Message, type Request, type StaySent,
@@ -182,6 +183,7 @@ fn hosted(
   let #(state, taken) = game_connection.step(run.state, input)
   let run = Run(..run, state:)
   let run = host_stepped(run:, taken:)
+  let run = inbox_answered(run:, taken:, now: input.now)
   // The map answers a leave to the host and tells the unit it was taken out (`Left`), as one
   // step; a map that is not running or ended before it answered ends the unit's map for a unit
   // that has left.
@@ -189,6 +191,53 @@ fn hosted(
     Some(held) ->
       after_the_leave(run:, held:, now: input.now, event: input.event)
     None -> run
+  }
+}
+
+/// The entry's one store ask, the read of the character's due mail, answered with no mail, which
+/// sends nothing: the driver has no store, and the shell takes no input while an ask is out. A test
+/// that answers the ask itself says so with `leave_the_inbox_to_the_test`.
+fn inbox_answered(
+  run run: Run,
+  taken taken: ConnectionStep(Request),
+  now now: Now,
+) -> Run {
+  use <- bool.guard(
+    when: result.is_ok(recall_dynamic("the inbox is left to the test")),
+    return: run,
+  )
+  case inbox_answer(taken:) {
+    Some(event) -> {
+      let #(state, answered) =
+        game_connection.step(run.state, Input(now:, event:))
+      host_stepped(run: Run(..run, state:, ask: None), taken: answered)
+    }
+    None -> run
+  }
+}
+
+/// The event that answers the entry's read of the character's due mail with no mail, when `taken`
+/// ends in that ask.
+pub fn inbox_answer(
+  taken taken: ConnectionStep(Request),
+) -> Option(Event(ConnectionEvent(Message, Answer))) {
+  case taken {
+    EffectsThenAsk(
+      ask: step.Ask(
+        request: connection_exchange.AskStore(store.Mail(store.ListDueMail(..))),
+        ..,
+      ) as ask,
+      ..,
+    ) ->
+      Some(
+        OwnEvent(step.Answered(
+          ask: ask.ask,
+          outcome: step.Answer(
+            connection_exchange.FromStore(store.ForMail(store.DueMail([]))),
+          ),
+        )),
+      )
+    EffectsThenAsk(..) | Effects(..) -> None
   }
 }
 
@@ -657,6 +706,12 @@ fn remember_join(run run: Run, ask ask: Option(Ask(Request))) -> Run {
     }
     Some(_) | None -> run
   }
+}
+
+/// The entry's read of the due mail is no longer answered by the driver for the rest of this test:
+/// the test holds the ask and answers it.
+pub fn leave_the_inbox_to_the_test() -> Nil {
+  replace_dynamic("the inbox is left to the test", True)
 }
 
 /// The rules the units of this test are made and stepped with from now on, which are those of the

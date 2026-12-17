@@ -14,7 +14,6 @@ import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/result
-import gleam/string
 
 /// What the server wrote in answer to an action, each message kind decoded in the order it came,
 /// and every frame as it came.
@@ -61,8 +60,9 @@ pub fn send(
   subject subject: String,
   body body: String,
 ) -> #(Answer, BitArray) {
-  sent(
+  asked(
     game:,
+    have:,
     message_id: mail_send.message_id,
     encoded: mail_send.encode(
       MailSend(
@@ -78,7 +78,6 @@ pub fn send(
       ),
     ),
   )
-  read_answer(game:, have:)
 }
 
 /// Opens the mails: what the server wrote up to its pong.
@@ -87,12 +86,12 @@ pub fn open(
   have have: BitArray,
   mail_ids mail_ids: List(Int),
 ) -> #(Answer, BitArray) {
-  sent(
+  asked(
     game:,
+    have:,
     message_id: mail_open.message_id,
     encoded: mail_open.encode(MailOpen(mail_ids:)),
   )
-  read_answer(game:, have:)
 }
 
 /// Deletes the mails: what the server wrote up to its pong.
@@ -101,12 +100,12 @@ pub fn delete(
   have have: BitArray,
   mail_ids mail_ids: List(Int),
 ) -> #(Answer, BitArray) {
-  sent(
+  asked(
     game:,
+    have:,
     message_id: mail_delete.message_id,
     encoded: mail_delete.encode(MailDelete(mail_ids:)),
   )
-  read_answer(game:, have:)
 }
 
 /// What the server wrote up to its pong, decoded.
@@ -118,20 +117,15 @@ pub fn read_answer(
   #(answer_in(frames:), have)
 }
 
-/// Sends the encoded message as a world message.
-fn sent(
+/// Sends the encoded message as a world message and reads what the server wrote up to its pong.
+/// An encode that fails is the bot's own fault, which stops it.
+fn asked(
   game game: Game,
+  have have: BitArray,
   message_id message_id: Int,
   encoded encoded: Result(BitArray, error),
-) -> Nil {
-  game_client.send_world(game:, message_id:, body: body_of(encoded))
-}
-
-/// The bytes of an encoded message. An encode that fails is the bot's own fault, which stops it.
-fn body_of(encoded: Result(BitArray, error)) -> BitArray {
-  case encoded {
-    Ok(body) -> body
-    Error(error) ->
-      panic as { "a mail message encodes: " <> string.inspect(error) }
-  }
+) -> #(Answer, BitArray) {
+  let assert Ok(body) = encoded as "a mail message encodes"
+  game_client.send_world(game:, message_id:, body:)
+  read_answer(game:, have:)
 }

@@ -605,7 +605,12 @@ pub fn entry_of(
       True -> base_flags + read_flag
       False -> base_flags
     },
-    sender_realm_id: own_realm,
+    // A sender who is gone (the account's character was deleted) is no identity at all: 0 in
+    // both fields, a marked guess, since the client's reader takes any value.
+    sender_realm_id: case stored.sender_id {
+      Some(_) -> own_realm
+      None -> 0
+    },
     sender_character_id: case stored.sender_id {
       Some(sender_id) -> sender_id
       None -> 0

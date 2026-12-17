@@ -20,6 +20,7 @@
 ////   the place saved first, and a whole frame the server does not know is logged as unhandled.
 
 import connection/game_connection_dev_command_store_support as store_support
+import connection/intent_support
 import genesis_prime/character/character_name
 import genesis_prime/character/mail/mail
 import genesis_prime/connection/connection as game_connection
@@ -37,7 +38,6 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/unit/exchange as unit_exchange
-import gleam/bit_array
 import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Stored, Stored}
@@ -45,6 +45,7 @@ import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import support/mail_store_support
 import support/mail_support
+import support/unit_driver
 import tools/owned_test
 
 /// The result the client names for a mail the store does not hold (`Mail_DoesNotExist`).
@@ -63,11 +64,6 @@ fn answered_by_store(
   )
 }
 
-/// The ask of the step as the store's request.
-fn store_asked(taken taken: ConnectionStep(_)) -> store.Request {
-  store_support.store_request(request: support.ask_request(taken))
-}
-
 /// The stored character as the next login loads it.
 fn loaded(stored stored: Stored) -> store.Character {
   let assert ForWorld(CharacterLoaded(character:, ..)) =
@@ -82,6 +78,7 @@ fn loaded(stored stored: Stored) -> store.Character {
 /// The sender in the world as the store holds it: its own id, its name and the credits its rows
 /// hold, with the entry's one ask, the read of its due mail, answered by the store.
 fn sender_in_the_world(stored stored: Stored) -> game_connection.State {
+  unit_driver.leave_the_inbox_to_the_test()
   let character = loaded(stored:)
   let #(state, joining) =
     support.joining_holding_currencies(
@@ -109,8 +106,15 @@ fn sender_in_the_world(stored stored: Stored) -> game_connection.State {
 /// The recipient's play: the character the store holds enters the world, and the store answers
 /// the entry's read of its due mail. Gives the connection and the frames the answer wrote.
 fn played(stored stored: Stored) -> #(game_connection.State, List(Frame)) {
-  let #(state, entered) = support.entered_as(loaded(stored:))
-  assert store_asked(taken: entered)
+  unit_driver.leave_the_inbox_to_the_test()
+  let #(state, joining) =
+    support.joining_saved(
+      in_character_select: support.in_select(),
+      character: loaded(stored:),
+      saved_health: None,
+    )
+  let #(state, entered) = support.map_joined(state:, taken: joining)
+  assert store_support.store_request(request: support.ask_request(entered))
     == mail.inbox_request(character_id: stored.character_id)
     as "the entry ends in the read of the character's due mail"
   let #(state, listed) = answered_by_store(state:, stored:, taken: entered)
@@ -119,17 +123,13 @@ fn played(stored stored: Stored) -> #(game_connection.State, List(Frame)) {
   #(state, support.heard(taken: listed, cipher: support.keyed()))
 }
 
-/// The account of a second character, which no connection holds.
-fn other_account(stored stored: Stored) -> store.AccountId {
-  account_store_support.insert_account(
-    store: stored.store,
-    login_name: "login-2",
-  )
-}
-
 /// The recipient: a character of another account, named as the tests' sends name it.
 fn recipient_of(stored stored: Stored) -> Stored {
-  let account = other_account(stored:)
+  let account =
+    account_store_support.insert_account(
+      store: stored.store,
+      login_name: "login-2",
+    )
   let assert CharacterCreated(character_id:) =
     account_store_support.create_holding(
       store: stored.store,
@@ -201,7 +201,10 @@ fn serving(
         as "the connection asked the store more often than the test allows"
       assert support.heard(taken:, cipher: support.keyed()) == []
         as "nothing is written to the client before the last answer"
-      let asked = [store_asked(taken:), ..asked]
+      let asked = [
+        store_support.store_request(request: support.ask_request(taken)),
+        ..asked
+      ]
       let #(state, next) = answered_by_store(state:, stored:, taken:)
       serving(state:, stored:, taken: next, most:, asked:)
     }
@@ -228,6 +231,7 @@ fn arrivals(taken taken: ConnectionStep(_)) -> List(MailEntry) {
 
 pub fn mail_rule_inbox_ask_follows_the_join_test() -> Nil {
   use <- owned_test.run(60_000)
+  unit_driver.leave_the_inbox_to_the_test()
   let #(_, taken) = support.entered()
   assert list.contains(
     rule_support.effects_of(taken),
@@ -331,7 +335,7 @@ pub fn game_connection_mail_send_open_delete_relog_test() -> Nil {
     )
     == credits - mail_support.cost()
     as "the store took the cost with the write"
-  let assert [mail_row, _later_row] =
+  let assert [_later_row, mail_row] =
     mail_store_support.rows(store: sender.store)
     as "the send wrote one row, beside the seeded one"
   assert mail_row
@@ -429,9 +433,21 @@ pub fn game_connection_mail_bad_bytes_test() -> Nil {
     #("a send with an empty body", mail_send.message_id, <<>>),
     #("an open with an empty body", mail_open.message_id, <<>>),
     #("a delete with an empty body", mail_delete.message_id, <<>>),
-    #("a send without its last byte", mail_send.message_id, cut(send)),
-    #("an open of two ids with one", mail_open.message_id, cut(open)),
-    #("a delete of two ids with one", mail_delete.message_id, cut(delete)),
+    #(
+      "a send without its last byte",
+      mail_send.message_id,
+      intent_support.cut_short(send),
+    ),
+    #(
+      "an open of two ids with one",
+      mail_open.message_id,
+      intent_support.cut_short(open),
+    ),
+    #(
+      "a delete of two ids with one",
+      mail_delete.message_id,
+      intent_support.cut_short(delete),
+    ),
   ]
   list.each(rows, fn(row) {
     let #(what, message_id, body) = row
@@ -463,7 +479,7 @@ pub fn game_connection_mail_bad_bytes_test() -> Nil {
         body: send,
       ),
     )
-  assert store_asked(taken:)
+  assert store_support.store_request(request: support.ask_request(taken))
     == store.Friendships(
       store.FindCharacterByName(folded_name: character_name.fold(
         name: mail_support.recipient,
@@ -480,11 +496,4 @@ pub fn game_connection_mail_bad_bytes_test() -> Nil {
     )
   assert rule_support.asked(taken) != None && !rule_support.stops(taken)
     as "the whole open is taken"
-}
-
-/// The body without its last byte.
-fn cut(body body: BitArray) -> BitArray {
-  let assert Ok(cut) = bit_array.slice(body, 0, bit_array.byte_size(body) - 1)
-    as "the whole body is more than a byte"
-  cut
 }
