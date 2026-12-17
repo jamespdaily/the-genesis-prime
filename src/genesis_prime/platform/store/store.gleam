@@ -699,7 +699,7 @@ pub type ChatRequest {
   )
   /// The character leaves the channel. When it was the owner, ownership passes to a moderator,
   /// else to the member who joined first (the lowest character id when they joined at one
-  /// instant); a channel left with no member is deleted. Answered with `ChatDone`, or
+  /// instant); a channel left with no member is deleted. Answered with `ChatLeft`, or
   /// `ChatRefused` with `ChatChannelDoesNotExist` or `NotChatMember`.
   LeaveChatChannel(character_id: CharacterId, channel_id: Int)
   /// The owner or a moderator removes the target from the channel (bezgelor's lead, see the

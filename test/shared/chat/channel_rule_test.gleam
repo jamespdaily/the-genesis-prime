@@ -13,7 +13,7 @@
 
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{
-  type ChatMember, AlreadyChatMember, ChatChannelDoesNotExist,
+  type ChatMember, type ChatRefusal, AlreadyChatMember, ChatChannelDoesNotExist,
   ChatConstraintRefused, ChatJoined, ChatLeft, ChatMember, ChatMembers,
   ChatMembership, ChatNoPermission, ChatRefused, InvalidChatTarget,
   JoinChatChannel, LeaveChatChannel, ListChatMembers, NotChatMember,
@@ -32,6 +32,7 @@ import gleam/string
 import qcheck
 import tools/coverage/gaps
 import tools/owned_test
+import unitest
 
 fn ann() -> channel_rule.Asker {
   Asker(character_id: store.character_id(1), name: "Ann")
@@ -381,26 +382,45 @@ pub fn a_refusal_the_store_cannot_give_for_a_request_is_logged_and_not_told_test
     InvalidChatTarget,
     TooManyChatChannels,
   ]
-  let logged_not_told = fn(settled: Settled, reason: String) {
-    assert settled.tells == [] as reason
-    assert option.is_some(settled.error) as reason
+  let logged_not_told = fn(
+    settled: Settled,
+    request: String,
+    refusal: ChatRefusal,
+  ) {
+    assert settled.tells == []
+      as {
+        request
+        <> " answered "
+        <> string.inspect(refusal)
+        <> ": nothing is told"
+      }
+    assert option.is_some(settled.error)
+      as {
+        request
+        <> " answered "
+        <> string.inspect(refusal)
+        <> ": an error is logged"
+      }
   }
   list.each(join_cannot, fn(refusal) {
     logged_not_told(
       settled_join(typed: "Guild", answer: ChatRefused(refusal)),
-      "a join answered " <> string.inspect(refusal),
+      "a join",
+      refusal,
     )
   })
   list.each(leave_cannot, fn(refusal) {
     logged_not_told(
       settled_leave(answer: ChatRefused(refusal), online: dict.new()),
-      "a leave answered " <> string.inspect(refusal),
+      "a leave",
+      refusal,
     )
   })
   list.each(every, fn(refusal) {
     logged_not_told(
       settled_list(answer: ChatRefused(refusal)),
-      "a list answered " <> string.inspect(refusal),
+      "a list",
+      refusal,
     )
   })
 }
@@ -573,6 +593,7 @@ pub fn a_list_for_a_non_member_or_a_missing_channel_is_refused_as_left_test() ->
 
 pub fn the_channel_rules_gaps_are_in_the_coverage_gap_list_test() -> Nil {
   use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
   let texts = list.map(channel_rule.gaps(), fn(entry) { entry.missing })
   // A phrase each gap's sentence holds.
   let phrases = [
@@ -588,6 +609,8 @@ pub fn the_channel_rules_gaps_are_in_the_coverage_gap_list_test() -> Nil {
     assert list.count(texts, string.contains(_, phrase)) == 1
       as { "one gap names " <> phrase }
   })
+  assert gaps.breaches(entries: channel_rule.gaps()) == []
+    as "each gap is whole and holds no change-log word"
   list.each(channel_rule.gaps(), fn(entry) {
     assert list.contains(gaps.registry(), entry)
       as { "the coverage list holds: " <> entry.missing }
