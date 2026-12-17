@@ -53,6 +53,9 @@ import genesis_prime/data/message/chat_channel_result.{
   NotInGroup,
 }
 import genesis_prime/data/message/chat_format.{type ChatFormat}
+import genesis_prime/data/message/chat_format_item_guid
+import genesis_prime/data/message/chat_format_item_record
+import genesis_prime/data/message/chat_item_record.{type ChatItemRecord}
 import genesis_prime/data/message/chat_line.{ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{ChatResult}
@@ -68,6 +71,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type Address, type ConnectionId, type WatchId,
 }
+import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/chat/chat_frame
 import genesis_prime/shared/chat/chat_tell.{
@@ -143,9 +147,15 @@ pub type Zone {
 /// A whisper sent and not yet answered, by the speaker's own number: the slot
 /// the client keeps the line in, the target's name as sent, which 0x1d9 names,
 /// and whether it has a text: an empty whisper is answered only when its target
-/// is not found.
+/// is not found. `items` are the records of the links in it, which the speaker's own 0x1c2 carries
+/// when the target answers.
 pub type PendingWhisper {
-  PendingWhisper(chat_message_id: Int, target_name: List(Int), with_text: Bool)
+  PendingWhisper(
+    chat_message_id: Int,
+    target_name: List(Int),
+    with_text: Bool,
+    items: List(ChatItemRecord),
+  )
 }
 
 /// One player's chat while in the world: who speaks, the channels the server
@@ -326,11 +336,13 @@ pub fn take(
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   dev_commands dev_commands: Bool,
+  items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
   case asked {
-    LineAsked(line:) -> line_sent(chat:, sent: line, tables:, dev_commands:)
+    LineAsked(line:) ->
+      line_sent(chat:, sent: line, tables:, dev_commands:, items:)
     WhisperAsked(whisper:) ->
-      whisper_sent(chat:, sent: whisper, realm_name:, connection:)
+      whisper_sent(chat:, sent: whisper, realm_name:, connection:, items:)
   }
 }
 
@@ -349,6 +361,7 @@ fn whisper_sent(
   sent sent: SendWhisper,
   realm_name realm_name: String,
   connection connection: ConnectionId,
+  items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
   let channel_type = case sent.account {
     1 -> chat_channel.AccountWhisper
@@ -379,18 +392,26 @@ fn whisper_sent(
   case target {
     Error(Nil) -> #(chat, [Send(whisper_failed_frame(sent:))])
     Ok(target_name) -> {
+      let #(formats, records) = linked(formats: sent.formats, items:)
       let line =
         Line(
           channel_type: chat_channel.Whisper,
           channel_id: 0,
           text: sent.text,
-          formats: sent.formats,
+          formats:,
         )
       let folded_target = character_name.fold(name: target_name)
       case folded_target == folded(chat) {
-        True -> #(chat, whisper_to_oneself(chat:, sent:, line:))
+        True -> #(chat, whisper_to_oneself(chat:, sent:, line:, records:))
         False ->
-          whisper_to_another(chat:, sent:, line:, folded_target:, connection:)
+          whisper_to_another(
+            chat:,
+            sent:,
+            line:,
+            records:,
+            folded_target:,
+            connection:,
+          )
       }
     }
   }
@@ -403,6 +424,7 @@ fn whisper_to_another(
   chat chat: Chat,
   sent sent: SendWhisper,
   line line: Line,
+  records records: List(ChatItemRecord),
   folded_target folded_target: String,
   connection connection: ConnectionId,
 ) -> #(Chat, List(Effect)) {
@@ -419,6 +441,7 @@ fn whisper_to_another(
           chat_message_id: sent.chat_message_id,
           target_name: sent.target_name,
           with_text: sent.text != [],
+          items: records,
         ),
       ),
     ),
@@ -443,6 +466,7 @@ fn whisper_to_oneself(
   chat chat: Chat,
   sent sent: SendWhisper,
   line line: Line,
+  records records: List(ChatItemRecord),
 ) -> List(Effect) {
   case sent.text {
     [] -> []
@@ -456,6 +480,7 @@ fn whisper_to_oneself(
         name: chat.speaker.name,
         chat:,
         chat_message_id: sent.chat_message_id,
+        items: records,
       )),
     ]
   }
@@ -519,6 +544,7 @@ fn line_sent(
   sent sent: SendChatLine,
   tables tables: table_store.Tables,
   dev_commands dev_commands: Bool,
+  items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
   let channel_type = chat_channel.from_id(id: sent.channel_type)
   let is_command =
@@ -539,19 +565,26 @@ fn line_sent(
       }
     ])
     Ok(Say) if is_command -> #(chat, [
-      Send(accepted_frame(chat:, chat_message_id: sent.chat_message_id)),
+      Send(
+        accepted_frame(chat:, chat_message_id: sent.chat_message_id, items: []),
+      ),
       ..command_line(text: sent.text, tables:)
     ])
     Ok(reach) -> {
+      let #(formats, records) = linked(formats: sent.formats, items:)
       let line =
         Line(
           channel_type:,
           channel_id: sent.channel_id,
           text: sent.text,
-          formats: sent.formats,
+          formats:,
         )
       #(chat, [
-        Send(accepted_frame(chat:, chat_message_id: sent.chat_message_id)),
+        Send(accepted_frame(
+          chat:,
+          chat_message_id: sent.chat_message_id,
+          items: records,
+        )),
         ..case reach {
           Say -> [
             TellSay(said: chat_tell.Said(speaker: chat.speaker, line:)),
@@ -584,6 +617,99 @@ fn line_sent(
       ])
     }
   }
+}
+
+/// The formats a line is told to its readers with, and the item records the speaker's own 0x1c2
+/// carries, for the links of the line to the items `items` the speaker holds.
+///
+/// A link the client's text makes is a type 9 format, which a reader's client looks up among the
+/// reader's own items and shows as plain text when it is not held (`0x140409330`, case 9). Each
+/// is told as a type 8 format whose record builds the link without a lookup (`0x1404112e0`), and
+/// the speaker's 0x1c2 carries the same record, which its client rewrites the kept line's type 9
+/// format by (`0x140403400`, opcode.0x1c2), one record for each distinct guid because the client
+/// takes the first record of a guid. A type 9 link of a guid the speaker does not hold is
+/// dropped from what readers are told and gets no record: this is the server's choice, with
+/// bezgelor's drop as the lead, because a reader's client would look the guid up among its own
+/// items and could show the reader's own item for a guid that collides. Formats of every other
+/// type are as the speaker sent them.
+fn linked(
+  formats formats: List(ChatFormat),
+  items items: List(store.HeldItem),
+) -> #(List(ChatFormat), List(ChatItemRecord)) {
+  let #(told, records) =
+    list.fold(formats, #([], []), fn(kept, format) {
+      let #(told, records) = kept
+      case format {
+        chat_format.ItemGuid(chat_format_item_guid.ChatFormatItemGuid(
+          start:,
+          end:,
+          item_guid:,
+        )) ->
+          case list.find(items, fn(item) { item.item_guid == item_guid }) {
+            Ok(item) -> {
+              let record = item_record(item)
+              let records = case
+                list.any(records, fn(held: ChatItemRecord) {
+                  held.item_guid == item_guid
+                })
+              {
+                True -> records
+                False -> [record, ..records]
+              }
+              #(
+                [
+                  chat_format.ItemRecord(
+                    chat_format_item_record.ChatFormatItemRecord(
+                      start:,
+                      end:,
+                      item: record,
+                    ),
+                  ),
+                  ..told
+                ],
+                records,
+              )
+            }
+            Error(Nil) -> kept
+          }
+        chat_format.Kind0(..)
+        | chat_format.Kind1(..)
+        | chat_format.Kind2(..)
+        | chat_format.Kind3(..)
+        | chat_format.ItemId(..)
+        | chat_format.QuestId(..)
+        | chat_format.ArticleId(..)
+        | chat_format.FilterMask(..)
+        | chat_format.ItemRecord(..)
+        | chat_format.NavigationPoint(..)
+        | chat_format.Kind11(..) -> #([format, ..told], records)
+      }
+    })
+  #(list.reverse(told), list.reverse(records))
+}
+
+/// The record of a held item a link carries (`ReadChatItemRecord` 0x140085790): the guid, the
+/// Item2 id and the random-stat word as message 0x111 carries them
+/// (opcode.0x111.shared_item_random_stats), so the link shows the item as the speaker's bag does.
+/// The crafter's character id is 0, which `BuildChatItemLink` 0x1404112e0 reads as no name lookup. The
+/// rune slots, the 4 + 3x10-bit value, the level-scaling input, the category-143 id and both
+/// lists are what 0x111 sends for an item with none, and the client's code reads no use of
+/// fields 7 and 9 (chat_format_item_record.random_stats).
+fn item_record(item: store.HeldItem) -> ChatItemRecord {
+  chat_item_record.ChatItemRecord(
+    item_guid: item.item_guid,
+    item_id: item.item2_id.value,
+    crafter_character_id: 0,
+    random_stats: item.words.random_stats,
+    rune_slots: 0,
+    field_6: 0,
+    field_7: 0,
+    field_8: 0,
+    field_9: 0,
+    budget_item_id: 0,
+    stat_multipliers: [],
+    socketed_rune_item_ids: [],
+  )
 }
 
 /// What a `!` line on Say does when the setting is on: nothing is told to the
@@ -883,8 +1009,9 @@ fn chat_result_frame(
 fn accepted_frame(
   chat chat: Chat,
   chat_message_id chat_message_id: Int,
+  items items: List(ChatItemRecord),
 ) -> Frame {
-  accepted_as(name: chat.speaker.name, chat:, chat_message_id:)
+  accepted_as(name: chat.speaker.name, chat:, chat_message_id:, items:)
 }
 
 /// 0x1c2 showing `name` as the line's author: the speaker's own for a line, the
@@ -893,12 +1020,14 @@ fn accepted_as(
   name name: String,
   chat chat: Chat,
   chat_message_id chat_message_id: Int,
+  items items: List(ChatItemRecord),
 ) -> Frame {
   let body =
     bit_stream.must(
       ChatLineAccepted(
         chat_message_id:,
         gm: 0,
+        items:,
         name:,
         realm_name: "",
         unit_id: chat.speaker.unit_id,
@@ -1004,6 +1133,7 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
               name:,
               chat:,
               chat_message_id: pending.chat_message_id,
+              items: pending.items,
             )),
           ]
           False -> []

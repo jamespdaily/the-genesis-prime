@@ -1,4 +1,4 @@
--- One title stored for a character: the character `$1` of the account `$2` gets the title `$4`
+-- One title stored for a character: the character `$1` of the account `$2` gets the title `$4`, received at `$5` (unix seconds),
 -- unless it owns it already. It changes only while the character is still held by the login that
 -- asks, that is while its `session_epoch` ($3) is still the one that login was told
 -- (load_character.sql). A row that exists stays as it is, so a title saved again stores
@@ -19,8 +19,8 @@ with allowed as (
     and character.session_epoch = $3
 ),
 written as (
-  insert into character_title (character_id, title_id)
-  select allowed.character_id, $4::int
+  insert into character_title (character_id, title_id, received_unix_seconds)
+  select allowed.character_id, $4::int, $5::bigint
   from allowed
   on conflict (character_id, title_id) do nothing
   returning 1

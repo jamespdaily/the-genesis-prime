@@ -136,8 +136,9 @@ import gleam/string
 /// 282 with the guardian fight (one Medic against one Crystal Guardian on a server of its own). The bot plays on a real connection to a server of its own, which no layer below holds.
 /// 283 and 284 with the spell sweep's Caster-kind lines: one test holds the 22 abilities that found no unit at the baseline's first form to the answer cast or effect, one holds every line that still answers no target to a reason from the client's rows. Each reads the run of the six classes' bots on a real connection to the ring's creature, which no layer below holds.
 /// 285 with the chat channels: two bots on a real connection are each joined to every channel the server serves, and a Trade line of one reaches the other, which no layer below holds.
-/// 286 with plain mail: three bots on a real connection each, one sends a plain mail to a character in the world and to one that is away, the first is told by a 0x05A3 and the second finds the mail in its login's, and each opens and deletes it. No layer below holds the sockets, the registry's watch that tells the recipient in the world, and the store's rows kept across the recipient's login together.
-pub const ceiling = 286
+/// 286 with the challenge: a bot on a real connection enters a zone with a challenge, starts it with the client's 0xC5 and kills its target, and the server writes the log, the active record, the tier results and the reward track entry in the order the client reads them. No layer below holds the kill's credit from the unit to the character and the frames written to the socket together.
+/// 287 with plain mail: three bots on a real connection each, one sends a plain mail to a character in the world and to one that is away, the first is told by a 0x05A3 and the second finds the mail in its login's, and each opens and deletes it. No layer below holds the sockets, the registry's watch that tells the recipient in the world, and the store's rows kept across the recipient's login together.
+pub const ceiling = 287
 
 /// A function that starts the server's listener or application.
 pub type Starter {

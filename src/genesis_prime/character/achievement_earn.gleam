@@ -97,10 +97,14 @@
 ////   two events are the character's own is a guess of this server.
 //// - **A guild row** (flags bit 4) is refused: the client adds its points to the guild's, and the
 ////   server holds no guild's list. A hidden row (flags bit 2) ticks like any other.
+//// - **A title** is named by `Achievement.characterTitleId` (228 rows; 226 are not a guild's):
+////   the entries a batch completes name the titles to grant (`titles_of`), which the character
+////   asks the store for after the answer to the save of the entries.
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the slots
 ////   and the counters of each subject and the bits of each achievement's slots.
 
 import genesis_prime/character/quest/quest
+import genesis_prime/character/title_grant
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
 import genesis_prime/data/table/creature2
@@ -760,6 +764,70 @@ pub fn applied(
   list.filter(held, fn(entry) { !list.contains(changed, entry.achievement_id) })
   |> list.append(changes)
   |> list.sort(fn(a, b) { int.compare(a.achievement_id, b.achievement_id) })
+}
+
+/// An achievement that names a title: the earned achievement and the CharacterTitle its
+/// `characterTitleId` names.
+pub type EarnedTitle {
+  EarnedTitle(achievement_id: Int, title_id: Int)
+}
+
+/// The titles the achievements completed by `changes` name, split by the table and the held set.
+pub type Titled {
+  /// The titles to grant, one for each title id, in ascending achievement id.
+  Titled(
+    grants: List(EarnedTitle),
+    /// The titles no CharacterTitle row holds: the earn grants nothing and is logged once each.
+    missing: List(EarnedTitle),
+  )
+}
+
+/// The titles the achievements that `changes` completed name, `Achievement.characterTitleId`
+/// (a guild's row is not one the client holds, so it names none): a title the table lacks is
+/// `missing`, a title the character owns already (revoked or not) is left out, and a title two
+/// achievements of one earn name is granted for the first of them. Both lists are in ascending
+/// achievement id. Marked guesses of the server: it grants the title at the completion (the client
+/// has no rule that does, and only the 0x18A and 0x18B handlers add to its set), and a revoked title
+/// earned again stays revoked with nothing sent (the client's 0x18A add path would clear the flag).
+/// A play asks it of every achievement it holds, so a title lost after its achievement was saved
+/// is granted at the next play.
+pub fn titles_of(
+  tables tables: table_store.Tables,
+  owned owned: List(store.HeldTitle),
+  changes changes: List(store.HeldAchievement),
+) -> Titled {
+  let named =
+    list.filter_map(changes, fn(entry) {
+      use <- bool.guard(when: entry.completed_filetime == 0, return: Error(Nil))
+      use row <- result.try(achievement.get(
+        tables:,
+        id: AchievementId(entry.achievement_id),
+      ))
+      use <- bool.guard(
+        when: !achievement_book.is_listed(row:) || row.character_title_id == 0,
+        return: Error(Nil),
+      )
+      Ok(EarnedTitle(
+        achievement_id: entry.achievement_id,
+        title_id: row.character_title_id,
+      ))
+    })
+    |> list.sort(fn(a, b) { int.compare(a.achievement_id, b.achievement_id) })
+  let #(_, grants, missing) =
+    list.fold(named, #(set.new(), [], []), fn(so_far, source) {
+      let #(seen, grants, missing) = so_far
+      use <- bool.guard(
+        when: set.contains(seen, source.title_id),
+        return: so_far,
+      )
+      let seen = set.insert(seen, source.title_id)
+      case title_grant.decide(tables:, owned:, title_id: source.title_id) {
+        title_grant.Granted -> #(seen, [source, ..grants], missing)
+        title_grant.AlreadyOwned -> #(seen, grants, missing)
+        title_grant.NoSuchTitle -> #(seen, grants, [source, ..missing])
+      }
+    })
+  Titled(grants: list.reverse(grants), missing: list.reverse(missing))
 }
 
 /// A sentence that says which tick the gate held back because it could not read a prerequisite,

@@ -496,6 +496,10 @@ pub const character_id_makers = [
     "the client's character info request names the character by its number on the wire",
   ),
   #(
+    "src/genesis_prime/character/friendship/friendship.gleam",
+    "the client's add by identity names the character by its number on the wire",
+  ),
+  #(
     "dev/load/load_walk.gleam",
     "a load run's character has a number it picked itself",
   ),
@@ -564,6 +568,7 @@ pub const unit_fact_features = [
   #("character/reward/reward_rotation", [0x07CC]),
   #("character/generic_unlock", [0x0400]),
   #("character/loot_bag", [0x015E]),
+  #("character/challenge/challenge", [0x00C5]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it

@@ -26,6 +26,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/reward_track_entry.{
   type RewardTrackEntry, RewardTrackEntry,
 }
+import genesis_prime/data/message/reward_track_update.{RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{RewardTracksReload}
 import genesis_prime/data/table/id.{PrerequisiteId, RewardTrackId}
 import genesis_prime/data/table/loader/store as table_store
@@ -50,6 +51,10 @@ const pvp_track = 4
 
 /// The RewardTrack row of the PvE contracts (`rewardTrackTypeEnum` 1).
 const pve_track = 5
+
+/// `rewardTrackTypeEnum` of the Challenge tracks (`RewardTrackType.Challenge`, fact
+/// `opcode.0x7cd`'s registrar record), the tracks a completed challenge adds points to.
+const challenge_track_type = 3
 
 /// What `RewardTrack.rewardTrackTypeEnum` names, for the two kinds the window holds: the one
 /// place the server reads that number.
@@ -296,6 +301,11 @@ fn track_costs(
     }),
     Error(TrackNotAlone(track_id:, kind: number_of(kind))),
   )
+  costs_of(row:)
+}
+
+/// The costs of a track row's milestones, as the client's reader keeps them.
+fn costs_of(row row: reward_track.RewardTrack) -> Result(List(Int), Unproven) {
   milestones_of(costs: [
     row.reward_point_cost00,
     row.reward_point_cost01,
@@ -308,7 +318,7 @@ fn track_costs(
     row.reward_point_cost08,
     row.reward_point_cost09,
   ])
-  |> result.map_error(fn(error) { CostsRefused(track_id:, error:) })
+  |> result.map_error(fn(error) { CostsRefused(track_id: row.id, error:) })
 }
 
 /// The class and faction of each character a player can make: the enabled CharacterCreation
@@ -438,20 +448,12 @@ pub fn entries(
 ) -> Result(List(RewardTrackEntry), Unproven) {
   list.try_map(contract_tracks, fn(track) {
     let #(track_id, _) = track
-    use reward_ids <- result.map(
-      milestone_costs(tables:, reward_track_id: track_id)
-      |> list.index_map(fn(_, milestone) { milestone })
-      |> list.try_map(fn(milestone) {
-        use rewards <- result.map(candidates(
-          tables:,
-          track_id:,
-          milestone:,
-          class_id: owner.class_id,
-          faction_id: owner.faction_id,
-        ))
-        rotation.at(rotation: rewards, turn: owner.character_number)
-      }),
-    )
+    use reward_ids <- result.map(reward_ids_of(
+      tables:,
+      owner:,
+      track_id:,
+      costs: milestone_costs(tables:, reward_track_id: track_id),
+    ))
     let #(points, claimed_milestones) = case
       list.find(held, fn(row) { row.reward_track_id == track_id })
     {
@@ -467,6 +469,70 @@ pub fn entries(
       active: 1,
     )
   })
+}
+
+/// The reward id of each milestone of a track: the one the character's turn picks among the rows
+/// the milestone may give its class and faction.
+fn reward_ids_of(
+  tables tables: table_store.Tables,
+  owner owner: TrackOwner,
+  track_id track_id: Int,
+  costs costs: List(Int),
+) -> Result(List(Int), Unproven) {
+  list.index_map(costs, fn(_, milestone) { milestone })
+  |> list.try_map(fn(milestone) {
+    use rewards <- result.map(candidates(
+      tables:,
+      track_id:,
+      milestone:,
+      class_id: owner.class_id,
+      faction_id: owner.faction_id,
+    ))
+    rotation.at(rotation: rewards, turn: owner.character_number)
+  })
+}
+
+/// The entry for 0x07CD of a Challenge track (type 3) holding the points the character has earned
+/// in it, with no milestone claimed and the active bit set: the client makes the entry the active
+/// track of its type, and a challenge track is not a kind the server judges alone (`track_costs`),
+/// so its costs and rewards are read here from the row. The claimed mask and the active bit are
+/// guesses.
+pub fn challenge_entry(
+  tables tables: table_store.Tables,
+  owner owner: TrackOwner,
+  reward_track_id track_id: Int,
+  points points: Int,
+) -> Result(RewardTrackEntry, Unproven) {
+  use row <- result.try(
+    reward_track.get(tables:, id: RewardTrackId(track_id))
+    |> result.replace_error(TrackMissing(track_id:)),
+  )
+  use <- bool.guard(
+    row.reward_track_type_enum != challenge_track_type,
+    Error(TrackOfAnotherKind(
+      track_id:,
+      found: row.reward_track_type_enum,
+      wanted: challenge_track_type,
+    )),
+  )
+  use costs <- result.try(costs_of(row:))
+  use reward_ids <- result.map(reward_ids_of(tables:, owner:, track_id:, costs:))
+  RewardTrackEntry(
+    reward_track_id: track_id,
+    points:,
+    claimed_milestones: 0,
+    field_5: 0,
+    reward_ids:,
+    active: 1,
+  )
+}
+
+/// The 0x07CD that shows one reward track entry.
+pub fn entry_frame(entry entry: RewardTrackEntry) -> Frame {
+  Frame(
+    message_id: reward_track_update.message_id,
+    body: bit_stream.must(RewardTrackUpdate(entry:), reward_track_update.encode),
+  )
 }
 
 /// A held row the tables do not allow.
@@ -565,7 +631,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Contracts window",
-      missing: "the reward tracks other than the two Contracts ones: the server sends 2 of the 32 RewardTrack rows, so the 8 Loyalty, 21 Challenge and 1 Zone tracks are not sent, a track's removal (0x7D0) and its progress update (0x7D5) are never sent, and the value a child track's IsUnlocked reads (0x7CD) is sent as 0",
+      missing: "the reward tracks other than the two Contracts ones: the reload sends 2 of the 32 RewardTrack rows, so the 8 Loyalty and 1 Zone tracks are not sent, a Challenge track (one of the 21 Challenge tracks) is sent only as the entry of a completed challenge, a track's removal (0x7D0) and its progress update (0x7D5) are never sent, and the value a child track's IsUnlocked reads (0x7CD) is sent as 0",
     ),
     gap.Entry(
       area: "Contracts window",

@@ -36,8 +36,8 @@ import genesis_prime/platform/store/store.{
   Character, HeldItem, NameStands,
 }
 import genesis_prime/shared/creature/creature_drop
-import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/player_unit
@@ -1036,12 +1036,28 @@ pub fn entry_with_titles(
   character character: Character,
   titles titles: List(store.HeldTitle),
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_with_achievements_and_titles(
+    tables:,
+    character:,
+    achievements: [],
+    titles:,
+  )
+}
+
+/// The play of a character the store holds these achievement rows and these title rows for: the
+/// entry's effects, in order, the character the entry builds and the unit it starts.
+pub fn entry_with_achievements_and_titles(
+  tables tables: table_store.Tables,
+  character character: Character,
+  achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   entry_with_stored_rows(
     tables:,
     character:,
     tradeskills: [],
     schematics: [],
-    achievements: [],
+    achievements:,
     titles:,
     materials: [],
     friendships: [],

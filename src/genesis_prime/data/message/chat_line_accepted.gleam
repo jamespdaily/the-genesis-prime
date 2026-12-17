@@ -4,12 +4,14 @@
 //// Message 0x01C2 (chat_line_accepted), server to client: the answer that
 //// shows the speaker its own line: the slot's id, the name to show (the
 //// speaker's, or the target's for a whisper), its realm name and the speaker's
-//// unit id; the server writes no item record (the item count is 0), so a
-//// line's item links are shown as the client's own type 9 links. Its fields
-//// are listed in `schema.toml` with the client's evidence, and the fact file's
-//// `opcode.0x1c2` names the message.
+//// unit id; the item records, one for each distinct GUID of a type 9 format of
+//// an item the speaker holds, which the client puts in the place of each type
+//// 9 format of that GUID as type 8. Its fields are listed in `schema.toml`
+//// with the client's evidence, and the fact file's `opcode.0x1c2` names the
+//// message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/chat_item_record.{type ChatItemRecord}
 import gleam/result
 
 /// The message's number.
@@ -22,6 +24,7 @@ pub type ChatLineAccepted {
   ChatLineAccepted(
     chat_message_id: Int,
     gm: Int,
+    items: List(ChatItemRecord),
     name: String,
     realm_name: String,
     unit_id: Int,
@@ -35,7 +38,7 @@ pub fn encode(message: ChatLineAccepted) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("chat_message_id", message.chat_message_id, 16)
   |> bit_stream.write_unsigned("gm", message.gm, 1)
-  |> bit_stream.write_constant("item_count", 0, 5)
+  |> bit_stream.write_array("items", message.items, 5, chat_item_record.write)
   |> bit_stream.write_wide_text("name", message.name)
   |> bit_stream.write_wide_text("realm_name", message.realm_name)
   |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
@@ -51,7 +54,11 @@ pub fn decode(body: BitArray) -> Result(ChatLineAccepted, DecodeError) {
     16,
   ))
   use #(gm, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use reader <- result.try(bit_stream.read_constant(reader, "item_count", 5, 0))
+  use #(items, reader) <- result.try(bit_stream.read_array(
+    reader,
+    5,
+    chat_item_record.read,
+  ))
   use #(name, reader) <- result.try(bit_stream.read_wide_text(reader))
   use #(realm_name, reader) <- result.try(bit_stream.read_wide_text(reader))
   use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
@@ -60,6 +67,7 @@ pub fn decode(body: BitArray) -> Result(ChatLineAccepted, DecodeError) {
   Ok(ChatLineAccepted(
     chat_message_id:,
     gm:,
+    items:,
     name:,
     realm_name:,
     unit_id:,

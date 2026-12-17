@@ -158,6 +158,24 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.Trade(cancel:)))
     client_message.InputKeySetRequest(message: request) ->
       ByLink(link.Dropped(dropped.InputKeySet(request:)))
+    client_message.GroupInvite(message: invite) ->
+      ByLink(link.Dropped(dropped.Group(request: dropped.Invites(invite:))))
+    client_message.GroupRequestJoin(message: request) ->
+      ByLink(link.Dropped(dropped.Group(request: dropped.AsksToJoin(request:))))
+    client_message.GroupInviteResponse(message: response) ->
+      ByLink(
+        link.Dropped(dropped.Group(request: dropped.AnswersInvite(response:))),
+      )
+    client_message.GroupLeave(message: leave) ->
+      ByLink(link.Dropped(dropped.Group(request: dropped.Leaves(leave:))))
+    client_message.GroupKick(message: kick) ->
+      ByLink(link.Dropped(dropped.Group(request: dropped.Kicks(kick:))))
+    client_message.GroupPromote(message: promote) ->
+      ByLink(link.Dropped(dropped.Group(request: dropped.Promotes(promote:))))
+    client_message.GroupRequestAnswer(message: answer) ->
+      ByLink(
+        link.Dropped(dropped.Group(request: dropped.AnswersRequest(answer:))),
+      )
     client_message.PlayerMovement(message: moves) ->
       ByUnit(unit.Moving(unit.PlayerMoved(moves:)))
     client_message.WorldZoneChanged(message: change) ->
@@ -313,6 +331,13 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.TitleShowRequest(title_id: message.title_id))
     client_message.GenericUnlockRequest(message:) ->
       ByCharacter(character.GenericUnlock(request: message))
+    client_message.ChallengeChoice(message:) ->
+      ByCharacter(
+        character.ChallengeChoice(
+          challenge_id: message.challenge_id,
+          choice: message.choice,
+        ),
+      )
     client_message.ItemSalvageRequest(message:) ->
       ByCharacter(character.ItemSalvage(request: message))
     client_message.PathUnlockRequest(message:) ->
@@ -328,6 +353,9 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
     | client_message.PremiumLockboxKeyRequest(..)
-    | client_message.TakeMeHomeRequest(..) -> Outside
+    | client_message.TakeMeHomeRequest(..)
+    | client_message.GuildRegister(..)
+    | client_message.GuildInviteResponse(..)
+    | client_message.GuildOperationRequest(..) -> Outside
   }
 }

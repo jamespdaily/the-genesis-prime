@@ -1,5 +1,5 @@
-//// The requests that find a character by name and add, retype and remove an ignore or rival entry,
-//// on the real store, against a migrated database of the test's own
+//// The requests that find a character by name and add, retype, set the note of and remove a
+//// friend, ignore or rival entry, on the real store, against a migrated database of the test's own
 //// (`test/support/database_support.gleam`). The table, its checks and its cascade are tested in
 //// `character_friendship_store_test`; these tests cover the requests. Expected values come from
 //// these places.
@@ -24,7 +24,8 @@ import genesis_prime/platform/store/store.{
   FindCharacterByName, ForFriendships, ForSelect, Friend, FriendAndRival,
   FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
   FriendshipRefused, FriendshipSaved, Friendships, HeldFriendship, Ignore,
-  RemoveFriendship, RetypeFriendship, Rival, Select, Unavailable,
+  RemoveFriendship, RetypeFriendship, Rival, Select, SetFriendshipNote,
+  Unavailable,
 }
 import gleam/erlang/process
 import gleam/list
@@ -150,6 +151,26 @@ fn retype(
       session_epoch: epoch,
       friendship_id:,
       friendship_type:,
+    ),
+  )
+}
+
+fn set_note(
+  store store: Store,
+  account account: AccountId,
+  owner owner: Int,
+  epoch epoch: store.SessionEpoch,
+  friendship_id friendship_id: Int,
+  note note: String,
+) -> FriendshipsAnswer {
+  ask(
+    store:,
+    request: SetFriendshipNote(
+      account_id: account,
+      character_id: store.character_id(owner),
+      session_epoch: epoch,
+      friendship_id:,
+      note:,
     ),
   )
 }
@@ -665,6 +686,122 @@ pub fn friendship_store_retype_stale_epoch_test() -> Nil {
     )
     == [rival_number]
     as "and the type changed"
+  account_store_support.stop(store)
+}
+
+pub fn friendship_store_set_note_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Cast(store:, account:, mine:, theirs:, mine_epoch: first_epoch, ..) =
+    cast()
+  let their_epoch = login(store:, account:, character_id: theirs)
+  let friendship_id =
+    added(
+      store:,
+      account:,
+      owner: mine,
+      epoch: first_epoch,
+      other: theirs,
+      friendship_type: Friend,
+      note: "Ward",
+    )
+  let theirs_id =
+    added(
+      store:,
+      account:,
+      owner: theirs,
+      epoch: their_epoch,
+      other: mine,
+      friendship_type: Friend,
+      note: "Kept",
+    )
+  let notes = fn(owner) {
+    list.map(
+      account_store_support.friendships_of(
+        pool: store.pool,
+        character_id: owner,
+      ),
+      fn(row) { #(row.friendship_id, row.friendship_type, row.note) },
+    )
+  }
+  assert set_note(
+      store:,
+      account:,
+      owner: mine,
+      epoch: first_epoch,
+      friendship_id:,
+      note: "Old friend",
+    )
+    == FriendshipSaved(friendship_id:)
+    as "a note set answers the entry's id"
+  assert notes(mine) == [#(friendship_id, friend_number, "Old friend")]
+    as "the note changed in place: the id and the type stay"
+  assert set_note(
+      store:,
+      account:,
+      owner: mine,
+      epoch: first_epoch,
+      friendship_id:,
+      note: "",
+    )
+    == FriendshipSaved(friendship_id:)
+    as "an empty note clears it"
+  assert notes(mine) == [#(friendship_id, friend_number, "")]
+    as "and the entry holds no note"
+  assert set_note(
+      store:,
+      account:,
+      owner: mine,
+      epoch: first_epoch,
+      friendship_id: friendship_id + 1000,
+      note: "x",
+    )
+    == FriendshipMissing
+    as "an id that no entry has is missing"
+  assert set_note(
+      store:,
+      account:,
+      owner: mine,
+      epoch: first_epoch,
+      friendship_id: theirs_id,
+      note: "x",
+    )
+    == FriendshipMissing
+    as "another character's entry is missing for this one"
+  assert notes(theirs) == [#(theirs_id, friend_number, "Kept")]
+    as "and is not changed"
+  assert set_note(
+      store:,
+      account:,
+      owner: mine,
+      epoch: first_epoch,
+      friendship_id:,
+      note: string.repeat("n", 33),
+    )
+    == FriendshipRefused(constraint: note_fits)
+    as "a note past the table's check is refused by its name"
+  let later_epoch = login(store:, account:, character_id: mine)
+  assert set_note(
+      store:,
+      account:,
+      owner: mine,
+      epoch: first_epoch,
+      friendship_id:,
+      note: "Stale",
+    )
+    == FriendshipNotHeld
+    as "a note set with the older epoch is not held"
+  assert notes(mine) == [#(friendship_id, friend_number, "")]
+    as "and changes nothing"
+  assert set_note(
+      store:,
+      account:,
+      owner: mine,
+      epoch: later_epoch,
+      friendship_id:,
+      note: "Current",
+    )
+    == FriendshipSaved(friendship_id:)
+    as "the current login sets the note"
   account_store_support.stop(store)
 }
 

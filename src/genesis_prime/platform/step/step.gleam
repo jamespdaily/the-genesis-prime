@@ -137,6 +137,11 @@ pub type Now {
 @external(erlang, "genesis_prime_step_runtime_ffi", "unix_milliseconds")
 pub fn unix_milliseconds(now now: Now) -> Int
 
+/// The clock in whole Unix seconds, the unit a title's receipt time is kept in.
+pub fn unix_seconds_of(now now: Now) -> Int {
+  unix_milliseconds(now:) / 1000
+}
+
 /// One input to a rule: what happened, and when. `own` is the kind's own
 /// input type, `ConnectionEvent` or `ServiceEvent`.
 pub type Input(own) {

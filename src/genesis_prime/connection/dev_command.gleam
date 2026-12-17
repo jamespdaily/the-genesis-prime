@@ -29,7 +29,10 @@
 ////        nothing to add ─▶ one system line, nothing changes
 ////   Title                            ─▶ character `TitleGranted`
 ////        granted ─▶ the title saved, 0x18a, one system line
-////        owned, no such title, a lifetime, refused ─▶ one system line, nothing changes
+////        owned, no such title, refused ─▶ one system line, nothing changes
+////   RevokeTitle                      ─▶ character `TitleRevoked`
+////        revoked ─▶ the flag saved, 0x18a with the revoked bit, one system line
+////        not owned, revoked already, refused ─▶ one system line, nothing changes
 ////   Go ─▶ dead ─▶ one system line, nothing changes
 ////      └ the Skyplot, no residence held ─▶ one system line, nothing changes
 ////      └ the map the player is in ─▶ info log, the current cast stopped, projector.placed_at,
@@ -55,7 +58,7 @@
 ////   the place and at a turn-in, as the character's experience is.
 //// - **A title grant asks the store**: `!title` is a message to the character, which asks the
 ////   store's `SaveTitle` (genesis_prime/character/title_grant decides) and answers the
-////   client from the store's answer.
+////   client from the store's answer; `!title revoke` asks its `RevokeTitle` the same way.
 //// - **A currency total is saved at once** by the store's `SetCurrency`, fenced by the
 ////   login's session epoch and the total the connection holds (a missing row is 0), so a
 ////   repeat of it or a set by another login changes nothing. The connection holds the
@@ -220,6 +223,14 @@ pub fn run(
         written:,
         message: character_message.TitleGranted(title_id: id),
         command: "!title",
+      )
+    dev_command.RevokeTitle(id:) ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.TitleRevoked(title_id: id),
+        command: "!title revoke",
       )
   }
 }

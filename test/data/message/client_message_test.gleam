@@ -19,6 +19,7 @@ import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
 import genesis_prime/data/message/choose_realm.{ChooseRealm}
@@ -68,6 +69,19 @@ import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/graphics_report.{GraphicsReport}
+import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
+import genesis_prime/data/message/guild_operation
+import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_register.{GuildRegister}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/data/message/group_invite.{GroupInvite}
+import genesis_prime/data/message/group_invite_response.{GroupInviteResponse}
+import genesis_prime/data/message/group_kick.{GroupKick}
+import genesis_prime/data/message/group_leave.{GroupLeave}
+import genesis_prime/data/message/group_promote.{GroupPromote}
+import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
+import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
@@ -369,6 +383,57 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(
+      0x0416,
+      client_message.GroupInvite(message: GroupInvite(
+        name: "Zed",
+        realm_name: "Aria",
+      )),
+    ),
+    #(
+      0x0422,
+      client_message.GroupRequestJoin(message: GroupRequestJoin(
+        name: "Zed",
+        realm_name: "Aria",
+      )),
+    ),
+    #(
+      0x041A,
+      client_message.GroupInviteResponse(message: GroupInviteResponse(
+        invite_id: 9,
+        accepted: 1,
+        roles: 5,
+      )),
+    ),
+    #(
+      0x042B,
+      client_message.GroupLeave(message: GroupLeave(group_id: 77, disband: 1)),
+    ),
+    #(
+      0x0428,
+      client_message.GroupKick(message: GroupKick(
+        group_id: 77,
+        realm_id: 1,
+        character_id: 7,
+      )),
+    ),
+    #(
+      0x0446,
+      client_message.GroupPromote(message: GroupPromote(
+        group_id: 77,
+        realm_id: 1,
+        character_id: 7,
+      )),
+    ),
+    #(
+      0x0453,
+      client_message.GroupRequestAnswer(message: GroupRequestAnswer(
+        request_token: 12,
+        accepted: 1,
+        requester_name: "Zed",
+        answers_request: 1,
+      )),
+    ),
+    #(
       0x03C7,
       client_message.FriendshipSetNote(message: FriendshipSetNote(
         realm_id: 1,
@@ -433,6 +498,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x0167, client_message.VendorSellJunk(message: VendorSellJunk)),
+    #(
+      0x00C5,
+      client_message.ChallengeChoice(message: ChallengeChoice(
+        challenge_id: 220,
+        choice: 1,
+      )),
+    ),
     #(
       0x078F,
       client_message.DailyLoginRewardsRequest(message: DailyLoginRewardsRequest),
@@ -598,6 +670,55 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       0x00E3,
       client_message.ClientDefaultAttack(message: ClientDefaultAttack(
         button_pressed: 1,
+      )),
+    ),
+    #(
+      0x0481,
+      client_message.GuildRegister(message: GuildRegister(
+        unit_id: 0x0A0B0C0D,
+        guild_type: 2,
+        name: "Moon",
+        master_rank_name: "Boss",
+        council_rank_name: "Mid",
+        member_rank_name: "Low",
+        standard: GuildStandard(
+          background_icon: GuildStandardPart(
+            part_id: 101,
+            color_1: 1,
+            color_2: 2,
+            color_3: 3,
+          ),
+          foreground_icon: GuildStandardPart(
+            part_id: 102,
+            color_1: 4,
+            color_2: 5,
+            color_3: 6,
+          ),
+          scan_lines: GuildStandardPart(
+            part_id: 103,
+            color_1: 7,
+            color_2: 8,
+            color_3: 9,
+          ),
+        ),
+        field_8: 0,
+      )),
+    ),
+    #(
+      0x0490,
+      client_message.GuildInviteResponse(message: GuildInviteResponse(
+        accepted: 1,
+      )),
+    ),
+    #(
+      0x04B1,
+      client_message.GuildOperationRequest(message: GuildOperationRequest(
+        realm_id: 1,
+        guild_id: 7,
+        field_3: 0,
+        field_4: 0,
+        name: "Ann",
+        operation: guild_operation.Invite,
       )),
     ),
     #(

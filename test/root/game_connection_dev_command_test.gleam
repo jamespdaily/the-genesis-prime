@@ -763,12 +763,14 @@ pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
 }
 
 /// The ids of a join into World 870's WorldZone 1227: the entry's, and the zone's path episode
-/// after the 0x6B4 (`opcode.0x6b5`, `opcode.0x6bf`). The zone's parent is 1218 and its parent
-/// 622, which the PathEpisode rows 15, 17, 18 and 19 of every path name, so any path has one.
+/// after the 0x6B4 (`opcode.0x6b5`, `opcode.0x6bf`), then the zone's challenge list, 0xC7. The
+/// zone's parent is 1218 and its parent 622, which the PathEpisode rows 15, 17, 18 and 19 of every
+/// path name, so any path has one, and which holds Challenge row 251 (a first-scope row), so the
+/// Challenge log lists it (`world_entry`).
 fn join_ids_in_a_zone_with_an_episode() -> List(Int) {
   list.flat_map(game_client.holocrypt_entry_ids(), fn(id) {
     case id {
-      0x06B4 -> [0x06B4, 0x06B5, 0x06BF]
+      0x06B4 -> [0x06B4, 0x06B5, 0x06BF, 0x00C7]
       _ -> [id]
     }
   })
@@ -849,7 +851,7 @@ pub fn a_go_to_another_world_leaves_the_map_then_joins_the_new_one_at_the_place_
       let #(state, joined) = dev_support.joined_world_870(state:, joining:)
       assert game_client.without_passive_cast(ids: support.written_ids(joined))
         == list.append(join_ids_in_a_zone_with_an_episode(), [0x01C8, 0x096E])
-        as "the entry burst with no 0x25E and no 0x35F, with the zone's path episode, then the chat burst, then the line, then the daily login window's state"
+        as "the entry burst with no 0x25E and no 0x35F, with the zone's path episode and challenge list, then the chat burst, then the line, then the daily login window's state"
       let assert [entered] =
         support.decoded(
           support.written(taken: joined),

@@ -13,7 +13,7 @@
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
 //// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Added ─▶ 0x085F
-//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Expiring(facts) ─▶ character
+//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
@@ -108,6 +108,11 @@ pub type Message {
   /// (genesis_prime/character/title_grant `decide`), the store saves it, and the client is sent
   /// the title as one owned title once the store has answered.
   TitleGranted(title_id: Int)
+  /// A development command's `!title revoke`: the CharacterTitle `title_id` is taken back when the
+  /// character owns it and it is not revoked (genesis_prime/character/title_grant `revocation`),
+  /// the store sets its revoked flag, and the client is sent 0x18A with the revoked bit once the
+  /// store has answered.
+  TitleRevoked(title_id: Int)
   /// The player picked the title `title_id` (0 for none) in the character window, 0x078E
   /// (genesis_prime/character/title_grant `can_show`). The character saves a title it may show and
   /// copies it to the unit at the store's answer.
@@ -177,6 +182,9 @@ pub type Message {
   DailyLoginRequested
   /// The client asked to unlock what the item at `request.place` gives the account (0x0400).
   GenericUnlockRequested(request: GenericUnlockRequest)
+  /// The client chose about challenge `challenge_id` (0x00C5): `choice` 1 activates it, 2
+  /// abandons it, 14 and 15 answer a share (genesis_prime/character/challenge/challenge).
+  ChallengeChosen(challenge_id: Int, choice: Int)
   /// The client asked to salvage or open the item at `request.place` (0x015E).
   ItemSalvageRequested(request: ItemSalvageRequest)
   /// The end of one input of the connection, which the host sends where
@@ -305,6 +313,8 @@ pub type Timer {
   LootHolderTimer
   /// The next UTC midnight, the start of the next login day.
   DailyLoginTimer
+  /// The time limit of the challenge the player is playing.
+  ChallengeTimer
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

@@ -26,6 +26,7 @@ import genesis_prime/connection/intent
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/daily_login_rewards_request.{
@@ -394,6 +395,16 @@ fn rows() -> List(Row) {
       character.Sale(vendor_sale.StackAsked(VendorSale(place:, quantity: 2))),
       Refused,
       "0x0166, sell a stack",
+    ),
+    Row(
+      0x00C5,
+      bit_stream.must(
+        ChallengeChoice(challenge_id: 220, choice: 1),
+        challenge_choice.encode,
+      ),
+      character.ChallengeChoice(challenge_id: 220, choice: 1),
+      NothingToCut,
+      "0x00C5, the choice to start a challenge: id 14 bits, choice 5 bits, value 32 bits that is 0",
     ),
     Row(
       0x078F,

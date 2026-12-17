@@ -42,7 +42,8 @@ pub type Decided {
   StartsSaveTimer
   /// Start or cancel a deadline timer: `quest_deadline_timer` fires when the earliest
   /// running quest's time runs out, `item_expiry_timer` when the earliest held timed item
-  /// runs out, `loot_holder_timer` when the earliest corpse of a drop in the loot holder ends.
+  /// runs out, `loot_holder_timer` when the earliest corpse of a drop in the loot holder ends,
+  /// `challenge_timer` when the started challenge's time limit runs out.
   MovesDeadlineTimer(
     deadline: character_rule.Deadline,
     move: deadline_timer.DeadlineTimer,

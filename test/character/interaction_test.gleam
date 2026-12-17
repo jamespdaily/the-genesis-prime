@@ -43,20 +43,25 @@ import genesis_prime/data/table/id
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/socket/frame.{Frame}
-import genesis_prime/platform/step/step.{type ConnectionEvent, type Event}
+import genesis_prime/platform/step/step.{
+  type ConnectionEvent, type Event, LogWarning,
+}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_combat.{type Hostile, Hostile}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
 import genesis_prime/shared/item/random_stat_word
 import genesis_prime/shared/unit/interaction_player
-import genesis_prime/shared/unit/player_faction
+import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import genesis_prime/shared/unit/unit_news.{
   CreatureAppeared, LookChanged, PropertiesChanged,
 }
 import genesis_prime/unit/exchange.{type Answer, type Message}
+import genesis_prime/unit/sight/shown
+import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/result
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
@@ -65,6 +70,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/trainer_support as trainers
 import support/vendor_support
 import tools/owned_test
 import unitest
@@ -596,4 +602,405 @@ pub fn the_vendor_checks_left_to_the_client_have_entries_test() -> Nil {
         as { "the refusal for " <> who <> " is an entry" }
     },
   )
+}
+
+/// What one row of the click check's table sets up: the creature `unit_id` shows, the
+/// player's faction, the gap, whether it is alive, whether the vendor table holds it, and
+/// whether the kind's own row check (a quest, a stock, a trainer column) passes. `object` shows
+/// the unit as a static object and not a creature.
+type Setup {
+  Setup(
+    creature_id: Int,
+    unit_id: Int,
+    faction: player_faction.PlayerFaction,
+    gap: Float,
+    alive: Bool,
+    stocked: Bool,
+    quest: Bool,
+    object: Bool,
+  )
+}
+
+/// The picture the setup shows: its unit as a creature, or as a static object.
+fn picture_of(setup: Setup) -> shown.Picture {
+  case setup.object {
+    True ->
+      trainers.object_picture(creature_id: setup.creature_id, gap: setup.gap)
+    False ->
+      trainers.picture(
+        creature_id: setup.creature_id,
+        gap: setup.gap,
+        alive: setup.alive,
+      )
+  }
+}
+
+/// Crafting Trainer Thorpe, a trainer of faction 171 that is Friendly to an Exile and Hostile to
+/// a Dominion player (Faction2Relationship 685), alive and in reach, with stock, a quest to talk
+/// to and a trainer column.
+fn thorpe_in_reach() -> Setup {
+  Setup(
+    creature_id: trainers.thorpe,
+    unit_id: trainers.unit,
+    faction: Exile,
+    gap: 1.0,
+    alive: True,
+    stocked: True,
+    quest: True,
+    object: False,
+  )
+}
+
+/// What the rule answers a request of `kind` with for the setup: the answer `take` gives.
+fn clicked_by_kind(kind kind: Int, setup setup: Setup) -> interaction.Taken {
+  interaction.take(
+    asked: interaction.RequestAsked(InteractionRequest(
+      unit_id: setup.unit_id,
+      kind:,
+    )),
+    player: trainers.player(faction: setup.faction, level: 10),
+    facts: facts_support.at(picture: picture_of(setup), now_ms: 0),
+    tables: character_tables.shared(),
+    vendors: vendor_support.stocking(creature_ids: case setup.stocked {
+      True -> [setup.creature_id]
+      False -> []
+    }),
+    offers: fn(_) { interaction.Offered },
+    talk_targets: fn(_, _) { setup.quest },
+    logged: set.new(),
+  )
+}
+
+/// What the shared check says of the setup for the click, with the kind's own row check
+/// failing when `own_fails`.
+fn checked_by_click(
+  click click: interaction.Click,
+  setup setup: Setup,
+  own_fails own_fails: Bool,
+) -> Result(Nil, interaction.ClickRefused(Nil)) {
+  interaction.click_check(
+    click:,
+    unit_id: setup.unit_id,
+    player: trainers.player(faction: setup.faction, level: 10),
+    facts: facts_support.at(picture: picture_of(setup), now_ms: 0),
+    tables: character_tables.shared(),
+    reach: interaction.CheckReach,
+    own: fn(_) {
+      case own_fails {
+        True -> Error(Nil)
+        False -> Ok(Nil)
+      }
+    },
+  )
+  |> result.replace(Nil)
+}
+
+/// One row: what the shared check refuses with, and what `take` answered before the check was
+/// shared: a warning that holds `words`, and for the vendor the client's `code` as well.
+type Row {
+  Row(
+    refused: interaction.ClickRefused(Nil),
+    own_fails: Bool,
+    setup: Setup,
+    words: String,
+    code: Int,
+  )
+}
+
+/// Asserts `take`'s answer for a refused request of `kind`: one warning that holds `words`, no
+/// window, and for the vendor the refusing 0x090B's code.
+fn assert_answer(
+  kind kind: Int,
+  taken taken: interaction.Taken,
+  row row: Row,
+) -> Nil {
+  let what = "kind " <> int.to_string(kind) <> ", " <> row.words
+  assert taken.window == interaction.Closes
+    as { what <> ": a refused click leaves no window open" }
+  case kind == 0x31, taken.effects {
+    True,
+      [
+        interaction.Log(level: LogWarning, text:),
+        interaction.RefuseVendor(unit_id:, code:),
+      ]
+    -> {
+      assert string.contains(text, row.words)
+        as { what <> ": the log says why" }
+      assert unit_id == row.setup.unit_id
+        as { what <> ": the refusal names the unit" }
+      assert code == row.code as { what <> ": the client's code" }
+    }
+    False, [interaction.Log(level: LogWarning, text:)] -> {
+      assert string.contains(text, row.words)
+        as { what <> ": the log says why" }
+    }
+    _, _ -> panic as { what <> ": an unexpected answer" }
+  }
+}
+
+/// The client's CheckInteractionTarget order for the vendor kind (`opcode.0x7ea`, which the
+/// vendor branch records): not shown 59, not a creature 16, no stock 16, dead 16, too far 17,
+/// Hostile 62. The quest kind and the trainer kind are checked in the order the click makes
+/// before any kind's own (`0x1403e85d0.interaction_check`): dead and Hostile, then the row,
+/// then the reach. The client sends no click of those kinds that fails a check, so only the
+/// reason that is logged follows the order; the rows with two failing conditions hold it. Each
+/// answer is what `take` answered for the kind before the check was shared, from the
+/// existing tests of the three kinds.
+pub fn interaction_click_check_table_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base = thorpe_in_reach()
+  let one = fn(refused, own_fails, setup, words, code) {
+    Row(refused:, own_fails:, setup:, words:, code:)
+  }
+  let alike = [
+    one(
+      interaction.ClickNotShown,
+      False,
+      Setup(..base, unit_id: 99),
+      "not shown",
+      59,
+    ),
+    one(
+      interaction.ClickNotACreature,
+      False,
+      Setup(..base, unit_id: trainers.another_player),
+      "not a creature",
+      16,
+    ),
+    one(interaction.ClickDead, False, Setup(..base, alive: False), "dead", 16),
+    one(
+      interaction.ClickHostile,
+      False,
+      Setup(..base, faction: Dominion),
+      "Hostile",
+      62,
+    ),
+    one(interaction.ClickTooFar, False, Setup(..base, gap: 20.0), "too far", 17),
+  ]
+  // The row's flag column unset, one for each kind: no quest, no stock, no trainer column
+  // (Dorian Walker's column is 0). The Virtual Battle Beast (Creature2 73464, Hostile to an Exile
+  // only) gives and receives no quest.
+  let flag_unset = fn(kind: Int) {
+    case kind {
+      37 ->
+        one(
+          interaction.ClickOwn(Nil),
+          True,
+          Setup(..base, creature_id: 73_464, faction: Dominion, quest: False),
+          "no quest to give or receive",
+          16,
+        )
+      0x31 ->
+        one(
+          interaction.ClickOwn(Nil),
+          True,
+          Setup(..base, stocked: False),
+          "has no stock",
+          16,
+        )
+      _ ->
+        one(
+          interaction.ClickOwn(Nil),
+          True,
+          Setup(..base, creature_id: 74_812),
+          "not a tradeskill trainer",
+          16,
+        )
+    }
+  }
+  // Two failing conditions, where the vendor's order differs from the other kinds'.
+  let far_and_hostile = Setup(..base, faction: Dominion, gap: 20.0)
+  let dead_and_far = Setup(..base, alive: False, gap: 20.0)
+  let dead_and_flag_unset = fn(kind: Int) {
+    let row = flag_unset(kind)
+    Setup(..row.setup, alive: False)
+  }
+  let kinds = [
+    #(37, interaction.TalkClick),
+    #(0x31, interaction.VendorClick),
+    #(43, interaction.TrainerClick),
+  ]
+  list.each(kinds, fn(entry) {
+    let #(kind, click) = entry
+    let vendor = kind == 0x31
+    let rows =
+      list.flatten([
+        alike,
+        [flag_unset(kind)],
+        [
+          case vendor {
+            True ->
+              one(
+                interaction.ClickTooFar,
+                False,
+                far_and_hostile,
+                "too far",
+                17,
+              )
+            False ->
+              one(
+                interaction.ClickHostile,
+                False,
+                far_and_hostile,
+                "Hostile",
+                62,
+              )
+          },
+          // Alive is checked before the reach for every kind: the vendor's code is 16 and not 17.
+          one(interaction.ClickDead, False, dead_and_far, "dead", 16),
+          case vendor {
+            True ->
+              one(
+                interaction.ClickOwn(Nil),
+                True,
+                dead_and_flag_unset(kind),
+                "has no stock",
+                16,
+              )
+            False ->
+              one(
+                interaction.ClickDead,
+                True,
+                dead_and_flag_unset(kind),
+                "dead",
+                16,
+              )
+          },
+        ],
+      ])
+    list.each(rows, fn(row) {
+      let what = "kind " <> int.to_string(kind) <> ", " <> row.words
+      assert checked_by_click(
+          click:,
+          setup: row.setup,
+          own_fails: row.own_fails,
+        )
+        == Error(row.refused)
+        as { what <> ": the shared check refuses with this reason" }
+      assert_answer(
+        kind:,
+        taken: clicked_by_kind(kind:, setup: row.setup),
+        row:,
+      )
+    })
+    // The control: the unit in reach, alive, friendly, with its row flag set is clicked.
+    assert checked_by_click(click:, setup: base, own_fails: False) == Ok(Nil)
+      as {
+        "kind "
+        <> int.to_string(kind)
+        <> ": the shared check lets a good click by"
+      }
+    assert_opens(kind:, setup: base)
+    // A static object: the shared check passes it on to the kind's own check for talk and
+    // trainer, and the vendor refuses it as not a creature (the client's CheckInteractionTarget
+    // asks for a creature, `opcode.0x7ea`).
+    let object = Setup(..base, object: True)
+    case vendor {
+      True -> {
+        assert checked_by_click(click:, setup: object, own_fails: False)
+          == Error(interaction.ClickNotACreature)
+          as "the vendor's click on a static object is refused as not a creature"
+        assert_answer(
+          kind:,
+          taken: clicked_by_kind(kind:, setup: object),
+          row: one(
+            interaction.ClickNotACreature,
+            False,
+            object,
+            "not a creature",
+            16,
+          ),
+        )
+      }
+      False -> {
+        assert checked_by_click(click:, setup: object, own_fails: False)
+          == Ok(Nil)
+          as {
+            "kind "
+            <> int.to_string(kind)
+            <> ": a static object goes on to the kind's own check"
+          }
+        assert checked_by_click(click:, setup: object, own_fails: True)
+          == Error(interaction.ClickOwn(Nil))
+          as {
+            "kind "
+            <> int.to_string(kind)
+            <> ": a static object is held to the kind's own check"
+          }
+        assert_opens(kind:, setup: object)
+      }
+    }
+  })
+}
+
+/// Asserts that a click of `kind` for the setup opens the kind's window on the unit.
+fn assert_opens(kind kind: Int, setup setup: Setup) -> Nil {
+  let opened = clicked_by_kind(kind:, setup:)
+  case kind, opened.effects, opened.window {
+    37, [interaction.OpenDialog(unit_id:), ..], interaction.Closes -> {
+      assert unit_id == trainers.unit
+    }
+    0x31, [interaction.OpenVendor(unit_id:, ..)], interaction.Opens(..) -> {
+      assert unit_id == trainers.unit
+    }
+    43, [], interaction.OpensTrainer(..) -> Nil
+    _, _, _ ->
+      panic as { "kind " <> int.to_string(kind) <> ": a good click opens" }
+  }
+}
+
+/// A vendor's purchase recheck skips the reach (`SkipReach`) where the purchase has a range of
+/// its own, and a click checks it as 6.0 plus the 3.0 a request may add (`0x140c48150`,
+/// entry 0x31; `opcode.0x7ea`), measured between the two edges. The shared check keeps the
+/// switch.
+pub fn interaction_vendor_purchase_recheck_keeps_its_reach_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = character_tables.shared()
+  let vendors = vendor_support.stocking(creature_ids: [74_812])
+  let player = trainers.player(faction: Exile, level: 10)
+  let facts = fn(gap) {
+    facts_support.at(
+      picture: vendor_support.picture_with_walker(gap:),
+      now_ms: 0,
+    )
+  }
+  let opened = fn(gap, reach) {
+    interaction.vendor_opened(
+      unit_id: walker_unit,
+      player:,
+      facts: facts(gap),
+      tables:,
+      vendors:,
+      reach:,
+    )
+  }
+  let shared = fn(gap, reach) {
+    interaction.click_check(
+      click: interaction.VendorClick,
+      unit_id: walker_unit,
+      player:,
+      facts: facts(gap),
+      tables:,
+      reach:,
+      own: fn(_) { Ok(Nil) },
+    )
+  }
+  let assert Ok(_) = opened(reach -. 0.1, interaction.CheckReach)
+    as "a gap just inside 9.0 passes the recheck"
+  let assert Ok(_) = shared(reach -. 0.1, interaction.CheckReach)
+    as "the shared check passes a gap just inside 9.0"
+  let assert Error(interaction.VendorRefusal(
+    code: 17,
+    reason: interaction.VendorTooFar,
+    ..,
+  )) = opened(reach +. 0.1, interaction.CheckReach)
+    as "a gap just over 9.0 is refused with 17"
+  let assert Error(interaction.ClickTooFar) =
+    shared(reach +. 0.1, interaction.CheckReach)
+    as "the shared check refuses a gap just over 9.0"
+  let assert Ok(_) = opened(40.0, interaction.SkipReach)
+    as "a purchase with a range of its own is not checked for the reach"
+  let assert Ok(_) = shared(40.0, interaction.SkipReach)
+    as "the shared check skips the reach when asked"
+  Nil
 }

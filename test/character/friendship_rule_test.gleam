@@ -280,38 +280,11 @@ pub fn friendship_rule_note_within_limit_is_written_as_sent_test() -> Nil {
   })
 }
 
-/// The notes text rule 12 refuses: past 32 units, and each refused unit
-/// (`0x1403e0b60.rule_12.refused_units`).
-fn notes_past_the_rule() -> List(#(String, String)) {
-  let units = [
-    0x09,
-    0x0a,
-    0x0d,
-    0x1e,
-    0x7f,
-    0x80,
-    0x9f,
-    0xa0,
-    0xad,
-    0x2028,
-    0xfeff,
-    0xfdd0,
-    0xfffe,
-  ]
-  [
-    #("33 units", string.repeat("a", 33)),
-    #("17 emoji, 34 units", string.repeat("😀", 17)),
-    ..list.map(units, fn(unit) {
-      #("the unit 0x" <> int.to_base16(unit), support.text(units: [unit]))
-    })
-  ]
-}
-
 pub fn friendship_rule_note_past_the_rule_gives_10_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player()
   list.each(support.marks(), fn(row) {
-    list.each(notes_past_the_rule(), fn(note_row) {
+    list.each(support.notes_past_the_rule(), fn(note_row) {
       let #(what, note) = note_row
       let #(done, outs) =
         support.taken(

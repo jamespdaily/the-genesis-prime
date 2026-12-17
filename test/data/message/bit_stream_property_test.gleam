@@ -269,6 +269,39 @@ pub fn unsigned_values_counted_by_another_array_read_back_as_written_test() -> N
   reads_back(unsigned_array_like_field())
 }
 
+/// A count of records the bytes cannot hold is refused before any item is read,
+/// as the count of unsigned values is: every item is at least one bit, so a count
+/// above the bits left cannot be met. The item reader here reads no bits, so only
+/// the check before the reads can refuse the count.
+pub fn a_count_of_records_above_the_bits_left_is_refused_before_reading_items_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use #(bytes, above) <- qcheck.given(qcheck.tuple2(
+    qcheck.bounded_int(from: 0, to: 16),
+    qcheck.bounded_int(from: 1, to: 1000),
+  ))
+  let reader = bit_stream.new_reader(<<0:size({ bytes * 8 })>>)
+  let reads_nothing = fn(reader) { Ok(#(Nil, reader)) }
+  assert result.replace(
+      bit_stream.read_array_counted(
+        reader:,
+        count: bytes * 8 + above,
+        read_item: reads_nothing,
+      ),
+      Nil,
+    )
+    == Error(bit_stream.EndOfData)
+    as "a count above the bits left is an end of data, before the first item"
+  let assert Ok(#(items, _)) =
+    bit_stream.read_array_counted(
+      reader:,
+      count: bytes * 8,
+      read_item: reads_nothing,
+    )
+    as "a count that the bits left can hold is read"
+  assert list.length(items) == bytes * 8
+    as "every counted item is read"
+}
+
 /// An array whose count is an unsigned field before it, as the reward track
 /// record of 0x7CD counts its ids (`opcode.0x7cd`): the writer puts the length
 /// where the count field is, and the reader takes the array's size from it.

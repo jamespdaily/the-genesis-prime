@@ -171,8 +171,10 @@ import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
+import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/bind_point_held
+import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{
   type State as CharacterState, Saves, State as CharacterState,
 }
@@ -191,7 +193,9 @@ import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
-import genesis_prime/character/reward/contract_track.{TrackOwner}
+import genesis_prime/character/reward/contract_track.{
+  type TrackOwner, TrackOwner,
+}
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
@@ -418,7 +422,11 @@ pub opaque type State {
 /// chat burst. A play also holds the 0x07D3 built from the character's reward tracks.
 type Entry {
   PlayEntry(character_state: Frame, reward_tracks: Frame)
-  InWorldEntry(completing: List(Int), told: Option(String))
+  InWorldEntry(
+    completing: List(Int),
+    titles_owed: List(Int),
+    told: Option(String),
+  )
 }
 
 /// What the store's read of the character leads to.
@@ -996,6 +1004,15 @@ fn character_number(character: Character) -> Int {
   store.character_id_number(character.character_id)
 }
 
+/// The character the reward tracks are chosen for.
+fn track_owner(character character: Character) -> TrackOwner {
+  TrackOwner(
+    character_number: character_number(character),
+    class_id: character.class_id.value,
+    faction_id: character.faction_id,
+  )
+}
+
 /// The items by location, then bag index, the order the client is sent them in.
 fn in_sending_order(items: List(store.HeldItem)) -> List(store.HeldItem) {
   list.sort(items, fn(first, second) {
@@ -1217,11 +1234,7 @@ fn joining_a_play(
       case
         contract_track.entries(
           tables:,
-          owner: TrackOwner(
-            character_number: character_number(character),
-            class_id: character.class_id.value,
-            faction_id: character.faction_id,
-          ),
+          owner: track_owner(character:),
           held: reward_tracks.kept,
         )
       {
@@ -1497,6 +1510,15 @@ pub fn joined(
               faction: character.faction_id,
               held: set.new(),
             )
+          // The Challenge log of the zone the character enters.
+          let challenged =
+            challenge.entered_zone(
+              tables:,
+              book: challenge.new(),
+              owner: track_owner(character:),
+              now_ms: now.monotonic_ms,
+              world_zone_id: start_place.world_zone_id(place),
+            )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
           // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the friendship lists
           // and 0x856 at a play, the quest log, the items, the loadout and the path.
@@ -1525,7 +1547,12 @@ pub fn joined(
               amp_lists_sent(action_sets:),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
-              titles_sent(entry:, tables:, held: titles),
+              titles_sent(
+                entry:,
+                tables:,
+                held: titles,
+                now_unix_seconds: step.unix_seconds_of(now:),
+              ),
               generic_unlocks_sent(entry:, entries: generic_unlocks),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
@@ -1560,6 +1587,7 @@ pub fn joined(
                 )),
               ],
               list.map(path_log.frames(paths:), Send),
+              list.map(challenged.frames, Send),
               housing_sent(
                 owner: character_id_number,
                 realm_id:,
@@ -1641,7 +1669,14 @@ pub fn joined(
               loot_owed: [],
               loot_holder:,
               achievements_owed: [],
+              titles_owed: titles_owed_at(
+                entry:,
+                tables:,
+                achievements:,
+                titles:,
+              ),
               logged: set.new(),
+              challenges: challenged.book,
             ),
             told: told_after(entry:),
             start:,
@@ -1657,6 +1692,7 @@ pub fn joined(
                   character:,
                   tables:,
                   held: titles,
+                  now_unix_seconds: step.unix_seconds_of(now:),
                 ),
               ]),
             ),
@@ -2080,16 +2116,34 @@ fn achievements_sent(
 /// keeps it (the join handler `0x1403b6de0` clears no title); 0x18B frees every entry the
 /// client holds before it writes its own (`0x140615f20`), so it is a snapshot and an empty one
 /// needs no message. A saved title it leaves out (a row the table lacks, or one with a
-/// lifetime) is logged by `titles_left_out_warned`.
+/// lifetime that has run out) is logged by `titles_left_out_warned`.
 fn titles_sent(
   entry entry: Entry,
   tables tables: table_store.Tables,
   held held: List(store.HeldTitle),
+  now_unix_seconds now_unix_seconds: Int,
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  case title_grant.entries(tables:, held:).sent {
+  case title_grant.entries(tables:, held:, now_unix_seconds:).sent {
     [] -> []
     entries -> [Send(character_frame.owned_titles_frame(entries:))]
+  }
+}
+
+/// The titles a play owes: the title of each completed, listed achievement the character holds
+/// that it does not own, once each, in ascending achievement id (`achievement_earn.titles_of`). A
+/// join from inside the world owes what the stay it leaves still owed.
+fn titles_owed_at(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  achievements achievements: List(store.HeldAchievement),
+  titles titles: List(store.HeldTitle),
+) -> List(Int) {
+  case entry {
+    PlayEntry(..) ->
+      achievement_earn.titles_of(tables:, owned: titles, changes: achievements).grants
+      |> list.map(fn(source) { source.title_id })
+    InWorldEntry(titles_owed:, ..) -> titles_owed
   }
 }
 
@@ -2114,18 +2168,22 @@ fn titles_left_out_warned(
   character character: Character,
   tables tables: table_store.Tables,
   held held: List(store.HeldTitle),
+  now_unix_seconds now_unix_seconds: Int,
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  list.map(title_grant.entries(tables:, held:).left_out, fn(title) {
-    Warn(
-      text: "a play of character "
-      <> int.to_string(character_number(character))
-      <> " leaves out title "
-      <> int.to_string(title.0)
-      <> " because "
-      <> title_grant.refusal_text(refusal: title.1),
-    )
-  })
+  list.map(
+    title_grant.entries(tables:, held:, now_unix_seconds:).left_out,
+    fn(title) {
+      Warn(
+        text: "a play of character "
+        <> int.to_string(character_number(character))
+        <> " leaves out title "
+        <> int.to_string(title.0)
+        <> " because "
+        <> title_grant.refusal_text(refusal: title.1),
+      )
+    },
+  )
 }
 
 /// 0x856 for a play, and nothing for a join from inside the world. The client keeps the
@@ -2193,7 +2251,11 @@ pub fn rejoining(
     buyback: character.buyback,
     loot_holder: loot_holder.cleared(holder: character.loot_holder),
     connection:,
-    entry: InWorldEntry(completing: character.completing, told:),
+    entry: InWorldEntry(
+      completing: character.completing,
+      titles_owed: character.titles_owed,
+      told:,
+    ),
     tables:,
     visibility:,
     origin:,
@@ -2554,10 +2616,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the mail list (0x5A3): the stored mail is read after the join, as the character's own ask to the store, so the entry's frames hold none of it",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the challenge records (0xC7): they need the Challenge table, which the server does not load, and a state of the player's challenges",
     ),
     gap.Entry(
       area: "World entry",

@@ -43,6 +43,8 @@
 ////   and Salvage and SalvageException (the items the client sends a salvage request for,
 ////   `genesis_prime/character/loot_bag`), and CharacterTitle (the titles a grant may give, those with no lifetime, and the ones
 ////   an entry list leaves out, `genesis_prime/character/title_grant`)
+////   and Challenge and ChallengeTier (the challenges the Challenge log lists for a zone and the
+////   tiers each names, `genesis_prime/character/challenge/challenge`)
 ////   are the ones a rule reads today.
 //// - The load: one file for each table of the list and no other is read, the
 ////   rows the rules follow are required, and a missing row fails the load. The
@@ -83,6 +85,8 @@ pub fn the_servers_tables_are_those_its_rules_read_test() -> Nil {
       "BindPoint",
       "CCStateAdditionalData",
       "CCStates",
+      "Challenge",
+      "ChallengeTier",
       "CharacterCreation",
       "CharacterCustomization",
       "CharacterCustomizationLabel",
