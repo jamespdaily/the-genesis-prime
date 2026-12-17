@@ -26,7 +26,6 @@ fn a_draft() -> mail.Draft {
     recipient_name: "Zed Qu",
     subject: "Hi",
     body: "Hello",
-    delivery_speed: 0,
     own_realm: 5,
   )
 }

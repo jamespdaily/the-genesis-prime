@@ -55,8 +55,10 @@ pub const delete_action = 5
 /// (`0x1403e0370`).
 const send_cost_formula = 860
 
-/// The most mails one 0x05A3 holds: the client has no limit (`0x1406b33f0.inbox_fields`), so
-/// this is the server's guess.
+/// The most mails one 0x05A3 holds: a marked guess. The client's reader sets no count of its own
+/// (`0x1406b33f0.inbox_fields`); the limit is that of the whole frame, `frame.size_limit` (the
+/// client's `MessageSizeLimit`, 0x140335ec0). A full mail with no attachment is about 1.2 KB, so
+/// 20 mails are about 23 KB and a frame holds about 100.
 const mails_to_a_frame = 20
 
 /// The most UTF-16 units a subject holds (`0x1403e0b60.rule_8`).
@@ -87,7 +89,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Mail inbox",
-      missing: "a cap on the mails a character holds, the sort of the list the client shows and a limit on a frame: the server lists every due mail in the order of its id, in frames of 20 (a marked guess), and the client sorts what it receives",
+      missing: "a cap on the mails a character holds and the sort of the list the client shows: the server lists every due mail in the order of its id, in frames of 20 mails (a marked guess; a frame's limit is the client's 131070 bytes, `frame.size_limit`), and the client sorts what it receives",
     ),
     gap.Entry(
       area: "Mail recipients",
@@ -122,7 +124,6 @@ pub type Draft {
     recipient_name: String,
     subject: String,
     body: String,
-    delivery_speed: Int,
     own_realm: Int,
   )
 }
@@ -288,7 +289,6 @@ fn plan_send(
     recipient_name: message.recipient_name,
     subject: message.subject,
     body: message.body,
-    delivery_speed: message.delivery_speed,
     own_realm:,
   ))
 }

@@ -131,7 +131,6 @@ pub fn draft(message message: MailSend) -> mail.Draft {
     recipient_name: message.recipient_name,
     subject: message.subject,
     body: message.body,
-    delivery_speed: message.delivery_speed,
     own_realm: realm(),
   )
 }
