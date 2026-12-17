@@ -211,6 +211,14 @@ pub fn generated_codecs_are_current_and_every_housing_field_is_named_or_open_tes
   assert_record_names_facts("housing_plot")
 }
 
+pub fn generated_codecs_are_current_and_fact_records_name_the_two_roll_messages_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x071B, "random_roll_request", message_schema.ClientToServer),
+    #(0x071C, "random_roll_result", message_schema.ServerToClient),
+  ])
+}
+
 pub fn generated_codecs_are_current_and_the_0x1aa_entry_cites_fact_records_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_codecs_current_and_facts_named([

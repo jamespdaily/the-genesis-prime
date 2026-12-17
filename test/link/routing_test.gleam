@@ -367,20 +367,23 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
 /// `routing_rows_name_their_owner_test`.
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each([0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3], fn(message_id) {
-    let named = "0x" <> int.to_base16(message_id)
-    assert routing.route(AtWorld, InsideWorldMessage, message_id)
-      == Ok(routing.Friendship)
-      as { named <> " is the friendship row in the world" }
-    assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
-      == Error(Nil)
-      as {
-        named
-        <> " is not taken in character select: the connection logs it as unhandled"
-      }
-    assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
-      as { named <> " is not taken outside 0x038C" }
-  })
+  list.each(
+    [0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3],
+    fn(message_id) {
+      let named = "0x" <> int.to_base16(message_id)
+      assert routing.route(AtWorld, InsideWorldMessage, message_id)
+        == Ok(routing.Friendship)
+        as { named <> " is the friendship row in the world" }
+      assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
+        == Error(Nil)
+        as {
+          named
+          <> " is not taken in character select: the connection logs it as unhandled"
+        }
+      assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
+        as { named <> " is not taken outside 0x038C" }
+    },
+  )
   // The send, the open and the delete of a plain mail (opcode.0x168, opcode.0x122,
   // opcode.0x11e): the same, as the mail row.
   list.each([0x0168, 0x0122, 0x011E], fn(message_id) {
@@ -471,6 +474,29 @@ pub fn the_rotation_request_is_taken_by_the_character_inside_the_world_only_test
   })
 }
 
+pub fn the_random_roll_request_is_taken_by_the_character_inside_the_world_only_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client sends 0x071B through SendWorldMessageKind0B, inside the 0x038C carrier
+  // (opcode.0x71b).
+  assert routing.route(AtWorld, InsideWorldMessage, 0x071B) == Ok(routing.Roll)
+    as "0x071B is the roll request row in the world"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x071B)
+    as "0x071B has a row inside the carrier"
+  assert routed.owner == Character as "the character answers it"
+  assert routed.reads == [] as "the answer reads no unit fact"
+  assert routing.route(BeforeHelloReply, InsideWorldMessage, 0x071B)
+    == Error(Nil)
+    as "0x071B is not taken before the hello reply"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x071B)
+    == Error(Nil)
+    as "0x071B is not taken in character select"
+  list.each(stages, fn(stage) {
+    assert routing.route(stage, OnItsOwn, 0x071B) == Error(Nil)
+      as "0x071B is not taken outside 0x038C"
+  })
+}
+
 /// The owner of each message and the unit facts its rule reads, by where the
 /// message arrives.
 const owners = [
@@ -558,6 +584,9 @@ const owners = [
   // The request for the reward rotation of a content type reads no unit fact: the character's
   // quest log and tables answer it.
   #(InsideWorldMessage, 0x07CC, Character, []),
+  // The request for a random roll reads no unit fact: the character draws the number and writes
+  // the answer under its own identity.
+  #(InsideWorldMessage, 0x071B, Character, []),
   // The unlock request of the item at a place reads no unit fact: the character's bags and
   // the account's unlocks answer it.
   #(InsideWorldMessage, 0x0400, Character, []),

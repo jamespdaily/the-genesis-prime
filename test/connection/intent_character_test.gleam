@@ -69,6 +69,7 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
@@ -182,6 +183,8 @@ fn rows() -> List(Row) {
   let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
   let take = TakeLoot(owner_unit_id: 7, loot_id: 0xC000_0001, one_item: 0)
   let rotation = RewardRotationRequest(content_type: 2)
+  let roll =
+    RandomRollRequest(realm: 0, character_id: 0, min: 1, max: 100, result: 0)
   [
     Row(
       0x014F,
@@ -562,6 +565,13 @@ fn rows() -> List(Row) {
       character.RewardRotationAsked(content_type: 2),
       Refused,
       "0x07CC, the request for the rotation of content type 2",
+    ),
+    Row(
+      0x071B,
+      bit_stream.must(roll, random_roll_request.encode),
+      character.Roll(request: roll),
+      Refused,
+      "0x071B, the random roll of 1 to 100 as the client sends it, the identity and result zero",
     ),
     Row(
       0x0400,

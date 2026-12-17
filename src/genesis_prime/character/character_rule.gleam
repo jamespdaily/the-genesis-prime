@@ -166,6 +166,7 @@ import genesis_prime/character/reward/contract_track.{
 }
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/roll/roll
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/schematic_book
@@ -187,6 +188,7 @@ import genesis_prime/data/message/generic_unlock_request.{
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
@@ -205,6 +207,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/random
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
@@ -730,7 +733,8 @@ fn taken(
       info_asked(state:, asked:, own_realm:)
     character_message.RotationAsked(content_type:) ->
       rotation_asked(state:, rules:, now:, content_type:)
-    character_message.RollRequested(..) -> #(state, [])
+    character_message.RollRequested(request:, own_realm:) ->
+      roll_requested(state:, request:, own_realm:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->
@@ -2340,6 +2344,8 @@ fn forwarded(
       panic as "the salvage request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
       panic as "the rotation request is the character's own and is not forwarded by the unit"
+    intent_character.Roll(..) ->
+      panic as "the random roll request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
@@ -4263,7 +4269,50 @@ fn drawn(
         drops:,
         entropy:,
       )
+    Some(character.Rolling(waiting: character.WaitingRoll(realm:, range:), ..)) ->
+      roll_drawn(state: State(..state, rolling: None), realm:, range:, entropy:)
   }
+}
+
+/// The player's random roll: a request the client would not send is logged and dropped, and any
+/// other asks the host for one word of its stream, which `roll_drawn` turns into the number.
+fn roll_requested(
+  state state: State,
+  request request: RandomRollRequest,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  case roll.range(request:) {
+    Error(refusal) -> #(state, [
+      Log(level: LogWarning, text: roll.describe(refusal:)),
+    ])
+    Ok(range) ->
+      draws_or(
+        state:,
+        count: 4,
+        waiting: character.WaitingRoll(realm: own_realm, range:),
+        otherwise: fn(state) { #(state, []) },
+      )
+  }
+}
+
+/// The host drew the word of a random roll: the roller's own result is written, under the
+/// character's own realm and id whatever identity the request held.
+fn roll_drawn(
+  state state: State,
+  realm realm: Int,
+  range range: roll.Range,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let assert [word, ..] = random.words(bytes: entropy)
+    as "the host drew the four bytes a roll asked for"
+  writing(state, [
+    roll.frame(
+      realm:,
+      character_id: store.character_id_number(id: state.character_id),
+      range:,
+      result: roll.result(range:, word:),
+    ),
+  ])
 }
 
 /// The store is asked to save the turn-in with the place the facts hold: the entropy rolls its
