@@ -330,7 +330,13 @@ def list_in_doc(text: str, variant: str, where: str) -> str:
 
 def git(path: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["git", *args], cwd=path, check=check, capture_output=True, text=True, env={**os.environ, **GIT_ENV}
+        ["git", *args],
+        cwd=path,
+        check=check,
+        capture_output=True,
+        text=True,
+        # An inherited GIT_DIR or GIT_WORK_TREE would send the scratch commits into the repository that ran the test.
+        env={**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, **GIT_ENV},
     )
 
 

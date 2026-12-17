@@ -5,7 +5,7 @@
 ////
 //// ```
 //// whole frame in the client's wrapper 0x0244 ─▶ route(stage, OnItsOwn, id)
-////                                                 ─▶ the row's feature: the connection's own part, character select or world entry
+////                                                 ─▶ the row's feature: the connection's own part, character select, world entry or the 0x038C wrapper
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ the row's feature: one `Feature` variant for each group of messages
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
