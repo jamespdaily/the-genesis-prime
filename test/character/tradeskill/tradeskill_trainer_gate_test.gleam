@@ -167,7 +167,7 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
       kind: 0x31,
       picture:,
     )
-  assert after_a_vendor_click.window == None
+  assert interaction.trainer_of(window: after_a_vendor_click.window) == None
     as "a vendor request closes the trainer window"
   assert option.map(
       interaction.vendor_of(window: after_a_vendor_click.window),
@@ -218,9 +218,7 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
         ),
       )
     assert died.window == open.window
-      as "a death leaves the trainer window as it was"
-    assert died.window == open.window
-      as "a death leaves the vendor window as it was"
+      as "a death leaves the vendor window and the trainer window as they were"
   })
 }
 
