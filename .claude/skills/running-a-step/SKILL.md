@@ -28,7 +28,7 @@ Test list (with a Design and its review when needed), shape (when processes chan
 
 - One fresh investigator per step maps the code it touches and drafts the list. Planning a milestone is a run of its own.
 - One case per decision the step adds, at the layer writing-tests names; a decision that fits a table test is a row, marked "row".
-- A whole-server test only for a new message, a new order across processes, or a client flow none walks yet; it raises the ceiling of `whole_server_rule`. Each listed test names its layer; one above the pure rule says why the rule cannot decide it, else it is a row of the rule's table test.
+- A whole-server test only for a new message, a new order across processes, or a client flow none walks yet; it carries a `// Whole server:` marker with its reason. Each listed test names its layer; one above the pure rule says why the rule cannot decide it, else it is a row of the rule's table test.
 - A Design, with one review before any code (`scripts/workflow/codex_review.sh ask`, else a `reviewer`), only for a step that adds or changes a process or plans over about 150 lines.
 - For a change the client sees, trace the client's code from the step's messages to the visible goal; each check on that path is a test.
 - Every client address the step will cite in code has a fact record before the builder starts: the investigator or the client-decoder writes the missing ones, and Jim approves them in the batch with the test list. Seen: three pull requests of "Combat and creatures" (the table sweep, the equip add-on and the records pull request the sweep needed) failed the fact-checker in CI on a cited address with no record, each then waiting for Jim's approval.
