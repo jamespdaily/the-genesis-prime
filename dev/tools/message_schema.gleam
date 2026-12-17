@@ -203,6 +203,11 @@ pub type Kind {
   /// `count_field` says, with no count of their own. The count field is no field
   /// of the type: the encoder writes the array's length there.
   UnsignedArrayCountedByField(count_field: String, bits: Int)
+  /// Records of the named record, as many as the earlier unsigned field
+  /// `count_field` says, with no count of their own. The count field is no field
+  /// of the type: the encoder writes the array's length there, and the arrays
+  /// after it that are counted by this array hold as many records.
+  ArrayOfRecordCountedByField(count_field: String, record: String)
   /// A value of `bits` bits that is always `value`. It is no field of the
   /// type: the encoder writes it, and the decoder refuses any other value.
   Constant(bits: Int, value: Int)
@@ -672,6 +677,7 @@ fn check_counted_by_loop(
           }
         ArrayOfWideText(..)
         | ArrayOfRecord(..)
+        | ArrayOfRecordCountedByField(..)
         | ArrayOfUnsigned(..)
         | ArrayOfFloat32(..) ->
           check_counted_by_loop(fields: rest, earlier_arrays: [
@@ -712,7 +718,8 @@ fn check_count_fields_loop(
     [] -> Ok(Nil)
     [field, ..rest] ->
       case field.kind {
-        UnsignedArrayCountedByField(count_field:, ..) ->
+        UnsignedArrayCountedByField(count_field:, ..)
+        | ArrayOfRecordCountedByField(count_field:, ..) ->
           case list.find(earlier, fn(before) { before.name == count_field }) {
             Error(Nil) ->
               Error(UnknownCountField(
@@ -749,7 +756,8 @@ pub fn counted_array(
 ) -> Result(Field, Nil) {
   list.find(fields, fn(field) {
     case field.kind {
-      UnsignedArrayCountedByField(count_field:, ..) -> count_field == name
+      UnsignedArrayCountedByField(count_field:, ..)
+      | ArrayOfRecordCountedByField(count_field:, ..) -> count_field == name
       _ -> False
     }
   })
@@ -788,6 +796,7 @@ fn parse_field(
     | UnsignedArrayCountedBy(..)
     | ArrayOfRecordCountedBy(..)
     | UnsignedArrayCountedByField(..)
+    | ArrayOfRecordCountedByField(..)
     | Constant(..)
     | OneRecord(..) -> refuse_values(table:, field: name)
   })
@@ -824,6 +833,7 @@ pub fn named_values(field field: Field) -> Option(NamedValues) {
     | UnsignedArrayCountedBy(..)
     | ArrayOfRecordCountedBy(..)
     | UnsignedArrayCountedByField(..)
+    | ArrayOfRecordCountedByField(..)
     | Constant(..)
     | OneRecord(..) -> None
   }
@@ -1049,7 +1059,11 @@ fn parse_array(
           use bits <- result.map(element_bits(table:, field:))
           UnsignedArrayCountedByField(count_field:, bits:)
         }
-        _ -> Error(WrongTypeOfKey(field, "element"))
+        _ ->
+          case list.contains(record_names, element) {
+            True -> Ok(ArrayOfRecordCountedByField(count_field:, record: element))
+            False -> Error(WrongTypeOfKey(field, "element"))
+          }
       }
     Some(counted_by), None -> {
       case element, list.contains(record_names, element) {

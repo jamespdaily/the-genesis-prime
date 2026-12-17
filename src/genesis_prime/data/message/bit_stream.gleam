@@ -757,6 +757,17 @@ pub fn read_unsigned_array_counted(
   })
 }
 
+/// Reads `count` items through `read_item`, with no count of their own. An item
+/// of at least one bit cannot be read past the end of the data, so a count the
+/// data cannot hold ends at the first missing item.
+pub fn read_array_counted(
+  reader reader: Reader,
+  count count: Int,
+  read_item read_item: fn(Reader) -> Result(#(a, Reader), DecodeError),
+) -> Result(#(List(a), Reader), DecodeError) {
+  read_items(reader:, remaining: count, read_item:, built: [])
+}
+
 /// Reads as many items through `read_item` as the list `like` holds, with no
 /// count of their own.
 pub fn read_array_like(

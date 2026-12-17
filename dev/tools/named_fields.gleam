@@ -76,6 +76,7 @@ fn form_of(kind: Kind) -> Form {
     | message_schema.ArrayOfUnsigned(..)
     | message_schema.UnsignedArrayCountedBy(..)
     | message_schema.UnsignedArrayCountedByField(..)
+    | message_schema.ArrayOfRecordCountedByField(..)
     | message_schema.ArrayOfRecordCountedBy(..)
     | message_schema.Constant(..)
     | message_schema.OneRecord(..) -> Plain

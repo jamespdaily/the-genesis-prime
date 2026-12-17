@@ -12,8 +12,9 @@ import gleam/string
 import simplifile
 import tools/message_generator
 import tools/message_schema.{
-  ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy, ArrayOfUnsigned, Both,
-  ConflictingValues, Constant, DuplicateTag, DuplicateValue, DuplicateValueName,
+  ArrayOfFloat32, ArrayOfRecord, ArrayOfRecordCountedBy,
+  ArrayOfRecordCountedByField, ArrayOfUnsigned, Both, ConflictingValues,
+  Constant, DuplicateTag, DuplicateValue, DuplicateValueName,
   DuplicateVariantName, HalfFloatAtLeast, MissingKey, NamedValues, NeverTag,
   OneRecord, OpenAndNamed, OpenTag, TagBeyondRefused, Union, UnknownCountField,
   UnknownRecord, UnknownVariantRecord, UnsignedArrayCountedBy, UnsignedBelow,
@@ -1136,4 +1137,20 @@ pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_wa
         <> sent_field
       }
   })
+}
+
+const counted_by_field_records =
+  "  { name = \"count\", kind = \"unsigned\", bits = 32, evidence = \"x\" },
+  { name = \"pairs\", kind = \"array\", count_field = \"count\", element = \"planted_pair\", evidence = \"x\" },"
+
+pub fn the_reader_knows_records_counted_by_an_earlier_unsigned_field_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert field_kinds(union_schema(
+      variants: flag_and_pair,
+      fields: counted_by_field_records,
+    ))
+    == [
+      message_schema.Unsigned(bits: 32, values: None),
+      ArrayOfRecordCountedByField(count_field: "count", record: "planted_pair"),
+    ]
 }
