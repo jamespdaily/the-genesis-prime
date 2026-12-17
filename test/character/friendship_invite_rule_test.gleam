@@ -831,6 +831,57 @@ pub fn friendship_rule_invite_to_a_character_with_100_invites_gives_16_test() ->
     as "no frame and no invite is held"
 }
 
+pub fn friendship_rule_invite_from_a_held_sender_replaces_it_at_100_invites_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, own) = invitee()
+  let held =
+    list.map(
+      invites_support.counting(to: invites_support.held_limit),
+      fn(index) {
+        invites_support.held_invite(
+          id: index,
+          sender: case index {
+            1 -> the_sender()
+            _ ->
+              invites_support.sender(
+                number: 2000 + index,
+                name: "Sender " <> int.to_string(index),
+              )
+          },
+          watch: invites_support.first_watch,
+          invitee: own,
+          note: "",
+        )
+      },
+    )
+  let state =
+    invites_support.holding(
+      state:,
+      invites: invites_support.invites(
+        held:,
+        pending: [],
+        next_id: invites_support.held_limit + 1,
+      ),
+    )
+  let #(done, outs) =
+    invites_support.told(
+      state:,
+      rules:,
+      tell: invites_support.invite_tell(
+        sender: the_sender(),
+        watch: invites_support.first_watch + 7,
+        invitee: own,
+        note: "again",
+      ),
+    )
+  assert invites_support.removed_invites_of(outs:) == [1]
+    && list.map(invites_support.shown_of(outs:), fn(shown) { shown.note })
+    == ["again"]
+    as "a sender whose invite the player holds replaces it, though the player holds 100 invites"
+  assert list.length(done.invites.held) == invites_support.held_limit
+    as "the replace leaves the player at 100 invites"
+}
+
 pub fn friendship_rule_invite_id_at_its_bound_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules, own) = invitee()

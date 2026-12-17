@@ -72,7 +72,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Friend invites",
-      missing: "the answers 0 (accept), 1 and 3 to an invite (0x03BC): the rule logs each as unhandled and keeps the connection, so the invite stays held until its player declines it or its timer ends it, and no entry is made from it. The server's own choices, marked guesses: an invite waits 300 seconds; an invite to a character the sender ignores gets the result 21 and to one the sender lists as a rival the result 18; a sender whom the invited player ignores gets the result 2; an invited player who holds 100 invites gets 16 sent to the sender; a sender with 20 invites that wait gets the result 9; the days of the 0x03BA are the wait in days as a float32; an invite for a player who left the world, or whose connection ended, gets the result 4",
+      missing: "the answers 0 (accept), 1 and 3 to an invite (0x03BC): the rule logs each as unhandled and keeps the connection, so the invite stays held until its player declines it or its timer ends it, and no entry is made from it. The server's own choices, marked guesses: an invite waits 300 seconds; an invite to a character the sender ignores gets the result 21 and to one the sender lists as a rival the result 18; a sender whom the invited player ignores gets the result 2; an invited player who holds 100 invites gets 16 sent to the sender; a second invite to a player whose first invite is waiting gets 16; a sender with 20 invites that wait gets the result 9, and so does an invite whose number is at the bound of 1,000,000,000; the sender gets 17 once the invited side holds the invite; an invite from a sender whose invite the player holds replaces it, even at 100 invites, with the removal of the old one for the client and no tell to the first invite's sender; a sender whom the player later ignores, rivals or lists as a friend loses its invite, with 2 for an ignore or rival and 3 for a friend told to that sender; the invite that waits at the end of its timer gets 8; the days of the 0x03BA are the wait in days as a float32; an invite for a player who left the world, or whose connection ended, gets the result 4",
     ),
     gap.Entry(
       area: "Friend entries",
@@ -295,6 +295,11 @@ pub fn is_ignored(entry entry: store.HeldFriendship) -> Bool {
 pub fn is_friend(entry entry: store.HeldFriendship) -> Bool {
   mark_of(number: entry.friendship_type) == Ok(Friend)
   || entry.friendship_type == friend_and_rival_number
+}
+
+/// Whether the held entry lists its character as a rival (the client's type 3).
+fn is_rival(entry entry: store.HeldFriendship) -> Bool {
+  mark_of(number: entry.friendship_type) == Ok(Rival)
 }
 
 /// The 0x03C4 that answers a request of the name `name` with `refusal`. The client prints the
@@ -736,8 +741,7 @@ fn after_the_find(
   held held: List(store.HeldFriendship),
 ) -> Result(Change, List(Effect)) {
   let other_number = store.character_id_number(id: other)
-  let listed =
-    list.find(held, fn(entry) { entry.other_character_id == other_number })
+  let listed = held_of(held:, other_number:)
   // An entry of the types 4 and 8 has no kind here: it is none of the three.
   let held_mark = case listed {
     Ok(entry) -> mark_of(number: entry.friendship_type)
@@ -748,11 +752,7 @@ fn after_the_find(
     Error(Nil) -> False
   }
   let is_own = other_number == store.character_id_number(id: own)
-  let full =
-    list.count(held, fn(entry) {
-      mark_of(number: entry.friendship_type) == Ok(request.mark)
-    })
-    >= list_limit
+  let full = list_is_full(held:, mark: request.mark)
   case listed, held_mark {
     _, _ if is_own -> Error(refuse(request:, refusal: CannotInviteSelf))
     _, Ok(mark) if mark == request.mark ->
@@ -778,30 +778,51 @@ fn before_the_invite(
   other other: store.CharacterId,
   held held: List(store.HeldFriendship),
 ) -> Found {
-  let other_number = store.character_id_number(id: other)
-  let own_number = store.character_id_number(id: own)
-  let held_type =
-    list.find_map(held, fn(entry) {
-      case entry.other_character_id == other_number {
-        True -> Ok(entry.friendship_type)
-        False -> Error(Nil)
-      }
-    })
-  let full =
-    list.count(held, fn(entry) {
-      entry.friendship_type == mark_number(mark: Friend)
-    })
-    >= list_limit
-  case held_type {
-    _ if other_number == own_number ->
-      Refused(effects: refuse(request:, refusal: CannotInviteSelf))
-    Ok(0) | Ok(4) ->
-      Refused(effects: refuse(request:, refusal: PlayerAlreadyFriend))
-    Ok(1) -> Refused(effects: refuse(request:, refusal: PlayerOnIgnored))
-    Ok(3) -> Refused(effects: refuse(request:, refusal: PlayerAlreadyRival))
+  let is_own =
+    store.character_id_number(id: other) == store.character_id_number(id: own)
+  let listed =
+    held_of(held:, other_number: store.character_id_number(id: other))
+  let full = list_is_full(held:, mark: Friend)
+  let held_refusal = case listed {
+    Ok(entry) -> refusal_of_held(entry:)
+    Error(Nil) -> Error(Nil)
+  }
+  case held_refusal {
+    _ if is_own -> Refused(effects: refuse(request:, refusal: CannotInviteSelf))
+    Ok(refusal) -> Refused(effects: refuse(request:, refusal:))
     _ if full -> Refused(effects: refuse(request:, refusal: MaxFriends))
     _ -> Invite(request:, other:)
   }
+}
+
+/// The refusal of an invite to a character the held entry already lists: as a friend (the type 0,
+/// or the type 4), as an ignore or as a rival. An entry of another type refuses nothing.
+fn refusal_of_held(entry entry: store.HeldFriendship) -> Result(Refusal, Nil) {
+  case is_friend(entry:), is_ignored(entry:), is_rival(entry:) {
+    True, _, _ -> Ok(PlayerAlreadyFriend)
+    False, True, _ -> Ok(PlayerOnIgnored)
+    False, False, True -> Ok(PlayerAlreadyRival)
+    False, False, False -> Error(Nil)
+  }
+}
+
+/// The held entry of the character numbered `other_number`, if the list has one.
+fn held_of(
+  held held: List(store.HeldFriendship),
+  other_number other_number: Int,
+) -> Result(store.HeldFriendship, Nil) {
+  list.find(held, fn(entry) { entry.other_character_id == other_number })
+}
+
+/// Whether the list holds the most of the kind `mark` it may (`list_limit`), counted by exact type.
+fn list_is_full(
+  held held: List(store.HeldFriendship),
+  mark mark: Mark,
+) -> Bool {
+  list.count(held, fn(entry) {
+    mark_of(number: entry.friendship_type) == Ok(mark)
+  })
+  >= list_limit
 }
 
 /// Whether the held kind `from` becomes the kind `to` in place: a friend or a rival becomes an

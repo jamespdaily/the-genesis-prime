@@ -137,19 +137,32 @@ pub fn none() -> Invites {
   starting(numbers: first_numbers())
 }
 
-/// The client's results (`lua.FriendshipLib.FriendshipResult`) the rule sends or tells.
+/// The client's results (`lua.FriendshipLib.FriendshipResult`) the rule sends or tells. The client
+/// names each result's text; which result answers which case is the server's own choice where the
+/// doc of the constant says so, and `friendship.gaps` lists each.
+///
+/// The result for a decline (the client's answer 2 names it), and, as a guess, for a sender the
+/// invited player ignores and for an ignore or rival the player adds for the sender.
 const declined = 2
 
+/// The result for a sender the invited player lists as a friend when the list changes: a guess.
 const already_friend = 3
 
+/// The result for an invite to a player who left the world or whose connection ended: a guess.
 const player_offline = 4
 
+/// The result for an invite whose timer ended: a guess.
 const timed_out = 8
 
+/// The result for a sender with `pending_limit` invites that wait, and for an id at `id_bound`:
+/// both a guess.
 const too_many_invites = 9
 
+/// The result for a second invite to a target whose first is waiting, and for an invited player
+/// who holds `held_limit` invites: both a guess.
 const too_many_requests = 16
 
+/// The result sent to the sender once the invited side holds the invite: a guess.
 const friend_invited = 17
 
 /// The state value of a new invite: the client reads only whether it is 0 (its table's bIsNew).
@@ -317,7 +330,7 @@ fn without_held(invites invites: Invites, id id: Int) -> Invites {
 }
 
 /// What an invite sent to this character leaves: a refusal for a sender the character ignores,
-/// for a full list of invites or for an id at its bound, else the invite held, shown, timed and
+/// for a full list of invites (unless the invite replaces one held) or for an id at its bound, else the invite held, shown, timed and
 /// told held. An invite of the same sender held already is closed first, as the new one replaces it.
 pub fn invitee_told(
   invites invites: Invites,
@@ -331,9 +344,15 @@ pub fn invitee_told(
           friendship.is_ignored(entry:)
           && entry.other_character_id == sender.character_id
         })
+      // A sender whose invite is held replaces it, so the list does not grow: the limit does not
+      // refuse the replace.
+      let replaces =
+        list.any(invites.held, fn(held) {
+          held.sender.character_id == sender.character_id
+        })
       let refusal = case
         ignored,
-        list.length(invites.held) >= held_limit,
+        !replaces && list.length(invites.held) >= held_limit,
         invites.next_id >= id_bound
       {
         True, _, _ -> Ok(declined)
