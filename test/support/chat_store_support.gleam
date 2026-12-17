@@ -19,6 +19,7 @@ import platform/store/account_store_support.{type Store}
 import pog
 import support/character_support
 import support/database_support
+import support/table_lock_support
 import tools/open_wait
 
 /// A store on a database of its own and the characters of one account on it, ids in the order
@@ -283,42 +284,20 @@ pub fn ask_within(
   )
 }
 
-/// The answers to the requests asked at the same moment, each by a process of its own, in the
-/// order of the requests.
-pub fn ask_together(
-  store store: Store,
-  requests requests: List(store.ChatRequest),
-) -> List(ChatAnswer) {
-  let answers = process.new_subject()
-  list.index_map(requests, fn(request, index) {
-    process.spawn(fn() {
-      process.send(answers, #(index, ask(store:, request:)))
-    })
-  })
-  let received =
-    list.map(requests, fn(_) {
-      open_wait.received(from: answers, what: "every chat request answered")
-    })
-  list.index_map(requests, fn(_, index) {
-    let assert Ok(#(_, answer)) =
-      list.find(received, fn(one) { one.0 == index })
-      as "every request was answered"
-    answer
-  })
-}
-
 /// What a request asked with `start` came to: its answer, or the end of its worker before one.
 pub type Outcome {
   Answered(store.Answer)
   WorkerEnded
 }
 
+/// A request started with `start`: what it will come to, and its worker, which a test may kill.
+pub type Started {
+  Started(outcome: process.Selector(Outcome), worker: process.Pid)
+}
+
 /// Starts the request on a worker of the store and returns at once; `outcome` waits for what
 /// it came to.
-pub fn start(
-  store store: Store,
-  request request: store.Request,
-) -> process.Selector(Outcome) {
+pub fn start(store store: Store, request request: store.Request) -> Started {
   let replies = process.new_subject()
   let assert Ok(ToWorker(pid)) =
     worker.ask(
@@ -328,45 +307,122 @@ pub fn start(
       fn(answer) { process.send(replies, answer) },
     )
     as "the store started a worker"
-  process.new_selector()
-  |> process.select_map(replies, Answered)
-  |> process.select_specific_monitor(process.monitor(pid), fn(_down) {
-    WorkerEnded
-  })
+  Started(
+    worker: pid,
+    outcome: process.new_selector()
+      |> process.select_map(replies, Answered)
+      |> process.select_specific_monitor(process.monitor(pid), fn(_down) {
+        WorkerEnded
+      }),
+  )
+}
+
+/// `start` of a chat request.
+pub fn start_chat(
+  store store: Store,
+  request request: store.ChatRequest,
+) -> Started {
+  start(store:, request: store.Chat(request:))
 }
 
 /// What a request started with `start` came to, waiting for it.
-pub fn outcome(started started: process.Selector(Outcome)) -> Outcome {
+pub fn outcome(started started: Started) -> Outcome {
   open_wait.selected(
-    selector: started,
+    selector: started.outcome,
     what: "a request's answer or the end of its worker",
   )
 }
 
-/// The key of the advisory lock the gate of `gate_member_updates` waits for.
+/// The key of the advisory lock the gates of `gate_member_updates` and `gate_member_inserts` wait
+/// for.
 pub const gate_key = 2377
+
+fn create_gate_function(store store: Store) -> Nil {
+  run(
+    store:,
+    sql: "create or replace function chat_gate() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock_shared("
+      <> int.to_string(gate_key)
+      <> "); return new; end $$",
+  )
+}
 
 /// Makes every update of the member row of the character wait, before the row is written, for
 /// the advisory lock `gate_key` in shared mode, so a test that holds it in exclusive mode
-/// (`table_lock_support`) holds a request that changes that row after the statement that
-/// decided on it has read its snapshot. The statements that wait show in
-/// `load_wait_lock.waiting`. The database is the test's own.
+/// (`hold_gate`) holds a request that changes that row after the statement that decided on it
+/// has read its snapshot. The statements that wait show in `load_wait_lock.waiting`. The
+/// database is the test's own.
 pub fn gate_member_updates(
   store store: Store,
   character character_id: Int,
 ) -> Nil {
+  create_gate_function(store:)
   run(
     store:,
-    sql: "create function chat_gate() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock_shared("
-      <> int.to_string(gate_key)
-      <> "); return new; end $$",
-  )
-  run(
-    store:,
-    sql: "create trigger chat_gate before update on \"character\".character_chat_member for each row when (old.character_id = "
+    sql: "create trigger chat_gate_update before update on \"character\".character_chat_member for each row when (old.character_id = "
       <> int.to_string(character_id)
       <> ") execute function chat_gate()",
   )
+}
+
+/// Makes every insert of a member row wait for the advisory lock `gate_key` in shared mode, as
+/// `gate_member_updates` does for an update, so a join waits after it has taken its locks and
+/// decided and before its row is written.
+pub fn gate_member_inserts(store store: Store) -> Nil {
+  create_gate_function(store:)
+  run(
+    store:,
+    sql: "create trigger chat_gate_insert before insert on \"character\".character_chat_member for each row execute function chat_gate()",
+  )
+}
+
+/// Holds the advisory lock `gate_key` in exclusive mode, in a transaction of another connection
+/// of the store's pool, until `table_lock_support.release_lock`.
+pub fn hold_gate(store store: Store) -> table_lock_support.Lock {
+  table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
+    let assert Ok(_) =
+      pog.query(
+        "select count(*) from (select pg_advisory_xact_lock("
+        <> int.to_string(gate_key)
+        <> ")) as taken",
+      )
+      |> pog.execute(connection)
+      as "the gate was taken"
+    Nil
+  })
+}
+
+/// How many sessions of the store's database are idle inside an open transaction now.
+pub fn open_transactions(store store: Store) -> Int {
+  let assert Ok(returned) =
+    pog.query(
+      "select count(*)::int from pg_stat_activity where state like 'idle in transaction%' and datname = current_database()",
+    )
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(store.pool)
+    as "the open transactions were counted"
+  let assert [count] = returned.rows as "the count is one row"
+  count
+}
+
+/// The row of the member of the channel locked for update in a transaction of another connection
+/// of the store's pool, until `table_lock_support.release_lock`: a statement of the store that
+/// changes that row waits.
+pub fn hold_member_row(
+  store store: Store,
+  channel channel_id: Int,
+  character character_id: Int,
+) -> table_lock_support.Lock {
+  table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
+    let assert Ok(_) =
+      pog.query(
+        "select 1 from \"character\".character_chat_member where channel_id = $1 and character_id = $2 for update",
+      )
+      |> pog.parameter(pog.int(channel_id))
+      |> pog.parameter(pog.int(character_id))
+      |> pog.execute(connection)
+      as "the member's row was locked"
+    Nil
+  })
 }
 
 /// The join of the character to the channel by name, with the password given or none.

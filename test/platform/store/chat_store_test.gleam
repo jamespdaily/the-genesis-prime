@@ -6,12 +6,15 @@
 ////   keeps the first spelling; at most one member owns it; a member row that goes passes the
 ////   ownership on (a moderator first, else the member who joined first, the lowest character id on
 ////   a tie) and a channel left with no member is deleted.
-//// - The store's contract in the doc comments of `ChatRequest`, `ChatRefusal` and `ChatAnswer`
-////   (`genesis_prime/platform/store/store`): the order of the checks of a join, who may do what
-////   (the owner and a moderator kick and mute, the owner alone passes ownership, makes a
-////   moderator and sets a password), and the numbers of the client's results that each refusal
-////   stands for (1 does not exist, 2 wrong password, 3 no permission, 12 already a member, 14 not
-////   a member, 20 invalid target, 23 too many channels).
+//// - The client's ChatChannelAction numbers and ChatChannelResult numbers, as `client-facts.toml`
+////   records them ("lua.ChatSystemLib.ChatChannelAction": 1 PassOwner, 2 AddModerator, 3
+////   RemoveModerator, 4 Muted, 5 Unmuted, 6 Kicked, 8 AddPassword, 9 RemovePassword), and the
+////   results a refusal stands for (1 does not exist, 2 wrong password, 3 no permission, 12
+////   already a member, 14 not a member, 20 invalid target, 23 too many channels).
+//// - bezgelor's chat core (`social/chat/core.ex`), a lead the client does not confirm: the owner
+////   or a moderator kicks and mutes, the owner alone passes ownership, makes a moderator and
+////   sets a password, and a join checks the limit, then the channel, then membership, then the
+////   password.
 //// - The client's tables, as `client-facts.toml` records them: the flag word of a member is owner
 ////   1, moderator 2, muted 4, and the client sends no ban.
 //// - A decision of this project, marked a guess where the client states none: 20 channels for each
@@ -664,48 +667,68 @@ pub fn a_name_or_password_over_the_table_limit_is_refused_by_name_test() -> Nil 
   account_store_support.stop(store)
 }
 
+/// Starts the joins together and holds each at the gate of a member insert, so they are in
+/// flight at one moment: one waits at the gate, the other for a lock the first holds. Returns
+/// their answers, in order, once the gate is let go.
+fn joins_in_flight_together(
+  cast cast: Cast,
+  joins joins: List(store.ChatRequest),
+) -> List(store.ChatAnswer) {
+  let store = cast.store
+  chat_store_support.gate_member_inserts(store:)
+  let gate = chat_store_support.hold_gate(store:)
+  let started =
+    list.map(joins, chat_store_support.start_chat(store:, request: _))
+  waits_for_locks(
+    cast:,
+    count: 2,
+    what: "one join at the gate and the other behind its lock",
+  )
+  table_lock_support.release_lock(gate)
+  list.map(started, fn(one) {
+    let assert Answered(store.ForChat(answer)) =
+      chat_store_support.outcome(started: one)
+      as "each join is answered"
+    answer
+  })
+}
+
 pub fn two_creates_of_one_new_name_at_once_make_one_channel_one_owner_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = chat_store_support.cast(pool_size: 2, characters: 2)
+  // The test's gate, the two joins' workers and the test's own queries take four connections.
+  let cast = chat_store_support.cast(pool_size: 4, characters: 2)
   let store = cast.store
   let first = chat_store_support.nth(cast:, index: 0)
   let second = chat_store_support.nth(cast:, index: 1)
-  let join = fn(character, name) {
+  let join = fn(character) {
     store.JoinChatChannel(
       character_id: store.character_id(character),
-      name:,
+      name: "Race",
       password: None,
     )
   }
-  // Each round is a new name that both characters join at one moment.
-  list.each(number_support.counting(from: 1, count: 6), fn(round) {
-    let name = "Race " <> int.to_string(round)
-    let answers =
-      chat_store_support.ask_together(store:, requests: [
-        join(first, name),
-        join(second, name),
-      ])
-    let assert [ChatJoined(one), ChatJoined(other)] = answers
-      as "both joins are taken"
-    assert one.channel_id == other.channel_id as "in one channel"
-    assert [one.is_owner, other.is_owner]
-      |> list.filter(fn(owner) { owner })
-      |> list.length
-      == 1
-      as "and one of them made it, the owner"
-    assert chat_store_support.owners_of(store:, channel: one.channel_id)
-      |> list.length
-      == 1
-      as "the table holds one owner"
-  })
-  assert list.length(chat_store_support.channels(store:)) == 6
-    as "one channel for each name"
+  let answers =
+    joins_in_flight_together(cast:, joins: [join(first), join(second)])
+  let assert [ChatJoined(one), ChatJoined(other)] = answers
+    as "both joins are taken"
+  assert one.channel_id == other.channel_id as "in one channel"
+  assert [one.is_owner, other.is_owner]
+    |> list.filter(fn(owner) { owner })
+    |> list.length
+    == 1
+    as "and one of them made it, the owner"
+  assert chat_store_support.owners_of(store:, channel: one.channel_id)
+    |> list.length
+    == 1
+    as "the table holds one owner"
+  assert list.length(chat_store_support.channels(store:)) == 1
+    as "one channel for the name"
   account_store_support.stop(store)
 }
 
 pub fn two_joins_by_one_character_at_nineteen_channels_make_twenty_not_twentyone_test() -> Nil {
   use <- owned_test.run(60_000)
-  let cast = chat_store_support.cast(pool_size: 2, characters: 2)
+  let cast = chat_store_support.cast(pool_size: 4, characters: 2)
   let store = cast.store
   let busy = chat_store_support.nth(cast:, index: 0)
   let other = chat_store_support.nth(cast:, index: 1)
@@ -720,10 +743,7 @@ pub fn two_joins_by_one_character_at_nineteen_channels_make_twenty_not_twentyone
     )
   }
   let answers =
-    chat_store_support.ask_together(store:, requests: [
-      join("Left"),
-      join("Right"),
-    ])
+    joins_in_flight_together(cast:, joins: [join("Left"), join("Right")])
   let taken =
     list.filter(answers, fn(answer) {
       case answer {
@@ -1562,6 +1582,71 @@ pub fn a_channel_that_is_not_there_is_answered_does_not_exist_test() -> Nil {
   account_store_support.stop(store)
 }
 
+pub fn a_moderator_and_a_plain_member_may_not_set_or_remove_the_password_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = chat_store_support.cast(pool_size: 1, characters: 4)
+  let store = cast.store
+  let channel = crew(cast:)
+  let owner = chat_store_support.nth(cast:, index: 0)
+  let moderator = chat_store_support.nth(cast:, index: 1)
+  let plain = chat_store_support.nth(cast:, index: 2)
+  let late = chat_store_support.nth(cast:, index: 3)
+  assert chat_store_support.set_password(
+      store:,
+      asker: owner,
+      channel:,
+      password: Some("secret"),
+    )
+    == ChatDone
+    as "the owner sets the password"
+  let rows = chat_store_support.rows(store:)
+  list.each(
+    [
+      #("a moderator sets a password", moderator, Some("other")),
+      #("a moderator removes the password", moderator, None),
+      #("a plain member sets a password", plain, Some("other")),
+      #("a plain member removes the password", plain, None),
+    ],
+    fn(row) {
+      let #(who, asker, password) = row
+      assert chat_store_support.set_password(
+          store:,
+          asker:,
+          channel:,
+          password:,
+        )
+        == ChatRefused(ChatNoPermission)
+        as who
+    },
+  )
+  assert chat_store_support.rows(store:) == rows as "the rows are unchanged"
+  assert chat_store_support.join(
+      store:,
+      character: late,
+      name: "Crew",
+      password: Some("other"),
+    )
+    == ChatRefused(WrongChatPassword)
+    as "the password the moderator tried to set was not set"
+  assert chat_store_support.join(
+      store:,
+      character: late,
+      name: "Crew",
+      password: None,
+    )
+    == ChatRefused(WrongChatPassword)
+    as "and the owner's password was not removed"
+  let assert ChatJoined(_) =
+    chat_store_support.join(
+      store:,
+      character: late,
+      name: "Crew",
+      password: Some("secret"),
+    )
+    as "the owner's password still opens the channel"
+  account_store_support.stop(store)
+}
+
 pub fn a_new_password_is_used_by_the_next_join_and_an_empty_one_removes_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = chat_store_support.cast(pool_size: 1, characters: 5)
@@ -1760,17 +1845,26 @@ fn hold_channel(
 fn start_delete(
   cast cast: Cast,
   character character: Int,
-) -> process.Selector(chat_store_support.Outcome) {
+) -> chat_store_support.Started {
   chat_store_support.start(
     store: cast.store,
     request: Select(DeleteCharacter(cast.account, store.character_id(character))),
   )
 }
 
-fn waits_for_a_lock(cast cast: Cast, what what: String) -> Nil {
+/// Returns once `count` statements of the database wait for a lock.
+fn waits_for_locks(
+  cast cast: Cast,
+  count count: Int,
+  what what: String,
+) -> Nil {
   event_wait.until(what, fn() {
-    load_wait_lock.waiting(pool: cast.store.pool) >= 1
+    load_wait_lock.waiting(pool: cast.store.pool) >= count
   })
+}
+
+fn waits_for_a_lock(cast cast: Cast, what what: String) -> Nil {
+  waits_for_locks(cast:, count: 1, what:)
 }
 
 pub fn a_delete_waits_for_a_leave_in_flight_and_leaves_no_empty_channel_test() -> Nil {
@@ -1867,26 +1961,15 @@ pub fn a_pass_to_a_character_being_deleted_is_answered_not_a_crash_test() -> Nil
   chat_store_support.gate_member_updates(store:, character: owner)
   // The gate holds the pass after its first statement has read the target's row and before it
   // changes the owner's.
-  let gate =
-    table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
-      let assert Ok(_) =
-        pog.query(
-          "select count(*) from (select pg_advisory_xact_lock("
-          <> int.to_string(chat_store_support.gate_key)
-          <> ")) as taken",
-        )
-        |> pog.execute(connection)
-        as "the gate was taken"
-      Nil
-    })
+  let gate = chat_store_support.hold_gate(store:)
   let passed =
-    chat_store_support.start(
+    chat_store_support.start_chat(
       store:,
-      request: store.Chat(request: store.PassChatOwner(
+      request: store.PassChatOwner(
         character_id: store.character_id(owner),
         channel_id: channel,
         target_id: store.character_id(target),
-      )),
+      ),
     )
   waits_for_a_lock(cast:, what: "the pass to wait at the gate")
   let deleted = start_delete(cast:, character: target)
@@ -1909,6 +1992,145 @@ pub fn a_pass_to_a_character_being_deleted_is_answered_not_a_crash_test() -> Nil
   assert list.length(chat_store_support.rows_of(store:, channel:)) == 1
     as "and the deleted character has no row"
   account_store_support.stop(store)
+}
+
+// Failure table: a request killed halfway, and a request that times out halfway
+
+/// A request that is held in the middle of its transaction by a lock of the test's own, and the
+/// state before it.
+type Midway {
+  Midway(
+    cast: Cast,
+    request: store.ChatRequest,
+    lock: table_lock_support.Lock,
+    rows: List(chat_store_support.Row),
+    channels: List(chat_store_support.Channel),
+  )
+}
+
+/// Sets up the request of the kind and holds it in the middle of its transaction, after it has
+/// changed something a later statement of the same transaction waits behind:
+/// - "join": a join that makes a new channel waits at the gate of the member insert, after the
+///   channel row is made;
+/// - "leave": the leave of the owner waits for the successor's row, which the pass of ownership
+///   changes;
+/// - "pass": the pass waits for the target's row, which its second statement changes, after the
+///   first has cleared the owner's flag;
+/// - "kick": the kick waits for the target's row, which it deletes.
+fn held_midway(kind kind: String) -> Midway {
+  // The test's lock, the request's worker and the test's own queries take three connections.
+  let cast = chat_store_support.cast(pool_size: 3, characters: 2)
+  let store = cast.store
+  let owner = chat_store_support.nth(cast:, index: 0)
+  let other = chat_store_support.nth(cast:, index: 1)
+  let character = store.character_id(owner)
+  let target = store.character_id(other)
+  case kind {
+    "join" -> {
+      chat_store_support.gate_member_inserts(store:)
+      let lock = chat_store_support.hold_gate(store:)
+      Midway(
+        cast:,
+        request: store.JoinChatChannel(
+          character_id: character,
+          name: "Guild",
+          password: None,
+        ),
+        lock:,
+        rows: [],
+        channels: [],
+      )
+    }
+    _ -> {
+      let channel =
+        chat_store_support.channel_of(store:, name: "Guild", members: [
+          owner,
+          other,
+        ])
+      let request = case kind {
+        "leave" ->
+          store.LeaveChatChannel(character_id: character, channel_id: channel)
+        "pass" ->
+          store.PassChatOwner(
+            character_id: character,
+            channel_id: channel,
+            target_id: target,
+          )
+        "kick" ->
+          store.KickChatMember(
+            character_id: character,
+            channel_id: channel,
+            target_id: target,
+          )
+        _ -> panic as { "an unknown kind of request: " <> kind }
+      }
+      Midway(
+        cast:,
+        request:,
+        lock: chat_store_support.hold_member_row(
+          store:,
+          channel:,
+          character: other,
+        ),
+        rows: chat_store_support.rows(store:),
+        channels: chat_store_support.channels(store:),
+      )
+    }
+  }
+}
+
+/// Returns once no session of the database is left in an open transaction doing nothing, as a
+/// worker's connection would be if its transaction had not been rolled back.
+fn no_transaction_is_left_open(cast cast: Cast) -> Nil {
+  event_wait.until("no session to be left in a transaction", fn() {
+    chat_store_support.open_transactions(store: cast.store) == 0
+  })
+}
+
+pub fn a_request_killed_halfway_leaves_its_rows_as_they_were_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(["join", "leave", "pass", "kick"], fn(kind) {
+    let held = held_midway(kind:)
+    let store = held.cast.store
+    let started = chat_store_support.start_chat(store:, request: held.request)
+    waits_for_a_lock(
+      cast: held.cast,
+      what: "the " <> kind <> " to wait halfway",
+    )
+    process.kill(started.worker)
+    assert chat_store_support.outcome(started:) == WorkerEnded
+      as { "the " <> kind <> "'s worker ended before an answer" }
+    table_lock_support.release_lock(held.lock)
+    no_transaction_is_left_open(cast: held.cast)
+    assert chat_store_support.rows(store:) == held.rows
+      as { "the " <> kind <> " left no member row changed" }
+    assert chat_store_support.channels(store:) == held.channels
+      as { "the " <> kind <> " left no channel changed" }
+    account_store_support.stop(store)
+  })
+}
+
+pub fn a_join_a_pass_and_a_kick_that_time_out_halfway_change_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A leave that times out is `a_leave_that_times_out_halfway_rolls_back_test`.
+  list.each(["join", "pass", "kick"], fn(kind) {
+    let held = held_midway(kind:)
+    let store = held.cast.store
+    assert chat_store_support.ask_within(
+        store:,
+        request: held.request,
+        within_ms: 2000,
+      )
+      == Unavailable
+      as { "the " <> kind <> " that waited too long is unavailable" }
+    table_lock_support.release_lock(held.lock)
+    no_transaction_is_left_open(cast: held.cast)
+    assert chat_store_support.rows(store:) == held.rows
+      as { "the " <> kind <> " left no member row changed" }
+    assert chat_store_support.channels(store:) == held.channels
+      as { "the " <> kind <> " left no channel changed" }
+    account_store_support.stop(store)
+  })
 }
 
 pub fn every_chat_request_answers_unavailable_when_the_database_is_away_test() -> Nil {
