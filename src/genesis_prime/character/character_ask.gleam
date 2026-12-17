@@ -716,6 +716,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMail(..), _
+        | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
