@@ -187,6 +187,17 @@ pub fn a_password_of_at_most_twenty_characters_is_asked_and_a_longer_one_is_inva
   assert planned(letters(count: 21))
     == Refuse(tells: [Tell(ToAsker, JoinFailed(name: "Guild", result: 18))])
     as "twenty-one characters: no ask, invalid password text, whether or not the channel exists"
+  // Text rule 13 counts UTF-16 units and refuses the units `CheckTextRule` refuses
+  // (`0x1403e1170`, `0x1403e0ae0`): spaces are allowed, a line break and a tab are not.
+  let invalid =
+    Refuse(tells: [Tell(ToAsker, JoinFailed(name: "Guild", result: 18))])
+  assert is_ask(planned: planned(string.repeat("😀", times: 10)))
+    as "ten astral characters are twenty units"
+  assert planned(string.repeat("😀", times: 11)) == invalid
+    as "eleven astral characters are twenty-two units"
+  assert planned("a\nb") == invalid as "a line break"
+  assert planned("a\tb") == invalid as "a tab"
+  assert is_ask(planned: planned("   ")) as "spaces only: spaces are allowed"
 }
 
 pub fn what_the_rule_asks_the_table_always_accepts_test() -> Nil {
@@ -464,14 +475,15 @@ pub fn an_owner_who_leaves_tells_the_group_pass_owner_and_the_new_owner_its_flag
 pub fn the_new_owners_flag_word_drops_moderator_and_keeps_muted_test() -> Nil {
   use <- owned_test.run(5000)
   let online = dict.from_list([#(bob_id(), ConnectionId(9))])
-  // The store's trigger sets `is_owner = true, is_moderator = false` and leaves muted as it was.
+  // The new owner arrives as the store's row after its trigger ran (`is_owner = true,
+  // is_moderator = false`, muted as it was), so the word is the row's three flags. A row with
+  // both owner and moderator is one the table's check forbids, so none is listed.
   let rows = [
-    #(member(id: 2, name: "Bob", owner: True, moderator: True, muted: False), 1),
-    #(member(id: 2, name: "Bob", owner: True, moderator: False, muted: True), 5),
     #(
       member(id: 2, name: "Bob", owner: True, moderator: False, muted: False),
       1,
     ),
+    #(member(id: 2, name: "Bob", owner: True, moderator: False, muted: True), 5),
   ]
   list.each(rows, fn(row) {
     let #(new_owner, word) = row
