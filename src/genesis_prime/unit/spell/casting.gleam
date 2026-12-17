@@ -1061,6 +1061,7 @@ pub fn caster_of(
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
+    charges_of: fn(_) { option.None },
   )
 }
 

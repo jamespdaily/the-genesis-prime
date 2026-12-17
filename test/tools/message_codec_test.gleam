@@ -7,6 +7,7 @@
 //// no expected text is written here.
 
 import genesis_prime/data/gap
+import genesis_prime/data/message/ability_charges.{AbilityCharges}
 import genesis_prime/data/message/ability_points.{AbilityPoints}
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
@@ -551,6 +552,49 @@ pub fn cast_result_25_is_item_charges_test() -> Nil {
   assert cast_result.from_value(22) == cast_result.ItemBad
     && cast_result.from_value(26) == cast_result.ItemTooHighLevel
     as "the named neighbours are unchanged"
+}
+
+/// `opcode.0x914`: the client's reader (0x140095ed0) takes the Spell4Base id in 18 bits and
+/// then the number held in 32 bits, from the low bit of the first byte, and nothing else
+/// (50 bits, 7 bytes). No recording holds the message, so the bodies are written by hand
+/// from the reader's layout: the first field fills bits 0 to 17 and the second bits 18 to
+/// 49, with values that differ so a swap or a wrong width fails.
+pub fn ability_charges_message_0x914_encodes_the_base_then_the_total_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #(
+        "base 28756 holding 2",
+        <<84, 112, 8, 0, 0, 0, 0>>,
+        AbilityCharges(spell4_base_id: 28_756, charges: 2),
+      ),
+      #(
+        "base 16336 holding none",
+        <<208, 63, 0, 0, 0, 0, 0>>,
+        AbilityCharges(spell4_base_id: 16_336, charges: 0),
+      ),
+      #(
+        "the number crosses the byte boundaries after the 18 bits of the base",
+        <<1, 0, 16, 12, 8, 4, 0>>,
+        AbilityCharges(spell4_base_id: 1, charges: 0x01020304),
+      ),
+      #(
+        "both fields full",
+        <<255, 255, 255, 255, 255, 255, 3>>,
+        AbilityCharges(spell4_base_id: 262_143, charges: 4_294_967_295),
+      ),
+    ],
+    fn(case_) {
+      let #(name, body, value) = case_
+      message_support.assert_codec(
+        name:,
+        body:,
+        value:,
+        encode: ability_charges.encode,
+        decode: ability_charges.decode,
+      )
+    },
+  )
 }
 
 /// `opcode.0x169`: the client's reader (0x14007a040) takes two 32-bit values, the points to

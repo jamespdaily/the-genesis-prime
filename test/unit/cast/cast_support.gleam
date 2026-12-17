@@ -651,6 +651,7 @@ pub fn caster() -> Caster {
       materials: [],
     ),
     bind_held: True,
+    charges_of: fn(_) { None },
   )
 }
 
@@ -1315,10 +1316,7 @@ pub fn target_the_client_sends(
         kind: spell.targeting.kind,
         caster: caster.unit_id,
         selected: case
-          spell_effect.has_flag(
-            flags: spell.targeting.mechanics_flags,
-            bit: 2,
-          )
+          spell_effect.has_flag(flags: spell.targeting.mechanics_flags, bit: 2)
         {
           True -> caster.unit_id
           False -> creature_in_sight_unit_id

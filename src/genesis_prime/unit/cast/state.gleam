@@ -25,6 +25,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type LogLevel, type TimerId, TimerId}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/damage
@@ -151,6 +152,10 @@ pub type Caster {
     /// Whether the player holds a bind point: the Recall frame shows its button, and the
     /// client sends a press of the Recall Ability item, only then (`lua.RecallFrame`).
     bind_held: Bool,
+    /// The charge data of a Spell4 row of an ability, which the row's Spell4 columns
+    /// abilityChargeCount, abilityRechargeTime and abilityRechargeCount give (none for a
+    /// row with none, an id with no row): the tier the player plays decides it.
+    charges_of: fn(Spell4Id) -> Option(ability_charges.Charges),
   )
 }
 
@@ -1374,6 +1379,10 @@ pub type State {
     /// (`creature_view.compared`). It outlives the casts it names, so a node that left the
     /// state is told ended.
     creature_told: Dict(#(Int, Int), Told),
+    /// The charges the player holds of its abilities that use them, and the recharge steps
+    /// that run (genesis_prime/shared/combat/ability_charges). Held charges are not saved:
+    /// a player who enters holds the most of each.
+    charges: ability_charges.Book,
   )
 }
 
@@ -1427,6 +1436,7 @@ pub fn new() -> State {
     restrictions_told: 0,
     press_watermark: None,
     creature_told: dict.new(),
+    charges: ability_charges.new(),
   )
 }
 
