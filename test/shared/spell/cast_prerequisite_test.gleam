@@ -957,6 +957,7 @@ fn female_in_zone_1411() -> Caster {
       race_id: 1,
       class_id: 1,
       level: 1,
+      true_level: 1,
       path: 0,
       gender: 1,
       world_id: 870,

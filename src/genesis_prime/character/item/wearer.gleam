@@ -64,6 +64,7 @@ pub fn of(
       world_id:,
       zone:,
       level:,
+      true_level: level,
     ),
     item_proficiencies: character_state.item_proficiencies(tables:, class_id:),
     checker: checker_of(
