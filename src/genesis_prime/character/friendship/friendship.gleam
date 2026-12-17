@@ -75,7 +75,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Friend invites",
-      missing: "the answers 0 (accept), 1 and 3 to an invite (0x03BC): the rule logs each as unhandled and keeps the connection, so the invite stays held until its player declines it or its timer ends it, and no entry is made from it. The server's own choices, marked guesses: an invite waits 300 seconds; an invite to a character the sender ignores gets the result 21 and to one the sender lists as a rival the result 18; a sender whom the invited player ignores gets the result 2; an invited player who holds 100 invites gets 16 sent to the sender; a second invite to a player whose first invite is waiting gets 16; a sender with 20 invites that wait gets the result 9, and so does an invite whose number is at the bound of 1,000,000,000; the sender gets 17 once the invited side holds the invite; an invite from a sender whose invite the player holds replaces it, even at 100 invites, with the removal of the old one for the client and no tell to the first invite's sender; a sender whom the player later ignores, rivals or lists as a friend loses its invite, with 2 for an ignore or rival and 3 for a friend told to that sender; the invite that waits at the end of its timer gets 8; the days of the 0x03BA are the wait in days as a float32; an invite for a player who left the world, or whose connection ended, gets the result 4",
+      missing: "the answers 1 and 3 to an invite (0x03BC): the rule logs each as unhandled and keeps the connection, so the invite stays held until its player declines it, accepts it or its timer ends it, and no entry is made from it. The accept (answer 0) stores one friend row for each character in one transaction; the client has no result for an accept the store refuses (the sender's login moved on, either side lists the pair as an ignore or a rival, the sender's list is full, the database refuses the write), so the server sends the result 7 to both players, naming the sender in the invited player's 0x03C4, and 11 for the invited player's own full list, marked guesses. A connection that ends while the store writes may leave both rows stored with the sender told the result 4 (offline) and its list unchanged until its next login. The server's other own choices, marked guesses: an invite waits 300 seconds; an invite to a character the sender ignores gets the result 21 and to one the sender lists as a rival the result 18; a sender whom the invited player ignores gets the result 2; an invited player who holds 100 invites gets 16 sent to the sender; a second invite to a player whose first invite is waiting gets 16; a sender with 20 invites that wait gets the result 9, and so does an invite whose number is at the bound of 1,000,000,000; the sender gets 17 once the invited side holds the invite; an invite from a sender whose invite the player holds replaces it, even at 100 invites, with the removal of the old one for the client and no tell to the first invite's sender; a sender whom the player later ignores, rivals or lists as a friend loses its invite, with 2 for an ignore or rival and 3 for a friend told to that sender; the invite that waits at the end of its timer gets 8; the days of the 0x03BA are the wait in days as a float32; an invite for a player who left the world, or whose connection ended, gets the result 4",
     ),
     gap.Entry(
       area: "Friend entries",
@@ -821,6 +821,17 @@ fn held_of(
   other_number other_number: Int,
 ) -> Result(store.HeldFriendship, Nil) {
   list.find(held, fn(entry) { entry.other_character_id == other_number })
+}
+
+/// Whether the held list can take no new friend entry about the character numbered `other`: it
+/// holds the most friends it may (`list_limit`) and none of its entries is about `other`. An
+/// entry about `other` of any type is no new entry, so the store decides that pair.
+pub fn takes_no_friend_about(
+  held held: List(store.HeldFriendship),
+  other other: Int,
+) -> Bool {
+  list_is_full(held:, mark: Friend)
+  && held_of(held:, other_number: other) == Error(Nil)
 }
 
 /// Whether the list holds the most of the kind `mark` it may (`list_limit`), counted by exact type.

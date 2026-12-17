@@ -97,10 +97,13 @@
 //// Listing     an answer of the friendships ─▶ ReadListing   (FriendshipSaved, FriendshipAlreadyStored,
 ////                                                           FriendshipMissing, FriendshipNotHeld,
 ////                                                           FriendshipRefused)
+//// Accepting   an answer of the friendships ─▶ ReadAccepting   (FriendshipsAccepted, FriendshipAcceptRefused,
+////                                                           FriendshipRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                                (a find wrote nothing; a write may have committed, so
-////                                                no frame is sent and the next login loads the rows)
+////                                                (a find wrote nothing; a write or an accept may have
+////                                                committed, so no frame is sent and the next login
+////                                                loads the rows)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -761,7 +764,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
     Listing(change:) ->
       ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
-    Accepting(..) -> panic as "the accept's answer is not expected"
+    Accepting(invite:) ->
+      ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
@@ -876,7 +880,7 @@ fn what(kind kind: Kind) -> String {
     Informing(..) -> "the character info lookup"
     Finding(..) -> "the find of a character by name"
     Listing(..) -> "the write of a friend, ignore or rival entry"
-    Accepting(..) -> panic as "the accept's ask is not described"
+    Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
   }
 }
@@ -942,7 +946,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
     Finding(..) -> asked_for(kind:, asked: "a find of a character by name")
     Listing(..) -> asked_for(kind:, asked: "a write of an entry")
-    Accepting(..) -> panic as "the accept's unasked answer is not told"
+    Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
