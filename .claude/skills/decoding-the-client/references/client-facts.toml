@@ -22967,3 +22967,377 @@ grade = "sure"
 statement = "Text rule 13 is GameLib.CodeEnumUserText.ChatCustomChannelPassword: 0 to 20 UTF-16 units, empty allowed (flag 0x80), spaces allowed, no line breaks. Nothing in the client checks it: no sender and no UI Lua file uses it."
 proof = "InitTextRules 0x1403e0b60: 0x1403e0f93 mov dword ptr [0x140c89868], 0x80; 0x1403e0f9d mov qword ptr [0x140c89870], rbx (0: 0x1403e0cce xor ebx, ebx, and no later write to rbx before the store); 0x1403e0fa4 mov qword ptr [0x140c89878], 0x15. No saved-C CheckTextRule call passes 13; grep of ~/.genesis-prime/client-files/UI for ChatCustomChannelPassword finds none."
 grade = "sure"
+
+["opcode.0x186"]
+statement = "Message 0x186 (390), world server to client: unlocks one taxi node. Body: the TaxiNode id (14 bits). The client adds the node to its set of unlocked nodes when the node is in its taxi graph and its faction fits the player (UnlockTaxiNode); a node 0, a node outside the graph (every type 2 row) or one of the other faction is dropped. Whatever the unlock answers, the client then raises the UI event FlightPathUpdate with an empty text, which makes the taxi map redraw its nodes."
+proof = "Registered in 0x14006c290 (saved C line 522, made under 73a2c399c3faf4ef): id 0x186, record 4, reader 0x14007a530 (ReadBits14Body). HandleWorldMessage 0x1403ec6a0 case: 0x1403edfba mov edx, dword ptr [rdi] (the node id); 0x1403edfbc call 0x1404aceb0; 0x1403edfc1 lea r8, [0x1409d0e02] (the empty text); 0x1403edfc8 lea rdx, [0x140afea78] ('FlightPathUpdate'); 0x1403edfdd call 0x1400ea3e0 (RaiseUiEvent); 0x1403edfeb mov dword ptr [rax+0x6f98], 0x1. The answer of 0x1404aceb0 is not tested between the call and the event. Oracle: `client_oracle.py check 0x186 0500` gives ACCEPTED whole (14 bits read, 2 padding bits); `05` alone is REFUSED. TaxiMap.lua line 60 registers OnFlightPathUpdate for FlightPathUpdate (UI folder of ClientData.archive)."
+grade = "sure"
+
+["opcode.0x188"]
+statement = "Message 0x188 (392), world server to client: the whole set of unlocked taxi nodes. Body: a count (32 bits), then that many TaxiNode ids of 32 bits each. The client empties its unlocked set, then adds each id that is not 0, is in its taxi graph and whose faction fits the player (SetUnlockedTaxiNodes), and raises FlightPathUpdate. One 0x188 at login replaces one 0x186 per node."
+proof = "Registered in 0x14006c290 (saved C line 521, made under 73a2c399c3faf4ef): id 0x188, record 0x10, reader 0x14008eaa0 (ReadCountedUint32ArrayBody). HandleWorldMessage 0x1403ec6a0 case: 0x1403edf9f mov rdx, rdi; 0x1403edfa2 call 0x1404accf0; 0x1403edfa7 lea r8, [0x1409d0e02]; 0x1403edfae lea rdx, [0x140afea78] ('FlightPathUpdate'); 0x1403edfb5 jmp 0x1403ed0e0, whose 0x1403ed0ee call 0x1400ea3e0 raises it. Unlike 0x186 this path does not store game word 0x6f98. Oracle: `client_oracle.py check 0x188 020000000100000002000000` gives ACCEPTED whole (96 bits); `0200000001000000` (count 2, one id) is REFUSED."
+grade = "sure"
+
+["opcode.0x187"]
+statement = "Message 0x187 (391), world server to client: forgets every unlocked taxi node. Empty body. The client empties its unlocked set and raises FlightPathUpdate."
+proof = "Registered in 0x14006c290 (saved C line 523, made under 73a2c399c3faf4ef): id 0x187, record 1, reader ReadEmptyBody. HandleWorldMessage 0x1403ec6a0 case: 0x1403edffa mov rcx, qword ptr [0x140c659d0]; 0x1403ee001 add rcx, 0x108; 0x1403ee008 call 0x140008410 (empties the set); 0x1403ee00d jmp 0x1403edfc1 (the FlightPathUpdate event and the store of game word 0x6f98 that 0x186 runs). Oracle: `client_oracle.py check 0x187 00` gives ACCEPTED with unread bits (8 unread)."
+grade = "sure"
+
+["0x1404aceb0"]
+statement = "UnlockTaxiNode(node): adds one TaxiNode to the player's unlocked set. Refuses (0x80004005) node 0 and a node outside the taxi graph. Adds it only when TaxiNode.taxiNodeFactionEnum is 0 (both), or 1 and the player's faction is 167 (Exiles), or 2 and the player's faction is 166 (Dominion); otherwise nothing changes."
+proof = "Saved C 0x1404aceb0.c (made under 8eb22adb6de47956): node 0 returns 0x80004005; the lookup in the graph map at manager (DAT_140c659d0) offset 0x10, a miss returns 0x80004005; the faction test on node row word 0x14 (taxiNodeFactionEnum, offset 20) against the faction holder at game 0x1bf0 (its slot 0x18 call): 0 passes, 1 needs 0xa7, 2 needs 0xa6; then FUN_140055be0 inserts into the set at manager 0x108 (head 0x110). `gleam run -m tools/table_rows -- Faction2 166 167`: 166 text 15765 'Dominion', 167 text 15767 'Exiles'. Called by HandleWorldMessage at 0x1403edfbc (record opcode.0x186)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The faction holder at game 0x1bf0 is named from its use; what fills it and when is not read. While it is empty the faction is 0, so a node of faction 1 or 2 sent before it is filled is dropped: the server should send 0x186 and 0x188 only after the player's unit is in the world."
+name = "UnlockTaxiNode"
+
+["0x1404accf0"]
+statement = "SetUnlockedTaxiNodes(list): empties the unlocked set, then for each id of message 0x188's list that is not 0, is in the taxi graph and fits the player's faction (the same rule as UnlockTaxiNode), adds it. A missing list refuses with 0x80004005."
+proof = "Saved C 0x1404accf0.c (made under 8eb22adb6de47956): FUN_140008410(DAT_140c659d0 + 0x108) empties the set; the loop over count (list word 0) ids (list pointer at word 2): id 0 skipped, the lookup in the graph map at manager 0x10, the faction holder at game 0x1bf0 and the node row's word 0x14, the same three cases as 0x1404aceb0, then the insert. Called by HandleWorldMessage at 0x1403edfa2 (record opcode.0x188)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The faction order caveat of record 0x1404aceb0 applies."
+name = "SetUnlockedTaxiNodes"
+
+["0x1404ad9b0"]
+statement = "IsTaxiNodeOpen(node): whether the player may fly to or from a taxi node. Node 0 is never open. A node is open when it is in the unlocked set, or its TaxiNode row has type 0 or 1 and flags bit 1, or its row has an autoUnlockLevel that is not 0, type 0 or 1, and the player's level is at least autoUnlockLevel. With no player unit the level is 0, so only the first two rules apply."
+proof = "Saved C 0x1404ad9b0.c (made under 8eb22adb6de47956): node 0 returns 0; the set at manager 0x108 (head 0x110) lookup returns 1; the row's word 8 (taxiNodeTypeEnum) below 2 with word 0xc (flags) bit 1 returns 1; else FUN_1404af6b0(player unit game 0x78, node, unit 0x38 (level), 1). Record 0x1404af6b0 gives the level rule. Callers: UpdateUnitActivationStates 0x140479560 line 217, PurchaseFlightPath 0x1404acfa0, TakeShuttle 0x1404ad250 and the path search 0x1404ad660."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. Unit word 0x38 as the level is from other records' use of it, not re-read here."
+name = "IsTaxiNodeOpen"
+
+["0x1404af6b0"]
+statement = "IsNodeLevelUnlocked(unit, node, level, type): true when the TaxiNode row exists, its autoUnlockLevel is not 0, its type is 0 or equals the type asked, and the level is at least autoUnlockLevel. The taxi checks ask with type 1 and the rapid transport checks with type 2, so a type 0 node opens for both by level, a type 1 node only for taxis and a type 2 node only for rapid transport."
+proof = "Saved C 0x1404af6b0.c (made under 8eb22adb6de47956): FUN_1402413c0(node) (the TaxiNode row), row word 0x20 (autoUnlockLevel, offset 32) not 0, row word 8 (taxiNodeTypeEnum) == 0 or == the fourth argument, then `return autoUnlockLevel <= level`. Callers: IsTaxiNodeOpen 0x1404ad9b0 with 1, IsRapidTransportNodeOpen 0x1404ada70 with 2."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "IsNodeLevelUnlocked"
+
+["0x1404adb70"]
+statement = "TaxiNodeFactionFits(node): 1 when the node is in the taxi graph and its taxiNodeFactionEnum is 0, or 1 with the player of faction 167 (Exiles), or 2 with the player of faction 166 (Dominion); else 0. A node outside the graph answers 0."
+proof = "Saved C 0x1404adb70.c (made under 8eb22adb6de47956): the graph map lookup at manager 0x10, a miss returns 0; the faction holder at game 0x1bf0 (slot 0x18) against node row word 0x14 with the constants 0xa7 and 0xa6, as in 0x1404aceb0. Callers: UpdateUnitActivationStates 0x140479560 lines 219 and 223, the path search 0x1404ad660."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "TaxiNodeFactionFits"
+
+["0x1404ae270"]
+statement = "BuildTaxiGraph: builds the client's taxi graph from TaxiNode and TaxiRoute once the tables load. Every TaxiNode row with an ID and a WorldLocation2 row becomes a node. A node whose type is not 2 (types 0 and 1) joins the taxi graph; one whose type is not 1 (types 0 and 2) joins the rapid transport set. A TaxiRoute whose two ends are both nodes in the same world is a directed edge from taxiNodeIdSource to taxiNodeIdDestination. A route whose ends are in different worlds, or one with a missing end, is a transfer route, kept by its source node. So the 75 type 2 rows are not taxi nodes: no taxi message or window uses them."
+proof = "Saved C 0x1404ae270.c (made under 8eb22adb6de47956), slot 0 of the class at 0x140b687b0, called from 0x1404ac000 (slot 0 of the derived class at 0x140b687d0); the manager is allocated by 0x1404abbf0 into DAT_140c659d0 and built by FUN_1404abc80. Per row: ID not 0 and the WorldLocation2 lookup (row word 6), node object from the class slot 8 call (row stored in its first word); type (row word 2) != 2 and the class slot 0x18 test on the location's world (the derived class's slot is seed_1404adc40, saved C: `return DAT_140c65898 != 0`, which ignores the world) -> the graph map (manager 0x10), with flags bit 1 rows also in a second map and flags bit 4 rows in a third; type != 1 -> the map at manager 0x30 (read by FindRapidTransportNode 0x1404af5f0), with flags bit 1 rows in a fifth. Routes: TaxiRoute columns from `gleam run -m tools/table_rows -- TaxiRoute --columns` (ID 0, taxiNodeIdSource 4, taxiNodeIdDestination 8, price 12); both ends found and the same world (WorldLocation2 word 0x28) -> the edge map keyed by route ID and the source node's neighbour map keyed by the destination id; else the transfer maps keyed by route ID and by source node id (manager 0xe8, head 0xf0). `gleam run -m tools/table_rows -- TaxiNode` (scratch dump tv/taxinode.json): type 0: 68, type 1: 118, type 2: 75 of 261 rows."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. What the second, third and fifth maps (flags bit 1 and bit 4 subsets) are used for is not read."
+name = "BuildTaxiGraph"
+
+["0x14047aaa0"]
+statement = "IsShuttleTaxiNode(unit): true when the unit's creature has a taxi node that is in the taxi graph and whose TaxiNode.flightPathTypeEnum is 1."
+proof = "Saved C 0x14047aaa0.c (made under 8eb22adb6de47956): creature record word 0x74 (the creature's taxi node, filled by FillCreatureInfoBase 0x1404852b0 from row word 0x60, offset 384, Creature2.taxiNodeId), the lookup in the graph map at manager 0x10, then node row word 0x10 (flightPathTypeEnum, offset 16) == 1."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "IsShuttleTaxiNode"
+
+["0x14047ab20"]
+statement = "IsSettlerTaxiNode(unit): true when the unit's creature has a taxi node that is in the taxi graph and whose TaxiNode.flags has bit 4."
+proof = "Saved C 0x14047ab20.c (made under 8eb22adb6de47956): the same lookup as 0x14047aaa0, then `(node row byte 0xc & 4) != 0` (flags, offset 12)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "IsSettlerTaxiNode"
+
+["0x140479560.taxi_kinds"]
+statement = "UpdateUnitActivationStates gives a creature with a Creature2.taxiNodeId exactly one taxi kind: 45 Shuttle when the node's flightPathTypeEnum is 1; else 46 FlightPathSettler when the node's flags has bit 4; else 47 FlightPathNew when the node is not open to the player and its faction fits; else 48 FlightPath when its faction fits. A node of the other faction, or a type 2 node, gives none. So 47 is a node the player has not unlocked and 48 one already open. Of the 136 Creature2 rows with a taxiNodeId (134 distinct nodes, all of type 0 or 1), 5 give kind 45, 70 kind 46 and 61 kind 47 or 48."
+proof = "Saved C 0x140479560.c (made under fbccdde33901a28e) lines 211-236: creature record word 0x74 not 0; IsShuttleTaxiNode 0x14047aaa0 -> byte 0x25bc (0x1914 + 45 x 0x48); else IsSettlerTaxiNode 0x14047ab20 -> 0x2604 (46); else IsTaxiNodeOpen 0x1404ad9b0 == 0 and TaxiNodeFactionFits 0x1404adb70 -> 0x264c (47); else TaxiNodeFactionFits -> 0x2694 (48). Names from the kind table's UTF-16 names (record 0x140c48150.taxi_and_chair). Counts: `gleam run -m tools/table_rows -- Creature2` and `-- TaxiNode` (scratch dumps tv/creature2.json, tv/taxinode.json) joined on taxiNodeId."
+grade = "fairly sure"
+gap = "Not run live. The chooser runs again when the unlocked set changes only if something re-runs it; whether FlightPathUpdate or 0x186 re-runs it for units already in view is not read, so a kind 47 vendor may stay 47 until the unit is rebuilt."
+
+["0x140479560.chair_kind"]
+statement = "UpdateUnitActivationStates gives kind 78 Chair to a unit whose Creature2.activationFlags has bit 0x200000, with no other condition."
+proof = "Saved C 0x140479560.c (made under fbccdde33901a28e) lines 407-408: `if ((unit word 0x2c & 0x200000) != 0) byte 0x2f04 = 1`; 0x2f04 = 0x1914 + 78 x 0x48; unit word 0x2c is Creature2.activationFlags (record 0x140479560)."
+grade = "fairly sure"
+gap = "Not run live."
+
+["0x140c48150.taxi_and_chair"]
+statement = "Interaction kind table entries for travel: 45 Shuttle, 46 FlightPathSettler, 47 FlightPathNew and 48 FlightPath each have the range 6.0 and the handler that sends message 0x7ea (SetInteraction); 78 Chair has the range 0.1 and the handler ChairClick 0x14039d8b0. SetInteraction opens the windows itself with no answer from the server: kind 45 raises InvokeShuttlePrompt, 46 raises InvokeTaxiWindow with bSettlerTaxi 1, and 47 and 48 raise InvokeTaxiWindow with bSettlerTaxi 0."
+proof = "Bytes at 0x140c48150 + 0x48 x kind read from the client's file: entry 45 name pointer 0x140b05a18 (UTF-16 'Shuttle'), 46 0x140b05ae8 ('FlightPathSettler'), 47 0x140b05908 ('FlightPathNew'), 48 0x140b05958 ('FlightPath'), 78 0x140b06ed0 ('Chair'); range word (entry 0x10) 0x40c00000 (6.0) for 45-48 and 0x3dcccccd (0.1) for 78; handler (entry 0x40) 0x14039d5a0 for 45-48 and 0x14039d8b0 for 78. SetInteraction 0x1403a71f0 (saved C, made under cc54e920d5411539): close of the previous window (0x2d ShuttlePromptClose, 0x2e-0x30 TaxiWindowClose), the 0x7ea send when the fourth argument is set, then RaiseUiEvent of InvokeShuttlePrompt (0x2d) or InvokeTaxiWindow with 1 (0x2e) or 0 (0x2f, 0x30)."
+grade = "fairly sure"
+gap = "Not run live."
+
+["TaxiNode.columns"]
+statement = "TaxiNode (261 rows) as the client reads it: ID, localizedTextId, taxiNodeTypeEnum (0 both, 1 taxi only, 2 rapid transport only), flags (bit 1 open from the start for its type, bit 2 a node a flight passes without listing it in GetFlightPathToPoint's route, bit 4 settler taxi), flightPathTypeEnum (1 shuttle), taxiNodeFactionEnum (0 both, 1 Exiles, 2 Dominion), worldLocation2Id (where the node is), contentTier (the price factor), autoUnlockLevel (the level that opens it, 0 never). The recommended level columns are not read by the travel code read here."
+proof = "`gleam run -m tools/table_rows -- TaxiNode --columns`: ID 0, localizedTextId 4, taxiNodeTypeEnum 8, flags 12, flightPathTypeEnum 16, taxiNodeFactionEnum 20, worldLocation2Id 24, contentTier 28, autoUnlockLevel 32, recommendedMinLevel 36, recommendedMaxLevel 40, record 44 bytes. Readers: BuildTaxiGraph 0x1404ae270 (type, flags, world location), IsTaxiNodeOpen 0x1404ad9b0 and IsNodeLevelUnlocked 0x1404af6b0 (type, flags bit 1, autoUnlockLevel), UnlockTaxiNode 0x1404aceb0 (faction), IsShuttleTaxiNode 0x14047aaa0 (flightPathType), IsSettlerTaxiNode 0x14047ab20 (flags bit 4), TaxiRoutePrice 0x1404ae170 and the rapid transport prices 0x1404af1e0 and 0x1404af440 (contentTier), Unit.GetFlightPathToPoint 0x14065e270 (flags bit 2). Row counts from the dump tv/taxinode.json: type x (autoUnlockLevel > 0): (1, no) 116, (2, yes) 75, (0, yes) 43, (0, no) 25, (1, yes) 2; faction 0: 46, 1: 107, 2: 108."
+grade = "fairly sure"
+gap = "The meaning of flags bit 2 is inferred from GetFlightPathToPoint skipping such nodes; flags bits 8, 16 and 32 (present in rows) are not read by the code read here."
+
+["opcode.0xff"]
+statement = "Message 0xff (255), client to world server: buy a taxi flight. Body: a count (32 bits), then that many TaxiRoute ids (32 bits each), the route chain from the vendor's node to the destination in flying order. Sent by Unit:PurchaseFlightPath (the chain the client's own cheapest-path search found) and by Unit:TakeShuttle (one transfer route). It carries no price and no node id; the server should check the chain itself and charge its own price."
+proof = "Registered in 0x14006c290 (saved C line 350, made under 73a2c399c3faf4ef): id 0xff, record 0x10, sizer LAB_140089470, writer 0x140089490 (record 0x140089490). Senders: PurchaseFlightPath 0x1404acfa0 (copies the first word of each edge object, the TaxiRoute row pointer's ID, from the list FindFlightPath 0x1404ad310 fills) and TakeShuttle 0x1404ad250 (count 1, the transfer edge's route ID). The edge object is {route row, source node, destination node} (BuildTaxiGraph 0x1404ae270)."
+grade = "fairly sure"
+gap = "Read from the decompile and the edge layout; no recording of a purchase holds it."
+
+["0x140089490"]
+statement = "Writes message 0xff's body: a count (32 bits), then count x 4 bytes as bits (the route ids, 32 bits each)."
+proof = "Saved C 0x140089490.c (made under 8eb22adb6de47956): WriteBits of 32 for the count, then WriteBytesAsBits of count x 4 bytes. Registered as 0xff's writer in 0x14006c290 line 350."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "WriteMessage00FFBody"
+
+["0x1404acfa0"]
+statement = "PurchaseFlightPath(unit, destination): the vendor unit's taxi node is the origin. Refuses with no unit, destination 0, no creature, or origin 0. The origin must be open or a settler node (flags bit 4); the destination must be open, or the origin a settler node. Then it finds the cheapest route chain (FindFlightPath) and sends message 0xff with the chain's TaxiRoute ids."
+proof = "Saved C 0x1404acfa0.c (made under 8eb22adb6de47956) and its instructions 0x1404acfa0-0x1404ad05f: FindUnit, creature record word 0x74 (origin); IsTaxiNodeOpen 0x1404ad9b0(origin) or FUN_1402413c0(origin) row flags bit 4; IsTaxiNodeOpen(destination) or the second FUN_1402413c0 call, which takes the origin (creature word 0x74) again; FindFlightPath 0x1404ad310(manager, origin, destination, list, price); then the copy of `*(u32 *)*edge` per element and SendWorldMessage(0xff). Lua: Unit:PurchaseFlightPath 0x14065e6c0."
+grade = "fairly sure"
+gap = "Read from the decompile and a listing, not run."
+name = "PurchaseFlightPath"
+
+["0x1404ad310"]
+statement = "FindFlightPath(origin, destination): refuses destination 0, origin equal to destination, or either node outside the taxi graph. Same world: a depth-first search over the directed edges, through nodes that are open, fit the player's faction and are not yet on the path, keeping the cheapest total of TaxiRoutePrice; on a tie the first found wins (neighbours in ascending node id order); the destination itself is not checked inside the search. Different worlds: the origin's transfer route, priced by TaxiRoutePrice. The price it gives is credits (currency type 1)."
+proof = "Saved C 0x1404ad310.c (made under 8eb22adb6de47956): the refusals; same world: visited list seeded with the origin, SearchFlightPath 0x1404ad660; the price record filled at lines 83-89 and 138-144 as {best cost, 1, 0, 0, 1, 0}; different worlds: the transfer map (manager 0xf0) lookup by the origin, the edge appended, price FUN_1404ae170(edge). SearchFlightPath 0x1404ad660 (saved C, made under 8eb22adb6de47956): IsTaxiNodeOpen and TaxiNodeFactionFits on intermediates, the visited test, pruning `best == 0 || cost + edge < best`, and at the destination the copy of the working list plus the last edge. Unit:GetFlightPathToPoint passes the record to 0x140659eb0 (saved C, made under 8eb22adb6de47956), which makes monPrice1 from words 0 and 1 (amount, 1) as a Game.Money (0x140501210) when word 2 is 0. `gleam run -m tools/table_rows -- CurrencyType 1`: 'Credits'."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. That the Game.Money word after the amount is the currency type (1 = Credits) is from CanAffordRapidTransport 0x1404adf20, which compares a type 1 price with the player's credits."
+name = "FindFlightPath"
+
+["0x1404ad660"]
+statement = "SearchFlightPath: the recursive depth-first step of FindFlightPath. From a node it tries each neighbour by its outgoing edge; it enters a neighbour only when it is open, fits the faction and is not yet visited, and only when the running cost plus the edge's price is below the best found so far (or none is found yet). Reaching the destination records the path when cheaper than the best."
+proof = "Saved C 0x1404ad660.c (made under 8eb22adb6de47956): the neighbour map walk (ascending keys), IsTaxiNodeOpen 0x1404ad9b0 and TaxiNodeFactionFits 0x1404adb70 on the neighbour, the visited list test, TaxiRoutePrice 0x1404ae170 of the edge, the pruning compare, the recursive call, and at the destination the copy of the working edge list plus the final edge into the output."
+grade = "fairly sure"
+gap = "Read from the decompile, not run; whether the destination is tested open before the intermediate test (the decompile shows the destination branch first) was not checked in the listing."
+name = "SearchFlightPath"
+
+["0x1404ae170"]
+statement = "TaxiRoutePrice(route): the credit price of one taxi route: trunc(tier x 132.75 x tier), where tier is the destination node's TaxiNode.contentTier and 132.75 is GameFormula 952 datafloat0. Tier 1 costs 132, 2 costs 531, 5 costs 3318, 10 costs 13275. The TaxiRoute.price column is not read."
+proof = "Saved C 0x1404ae170.c (made under 73a2c399c3faf4ef): FindGameFormulaRow 0x140200220(0x3b8) word 0x18 (datafloat0), the destination node's row word 0x1c (contentTier, offset 28), the float product and the truncation. Emulated with a stand-in for FindGameFormulaRow (scratch tv/emu.jsonl): tier 0 -> 0, 1 -> 132, 2 -> 531, 5 -> 3318, 10 -> 13275. `gleam run -m tools/table_rows -- GameFormula 952`: datafloat0 132.75. No saved C function reads TaxiRoute word 3 (record TaxiRoute.price)."
+grade = "fairly sure"
+gap = "The emulation stood in for the table lookup; the whole-function search for readers of TaxiRoute.price is a search of the saved C for reads at offset 12 of a TaxiRoute row, which a pointer passed elsewhere could escape."
+name = "TaxiRoutePrice"
+
+["TaxiRoute.price"]
+statement = "TaxiRoute.price is not what the client shows or uses: the client prices each route by TaxiRoutePrice (contentTier squared times 132.75). Only 15 of the 238 routes have a price equal to that; 222 differ (route 1, node 1 to node 2, has price 50 where the client shows 132) and 1 has a missing end."
+proof = "`gleam run -m tools/table_rows -- TaxiRoute` and `-- TaxiNode` (scratch dumps tv/taxiroute.json, tv/taxinode.json) compared with trunc(tier x 132.75 x tier) of the destination's contentTier. Record 0x1404ae170 for the client's price."
+grade = "fairly sure"
+gap = "Retail may have charged the column's value on the server while the client showed its own; no retail record of a flight's charge was read."
+
+["GameFormula.952"]
+statement = "GameFormula 952 datafloat0 = 132.75: the taxi price factor. A route costs trunc(tier x 132.75 x tier) credits (TaxiRoutePrice); the rapid transport credit price also multiplies by it."
+proof = "`gleam run -m tools/table_rows -- GameFormula 952`: datafloat0 132.75. Read as word 0x18 of FindGameFormulaRow(0x3b8) by TaxiRoutePrice 0x1404ae170 and RapidTransportCreditPrice 0x1404af1e0."
+grade = "sure"
+
+["0x1404ad250"]
+statement = "TakeShuttle(unit): the shuttle vendor's node must be open. It takes the node's transfer route, which must cross worlds or have a missing end, and sends message 0xff with that one TaxiRoute id."
+proof = "Saved C 0x1404ad250.c (made under 8eb22adb6de47956): FindUnit, creature record word 0x74, IsTaxiNodeOpen 0x1404ad9b0, FindTransferRoute 0x1404af650(manager 0xf0 map, node), IsTransferRoute 0x1404ae1f0(edge) must be true, then SendWorldMessage(0xff, {1, route ID}). Lua: Unit:TakeShuttle 0x14065e720; TaxiMap.lua line 567 `self.unitTaxi:TakeShuttle()`."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "TakeShuttle"
+
+["0x1404af650"]
+statement = "FindTransferRoute(node): the transfer route kept for a source node (a route to another world, or one with a missing end), or none."
+proof = "Saved C 0x1404af650.c (made under 8eb22adb6de47956): a lookup by node id in the map passed (manager 0xe8, head 0xf0, filled by BuildTaxiGraph 0x1404ae270)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. One route per source node is kept; which of several wins is not read."
+name = "FindTransferRoute"
+
+["0x1404ae1f0"]
+statement = "IsTransferRoute(route): true when an end of the route is missing or the two ends are in different worlds."
+proof = "Saved C 0x1404ae1f0.c (made under 8eb22adb6de47956): the edge's source and destination node pointers, a null one gives 1, else the WorldLocation2 world words (0x28) compared."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "IsTransferRoute"
+
+["Unit.GetFlightPathToPoint"]
+statement = "Unit:GetFlightPathToPoint(nDestination), on the taxi vendor unit: runs FindFlightPath from the vendor's node and returns a table with tRoute (the origin node id, then each node the flight reaches whose TaxiNode flags lacks bit 2) and tPriceInfo (monPrice1 the credit price as a Game.Money, with nAmount1, and a second price that the taxi path leaves 0). It sends nothing; TaxiMap.lua calls it before PurchaseFlightPath and for each node's tooltip."
+proof = "Name pair at 0x140c5b610 (the Unit method table): GetFlightPathToPoint 0x14065e270, PurchaseFlightPath 0x14065e6c0, TakeShuttle 0x14065e720. Saved C 0x14065e270.c (made under 8eb22adb6de47956): the price record seeded {0, 1, 0, 0, 1, 0}, FindFlightPath, the route walk with the flags bit 2 test, 0x140659eb0(L'tPriceInfo'). TaxiMap.lua lines 626-627 and 783. LuaDocData data.xml: Unit method Id 3117 'Returns a table containing the price of the flight and each node that the path passes through'."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["Unit.PurchaseFlightPath"]
+statement = "Unit:PurchaseFlightPath(nDestination), on the taxi vendor unit: PurchaseFlightPath 0x1404acfa0 with the vendor and the destination node, which sends message 0xff when the checks pass."
+proof = "Name pair at 0x140c5b610: PurchaseFlightPath 0x14065e6c0 (saved C, made under 8eb22adb6de47956): FindUnit of argument 1, the destination from argument 2, then 0x1404acfa0. TaxiMap.lua line 627."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["Unit.TakeShuttle"]
+statement = "Unit:TakeShuttle(), on the shuttle vendor unit: TakeShuttle 0x1404ad250, which sends message 0xff with the vendor node's transfer route."
+proof = "Name pair at 0x140c5b610: TakeShuttle 0x14065e720 (saved C, made under 8eb22adb6de47956): FindUnit of argument 1, then 0x1404ad250. TaxiMap.lua line 567."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["opcode.0x141"]
+statement = "Message 0x141 (321), client to world server: start a rapid transport cast. Body: the destination TaxiNode id (14 bits), then the client's cast id (32 bits). The client has already started the cast locally (spell 82922, or 82956 when 82922 is on cooldown); the server must check the node, charge the price and move the player when the cast completes."
+proof = "Registered in 0x14006c290 (saved C line 351, made under 73a2c399c3faf4ef): `(puVar1, 0x141, 8, &LAB_14007ab70, FUN_14007ab80, 0, 0)`, record 8, writer 0x14007ab80 (14 bits then 32 bits, as record opcode.0x7ce). Sender CastRapidTransport 0x1403993c0 (saved C, made under 49fd5a78aaad3411) lines 23-35: the node from its record's first word, StartLocalCast, then on 0 or 0x13d `param_3[1] = *(cast + 0x60)` and `SendWorldMessage(lVar1, 0x141, param_3)`. Its caller ConfirmRapidTransport fills the record at 0x140520740 mov eax, dword ptr [rsi+0x10] and 0x140520743 mov dword ptr [rsp+0x40], eax, and calls at 0x140520859 with r8 = rsp+0x40."
+grade = "sure"
+
+["0x1403993c0"]
+statement = "CastRapidTransport(spell, node record): ends the player's emote first when one plays and the player is not seated, stores the destination node as the pending rapid transport node, starts the cast locally, and when the start answers 0 or 0x13d sends message 0x141 with the node and the client's cast id. Returns the start's result."
+proof = "Saved C 0x1403993c0.c (made under 49fd5a78aaad3411): lines 18-19 controlled unit (game 0x6490) emote word 0x1cc != 0 and seat word 0x37a0 == 0 -> EndPlayerEmote 0x1403a2550; line 23 `*(DAT_140c659d0 + 0x188) = *param_3`; StartLocalCast; lines 31-35 the 0 or 0x13d test, `param_3[1] = *(cast + 0x60)`, SendWorldMessage(0x141)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "CastRapidTransport"
+
+["0x140520710"]
+statement = "ConfirmRapidTransport: the click of an ActionConfirmButton set to RapidTransport. When CanRapidTransport refuses the node, the result is 0x14a (330, RapidTransport_Invalid). Otherwise it picks spell GameFormula 1307 dataint0 (82922), or dataint01 (82956, the Service Token spell) when the player's cooldown list holds 82922, and casts it with CastRapidTransport; a result other than 0 or 0x13d is reported as a cast failure. It always raises RapidTransportResult on the button's window with the node and the result."
+proof = "Saved C 0x140520710.c (made under 73a2c399c3faf4ef): line 12 `iVar2 = 0x14a`; line 13 FUN_1404adfe0(node at 0x10); lines 26, 39, 55 FindGameFormulaRow(0x51b); line 35 the walk of unit 0x1608 (next at 0x88) for an entry whose spell word equals dataint0; FindSpell 0x1403acd90; line 67 FUN_1403993c0; ReportCastFailure 0x1403a12a0; line 72 FUN_1400d4040(window, 'RapidTransportResult', ...). Its pointer is in the method table bytes at 0x140b6ad88. TaxiMap.lua line 616 SetActionData(GameLib.CodeEnumConfirmButtonType.RapidTransport, idNode); line 499 OnRapidTransportResult."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. That unit list 0x1608 holds spell cooldowns is read from this use and the matching spell id only."
+name = "ConfirmRapidTransport"
+
+["0x140520660"]
+statement = "SetRapidTransportAction: SetActionData for a RapidTransport confirm button. Stores the node id from Lua and returns whether CanRapidTransport allows it."
+proof = "Saved C 0x140520660.c (made under 73a2c399c3faf4ef): the Lua number into the object's 0x10 word, then the bool of FUN_1404adfe0. Its pointer is in the method table bytes at 0x140b6ad98."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "SetRapidTransportAction"
+
+["0x1405208c0"]
+statement = "RapidTransportTooltip: builds the RapidTransport confirm button's tooltip from UI\\ActionConfirmButton.xml (TooltipBase), with texts 0xafa92 and 0xafa93 and the price RapidTransportPrice gives."
+proof = "Saved C 0x1405208c0.c (made under 73a2c399c3faf4ef): the form name, the text ids 0xafa92 and 0xafa93, the call of 0x1404adc50. Its pointer is in the method table bytes at 0x140b6adc8."
+grade = "guess"
+gap = "Only the names and the price call were read; the tooltip layout is not needed by the server."
+name = "RapidTransportTooltip"
+
+["0x1404adfe0"]
+statement = "CanRapidTransport(node): needs the node's TaxiNode row, its WorldLocation2 row and the player's unit. When the player is in the same world as the node's location and the straight-line distance (in three dimensions) to it is below GameFormula 1323 datafloat0 (200.0), it refuses. Otherwise IsRapidTransportNodeOpen decides. The unlocked taxi set plays no part."
+proof = "Listing 0x1404adfe0-0x1404ae11f: 0x1404adfea call 0x1402413c0 (TaxiNode row), 0x1404adffa mov ecx, dword ptr [rax+0x18] and 0x1404ae002 call 0x14024b980 (WorldLocation2 row), 0x1404ae023 cmp qword ptr [rcx+0x78], 0x0 (the player's unit), 0x1404ae036 call qword ptr [rax+0x8] and 0x1404ae039 cmp eax, dword ptr [rbx+0x28] (same world, else 0x1404ae03c jnz 0x1404ae102 skips the distance), 0x1404ae092 movaps xmm1, xmmword ptr [rcx+0x11e0] minus the location's 0xc, 0x10, 0x14 words, 0x1404ae0a2 mulps, two addss, 0x1404ae0bb sqrtss xmm7, xmm7, 0x1404ae0f3 comiss xmm7, xmm6 with the 1323 value, 0x1404ae100 jc 0x1404ae113 (return 0); 0x1404ae10e jmp 0x1404ada70. `gleam run -m tools/table_rows -- GameFormula 1323`: datafloat0 200.0."
+grade = "sure"
+name = "CanRapidTransport"
+
+["0x1404ada70"]
+statement = "IsRapidTransportNodeOpen(node): the node must be a rapid transport node (TaxiNode type 0 or 2) and fit the player's faction. It is open when its type is 0 or 2 and its flags has bit 1, or by level (IsNodeLevelUnlocked with type 2: autoUnlockLevel set and at most the player's level). Messages 0x186 and 0x188 do not open rapid transport nodes."
+proof = "Saved C 0x1404ada70.c (made under 8eb22adb6de47956): FindRapidTransportNode 0x1404af5f0 (the map at manager 0x30), the faction test on row word 0x14 with 0xa7 and 0xa6, `(row word 2 & ~2) == 0 && (flags & 1)`, else FUN_1404af6b0(player, node, level, 2). No read of the set at manager 0x108 in the function."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "IsRapidTransportNodeOpen"
+
+["0x1404af5f0"]
+statement = "FindRapidTransportNode(node): the node's entry in the rapid transport set (TaxiNode rows of type 0 or 2), or none."
+proof = "Saved C 0x1404af5f0.c (made under 8eb22adb6de47956): a lookup by id in the map at manager 0x28 (head 0x30), filled by BuildTaxiGraph 0x1404ae270 for rows whose type is not 1."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "FindRapidTransportNode"
+
+["0x1404adc50"]
+statement = "RapidTransportPrice(node, out, spell): with the Service Token spell (GameFormula 1307 dataint01, 82956), or with no spell named while the player's 82922 is on cooldown, the price is RapidTransportTokenPrice in account currency 9 (Service Tokens). Otherwise it is RapidTransportCreditPrice in credits (currency type 1)."
+proof = "Saved C 0x1404adc50.c (made under 73a2c399c3faf4ef): FindGameFormulaRow(0x51b) words 4 and 8; the cooldown walk of unit 0x1608 as in ConfirmRapidTransport; token branch out = {FUN_1404af440(...), 0xf, 0x9_00000000}; credit branch out = {FUN_1404af1e0(...), 1, 0}. Account currency 9 is ServiceToken (record AccountCurrency enum)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The second word 0xf of the token price is not settled; the affordability test reads only the account type word."
+name = "RapidTransportPrice"
+
+["0x1404af1e0"]
+statement = "RapidTransportCreditPrice: base = contentTier x GameFormula 1310 datafloat0 (40.0) x GameFormula 952 datafloat0 (132.75), from the destination's TaxiNode.contentTier. In the same world as the player the price is base plus the distance from the player to the destination; in another world it is base plus contentTier x GameFormula 1310 datafloat01 (2500.0). The sum is truncated to a whole number of credits."
+proof = "Saved C 0x1404af1e0.c (made under 73a2c399c3faf4ef): FindGameFormulaRow(0x51e) words 0x18 and 0x1c, FindGameFormulaRow(0x3b8) word 0x18, row word 0x1c (contentTier), the world compare and the distance between the fourth argument's position and the location, the conversion to an unsigned 64-bit value. `gleam run -m tools/table_rows -- GameFormula 1310`: dataint0 2, dataint01 10, datafloat0 40.0, datafloat01 2500.0, datafloat02 2.0."
+grade = "fairly sure"
+gap = "Read from the decompile, not run; no emulation of a case. Whether the distance term is scaled was not checked in the listing."
+name = "RapidTransportCreditPrice"
+
+["0x1404af440"]
+statement = "RapidTransportTokenPrice: min(GameFormula 1310 dataint0 (2) + max(contentTier - 1, 0), GameFormula 1310 dataint01 (10)) Service Tokens. GameFormula 1310 datafloat02 is multiplied by 0 and adds nothing."
+proof = "Saved C 0x1404af440.c (made under 73a2c399c3faf4ef): FindGameFormulaRow(0x51e) words 4, 8 and 0x20, the destination row's contentTier, the clamp. Values as in record GameFormula.1310."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "RapidTransportTokenPrice"
+
+["0x1404adf20"]
+statement = "CanAffordRapidTransport: computes the price for the node and spell, then compares it with what the player holds: a price in account currency 9 against the account's Service Tokens, a price of currency type 1 against the player's credits."
+proof = "Saved C 0x1404adf20.c (made under 73a2c399c3faf4ef): RapidTransportPrice 0x1404adc50; the price's account word 9 compared with DAT_140c635f0 0x15d0 object word 0x118; the type word 1 compared with game 0x15f8."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The game word 0x15f8 as the player's credits is named from this use."
+name = "CanAffordRapidTransport"
+
+["0x1403b1f40.rapid_transport"]
+statement = "The client's cast check, for a spell with an effect of type 139 (RapidTransport): no pending rapid transport node, or CanRapidTransport refusing it, gives cast result 330 RapidTransport_Invalid; CanAffordRapidTransport refusing gives 331 ServiceTokens_InsufficentFunds, for a credit price too."
+proof = "Saved C 0x1403b1f40.c (made under 4db496379de5c6c1) lines ~102-116, case 0x8b: DAT_140c659d0 0x188 == 0 or FUN_1404adfe0 == 0 -> 0x14a; FUN_1404adf20 == 0 -> 0x14b. Names from the CastResult table bytes at 0x140c306e0 and 0x140c306f0 (name pointers 0x140abb170 'RapidTransport_Invalid' and 0x140abb1a0 'ServiceTokens_InsufficentFunds')."
+grade = "fairly sure"
+gap = "Line numbers are approximate; the case was read in the decompile, not run."
+
+["Spell4Effects.effectType.139"]
+statement = "Spell effect type 139 is RapidTransport. The client's effect switch has no case for it, so the client moves nothing; the server must move the player to the destination node's WorldLocation2 when the cast completes. Spells 82922 (Rapid Transport - Global - Tier 1, cooldown 3600000 ms) and 82956 (Service Tokens - Tier 1, no cooldown), both with cast time 5000 ms, each carry one type 139 effect (218293, 218429) and one type 17 effect (218294, 218430, durationTime 500)."
+proof = "Enum bytes at 0x140c349e0 (row 139 of the effect type name table), name pointer 0x140abc600 = UTF-16 'RapidTransport'. The effect switch 0x140718120 (saved C, 297 lines): no case 0x8b or 139 (grep of the file for '0x8b' and '139'). `gleam run -m tools/table_rows -- Spell4 82922 82956` and `-- Spell4Effects 218293 218294 218429 218430`."
+grade = "fairly sure"
+gap = "The absence of a case rests on a grep of one saved function; another effect handler outside that switch was not searched."
+
+["GameFormula.1307"]
+statement = "GameFormula 1307: dataint0 82922 is the rapid transport spell paid in credits; dataint01 82956 is the one paid in Service Tokens, used while 82922 is on cooldown."
+proof = "`gleam run -m tools/table_rows -- GameFormula 1307`: dataint0 82922, dataint01 82956. Read as FindGameFormulaRow(0x51b) words 4 and 8 by ConfirmRapidTransport 0x140520710 and RapidTransportPrice 0x1404adc50."
+grade = "sure"
+
+["GameFormula.1310"]
+statement = "GameFormula 1310: the rapid transport price factors. datafloat0 40.0 and datafloat01 2500.0 for the credit price; dataint0 2 and dataint01 10 for the token price (start and cap)."
+proof = "`gleam run -m tools/table_rows -- GameFormula 1310`: dataint0 2, dataint01 10, datafloat0 40.0, datafloat01 2500.0, datafloat02 2.0. Read as FindGameFormulaRow(0x51e) by RapidTransportCreditPrice 0x1404af1e0 and RapidTransportTokenPrice 0x1404af440."
+grade = "sure"
+
+["GameFormula.1323"]
+statement = "GameFormula 1323 datafloat0 200.0: rapid transport refuses a destination in the player's world nearer than this."
+proof = "`gleam run -m tools/table_rows -- GameFormula 1323`: datafloat0 200.0. Read by CanRapidTransport: 0x1404ae0c3 mov ecx, 0x52b; 0x1404ae0d2 call 0x140200220 (FindGameFormulaRow); 0x1404ae0dc movss xmm6, dword ptr [rax+0x18]; 0x1404ae0f3 comiss xmm7, xmm6 (xmm7 the distance); 0x1404ae100 jc 0x1404ae113 (refuse)."
+grade = "sure"
+
+["opcode.0x14e"]
+statement = "Message 0x14e (334), client to world server: sit in a chair. Body: the chair unit id (32 bits), then 1 bit. The client sends it from a click on a Chair (kind 78) when the player is alive, not under control-loss flag 2, and not driving a vehicle, and the chair's model has attach point 0xc1. It does not move or seat the player; the server answers with 0x8cf."
+proof = "Registered in 0x14006c290 (saved C line 407, made under 73a2c399c3faf4ef): id 0x14e, record 8, writer 0x14007aea0 (32 bits then 1 bit, shared with 0x180). Sender RequestSit 0x1403a0f80 (saved C, made under cc54e920d5411539): SendWorldMessage(0x14e) with the chair unit id."
+grade = "fairly sure"
+gap = "The value of the 1 bit as sent is not read."
+
+["opcode.0x8cf"]
+statement = "Message 0x8cf (2255), world server to client: seat a unit in a chair or stand it up. Body: unit id (32 bits), chair unit id (32 bits, 0 to stand up), then 1 bit. Unit 0 does nothing. When the unit is not yet known, the bit set keeps the link until the unit appears; when the chair is not yet known, the link waits for the chair. Otherwise SetUnitSeat runs."
+proof = "Registered in 0x14006c290 (saved C line 750, made under 73a2c399c3faf4ef): id 0x8cf, record 0xc, reader 0x14007ea30 (ReadMessage0937Body). Dispatch: 0x1403eda95 mov rdx, rdi; 0x1403eda98 mov rcx, rsi; 0x1403eda9b call 0x1403dc1e0. Oracle: `client_oracle.py check 0x8cf 010000000200000001` gives ACCEPTED whole (65 bits); 8 and 7 bytes are REFUSED."
+grade = "sure"
+
+["0x1403dc1e0"]
+statement = "HandleMessage08CF: unit 0 does nothing. A missing unit with the bit clear does nothing; with the bit set a pending link {unit, chair} is kept. A chair id that is not 0 and not known keeps a pending link by the chair. Otherwise SetUnitSeat(unit, chair)."
+proof = "Instructions 0x1403dc1e0-0x1403dc25d: the unit 0 test, FindUnit of the unit, the bit test, 0x1403a1090 (pending link), FindUnit of the chair, then the call of 0x14047fc40."
+grade = "fairly sure"
+gap = "Read from the listing, not run."
+name = "HandleMessage08CF"
+
+["0x1403a1090"]
+statement = "AddPendingUnitLink: keeps {unit, chair, 0} keyed by the missing unit's id; HandleMessage0262 applies it when that unit appears."
+proof = "Saved C 0x1403a1090.c (made under cc54e920d5411539): the insert into the map at game 0x67b8 (head 0x67c0). HandleMessage0262 0x1403d9760 applies pending links (record 0x1403d9760)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "AddPendingUnitLink"
+
+["0x14039d8b0"]
+statement = "ChairClick: the handler of interaction kind 78 (Chair); calls RequestSit with the chair unit."
+proof = "Saved C 0x14039d8b0.c (made under cc54e920d5411539): FUN_1403a0f80(game, unit). Handler pointer in the kind table entry 78 (record 0x140c48150.taxi_and_chair)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "ChairClick"
+
+["0x1403a0f80"]
+statement = "RequestSit(chair): clears the player's target; needs a controlled unit that is alive, not under control-loss flag 2 and under client control, and a chair whose model has attach point 0xc1. When the player is not driving a vehicle it sends message 0x14e with the chair. Otherwise it asks to leave the vehicle (message 0x1af) and remembers the chair, then retries once the vehicle is gone."
+proof = "Saved C 0x1403a0f80.c (made under cc54e920d5411539): SetPlayerTarget(0); the controlled unit at game 0x6490, unit 0x250 == 0, UnitHasCCStateFlag02, unit 0xd50 and 0x1304 not 0; the chair model (0x16e8) slot 0x350 with 0xc1; IsDrivingVehicle 0x14047bfd0 == 0 -> game 0x7d88 = 0 and SendWorldMessage(0x14e); else RequestLeaveVehicle 0x14039e400 and game 0x7d88 = chair. 0x14039e4d0 calls 0x1403a0f80 again with the remembered chair."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. What unit word 0x1304 holds is not read."
+name = "RequestSit"
+
+["0x14047bfd0"]
+statement = "IsDrivingVehicle: true when the player's unit is linked to another unit that exists, that unit is a vehicle, is not of unit type 9, passes 0x14047c120's test negatively, and is the unit the player controls."
+proof = "Saved C 0x14047bfd0.c (made under 49fd5a78aaad3411): unit 0xc0 id, FindUnit, its slot 0x20 call true, type word 0x80 != 9, FUN_14047c120 == 0, equality with game 0x6490."
+grade = "guess"
+gap = "Slot 0x20 as 'is a vehicle' and 0x14047c120 are not read; the name comes from its use before RequestLeaveVehicle."
+name = "IsDrivingVehicle"
+
+["0x14039e400"]
+statement = "RequestLeaveVehicle: unless the vehicle unit is of type 9 or 0x14039e1a0 holds, at most once every 3000 ms it sends message 0x1af with a 0 byte and clears game word 0x67b0."
+proof = "Saved C 0x14039e400.c (made under cc54e920d5411539): the type 9 test, FUN_14039e1a0 == 0, the 3000 ms compare, SendWorldMessage(0x1af, {0}), game 0x67b0 = 0."
+grade = "guess"
+gap = "Message 0x1af's record and 0x14039e1a0 are not read; vehicles are step 5."
+name = "RequestLeaveVehicle"
+
+["0x14047fc40"]
+statement = "SetUnitSeat(unit, chair): does nothing when the seat is unchanged. Chair 0 (stand up): when the unit was seated, has an emote, and is the player's controlled unit, EndPlayerEmote runs (the emote stops locally and message 0x37e goes out with all fields 0); the seat is cleared. Chair not 0 (sit): the seat is set; when the chair is known, has attach point 0xc1, and the unit is the controlled unit, the client puts the unit at the attach point (movement commands set position, velocity 0, move 0 and the seat's facing), applies them locally under client control, sends them to the server, picks emote 366 to 370 by the seat height above the chair's position (below 0.6, 0.6 to 0.8, 0.8 to 1.0, 1.0 to 1.2, 1.2 and above), plays it locally with a random seed, and sends message 0x37e with that emote and seed."
+proof = "Saved C 0x14047fc40.c (made under 49fd5a78aaad3411): the compare with unit 0x37a0; the stand-up branch: emote word 0x1cc != 0 and equality with game 0x6490 -> FUN_1403a2550; the sit branch: FindUnit(chair), model slot 0x350 and slot 0x378 with 0xc1, h = |attach y - chair 0x11e4| with the mask at bytes at 0x140b7b500 (0x7fffffff) and the bounds at bytes at 0x140b79e64 (0.6), 0x140b79e8c (0.8), 0x140b79ed0 (1.0), 0x140b79efc (1.2); AppendSetPositionCommand (kind 2), kinds 8 and 11, 0x14079a780 (kind 14); ApplyMovementCommand when unit 0xd50 != 0 or 0x80 == 0x12; QueuePlayerMovementCommands; FUN_1401ae6a0(0, 0xffff) seed; PlayUnitEmote 0x1404739b0(unit, emote, 0, seed); SendWorldMessage(0x37e, {emote, seed, 0, 0, 1}). `gleam run -m tools/table_rows -- Emotes 366 367 368 369 370`: ChangesStandState true, StandState 7, SheathWeapons true."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The client never asks to stand up: no function that reads the seat word sends a request (grep of the saved C for '+ 0x37a0)': 0x1403993c0, 0x1403994f0, 0x140399630, 0x140399780, DestroyUnit 0x1404550d0, 0x14047fc40). So the server decides when a seated player stands; which player action unseats is not in the client."
+name = "SetUnitSeat"
+
+["opcode.0x37e.sit"]
+statement = "When the client seats its own player (SetUnitSeat), it sends message 0x37e with emote 366 to 370, its random seed, 0, then the bits 0 and 1. When it stands the player up, or ends an emote before a cast, it sends 0x37e with every field 0 (EndPlayerEmote). So a seated player's 0x37e with 0 after a 0x8cf with chair 0 is the stand-up's echo, not a request."
+proof = "SetUnitSeat 0x14047fc40 (saved C, made under 49fd5a78aaad3411): the record {emote, seed, 0, 0, 1} and SendWorldMessage(0x37e). EndPlayerEmote 0x1403a2550: PlayUnitEmote(unit, 0, ...) and SendWorldMessage(0x37e) with a zeroed record. Writer 0x140087270 (14, 32, 32, 1, 1 bits; record opcode.0x37e)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x1403a2550"]
+statement = "EndPlayerEmote: stops the player's emote locally (PlayUnitEmote with emote 0) and sends message 0x37e with every field 0. Called on stand-up, before a cast when the player is not seated, and when the chair the player sits in is destroyed while the emote is 366 to 370."
+proof = "Saved C 0x1403a2550.c (made under 8eb22adb6de47956): FUN_1404739b0(unit, 0, ...) and SendWorldMessage(0x37e) with a zeroed record. Callers: SetUnitSeat 0x14047fc40, CastRapidTransport 0x1403993c0 (lines 18-19), 0x1403994f0, 0x140399630, 0x140399780, DestroyUnit 0x1404550d0 (the chair and emote 366..370 test)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "EndPlayerEmote"
+
+["0x1404739b0"]
+statement = "PlayUnitEmote(unit, emote, flag, seed): sets the unit's emote, sets its stand state from the Emotes row, and keeps the emote id on the unit."
+proof = "Saved C 0x1404739b0.c (made under 73a2c399c3faf4ef): the Emotes row lookup 0x1401fdbe0, SetUnitStandState with row word 0x3c, unit 0x1cc = emote."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "PlayUnitEmote"
