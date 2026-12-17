@@ -76,6 +76,7 @@ import genesis_prime/platform/health/looker
 import genesis_prime/platform/recording/fixture as wire_recording_fixture
 import genesis_prime/platform/socket/shell as socket_shell
 import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit
@@ -148,6 +149,7 @@ pub fn registry() -> List(Entry) {
     vendor_purchase.gaps(),
     dev_command.gaps(),
     chat_channel.gaps(),
+    who.gaps(),
     character_info.gaps(),
     friendship.gaps(),
     mail.gaps(),
