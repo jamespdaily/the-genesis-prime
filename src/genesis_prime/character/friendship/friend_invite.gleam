@@ -84,10 +84,16 @@ pub type Numbers {
   Numbers(next_id: Int, next_watch: Int)
 }
 
-/// What the rule carries out, in order.
+/// What the rule carries out, in order: the frames and lines are the character's own to write, the
+/// rest is the shell's.
 pub type Effect {
   Send(frame: Frame)
   Log(level: LogLevel, text: String)
+  Shell(effect: ShellEffect)
+}
+
+/// What the shell carries out for the invites: the connection's watches, tells and timers.
+pub type ShellEffect {
   Watch(watch: WatchId, target: Address)
   Unwatch(watch: WatchId)
   TellWatched(watch: WatchId, tell: friend_tell.Tell)
@@ -177,11 +183,11 @@ pub fn start(
           next_watch: watch + 1,
         ),
         [
-          Watch(
+          Shell(Watch(
             watch: WatchId(watch),
             target: step.CharacterNamed(folded_name: character_name.fold(name:)),
-          ),
-          TellWatched(
+          )),
+          Shell(TellWatched(
             watch: WatchId(watch),
             tell: friend_tell.Invite(
               from:,
@@ -190,7 +196,7 @@ pub fn start(
               sender:,
               note:,
             ),
-          ),
+          )),
         ],
       )
     }
@@ -260,7 +266,7 @@ pub fn sender_told(
         friendships:,
         effects: [
           result(name: sent.name, number:),
-          Unwatch(watch: WatchId(sent.watch)),
+          Shell(Unwatch(watch: WatchId(sent.watch))),
         ],
       )
     Ok(sent), friend_tell.Accepted(entry:, ..) -> {
@@ -275,7 +281,7 @@ pub fn sender_told(
           False -> friendships
         },
         effects: [
-          Unwatch(watch: WatchId(sent.watch)),
+          Shell(Unwatch(watch: WatchId(sent.watch))),
           ..case added {
             True -> [
               Send(frame: friendship.added_frame(entry:, realm_id: sent.realm)),
@@ -337,7 +343,7 @@ pub fn invitee_told(
       }
       case refusal {
         Ok(number) -> #(invites, [
-          Tell(
+          Shell(Tell(
             to: from,
             tell: friend_tell.Refused(
               watch:,
@@ -345,7 +351,7 @@ pub fn invitee_told(
               invitee:,
               result: number,
             ),
-          ),
+          )),
         ])
         Error(Nil) ->
           holding(
@@ -388,19 +394,22 @@ fn holding(
     Invites(..invites, held: list.append(kept, [new]), next_id: new.id + 1),
     list.flatten([
       list.flat_map(replaced, fn(old) {
-        [Send(frame: removed_frame(id: old.id)), CancelsTimer(invite: old.id)]
+        [
+          Send(frame: removed_frame(id: old.id)),
+          Shell(CancelsTimer(invite: old.id)),
+        ]
       }),
       [
         Send(frame: shown_frame(held: new)),
-        StartsTimer(invite: new.id),
-        Tell(
+        Shell(StartsTimer(invite: new.id)),
+        Shell(Tell(
           to: new.from,
           tell: friend_tell.Held(
             watch: new.watch,
             inviter: new.sender.character_id,
             invitee: new.invitee,
           ),
-        ),
+        )),
       ],
     ]),
   )
@@ -456,7 +465,7 @@ pub fn due(
   case list.find(invites.held, fn(held) { held.id == invite }) {
     Ok(held) -> #(without_held(invites:, id: invite), [
       Send(frame: removed_frame(id: invite)),
-      Tell(
+      Shell(Tell(
         to: held.from,
         tell: friend_tell.Refused(
           watch: held.watch,
@@ -464,7 +473,7 @@ pub fn due(
           invitee: held.invitee,
           result: timed_out,
         ),
-      ),
+      )),
     ])
     Error(Nil) -> #(invites, [])
   }
@@ -509,7 +518,9 @@ pub fn entries_changed(
       list.flatten([
         effects,
         list.flat_map(closing, fn(held) { closed(held:, result: number) }),
-        list.map(dropping, fn(sent) { Unwatch(watch: WatchId(sent.watch)) }),
+        list.map(dropping, fn(sent) {
+          Shell(Unwatch(watch: WatchId(sent.watch)))
+        }),
       ]),
     )
   })
@@ -526,7 +537,9 @@ pub fn left(invites invites: Invites) -> #(Invites, List(Effect)) {
       list.flat_map(invites.held, fn(held) {
         closed(held:, result: player_offline)
       }),
-      list.map(invites.pending, fn(sent) { Unwatch(watch: WatchId(sent.watch)) }),
+      list.map(invites.pending, fn(sent) {
+        Shell(Unwatch(watch: WatchId(sent.watch)))
+      }),
     ]),
   )
 }
@@ -566,7 +579,7 @@ pub fn watch_ended(
 
 /// The effects for a tell of an invite that reached a connection with no player in the world: an
 /// invite is answered that the player is offline, a reply is dropped.
-pub fn offline(tell tell: friend_tell.Tell) -> List(Effect) {
+pub fn offline(tell tell: friend_tell.Tell) -> List(ShellEffect) {
   case tell {
     friend_tell.Invite(from:, watch:, invitee:, sender:, ..) -> [
       Tell(
@@ -588,8 +601,8 @@ pub fn offline(tell tell: friend_tell.Tell) -> List(Effect) {
 fn closed(held held: Held, result result: Int) -> List(Effect) {
   [
     Send(frame: removed_frame(id: held.id)),
-    CancelsTimer(invite: held.id),
-    Tell(
+    Shell(CancelsTimer(invite: held.id)),
+    Shell(Tell(
       to: held.from,
       tell: friend_tell.Refused(
         watch: held.watch,
@@ -597,7 +610,7 @@ fn closed(held held: Held, result result: Int) -> List(Effect) {
         invitee: held.invitee,
         result:,
       ),
-    ),
+    )),
   ]
 }
 

@@ -375,8 +375,8 @@ pub type Out {
   /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
   Online(row: store.CharacterInfo, realm: Int)
   /// A watch, unwatch, tell or timer of the friend invites that the host carries out as it does
-  /// for the chat's. Never a `Send` or a `Log`: a frame goes to the link and a line is a `Log`.
-  Invited(effect: friend_invite.Effect)
+  /// for the chat's.
+  Invited(effect: friend_invite.ShellEffect)
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
@@ -1390,12 +1390,7 @@ fn invite_decided(
       case effect {
         friend_invite.Log(level:, text:) -> AsLine(level:, text:)
         friend_invite.Send(frame:) -> AsFrame(frame:)
-        friend_invite.Watch(..)
-        | friend_invite.Unwatch(..)
-        | friend_invite.TellWatched(..)
-        | friend_invite.Tell(..)
-        | friend_invite.StartsTimer(..)
-        | friend_invite.CancelsTimer(..) -> AsCarried(Invited(effect:))
+        friend_invite.Shell(effect:) -> AsCarried(Invited(effect:))
       }
     })
   let #(state, written) = writing(state: State(..state, invites:), frames:)

@@ -973,7 +973,7 @@ pub fn completing(
 
 /// The shell's effect for a watch, tell or timer of the friend invites.
 fn invite_effect(
-  effect effect: friend_invite.Effect,
+  effect effect: friend_invite.ShellEffect,
 ) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
   case effect {
     friend_invite.Watch(watch:, target:) -> Watch(watch:, target:)
@@ -992,7 +992,5 @@ fn invite_effect(
       ))
     friend_invite.CancelsTimer(invite:) ->
       OwnEffect(CancelTimer(timer: connection_state.invite_timer(invite:)))
-    friend_invite.Send(..) | friend_invite.Log(..) ->
-      panic as "the character writes a frame and a line of the invites itself"
   }
 }

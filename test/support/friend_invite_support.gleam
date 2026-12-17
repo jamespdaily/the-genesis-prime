@@ -196,7 +196,7 @@ pub fn timer_fired(
 }
 
 /// The invite effects the outs carry, in order.
-pub fn effects_of(outs outs: List(Out)) -> List(friend_invite.Effect) {
+pub fn effects_of(outs outs: List(Out)) -> List(friend_invite.ShellEffect) {
   list.filter_map(outs, fn(out) {
     case out {
       Invited(effect:) -> Ok(effect)

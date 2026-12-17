@@ -581,7 +581,11 @@ pub fn friendship_rule_new_ignore_or_rival_drops_the_pending_invite_to_that_char
     let #(invites, effects) =
       friend_invite.entries_changed(invites: two, before:, after:)
     assert effects
-      == [friend_invite.Unwatch(watch: WatchId(invites_support.first_watch))]
+      == [
+        friend_invite.Shell(
+          friend_invite.Unwatch(watch: WatchId(invites_support.first_watch)),
+        ),
+      ]
       as "one unwatch for the invited character's pending invite, and no frame"
     assert invites.pending
       == [
@@ -615,8 +619,12 @@ pub fn friendship_rule_camp_drops_the_pending_invites_test() -> Nil {
   let #(invites, effects) = friend_invite.left(invites: two)
   assert effects
     == [
-      friend_invite.Unwatch(watch: WatchId(invites_support.first_watch + 1)),
-      friend_invite.Unwatch(watch: WatchId(invites_support.first_watch)),
+      friend_invite.Shell(
+        friend_invite.Unwatch(watch: WatchId(invites_support.first_watch + 1)),
+      ),
+      friend_invite.Shell(
+        friend_invite.Unwatch(watch: WatchId(invites_support.first_watch)),
+      ),
     ]
     as "one unwatch for each pending invite, no frame"
   assert invites.pending == [] && invites.held == [] as "no invite is pending"
@@ -1050,8 +1058,8 @@ pub fn friendship_rule_new_friend_drops_the_held_invite_from_that_character_test
     assert effects
       == [
         friend_invite.Send(frame: invite_removed_frame(id: 3)),
-        friend_invite.CancelsTimer(invite: 3),
-        friend_invite.Tell(
+        friend_invite.Shell(friend_invite.CancelsTimer(invite: 3)),
+        friend_invite.Shell(friend_invite.Tell(
           to: ConnectionId(8),
           tell: friend_tell.Refused(
             watch: invites_support.first_watch + 6,
@@ -1059,7 +1067,7 @@ pub fn friendship_rule_new_friend_drops_the_held_invite_from_that_character_test
             invitee: own,
             result:,
           ),
-        ),
+        )),
       ]
       as {
         "an entry of type "
@@ -1112,8 +1120,8 @@ pub fn friendship_rule_retyped_entry_closes_the_held_invite_from_that_character_
   assert effects
     == [
       friend_invite.Send(frame: invite_removed_frame(id: 3)),
-      friend_invite.CancelsTimer(invite: 3),
-      friend_invite.Tell(
+      friend_invite.Shell(friend_invite.CancelsTimer(invite: 3)),
+      friend_invite.Shell(friend_invite.Tell(
         to: ConnectionId(8),
         tell: friend_tell.Refused(
           watch: invites_support.first_watch + 6,
@@ -1121,7 +1129,7 @@ pub fn friendship_rule_retyped_entry_closes_the_held_invite_from_that_character_
           invitee: own,
           result: 2,
         ),
-      ),
+      )),
     ]
     as "an entry retyped to an ignore closes the held invite: 0x03BB, its timer, and the result 2 to its sender"
   assert invites.held == [] as "the invite is no longer held"
@@ -1157,8 +1165,8 @@ pub fn friendship_rule_camp_closes_the_held_invites_test() -> Nil {
   assert effects
     == [
       friend_invite.Send(frame: invite_removed_frame(id: 2)),
-      friend_invite.CancelsTimer(invite: 2),
-      friend_invite.Tell(
+      friend_invite.Shell(friend_invite.CancelsTimer(invite: 2)),
+      friend_invite.Shell(friend_invite.Tell(
         to: ConnectionId(8),
         tell: friend_tell.Refused(
           watch: invites_support.first_watch + 1,
@@ -1166,10 +1174,10 @@ pub fn friendship_rule_camp_closes_the_held_invites_test() -> Nil {
           invitee: own,
           result: 4,
         ),
-      ),
+      )),
       friend_invite.Send(frame: invite_removed_frame(id: 3)),
-      friend_invite.CancelsTimer(invite: 3),
-      friend_invite.Tell(
+      friend_invite.Shell(friend_invite.CancelsTimer(invite: 3)),
+      friend_invite.Shell(friend_invite.Tell(
         to: ConnectionId(8),
         tell: friend_tell.Refused(
           watch: invites_support.first_watch + 6,
@@ -1177,7 +1185,7 @@ pub fn friendship_rule_camp_closes_the_held_invites_test() -> Nil {
           invitee: own,
           result: 4,
         ),
-      ),
+      )),
     ]
     as "0x03BB for each held invite, each timer cancelled, result 4 to each sender"
   assert invites.held == [] && invites.next_id == two.next_id
