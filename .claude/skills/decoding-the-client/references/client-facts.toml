@@ -22757,12 +22757,14 @@ statement = "Starts the craft spell's cast for CraftItem and sends 0x852: it sta
 proof = "Saved C 0x140399630.c (49fd5a78aaad3411) line 30 StartLocalCast, line 37 the cast's id; listing 0x14039971b cmp dword ptr [rax + 0x8], 0x16 / 0x140399721 mov edx, 0x4f / 0x140399732 mov edx, 0x57 / 0x140399739 mov edx, 0x2c / 0x140399741 call 0x1403a0d20 / 0x14039974e mov dword ptr [rsi + 0x4], eax / 0x140399749 mov edx, 0x852 / 0x140399751 call 0x1403f4900. Caller 0x1405a1970.c lines 162-169 (FindSpell of 0x1405a3ca0's spell, ReportCastFailure 0x1403a12a0 unless the result is 0 or 0x13d)."
 grade = "fairly sure"
 gap = "What result 0x13d names, and which cast messages the server must answer the started cast with, are not read."
+name = "CraftItem"
 
 
 ["0x1405a3ca0"]
 statement = "The craft spell id: GameFormula row 417's dataint0, read once and kept; 0 when the row is missing. Row 417 holds 70386, Spell4 'Crafting Spell - MBC - Tier 1' (base 47372, castTime 2500 ms), whose one effect (Spell4Effects 178474) is effect type 49 CraftItem."
 proof = "Saved C 0x1405a3ca0.c (73a2c399c3faf4ef): FindGameFormulaRow(0x1a1), *(row + 4). `gleam run -m tools/table_rows -- GameFormula 417`: dataint0 70386. `table_rows -- Spell4 70386`: castTime 2500, spell4BaseIdBaseSpell 47372. `table_rows -- Spell4Effects spellId=70386`: one row, effectType 49. Bytes at 0x140c34140 (Spell.CodeEnumSpellEffectType): 49 CraftItem."
 grade = "sure"
+name = "CraftSpellId"
 
 
 ["GameFormula.1091"]
@@ -22775,7 +22777,8 @@ gap = "The bound is read from 0x1405e47c0's record, not re-read here; the stock 
 ["TradeskillSchematic2.flags.8"]
 statement = "TradeskillSchematic2 flags bit 3 (value 8) is bIsAutoCraft: the recipe is made by the plain craft button (one craft, no grid or circuit), through the craft spell's cast and message 0x852. 83 of the 2,867 rows have it: 7 Cooking (tradeskill 2) and 76 Technologist (tradeskill 16); no other tradeskill has one."
 proof = "Saved C 0x140599010.c (73a2c399c3faf4ef) lines 292-315 (bIsAutoCraft = flags >> 3 & 1); Tradeskills/TradeskillSchematics.lua 369-373 and 576-599 (SimpleCraftBtn shown only for bIsAutoCraft at a station, CraftItem(nSimpleCraftId)); CraftItem's cast test 0x1405a1970.c line 83. `gleam run -m tools/table_rows -- TradeskillSchematic2` counted by tradeSkillId and flags & 8."
-grade = "sure"
+grade = "fairly sure"
+gap = "The saved C shows the flag test; no instruction listing of it was read."
 
 
 ["0x1400a4560"]
@@ -22783,6 +22786,7 @@ statement = "Reader of message 0x853 (2131), world server to client, the craft r
 proof = "Saved C 0x1400a4560.c (8eb22adb6de47956): ReadBits32 1, 0xf, 0x12, 0x20, 0x20, 4, 0x20, 0x20 into words 0-7, then AllocateMessageSpace(count * 4) and ReadBytesAsBits. Registration 0x14006c290.c line 1066: id 0x853, record 0x28, no writer. Field use: 0x1405e6690 and 0x140430bf0; names from CraftingSummaryScreen.lua 138 (idSchematic, bPass, nEarnedXP, arMaterialReturnedIds, idSchematicCrafted, idItemCrafted)."
 grade = "fairly sure"
 gap = "No recording holds a 0x853. Word 3 is read and never used by the handler."
+name = "ReadTradeskillCraftResult"
 
 
 ["0x1405e6690"]
@@ -22790,6 +22794,7 @@ statement = "Handler of message 0x853. On a pass it marks the pending craft's sc
 proof = "Saved C 0x1405e6690.c (e9b6b6af37d00314): `if (*param_2 != 0)` block (FUN_140245c00 of the pending id at +0x438, FUN_1405e6000, FUN_1407b0810(list + 0x78, index, 1), `param_2[4] != 3` -> RaiseUiEvent 'CraftingDiscoveryHotCold', TriggerTutorial 0x1c); FUN_140430bf0 call; clears +0x438. 0x140430bf0.c (2580df99bb1ce2aa): RaiseUiEvent 'CraftingSchematicComplete' 'ibiTii', skips zero ids. CraftingSummaryScreen.lua 138-141 returns when idItemCrafted == 0."
 grade = "fairly sure"
 gap = "What the tradeskill's bit list marks for the player (a guess: crafted at least once, the first-craft marker) is not read; no Lua key reads it."
+name = "HandleTradeskillCraftResult"
 
 
 ["Creature2.tradeSkillIdStation"]
