@@ -26,7 +26,8 @@
 ////   guid, so an output that needs more than one new stack is refused.
 //// - **The experience** is the craftXp of the TradeskillTier row of the recipe's tradeskill and
 ////   tier (tier 0 takes tier 1), added to the book entry with its `active` unchanged.
-////   The client measures the tier from the experience itself (`opcode.0x860`).
+////   A first craft of a recipe adds nothing more (a marked guess). The client measures the
+////   tier from the experience itself (`opcode.0x860`).
 
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
@@ -465,7 +466,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "the outcome of a craft: a plain craft always passes, as no client rule rolls it, and 10 plain recipes hold a fail item that is never made; a craft earns no first-craft experience and sends the first-craft list (0x856) as zero words",
+      missing: "the outcome of a craft: a plain craft always passes, as no client rule rolls it, and 10 plain recipes hold a fail item that is never made; a craft earns no first-craft experience, a marked guess, and sends the first-craft list (0x856) as zero words",
+    ),
+    gap.Entry(
+      area: "Crafting",
+      missing: "a craft whose output has no room in the bags: the server refuses it and takes nothing, a marked guess, as no client rule says what a full bag does to a craft",
     ),
     gap.Entry(
       area: "Crafting",
