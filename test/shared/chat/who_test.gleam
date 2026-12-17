@@ -3,7 +3,7 @@
 //// client drops an entry (`opcode.0x95a`), cut to 50 rows and limited to 10 a window. The rule is
 //// pure: the players and the clock come in as inputs, so no row waits and no process runs. The
 //// zone rows are the client's (`fixture_tables.shared()`); a name is compared as
-//// `character_name.fold` folds it.
+//// `shared/player/name_fold` folds it, which is how `character_name.fold` folds it.
 ////
 //// Where the client does not say, a value is this project's own marked guess: the name and guild
 //// terms match by containing the text, a bare word uses its first set field, the empty /who
@@ -30,6 +30,7 @@ import genesis_prime/shared/chat/who.{
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import qcheck
 import support/fixture_tables
 import support/number_support
@@ -83,12 +84,25 @@ fn answer_of(
   request request: WhoRequest,
   players players: List(WhoPlayer),
 ) -> Answer {
+  let assert Ok(answer) =
+    who.answer(
+      tables: fixture_tables.shared(),
+      asker: asker(),
+      request:,
+      candidates: players,
+    )
+  answer
+}
+
+/// Whether the rule answers the request or refuses it, with the answer left out.
+fn refusal_of(request request: WhoRequest) -> Result(Nil, who.Refused) {
   who.answer(
     tables: fixture_tables.shared(),
     asker: asker(),
     request:,
-    candidates: players,
+    candidates: [player(id: 1)],
   )
+  |> result.map(fn(_) { Nil })
 }
 
 fn ids(answer answer: Answer) -> List(Int) {
@@ -436,49 +450,81 @@ pub fn a_player_matching_any_group_is_listed_test() -> Nil {
   })
 }
 
-pub fn group_values_outside_the_term_list_are_ignored_test() -> Nil {
+pub fn group_values_the_client_cannot_send_are_refused_test() -> Nil {
   use <- owned_test.run(5000)
-  // The client cannot send these (an 'or' is always after a term and before another), the wire
-  // can. Guess: a value that is not above the last kept value and below the term count is
-  // ignored, so no group is empty and none lists everyone.
-  let players = [
-    WhoPlayer(..player(id: 1), race_id: 1, class_id: 2, path: 1),
-    WhoPlayer(..player(id: 2), race_id: 2, class_id: 1, path: 0),
-    WhoPlayer(..player(id: 3), race_id: 1, class_id: 1, path: 1),
-    WhoPlayer(..player(id: 4), race_id: 1, class_id: 2, path: 0),
-    WhoPlayer(..player(id: 5), race_id: 2, class_id: 2, path: 1),
-  ]
+  // The client's 'or' records the number of terms before it, so its values rise and each is
+  // above 0 and below the term count (0x140646ff0). The wire can carry others; the rule refuses
+  // the whole request. The refusal's shape (a returned value the shell logs and does not answer)
+  // is this project's own guess.
   let terms = [race(1), class(2), path(0)]
-  let all_must_match = [4]
-  let race_or_rest = [1, 3, 4]
-  let race_and_class_or_path = [1, 2, 4]
   let rows = [
-    #([0], all_must_match, "the value 0 would start an empty group"),
+    #([0], True, "the value 0 would start an empty group"),
+    #([3], True, "a value equal to the term count would end in an empty group"),
+    #([9], True, "a value above the term count"),
+    #([2, 1], True, "1 is not above 2"),
+    #([1, 1], True, "a repeated value"),
+    #([3, 1], True, "3 is not below the term count"),
+    #([0, 2], True, "0 is not above 0"),
+    #([1], False, "the plain value 1, which the client can send"),
+    #([2], False, "the plain value 2, which the client can send"),
     #(
-      [3],
-      all_must_match,
-      "a value equal to the term count would end in an empty group",
-    ),
-    #([9], all_must_match, "a value above the term count"),
-    #([2, 1], race_and_class_or_path, "1 is not above 2, so it is ignored"),
-    #([1, 1], race_or_rest, "a repeated value is ignored"),
-    #([3, 1], race_or_rest, "3 is ignored and 1 kept"),
-    #([0, 2], race_and_class_or_path, "0 is ignored and 2 kept"),
-    #(
-      [1],
-      race_or_rest,
-      "the plain value 1, for the other rows to compare with",
-    ),
-    #(
-      [2],
-      race_and_class_or_path,
-      "the plain value 2, for the other rows to compare with",
+      [1, 2],
+      False,
+      "two rising values below the count, which the client can send",
     ),
   ]
   list.each(rows, fn(row) {
-    let #(groups, expected, reason) = row
-    assert ids(answer_of(request: grouped(terms:, groups:), players:))
-      == expected
+    let #(groups, refused, reason) = row
+    assert refusal_of(request: grouped(terms:, groups:))
+      == case refused {
+        True -> Error(who.BadGroupValues(groups))
+        False -> Ok(Nil)
+      }
+      as reason
+  })
+}
+
+pub fn term_values_the_client_cannot_send_are_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  // What the client's parser can make (chat.who_terms): a path of 0 to 3 for a path term, and
+  // 0 to 4 in a word (4 is none); a faction of 166 or 167; a level whose top is above its lowest.
+  let bad_path = path(4)
+  let bad_faction = faction(168)
+  let bad_level_equal = Level(WhoTermLevel(lowest: 10, top: 10))
+  let bad_level_below = Level(WhoTermLevel(lowest: 10, top: 9))
+  let bad_word_path_5 =
+    Word(word(text: "x", race: 0, path: 5, class: 0, zone: 0, second: 0))
+  let bad_word_path_7 =
+    Word(word(text: "x", race: 0, path: 7, class: 0, zone: 0, second: 0))
+  let rows = [
+    #(bad_path, True, "a path term of 4 (path 4 is not a path)"),
+    #(path(7), True, "a path term of 7"),
+    #(bad_faction, True, "a faction other than 166 and 167"),
+    #(faction(165), True, "faction 165"),
+    #(
+      bad_level_equal,
+      True,
+      "a level top equal to its lowest (the client sends the larger plus 1)",
+    ),
+    #(bad_level_below, True, "a level top below its lowest"),
+    #(bad_word_path_5, True, "a word path of 5"),
+    #(bad_word_path_7, True, "a word path of 7"),
+    #(path(3), False, "path 3, the last the client sends"),
+    #(faction(167), False, "faction 167"),
+    #(Level(WhoTermLevel(lowest: 10, top: 11)), False, "a level of one number"),
+    #(
+      Word(word(text: "x", race: 0, path: 4, class: 0, zone: 0, second: 0)),
+      False,
+      "a word path of 4, which the client sends for none",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(term, refused, reason) = row
+    assert refusal_of(request: request(terms: [term]))
+      == case refused {
+        True -> Error(who.BadTerm(term))
+        False -> Ok(Nil)
+      }
       as reason
   })
 }
@@ -496,6 +542,16 @@ pub fn a_request_with_no_terms_lists_the_askers_top_zone_test() -> Nil {
   ]
   assert ids(answer_of(request: request(terms: []), players:)) == [1, 2, 3, 4]
     as "the asker is in 19, under 463, under 13: the players under 13 are listed, the one in 12 is not"
+  let lost_asker = WhoPlayer(..asker(), world_zone_id: 0)
+  let assert Ok(answer) =
+    who.answer(
+      tables: fixture_tables.shared(),
+      asker: lost_asker,
+      request: request(terms: []),
+      candidates: players,
+    )
+  assert answer == Answer(rows: [], result: WhoOk)
+    as "guess: an asker whose zone has no WorldZone row has no top zone, so nobody is listed"
 }
 
 pub fn a_player_with_a_path_above_three_is_never_listed_test() -> Nil {
@@ -574,7 +630,7 @@ pub fn the_fifty_rows_are_the_lowest_character_ids_test() -> Nil {
 }
 
 /// The results of each ask at the times given, for one asker with a fresh limiter, each time in
-/// milliseconds of the clock the rule is given, and the limiter after the last.
+/// milliseconds of the clock the rule is given.
 fn asked_at(times times: List(Int)) -> List(who.WhoResult) {
   let #(_, results) =
     list.fold(times, #(who.new_limiter(), []), fn(state, now_ms) {
@@ -588,6 +644,7 @@ fn asked_at(times times: List(Int)) -> List(who.WhoResult) {
           request: request(terms: [race(1)]),
           candidates: [player(id: 1)],
         )
+      let assert Ok(answer) = answer
       #(limiter, [answer.result, ..results])
     })
   list.reverse(results)
@@ -684,6 +741,8 @@ pub fn one_askers_limit_does_not_use_up_another_askers_test() -> Nil {
       request: request(terms: [race(1)]),
       candidates: [player(id: 1)],
     )
+  let assert Ok(first_answer) = first_answer
+  let assert Ok(second_answer) = second_answer
   assert first_answer.result == WhoUnderCooldown
     as "the first asker spent its 10"
   assert second_answer.result == WhoOk
@@ -721,8 +780,39 @@ pub fn a_refused_who_does_not_run_the_filter_test() -> Nil {
       request: request(terms: [race(1)]),
       candidates: crowd(count: 5),
     )
-  assert answer == Answer(rows: [], result: WhoUnderCooldown)
+  assert answer == Ok(Answer(rows: [], result: WhoUnderCooldown))
     as "five players match and none is listed: the answer is empty and UnderCooldown"
+}
+
+pub fn a_refused_request_counts_in_the_window_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Guess: every attempt counts, a request the rule refuses for its values too (the shell
+  // answers none of them, but a flood of them must not be free).
+  let refuse = fn(limiter, now_ms) {
+    who.ask(
+      tables: fixture_tables.shared(),
+      limiter:,
+      now_ms:,
+      asker: asker(),
+      request: grouped(terms: [race(1)], groups: [0]),
+      candidates: [player(id: 1)],
+    )
+  }
+  let #(limiter, first) = refuse(who.new_limiter(), 0)
+  assert first == Error(who.BadGroupValues([0]))
+    as "the first refused request is refused for its values"
+  let limiter =
+    list.fold(
+      number_support.counting(from: 2, count: 9),
+      limiter,
+      fn(limiter, _) {
+        let #(limiter, _) = refuse(limiter, 0)
+        limiter
+      },
+    )
+  let #(_, eleventh) = refuse(limiter, 1)
+  assert eleventh == Ok(Answer(rows: [], result: WhoUnderCooldown))
+    as "the 11th attempt, refused for its values too, is over the limit: UnderCooldown comes first"
 }
 
 pub fn a_clock_that_goes_backwards_does_not_open_a_new_window_test() -> Nil {

@@ -63,6 +63,13 @@ pub fn result_number(result result: WhoResult) -> Int {
   }
 }
 
+/// A request the rule refuses because it holds a value the client's own parser cannot send. The
+/// shell logs it and sends no answer.
+pub type Refused {
+  BadGroupValues(group_values: List(Int))
+  BadTerm(term: WhoTerm)
+}
+
 /// The rows of an answer, in rising character id, and its result.
 pub type Answer {
   Answer(rows: List(WhoPlayer), result: WhoResult)
@@ -103,7 +110,7 @@ pub fn ask(
   asker asker: WhoPlayer,
   request request: WhoRequest,
   candidates candidates: List(WhoPlayer),
-) -> #(Limiter, Answer) {
+) -> #(Limiter, Result(Answer, Refused)) {
   let window = case limiter.window {
     Some(Window(start_ms:, used:)) if now_ms < start_ms + window_ms ->
       Window(start_ms:, used: used + 1)
@@ -111,7 +118,7 @@ pub fn ask(
   }
   let limiter = Limiter(window: Some(window))
   case window.used > requests_per_window {
-    True -> #(limiter, Answer(rows: [], result: WhoUnderCooldown))
+    True -> #(limiter, Ok(Answer(rows: [], result: WhoUnderCooldown)))
     False -> #(limiter, answer(tables:, asker:, request:, candidates:))
   }
 }
@@ -124,15 +131,15 @@ pub fn answer(
   asker asker: WhoPlayer,
   request request: WhoRequest,
   candidates candidates: List(WhoPlayer),
-) -> Answer {
+) -> Result(Answer, Refused) {
   let matches =
     candidates
     |> list.filter(fn(player) { shown_by_client(tables:, player:) })
     |> list.filter(matches_request(tables:, asker:, request:, player: _))
     |> list.sort(fn(a, b) { int.compare(a.character_id, b.character_id) })
   case list.length(matches) > row_cap {
-    True -> Answer(rows: list.take(matches, row_cap), result: WhoPartial)
-    False -> Answer(rows: matches, result: WhoOk)
+    True -> Ok(Answer(rows: list.take(matches, row_cap), result: WhoPartial))
+    False -> Ok(Answer(rows: matches, result: WhoOk))
   }
 }
 
