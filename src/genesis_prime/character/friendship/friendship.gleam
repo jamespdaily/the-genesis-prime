@@ -35,6 +35,9 @@ import genesis_prime/data/message/friendship_entry.{
 import genesis_prime/data/message/friendship_invite_response.{
   type FriendshipInviteResponse,
 }
+import genesis_prime/data/message/friendship_invites_seen.{
+  type FriendshipInvitesSeen,
+}
 import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   type FriendshipRemoveByIdentity,
@@ -65,7 +68,7 @@ const other_character_gone = "character_friendship_other_character_exists"
 
 /// The most entries of one type a character holds. The client holds no limit
 /// (`GameFormula.friend_list_limit`), so this is the server's own guess.
-const list_limit = 100
+pub const list_limit = 100
 
 /// What the add and the removal of an ignore or rival entry leave of the client's rules.
 pub fn gaps() -> List(gap.Entry) {
@@ -111,6 +114,8 @@ pub type Asked {
   RemoveByName(message: FriendshipRemoveByName)
   /// The client's 0x03BC: the answer to the invite with this id.
   AnswersInvite(message: FriendshipInviteResponse)
+  /// The client's 0x03BD: the ids of the invites its list has shown.
+  SeesInvites(message: FriendshipInvitesSeen)
   /// The client's 0x03C7: set the note of the entry of the character with this realm and id.
   SetsNote(message: FriendshipSetNote)
   /// The client's 0x03B3: add the character with this realm and id.
@@ -350,6 +355,7 @@ pub fn plan(
   case asked {
     SetsNote(message:) -> set_note(message:, own_realm:, held:)
     AnswersInvite(message:) -> Answers(message:)
+    SeesInvites(..) -> panic as "the invites seen are not read"
     AddByName(message:) ->
       with_mark(asked:, number: message.friendship_type, then: fn(mark) {
         add_by_name(message:, mark:, own_realm:, realm_name:)
@@ -499,6 +505,7 @@ fn what_of(asked asked: Asked) -> String {
     RemoveByIdentity(..) -> "removal by identity"
     RemoveByName(..) -> "removal by name"
     AnswersInvite(..) -> "answer to an invite"
+    SeesInvites(..) -> "list of invites seen"
     SetsNote(..) -> "set of a note"
     AddsByIdentity(..) -> "add by identity"
   }
@@ -723,7 +730,9 @@ pub fn found(
     | store.FriendshipAlreadyStored(..)
     | store.FriendshipMissing
     | store.FriendshipNotHeld
-    | store.FriendshipRefused(..) -> Error(Nil)
+    | store.FriendshipRefused(..)
+    | store.FriendshipsAccepted(..)
+    | store.FriendshipAcceptRefused(..) -> Error(Nil)
   }
 }
 
@@ -1004,6 +1013,8 @@ pub fn listed(
     | Retype(..), store.FriendshipAlreadyStored(..)
     | Remove(..), store.FriendshipAlreadyStored(..)
     | SetNote(..), store.FriendshipAlreadyStored(..)
+    | _, store.FriendshipsAccepted(..)
+    | _, store.FriendshipAcceptRefused(..)
     -> Error(Nil)
   }
 }

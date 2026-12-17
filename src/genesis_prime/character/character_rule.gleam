@@ -1145,6 +1145,7 @@ fn read_store(
       friendship_found(state:, rules:, then:, answer:)
     character_ask.ReadListing(change:, answer:) ->
       friendship_listed(state:, change:, answer:)
+    character_ask.ReadAccepting(..) -> panic as "the accept is not read"
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
     character_ask.ReadSavingTitle(
       title_id:,
@@ -1531,6 +1532,7 @@ fn read_map(
     | character_ask.Informing(..)
     | character_ask.Finding(..)
     | character_ask.Listing(..)
+    | character_ask.Accepting(..)
     | character_ask.Settling
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"

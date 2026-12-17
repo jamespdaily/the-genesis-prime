@@ -973,6 +973,8 @@ fn friendships(
         },
         counts: fn(row) { #(row.held, row.changed) },
       )
+    store.AcceptFriendship(..) ->
+      Ok(store.FriendshipRefused(constraint: "the accept is not written"))
   }
 }
 

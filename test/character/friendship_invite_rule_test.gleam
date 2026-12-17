@@ -14,6 +14,11 @@
 ////   4, 7, 8, 9, 10, 11, 16, 17, 18, 21 and 29. [client]
 //// - The tell, watch and timer shapes follow the whisper's (`character/chat/chat`,
 ////   `connection/chat`). [repo]
+//// - `opcode.0x3bc` response 0 (Mutual) is the Accept button of the invite list; the client's own
+////   code writes the friend entries only when the server sends them (0x03B5), so each side's entry
+////   is the server's to write and to send. [client]
+//// - `opcode.0x3bd`: the client sends the ids of the invites its list has shown, only when the count
+////   is 254 or fewer (sender 0x1405df820); the server takes it with no effect. [client]
 //// - Marked guesses (`friendship.gleam` `gaps()`): the wait of five minutes, results 21 and 18 for
 ////   an ignored or rival invitee, 2 to a sender the invitee ignores (the client cannot see
 ////   another player's list), 16 at 100 held invites, 9 at 20 pending ones, 4 for an invitee who
@@ -21,6 +26,7 @@
 
 import character/world_entry_support
 import genesis_prime/character/character
+import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{Invited, Log}
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
@@ -33,6 +39,7 @@ import genesis_prime/data/message/friendship_invite_answer.{
 import genesis_prime/data/message/friendship_invite_removed.{
   FriendshipInviteRemoved,
 }
+import genesis_prime/data/message/friendship_invites_seen.{FriendshipInvitesSeen}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   CharacterNamed, ConnectionId, LogWarning, WatchId,
@@ -41,7 +48,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/friendship/friend_tell
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -1056,7 +1063,6 @@ pub fn friendship_rule_answers_one_way_and_ignore_are_logged_unhandled_test() ->
   let #(state, rules, _) = holding_one()
   list.each(
     [
-      #("Mutual", Mutual),
       #("Accept", Accept),
       #("Ignore", Ignore),
       #("7", Other(7)),
@@ -1294,4 +1300,285 @@ pub fn friendship_rule_invites_survive_a_map_change_test() -> Nil {
     )
   assert list.map(again.invites.held, fn(held) { held.id }) == [6, 7]
     as "the next invite after the change gets the next id, never a reused one"
+}
+
+// ---- the accept ----
+
+/// The held invite 3 of `holding_one`.
+fn the_held(state state: character.State) -> friend_invite.Held {
+  let assert [held] = state.invites.held as "the character holds the invite 3"
+  held
+}
+
+/// The invitee after its client sent the accept of the invite 3 (response 0), and the outs.
+fn accepting(
+  state state: character.State,
+  rules rules: character_rule.Rules,
+) -> #(character.State, List(character_rule.Out)) {
+  invites_support.answered(
+    state:,
+    rules:,
+    id: 3,
+    answer: Mutual,
+    own_realm: support.realm(),
+  )
+}
+
+/// The sender's friendship id and the invitee's, as an accept stores them.
+const sender_entry_id = 281_474_976_710_701
+
+const invitee_entry_id = 281_474_976_710_702
+
+pub fn friendship_rule_accept_writes_both_sides_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, own) = holding_one()
+  let held = the_held(state:)
+  let #(done, outs) = accepting(state:, rules:)
+  assert support.asks_of(outs:)
+    == [invites_support.accept_ask(state:, rules:, held:)]
+    as "one ask: both sides' rows in one request, each fenced by its own account and epoch, with the limit"
+  assert invites_support.written_ids(outs:) == []
+    as "the client is told nothing until the store has answered"
+  assert invites_support.timers_cancelled_of(outs:) == [3]
+    as "the invite's timer is cancelled"
+  assert invites_support.tells_of(outs:) == []
+    as "the sender is told nothing until the store has answered"
+  assert done.invites.held == [] && done.friendships == state.friendships
+    as "the invite is closed and no friend is listed before the answer"
+  assert done.asking == Some(character_ask.Accepting(invite: held))
+    as "the character waits for the store's answer"
+  // The mailbox holds the second 0x03BC and the timer the invite's accept made late behind the
+  // ask: each is read after the answer, and finds no invite.
+  let #(after, _) =
+    support.answered(
+      state: done,
+      rules:,
+      answer: invites_support.accepted_rows(
+        own:,
+        sender: sender_number,
+        accepter_id: sender_entry_id,
+        inviter_id: invitee_entry_id,
+      ),
+    )
+  let #(again, outs) = accepting(state: after, rules:)
+  let assert [Log(level: LogWarning, text:)] = outs
+    as "a second accept of the invite is one warning: no ask, no frame, no tell"
+  assert string.contains(text, "3") && again == after
+    as "the line names the id and nothing changes"
+  let #(timed, outs) = invites_support.timer_fired(state: after, rules:, id: 3)
+  assert outs == [] && timed == after
+    as "the timer queued behind the accept finds no invite and does nothing"
+}
+
+pub fn friendship_rule_accept_answer_sends_0x3b5_0x3bb_and_tells_the_sender_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, own) = holding_one()
+  let #(asked, _) = accepting(state:, rules:)
+  let rows =
+    invites_support.accepted_rows(
+      own:,
+      sender: sender_number,
+      accepter_id: sender_entry_id,
+      inviter_id: invitee_entry_id,
+    )
+  let sender_row =
+    support.entry(
+      id: sender_entry_id,
+      other: sender_number,
+      number: 0,
+      note: "",
+    )
+  let invitee_row =
+    support.entry(id: invitee_entry_id, other: own, number: 0, note: "")
+  let #(done, outs) = support.answered(state: asked, rules:, answer: rows)
+  assert invites_support.written_ids(outs:) == [0x03B5, 0x03BB]
+    as "the new friend first, then the invite leaves the window"
+  assert support.added_of(outs:)
+    == [support.listed_as(held: sender_row, realm_id: support.realm())]
+    as "the 0x03B5 carries the sender as a friend of type 0"
+  assert invites_support.removed_invites_of(outs:) == [3]
+    as "the 0x03BB names the invite"
+  assert invites_support.tells_of(outs:)
+    == [
+      friend_tell.Accepted(
+        watch: invites_support.first_watch + 6,
+        inviter: sender_number,
+        invitee: own,
+        entry: invitee_row,
+      ),
+    ]
+    as "the sender is told the accept with the sender's own row, which it lists"
+  assert done.friendships == [sender_row] && done.asking == None
+    as "the invitee lists the sender and waits for no one"
+  // A side the store already held is listed already: the client is sent no 0x03B5 for it.
+  let listed = support.holding(state: asked, entries: [sender_row])
+  let #(again, outs) = support.answered(state: listed, rules:, answer: rows)
+  assert invites_support.written_ids(outs:) == [0x03BB]
+    as "a row the invitee already holds is not sent again"
+  assert again.friendships == [sender_row] as "and is not listed twice"
+  assert invites_support.tells_of(outs:)
+    == [
+      friend_tell.Accepted(
+        watch: invites_support.first_watch + 6,
+        inviter: sender_number,
+        invitee: own,
+        entry: invitee_row,
+      ),
+    ]
+    as "the sender is told all the same"
+}
+
+pub fn friendship_rule_accept_refused_side_gives_request_not_found_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, own) = holding_one()
+  let #(asked, _) = accepting(state:, rules:)
+  // The sender's side is not held (its login has moved on) or holds an ignore or a rival of the
+  // pair: the invite no longer stands, which the client names as result 7 (a marked guess, as
+  // the client has no result for it). The invitee's own side at the limit is the next test's.
+  list.each(
+    [
+      #("the sender's side is not held", store.Inviter, store.SideNotHeld),
+      #(
+        "the sender's side holds the pair as another type",
+        store.Inviter,
+        store.PairHeld,
+      ),
+      #(
+        "the invitee's side holds the pair as another type",
+        store.Accepter,
+        store.PairHeld,
+      ),
+      #("the sender's list is full", store.Inviter, store.ListFull),
+    ],
+    fn(row) {
+      let #(what, role, refusal) = row
+      let #(done, outs) =
+        support.answered(
+          state: asked,
+          rules:,
+          answer: store.FriendshipAcceptRefused(role:, refusal:),
+        )
+      assert invites_support.written_ids(outs:) == [0x03C4, 0x03BB]
+        as { what <> ": result 7, then the invite leaves the window" }
+      assert support.results_of(outs:)
+        == [#(sender_name, invites_support.request_not_found)]
+        as { what <> ": the result is 7 and names the sender" }
+      assert invites_support.removed_invites_of(outs:) == [3]
+        as { what <> ": the 0x03BB names the invite" }
+      assert invites_support.tells_of(outs:)
+        == [
+          friend_tell.Refused(
+            watch: invites_support.first_watch + 6,
+            inviter: sender_number,
+            invitee: own,
+            result: invites_support.request_not_found,
+          ),
+        ]
+        as { what <> ": the sender is told the same result" }
+      assert done.friendships == [] && done.asking == None
+        as { what <> ": nothing is listed" }
+    },
+  )
+}
+
+pub fn friendship_rule_accept_when_the_list_is_full_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, own) = holding_one()
+  let full = support.entries(count: support.list_limit, number: 0)
+  // The invitee's held friends are at the limit and the sender is none of them: no ask.
+  let #(done, outs) =
+    accepting(state: support.holding(state:, entries: full), rules:)
+  assert support.asks_of(outs:) == [] as "the store is not asked"
+  assert invites_support.written_ids(outs:) == [0x03C4, 0x03BB]
+    as "result 11, then the invite leaves the window"
+  assert support.results_of(outs:)
+    == [#(sender_name, invites_support.friend_list_full)]
+    as "the result is 11 and names the sender"
+  assert invites_support.timers_cancelled_of(outs:) == [3]
+    as "the invite's timer is cancelled"
+  assert invites_support.tells_of(outs:)
+    == [
+      friend_tell.Refused(
+        watch: invites_support.first_watch + 6,
+        inviter: sender_number,
+        invitee: own,
+        result: invites_support.friend_list_full,
+      ),
+    ]
+    as "the sender is told result 11"
+  assert done.invites.held == []
+    && done.friendships == full
+    && done.asking == None
+    as "the invite is closed and the list is as it was"
+  // The store's own answer for the invitee's side at the limit is the same refusal.
+  let #(asked, _) = accepting(state:, rules:)
+  let #(_, outs) =
+    support.answered(
+      state: asked,
+      rules:,
+      answer: store.FriendshipAcceptRefused(
+        role: store.Accepter,
+        refusal: store.ListFull,
+      ),
+    )
+  assert support.results_of(outs:)
+    == [#(sender_name, invites_support.friend_list_full)]
+    as "the store's refusal of the invitee's full side is result 11 too"
+  // A sender already held as a friend is no new entry: the limit does not stop it.
+  let #(_, outs) =
+    accepting(
+      state: support.holding(state:, entries: [
+        support.entry(
+          id: sender_entry_id,
+          other: sender_number,
+          number: 0,
+          note: "",
+        ),
+        ..list.drop(full, 1)
+      ]),
+      rules:,
+    )
+  assert list.length(support.asks_of(outs:)) == 1
+    as "a full list that already holds the sender is asked, since the pair adds no entry"
+}
+
+/// The state, after the rule took the client's 0x03BD for the invite ids `ids`, and the outs.
+fn seeing(
+  state state: character.State,
+  rules rules: character_rule.Rules,
+  ids ids: List(Int),
+) -> #(character.State, List(character_rule.Out)) {
+  support.taken_asked(
+    state:,
+    rules:,
+    asked: friendship.SeesInvites(message: FriendshipInvitesSeen(
+      invite_ids: ids,
+    )),
+    own_realm: support.realm(),
+  )
+}
+
+pub fn friendship_rule_invites_seen_is_taken_with_no_effect_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = holding_one()
+  list.each([1, 2, 100, 254], fn(count) {
+    let #(done, outs) =
+      seeing(state:, rules:, ids: invites_support.counting(to: count))
+    assert outs == [] && done == state
+      as {
+        int.to_string(count) <> " ids: no frame, no ask, no log and no change"
+      }
+  })
+}
+
+pub fn friendship_rule_invites_seen_count_above_254_is_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, _) = holding_one()
+  let #(done, outs) =
+    seeing(state:, rules:, ids: invites_support.counting(to: 255))
+  let assert [Log(level: LogWarning, text:)] = outs
+    as "255 ids: one warning and nothing else"
+  assert string.contains(text, "255")
+    as "the line names the count the client's sender cannot send"
+  assert done == state as "no change"
 }
