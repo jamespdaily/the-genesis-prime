@@ -23,6 +23,7 @@ import support/driven_time
 import support/event_wait
 import support/login_support
 import support/supervisor_children
+import tools/dashboard/dashboard_coverage_support
 import tools/open_wait
 import tools/owned_test
 
@@ -111,11 +112,6 @@ fn read(
   }
 }
 
-fn named(name name: process.Name(message)) -> Pid {
-  let assert Ok(pid) = process.named(name) as "the process is running"
-  pid
-}
-
 pub fn a_crash_of_who_index_loses_no_rows_test() -> Nil {
   use <- owned_test.run(15_000)
   let #(settings, _) = started()
@@ -128,7 +124,7 @@ pub fn a_crash_of_who_index_loses_no_rows_test() -> Nil {
   event_wait.until("the table to hold both rows", fn() {
     read(settings:) == Ok([anna, ben])
   })
-  let old = named(settings.who.index)
+  let old = dashboard_coverage_support.holder(settings.who.index)
   process.kill(old)
   let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
   assert read(settings:) == Ok([anna, ben])
@@ -152,7 +148,7 @@ pub fn a_restarted_index_watches_the_rows_it_took_test() -> Nil {
   event_wait.until("the table to hold both rows", fn() {
     read(settings:) == Ok([anna, ben])
   })
-  let old = named(settings.who.index)
+  let old = dashboard_coverage_support.holder(settings.who.index)
   process.kill(old)
   let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
   // Only the restarted index can remove the row now: the one that took it is dead.
@@ -172,8 +168,8 @@ pub fn a_crash_of_who_table_restarts_the_index_with_no_rows_test() -> Nil {
   event_wait.until("the table to hold the row", fn() {
     read(settings:) == Ok([anna])
   })
-  let old_table = named(settings.who.table)
-  let old_index = named(settings.who.index)
+  let old_table = dashboard_coverage_support.holder(settings.who.table)
+  let old_index = dashboard_coverage_support.holder(settings.who.index)
   process.kill(old_table)
   let _table =
     ask_support.await_new_pid(name: settings.who.table, not: old_table)
@@ -201,14 +197,14 @@ pub fn a_who_supervisor_over_its_limit_ends_alone_test() -> Nil {
   let ended = process.monitor(who_supervisor)
   // Five restarts in a minute are allowed (`server.who`); the sixth end is over the limit.
   list.each(list.repeat(Nil, times: 5), fn(_) {
-    let old = named(settings.who.index)
+    let old = dashboard_coverage_support.holder(settings.who.index)
     process.kill(old)
     let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
     Nil
   })
   assert process.is_alive(who_supervisor)
     as "five restarts are within the limit"
-  process.kill(named(settings.who.index))
+  process.kill(dashboard_coverage_support.holder(settings.who.index))
   let _reason =
     ask_support.ended(
       watched: ended,
