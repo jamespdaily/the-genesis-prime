@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, TitleShow, GenericUnlock, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, TitleShow, GenericUnlock, Challenge, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -46,6 +46,7 @@ import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
+import genesis_prime/data/message/challenge_choice
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/character_select_start
 import genesis_prime/data/message/choose_resurrection
@@ -76,6 +77,13 @@ import genesis_prime/data/message/friendship_set_note
 import genesis_prime/data/message/game_hello_reply
 import genesis_prime/data/message/generic_unlock_request
 import genesis_prime/data/message/graphics_report
+import genesis_prime/data/message/group_invite
+import genesis_prime/data/message/group_invite_response
+import genesis_prime/data/message/group_kick
+import genesis_prime/data/message/group_leave
+import genesis_prime/data/message/group_promote
+import genesis_prime/data/message/group_request_answer
+import genesis_prime/data/message/group_request_join
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set_request
@@ -231,6 +239,8 @@ pub type Feature {
   /// The client's use of the generic unlock of a held item, 0x0400
   /// (genesis_prime/character/generic_unlock).
   GenericUnlock
+  /// The client's choice about a challenge, 0x00C5 (genesis_prime/character/challenge/challenge).
+  Challenge
   /// The client's salvage of a held item, 0x015E (genesis_prime/character/loot_bag).
   ItemSalvage
   /// The client's request to unlock a path in the path window, 0x06BD
@@ -595,6 +605,14 @@ const table = [
     [AtWorld],
   ),
   Row(
+    challenge_choice.message_id,
+    InsideWorldMessage,
+    Challenge,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
     item_salvage_request.message_id,
     InsideWorldMessage,
     ItemSalvage,
@@ -943,6 +961,41 @@ const table = [
   Row(trade_cancel.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
   Row(
     input_key_set_request.message_id,
+    InsideWorldMessage,
+    Dropped,
+    Link,
+    [],
+    [AtWorld],
+  ),
+  Row(group_invite.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    group_request_join.message_id,
+    InsideWorldMessage,
+    Dropped,
+    Link,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_invite_response.message_id,
+    InsideWorldMessage,
+    Dropped,
+    Link,
+    [],
+    [AtWorld],
+  ),
+  Row(group_leave.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(group_kick.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    group_promote.message_id,
+    InsideWorldMessage,
+    Dropped,
+    Link,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_request_answer.message_id,
     InsideWorldMessage,
     Dropped,
     Link,

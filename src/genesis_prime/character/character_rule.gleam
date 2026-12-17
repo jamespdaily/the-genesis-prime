@@ -120,6 +120,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
+import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
@@ -158,6 +159,9 @@ import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
+import genesis_prime/character/reward/contract_track.{
+  type TrackOwner, TrackOwner,
+}
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
@@ -309,6 +313,8 @@ pub type Deadline {
   OfQuests
   /// The held items' expiry.
   OfItems
+  /// The started challenge's time limit.
+  OfChallenge
   /// The loot holder's corpses.
   OfLoot
 }
@@ -347,8 +353,8 @@ pub type Out {
   /// world to take the player there (`world_entry.rejoining`: the unit's own movement is the
   /// connection's) and waits for the answer in `Joining`. It ends the step.
   Joins(place: Place, health: Option(Int), told: Option(String))
-  /// The character's five timers (the save, the quest reset, the quest deadline, the item
-  /// expiry and the loot holder) are cancelled: the stay is ending (they are the character's, so the unit's `Leave`
+  /// The character's timers (the save, the quest reset, the quest deadline, the item
+  /// expiry, the loot holder and the challenge) are cancelled: the stay is ending (they are the character's, so the unit's `Leave`
   /// does not end them).
   CancelsStayTimers
   /// Start the timer that saves the player's place.
@@ -491,6 +497,7 @@ fn sent_by(
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
+    | character_message.ChallengeChosen(..)
     | character_message.GenericUnlockRequested(..)
     | character_message.ItemSalvageRequested(..)
     | character_message.PathExperienceAdd(..)
@@ -583,6 +590,8 @@ fn taken(
       loot_bag_requested(state:, rules:, request:)
     character_message.GenericUnlockRequested(request:) ->
       generic_unlock_requested(state:, rules:, request:)
+    character_message.ChallengeChosen(challenge_id:, choice:) ->
+      challenge_chosen(state:, rules:, now:, challenge_id:, choice:)
     character_message.Completing(facts:) ->
       completing(state:, rules:, now:, facts:)
     character_message.Drawn(entropy:) -> drawn(state:, rules:, now:, entropy:)
@@ -901,7 +910,7 @@ fn map_change_taken(
 }
 
 /// What the character gives up as the stay ends, in the order main's `world_left` gave it: its
-/// chat groups, whispers and zone channel (`chat.left`), the drops in its holder, its five timers,
+/// chat groups, whispers and zone channel (`chat.left`), the drops in its holder, its stay timers,
 /// and the unit's own leave (its viewers, casts, strikes and regeneration, the host's
 /// `ToUnit(Leave)`), which a unit that has ended is not told (`unit_told`).
 fn left_behind(
@@ -2102,6 +2111,8 @@ fn forwarded(
       panic as "the title show request is the character's own and is not forwarded by the unit"
     intent_character.GenericUnlock(..) ->
       panic as "the generic unlock request is the character's own and is not forwarded by the unit"
+    intent_character.ChallengeChoice(..) ->
+      panic as "the challenge choice is the character's own and is not forwarded by the unit"
     intent_character.ItemSalvage(..) ->
       panic as "the salvage request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
@@ -2491,22 +2502,39 @@ fn event_taken(
           achievement_earn.Creature(credit.creature_id.value),
           achievement_earn.KilledUnit(unit: killed_unit(rules:, credit:, row:)),
         ])
-      gained(
-        state:,
-        rules:,
-        now:,
-        credited: experience.credited(
-          progress: Progress(
-            experience: state.experience,
-            level: state.loaded.level,
-            rest_experience: state.rest_experience,
+      // The kill counts for the challenge the player has started, whose frames go before the
+      // experience's.
+      let #(state, challenged) =
+        challenge_stepped(
+          state:,
+          now:,
+          before: challenge.next_deadline(state.challenges),
+          step: challenge.killed(
+            tables: rules.tables,
+            book: state.challenges,
+            owner: track_owner(state:),
+            now_ms: now.monotonic_ms,
+            unit: killed_unit(rules:, credit:, row:),
           ),
-          credit:,
-          tables: rules.tables,
-          numbers: rules.numbers,
-        ),
-        told: Some(told),
-      )
+        )
+      let #(state, outs) =
+        gained(
+          state:,
+          rules:,
+          now:,
+          credited: experience.credited(
+            progress: Progress(
+              experience: state.experience,
+              level: state.loaded.level,
+              rest_experience: state.rest_experience,
+            ),
+            credit:,
+            tables: rules.tables,
+            numbers: rules.numbers,
+          ),
+          told: Some(told),
+        )
+      #(state, list.append(challenged, outs))
     }
     character_message.Counted(event: counted) -> {
       let before = state.quests
@@ -2552,11 +2580,15 @@ fn event_taken(
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
         )
-      chat_decided(
-        state: zones_owed_by(state:, rules:, world_zone_id:),
-        chat:,
-        effects:,
-      )
+      let #(state, challenged) =
+        challenge_entered(state:, rules:, now:, world_zone_id:)
+      let #(state, outs) =
+        chat_decided(
+          state: zones_owed_by(state:, rules:, world_zone_id:),
+          chat:,
+          effects:,
+        )
+      #(state, list.append(challenged, outs))
     }
     character_message.TerrainReady(world_zone_id:) -> {
       let #(chat, effects) =
@@ -2565,11 +2597,15 @@ fn event_taken(
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
         )
-      chat_decided(
-        state: zones_owed_by(state:, rules:, world_zone_id:),
-        chat:,
-        effects:,
-      )
+      let #(state, challenged) =
+        challenge_entered(state:, rules:, now:, world_zone_id:)
+      let #(state, outs) =
+        chat_decided(
+          state: zones_owed_by(state:, rules:, world_zone_id:),
+          chat:,
+          effects:,
+        )
+      #(state, list.append(challenged, outs))
     }
   }
 }
@@ -7090,6 +7126,18 @@ fn timer_fired(
         friend_invite.due(invites: state.invites, invite:)
       invite_decided(state:, invites:, effects:)
     }
+    character_message.ChallengeTimer ->
+      challenge_stepped(
+        state:,
+        now:,
+        before: None,
+        step: challenge.timer_due(
+          tables: rules.tables,
+          book: state.challenges,
+          owner: track_owner(state:),
+          now_ms: now.monotonic_ms,
+        ),
+      )
     character_message.LootHolderTimer -> {
       let loot_holder.Held(holder:, frames:, moves:) =
         loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
@@ -8114,6 +8162,113 @@ fn generic_unlock_requested(
     generic_unlock.Grants(item:, entries:) ->
       generic_unlock_asked(state:, rules:, item:, entries:)
   }
+}
+
+/// The client's choice about a challenge (0x00C5): a choice the state does not allow gets no frame,
+/// and a choice the client's own code never sends ends the connection.
+fn challenge_chosen(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  challenge_id challenge_id: Int,
+  choice choice: Int,
+) -> #(State, List(Out)) {
+  case
+    challenge.chosen(
+      tables: rules.tables,
+      book: state.challenges,
+      owner: track_owner(state:),
+      now_ms: now.monotonic_ms,
+      challenge_id:,
+      choice:,
+    )
+  {
+    challenge.Taken(step:) ->
+      challenge_stepped(
+        state:,
+        now:,
+        before: challenge.next_deadline(state.challenges),
+        step:,
+      )
+    challenge.Refused(why:) -> #(state, [
+      Log(
+        level: LogDebug,
+        text: "a challenge choice "
+          <> int.to_string(choice)
+          <> " for challenge "
+          <> int.to_string(challenge_id)
+          <> " was refused: "
+          <> why,
+      ),
+    ])
+    challenge.Malformed(why:) -> #(state, [
+      Breaks(
+        text: "a challenge choice "
+        <> int.to_string(choice)
+        <> " for challenge "
+        <> int.to_string(challenge_id)
+        <> " the client's own code does not send: "
+        <> why,
+      ),
+    ])
+  }
+}
+
+/// The book a challenge step left, its frames, the deadline timer moved from the deadline `before`
+/// (none when the timer has just fired) to the book's, and a line for the log of each reward that
+/// could not be sent.
+fn challenge_stepped(
+  state state: State,
+  now now: Now,
+  before before: Option(Int),
+  step step: challenge.Step,
+) -> #(State, List(Out)) {
+  let state = State(..state, challenges: step.book)
+  let #(state, written) = writing(state:, frames: step.frames)
+  let moves =
+    deadline_timer.moved(
+      before:,
+      after: challenge.next_deadline(step.book),
+      now_ms: now.monotonic_ms,
+    )
+  #(
+    state,
+    list.flatten([
+      written,
+      list.map(moves, fn(move) { MovesDeadline(timer: OfChallenge, move:) }),
+      list.map(step.unsent, fn(text) { Log(level: LogWarning, text:) }),
+    ]),
+  )
+}
+
+/// The character the reward track of a completed challenge is chosen for.
+fn track_owner(state state: State) -> TrackOwner {
+  TrackOwner(
+    character_number: store.character_id_number(state.loaded.character_id),
+    class_id: state.loaded.class_id.value,
+    faction_id: state.loaded.faction_id,
+  )
+}
+
+/// A zone the client reported: its challenges are the client's list.
+fn challenge_entered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  world_zone_id world_zone_id: Int,
+) -> #(State, List(Out)) {
+  challenge_stepped(
+    state:,
+    now:,
+    before: challenge.next_deadline(state.challenges),
+    step: challenge.entered_zone(
+      tables: rules.tables,
+      book: state.challenges,
+      owner: track_owner(state:),
+      now_ms: now.monotonic_ms,
+      world_zone_id:,
+    ),
+  )
 }
 
 /// The frame of a 0x0985 with `result`, told to the client alone.

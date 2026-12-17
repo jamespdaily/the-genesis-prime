@@ -20,6 +20,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
+import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite.{type Invites}
@@ -230,6 +231,9 @@ pub type State {
     /// are already logged: the first of a reason is a warning, a repeat a debug line
     /// (genesis_prime/character/interaction and genesis_prime/character/quest/quest `Declined`).
     logged: Set(String),
+    /// The challenges of the Challenge log the client holds, the one the player has started and
+    /// the completions of the stay (genesis_prime/character/challenge/challenge).
+    challenges: Book,
   )
 }
 

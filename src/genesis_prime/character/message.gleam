@@ -13,7 +13,7 @@
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
 //// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Added ─▶ 0x085F
-//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Expiring(facts) ─▶ character
+//// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
 //// unit ─ MapChange(from, place, health, told) ─▶ character ─ Leave ─▶ unit, Leave(unit) ─▶ map
@@ -182,6 +182,9 @@ pub type Message {
   DailyLoginRequested
   /// The client asked to unlock what the item at `request.place` gives the account (0x0400).
   GenericUnlockRequested(request: GenericUnlockRequest)
+  /// The client chose about challenge `challenge_id` (0x00C5): `choice` 1 activates it, 2
+  /// abandons it, 14 and 15 answer a share (genesis_prime/character/challenge/challenge).
+  ChallengeChosen(challenge_id: Int, choice: Int)
   /// The client asked to salvage or open the item at `request.place` (0x015E).
   ItemSalvageRequested(request: ItemSalvageRequest)
   /// The end of one input of the connection, which the host sends where
@@ -309,6 +312,8 @@ pub type Timer {
   /// The invite numbered `invite` has waited out its time
   /// (genesis_prime/character/friendship/friend_invite `timeout_ms`).
   InviteTimer(invite: Int)
+  /// The time limit of the challenge the player is playing.
+  ChallengeTimer
 }
 
 /// What an end writes and logs, besides the save of the player's place: a log

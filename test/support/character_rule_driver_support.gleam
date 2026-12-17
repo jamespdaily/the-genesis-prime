@@ -8,7 +8,7 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, SavingAchievements}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, Log, ToLink, ToUnit,
+  type Out, type Rules, Ask, Breaks, Ends, Log, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
@@ -200,6 +200,16 @@ pub fn ends(outs outs: List(Out)) -> Bool {
   list.any(outs, fn(out) {
     case out {
       Ends(..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// Whether the outs end the connection as a message the server never sends.
+pub fn breaks(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      Breaks(..) -> True
       _ -> False
     }
   })

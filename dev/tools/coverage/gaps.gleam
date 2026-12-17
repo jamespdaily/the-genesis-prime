@@ -21,6 +21,7 @@ import bots/spell_sweep
 import bots/tutorial_bot
 import bots/vendor_sweep
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/daily_login
 import genesis_prime/character/friendship/friendship
@@ -155,6 +156,7 @@ pub fn registry() -> List(Entry) {
     world_entry.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),
+    challenge.gaps(),
     schematic_book.gaps(),
     tradeskill_book.gaps(),
     achievement_book.gaps(),

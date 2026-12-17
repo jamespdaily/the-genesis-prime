@@ -47,6 +47,7 @@ ID	assetPath	flags	type	screenPath	screenModelPath	chunkBounds00	chunkBounds01	c
 1446	Map\\PellicaneTestWorld	0	0			0	0	2048	2048	0	0	0	0	0	0	0	0	0
 1447	Map\\Randyland	0	0			0	0	2048	2048	0	0	0	0	0	0	0	0	0
 1454	Map\\StoryMapPrototype	0	0			992	992	1055	1055	0	0	0	0	0	0	0	0	0
+1462	Map\\GeneticArchives	64	9	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	972	980	1151	1040	0	439160	0	0	0	1	5	0	0
 1463	Map\\HalonRingNew	1	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	550	800	650	900	0	0	0	0	0	0	0	0	0
 1524	Map\\HousingAlgorocNeighborhood	0	2	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Housing_000.m3	16	16	144	272	0	0	0	0	0	0	0	0	0
 1527	Map\\HousingPlugs00	0	4			23	215	25	217	8178	0	0	0	0	0	0	0	0
@@ -66,8 +67,12 @@ ID	assetPath	flags	type	screenPath	screenModelPath	chunkBounds00	chunkBounds01	c
 1894	Map\\Housing1x1GenericEldanTestLabDungeon	0	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	1008	1009	1039	1055	0	0	0	0	0	0	0	0	0
 1895	Map\\Housing1x1DungeonCreeperCave	0	1			1008	1008	1039	1039	0	0	0	0	0	0	0	0	0
 1901	Map\\Housing1x1DungeonMayday	0	1			1008	1008	1055	1055	0	0	0	0	0	0	0	0	0
+1924	Map\\HousingPlugs00	0	4			295	103	296	105	8220	0	0	0	0	0	0	0	0
 1940	Map\\WarplotSkyMap	1	7			1030	1025	1043	1043	0	0	0	0	0	0	0	0	0
+1949	Map\\HousingPlugs00	0	4			359	87	360	89	8176	0	0	0	0	0	0	0	0
+1973	Map\\HousingPlugs00	0	4			391	55	392	57	8178	0	0	0	0	0	0	0	0
 1982	Map\\GrimvaultCore	1	0			993	993	1055	1055	0	0	0	0	0	0	0	0	0
+2142	Map\\ProtoWorld	1	0			40	60	100	120	0	0	0	0	0	0	0	0	0
 2149	Map\\ShiphandSpaceMadness	449	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	1008	1008	1040	1040	0	766945	0	0	0	15	2	0	21
 2161	Map\\Q6734Micro	0	10			1008	1008	1040	1040	0	0	0	0	0	0	0	0	0
 2166	Map\\ExcavationSabotage	0	3			944	944	1087	1087	0	769446	0	0	0	0	0	0	40

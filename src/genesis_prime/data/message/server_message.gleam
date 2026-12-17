@@ -31,6 +31,12 @@ import genesis_prime/data/message/buyback_added.{type BuybackAdded}
 import genesis_prime/data/message/buyback_list.{type BuybackList}
 import genesis_prime/data/message/buyback_removed.{type BuybackRemoved}
 import genesis_prime/data/message/camp_countdown.{type CampCountdown}
+import genesis_prime/data/message/challenge_event.{type ChallengeEvent}
+import genesis_prime/data/message/challenge_records.{type ChallengeRecords}
+import genesis_prime/data/message/challenge_share_expired.{
+  type ChallengeShareExpired,
+}
+import genesis_prime/data/message/challenge_shared.{type ChallengeShared}
 import genesis_prime/data/message/character_info_full_answer.{
   type CharacterInfoFullAnswer,
 }
@@ -87,6 +93,39 @@ import genesis_prime/data/message/generic_unlock_result.{
   type GenericUnlockResult,
 }
 import genesis_prime/data/message/good_contracts.{type GoodContracts}
+import genesis_prime/data/message/group_add.{type GroupAdd}
+import genesis_prime/data/message/group_invite_result.{type GroupInviteResult}
+import genesis_prime/data/message/group_invited.{type GroupInvited}
+import genesis_prime/data/message/group_join.{type GroupJoin}
+import genesis_prime/data/message/group_join_request.{type GroupJoinRequest}
+import genesis_prime/data/message/group_left.{type GroupLeft}
+import genesis_prime/data/message/group_member_flags_changed.{
+  type GroupMemberFlagsChanged,
+}
+import genesis_prime/data/message/group_member_promoted.{
+  type GroupMemberPromoted,
+}
+import genesis_prime/data/message/group_operation_result.{
+  type GroupOperationResult,
+}
+import genesis_prime/data/message/group_remove.{type GroupRemove}
+import genesis_prime/data/message/group_request_result.{type GroupRequestResult}
+import genesis_prime/data/message/guild_invite.{type GuildInvite}
+import genesis_prime/data/message/guild_joined.{type GuildJoined}
+import genesis_prime/data/message/guild_list.{type GuildList}
+import genesis_prime/data/message/guild_member_change.{type GuildMemberChange}
+import genesis_prime/data/message/guild_member_removed.{type GuildMemberRemoved}
+import genesis_prime/data/message/guild_nameplate_change.{
+  type GuildNameplateChange,
+}
+import genesis_prime/data/message/guild_ranks.{type GuildRanks}
+import genesis_prime/data/message/guild_removed.{type GuildRemoved}
+import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
+import genesis_prime/data/message/guild_result_notice_second.{
+  type GuildResultNoticeSecond,
+}
+import genesis_prime/data/message/guild_roster.{type GuildRoster}
+import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
@@ -148,6 +187,7 @@ import genesis_prime/data/message/reputation_changed.{type ReputationChanged}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/reward_properties.{type RewardProperties}
 import genesis_prime/data/message/reward_rotation.{type RewardRotation}
+import genesis_prime/data/message/reward_track_update.{type RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
@@ -346,6 +386,10 @@ pub type ServerMessage {
   ProfessionsList(message: ProfessionsList)
   AchievementList(message: AchievementList)
   AchievementUpdate(message: AchievementUpdate)
+  ChallengeRecords(message: ChallengeRecords)
+  ChallengeEvent(message: ChallengeEvent)
+  ChallengeShared(message: ChallengeShared)
+  ChallengeShareExpired(message: ChallengeShareExpired)
   FriendshipList(message: FriendshipList)
   FriendshipStatus(message: FriendshipStatus)
   FriendshipAdded(message: FriendshipAdded)
@@ -360,6 +404,7 @@ pub type ServerMessage {
   SupplySatchelUpdate(message: SupplySatchelUpdate)
   UnitTitle(message: UnitTitle)
   RewardTracksReload(message: RewardTracksReload)
+  RewardTrackUpdate(message: RewardTrackUpdate)
   RewardRotation(message: RewardRotation)
   GoodContracts(message: GoodContracts)
   CharacterInfoShortAnswer(message: CharacterInfoShortAnswer)
@@ -377,6 +422,29 @@ pub type ServerMessage {
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
+  GroupInvited(message: GroupInvited)
+  GroupInviteResult(message: GroupInviteResult)
+  GroupJoinRequest(message: GroupJoinRequest)
+  GroupRequestResult(message: GroupRequestResult)
+  GroupJoin(message: GroupJoin)
+  GroupAdd(message: GroupAdd)
+  GroupRemove(message: GroupRemove)
+  GroupLeft(message: GroupLeft)
+  GroupMemberPromoted(message: GroupMemberPromoted)
+  GroupOperationResult(message: GroupOperationResult)
+  GroupMemberFlagsChanged(message: GroupMemberFlagsChanged)
+  GuildInvite(message: GuildInvite)
+  GuildJoined(message: GuildJoined)
+  GuildList(message: GuildList)
+  GuildRoster(message: GuildRoster)
+  GuildMemberChange(message: GuildMemberChange)
+  GuildMemberRemoved(message: GuildMemberRemoved)
+  GuildRemoved(message: GuildRemoved)
+  GuildNameplateChange(message: GuildNameplateChange)
+  GuildUnitName(message: GuildUnitName)
+  GuildResultNotice(message: GuildResultNotice)
+  GuildResultNoticeSecond(message: GuildResultNoticeSecond)
+  GuildRanks(message: GuildRanks)
 }
 
 /// Why a body is not a message the server sends.
@@ -708,6 +776,18 @@ pub fn decode(
       decoded(body, message_id, achievement_list.decode, AchievementList)
     0x00AF ->
       decoded(body, message_id, achievement_update.decode, AchievementUpdate)
+    0x00C7 ->
+      decoded(body, message_id, challenge_records.decode, ChallengeRecords)
+    0x00C6 -> decoded(body, message_id, challenge_event.decode, ChallengeEvent)
+    0x00A9 ->
+      decoded(body, message_id, challenge_shared.decode, ChallengeShared)
+    0x00AA ->
+      decoded(
+        body,
+        message_id,
+        challenge_share_expired.decode,
+        ChallengeShareExpired,
+      )
     0x03BE -> decoded(body, message_id, friendship_list.decode, FriendshipList)
     0x03A6 ->
       decoded(body, message_id, friendship_status.decode, FriendshipStatus)
@@ -758,6 +838,8 @@ pub fn decode(
     0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
+    0x07CD ->
+      decoded(body, message_id, reward_track_update.decode, RewardTrackUpdate)
     0x07CA -> decoded(body, message_id, reward_rotation.decode, RewardRotation)
     0x0252 -> decoded(body, message_id, good_contracts.decode, GoodContracts)
     0x0598 ->
@@ -802,6 +884,65 @@ pub fn decode(
         generic_unlock_result.decode,
         GenericUnlockResult,
       )
+    0x041F -> decoded(body, message_id, group_invited.decode, GroupInvited)
+    0x041D ->
+      decoded(body, message_id, group_invite_result.decode, GroupInviteResult)
+    0x0424 ->
+      decoded(body, message_id, group_join_request.decode, GroupJoinRequest)
+    0x0456 ->
+      decoded(body, message_id, group_request_result.decode, GroupRequestResult)
+    0x0427 -> decoded(body, message_id, group_join.decode, GroupJoin)
+    0x0405 -> decoded(body, message_id, group_add.decode, GroupAdd)
+    0x0450 -> decoded(body, message_id, group_remove.decode, GroupRemove)
+    0x042D -> decoded(body, message_id, group_left.decode, GroupLeft)
+    0x0447 ->
+      decoded(
+        body,
+        message_id,
+        group_member_promoted.decode,
+        GroupMemberPromoted,
+      )
+    0x0443 ->
+      decoded(
+        body,
+        message_id,
+        group_operation_result.decode,
+        GroupOperationResult,
+      )
+    0x0437 ->
+      decoded(
+        body,
+        message_id,
+        group_member_flags_changed.decode,
+        GroupMemberFlagsChanged,
+      )
+    0x0491 -> decoded(body, message_id, guild_invite.decode, GuildInvite)
+    0x0493 -> decoded(body, message_id, guild_joined.decode, GuildJoined)
+    0x0497 -> decoded(body, message_id, guild_list.decode, GuildList)
+    0x04A0 -> decoded(body, message_id, guild_roster.decode, GuildRoster)
+    0x04A3 ->
+      decoded(body, message_id, guild_member_change.decode, GuildMemberChange)
+    0x04A2 ->
+      decoded(body, message_id, guild_member_removed.decode, GuildMemberRemoved)
+    0x0495 -> decoded(body, message_id, guild_removed.decode, GuildRemoved)
+    0x04AC ->
+      decoded(
+        body,
+        message_id,
+        guild_nameplate_change.decode,
+        GuildNameplateChange,
+      )
+    0x04AE -> decoded(body, message_id, guild_unit_name.decode, GuildUnitName)
+    0x04C9 ->
+      decoded(body, message_id, guild_result_notice.decode, GuildResultNotice)
+    0x04CA ->
+      decoded(
+        body,
+        message_id,
+        guild_result_notice_second.decode,
+        GuildResultNoticeSecond,
+      )
+    0x04C5 -> decoded(body, message_id, guild_ranks.decode, GuildRanks)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -929,6 +1070,10 @@ pub fn name(message: ServerMessage) -> String {
     ProfessionsList(..) -> "professions_list"
     AchievementList(..) -> "achievement_list"
     AchievementUpdate(..) -> "achievement_update"
+    ChallengeRecords(..) -> "challenge_records"
+    ChallengeEvent(..) -> "challenge_event"
+    ChallengeShared(..) -> "challenge_shared"
+    ChallengeShareExpired(..) -> "challenge_share_expired"
     FriendshipList(..) -> "friendship_list"
     FriendshipStatus(..) -> "friendship_status"
     FriendshipAdded(..) -> "friendship_added"
@@ -943,6 +1088,7 @@ pub fn name(message: ServerMessage) -> String {
     SupplySatchelUpdate(..) -> "supply_satchel_update"
     UnitTitle(..) -> "unit_title"
     RewardTracksReload(..) -> "reward_tracks_reload"
+    RewardTrackUpdate(..) -> "reward_track_update"
     RewardRotation(..) -> "reward_rotation"
     GoodContracts(..) -> "good_contracts"
     CharacterInfoShortAnswer(..) -> "character_info_short_answer"
@@ -960,6 +1106,29 @@ pub fn name(message: ServerMessage) -> String {
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"
+    GroupInvited(..) -> "group_invited"
+    GroupInviteResult(..) -> "group_invite_result"
+    GroupJoinRequest(..) -> "group_join_request"
+    GroupRequestResult(..) -> "group_request_result"
+    GroupJoin(..) -> "group_join"
+    GroupAdd(..) -> "group_add"
+    GroupRemove(..) -> "group_remove"
+    GroupLeft(..) -> "group_left"
+    GroupMemberPromoted(..) -> "group_member_promoted"
+    GroupOperationResult(..) -> "group_operation_result"
+    GroupMemberFlagsChanged(..) -> "group_member_flags_changed"
+    GuildInvite(..) -> "guild_invite"
+    GuildJoined(..) -> "guild_joined"
+    GuildList(..) -> "guild_list"
+    GuildRoster(..) -> "guild_roster"
+    GuildMemberChange(..) -> "guild_member_change"
+    GuildMemberRemoved(..) -> "guild_member_removed"
+    GuildRemoved(..) -> "guild_removed"
+    GuildNameplateChange(..) -> "guild_nameplate_change"
+    GuildUnitName(..) -> "guild_unit_name"
+    GuildResultNotice(..) -> "guild_result_notice"
+    GuildResultNoticeSecond(..) -> "guild_result_notice_second"
+    GuildRanks(..) -> "guild_ranks"
   }
 }
 

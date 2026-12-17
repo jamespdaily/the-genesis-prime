@@ -13969,7 +13969,7 @@ name = "CreateChallengeManager"
 statement = "Message 0xc7 (199), world server to client: the player's challenge records, the only message that adds challenges to the client's list. Body: a count (32 bits), then that many records, each: challenge id (14 bits), a 4-bit value, nine 32-bit values, four 1-bit flags (the second is active, the third is in cooldown), six 32-bit values, and 12 bytes. Each record replaces or adds the challenge's entry and raises ChallengeTimeUpdated. A new entry also copies its last values into the challenge's table entry. An entry whose active flag is set becomes its type's active challenge and raises ChallengeUpdated. Three of the six later times have the client clock added, which turns them into deadlines. Prerequisite types 69 (active) and 125 (in cooldown) read these flags."
 proof = "Registered in 0x1400a8190 line 20: id 199, record 0x10, sizer 0x1400aab80, writer 0x1400aabc0, reader 0x1400aacb0. 0x1400aacb0.c (8eb22adb6de47956): ReadBits32 count (32), AllocateMessageSpace(count * 0x60), 0x1400aa930 per record. 0x1400aa930.c (8eb22adb6de47956): 0x00 bits 14; 0x04 bits 4; 0x08..0x28 bits 32 each; 0x2c, 0x30, 0x34, 0x38 bits 1 each; 0x3c..0x50 bits 32 each; 0x54 ReadBytesAsBits 0xc. Dispatch: HandleWorldMessage's jump table at 0x1403f1344 (bytes read via query.py bytes): entry for id 199 -> 0x1403ef24c, which calls 0x14048ded0 (saved C 0x1403ec6a0 line 1927). 0x14048ded0.c (2580df99bb1ce2aa): lines 38-67 lookup, else AllocMemory(0x60) and insert; 0x60 bytes copied; words 0xf, 0x11, 0x13 += DAT_140c636a8; ChallengeTimeUpdated; new -> table entry words 0x2c.. from record word 0x15..; record word 0xc (0x30) nonzero -> manager 0x68 + type*8 = record, ChallengeUpdated."
 grade = "fairly sure"
-gap = "The 4-bit value is read as the type from its use as the active-slot index, not from a label. The nine and six 32-bit values and the first and fourth flags are not named. Whether the client also sends 0xc7 (a writer is registered) is not read."
+gap = "The 4-bit value is read as the type from its use as the active-slot index and from ChallengesLib.ChallengeType, not from a label. The record words 0x08, 0x0c, 0x10, 0x48 and 0x50 have no reader the saved C shows. The client never sends 0xc7 (no sender passes it, and the registration at 0x1400a8190 line 20 holds a writer no function calls)."
 
 ["0x14048ded0"]
 statement = "Handles message 0xc7, the player's challenge records. See opcode.0xc7."
@@ -13992,10 +13992,10 @@ gap = "The record argument passed from 0x1400aacb0 is not shown by the decompile
 name = "ReadChallengeRecord"
 
 ["opcode.0xc6"]
-statement = "Message 0xc6 (198), world server to client: a challenge event. Body: challenge id (14 bits), a kind (5 bits), a value (32 bits). For a challenge in the Challenge table, the kind raises one of ChallengeUnlocked, ChallengeActivate, ChallengeAbandon, ChallengeFailSound, ChallengeCompletedSound and ChallengeFailTime. For an id not in the table, kind 13 empties the player's challenge records; any other kind is refused (0x80004005). It does not add a record."
-proof = "Registered in 0x14006c290 line 527: 0xc6, record 0xc, reader 0x14008ecb0 (8eb22adb6de47956: bits 14 at 0, ReadBits8 5 at 4, bits 32 at 8). Jump table 0x1403f1344: id 198 -> 0x1403ef25b -> 0x14048e2b0 (saved C 0x1403ec6a0 line 1930). 0x14048e2b0.c (e9b6b6af37d00314) lines 111-131: lookup in manager word 0x10 by id; not found: (char)body[1] == 13 -> 0x14048d060, return 0; else 0x80004005. Events at lines 174, 184, 187, 236, 285, 305."
+statement = "Message 0xc6 (198), world server to client: a challenge event. Body: challenge id (14 bits), a kind (5 bits), a value (32 bits). For a challenge in the Challenge table and with a record from 0xc7 (without a record the message is ignored), the kind is: 0 unlocked, 1 activated (display tier 0), 3 abandoned (the tracker entry goes), 4 ended by time (the record's current tier 0 plays the fail sound, else the completed sound), 5 ended by leaving the area, 6 ended generically, 7 area restriction, 8 completed (the display tier becomes value + 1, and ChallengeTierAchieved is raised first when the table flag 8 is set or the challenge's tier count is at most value + 1 and more than 1), 9 tier achieved (the display tier becomes value + 1 and the event carries value + 1), 10 another challenge of the type is active, 11 cooldown active, 12 left the area, 13 clears all records, 16 calls 0x14048d120, 17 acts as kind 4; the kinds 2, 14 and 15 only raise ChallengeUpdated. For an id not in the table, kind 13 empties the player's challenge records; any other kind is refused (0x80004005). It does not add a record."
+proof = "Registered in 0x14006c290 line 527: 0xc6, record 0xc, reader 0x14008ecb0 (8eb22adb6de47956: bits 14 at 0, ReadBits8 5 at 4, bits 32 at 8). Jump table 0x1403f1344: id 198 -> 0x1403ef25b -> 0x14048e2b0 (saved C 0x1403ec6a0 line 1930). 0x14048e2b0.c (e9b6b6af37d00314) lines 111-131: lookup in manager word 0x10 by id; not found: (char)body[1] == 13 -> 0x14048d060, return 0; else 0x80004005. Events at lines 174, 184, 187, 236, 285, 305. The switch over the kind (byte 1 of the record, at most 0x11) from line 134: case 0 line 140 (unlocked, texts of table words 0x44 and 0x48, tutorial 0x44); case 1 line 190 (0x14048dde0 with tier 0); case 3 (ChallengeAbandon, 0x14048d7a0); case 4 line 191 (record word 0x20 == 0 selects the fail sound); case 8 line 637 (param_2[2] + 1 to 0x14048dde0, the ChallengeTierAchieved test on table word 0x28, ChallengeCompletedSound, ChallengeCompleted, 0x14048d7a0); case 9 line 695 (param_2[2] + 1); case 10 the active slot of the record's type; 0xb ChallengeCooldownActive; 0xc ChallengeLeftArea with record word 0x38; 0x10 line 764 and 0x11 line 767."
 grade = "fairly sure"
-gap = "Which kind value raises which event (the switch after line 134) and what the value carries are not read."
+gap = "The 0x10 kind (0x14048d120) and the 0x11 kind are read only by their shape: 0x10 calls 0x14048d120, 0x11 acts as kind 4. What the sound events play, and the tutorial ids 0x44 and 0x46, are not read."
 
 ["0x14048e2b0"]
 statement = "Handles message 0xc6, a challenge event. See opcode.0xc6."
@@ -21651,3 +21651,940 @@ proof = "Saved C 0x1405e5f20.c (8eb22adb6de47956): 0x140245c00 (no argument) giv
 grade = "fairly sure"
 gap = "Which tradeskill 0x140245c00 returns (it takes no argument in the saved C) is not read."
 name = "FindDiscoveredSchematicFloats"
+
+["vector.opcode.0x493.body"]
+statement = "Message 0x493's body read by the client: guild 0x1122334455667788 named Moon with ten ranks (the first three used, seven padding slots), a standard, counts, ten bank tab names, one perk, the member Jo, the bank state and the nameplate bit set are the 4758 bits 8877665544332211084d006f006f006e 0001000000c2d0041006300740075006 2007c0ff03808203000000000000f0ff fffffffffffff7ffffffffffffffe730 04f0065007e00630069006c006400000 00000000000000000000000000000000 000000000000000000c0d0045006d006 20065006200740000000000000000000 00000000000000000000000000000000 00000010000000000000000000000000 00000000000000000000000000000000 10000000000000000000000000000000 00000000000000000000000000100000 00000000000000000000000000000000 00000000000000000000100000000000 00000000000000000000000000000000 00000000000000100000000000000000 00000000000000000000000000000000 00000000100000000000000000000000 00000000000000000000000000000000 00100000000000000000000000000000 00000000000000000000000000500604 0002c0006006100005800170061c0008 40023000000020000000401f00008002 000050d1bc7500000000700000002000 00006040051006200600000000000000 0000102030405060708090a0b0c0d0e0 f00011000000d004000000fe102001a4 010094a2c2e20223436383a3c3e30324 446484a4c4e404254565050000002800 10020000000000001000000020500278 03680000004000000080020000000000 f0a7000000c0000000e0000000800009 200d0001000020010000007d00000000 000020406080a0c0e00021416181a1c1 e10122426282a2c2e20223436383a3c3 e30324446484a4c4e40405fa00000000 000020 (595 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x493 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 4758, total_bits 4760. The reader the client ran, 0x140091dc0 reading guild data 0x140090840, own member record 0x140090590, bank state 0x140090730, then the nameplate bit, is the layout of opcode.0x493; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x497.body"]
+statement = "Message 0x497's body read by the client: count 2, the value 9, the guilds Sun and Sea (all ranks padding), the members Jo and Bo and two bank states are the 8686 bits 02000000090000001100000000000000 06530075006e00010000000210000000 00000000000000000000000000000000 00000000000000000010000000000000 00000000000000000000000000000000 00000000000010000000000000000000 00000000000000000000000000000000 00000010000000000000000000000000 00000000000000000000000000000000 10000000000000000000000000000000 00000000000000000000000000100000 00000000000000000000000000000000 00000000000000000000100000000000 00000000000000000000000000000000 00000000000000100000000000000000 00000000000000000000000000000000 00000000100000000000000000000000 00000000000000000000000000000000 00100000000000000000000000000000 00000000000000000000000000500604 0002c0006006100005800170061c0008 40023000000020000000401f00008002 000050d1bc7500000000700000000000 00000000000000000000000010203040 5060708090a0b0c0d0e0f00001000000 0000508a0a8b0b8c0c8d0d8e0e8f0f90 10911192129313941495150000002011 00000000000000832980328030800000 00000108000000000000000000000000 00000000000000000000000000000000 08000000000000000000000000000000 00000000000000000000000000080000 00000000000000000000000000000000 00000000000000000000080000000000 00000000000000000000000000000000 00000000000000080000000000000000 00000000000000000000000000000000 00000000080000000000000000000000 00000000000000000000000000000000 00080000000000000000000000000000 00000000000000000000000000000800 00000000000000000000000000000000 00000000000000000000000800000000 00000000000000000000000000000000 00000000000000000800000000000000 00000000000000000000000000000000 00000000280302000160003003088002 c00038030e0004200118000000100000 00a00f000040010000a868de3a000000 00380000000000000000000000000000 00000008101820283038404850586068 707880000000000000284585c5054686 c6064787c7074888c8084989c9094a8a ca0a0000005000200400000000000020 00000040a004f006d000000080000000 00050000000000e04f01000080010000 c0010000000112401a00020000400200 00400030040000000000002000000040 2004f006d00000008000000000050000 000000e04f01000080010000c0010000 000112401a0002000040020000400000 00000000004080c0004181c1014282c2 024383c3034484c4044585c5054686c6 064787c7074888c8084989c9098a0000 0000000000c0000000000000004080c0 004181c1014282c2024383c3034484c4 044585c5054686c6064787c7074888c8 084989c9090a0100000000000000 (1086 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x497 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 8686, total_bits 8688. The reader the client ran, 0x140091c10 reading a count, a 32-bit value, then guild data, member records and bank states, column by column, is the layout of opcode.0x497; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x497.empty_body"]
+statement = "Message 0x497's body read by the client: count 0 and the value 9 are the 64 bits 0000000009000000 (8 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x497 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 0, bits_read 64, total_bits 64. The reader the client ran, 0x140091c10 reading a count, a 32-bit value, then guild data, member records and bank states, column by column, is the layout of opcode.0x497; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x491.body"]
+statement = "Message 0x491's body read by the client: the guild name Moon, the inviter Jo, flags 1, type 2 and the 64-bit value 0x42 are the 212 bits 084d006f006f006e00044a006f000100 0000220400000000000000 (27 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x491 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 4, bits_read 212, total_bits 216. The reader the client ran, 0x1400922d0 reading two wide texts, the flags, a 4-bit type and a 64-bit value, is the layout of opcode.0x491; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4a0.body"]
+statement = "Message 0x4a0's body read by the client: realm 1, guild 0x1122334455667788, two member records (Jo and Bo) and done 1 are the 1071 bits 0100e29d5915d18c4884000000400020 040000000000002000000040a004f006 d00000008000000000050000000000e0 4f01000080010000c001000000011240 1a000200004002000040003004000000 00000020000000402004f006d0000000 8000000000050000000000e04f010000 80010000c0010000000112401a000200 004002000040 (134 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4a0 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 1, bits_read 1071, total_bits 1072. The reader the client ran, 0x140091f70 reading the identity, a 32-bit count, that many member records and the done bit, is the layout of opcode.0x4a0; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4a0.empty_body"]
+statement = "Message 0x4a0's body read by the client: realm 1, guild 5, no member and done 0 are the 111 bits 0140010000000000000000000000 (14 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4a0 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 1, bits_read 111, total_bits 112. The reader the client ran, 0x140091f70 reading the identity, a 32-bit count, that many member records and the done bit, is the layout of opcode.0x4a0; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4a3.body"]
+statement = "Message 0x4a3's body read by the client: realm 1, guild 0x1122334455667788, the member Jo, member count 5 and online count 3 are the 590 bits 0100e29d5915d18c4844002004000000 0000002000000040a004f006d0000000 8000000000050000000000e04f010000 80010000c0010000000112401a000200 00400200004001c00000 (74 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4a3 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 590, total_bits 592. The reader the client ran, 0x140092060 reading the identity, one member record and two 16-bit counts, is the layout of opcode.0x4a3; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4a2.body"]
+statement = "Message 0x4a2's body read by the client: realm 1, guild 0x1122334455667788, removed identity realm 1 and character 0x42, member count 4 and online count 2 are the 188 bits 0100e29d5915d18c4844002004000000 0000004000200000 (24 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4a2 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 4, bits_read 188, total_bits 192. The reader the client ran, 0x140092160 reading two identities and two 16-bit counts, is the layout of opcode.0x4a2; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4ae.body"]
+statement = "Message 0x4ae's body read by the client: unit 0x01020304, the guild name Moon and type 2 are the 108 bits 04030201084d006f006f006e0002 (14 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4ae on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 4, bits_read 108, total_bits 112. The reader the client ran, 0x140093050 reading a 32-bit unit id, a wide text and a 4-bit type, is the layout of opcode.0x4ae; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4ac.body"]
+statement = "Message 0x4ac's body read by the client: realm 1 and guild 0x1122334455667788 are the 78 bits 0100e29d5915d18c4804 (10 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4ac on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 78, total_bits 80. The reader the client ran, 0x1400852f0 reading a realm and a 64-bit guild id, is the layout of opcode.0x4ac; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x495.body"]
+statement = "Message 0x495's body read by the client: realm 1 and guild 0x1122334455667788 are the 78 bits 0100e29d5915d18c4804 (10 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x495 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 78, total_bits 80. The reader the client ran, 0x1400852f0 reading a realm and a 64-bit guild id, is the layout of opcode.0x495; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4c9.body"]
+statement = "Message 0x4c9's body read by the client: realm 1, guild 0x1122334455667788, rank 2, the name Jo and result 61 are the 158 bits 0100e29d5915d18c4884000000008112 c01b400f (20 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4c9 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 158, total_bits 160. The reader the client ran, 0x140091e50 reading the identity, a 32-bit rank, a wide text and an 8-bit result, is the layout of opcode.0x4c9; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4ca.body"]
+statement = "Message 0x4ca's body read by the client: realm 1, guild 0x1122334455667788, rank 2, the name Jo and result 61 are the 158 bits 0100e29d5915d18c4884000000008112 c01b400f (20 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4ca on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 158, total_bits 160. The reader the client ran, 0x140091e50 reading the identity, a 32-bit rank, a wide text and an 8-bit result, is the layout of opcode.0x4ca; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4c5.body"]
+statement = "Message 0x4c5's body read by the client: realm 1, guild 0x1122334455667788 and ten ranks (Master, Council, Member and seven padding slots) are the 2702 bits 0100e29d5915d18c480443134018c01c 001d4019801c00ff0f000a0e00000000 0000c0ffffffffffffffdfffffffffff ffff9fc310c01b401d801bc018401a00 1b000100000000000000000000000000 00000000000000000000000000004313 4019401b80184019801c000100000000 00000000000000000000000000000000 00000000000000400000000000000000 00000000000000000000000000000000 00000000400000000000000000000000 00000000000000000000000000000000 00400000000000000000000000000000 00000000000000000000000000004000 00000000000000000000000000000000 00000000000000000000004000000000 00000000000000000000000000000000 00000000000000004000000000000000 00000000000000000000000000000000 00000000004000000000000000000000 00000000000000000000000000000000 0000 (338 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4c5 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 2702, total_bits 2704. The reader the client ran, 0x140092230 reading the identity and ten ranks, is the layout of opcode.0x4c5; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["opcode.0x481"]
+statement = "Message 0x481, client to world server: register a guild. Body: the registrar's unit id (32 bits), the guild type (4 bits), then four wide texts in the order GuildLib.Create passes them: the guild name, the master rank name, the council rank name and the member rank name, the standard (three parts of four 14-bit values each: part id and colour ids 1 to 3, for the background icon, the foreground icon and the scan lines) and one flag bit that GuildLib.Create passes as 0. The sender sets the unit id to the player's interaction unit when the interaction kind is 0x46 (the guild registrar) and to 0 otherwise, and raises GuildResult 3 itself on an empty name."
+proof = "Registered in RegisterMessages 0x14006c290 with writer 0x140091630; senders 0x140584360 (the unit id from the interaction when the kind is 0x46, 0x47 or 0x54, else 0; the empty name check) and 0x140584490; Lua GuildLib.Create 0x14075bd20 passes the type, the name, three rank names, a standard and the flag 0. Writer widths: 0x20, 0x4, wide text x4, 0x1400904f0 (three standard parts of four 0xe-bit values via 0x140090230), 0x1."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x490"]
+statement = "Message 0x490, client to world server: the answer to a guild invite, one bit (1 accepts, 0 declines)."
+proof = "Writer 0x14007e610 writes one bit; the Lua GuildLib invite accept and decline calls send it."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x4b1"]
+statement = "Message 0x4b1, client to world server: a guild operation. Body: the guild's identity (realm 14 bits, character-style id 64 bits, as WriteCharacterIdentity 0x140085170 writes it), a 32-bit value and a 64-bit value that every sender sets to 0, a wide text name (the invited or kicked member's name for operations 8 and 9, empty for the others) and the operation in 6 bits: 1 disband, 8 invite, 9 kick, 10 leave, 11 request the roster (sent only when the guild's roster flag is 0)."
+proof = "Writer 0x1400915f0: the identity then body writer 0x140090b40 (0x20 bits, 64 bits, a wide text, 0x6 bits). Senders: 0x14057e730 (operation 1, Lua 0x140697390), 0x14057e7b0 (8, Lua 0x140696c00), 0x14057ec50 (9, Lua 0x140696b70), 0x14057e8d0 (10, Lua 0x140696c90), 0x14057e830 (11, only when the guild's offset 0x2fc word is 0)."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x491"]
+statement = "Message 0x491, world server to client: a guild invite. Body: the guild's name, the inviter's name (wide texts), the guild flags (32 bits, the bTax bit first), the guild type (4 bits) and a 64-bit value the client stores (at 0x140c7de48) as the id of the invite-spam report. The handler raises GuildInvite."
+proof = "Reader 0x1400922d0, handler 0x140583a20 (stores the 64-bit value at 0x140c7de48). The method table at 0x140b75f18 pairs the Lua name PrepareInfractionReportInvite with 0x14075d640: it returns nil when the stored value is 0, and otherwise builds a report object with 0x14073e140 that keeps the value as its id; the Lua window ReportPlayer.lua shows ReportPlayer_InviteReportUnavailable when the call returns nil, and Guild.lua OnReportGuildInviteSpamBtn is the button that opens it. vector.opcode.0x491.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader and its handler and checked against the client's own reader on a vector. Whether the 64-bit value is the inviter's id or the guild's id is open: the client only keeps it as the report's id and the report goes to the server, which this client code does not show reading it. A server that sends 0 leaves the invite's report button without a report."
+
+["opcode.0x493"]
+statement = "Message 0x493, world server to client: one guild the player is in. Body: the guild data (0x140090840), the player's own member record (0x140090590), the bank state (0x140090730) and one bit, the nameplate flag the client keeps on the guild (the flag 0x4ac sets too). The handler adds the guild and raises GuildChange."
+proof = "Reader 0x140091dc0, handler 0x140584190 through 0x1405848f0 to 0x14057b840 (copies the guild data into the Lua-visible guild object). vector.opcode.0x493.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x497"]
+statement = "Message 0x497, world server to client: the guilds the player is in at world entry. Body: a count (32 bits), a 32-bit index (the position of the guild whose nameplate flag is set: the handler 0x140583ca0 gives each guild the flag position == index, where 0x493 carries the flag as a bit), then count guild data records (0x140090840), then count member records (0x140090590), then count bank states (0x140090730): column by column, not one guild after another."
+proof = "Reader 0x140091c10: ReadBits32 twice, then three loops over the count, 0x298 bytes per guild data, 0x50 per member record, 0x38 per bank state. vector.opcode.0x497.body, vector.opcode.0x497.empty_body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x4a0"]
+statement = "Message 0x4a0, world server to client: a guild's roster. Body: the guild's identity (14 bits and 64 bits), a 32-bit count, that many member records (0x140090590) and one done bit; the handler opens the roster window and sets the guild's roster flag."
+proof = "Reader 0x140091f70, handler 0x14057c650. vector.opcode.0x4a0.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x4a3"]
+statement = "Message 0x4a3, world server to client: one member record of a guild added or replaced, with the guild's identity before it and the member count and online count (16 bits each) after it."
+proof = "Reader 0x140092060, handler 0x14057cc70. vector.opcode.0x4a3.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x4a2"]
+statement = "Message 0x4a2, world server to client: a member leaves a guild. Body: the guild's identity, the removed member's identity (14 and 64 bits) and the member count and online count (16 bits each)."
+proof = "Reader 0x140092160, handler 0x140582630. vector.opcode.0x4a2.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x495"]
+statement = "Message 0x495, world server to client: the player has left, or been removed from, the guild with this identity (realm 14 bits, guild id 64 bits). The client removes the guild and raises GuildChange."
+proof = "Reader ReadRealmCharacterId 0x1400852f0; the handler case calls 0x140584b00 (removes the guild) and raises GuildChange. vector.opcode.0x495.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x4ac"]
+statement = "Message 0x4ac, world server to client: the nameplate flag of a guild (identity: realm 14 bits, guild id 64 bits). When the id is the player's guild the client sets the flag it keeps and raises GuildNameplateChange."
+proof = "Reader ReadRealmCharacterId 0x1400852f0, handler 0x1405842c0. vector.opcode.0x4ac.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x4ae"]
+statement = "Message 0x4ae, world server to client: the guild name of a unit in view. Body: the unit id (32 bits), the guild name (a wide text) and the guild type (4 bits); the handler finds the unit and sets the guild name its nameplate shows."
+proof = "Reader 0x140093050, handler through 0x14045b940 (FindUnit then SetUnitGuildName). vector.opcode.0x4ae.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["opcode.0x4c9"]
+statement = "Message 0x4c9, world server to client: a guild result. Body: the guild's identity (realm 14 bits, guild id 64 bits), a 32-bit rank (the UI event gets it plus 1), a wide text name and the 8-bit result (the GuildLib.GuildResult enum, lua.GuildLib.GuildResult). The handler raises the UI event GuildResult with the guild, the name, the rank plus 1 and the result."
+proof = "Reader 0x140091e50, handler 0x140582560. vector.opcode.0x4c9.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader and handler and checked against the client's own reader on a vector; the shared reader and handler of 0x4c9 and 0x4ca do not show what makes the client's server pick one id over the other, and that is not read."
+
+["opcode.0x4ca"]
+statement = "Message 0x4ca, world server to client: the same body as 0x4c9, read by the same reader 0x140091e50 and handled by the same handler 0x140582560 (the UI event GuildResult)."
+proof = "Registered with the reader 0x140091e50 like 0x4c9. vector.opcode.0x4ca.body."
+grade = "fairly sure"
+gap = "The layout is the reader's and a vector shows it; what the client's server sends 0x4ca for, against 0x4c9, is not read."
+
+["opcode.0x4c5"]
+statement = "Message 0x4c5, world server to client: the ten rank slots of a guild. Body: the guild's identity (realm 14 bits, guild id 64 bits) and ten ranks (0x1400901b0). The handler replaces the guild's ranks and raises GuildChange."
+proof = "Reader 0x140092230. vector.opcode.0x4c5.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+
+["0x140090230"]
+statement = "Writes one part of a guild standard: four 14-bit values, the part id and the colour ids 1 to 3 (the Lua builder 0x14069d600 names them idPart, idColor1, idColor2 and idColor3)."
+proof = "Saved C of 0x140090230: three 14-bit writes (WriteBitsSlow or the inline path) of the first three words and WriteUintBits of width 0xe for the fourth; Lua builder 0x14069d600."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "WriteGuildStandardPart"
+
+["0x1400904f0"]
+statement = "Writes a guild standard: three standard parts in a row, the background icon, the foreground icon and the scan lines (the Lua builder 0x14069d3d0 called by GetStandard 0x140698750 keys them tBackgroundIcon, tForegroundIcon and tScanLines). Message 0x481 sends it through 0x140090e80."
+proof = "Saved C of 0x1400904f0: three calls of 0x140090230, one at each of the offsets 0, 0x10 and 0x20; 0x140090e80 calls it."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "WriteGuildStandard"
+
+["0x140090470"]
+statement = "Reads one part of a guild standard: four 14-bit values, the part id and the colour ids 1 to 3 (the Lua builder 0x14069d600 names them idPart, idColor1, idColor2 and idColor3)."
+proof = "Saved C of 0x140090470: four ReadBits32 calls of width 0xe, at the words 0, 4, 8 and 0xc of the part; called by 0x140090530; Lua builder 0x14069d600."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildStandardPart"
+
+["0x140090530"]
+statement = "Reads a guild standard: three standard parts in a row, the background icon, the foreground icon and the scan lines (the Lua builder 0x14069d3d0 called by GetStandard 0x140698750 keys them tBackgroundIcon, tForegroundIcon and tScanLines). The guild data reader 0x140090840 reads its standard through it."
+proof = "Saved C of 0x140090530: three calls of 0x140090470, one at each of the offsets 0, 0x10 and 0x20 of the standard."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildStandard"
+
+["0x1400901b0"]
+statement = "Reads one guild rank: a wide text name, a 32-bit permission word, a 64-bit word of bank tab flags (6 bits for each of ten tabs, bit 3 (the mask 8) of a tab's six being bVisible), a 64-bit bank withdraw limit and a 64-bit bank repair limit (0x7fffffffffffffff means all: bBankWithdrawLimitAll and bBankRepairLimitAll). GetRanks 0x1406973d0 hands Lua the permission word xor 1, so bit 0 set on the wire is a rank that is not valid and bit n is GuildPermission row n (permission.bits)."
+proof = "Saved C of 0x1400901b0 and GetRanks 0x1406973d0 (the xor with 1 before the call of 0x1400fafe0; the permission list built at 0x140695c20 has bValid first; the test of the tab word against 8 shifted left by 6 times the tab number is the bVisible bit)."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildRank"
+
+["0x140090790"]
+statement = "Reads six 32-bit values, the guild's PvP counts: the first four are the guild's wins, losses, draws and rating (GetPvpRatings 0x14069ac50 hands Lua nWins, nLosses, nDraws and nRating), and the client divides the player's own wins, losses and draws by the guild's three counts for fParticipation (GetMyPvpRatings 0x14069ae80). The last two are not read."
+proof = "Saved C of 0x140090790 and its copy in 0x14057b840, which keeps the first value as the guild's wins, the second as its losses, the third as its draws and the fourth as its rating, and the disassembly of GetPvpRatings, which reads those four words under the names nWins, nLosses, nDraws and nRating; the fifth and sixth are copied by no function."
+grade = "fairly sure"
+gap = "The widths and order are the reader's and the first four values' meaning is the getter's; the fifth and sixth values have no use in the guild copy and are not read."
+name = "ReadGuildSubRecord"
+
+["0x140090730"]
+statement = "Reads a guild bank state of 0x38 bytes: the money withdrawn today (64 bits, GetBankMoneyWithdrawnToday 0x140698c80), ten 32-bit counts of items withdrawn today, one per bank tab (40 bytes, GetBankTabItemWithdrawnToday 0x140698f50) and the money spent on repairs today (64 bits, GetBankMoneyRepairToday 0x140698d80)."
+proof = "Saved C of 0x140090730: ReadUint64, ReadBytesAsBits 0x28, ReadUint64; the getters named."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildBankState"
+
+["0x140090590"]
+statement = "Reads one guild member record of 0x50 bytes: the realm (14 bits), the character id (64 bits), the rank (32 bits, Lua nRank is the value plus 1), the name (wide text, strName), the gender (2 bits, which picks the class name text), the class (32, eClass), the path (32, ePathType), the level (32, nLevel), the days since last online (a float, fLastOnline, 0 is online), PvP wins (32, nPvPWins), PvP losses (32, nPvPLosses), the PvP draws (32 bits; the roster row builder reads nPvPDraws from the losses word, and the draws reach Lua only as nDraws of GetMyPvpRatings 0x14069ae80 for the player's own entry), the note (wide text, strNote), a 32-bit value at word 0x48 (bit 1 stored at the guild's word 0x37c for the player's own entry) and the community plot index (32, nCommunityReservedPlotIndex). Rows are built by 0x1405808c0 and stored by 0x140580d70."
+proof = "Saved C of 0x140090590, the row builder 0x1405808c0 and the upsert 0x140580d70."
+grade = "fairly sure"
+gap = "The widths and order are the reader's; the word at 0x48 is read by no use traced."
+name = "ReadGuildMember"
+
+["0x140090840"]
+statement = "Reads a guild's data of 0x298 bytes: the guild id (64 bits), the name (wide text), the flags (32 bits, GetFlags 0x140698310, bTax first), the guild type (4 bits), ten ranks (0x1400901b0), the standard (0x1400904f0), the member count (GetMemberCount 0x140698650), the online count (0x1406986d0), the influence (GetInfluence 0x140698a80), the bonus influence remaining (0x140698b00), the money (64 bits, GetMoney 0x140698b80), the war coins (GetWarCoins 0x140699030), the bank tab count (GetBankTabCount 0x1406998a0), ten wide text bank tab names (GetBankTabName 0x140699770), two 64-bit values kept at guild words 0x210 and 0x218, a count and that many (14-bit id, float) perk pairs (ReadFactionDeltaBody 0x14008d430, GetPerks 0x14069b140), the message of the day (wide text, GetMessageOfTheDay 0x14069b690), the info message (wide text, GetInfoMessage 0x14069b840), the queue state (3 bits, kept at guild word 0x230 and handed to Lua by GetQueueState 0x14069abd0; 0x14057c970 changes it and raises GuildQueueStateChanged), the guild's PvP wins, losses, draws and rating and two more values (six 32-bit values, 0x140090790) and the creation date (a float of days from now, GetCreationDate 0x14069b980). Copied into the guild object by 0x14057b840 (getters from the method table at 0x140695c20)."
+proof = "Saved C of 0x140090840 and the Lua getters named; vector.opcode.0x493.body ran the whole reader in the client's own code."
+grade = "fairly sure"
+gap = "The widths and order are the reader's; the two 64-bit values, the perk pair's meaning and the last two of the six 32-bit values have no use traced."
+name = "ReadGuildData"
+
+["0x140091630"]
+statement = "Writes message 0x481: the unit id (32 bits), the type (4 bits), four wide texts, the standard (0x1400904f0) and one bit."
+proof = "Saved C of 0x140091630 and the body writer 0x140090e80 it calls (the 4-bit type, the four wide texts, the standard through 0x1400904f0 and the 1-bit flag); registered in RegisterMessages 0x14006c290."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "WriteGuildRegister"
+
+["0x1400915f0"]
+statement = "Writes message 0x4b1: the guild identity (WriteCharacterIdentity 0x140085170) then the operation body 0x140090b40."
+proof = "Saved C of 0x1400915f0."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "WriteGuildOperation"
+
+["0x140090b40"]
+statement = "Writes the body of message 0x4b1 after the identity: a 32-bit value, a 64-bit value, a wide text and a 6-bit operation."
+proof = "Saved C of 0x140090b40; the senders pass 0 for both values."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "WriteGuildOperationBody"
+
+["0x14007e610"]
+statement = "Writes message 0x490: one bit."
+proof = "Saved C of 0x14007e610."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "WriteGuildInviteResponse"
+
+["0x140584360"]
+statement = "Sends message 0x481 for GuildLib.Create: the unit id is the player's interaction unit (the game's word 0x6640) when the interaction kind is 0x46, 0x47 or 0x54 and 0 otherwise; an empty name raises GuildResult 3 in the client and sends nothing."
+proof = "Saved C of 0x140584360; the second sender is 0x140584490."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "SendGuildRegister"
+
+["0x1400922d0"]
+statement = "Reads message 0x491: two wide texts, a 32-bit value, 4 bits and a 64-bit value. Handler 0x140583a20 raises GuildInvite."
+proof = "Saved C of 0x1400922d0 and 0x140583a20; vector.opcode.0x491.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildInvite"
+
+["0x140091dc0"]
+statement = "Reads message 0x493: the guild data 0x140090840, the member record 0x140090590, the bank state 0x140090730 and one bit."
+proof = "Saved C of 0x140091dc0; vector.opcode.0x493.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildJoined"
+
+["0x140091c10"]
+statement = "Reads message 0x497: two 32-bit values (the first is the count), then count guild data, count member records and count bank states."
+proof = "Saved C of 0x140091c10; vector.opcode.0x497.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildList"
+
+["0x140091f70"]
+statement = "Reads message 0x4a0: the identity, a 32-bit count, that many member records and one bit."
+proof = "Saved C of 0x140091f70; vector.opcode.0x4a0.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildRoster"
+
+["0x140092060"]
+statement = "Reads message 0x4a3: the identity, one member record and two 16-bit counts."
+proof = "Saved C of 0x140092060; vector.opcode.0x4a3.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildMemberChange"
+
+["0x140092160"]
+statement = "Reads message 0x4a2: two identities and two 16-bit counts."
+proof = "Saved C of 0x140092160; vector.opcode.0x4a2.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildMemberRemoved"
+
+["0x140091e50"]
+statement = "Reads messages 0x4c9 and 0x4ca: the identity, a 32-bit rank, a wide text and an 8-bit result."
+proof = "Saved C of 0x140091e50; vector.opcode.0x4c9.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildResult"
+
+["0x140092230"]
+statement = "Reads message 0x4c5: the identity then ten ranks (0x1400901b0)."
+proof = "Saved C of 0x140092230; vector.opcode.0x4c5.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildRanks"
+
+["0x140093050"]
+statement = "Reads message 0x4ae: a 32-bit unit id, a wide text and 4 bits."
+proof = "Saved C of 0x140093050; vector.opcode.0x4ae.body."
+grade = "fairly sure"
+gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+name = "ReadGuildUnitName"
+
+["lua.GuildLib.GuildResult"]
+statement = "GuildLib.GuildResult is the client's table of 128 results, the 8-bit result of messages 0x4c9 and 0x4ca: Success 0, AtMaxGuildCount 1, InvalidEmblemSelected 2, InvalidGuildName 3, NotInAGuild 4, RankLacksSufficientPermissions 5, UnknownCharacter 6, CharacterCannotJoinMoreGuilds 7, CharacterAlreadyHasAGuildInvite 8, CharacterInvited 9, GuildmasterCannotLeaveGuild 10, CharacterNotInYourGuild 11, CannotKickHigherOrEqualRankedMember 12, KickedMember 13, NoPendingInvites 14, PendingInviteExpired 15, CannotPromoteMemberAboveYourRank 16, PromotedToGuildMaster 17, PromotedMember 18, CanOnlyDemoteLowerRankedMembers 19, MemberIsAlreadyLowestRank 20, DemotedMember 21, InvalidRank 22, InvalidRankName 23, CanOnlyDeleteEmptyRanks 24, VoteAlreadyInProgress 25, AlreadyCastAVote 26, InvalidElection 27, VoteFailedToPass 28, NoVoteInProgress 29, MemberAlreadyGuildMaster 30, VoteStarted 31, InviteAccepted 32, InviteDeclined 33, GuildNameUnavailable 34, GuildDisbanded 35, RankModified 36, RankCreated 37, RankDeleted 38, UnableToProcess 39, MemberQuit 40, Voted 41, VotePassed 42, GuildLoading 43, KickedYou 44, CanOnlyModifyRanksBelowYours 45, YouQuit 46, YouJoined 47, RankRenamed 48, MemberOnline 49, MemberOffline 50, CannotInviteGuildFull 51, VoteTooRecentToHaveAnother 52, NotInThatGuild 53, InvalidFlags 54, AtMaxCircleCount 55, EmblemChanged 56, EmblemColorChanged 57, StandardChanged 58, NotAGuild 59, InvalidStandard 60, YouCreated 61, MaxWarPartyCount 62, VendorOutOfRange 63, NotABankTab 64, BankerOutOfRange 65, NoBank 66, BankTabAlreadyLoaded 67, NoBankItemSelected 68, BankItemMoved 69, RankLacksRankRenamePermission 70, InvalidBankTabName 71, CannotWithdrawBankItem 72, BankTabNotLoaded 73, CannotDepositBankItem 74, MaxArenaTeamCount 75, AlreadyAMember 76, BankTabWithdrawsExceeded 77, BankTabNotVisible 78, BankTabDoesNotAcceptDeposits 79, BankTabRequiresAuthenticator 80, BankTabCannotWithdraw 81, InsufficientInfluence 82, RequiresPrereq 83, BankTabBought 84, ExceededMoneyWithdrawLimitToday 85, InsufficientMoneyInGuild 86, InsufficientMoneyOnCharacter 87, NotEnoughRenown 88, InvalidEmblemColorSelected 89, CannotDisbandTeamWithActiveGame 90, CannotLeaveTeamWithActiveGame 91, CannotRemoveFromTeamWithActiveGame 92, InsufficientWarCoins 93, PerkDoesNotExist 94, PerkIsAlreadyUnlocked 95, RequiresPerkPurchase 96, PerkNotActivateable 97, CannotModifyResidenceWithActiveGame 98, NotHighEnoughLevel 99, GenericActiveGameFailure 100, CannotChangeRanksWithActiveGame 101, CannotChangePermissionsWithActiveGame 102, CannotEditBankWithActiveGame 103, InvalidMessageOfTheDay 104, InvalidMemberNote 105, InsufficentMembers 106, NotAWarParty 107, RequiresAchievement 108, NotAValidWarPartyItem 109, InvalidGuildRecruitDescription 110, UnusableGuildRecruitDescription 111, InvalidGuildInfo 112, NotEnoughCredits 113, CannotDeleteDefaultRanks 115, DuplicateRankName 116, InviteSent 117, BankTabInvalidPermissions 118, Busy 119, PerkIsAlreadyActive 120, CannotCreateWhileInQueue 121, PrivilegeRestricted 122, AtMaxCommunityCount 123, MustBeHomeowner 124, CharacterNotAHomeowner 125, RenameNotAvailable 126, InviteRestrictedNoEntitlement 127, ExceedsMoneyTradeLimit 128. The value 114 has no entry; the GuildAlerts window gives each a text from its name."
+proof = "The client's table at 0x140c30dd0 holds 128 entries of 16 bytes, a pointer to the wide name and the 32-bit value, read from the executable (2026-12-16); GuildAlerts.lua keys its texts by GuildLib.GuildResult_<name>."
+grade = "sure"
+
+["0x1403e0b60.rule_2"]
+statement = "Text rule 2 is GameLib.CodeEnumUserText.GuildName: flags 0x23 (no space after a space, no space first or last, letters and digits only besides the space), at least 3 and below 26, so 3 to 25 UTF-16 units. A guild name that fails it is refused by the client's own check; the server answers GuildResult 3 for a name that arrives and fails."
+proof = "InitTextRules 0x1403e0b60: 0x1403e0df7 mov dword ptr [0x140c89760], 0x23; 0x1403e0e01 mov qword ptr [0x140c89768], 0x3; 0x1403e0e0c mov qword ptr [0x140c89770], 0x1a (rule 2 = 0x140c89730 + 2 x 0x18). Flag meanings: CheckTextRule 0x1403e1170."
+grade = "sure"
+
+["0x1403e0b60.rule_4"]
+statement = "Text rule 4 is GameLib.CodeEnumUserText.GuildRankName: flags 0x2 (no space first or last, any printable character), at least 1 and below 17, so 1 to 16 UTF-16 units. A rank name that fails it is refused by the client's own check; the server answers GuildResult 23."
+proof = "InitTextRules 0x1403e0b60: 0x1403e0e17 mov dword ptr [0x140c89790], 0x2; 0x1403e0e21 mov qword ptr [0x140c89798], 0x1; 0x1403e0e2c mov qword ptr [0x140c897a0], 0x11 (rule 4 = 0x140c89730 + 4 x 0x18). Flag meanings: CheckTextRule 0x1403e1170."
+grade = "sure"
+
+["GameFormula.764"]
+statement = "The guild creation cost, dataint0 copper: 100000 (10 gold). The Lua GuildLib create dialog reads it with the formula table's lookup at 0x14075d2a0."
+proof = "`gleam run -m tools/table_rows -- GameFormula 764`: dataint0 = 100000, every other word 0. Read by 0x14075d2a0 as dataint0."
+grade = "sure"
+
+["GameFormula.1044"]
+statement = "The level a character needs to register a guild, dataint0: 12. Read at 0x14075d4f0."
+proof = "`gleam run -m tools/table_rows -- GameFormula 1044`: dataint0 = 12, every other word 0. Read by 0x14075d4f0 as dataint0."
+grade = "sure"
+
+["permission.bits"]
+statement = "A guild rank's 32-bit permission word: bit 0 set means the rank is not valid (GetRanks hands Lua the word xor 1, so bValid is bit 0 of the result); bit n for n from 1 is the GuildPermission table row with ID n. The rows whose guildTypeEnumFlags has the Guild flag (2) are IDs 2 to 13, 27 and 29, so the mask of every Guild permission is 0x28003ffc; row 1 (bCanReserveCommunityPlot) and the rows 14 to 31 that lack the flag stay clear. The rank slots after the last real rank are written with an empty name and the word 0x1 (not valid)."
+proof = "`gleam run -m tools/table_rows -- GuildPermission` (30 rows, 2026-12-16): guildTypeEnumFlags & 2 for IDs 2 3 4 5 6 7 8 9 10 11 12 13 27 29, whose bits OR to 0x28003ffc. GetRanks 0x1406973d0 passes `permissions ^ 1`; the permission list built at 0x140695c20 starts with bValid."
+grade = "sure"
+
+["0x140c49500"]
+statement = "The guild registrar's row of the client's interaction table: kind 0x46 (entry 70 of 0x48 bytes from 0x140c48150), flag bytes 00 01 01 01, range 6.0 metres, the overhead icon UI_CRB_Overhead_A_GuildRegistrar, the state names Interact and InteractInactive, the name GuildRegistrar and text id 166604. Its range and flag bytes equal the vendor row (kind 0x31). Creature2 rows with the activation flag 0x100 take this kind (the chooser 0x140479560), and the sender 0x140584360 sends the unit id only for kinds 0x46, 0x47 and 0x54."
+proof = "Bytes at 0x140c49500 (entry 0x46 at 0x140c48150 + 0x48 x 0x46): 46 00 00 00 00 00 00 00 00 01 01 01 00 01 00 00 00 00 c0 40 ..., the float at entry offset 0x10 is 6.0; pointers to the wide strings read from the executable (2026-12-16). The vendor row at 0x140c48f18 starts 31 00 00 00 00 00 00 00 00 01 01 01 00 01 00 00 00 00 c0 40. Interaction table: 0x140c48160. 0x140479560 (saved C line 383) sets the active byte of entry 70 of the unit's copy when the creature's flag word has 0x100: unit word 0x2cc4 = 0x1910 + 0x48 x 70 + 4."
+grade = "fairly sure"
+gap = "That Creature2's activation flag 0x100 selects kind 0x46 is read from the chooser 0x140479560 (the flag word's 0x100 bit and entry 70); which Creature2 rows carry 0x100 is the table's data, not read here."
+# Challenge log (2026-12-16)
+
+["opcode.0xc5"]
+statement = "Message 0xc5 (197), client to world server: the player's choice about a challenge. Body: challenge id (14 bits), the choice (5 bits), a value (32 bits, always 0). The choices the client sends are 1 (activate: the Start and Retry buttons), 2 (abandon), 14 (accept a shared challenge) and 15 (reject one). ActivateChallenge sends nothing, and shows error 0x39, when the player's unit has a nonzero word at 0x250 or 0x254."
+proof = "Registered in 0x14006c290 line 396: id 0xc5, record 0xc, writer 0x14008a210 (saved C 8eb22adb6de47956: 14 bits of word 0, 5 bits of the byte at record 4), no reader. Senders by client_trace.py 0xc5: 0x140710c10 (ActivateChallenge, kind 1, value 0), 0x140710d60 (AbandonChallenge, kind 2), 0x140711ea0 (AcceptSharedChallenge, kind 0xe), 0x140711f10 (RejectSharedChallenge, kind 0xf); each calls SendWorldMessage 0x1403f4900 with the id 0xc5 at lines 34, 34, 18 and 18. 0x140710c10 lines 28-34: the unit at DAT_140c65898 + 0x78, words 0x250 and 0x254 must both be 0, else FUN_1403cc530(0x39)."
+grade = "fairly sure"
+gap = "The third value is read from the saved C as 32 bits and 0 by the senders. The meaning of the unit words 0x250 and 0x254 is not read."
+
+["opcode.0xa9"]
+statement = "Message 0xa9 (169), world server to client: another player shares a challenge. Body: challenge id (14 bits), a 32-bit value. The client raises ChallengeShared and waits the time GameFormula 0x416 gives (30000 ms when the row is missing) for the player's answer (0xc5 choice 14 or 15)."
+proof = "Registered in 0x14006c290 line 1042: id 0xa9, record 8, reader 0x14007a220 (14 bits, then 32). Handler 0x14048f960 raises the ChallengeShared event."
+grade = "fairly sure"
+gap = "The 32-bit value is not read by any function the saved C shows (bezgelor calls it the sharer's unit id). A solo player is never sent it."
+
+["opcode.0xaa"]
+statement = "Message 0xaa (170), world server to client: a shared challenge's answer time ran out. Body: challenge id (14 bits). HandleWorldMessage calls no function for it."
+proof = "Registered in 0x14006c290 line 1043: id 0xaa, record 4, reader 0x14007a530 (one 14-bit value). client_trace.py 0xaa: calls none."
+grade = "fairly sure"
+gap = "What the client does with it in its Lua is not read."
+
+["challenge.log"]
+statement = "The Challenge log lists the challenges of the records message 0xc7 sent, and no other: ChallengesLib.GetActiveChallengeList copies the manager's record map and keeps a record whose Challenge row exists and whose unlocked flag (record word 0x2c) or active flag (word 0x30) is nonzero. The Challenge table alone lists none, so a server that sends no 0xc7 leaves the log empty. The log groups its rows by the row's worldZoneId (Challenge.GetZoneInfo, idZone) and enables Start only when the player is in the row's worldZoneIdRestriction zone (GetZoneRestrictionInfo, idSubZone; 0 means any) and in its start location (worldLocation2IdStartLocation; 0 means any), not in cooldown, and the completion count is below completionCount or completionCount is 0xffffffff (unlimited)."
+proof = "Saved C 0x1407109c0 (the function of the ChallengesLib table entry GetActiveChallengeList at 0x140b73890): the manager's map at word 0x30 copied, the table lookup at word 0x10, flags at record words 0x2c and 0x30. 0x140685f70 (GetZoneInfo) reads table entry word 0xe (worldZoneId); 0x1406860c0 (GetZoneRestrictionInfo) reads entry word 7 (worldZoneIdRestriction); 0x140686240 (GetStartLocationRestrictionId) reads entry word 9. UI/Challenges/ChallengeLog.lua: HelperIsInZone 1599-1601 (idSubZone == 0 or GameLib.IsInWorldZone), HelperIsInLocation 1603-1605, IsStartable 1607-1609 (GetCompletionCount < GetCompletionTotal or GetCompletionTotal == -1), HelperAddToChallengesByZoneId 291-302 (tChallengesByZoneId[idZone]), the Start button 1635-1640. GetCompletionTotal 0x140685740 reads entry word 6 (Challenge.completionCount); IsFullyComplete 0x140685be0."
+grade = "fairly sure"
+gap = "GameLib.IsInWorldZone and IsInLocation (0x140710f40 reads IsPlayerAtWorldLocation for the start location) are decided by the client's own position, which the server does not see as a zone check; triggerVolume2IdRestriction is read by no function in this decode."
+
+["challenge.record"]
+statement = "The meaning of the words of a 0xc7 record, from the client's readers of them. Id (14 bits) and type (4 bits: 0 Combat, 1 Ability, 2 General, 4 Item, 7 ChecklistActivate; the table's type 5 is shown as 4). Word 0x14 is the current count, 0x18 the goal of the tier being worked on, 0x1c the percent objective completion (used when the challenge is shown in percent), 0x20 the tiers achieved (0 on an end by time or by leaving the area plays the fail sound, any other value the completed sound and the success tutorial), 0x24 the last reward tier (an end by time or by leaving the area reads it as an index into three tier names when it is below 3, so it is the 0-based index of the last tier reached), 0x28 the completion count. The four flags are unlocked, active, in cooldown and left area. The times 0x3c, 0x44 and 0x4c are milliseconds remaining (the client adds its clock to make deadlines: active 0x3c, cooldown 0x44, left area 0x4c) and 0x40 is the active duration. The last 12 bytes are the three tier goal counts, the client's own tier counts from ChallengeTier.count. A challenge is shown in percent (GetTotalCount answers 100, GetCurrentCount the percent) when its type is 0, its flags have neither 0x40 nor 0x100, and its goal (0x18) is above 1; with table flag 8 the current count is word 0x1c."
+proof = "0x14048ded0.c (2580df99bb1ce2aa): words 0xf, 0x11 and 0x13 plus the clock DAT_140c636a8 (record offsets 0x3c, 0x44, 0x4c); word 0xc (0x30) fills the active slot and, when it is 0 for the record that is the type's active one, empties the slot (the 0xc6 cases 3, 4 and 5 end in 0x14048d7a0, which removes only the tracker object, so only a record with word 0x30 at 0 ends the active state). 0x14048e2b0.c cases 4 and 5: `*(int *)(record + 0x20) == 0` plays ChallengeFailSound, else the tier name is `*(manager + 0xe8 + *(uint *)(record + 0x24) * 8)` when `*(uint *)(record + 0x24) < 3`, ChallengeCompletedSound and tutorial 0x46 play. Lua methods: GetCurrentCount 0x140685210 (record 0x14, or 0x1c with flag 8, or FUN_14048f9f0 when FUN_14048f880 says percent), GetTotalCount 0x140685330 (record 0x18, or 100 in percent), GetCurrentTier 0x140685440, GetLastRewardTier 0x1406857d0, GetCompletionCount 0x140685640, GetDuration 0x1406863e0 (record 0x40 times 0.001), GetTimer 0x1406862d0 (kind 2 when 0x30 is set, kind 4 when 0x34). FUN_14048f880 (8eb22adb6de47956): table type word 1 == 0, flags word 3 & 0x140 == 0, record 0x18 > 1. FUN_14048f9f0: percent = clamp((record 0x1c * 0.01 - goal[tier achieved - 1] / goal[last]) / (record 0x18 / goal[last] - goal[tier achieved - 1] / goal[last]), 0, 1) * 100, the goals being the record's three tier counts at 0x54. ChallengesLib constants read by the UI in ChallengeLog.lua 76-80: ChallengeType_Combat, _Ability, _General, _Item, _ChecklistActivate; the type's sprite in ChallengeLog.lua CalculateIconPath 1698-1708 (Combat: sprChallengeTypeKillLarge)."
+grade = "fairly sure"
+gap = "The values of the type constants (Combat 0, Ability 1, General 2, Item 4, ChecklistActivate 7) are read from the 0xc7 type's use and the table's type counts, and the table's type 5 mapping to 4 from GetType 0x140685170; the words 0x08, 0x0c, 0x10, 0x48 and 0x50 have no reader. What the three names at the manager's word 0xe8 hold is not read, so the 0-based index reading of word 0x24 is the use of it as an index into three entries; GetLastRewardTier 0x1406857d0 returns the word as it is, and what the Lua does with it is not read."
+
+["challenge.table_entry"]
+statement = "The client's table entry of a Challenge row, built at start-up by 0x14048cb50 from the Challenge and ChallengeTier tables: the row's id, type, target, flags, reward track, completionCount, the zone restriction, trigger volume, start location, world zone, indicator, texts and target group of the reward pane; the number of ChallengeTier rows found (up to the three the row names, in order) and their count values. A row whose tier id has no ChallengeTier row has fewer tiers."
+proof = "Saved C 0x14048cb50.c (8eb22adb6de47956): entry word 10 (offset 0x28) counts the tier rows found and words 0xb..0xd hold their count columns. The 643 Challenge rows name tier ids only in positions 00, then 01, then 02 (211 rows one tier, 40 two, 392 three), every named id has a row (ChallengeTier has 1684 rows) and across the named tiers of a row no count falls: 117 named tier rows count 0 and 19 rows hold two equal counts in a row (challenge 356: 4, 5, 5): python over `gleam run -m tools/table_rows -- Challenge` and `-- ChallengeTier` of 2026-12-16."
+grade = "fairly sure"
+gap = "none"
+
+["challenge.target"]
+statement = "The target column of a Challenge row names a TargetGroup row for the type 0 (Combat) rows, and holds another kind of number for the other types. Of the 643 Challenge rows, the 286 of type 0 hold 284 ids that are TargetGroup rows and 2 zeros (rows 750 and 1034), and none that is not; the 357 rows of the other types hold 172 zeros, 117 ids that are TargetGroup rows and 68 that are not (type 1: 45, type 2: 8, type 4: 2, type 5: 13), so a type 1, 2, 4 or 5 row's target is not read as a TargetGroup."
+proof = "Python over `gleam run -m tools/table_rows -- Challenge` and `-- TargetGroup` (9644 rows) of 2026-12-16, counting each row's target as zero, a TargetGroup id or neither, by challengeTypeEnum. The client's entry for a row stores the column as its word 2 (`challenge.table_entry`, 0x14048cb50)."
+grade = "fairly sure"
+gap = "No reader of the target word in the saved C is named: the table's own use of a type 0 target as a TargetGroup is the server's reading, the unit counted for a kill is the server's guess, and what the other types' targets name (an ability, a public event, a path, an item) is not read."
+
+["vector.opcode.0xc6.body"]
+statement = "Message 0xc6's body read by the client: challenge id 4000 (14 bits), kind 9 (5 bits) and value 1 (32 bits) are the 51 bits a04f0a00000000 (7 bytes), accepted whole by the client's reader with 5 bits left over in the last byte."
+proof = "client_oracle.py check 0xc6 a04f0a00000000 of 2026-12-16 (the client's own reader ReadMessage00C6Body run under unicorn: widths 14, 5 and 32, ACCEPTED whole, 51 of 56 bits read). The oracle confirms the widths and the total, not which field a value lands in; the fields' meaning is in opcode.0xc6."
+grade = "fairly sure"
+gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
+
+["vector.opcode.0xc7.body"]
+statement = "Message 0xc7's body read by the client: a count of 1 (32 bits) and one record, the challenge id 4000 (14 bits), type 0 (4 bits), nine 32-bit words 1 to 9, four 1-bit flags 1, 1, 0 and 0, six 32-bit words 10, 20, 30, 40, 50 and 60, and three 32-bit goals 5, 10 and 15, are the 630 bits 01000000a00f04000000080000000c0000001000000014000000180000001c00000020000000240000008c0200000005000080070000000a0000800c0000000f00004001000080020000c003000000 (79 bytes), accepted whole by the client's reader. The empty list is 00000000 (4 bytes, 32 bits)."
+proof = "client_oracle.py check 0xc7 on both bodies of 2026-12-16 (ReadMessage00C7Body under unicorn: ACCEPTED whole, 630 of 632 bits and 32 of 32 bits). The oracle confirms the widths and the total, not which field a value lands in; the record's layout is in challenge.record."
+grade = "fairly sure"
+gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
+
+["vector.opcode.0xa9.body"]
+statement = "Message 0xa9's body read by the client: challenge id 4000 (14 bits) and the sharing player's id 7 (32 bits) are the 46 bits a0cf01000000 (6 bytes), accepted whole by the client's reader with 2 bits left over in the last byte."
+proof = "client_oracle.py check 0xa9 a0cf01000000 of 2026-12-16 (ReadMessage00A9Body under unicorn: widths 14 and 32, ACCEPTED whole, 46 of 48 bits read). The oracle confirms the widths and the total, not the meaning of the second value; that is in opcode.0xa9."
+grade = "fairly sure"
+gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
+
+["vector.opcode.0xaa.body"]
+statement = "Message 0xaa's body read by the client: challenge id 4000 (14 bits) is the 14 bits a00f (2 bytes), accepted whole by the client's reader with 2 bits left over in the last byte."
+proof = "client_oracle.py check 0xaa a00f of 2026-12-16 (ReadMessage00AABody under unicorn: one width of 14, ACCEPTED whole, 14 of 16 bits read)."
+grade = "fairly sure"
+gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
+["0x140084390"]
+statement = "Reads message 0x41f: a 64-bit invite id, three 32-bit values (the leader's member index, the inviter's member index, the member count), then that many member detail records (0x140082420)."
+proof = "Saved C 0x140084390.c: ReadUint64 on the first 8 bytes of the message, then 0x140082b00 on the rest (the three 32-bit values and the loop of 0xa8-byte records are in that function). Registered in 0x14006c290 (saved C line 255). The reader run in the client's own code on vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "The order of the leader index and the inviter index is read from the handlers 0x140606150 and 0x1406021e0, which use the first as the leader and the second as the inviter."
+name = "ReadGroupInvited"
+
+["0x140082b00"]
+statement = "Reads the group of message 0x41f that follows its invite id: three 32-bit values (the leader's member index, the inviter's member index and the member count), then that many member detail records (0x140082420)."
+proof = "Saved C 0x140082b00.c: ReadBits32 width 32 three times (lines 13 to 15), AllocateMessageSpace of the third value times 0xa8 bytes (line 16), then a loop of that many calls of 0x140082420 on 0xa8-byte records (lines 22 to 31). Called by the reader 0x140084390 (saved C line 15), which reads the invite id before it."
+grade = "fairly sure"
+gap = "The order of the leader index and the inviter index is read from the handlers 0x140606150 and 0x1406021e0, not from this reader."
+name = "ReadGroupInvitedMembers"
+
+["0x1400845c0"]
+statement = "Reads message 0x41d: a 64-bit value, a wide text, a 5-bit result."
+proof = "The saved C of 0x1400845c0 shows ReadUint64, ReadWideText, ReadBits32 width 5. Registered in 0x14006c290 (saved C line 260). The reader run in the client's own code on vector.opcode.0x41d.body."
+grade = "sure"
+name = "ReadGroupInviteResult"
+
+["0x1400843f0"]
+statement = "Reads message 0x424: a 64-bit token, then one group member record (0x1400828a0)."
+proof = "Saved C: ReadUint64, then 0x1400828a0 on the record after it. Registered in 0x14006c290 (saved C line 256). The reader run in the client's own code on vector.opcode.0x424.body."
+grade = "sure"
+name = "ReadGroupJoinRequest"
+
+["0x140084640"]
+statement = "Reads message 0x456: a 64-bit value, a wide text, a 5-bit result and one bit."
+proof = "The saved C of 0x140084640 shows ReadUint64, ReadWideText, ReadBits32 width 5, ReadBits32 width 1. Registered in 0x14006c290 (saved C line 261). The reader run in the client's own code on vector.opcode.0x456.body."
+grade = "sure"
+name = "ReadGroupRequestResult"
+
+["0x1400844f0"]
+statement = "Reads message 0x427: a 14-bit realm id and a 64-bit character id, then the group (0x140082950)."
+proof = "The saved C of 0x1400844f0 shows ReadBits32 width 14, ReadUint64, then 0x140082950. Registered in 0x14006c290 (saved C line 258). The reader run in the client's own code on vector.opcode.0x427.body."
+grade = "sure"
+name = "ReadGroupJoin"
+
+["0x140083710"]
+statement = "Reads message 0x405: a 64-bit group id, a 32-bit value, then one group member record (0x1400828a0)."
+proof = "The saved C of 0x140083710 shows ReadUint64, ReadBits32 width 32, then 0x1400828a0. Registered in 0x14006c290 (saved C line 241). The reader run in the client's own code on vector.opcode.0x405.body."
+grade = "sure"
+name = "ReadGroupAdd"
+
+["0x140083790"]
+statement = "Reads message 0x450: a 64-bit group id, a 32-bit value, a 14-bit realm id, a 64-bit character id and a 4-bit reason."
+proof = "The saved C of 0x140083790 shows ReadUint64, ReadBits32 widths 32 and 14, ReadUint64, ReadBits32 width 4. Registered in 0x14006c290 (saved C line 242). The reader run in the client's own code on vector.opcode.0x450.body."
+grade = "sure"
+name = "ReadGroupRemove"
+
+["0x140083ac0"]
+statement = "Reads message 0x447: a 64-bit group id, a 32-bit value, a 14-bit realm id and a 64-bit character id."
+proof = "The saved C of 0x140083ac0 shows ReadUint64, ReadBits32 widths 32 and 14, ReadUint64. Registered in 0x14006c290 (saved C line 247). The reader run in the client's own code on vector.opcode.0x447.body."
+grade = "sure"
+name = "ReadGroupMemberPromoted"
+
+["0x1400850c0"]
+statement = "Reads message 0x443: a 64-bit group id, a 14-bit realm id, a 64-bit character id and a 6-bit result."
+proof = "The saved C of 0x1400850c0 shows ReadUint64, ReadBits32 width 14, ReadUint64, ReadBits32 width 6. Registered in 0x14006c290 (saved C line 280). The reader run in the client's own code on vector.opcode.0x443.body."
+grade = "sure"
+name = "ReadGroupOperationResult"
+
+["0x1400838c0"]
+statement = "Reads message 0x437: a 64-bit group id, a 32-bit member index, a 14-bit realm id, a 64-bit character id, a 32-bit flags word and one bit."
+proof = "The saved C of 0x1400838c0 shows ReadUint64, ReadBits32 widths 32 and 14, ReadUint64, ReadBits32 widths 32 and 1. Registered in 0x14006c290 (saved C line 245). The reader run in the client's own code on vector.opcode.0x437.body."
+grade = "sure"
+name = "ReadGroupMemberFlagsChanged"
+
+["0x140082420"]
+statement = "Reads one group member's details (0xa8 bytes): a wide text name, 14-bit faction, race and class ids, a 2-bit sex, 7-bit level and effective level, a 3-bit path, 17 bits, a 16-bit value, five stat entries (0x1400823c0), a 14-bit realm id and a 64-bit character id, a 32-bit value, twelve 16-bit values, a place (0x1400a8bf0), one bit, two 32-bit values, then a 32-bit count and that many entries (0x1400ad150)."
+proof = "Saved C of the reader, in the order read. The details of the first five names are the ones 0x140606150 pushes to the group frame as strCharacterName, nFactionId, eRaceId, eClassId, a sex that selects the class name and nLevel; ePathType is pushed after them. Ran in the client's own reader inside vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "The use of the 17 bits, the 16-bit value, the stat entries, the second identity, the twelve 16-bit values and the entries was not traced; the schema marks each open."
+name = "ReadGroupCharacter"
+
+["0x1400823c0"]
+statement = "Reads one stat entry of a group member: a 16-bit value and an 8-bit value."
+proof = "Saved C: ReadBits32 width 16, ReadBits32 width 8. Ran in the client's own reader inside vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "What the five entries hold was not traced."
+name = "ReadGroupStat"
+
+["0x1400a8bf0"]
+statement = "Reads a place: a 14-bit value, a 15-bit value and two 32-bit values."
+proof = "Saved C: ReadBits32 widths 14, 15, 32 and 32. Ran in the client's own reader inside vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "What the four values are was not traced."
+name = "ReadGroupPlace"
+
+["0x1400ad150"]
+statement = "Reads one entry in a group member's details: a 15-bit value and a 16-bit value."
+proof = "Saved C: ReadBits32 widths 15 and 16. Ran in the client's own reader inside vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "What the entries hold was not traced."
+name = "ReadGroupCharacterEntry"
+
+["0x1400828a0"]
+statement = "Reads one group member (200 bytes): a 14-bit realm id, a 64-bit character id, a 32-bit member flags word, the member's details (0x140082420) and a 32-bit value."
+proof = "Saved C of the reader in the order read. Ran in the client's own reader inside vector.opcode.0x424.body."
+grade = "fairly sure"
+gap = "What the last 32-bit value is was not traced; the member's flag bits are named in opcode.0x437."
+name = "ReadGroupMember"
+
+["0x140082950"]
+statement = "Reads a group: a 64-bit group id, a 32-bit flags word, a 32-bit member count, a 32-bit largest group size, rule values of 3, 3, 4 and 2 bits, that many members (0x1400828a0), a 14-bit realm id and a 64-bit character id, a 14-bit realm id, then the raid markers (0x140080710)."
+proof = "Saved C in the order read. The group's flags word is kept by 0x14079eb30 and the largest size by 0x14079eb90. Ran in the client's own reader inside vector.opcode.0x427.body."
+grade = "fairly sure"
+gap = "Which loot mode, item quality and harvest mode each number of the four rule values means was not read; the slot of each in the group object is in the record of 0x140602320. What the last realm id is used for was not found."
+name = "ReadGroupInfo"
+
+["0x1400847b0"]
+statement = "Writes message 0x41a: a 64-bit invite id, one bit and a 32-bit roles word."
+proof = "Saved C: WriteUint64, WriteBits width 1, WriteBits width 32. Registered in 0x14006c290 (saved C line 266). The accept sender 0x1406019a0 (GroupLib.AcceptInvite 0x140742c60) writes bit 1 and the Lua argument as the roles word; the decline sender 0x140601a50 writes bit 0 and 0."
+grade = "fairly sure"
+gap = "Which role bits a script can set was not traced; the stock window passes none."
+name = "WriteGroupInviteResponse"
+
+["0x140082c10"]
+statement = "Writes message 0x42b: a 64-bit group id and one bit."
+proof = "Saved C: WriteUint64, WriteBits width 1. Registered in 0x14006c290 (saved C line 230). GroupLib.DisbandGroup 0x140742af0 writes bit 1 and GroupLib.LeaveGroup 0x140743070 writes bit 0."
+grade = "fairly sure"
+gap = "The Lua functions are read as the senders from their names in GroupLib's table."
+name = "WriteGroupLeave"
+
+["0x140083320"]
+statement = "Writes messages 0x428 and 0x446: a 64-bit group id, a 14-bit realm id and a 64-bit character id."
+proof = "Saved C: WriteUint64, WriteBits width 14, WriteUint64. Registered in 0x14006c290 (saved C lines 235 and 236). The sender 0x140601ad0 writes 0x428 and 0x140601b80 writes 0x446."
+grade = "fairly sure"
+gap = "The senders are read from the registration order and the sender code, not run."
+name = "WriteGroupMemberRequest"
+
+["0x140084a10"]
+statement = "Writes message 0x453: a 64-bit value, one bit, a wide text and one bit."
+proof = "Saved C: WriteUint64, WriteBits width 1, WriteWideText, WriteBits width 1. Registered in 0x14006c290 (saved C line 268). The senders 0x140742e10 (accept, bit 1) and 0x140742ea0 (decline, bit 0) write the 64-bit value and the text that the handler of message 0x424 kept, and the trailing bit it set to 1."
+grade = "fairly sure"
+gap = "What the trailing bit means was not traced."
+name = "WriteGroupRequestAnswer"
+
+["0x140602180"]
+statement = "Handles message 0x41d: raises Group_Invite_Result with the name and the result, and with result 10 (ExpiredInvitee) clears the pending invite; it does not read the leading 64-bit value."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupInviteResult"
+
+["0x1406021e0"]
+statement = "Handles message 0x41f: keeps the invite id (0x140606d90), takes the inviter's name from the member at the inviter's index (an empty name when the index is past the list) and raises Group_Invited."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupInvited"
+
+["0x140602240"]
+statement = "Handles message 0x456: raises the join request result event with the name, the result and the bit, and with result 10 clears the pending request."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupRequestResult"
+
+["0x140602320"]
+statement = "Handles message 0x427: makes the group object, keeps its largest size with 0x14079eb90 and raises Group_Join. Bit 0 of the group's flags word picks the player's slot for the group. With bit 0 clear, or when the player has no current group, the current group moves to the second slot, the new group becomes the current group and Group_Join is raised. With bit 0 set and a current group, the group held in the second slot is dropped with Group_Left (reason 3), the new group takes the second slot and Group_Join is not raised."
+proof = "Saved C 0x140602320.c: line 20 tests (flags byte & 1) == 0 or the current group (param_1 + 0x40) being 0. That branch copies the current group to the second slot (param_1 + 0x48, line 21, the old second-slot pointer is overwritten with no event) and stores the new group object at +0x40 (line 46). The other branch (lines 62 to 66) calls 0x140602ae0 with the second slot's group id (+0x48 of the held group) and the reason 3 when the slot is held, then stores the new group object at +0x48 (line 91). Group_Join, the markers and 0x140605020 run only when the new group is the one at +0x40 (line 147). The flags word is the one 0x14079eb30 keeps at +8 of the group object; the other bits are not read by this handler. The rest of the group object it fills: the leader's identity pair (message +0x40 and +0x48) to +0x10 and +0x18 (lines 104 and 106), the 14-bit realm id (message +0x50) to +0x20 (line 111), and the four rule values to +0x28, +0x2c, +0x30 and +0x34 (lines 107 to 110, in the order of the message). GroupLib.GetLootRules 0x140744210 reads +0x28 as eNormalRule (lines 54 and 60); GroupLib.SetLootRules 0x140743ff0 sends four script values in the order normal rule, threshold rule, threshold quality and harvest rule for message 0x42E. The function 0x140742510 returns 1 when the member at the group's own-member index (+0x68) has the identity at +0x10 and +0x18, the shape of GroupLib.AmILeader. For each member record (200 bytes) whose identity pair at +0x58 and +0x60 is not 0 (line 123), it finds the member and that identity in the group with 0x14079ee60 (lines 124 and 131) and passes the two to 0x140604c70 (line 138), which compares their levels (+0x78) and keeps links at +0x110, +0x118 and +0x120. The message's first identity pair goes to +0x50 and +0x58 of the client's group state (lines 144 and 145), and 0x14079ee60 finds it among the members and keeps the index at +0x68 of the group object (line 146)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the other bits of the flags word mean is not traced."
+name = "HandleGroupJoin"
+
+["0x1406026e0"]
+statement = "Handles message 0x405: raises Group_Add with the added member's name; the 32-bit value after the group id is not read."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupAdd"
+
+["0x1406027e0"]
+statement = "Handles message 0x450: raises Group_Remove with the member's name and the reason; the 32-bit value after the group id is not read."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupRemove"
+
+["0x140602ae0"]
+statement = "Handles message 0x42d: raises Group_Left with the reason."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupLeft"
+
+["0x140602d20"]
+statement = "Handles message 0x437: raises an event with the member index plus 1, the promotion bit and the changed flags; the flag bits are named by the table at 0x140c39100: 1 bCanInvite, 2 bCanKick, 3 bDisconnected, 4 bPending, 5 bTank, 6 bHealer, 7 bDPS, 8 bMainTank, 9 bMainAssist, 10 bRaidAssistant, 11 bReady, 12 bRoleLocked, 13 bCanMark, 14 bHasSetReady."
+proof = "Saved C of the handler and the table's names as the add-on RaidFrameBase.lua line 901 reads them."
+grade = "fairly sure"
+gap = "The table was read by its names; whether any bit above 14 is used was not checked."
+name = "HandleGroupMemberFlagsChanged"
+
+["0x1406031d0"]
+statement = "Handles message 0x447: raises an event with the member's name and whether the member is the player; the 32-bit value after the group id is not read."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupMemberPromoted"
+
+["0x140604e20"]
+statement = "Handles message 0x443: raises Group_Operation_Result with the member's name and the result."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupOperationResult"
+
+["0x140606150"]
+statement = "Builds the table of members that Group_Invited carries: strCharacterName, nFactionId, eRaceId, eClassId, nLevel and ePathType, the class name chosen by the sex value (a 1 selects the female name), and whether the member is the leader by the index."
+proof = "Saved C of the function."
+grade = "fairly sure"
+gap = "Only the fields it pushes are named; the others in the member details are not used here."
+name = "GroupInvitedMembersToLua"
+
+["0x140606d90"]
+statement = "Keeps the 64-bit invite id of message 0x41f in the client's group state; the accept and the decline do nothing while the kept id is 0."
+proof = "Saved C: the stored id is the first value of the message."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "KeepGroupInviteId"
+
+["0x140607310"]
+statement = "Handles a raid marker pair: raises Group_SetMark with the marker id and the unit id, the first and the second 32-bit value of a pair."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupSetMark"
+
+["0x14079eb30"]
+statement = "Keeps a group's 32-bit flags word."
+proof = "Saved C of the setter."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "SetGroupFlags"
+
+["0x14079eb90"]
+statement = "Keeps a group's largest size and refuses 0; GroupLib.GetGroupMaxSize 0x1407425c0 gives it back to the add-ons."
+proof = "Saved C of the setter and the getter."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "SetGroupMaxSize"
+
+["0x1407425c0"]
+statement = "GroupLib.GetGroupMaxSize: returns the largest group size kept by 0x14079eb90."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "GroupLibGetGroupMaxSize"
+
+["0x1406019a0"]
+statement = "Sends message 0x41a with the kept invite id, bit 1 and the roles word given by the Lua call GroupLib.AcceptInvite (0x140742c60); sends nothing when the kept id is 0."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupAccept"
+
+["0x140601a50"]
+statement = "Sends message 0x41a with the kept invite id, bit 0 and the roles word 0."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupDecline"
+
+["0x140601ad0"]
+statement = "Sends message 0x428 with a group id and a member's identity."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupKick"
+
+["0x140601b80"]
+statement = "Sends message 0x446 with a group id and a member's identity."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupPromote"
+
+["0x140742c60"]
+statement = "GroupLib.AcceptInvite: calls the accept sender 0x1406019a0 with the roles word the script gives."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "GroupLibAcceptInvite"
+
+["0x140742af0"]
+statement = "GroupLib.DisbandGroup: sends message 0x42b with bit 1."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "GroupLibDisbandGroup"
+
+["0x140743070"]
+statement = "GroupLib.LeaveGroup: sends message 0x42b with bit 0."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "GroupLibLeaveGroup"
+
+["0x140742e10"]
+statement = "Sends message 0x453 with bit 1, the requester's name and the kept request token, for the answer to a join request."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupRequestAccept"
+
+["0x140742ea0"]
+statement = "Sends message 0x453 with bit 0, the requester's name and the kept request token."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupRequestDecline"
+
+["0x140744d60"]
+statement = "Registers GroupLib's enum tables with Lua: Result, RemoveReason, ActionResult and the loot enums, each name with the number the client pushes."
+proof = "Saved C: the names and the pushed numbers."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "RegisterGroupLibEnums"
+
+["0x140c39100"]
+statement = "The table of the member flag names, bit 1 to bit 14: bCanInvite, bCanKick, bDisconnected, bPending, bTank, bHealer, bDPS, bMainTank, bMainAssist, bRaidAssistant, bReady, bRoleLocked, bCanMark, bHasSetReady."
+proof = "Read by the handler 0x140602d20 and the add-on RaidFrameBase.lua."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator."
+
+["opcode.0x405"]
+statement = "Message 0x405, world server to client: a member joins the player's group. Its layout is the one the reader 0x140083710 reads (see that record), and the handler is 0x1406026e0 (raises Group_Add)."
+proof = "Registered in 0x14006c290 (saved C line 241) with reader 0x140083710 and no writer. The client's own reader run on the bytes of vector.opcode.0x405.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x41d"]
+statement = "Message 0x41d, world server to client: the result of an invite the player sent. Its layout is the one the reader 0x1400845c0 reads (see that record), and the handler is 0x140602180 (raises Group_Invite_Result)."
+proof = "Registered in 0x14006c290 (saved C line 260) with reader 0x1400845c0 and no writer. The client's own reader run on the bytes of vector.opcode.0x41d.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x41f"]
+statement = "Message 0x41f, world server to client: an invite to a group. Its layout is the one the reader 0x140084390 reads (see that record), and the handler is 0x1406021e0 (keeps the invite id with 0x140606d90 and raises Group_Invited)."
+proof = "Registered in 0x14006c290 (saved C line 255) with reader 0x140084390 and no writer. The client's own reader run on the bytes of vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x424"]
+statement = "Message 0x424, world server to client: a request to join the player's group. Its layout is the one the reader 0x1400843f0 reads (see that record), and the handler is the case of 0x1403ec6a0 that keeps the token and the requester."
+proof = "Registered in 0x14006c290 (saved C line 256) with reader 0x1400843f0 and no writer. The client's own reader run on the bytes of vector.opcode.0x424.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x427"]
+statement = "Message 0x427, world server to client: the player joins a group. Its layout is the one the reader 0x1400844f0 reads (see that record), and the handler is 0x140602320 (raises Group_Join)."
+proof = "Registered in 0x14006c290 (saved C line 258) with reader 0x1400844f0 and no writer. The client's own reader run on the bytes of vector.opcode.0x427.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x437"]
+statement = "Message 0x437, world server to client: a member's flags changed. Its layout is the one the reader 0x1400838c0 reads (see that record), and the handler is 0x140602d20."
+proof = "Registered in 0x14006c290 (saved C line 245) with reader 0x1400838c0 and no writer. The client's own reader run on the bytes of vector.opcode.0x437.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x443"]
+statement = "Message 0x443, world server to client: the result of a group operation. Its layout is the one the reader 0x1400850c0 reads (see that record), and the handler is 0x140604e20 (raises Group_Operation_Result)."
+proof = "Registered in 0x14006c290 (saved C line 280) with reader 0x1400850c0 and no writer. The client's own reader run on the bytes of vector.opcode.0x443.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x447"]
+statement = "Message 0x447, world server to client: a member is made leader. Its layout is the one the reader 0x140083ac0 reads (see that record), and the handler is 0x1406031d0."
+proof = "Registered in 0x14006c290 (saved C line 247) with reader 0x140083ac0 and no writer. The client's own reader run on the bytes of vector.opcode.0x447.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x450"]
+statement = "Message 0x450, world server to client: a member leaves the player's group. Its layout is the one the reader 0x140083790 reads (see that record), and the handler is 0x1406027e0 (raises Group_Remove)."
+proof = "Registered in 0x14006c290 (saved C line 242) with reader 0x140083790 and no writer. The client's own reader run on the bytes of vector.opcode.0x450.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x456"]
+statement = "Message 0x456, world server to client: the result of a request to join. Its layout is the one the reader 0x140084640 reads (see that record), and the handler is 0x140602240."
+proof = "Registered in 0x14006c290 (saved C line 261) with reader 0x140084640 and no writer. The client's own reader run on the bytes of vector.opcode.0x456.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x42d"]
+statement = "Message 0x42d, world server to client: the player leaves its group: a 64-bit group id and a 4-bit reason of GroupLib.RemoveReason. The reader 0x140084570 is shared with messages 0x362 and 0x3cb, the handler 0x140602ae0 raises Group_Left with the reason, and the group frame has text for six reasons in ktGroupLeftResultStrings."
+proof = "Registered in 0x14006c290 (saved C line 259) with reader 0x140084570 and no writer. The client's own reader run on the bytes of vector.opcode.0x42d.body."
+grade = "fairly sure"
+gap = "Which reasons the server sends is the server's rule: ktGroupLeftResultStrings has no text for Disconnected."
+
+["opcode.0x41a"]
+statement = "Message 0x41a, client to world server: the answer to a group invite: a 64-bit invite id, one bit (1 accept, 0 decline) and a 32-bit roles word. The id is the first value of message 0x41f, kept by 0x140606d90. The accept sends the roles word that the Lua call GroupLib.AcceptInvite is given, the decline sends 0. The 32-bit value is not a group id."
+proof = "Registered in 0x14006c290 (saved C line 266) with writer 0x1400847b0 and no reader. Senders 0x1406019a0 (bit 1) and 0x140601a50 (bit 0) write the values as the writer record says."
+grade = "fairly sure"
+gap = "The client has no reader for 0x41a, so its own reader cannot be run on it: the bytes come from the writer's widths. Which role bits an add-on can send is not traced."
+
+["opcode.0x42b"]
+statement = "Message 0x42b, client to world server: leave or disband the group: a 64-bit group id and one bit, 1 for GroupLib.DisbandGroup and 0 for GroupLib.LeaveGroup."
+proof = "Registered in 0x14006c290 (saved C line 230) with writer 0x140082c10 and no reader. Senders 0x140742af0 (bit 1) and 0x140743070 (bit 0)."
+grade = "fairly sure"
+gap = "The client has no reader for 0x42b, so the bytes come from the writer's widths."
+
+["opcode.0x428"]
+statement = "Message 0x428, client to world server: kick a member: a 64-bit group id, a 14-bit realm id and a 64-bit character id."
+proof = "Registered in 0x14006c290 (saved C line 235) with writer 0x140083320 and no reader; the sender is 0x140601ad0."
+grade = "fairly sure"
+gap = "The client has no reader for 0x428, so the bytes come from the writer's widths."
+
+["opcode.0x446"]
+statement = "Message 0x446, client to world server: make a member the leader: a 64-bit group id, a 14-bit realm id and a 64-bit character id."
+proof = "Registered in 0x14006c290 (saved C line 236) with writer 0x140083320 and no reader; the sender is 0x140601b80."
+grade = "fairly sure"
+gap = "The client has no reader for 0x446, so the bytes come from the writer's widths."
+
+["opcode.0x453"]
+statement = "Message 0x453, client to world server: the answer to a request to join the group: a 64-bit value (the token of message 0x424), one bit (1 accept, 0 decline), the requester's name as a wide text and one bit."
+proof = "Registered in 0x14006c290 (saved C line 268) with writer 0x140084a10 and no reader. Senders 0x140742e10 (bit 1) and 0x140742ea0 (bit 0) write the token the handler of 0x424 kept and the requester's name."
+grade = "fairly sure"
+gap = "What the last bit means is not traced. The client has no reader for 0x453, so the bytes come from the writer's widths."
+
+["lua.GroupLib.Result"]
+statement = "GroupLib.Result, the 5-bit result of messages 0x41d and 0x456, as the client registers it in 0x140744d60: Sent 0, Declined 1, Accepted 2, NoPermissions 3, PlayerNotFound 5, Grouped 6, Pending 7, ExpiredInviter 8, IsInvited 9, ExpiredInvitee 10, InvitedYou 11, RealmNotFound 12, Full 13, RoleFull 14, NoInvitingSelf 15, ServerControlled 16, GroupNotFound 17, NotAcceptingRequests 18, Busy 19, SentToLeader 20, LeaderOffline 21, WrongFaction 22, PrivilegeRestricted 23, PvPFlagRestriction 24; the number 4 has no name."
+proof = "The registration function 0x140744d60 pushes each name with its number. The text of each result is in the tables of UI/GroupFrame/GroupDisplay.lua: ktInviteResultStrings (lines 102 to 124), ktJoinRequestResultStrings (125 to 149) and ktReferralStrings (150 to 167)."
+grade = "fairly sure"
+gap = "Which of these results the server sends in which case is the server's rule, and the text of each result was not read result by result."
+
+["lua.GroupLib.RemoveReason"]
+statement = "GroupLib.RemoveReason, the 4-bit reason of messages 0x450 and 0x42d, as the client registers it in 0x140744d60: Kicked 1, Disconnected 2, Left 3, Disband 4, RemovedByServer 5, VoteKicked 6, RemovedByServerForPvPFlag 9."
+proof = "The registration function 0x140744d60 pushes each name with its number. The table ktGroupLeftResultStrings in UI/GroupFrame/GroupDisplay.lua (lines 168 to 177) has an entry for Kicked, VoteKicked, Left, Disband, RemovedByServer and RemovedByServerForPvPFlag, and none for Disconnected; the handler of Group_Left reads its text by indexing that table with the reason (line 1136)."
+grade = "fairly sure"
+gap = "Whether the client shows anything for a Disconnected reason in a Group_Remove is not traced."
+
+["lua.GroupLib.ActionResult"]
+statement = "GroupLib.ActionResult, the 6-bit result of message 0x443, as the client registers it in 0x140744d60: LeaveSuccess 1, LeaveFailed 2, DisbandSuccess 3, DisbandFailed 4, KickSuccess 5, KickFailed 6, PromoteSuccess 7, PromoteFailed 8, FlagsSuccess 9, FlagsFailed 10, MemberFlagsSuccess 11, MemberFlagsFailed 12, NotInGroup 13, ChangeSettingsSuccess 14, ChangeSettingsFailed 15, MentoringInvalidMentor 16, MentoringInvalidMentee 17, InvalidGroup 18, MentoringSelf 19, ReadyCheckFailed 20, MarkingNotPermitted 21, InvalidMarkIndex 22, MentoringNotAllowed 23, InvalidMarkTarget 24, MentoringInCombat 25."
+proof = "The registration function 0x140744d60 pushes each name with its number. The text of each result is in the table ktActionResultStrings of UI/GroupFrame/GroupDisplay.lua (line 78)."
+grade = "fairly sure"
+gap = "The client's text for each result was not read result by result."
+
+["GroupDisplay.sizes"]
+statement = "UI/GroupFrame/GroupDisplay.lua sets the invite timeout knInviteTimeout to 29 (its comment: display only, minus one to give code time to start, so 30 seconds), the group size knGroupMax to 5 and the invite count knInviteMax to knGroupMax minus 1 (lines 223 to 226)."
+proof = "UI/GroupFrame/GroupDisplay.lua of the client's files, read by line."
+grade = "fairly sure"
+gap = "The group size and the invite timeout are read from the add-on, not from a game table; none was found. The invite timeout is display only, so the time the server waits is its own choice."
+
+["vector.opcode.0x41f.body"]
+statement = "Message 0x41f's body read by the client: invite id 4660, leader index 0, inviter index 0 and one member, Aria (faction 166, race 1, class 2, sex 1, level 50, effective level 50, path 2, every other value a distinct number), are the 969 bits 34120000 00000000 00000000 00000000 01000000 08410072 00690061 00a64000 20002493 a92a4002 00194040 19808019 c0c01900 011a40c1 01504534 23120100 00d0bc0a 00100020 00300040 00500060 00700080 009000a0 00b000c0 00300010 000a0000 000c0000 001e0000 00200000 00040000 002c0018 0000 (122 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084390 run through scripts/client_oracle.py check 1055 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 969, total_bits 976. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x41d.body"]
+statement = "Message 0x41d's body read by the client: invite id 5, the name Bo and the result 11 (InvitedYou), are the 109 bits 05000000 00000000 0442006f 000b (14 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400845c0 run through scripts/client_oracle.py check 1053 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 109, total_bits 112. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x424.body"]
+statement = "Message 0x424's body read by the client: token 119 and the member Bo (realm 7, character 153, flags 4, index 1), are the 983 bits 77000000 00000000 07402600 00000000 00000100 00008110 c01b8029 10000800 c964aa0a 90004006 10500620 60063070 06408006 50700054 11cd8844 00000034 af020004 0008000c 00100014 0018001c 00200024 0028002c 0030000c 00048002 00000003 00008007 00000008 00000001 0000000b 00068000 000000 (123 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400843f0 run through scripts/client_oracle.py check 1060 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 983, total_bits 984. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x456.body"]
+statement = "Message 0x456's body read by the client: value 5, the name Bo, the result 20 (SentToLeader) and the bit 1, are the 110 bits 05000000 00000000 0442006f 0034 (14 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084640 run through scripts/client_oracle.py check 1110 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 110, total_bits 112. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x427.body"]
+statement = "Message 0x427's body read by the client: the identity realm 7 character 153 and a group (id 11259375, flags 5, largest size 5, rule values 1, 2, 3 and 1, members Aria and Bo, leader identity realm 7 character 73588229205, realm 7 and one marker 1 on unit 85), are the 2308 bits 07402600 00000000 00c07bf3 2a000000 00400100 00800000 00400100 0040341d 00554433 22110000 002f0000 00084100 72006900 6100a640 00200024 93a92a40 02001940 40198080 19c0c019 00011a40 c1015045 34231201 0000d0bc 0a001000 20003000 40005000 60007000 80009000 a000b000 c0003000 10000a00 00000c00 00001e00 00002000 00000400 00002c00 18000000 00000e80 4c000000 00000000 02000000 02218037 00532000 100092c9 54152001 800c20a0 0c40c00c 60e00c80 000da0e0 00a8229a 11890000 00685e05 00080010 00180020 00280030 00380040 00480050 00580060 00180008 00050000 00060000 000f0000 00100000 00020000 0016000c 00010000 00074015 d18c4804 0000c001 10000000 10000000 50050000 00 (289 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400844f0 run through scripts/client_oracle.py check 1063 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 2308, total_bits 2312. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them. The flags word 5 is a test value: its bit 0 is set, and for a player with no current group the handler 0x140602320 still makes the new group the current one (saved C line 20), so the vector is a valid first group."
+grade = "sure"
+
+["vector.opcode.0x405.body"]
+statement = "Message 0x405's body read by the client: group id 11259375, the value 0 and the member Bo (realm 7, character 153, flags 4, index 1), are the 1015 bits efcdab00 00000000 00000000 07402600 00000000 00000100 00008110 c01b8029 10000800 c964aa0a 90004006 10500620 60063070 06408006 50700054 11cd8844 00000034 af020004 0008000c 00100014 0018001c 00200024 0028002c 0030000c 00048002 00000003 00008007 00000008 00000001 0000000b 00068000 000000 (127 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083710 run through scripts/client_oracle.py check 1029 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 1015, total_bits 1016. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x450.body"]
+statement = "Message 0x450's body read by the client: group id 11259375, the value 0, the identity realm 7 character 153 and the reason 1 (Kicked), are the 178 bits efcdab00 00000000 00000000 07402600 00000000 004000 (23 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083790 run through scripts/client_oracle.py check 1104 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 178, total_bits 184. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x42d.body"]
+statement = "Message 0x42d's body read by the client: group id 11259375 and the reason 3 (Left), are the 68 bits efcdab00 00000000 03 (9 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084570 run through scripts/client_oracle.py check 1069 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 68, total_bits 72. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x447.body"]
+statement = "Message 0x447's body read by the client: group id 11259375, the value 1 and the identity realm 7 character 153, are the 174 bits efcdab00 00000000 01000000 07402600 00000000 0000 (22 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083ac0 run through scripts/client_oracle.py check 1095 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 174, total_bits 176. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x443.body"]
+statement = "Message 0x443's body read by the client: group id 11259375, the identity realm 7 character 153 and the 6-bit result 5 (ActionResult KickSuccess), are the 148 bits efcdab00 00000000 07402600 00000000 004001 (19 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400850c0 run through scripts/client_oracle.py check 1091 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 148, total_bits 152. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x437.body"]
+statement = "Message 0x437's body read by the client: group id 11259375, member index 1, the identity realm 7 character 153, the flags word 47 and the promotion bit 1, are the 207 bits efcdab00 00000000 01000000 07402600 00000000 00c00b00 0040 (26 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400838c0 run through scripts/client_oracle.py check 1079 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 207, total_bits 208. The bytes are the values packed in the reader's order and widths; test/data/message/group_message_vector_test.gleam asserts them."
+grade = "sure"
+
+["GroupDisplay.ktGroupLeftResultStrings"]
+statement = "UI/GroupFrame/GroupDisplay.lua holds the table ktGroupLeftResultStrings (lines 168 to 177) with text for the reasons Kicked, VoteKicked, Left, Disband, RemovedByServer and RemovedByServerForPvPFlag; Disconnected is not in it, and the handler OnGroupLeft (line 1136) indexes the table with the reason it was given without a check, so a reason outside the table is an error in the add-on."
+proof = "UI/GroupFrame/GroupDisplay.lua of the client's files, read by line."
+grade = "fairly sure"
+gap = "The text of each entry was not read string by string, and whether the client sends a Group_Left for a Disconnected reason is not traced."
+
+["0x140743ff0"]
+statement = "GroupLib.SetLootRules, a function of the GroupLib table 0x140b74d50: it reads its script values and sends message 0x42E to the world server through 0x1403f4740."
+proof = "Saved C: the call SendWorldMessageKind0B(DAT_140c65898, 0x42e, &local_48) near the end of the function; the table entry is the pointer at 0x140b74ff8."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. The fields of message 0x42E were not decoded: it is used only as an example of a client group message the server has no row for."
+name = "GroupLibSetLootRules"

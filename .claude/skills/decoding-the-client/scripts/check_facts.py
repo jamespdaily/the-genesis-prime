@@ -17,7 +17,8 @@ A problem of form only warns: a register name, struct offset or the word vtable 
 statement, an issue or decision record in a field, a sure record's proof of the wrong shape,
 and a missing or misplaced name. `main` prints it as a `check WARNING: rule fact_checker_form`
 line and still exits 0. Everything else fails: a record that does not load, an empty field,
-a grade, a gap, another server's name, and a cited address no record holds.
+a grade, a gap, another server's name, a cited address no record holds, and a test/....gleam file
+a field names that the repository does not hold.
 
 Usage: python3 -I check_facts.py  (exits non-zero and prints each failing problem)
 """
@@ -43,6 +44,7 @@ _PLANTED_RE = re.compile(r"^\s*PLANTED_\w*\s*(?::[^=]+)?=")
 _INSTRUCTION_RE = re.compile(_ADDRESS + r"\s+[a-z][a-z0-9]*")
 _TEST_FILE_RE = re.compile(r"\btest_\w+\.py\b")
 _BYTES_RE = re.compile(r"\b[Bb]ytes at " + _ADDRESS)
+_GLEAM_TEST_RE = re.compile(r"\btest/[\w/]+\.gleam\b")
 
 _REGISTERS = (
     "rax rbx rcx rdx rsi rdi rbp rsp eax ebx ecx edx esi edi ebp esp ax bx cx dx si di bp sp "
@@ -152,6 +154,18 @@ def record_problems(records: dict[str, Record], function_entries: set[str] | Non
     return problems
 
 
+def named_test_file_problems(records: dict[str, Record], repository: Path) -> list[Problem]:
+    """One problem per test file a record names (a test/....gleam path in any field) that the
+    repository does not hold."""
+    problems = []
+    for key, r in records.items():
+        for field in ("statement", "proof", "gap"):
+            for path in sorted(set(_GLEAM_TEST_RE.findall(getattr(r, field) or ""))):
+                if not (Path(repository) / path).is_file():
+                    problems.append(Problem(key, "%s names the test file %s, which the repository does not hold" % (field, path)))
+    return problems
+
+
 def cited_addresses(repository: Path) -> dict[str, list[str]]:
     """Every 0x14xxxxxxx address in the repository's tracked files, outside the
     fact file and lines that assign a PLANTED_ name: address -> ["file:line", ...]."""
@@ -226,7 +240,11 @@ def main(argv: list[str]) -> int:
         entries = function_entries(ClientPE(Path(exe)), records)
     else:
         print("the name rule was not checked: WILDSTAR_CLIENT_EXE names no file", file=sys.stderr)
-    problems = record_problems(records, entries) + coverage_problems(records, cited_addresses(REPOSITORY))
+    problems = (
+        record_problems(records, entries)
+        + coverage_problems(records, cited_addresses(REPOSITORY))
+        + named_test_file_problems(records, REPOSITORY)
+    )
     for problem in problems:
         if problem.warns:
             print("check WARNING: rule fact_checker_form: %s: %s" % (problem.where, problem.what))
