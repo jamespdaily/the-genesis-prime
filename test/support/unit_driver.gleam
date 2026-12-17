@@ -602,7 +602,7 @@ fn routed(
   }
 }
 
-/// Whether the timer is one of the host's own: the stay's save and quest reset, the character's deadlines, the claim's and a report deadline.
+/// Whether the timer is one of the host's own: the stay's save and quest reset, the character's deadlines, the claim's, a report deadline and a held invite's.
 fn host_timer(timer timer: step.TimerId) -> Bool {
   list.contains(
     [
@@ -614,6 +614,7 @@ fn host_timer(timer timer: step.TimerId) -> Bool {
   )
   || result.is_ok(connection_state.deadline_of(timer:))
   || result.is_ok(connection_state.report_deadline_of(timer:))
+  || result.is_ok(connection_state.invite_timer_of(timer:))
 }
 
 fn answered_join(

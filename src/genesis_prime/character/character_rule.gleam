@@ -1388,14 +1388,26 @@ fn invite_decided(
     list.filter_map(effects, fn(effect) {
       case effect {
         friend_invite.Log(level:, text:) -> Ok(Log(level:, text:))
-        _ -> Error(Nil)
+        friend_invite.Send(..)
+        | friend_invite.Watch(..)
+        | friend_invite.Unwatch(..)
+        | friend_invite.TellWatched(..)
+        | friend_invite.Tell(..)
+        | friend_invite.StartsTimer(..)
+        | friend_invite.CancelsTimer(..) -> Error(Nil)
       }
     })
   let frames =
     list.filter_map(effects, fn(effect) {
       case effect {
         friend_invite.Send(frame:) -> Ok(frame)
-        _ -> Error(Nil)
+        friend_invite.Log(..)
+        | friend_invite.Watch(..)
+        | friend_invite.Unwatch(..)
+        | friend_invite.TellWatched(..)
+        | friend_invite.Tell(..)
+        | friend_invite.StartsTimer(..)
+        | friend_invite.CancelsTimer(..) -> Error(Nil)
       }
     })
   let carried =

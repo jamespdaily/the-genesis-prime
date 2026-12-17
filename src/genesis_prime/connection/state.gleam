@@ -390,8 +390,11 @@ pub fn invite_timer(invite invite: Int) -> TimerId {
 /// The held invite an invite timer is for, when `timer` is one: a number from the invite base up to
 /// the report deadlines' base.
 pub fn invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
-  let _ = timer
-  Error(Nil)
+  let TimerId(number) = timer
+  case number >= invite_timer_base && number < report_deadline_base {
+    True -> Ok(number - invite_timer_base)
+    False -> Error(Nil)
+  }
 }
 
 /// The end of a connection that has begun: its first cause's notice stands whatever causes

@@ -94,7 +94,7 @@ pub fn friendship_rule_friend_invite_asks_for_the_name_test() -> Nil {
     )
   assert held.invites == friend_invite.none()
     as "the invites are as they were until the store answers"
-  // The checks run in the order the ignore's run (#1949): the note, the realm, the name.
+  // The checks run in the order the ignore's run: the note, the realm, the name.
   list.each(support.notes_past_the_rule(), fn(note_row) {
     let #(what, note) = note_row
     let #(done, outs) =

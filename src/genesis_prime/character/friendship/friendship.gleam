@@ -253,6 +253,9 @@ pub fn result_number(refusal refusal: Refusal) -> Int {
 /// identity of a larger id names no character.
 const largest_character_id = 9_223_372_036_854_775_807
 
+/// The client's number for a friend and rival at once, which the server does not write.
+const friend_and_rival_number = 4
+
 /// The client's number for a kind of entry (`lua.FriendshipLib.CharacterFriendshipType`).
 fn mark_number(mark mark: Mark) -> Int {
   case mark {
@@ -280,6 +283,18 @@ fn mark_of(number number: Int) -> Result(Mark, Nil) {
     3 -> Ok(Rival)
     _ -> Error(Nil)
   }
+}
+
+/// Whether the held entry lists its character as an ignore (the client's type 1).
+pub fn is_ignored(entry entry: store.HeldFriendship) -> Bool {
+  mark_of(number: entry.friendship_type) == Ok(Ignore)
+}
+
+/// Whether the held entry lists its character as a friend: the type 0, or the type 4 that is a
+/// friend and rival at once.
+pub fn is_friend(entry entry: store.HeldFriendship) -> Bool {
+  mark_of(number: entry.friendship_type) == Ok(Friend)
+  || entry.friendship_type == friend_and_rival_number
 }
 
 /// The 0x03C4 that answers a request of the name `name` with `refusal`. The client prints the
@@ -373,33 +388,18 @@ fn add_by_name(
   own_realm own_realm: Int,
   realm_name realm_name: String,
 ) -> Plan {
-  case mark {
-    Friend ->
-      unhandled(
-        asked: AddByName(message:),
-        number: message.friendship_type,
-        handles: "1 (ignore) and 3 (rival)",
-      )
-    Ignore | Rival -> {
-      let request =
-        Request(
-          name: message.target_name,
-          mark:,
-          note: message.note,
-          own_realm:,
-        )
-      use <- bool.guard(
-        when: note_refused(note: message.note),
-        return: Settled(effects: refuse(request:, refusal: InvalidNote)),
-      )
-      named(
-        request:,
-        sent_realm: message.realm_name,
-        then: AddAs(request:),
-        realm_name:,
-      )
-    }
-  }
+  let request =
+    Request(name: message.target_name, mark:, note: message.note, own_realm:)
+  use <- bool.guard(
+    when: note_refused(note: message.note),
+    return: Settled(effects: refuse(request:, refusal: InvalidNote)),
+  )
+  named(
+    request:,
+    sent_realm: message.realm_name,
+    then: AddAs(request:),
+    realm_name:,
+  )
 }
 
 /// The add by identity: a friend of a character the player does not list, then the note, the
