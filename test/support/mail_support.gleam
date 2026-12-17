@@ -419,9 +419,9 @@ pub fn entry(
     subject_text_id: 0,
     body_text_id: 0,
     creature_id: 0,
-    cash_on_delivery_type: 1,
-    cash_on_delivery_amount: 0,
+    gift_currency_type: 1,
     gift_amount: 0,
+    cash_on_delivery_amount: 0,
     expiry_days: 0,
     flags: case read {
       True -> 0x2a

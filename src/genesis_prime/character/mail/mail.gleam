@@ -581,8 +581,8 @@ pub fn arrived(mail mail: MailEntry) -> List(Effect) {
 }
 
 /// The mail of a stored row, as the client's inbox lists it: a character's mail (sender type 0,
-/// no text ids, no creature), cash on delivery of type 1 and amount 0, no gift, no days to
-/// expiry and no attachment, the sender's realm the server's own. The flags are 0x8 and 0x20,
+/// no text ids, no creature), a gift of currency type 1 and amount 0, no cash on delivery, no days
+/// to expiry and no attachment, the sender's realm the server's own. The flags are 0x8 and 0x20,
 /// and 0x2 when the mail was opened.
 pub fn entry_of(
   stored stored: store.StoredMail,
@@ -597,9 +597,9 @@ pub fn entry_of(
     subject_text_id: 0,
     body_text_id: 0,
     creature_id: 0,
-    cash_on_delivery_type: 1,
-    cash_on_delivery_amount: 0,
+    gift_currency_type: 1,
     gift_amount: 0,
+    cash_on_delivery_amount: 0,
     expiry_days: 0,
     flags: case stored.read {
       True -> base_flags + read_flag

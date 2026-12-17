@@ -28,9 +28,9 @@ pub type MailEntry {
     subject_text_id: Int,
     body_text_id: Int,
     creature_id: Int,
-    cash_on_delivery_type: Int,
-    cash_on_delivery_amount: Int,
+    gift_currency_type: Int,
     gift_amount: Int,
+    cash_on_delivery_amount: Int,
     expiry_days: Int,
     flags: Int,
     sender_realm_id: Int,
@@ -51,16 +51,16 @@ pub fn write(writer writer: Writer, record record: MailEntry) -> Writer {
   |> bit_stream.write_unsigned("body_text_id", record.body_text_id, 21)
   |> bit_stream.write_unsigned("creature_id", record.creature_id, 18)
   |> bit_stream.write_unsigned(
-    "cash_on_delivery_type",
-    record.cash_on_delivery_type,
+    "gift_currency_type",
+    record.gift_currency_type,
     4,
   )
+  |> bit_stream.write_unsigned("gift_amount", record.gift_amount, 64)
   |> bit_stream.write_unsigned(
     "cash_on_delivery_amount",
     record.cash_on_delivery_amount,
     64,
   )
-  |> bit_stream.write_unsigned("gift_amount", record.gift_amount, 64)
   |> bit_stream.write_float32_bits("expiry_days", record.expiry_days)
   |> bit_stream.write_unsigned("flags", record.flags, 32)
   |> bit_stream.write_unsigned("sender_realm_id", record.sender_realm_id, 14)
@@ -90,15 +90,15 @@ pub fn read(reader: Reader) -> Result(#(MailEntry, Reader), DecodeError) {
   ))
   use #(body_text_id, reader) <- result.try(bit_stream.read_unsigned(reader, 21))
   use #(creature_id, reader) <- result.try(bit_stream.read_unsigned(reader, 18))
-  use #(cash_on_delivery_type, reader) <- result.try(bit_stream.read_unsigned(
+  use #(gift_currency_type, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     4,
   ))
+  use #(gift_amount, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(cash_on_delivery_amount, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     64,
   ))
-  use #(gift_amount, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(expiry_days, reader) <- result.try(bit_stream.read_float32_bits(reader))
   use #(flags, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(sender_realm_id, reader) <- result.try(bit_stream.read_unsigned(
@@ -124,9 +124,9 @@ pub fn read(reader: Reader) -> Result(#(MailEntry, Reader), DecodeError) {
       subject_text_id:,
       body_text_id:,
       creature_id:,
-      cash_on_delivery_type:,
-      cash_on_delivery_amount:,
+      gift_currency_type:,
       gift_amount:,
+      cash_on_delivery_amount:,
       expiry_days:,
       flags:,
       sender_realm_id:,
