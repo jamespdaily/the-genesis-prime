@@ -686,9 +686,11 @@ class BudgetTest(unittest.TestCase):
     # The slowest of 3 full checks on the idle development Mac, with the parts beside
     # each other and 2 test workers, was 125 s, times 1.25, rounded up; the fast
     # check's budget, 35 s, was set when glinter was its longest part; with 2 test
-    # workers in each tag part, three warm runs on 2026-12-15 took 36, 38 and 26 s.
+    # workers in each tag part, three warm runs on 2026-12-15 took 36, 38 and 26 s; with the
+    # registry tests, generated-tables and the quick Python set added, three warm runs on
+    # 2026-12-17 took 49, 39 and 41 s: 49 times 1.25, rounded up (the header of ./check says so).
     FULL_BUDGET = 157
-    FAST_BUDGET = 35
+    FAST_BUDGET = 62
 
     def test_the_budgets_the_check_has_when_none_is_set_are_the_measured_ones(self):
         for name, args, budget in (("full", (), self.FULL_BUDGET), ("fast", ("fast",), self.FAST_BUDGET)):
@@ -2224,7 +2226,7 @@ class BuiltCodeTest(unittest.TestCase):
         self.assertEqual(self.compiles_after_the_build(run.commands), [])
         self.assertEqual(
             sorted(c for c in run.commands if c.startswith("built ")),
-            ["built run -m glinter", "built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
+            sorted(["built run -m glinter", *FAST_TAG_RUNS]))
 
     def test_a_part_is_started_with_the_packages_built_and_its_arguments_after_extra(self):
         lines = [line for line in shared_run("full").erl.splitlines() if "--tag serial --timeout 60000" in line]
@@ -3104,7 +3106,7 @@ class WorkerCountTest(unittest.TestCase):
         tests = [c for c in run.commands if c.startswith("built test")]
         self.assertEqual(
             sorted(tests),
-            ["built test -- --tag code_rule --workers 3 --no-color", "built test -- --tag gaps --workers 3 --no-color"])
+            sorted(c.replace("--workers 2", "--workers 3") for c in FAST_TAG_RUNS))
 
     def test_an_empty_worker_setting_gives_the_tagged_runs_the_default_count(self):
         # `${GENESIS_TEST_WORKERS:-2}` takes the default for an empty setting as for an unset one.
@@ -3113,7 +3115,7 @@ class WorkerCountTest(unittest.TestCase):
         tests = [c for c in run.commands if c.startswith("built test")]
         self.assertEqual(
             sorted(tests),
-            ["built test -- --tag code_rule --workers 2 --no-color", "built test -- --tag gaps --workers 2 --no-color"])
+            sorted(FAST_TAG_RUNS))
 
     def test_without_the_setting_the_test_run_has_two_workers(self):
         run = shared_run("full")
