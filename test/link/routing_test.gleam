@@ -587,6 +587,13 @@ const owners = [
   #(InsideWorldMessage, 0x00C5, Character, []),
   // The salvage of a held item, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x015E, Character, []),
+  #(InsideWorldMessage, 0x0416, Link, []),
+  #(InsideWorldMessage, 0x0422, Link, []),
+  #(InsideWorldMessage, 0x041A, Link, []),
+  #(InsideWorldMessage, 0x042B, Link, []),
+  #(InsideWorldMessage, 0x0428, Link, []),
+  #(InsideWorldMessage, 0x0446, Link, []),
+  #(InsideWorldMessage, 0x0453, Link, []),
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.

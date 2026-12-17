@@ -4831,3 +4831,338 @@ summary = "the result of a generic unlock request: 0 shows This unlock has alrea
 fields = [
   { name = "result", kind = "unsigned", bits = 3, evidence = "0x14007fdc0", named_by = "opcode.0x985" },
 ]
+
+[[record]]
+name = "group_stat"
+evidence = "0x1400823c0"
+summary = "one of the five stat entries of a group member: a 16-bit value and an 8-bit value, which the client keeps with the member; what the client does with them was not traced"
+fields = [
+  { name = "value_16", kind = "unsigned", bits = 16, evidence = "0x1400823c0", open = "What does the client keep this 16-bit value for? The reader keeps it in the member and no use was traced." },
+  { name = "value_8", kind = "unsigned", bits = 8, evidence = "0x1400823c0", open = "What does the client keep this 8-bit value for? The reader keeps it in the member and no use was traced." },
+]
+
+[[record]]
+name = "group_place"
+evidence = "0x1400a8bf0"
+summary = "a place the client keeps for a group member: a 14-bit value, a 15-bit value and two 32-bit values; the client reads them in this order and what each one is was not traced"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400a8bf0", open = "Is this 14-bit value the realm id of the member's place? The reader keeps it and no use was traced." },
+  { name = "zone_id", kind = "unsigned", bits = 15, evidence = "0x1400a8bf0", open = "Is this 15-bit value the zone id of the member's place? The reader keeps it and no use was traced." },
+  { name = "map_id", kind = "unsigned", bits = 32, evidence = "0x1400a8bf0", open = "Is this 32-bit value the map id of the member's place? The reader keeps it and no use was traced." },
+  { name = "phase_id", kind = "unsigned", bits = 32, evidence = "0x1400a8bf0", open = "Is this 32-bit value the phase of the member's place? The reader keeps it and no use was traced." },
+]
+
+[[record]]
+name = "group_character_entry"
+evidence = "0x1400ad150"
+summary = "one extra entry of a group member's details: a 15-bit value and a 16-bit value; what the client does with them was not traced"
+fields = [
+  { name = "value_15", kind = "unsigned", bits = 15, evidence = "0x1400ad150", open = "What does the client keep this 15-bit value for? The reader keeps it and no use was traced." },
+  { name = "value_16", kind = "unsigned", bits = 16, evidence = "0x1400ad150", open = "What does the client keep this 16-bit value for? The reader keeps it and no use was traced." },
+]
+
+[[record]]
+name = "group_character"
+evidence = "0x140082420"
+summary = "the details of one group member the client reads: the name, the faction, race, class, sex, level and path that the group frame shows, and values the client keeps whose use was not traced; the invite message holds this layout alone and the member record holds it after its flags"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "0x140082420", named_by = "0x140606150" },
+  { name = "faction_id", kind = "unsigned", bits = 14, evidence = "0x140082420", named_by = "0x140606150" },
+  { name = "race_id", kind = "unsigned", bits = 14, evidence = "0x140082420", named_by = "0x140606150" },
+  { name = "class_id", kind = "unsigned", bits = 14, evidence = "0x140082420", named_by = "0x140606150" },
+  { name = "sex", kind = "unsigned", bits = 2, evidence = "0x140082420", named_by = "0x140606150" },
+  { name = "level", kind = "unsigned", bits = 7, evidence = "0x140082420", named_by = "0x140606150" },
+  { name = "effective_level", kind = "unsigned", bits = 7, evidence = "0x140082420", open = "Is this 7-bit value the member's level after any mentoring change? The reader keeps it beside the level and the group frame's event does not hold it." },
+  { name = "path", kind = "unsigned", bits = 3, evidence = "0x140082420", named_by = "0x140606150" },
+  { name = "unnamed_bits", kind = "unsigned", bits = 17, evidence = "0x140082420", open = "What does the client keep these 17 bits for? The reader keeps them and no use was traced." },
+  { name = "member_id", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "Is this 16-bit value a member id? The reader keeps it and no use was traced." },
+  { name = "stat_1", kind = "record", record = "group_stat", evidence = "0x140082420", open = "What are the five stat entries? The reader keeps them in order and no use was traced." },
+  { name = "stat_2", kind = "record", record = "group_stat", evidence = "0x140082420", open = "What are the five stat entries? The reader keeps them in order and no use was traced." },
+  { name = "stat_3", kind = "record", record = "group_stat", evidence = "0x140082420", open = "What are the five stat entries? The reader keeps them in order and no use was traced." },
+  { name = "stat_4", kind = "record", record = "group_stat", evidence = "0x140082420", open = "What are the five stat entries? The reader keeps them in order and no use was traced." },
+  { name = "stat_5", kind = "record", record = "group_stat", evidence = "0x140082420", open = "What are the five stat entries? The reader keeps them in order and no use was traced." },
+  { name = "mentoring_realm_id", kind = "unsigned", bits = 14, evidence = "0x140082420", open = "Is this the realm id of the member's mentoring partner? The handler 0x140602320 tests the member's identity pair at +0x58 and +0x60 of its record; when both are not 0 it finds this member and the member with that identity in the group with 0x14079ee60 and passes the two to 0x140604c70, which compares their levels (+0x78) and keeps links at +0x110, +0x118 and +0x120. The Lua getter GroupLib.GetMentoringList, whose C was not traced, would settle who mentors whom." },
+  { name = "mentoring_character_id", kind = "unsigned", bits = 64, evidence = "0x140082420", open = "Is this the character id of the member's mentoring partner? The handler 0x140602320 tests the member's identity pair at +0x58 and +0x60 of its record; when both are not 0 it finds this member and the member with that identity in the group with 0x14079ee60 and passes the two to 0x140604c70, which compares their levels (+0x78) and keeps links at +0x110, +0x118 and +0x120. The Lua getter GroupLib.GetMentoringList, whose C was not traced, would settle who mentors whom." },
+  { name = "unnamed_value_a", kind = "unsigned", bits = 32, evidence = "0x140082420", open = "What does the client use this 32-bit value for? The reader keeps it and no use was traced." },
+  { name = "word_1", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_2", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_3", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_4", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_5", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_6", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_7", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_8", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_9", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_10", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_11", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "word_12", kind = "unsigned", bits = 16, evidence = "0x140082420", open = "What does the client keep this 16-bit value for? The reader keeps twelve of them in order and no use was traced." },
+  { name = "place", kind = "record", record = "group_place", evidence = "0x140082420", open = "What is the place the reader keeps for the member? Its four values were not traced." },
+  { name = "unnamed_flag", kind = "unsigned", bits = 1, evidence = "0x140082420", open = "What does the client keep this bit for? The reader keeps it and no use was traced." },
+  { name = "unnamed_value_b", kind = "unsigned", bits = 32, evidence = "0x140082420", open = "What does the client use this 32-bit value for? The reader keeps it and no use was traced." },
+  { name = "unnamed_value_c", kind = "unsigned", bits = 32, evidence = "0x140082420", open = "What does the client use this 32-bit value for? The reader keeps it and no use was traced." },
+  { name = "entry_count", kind = "unsigned", bits = 32, evidence = "0x140082420", open = "How many extra entries follow? The reader reads this count and then that many entries; its own use was not traced." },
+  { name = "entries", kind = "array", count_field = "entry_count", element = "group_character_entry", evidence = "0x140082420", open = "What are the extra entries? The reader keeps them and no use was traced." },
+]
+
+[[record]]
+name = "group_member"
+evidence = "0x1400828a0"
+summary = "one member of a group: the character's realm id and character id, the member's flags word (bit 1 can invite, 2 can kick, 3 disconnected, 4 pending, 5 tank, 6 healer, 7 damage dealer, 8 main tank, 9 main assist, 10 raid assistant, 11 ready, 12 role locked, 13 can mark, 14 has set ready), the details, and a 32-bit index whose use was not traced"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400828a0", named_by = "0x1400828a0" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400828a0", named_by = "0x1400828a0" },
+  { name = "member_flags", kind = "unsigned", bits = 32, evidence = "0x1400828a0", named_by = "0x140602d20" },
+  { name = "details", kind = "record", record = "group_character", evidence = "0x1400828a0", named_by = "0x1400828a0" },
+  { name = "group_index", kind = "unsigned", bits = 32, evidence = "0x1400828a0", open = "What does the client use this 32-bit value for? The reader keeps it at the end of the member and no use was traced." },
+]
+
+[[record]]
+name = "group_mark"
+evidence = "0x140080710"
+summary = "one raid marker: the marker id and the id of the unit it is set on; the client raises Group_SetMark with them"
+fields = [
+  { name = "marker_id", kind = "unsigned", bits = 32, evidence = "0x140080710", named_by = "0x140607310" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140080710", named_by = "0x140607310" },
+]
+
+[[record]]
+name = "group_info"
+evidence = "0x140082950"
+summary = "a group as the client reads it when it joins: the group id, the flags word (bit 0 picks the player's slot for the group), the number of members, the largest size a group may have, four rule values, the members, the leader's identity, a realm id and the raid markers"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140082950", named_by = "0x140602320" },
+  { name = "group_flags", kind = "unsigned", bits = 32, evidence = "0x140082950", open = "Which bits of this flags word besides bit 0 does the client use? Bit 0 is read by the handler 0x140602320: with it clear, or with no current group, the group becomes the player's current group and Group_Join is raised; with it set and a current group, the group takes the second slot and Group_Join is not raised. The setter 0x14079eb30 keeps the whole word and no other bit was traced." },
+  { name = "member_count", kind = "unsigned", bits = 32, evidence = "0x140082950", named_by = "0x140082950" },
+  { name = "max_size", kind = "unsigned", bits = 32, evidence = "0x140082950", named_by = "0x14079eb90" },
+  { name = "loot_rule", kind = "unsigned", bits = 3, evidence = "0x140082950", open = "Which loot mode does this 3-bit value select? The handler 0x140602320 keeps it at +0x28 of the group object (saved C line 107), and GroupLib.GetLootRules 0x140744210 gives +0x28 back as eNormalRule (saved C lines 54 and 60), so it is the normal rule; the table of loot mode numbers was not read against it. GroupLib.SetLootRules 0x140743ff0 sends four script values for message 0x42E in the order normal rule, threshold rule, threshold quality and harvest rule, which is the order of these four fields and of the slots +0x28, +0x2c, +0x30 and +0x34 of the group object." },
+  { name = "loot_threshold_rule", kind = "unsigned", bits = 3, evidence = "0x140082950", open = "Is this the threshold rule (eThresholdRule), and which loot mode does it select? The handler 0x140602320 keeps it at +0x2c of the group object (saved C line 108). GroupLib.SetLootRules 0x140743ff0 sends four script values for message 0x42E in the order normal rule, threshold rule, threshold quality and harvest rule, which is the order of these four fields and of the slots +0x28, +0x2c, +0x30 and +0x34 of the group object. The saved C of GroupLib.GetLootRules 0x140744210 drops the arguments of its other three keys, so the slot of eThresholdRule is read from its instructions to settle this." },
+  { name = "loot_threshold", kind = "unsigned", bits = 4, evidence = "0x140082950", open = "Is this the threshold quality (eThresholdQuality), and which item quality does it select? The handler 0x140602320 keeps it at +0x30 of the group object (saved C line 109). GroupLib.SetLootRules 0x140743ff0 sends four script values for message 0x42E in the order normal rule, threshold rule, threshold quality and harvest rule, which is the order of these four fields and of the slots +0x28, +0x2c, +0x30 and +0x34 of the group object. The slot of eThresholdQuality in GroupLib.GetLootRules 0x140744210 settles this." },
+  { name = "harvest_rule", kind = "unsigned", bits = 2, evidence = "0x140082950", open = "Is this the harvest rule (eHarvestRule), and which harvest mode does it select? The handler 0x140602320 keeps it at +0x34 of the group object (saved C line 110). GroupLib.SetLootRules 0x140743ff0 sends four script values for message 0x42E in the order normal rule, threshold rule, threshold quality and harvest rule, which is the order of these four fields and of the slots +0x28, +0x2c, +0x30 and +0x34 of the group object. The slot of eHarvestRule in GroupLib.GetLootRules 0x140744210 settles this." },
+  { name = "members", kind = "array", count_field = "member_count", element = "group_member", evidence = "0x140082950", named_by = "0x140602320" },
+  { name = "leader_realm_id", kind = "unsigned", bits = 14, evidence = "0x140082950", open = "Is this the realm id of the group's leader? The handler 0x140602320 copies it to +0x10 of the group object (saved C line 104). The function 0x140742510, which has the shape of GroupLib.AmILeader, compares the identity at +0x10 and +0x18 with the member at the player's own index, so the pair is the leader; the registration of that function's Lua name was not read." },
+  { name = "leader_character_id", kind = "unsigned", bits = 64, evidence = "0x140082950", open = "Is this the character id of the group's leader? The handler 0x140602320 copies it to +0x18 of the group object (saved C line 106). The function 0x140742510, which has the shape of GroupLib.AmILeader, compares the identity at +0x10 and +0x18 with the member at the player's own index, so the pair is the leader; the registration of that function's Lua name was not read." },
+  { name = "group_realm_id", kind = "unsigned", bits = 14, evidence = "0x140082950", open = "What does the client keep this 14-bit realm id for? The handler 0x140602320 keeps it at +0x20 of the group object (saved C line 111) and no reader of that slot was found among the functions that read the current group." },
+  { name = "markers", kind = "array", count_bits = 32, element = "group_mark", evidence = "0x140082950", named_by = "0x140607310" },
+]
+
+[[message]]
+id = 0x0416
+name = "group_invite"
+direction = "client_to_server"
+evidence = "opcode.0x416"
+summary = "the client invites a character to its group by name and realm name (empty for the player's own realm); it sends nothing when the name is empty, and it has no limit of its own on the name's length beyond the 32,767 units its 15-bit count can hold"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x416", named_by = "opcode.0x416" },
+  { name = "realm_name", kind = "wide_text", evidence = "opcode.0x416", named_by = "opcode.0x416" },
+]
+
+[[message]]
+id = 0x0422
+name = "group_request_join"
+direction = "client_to_server"
+evidence = "opcode.0x422"
+summary = "the client asks to join a character's group by name and realm name (empty for the player's own realm), the layout of message 0x416; it sends nothing when the name is empty"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x422", named_by = "opcode.0x422" },
+  { name = "realm_name", kind = "wide_text", evidence = "opcode.0x422", named_by = "opcode.0x422" },
+]
+
+[[message]]
+id = 0x041A
+name = "group_invite_response"
+direction = "client_to_server"
+evidence = "opcode.0x41a"
+summary = "the client answers a group invite: the invite id it stored from message 0x41f, a bit that is 1 to accept and 0 to decline, and a 32-bit roles word that the accept sends as the Lua argument says (the stock window sends 0) and the decline sends as 0; the accept does nothing while the stored id is 0"
+fields = [
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "0x1400847b0", named_by = "opcode.0x41a" },
+  { name = "accepted", kind = "unsigned", bits = 1, evidence = "0x1400847b0", named_by = "opcode.0x41a" },
+  { name = "roles", kind = "unsigned", bits = 32, evidence = "0x1400847b0", open = "Which role bits can the Lua argument of GroupLib.AcceptInvite set? The writer sends the 32-bit value the script gave and the stock window gives none." },
+]
+
+[[message]]
+id = 0x042B
+name = "group_leave"
+direction = "client_to_server"
+evidence = "opcode.0x42b"
+summary = "the client leaves its group or disbands it: the group id and a bit that is 1 for GroupLib.DisbandGroup and 0 for GroupLib.LeaveGroup"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140082c10", named_by = "opcode.0x42b" },
+  { name = "disband", kind = "unsigned", bits = 1, evidence = "0x140082c10", named_by = "opcode.0x42b" },
+]
+
+[[message]]
+id = 0x0428
+name = "group_kick"
+direction = "client_to_server"
+evidence = "opcode.0x428"
+summary = "the client kicks a member of its group: the group id and the member's realm id and character id"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140083320", named_by = "opcode.0x428" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140083320", named_by = "opcode.0x428" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x140083320", named_by = "opcode.0x428" },
+]
+
+[[message]]
+id = 0x0446
+name = "group_promote"
+direction = "client_to_server"
+evidence = "opcode.0x446"
+summary = "the client promotes a member of its group: the group id and the member's realm id and character id"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140083320", named_by = "opcode.0x446" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140083320", named_by = "opcode.0x446" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x140083320", named_by = "opcode.0x446" },
+]
+
+[[message]]
+id = 0x0453
+name = "group_request_answer"
+direction = "client_to_server"
+evidence = "opcode.0x453"
+summary = "the client answers a request to join its group (message 0x424): the 64-bit value the request carried, a bit that is 1 to accept and 0 to decline, the requester's name and a trailing bit the request handler sets to 1"
+fields = [
+  { name = "request_token", kind = "unsigned", bits = 64, evidence = "0x140084a10", named_by = "opcode.0x453" },
+  { name = "accepted", kind = "unsigned", bits = 1, evidence = "0x140084a10", named_by = "opcode.0x453" },
+  { name = "requester_name", kind = "wide_text", evidence = "0x140084a10", named_by = "opcode.0x453" },
+  { name = "answers_request", kind = "unsigned", bits = 1, evidence = "0x140084a10", open = "What does the trailing bit mean? The request handler sets it to 1 when it keeps the request, and both senders write it back as it was kept." },
+]
+
+[[message]]
+id = 0x041F
+name = "group_invited"
+direction = "server_to_client"
+evidence = "opcode.0x41f"
+summary = "an invite to a group: the invite id the client stores for its answer, the member index of the group's leader, the member index of the inviter (the client shows that member's name, and an index past the list shows an empty name) and the members' details"
+fields = [
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "0x140084390", named_by = "0x140606d90" },
+  { name = "leader_index", kind = "unsigned", bits = 32, evidence = "0x140084390", named_by = "0x140606150" },
+  { name = "inviter_index", kind = "unsigned", bits = 32, evidence = "0x140084390", named_by = "0x1406021e0" },
+  { name = "member_count", kind = "unsigned", bits = 32, evidence = "0x140084390", named_by = "opcode.0x41f" },
+  { name = "members", kind = "array", count_field = "member_count", element = "group_character", evidence = "0x140084390", named_by = "0x1406021e0" },
+]
+
+[[message]]
+id = 0x041D
+name = "group_invite_result"
+direction = "server_to_client"
+evidence = "opcode.0x41d"
+summary = "the result of an invite the player sent: a 64-bit value the handler does not read, the invitee's name and a result of the GroupLib.Result values; the client raises Group_Invite_Result, and result 10 clears its pending invite"
+fields = [
+  { name = "word_id", kind = "unsigned", bits = 64, evidence = "0x1400845c0", open = "What does the client use this 64-bit value for? The reader reads it and the handler does not use it." },
+  { name = "name", kind = "wide_text", evidence = "0x1400845c0", named_by = "0x140602180" },
+  { name = "result", kind = "unsigned", bits = 5, values_type = "GroupResult", values = [ { value = 0, name = "sent", evidence = "lua.GroupLib.Result" }, { value = 1, name = "declined", evidence = "lua.GroupLib.Result" }, { value = 2, name = "accepted", evidence = "lua.GroupLib.Result" }, { value = 3, name = "no_permissions", evidence = "lua.GroupLib.Result" }, { value = 5, name = "player_not_found", evidence = "lua.GroupLib.Result" }, { value = 6, name = "grouped", evidence = "lua.GroupLib.Result" }, { value = 7, name = "pending", evidence = "lua.GroupLib.Result" }, { value = 8, name = "expired_inviter", evidence = "lua.GroupLib.Result" }, { value = 9, name = "is_invited", evidence = "lua.GroupLib.Result" }, { value = 10, name = "expired_invitee", evidence = "lua.GroupLib.Result" }, { value = 11, name = "invited_you", evidence = "lua.GroupLib.Result" }, { value = 12, name = "realm_not_found", evidence = "lua.GroupLib.Result" }, { value = 13, name = "full", evidence = "lua.GroupLib.Result" }, { value = 14, name = "role_full", evidence = "lua.GroupLib.Result" }, { value = 15, name = "no_inviting_self", evidence = "lua.GroupLib.Result" }, { value = 16, name = "server_controlled", evidence = "lua.GroupLib.Result" }, { value = 17, name = "group_not_found", evidence = "lua.GroupLib.Result" }, { value = 18, name = "not_accepting_requests", evidence = "lua.GroupLib.Result" }, { value = 19, name = "busy", evidence = "lua.GroupLib.Result" }, { value = 20, name = "sent_to_leader", evidence = "lua.GroupLib.Result" }, { value = 21, name = "leader_offline", evidence = "lua.GroupLib.Result" }, { value = 22, name = "wrong_faction", evidence = "lua.GroupLib.Result" }, { value = 23, name = "privilege_restricted", evidence = "lua.GroupLib.Result" }, { value = 24, name = "pvp_flag_restriction", evidence = "lua.GroupLib.Result" } ], evidence = "0x1400845c0", named_by = "0x140602180" },
+]
+
+[[message]]
+id = 0x0424
+name = "group_join_request"
+direction = "server_to_client"
+evidence = "opcode.0x424"
+summary = "a request to join the player's group: a 64-bit token the client keeps and sends back in message 0x453, and the requester as a group member; the client raises Group_JoinRequest"
+fields = [
+  { name = "request_token", kind = "unsigned", bits = 64, evidence = "0x1400843f0", named_by = "0x1403ec6a0" },
+  { name = "member", kind = "record", record = "group_member", evidence = "0x1400843f0", named_by = "opcode.0x424" },
+]
+
+[[message]]
+id = 0x0456
+name = "group_request_result"
+direction = "server_to_client"
+evidence = "opcode.0x456"
+summary = "the result of a request to join the player sent or received: a 64-bit value the handler does not read, the name, a result of the GroupLib.Result values and a bit the client passes on (1 for a join request); result 10 clears the pending request"
+fields = [
+  { name = "word_id", kind = "unsigned", bits = 64, evidence = "0x140084640", open = "What does the client use this 64-bit value for? The reader reads it and the handler does not use it." },
+  { name = "name", kind = "wide_text", evidence = "0x140084640", named_by = "0x140602240" },
+  { name = "result", kind = "unsigned", bits = 5, values_type = "GroupResult", values = [ { value = 0, name = "sent", evidence = "lua.GroupLib.Result" }, { value = 1, name = "declined", evidence = "lua.GroupLib.Result" }, { value = 2, name = "accepted", evidence = "lua.GroupLib.Result" }, { value = 3, name = "no_permissions", evidence = "lua.GroupLib.Result" }, { value = 5, name = "player_not_found", evidence = "lua.GroupLib.Result" }, { value = 6, name = "grouped", evidence = "lua.GroupLib.Result" }, { value = 7, name = "pending", evidence = "lua.GroupLib.Result" }, { value = 8, name = "expired_inviter", evidence = "lua.GroupLib.Result" }, { value = 9, name = "is_invited", evidence = "lua.GroupLib.Result" }, { value = 10, name = "expired_invitee", evidence = "lua.GroupLib.Result" }, { value = 11, name = "invited_you", evidence = "lua.GroupLib.Result" }, { value = 12, name = "realm_not_found", evidence = "lua.GroupLib.Result" }, { value = 13, name = "full", evidence = "lua.GroupLib.Result" }, { value = 14, name = "role_full", evidence = "lua.GroupLib.Result" }, { value = 15, name = "no_inviting_self", evidence = "lua.GroupLib.Result" }, { value = 16, name = "server_controlled", evidence = "lua.GroupLib.Result" }, { value = 17, name = "group_not_found", evidence = "lua.GroupLib.Result" }, { value = 18, name = "not_accepting_requests", evidence = "lua.GroupLib.Result" }, { value = 19, name = "busy", evidence = "lua.GroupLib.Result" }, { value = 20, name = "sent_to_leader", evidence = "lua.GroupLib.Result" }, { value = 21, name = "leader_offline", evidence = "lua.GroupLib.Result" }, { value = 22, name = "wrong_faction", evidence = "lua.GroupLib.Result" }, { value = 23, name = "privilege_restricted", evidence = "lua.GroupLib.Result" }, { value = 24, name = "pvp_flag_restriction", evidence = "lua.GroupLib.Result" } ], evidence = "0x140084640", named_by = "0x140602240" },
+  { name = "is_join", kind = "unsigned", bits = 1, evidence = "0x140084640", named_by = "0x140602240" },
+]
+
+[[message]]
+id = 0x0427
+name = "group_join"
+direction = "server_to_client"
+evidence = "opcode.0x427"
+summary = "the player joins a group: an identity the client keeps and the whole group; the client makes the group object, keeps its largest size and raises Group_Join"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400844f0", open = "Is this the realm id of the player's own identity? The handler 0x140602320 keeps it at +0x50 and +0x58 of the client's group state (saved C lines 144 and 145) and finds it among the group's members with 0x14079ee60, keeping the index at +0x68 of the group object (line 146); the function 0x140742510 reads the member at that index as the player's own member, so it is likely the player's own identity." },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400844f0", open = "Is this the character id of the player's own identity? The handler 0x140602320 keeps it at +0x50 and +0x58 of the client's group state (saved C lines 144 and 145) and finds it among the group's members with 0x14079ee60, keeping the index at +0x68 of the group object (line 146); the function 0x140742510 reads the member at that index as the player's own member, so it is likely the player's own identity." },
+  { name = "group", kind = "record", record = "group_info", evidence = "0x1400844f0", named_by = "0x140602320" },
+]
+
+[[message]]
+id = 0x0405
+name = "group_add"
+direction = "server_to_client"
+evidence = "opcode.0x405"
+summary = "a member joins the player's group: the group id, a 32-bit value the handler does not read and the member; the client raises Group_Add with the member's name"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140083710", named_by = "0x1406026e0" },
+  { name = "word_value", kind = "unsigned", bits = 32, evidence = "0x140083710", open = "What does the client use this 32-bit value for? The reader reads it and the handler does not use it." },
+  { name = "member", kind = "record", record = "group_member", evidence = "0x140083710", named_by = "0x1406026e0" },
+]
+
+[[message]]
+id = 0x0450
+name = "group_remove"
+direction = "server_to_client"
+evidence = "opcode.0x450"
+summary = "a member leaves the player's group: the group id, a 32-bit value the handler does not read, the member's identity and a reason of the GroupLib.RemoveReason values; the client raises Group_Remove with the member's name and the reason"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140083790", named_by = "0x1406027e0" },
+  { name = "word_value", kind = "unsigned", bits = 32, evidence = "0x140083790", open = "What does the client use this 32-bit value for? The reader reads it and the handler does not use it." },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140083790", named_by = "0x1406027e0" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x140083790", named_by = "0x1406027e0" },
+  { name = "reason", kind = "unsigned", bits = 4, values_type = "GroupRemoveReason", values = [ { value = 1, name = "kicked", evidence = "lua.GroupLib.RemoveReason" }, { value = 2, name = "disconnected", evidence = "lua.GroupLib.RemoveReason" }, { value = 3, name = "left", evidence = "lua.GroupLib.RemoveReason" }, { value = 4, name = "disband", evidence = "lua.GroupLib.RemoveReason" }, { value = 5, name = "removed_by_server", evidence = "lua.GroupLib.RemoveReason" }, { value = 6, name = "vote_kicked", evidence = "lua.GroupLib.RemoveReason" }, { value = 9, name = "removed_by_server_for_pvp_flag", evidence = "lua.GroupLib.RemoveReason" } ], evidence = "0x140083790", named_by = "0x1406027e0" },
+]
+
+[[message]]
+id = 0x042D
+name = "group_left"
+direction = "server_to_client"
+evidence = "opcode.0x42d"
+summary = "the player leaves its group: the group id and a reason of the GroupLib.RemoveReason values; the client raises Group_Left with the reason and shows text for Kicked, VoteKicked, Left, Disband, RemovedByServer and RemovedByServerForPvPFlag"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140084570", named_by = "0x140602ae0" },
+  { name = "reason", kind = "unsigned", bits = 4, values_type = "GroupRemoveReason", values = [ { value = 1, name = "kicked", evidence = "lua.GroupLib.RemoveReason" }, { value = 2, name = "disconnected", evidence = "lua.GroupLib.RemoveReason" }, { value = 3, name = "left", evidence = "lua.GroupLib.RemoveReason" }, { value = 4, name = "disband", evidence = "lua.GroupLib.RemoveReason" }, { value = 5, name = "removed_by_server", evidence = "lua.GroupLib.RemoveReason" }, { value = 6, name = "vote_kicked", evidence = "lua.GroupLib.RemoveReason" }, { value = 9, name = "removed_by_server_for_pvp_flag", evidence = "lua.GroupLib.RemoveReason" } ], evidence = "0x140084570", named_by = "0x140602ae0" },
+]
+
+[[message]]
+id = 0x0447
+name = "group_member_promoted"
+direction = "server_to_client"
+evidence = "opcode.0x447"
+summary = "a member is made leader: the group id, a 32-bit value the handler does not read and the member's identity; the client raises an event with the member's name and whether it is the player"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x140083ac0", named_by = "0x1406031d0" },
+  { name = "word_value", kind = "unsigned", bits = 32, evidence = "0x140083ac0", open = "What does the client use this 32-bit value for? The reader reads it and the handler does not use it." },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140083ac0", named_by = "0x1406031d0" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x140083ac0", named_by = "0x1406031d0" },
+]
+
+[[message]]
+id = 0x0443
+name = "group_operation_result"
+direction = "server_to_client"
+evidence = "opcode.0x443"
+summary = "the result of a group operation the player asked for: the group id, a member's identity and a 6-bit result of the GroupLib.ActionResult values; the client raises Group_Operation_Result with the member's name and the result"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x1400850c0", named_by = "0x140604e20" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400850c0", named_by = "0x140604e20" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400850c0", named_by = "0x140604e20" },
+  { name = "result", kind = "unsigned", bits = 6, values_type = "GroupActionResult", values = [ { value = 1, name = "leave_success", evidence = "lua.GroupLib.ActionResult" }, { value = 2, name = "leave_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 3, name = "disband_success", evidence = "lua.GroupLib.ActionResult" }, { value = 4, name = "disband_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 5, name = "kick_success", evidence = "lua.GroupLib.ActionResult" }, { value = 6, name = "kick_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 7, name = "promote_success", evidence = "lua.GroupLib.ActionResult" }, { value = 8, name = "promote_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 9, name = "flags_success", evidence = "lua.GroupLib.ActionResult" }, { value = 10, name = "flags_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 11, name = "member_flags_success", evidence = "lua.GroupLib.ActionResult" }, { value = 12, name = "member_flags_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 13, name = "not_in_group", evidence = "lua.GroupLib.ActionResult" }, { value = 14, name = "change_settings_success", evidence = "lua.GroupLib.ActionResult" }, { value = 15, name = "change_settings_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 16, name = "mentoring_invalid_mentor", evidence = "lua.GroupLib.ActionResult" }, { value = 17, name = "mentoring_invalid_mentee", evidence = "lua.GroupLib.ActionResult" }, { value = 18, name = "invalid_group", evidence = "lua.GroupLib.ActionResult" }, { value = 19, name = "mentoring_self", evidence = "lua.GroupLib.ActionResult" }, { value = 20, name = "ready_check_failed", evidence = "lua.GroupLib.ActionResult" }, { value = 21, name = "marking_not_permitted", evidence = "lua.GroupLib.ActionResult" }, { value = 22, name = "invalid_mark_index", evidence = "lua.GroupLib.ActionResult" }, { value = 23, name = "mentoring_not_allowed", evidence = "lua.GroupLib.ActionResult" }, { value = 24, name = "invalid_mark_target", evidence = "lua.GroupLib.ActionResult" }, { value = 25, name = "mentoring_in_combat", evidence = "lua.GroupLib.ActionResult" } ], evidence = "0x1400850c0", named_by = "0x140604e20" },
+]
+
+[[message]]
+id = 0x0437
+name = "group_member_flags_changed"
+direction = "server_to_client"
+evidence = "opcode.0x437"
+summary = "a member's flags changed: the group id, the member's index, the member's identity, the whole flags word and a bit that says the change comes from a promotion; the client raises an event with the member index plus 1, that bit and the changed flags"
+fields = [
+  { name = "group_id", kind = "unsigned", bits = 64, evidence = "0x1400838c0", named_by = "0x140602d20" },
+  { name = "member_index", kind = "unsigned", bits = 32, evidence = "0x1400838c0", named_by = "0x140602d20" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400838c0", named_by = "0x140602d20" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400838c0", named_by = "0x140602d20" },
+  { name = "member_flags", kind = "unsigned", bits = 32, evidence = "0x1400838c0", named_by = "0x140602d20" },
+  { name = "from_promotion", kind = "unsigned", bits = 1, evidence = "0x1400838c0", named_by = "0x140602d20" },
+]

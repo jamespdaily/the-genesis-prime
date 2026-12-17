@@ -21713,3 +21713,516 @@ statement = "Message 0xaa's body read by the client: challenge id 4000 (14 bits)
 proof = "client_oracle.py check 0xaa a00f of 2026-12-16 (ReadMessage00AABody under unicorn: one width of 14, ACCEPTED whole, 14 of 16 bits read)."
 grade = "fairly sure"
 gap = "The bytes come from the client's reader run under the unicorn oracle, which confirms the widths and the total bits but not which field a value lands in; the Ghidra emulator was not run."
+["0x140084390"]
+statement = "Reads message 0x41f: a 64-bit invite id, three 32-bit values (the leader's member index, the inviter's member index, the member count), then that many member detail records (0x140082420)."
+proof = "Saved C 0x140084390.c: ReadUint64 on the first 8 bytes of the message, then 0x140082b00 on the rest (the three 32-bit values and the loop of 0xa8-byte records are in that function). Registered in 0x14006c290 (saved C line 255). The reader run in the client's own code on vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "The order of the leader index and the inviter index is read from the handlers 0x140606150 and 0x1406021e0, which use the first as the leader and the second as the inviter."
+name = "ReadGroupInvited"
+
+["0x140082b00"]
+statement = "Reads the group of message 0x41f that follows its invite id: three 32-bit values (the leader's member index, the inviter's member index and the member count), then that many member detail records (0x140082420)."
+proof = "Saved C 0x140082b00.c: ReadBits32 width 32 three times (lines 13 to 15), AllocateMessageSpace of the third value times 0xa8 bytes (line 16), then a loop of that many calls of 0x140082420 on 0xa8-byte records (lines 22 to 31). Called by the reader 0x140084390 (saved C line 15), which reads the invite id before it."
+grade = "fairly sure"
+gap = "The order of the leader index and the inviter index is read from the handlers 0x140606150 and 0x1406021e0, not from this reader."
+name = "ReadGroupInvitedMembers"
+
+["0x1400845c0"]
+statement = "Reads message 0x41d: a 64-bit value, a wide text, a 5-bit result."
+proof = "The saved C of 0x1400845c0 shows ReadUint64, ReadWideText, ReadBits32 width 5. Registered in 0x14006c290 (saved C line 260). The reader run in the client's own code on vector.opcode.0x41d.body."
+grade = "sure"
+name = "ReadGroupInviteResult"
+
+["0x1400843f0"]
+statement = "Reads message 0x424: a 64-bit token, then one group member record (0x1400828a0)."
+proof = "Saved C: ReadUint64, then 0x1400828a0 on the record after it. Registered in 0x14006c290 (saved C line 256). The reader run in the client's own code on vector.opcode.0x424.body."
+grade = "sure"
+name = "ReadGroupJoinRequest"
+
+["0x140084640"]
+statement = "Reads message 0x456: a 64-bit value, a wide text, a 5-bit result and one bit."
+proof = "The saved C of 0x140084640 shows ReadUint64, ReadWideText, ReadBits32 width 5, ReadBits32 width 1. Registered in 0x14006c290 (saved C line 261). The reader run in the client's own code on vector.opcode.0x456.body."
+grade = "sure"
+name = "ReadGroupRequestResult"
+
+["0x1400844f0"]
+statement = "Reads message 0x427: a 14-bit realm id and a 64-bit character id, then the group (0x140082950)."
+proof = "The saved C of 0x1400844f0 shows ReadBits32 width 14, ReadUint64, then 0x140082950. Registered in 0x14006c290 (saved C line 258). The reader run in the client's own code on vector.opcode.0x427.body."
+grade = "sure"
+name = "ReadGroupJoin"
+
+["0x140083710"]
+statement = "Reads message 0x405: a 64-bit group id, a 32-bit value, then one group member record (0x1400828a0)."
+proof = "The saved C of 0x140083710 shows ReadUint64, ReadBits32 width 32, then 0x1400828a0. Registered in 0x14006c290 (saved C line 241). The reader run in the client's own code on vector.opcode.0x405.body."
+grade = "sure"
+name = "ReadGroupAdd"
+
+["0x140083790"]
+statement = "Reads message 0x450: a 64-bit group id, a 32-bit value, a 14-bit realm id, a 64-bit character id and a 4-bit reason."
+proof = "The saved C of 0x140083790 shows ReadUint64, ReadBits32 widths 32 and 14, ReadUint64, ReadBits32 width 4. Registered in 0x14006c290 (saved C line 242). The reader run in the client's own code on vector.opcode.0x450.body."
+grade = "sure"
+name = "ReadGroupRemove"
+
+["0x140083ac0"]
+statement = "Reads message 0x447: a 64-bit group id, a 32-bit value, a 14-bit realm id and a 64-bit character id."
+proof = "The saved C of 0x140083ac0 shows ReadUint64, ReadBits32 widths 32 and 14, ReadUint64. Registered in 0x14006c290 (saved C line 247). The reader run in the client's own code on vector.opcode.0x447.body."
+grade = "sure"
+name = "ReadGroupMemberPromoted"
+
+["0x1400850c0"]
+statement = "Reads message 0x443: a 64-bit group id, a 14-bit realm id, a 64-bit character id and a 6-bit result."
+proof = "The saved C of 0x1400850c0 shows ReadUint64, ReadBits32 width 14, ReadUint64, ReadBits32 width 6. Registered in 0x14006c290 (saved C line 280). The reader run in the client's own code on vector.opcode.0x443.body."
+grade = "sure"
+name = "ReadGroupOperationResult"
+
+["0x1400838c0"]
+statement = "Reads message 0x437: a 64-bit group id, a 32-bit member index, a 14-bit realm id, a 64-bit character id, a 32-bit flags word and one bit."
+proof = "The saved C of 0x1400838c0 shows ReadUint64, ReadBits32 widths 32 and 14, ReadUint64, ReadBits32 widths 32 and 1. Registered in 0x14006c290 (saved C line 245). The reader run in the client's own code on vector.opcode.0x437.body."
+grade = "sure"
+name = "ReadGroupMemberFlagsChanged"
+
+["0x140082420"]
+statement = "Reads one group member's details (0xa8 bytes): a wide text name, 14-bit faction, race and class ids, a 2-bit sex, 7-bit level and effective level, a 3-bit path, 17 bits, a 16-bit value, five stat entries (0x1400823c0), a 14-bit realm id and a 64-bit character id, a 32-bit value, twelve 16-bit values, a place (0x1400a8bf0), one bit, two 32-bit values, then a 32-bit count and that many entries (0x1400ad150)."
+proof = "Saved C of the reader, in the order read. The details of the first five names are the ones 0x140606150 pushes to the group frame as strCharacterName, nFactionId, eRaceId, eClassId, a sex that selects the class name and nLevel; ePathType is pushed after them. Ran in the client's own reader inside vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "The use of the 17 bits, the 16-bit value, the stat entries, the second identity, the twelve 16-bit values and the entries was not traced; the schema marks each open."
+name = "ReadGroupCharacter"
+
+["0x1400823c0"]
+statement = "Reads one stat entry of a group member: a 16-bit value and an 8-bit value."
+proof = "Saved C: ReadBits32 width 16, ReadBits32 width 8. Ran in the client's own reader inside vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "What the five entries hold was not traced."
+name = "ReadGroupStat"
+
+["0x1400a8bf0"]
+statement = "Reads a place: a 14-bit value, a 15-bit value and two 32-bit values."
+proof = "Saved C: ReadBits32 widths 14, 15, 32 and 32. Ran in the client's own reader inside vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "What the four values are was not traced."
+name = "ReadGroupPlace"
+
+["0x1400ad150"]
+statement = "Reads one entry in a group member's details: a 15-bit value and a 16-bit value."
+proof = "Saved C: ReadBits32 widths 15 and 16. Ran in the client's own reader inside vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "What the entries hold was not traced."
+name = "ReadGroupCharacterEntry"
+
+["0x1400828a0"]
+statement = "Reads one group member (200 bytes): a 14-bit realm id, a 64-bit character id, a 32-bit member flags word, the member's details (0x140082420) and a 32-bit value."
+proof = "Saved C of the reader in the order read. Ran in the client's own reader inside vector.opcode.0x424.body."
+grade = "fairly sure"
+gap = "What the last 32-bit value is was not traced; the member's flag bits are named in opcode.0x437."
+name = "ReadGroupMember"
+
+["0x140082950"]
+statement = "Reads a group: a 64-bit group id, a 32-bit flags word, a 32-bit member count, a 32-bit largest group size, rule values of 3, 3, 4 and 2 bits, that many members (0x1400828a0), a 14-bit realm id and a 64-bit character id, a 14-bit realm id, then the raid markers (0x140080710)."
+proof = "Saved C in the order read. The group's flags word is kept by 0x14079eb30 and the largest size by 0x14079eb90. Ran in the client's own reader inside vector.opcode.0x427.body."
+grade = "fairly sure"
+gap = "Which loot mode, item quality and harvest mode each number of the four rule values means was not read; the slot of each in the group object is in the record of 0x140602320. What the last realm id is used for was not found."
+name = "ReadGroupInfo"
+
+["0x1400847b0"]
+statement = "Writes message 0x41a: a 64-bit invite id, one bit and a 32-bit roles word."
+proof = "Saved C: WriteUint64, WriteBits width 1, WriteBits width 32. Registered in 0x14006c290 (saved C line 266). The accept sender 0x1406019a0 (GroupLib.AcceptInvite 0x140742c60) writes bit 1 and the Lua argument as the roles word; the decline sender 0x140601a50 writes bit 0 and 0."
+grade = "fairly sure"
+gap = "Which role bits a script can set was not traced; the stock window passes none."
+name = "WriteGroupInviteResponse"
+
+["0x140082c10"]
+statement = "Writes message 0x42b: a 64-bit group id and one bit."
+proof = "Saved C: WriteUint64, WriteBits width 1. Registered in 0x14006c290 (saved C line 230). GroupLib.DisbandGroup 0x140742af0 writes bit 1 and GroupLib.LeaveGroup 0x140743070 writes bit 0."
+grade = "fairly sure"
+gap = "The Lua functions are read as the senders from their names in GroupLib's table."
+name = "WriteGroupLeave"
+
+["0x140083320"]
+statement = "Writes messages 0x428 and 0x446: a 64-bit group id, a 14-bit realm id and a 64-bit character id."
+proof = "Saved C: WriteUint64, WriteBits width 14, WriteUint64. Registered in 0x14006c290 (saved C lines 235 and 236). The sender 0x140601ad0 writes 0x428 and 0x140601b80 writes 0x446."
+grade = "fairly sure"
+gap = "The senders are read from the registration order and the sender code, not run."
+name = "WriteGroupMemberRequest"
+
+["0x140084a10"]
+statement = "Writes message 0x453: a 64-bit value, one bit, a wide text and one bit."
+proof = "Saved C: WriteUint64, WriteBits width 1, WriteWideText, WriteBits width 1. Registered in 0x14006c290 (saved C line 268). The senders 0x140742e10 (accept, bit 1) and 0x140742ea0 (decline, bit 0) write the 64-bit value and the text that the handler of message 0x424 kept, and the trailing bit it set to 1."
+grade = "fairly sure"
+gap = "What the trailing bit means was not traced."
+name = "WriteGroupRequestAnswer"
+
+["0x140602180"]
+statement = "Handles message 0x41d: raises Group_Invite_Result with the name and the result, and with result 10 (ExpiredInvitee) clears the pending invite; it does not read the leading 64-bit value."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupInviteResult"
+
+["0x1406021e0"]
+statement = "Handles message 0x41f: keeps the invite id (0x140606d90), takes the inviter's name from the member at the inviter's index (an empty name when the index is past the list) and raises Group_Invited."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupInvited"
+
+["0x140602240"]
+statement = "Handles message 0x456: raises the join request result event with the name, the result and the bit, and with result 10 clears the pending request."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupRequestResult"
+
+["0x140602320"]
+statement = "Handles message 0x427: makes the group object, keeps its largest size with 0x14079eb90 and raises Group_Join. Bit 0 of the group's flags word picks the player's slot for the group. With bit 0 clear, or when the player has no current group, the current group moves to the second slot, the new group becomes the current group and Group_Join is raised. With bit 0 set and a current group, the group held in the second slot is dropped with Group_Left (reason 3), the new group takes the second slot and Group_Join is not raised."
+proof = "Saved C 0x140602320.c: line 20 tests (flags byte & 1) == 0 or the current group (param_1 + 0x40) being 0. That branch copies the current group to the second slot (param_1 + 0x48, line 21, the old second-slot pointer is overwritten with no event) and stores the new group object at +0x40 (line 46). The other branch (lines 62 to 66) calls 0x140602ae0 with the second slot's group id (+0x48 of the held group) and the reason 3 when the slot is held, then stores the new group object at +0x48 (line 91). Group_Join, the markers and 0x140605020 run only when the new group is the one at +0x40 (line 147). The flags word is the one 0x14079eb30 keeps at +8 of the group object; the other bits are not read by this handler. The rest of the group object it fills: the leader's identity pair (message +0x40 and +0x48) to +0x10 and +0x18 (lines 104 and 106), the 14-bit realm id (message +0x50) to +0x20 (line 111), and the four rule values to +0x28, +0x2c, +0x30 and +0x34 (lines 107 to 110, in the order of the message). GroupLib.GetLootRules 0x140744210 reads +0x28 as eNormalRule (lines 54 and 60); GroupLib.SetLootRules 0x140743ff0 sends four script values in the order normal rule, threshold rule, threshold quality and harvest rule for message 0x42E. The function 0x140742510 returns 1 when the member at the group's own-member index (+0x68) has the identity at +0x10 and +0x18, the shape of GroupLib.AmILeader. For each member record (200 bytes) whose identity pair at +0x58 and +0x60 is not 0 (line 123), it finds the member and that identity in the group with 0x14079ee60 (lines 124 and 131) and passes the two to 0x140604c70 (line 138), which compares their levels (+0x78) and keeps links at +0x110, +0x118 and +0x120. The message's first identity pair goes to +0x50 and +0x58 of the client's group state (lines 144 and 145), and 0x14079ee60 finds it among the members and keeps the index at +0x68 of the group object (line 146)."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the other bits of the flags word mean is not traced."
+name = "HandleGroupJoin"
+
+["0x1406026e0"]
+statement = "Handles message 0x405: raises Group_Add with the added member's name; the 32-bit value after the group id is not read."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupAdd"
+
+["0x1406027e0"]
+statement = "Handles message 0x450: raises Group_Remove with the member's name and the reason; the 32-bit value after the group id is not read."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupRemove"
+
+["0x140602ae0"]
+statement = "Handles message 0x42d: raises Group_Left with the reason."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupLeft"
+
+["0x140602d20"]
+statement = "Handles message 0x437: raises an event with the member index plus 1, the promotion bit and the changed flags; the flag bits are named by the table at 0x140c39100: 1 bCanInvite, 2 bCanKick, 3 bDisconnected, 4 bPending, 5 bTank, 6 bHealer, 7 bDPS, 8 bMainTank, 9 bMainAssist, 10 bRaidAssistant, 11 bReady, 12 bRoleLocked, 13 bCanMark, 14 bHasSetReady."
+proof = "Saved C of the handler and the table's names as the add-on RaidFrameBase.lua line 901 reads them."
+grade = "fairly sure"
+gap = "The table was read by its names; whether any bit above 14 is used was not checked."
+name = "HandleGroupMemberFlagsChanged"
+
+["0x1406031d0"]
+statement = "Handles message 0x447: raises an event with the member's name and whether the member is the player; the 32-bit value after the group id is not read."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupMemberPromoted"
+
+["0x140604e20"]
+statement = "Handles message 0x443: raises Group_Operation_Result with the member's name and the result."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupOperationResult"
+
+["0x140606150"]
+statement = "Builds the table of members that Group_Invited carries: strCharacterName, nFactionId, eRaceId, eClassId, nLevel and ePathType, the class name chosen by the sex value (a 1 selects the female name), and whether the member is the leader by the index."
+proof = "Saved C of the function."
+grade = "fairly sure"
+gap = "Only the fields it pushes are named; the others in the member details are not used here."
+name = "GroupInvitedMembersToLua"
+
+["0x140606d90"]
+statement = "Keeps the 64-bit invite id of message 0x41f in the client's group state; the accept and the decline do nothing while the kept id is 0."
+proof = "Saved C: the stored id is the first value of the message."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "KeepGroupInviteId"
+
+["0x140607310"]
+statement = "Handles a raid marker pair: raises Group_SetMark with the marker id and the unit id, the first and the second 32-bit value of a pair."
+proof = "Saved C of the handler."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "HandleGroupSetMark"
+
+["0x14079eb30"]
+statement = "Keeps a group's 32-bit flags word."
+proof = "Saved C of the setter."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "SetGroupFlags"
+
+["0x14079eb90"]
+statement = "Keeps a group's largest size and refuses 0; GroupLib.GetGroupMaxSize 0x1407425c0 gives it back to the add-ons."
+proof = "Saved C of the setter and the getter."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "SetGroupMaxSize"
+
+["0x1407425c0"]
+statement = "GroupLib.GetGroupMaxSize: returns the largest group size kept by 0x14079eb90."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "GroupLibGetGroupMaxSize"
+
+["0x1406019a0"]
+statement = "Sends message 0x41a with the kept invite id, bit 1 and the roles word given by the Lua call GroupLib.AcceptInvite (0x140742c60); sends nothing when the kept id is 0."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupAccept"
+
+["0x140601a50"]
+statement = "Sends message 0x41a with the kept invite id, bit 0 and the roles word 0."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupDecline"
+
+["0x140601ad0"]
+statement = "Sends message 0x428 with a group id and a member's identity."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupKick"
+
+["0x140601b80"]
+statement = "Sends message 0x446 with a group id and a member's identity."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupPromote"
+
+["0x140742c60"]
+statement = "GroupLib.AcceptInvite: calls the accept sender 0x1406019a0 with the roles word the script gives."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "GroupLibAcceptInvite"
+
+["0x140742af0"]
+statement = "GroupLib.DisbandGroup: sends message 0x42b with bit 1."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "GroupLibDisbandGroup"
+
+["0x140743070"]
+statement = "GroupLib.LeaveGroup: sends message 0x42b with bit 0."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "GroupLibLeaveGroup"
+
+["0x140742e10"]
+statement = "Sends message 0x453 with bit 1, the requester's name and the kept request token, for the answer to a join request."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupRequestAccept"
+
+["0x140742ea0"]
+statement = "Sends message 0x453 with bit 0, the requester's name and the kept request token."
+proof = "Saved C."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. Only the values and messages named here were traced."
+name = "SendGroupRequestDecline"
+
+["0x140744d60"]
+statement = "Registers GroupLib's enum tables with Lua: Result, RemoveReason, ActionResult and the loot enums, each name with the number the client pushes."
+proof = "Saved C: the names and the pushed numbers."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. What the handler does with values it does not read is not traced."
+name = "RegisterGroupLibEnums"
+
+["0x140c39100"]
+statement = "The table of the member flag names, bit 1 to bit 14: bCanInvite, bCanKick, bDisconnected, bPending, bTank, bHealer, bDPS, bMainTank, bMainAssist, bRaidAssistant, bReady, bRoleLocked, bCanMark, bHasSetReady."
+proof = "Read by the handler 0x140602d20 and the add-on RaidFrameBase.lua."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator."
+
+["opcode.0x405"]
+statement = "Message 0x405, world server to client: a member joins the player's group. Its layout is the one the reader 0x140083710 reads (see that record), and the handler is 0x1406026e0 (raises Group_Add)."
+proof = "Registered in 0x14006c290 (saved C line 241) with reader 0x140083710 and no writer. The client's own reader run on the bytes of vector.opcode.0x405.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x41d"]
+statement = "Message 0x41d, world server to client: the result of an invite the player sent. Its layout is the one the reader 0x1400845c0 reads (see that record), and the handler is 0x140602180 (raises Group_Invite_Result)."
+proof = "Registered in 0x14006c290 (saved C line 260) with reader 0x1400845c0 and no writer. The client's own reader run on the bytes of vector.opcode.0x41d.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x41f"]
+statement = "Message 0x41f, world server to client: an invite to a group. Its layout is the one the reader 0x140084390 reads (see that record), and the handler is 0x1406021e0 (keeps the invite id with 0x140606d90 and raises Group_Invited)."
+proof = "Registered in 0x14006c290 (saved C line 255) with reader 0x140084390 and no writer. The client's own reader run on the bytes of vector.opcode.0x41f.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x424"]
+statement = "Message 0x424, world server to client: a request to join the player's group. Its layout is the one the reader 0x1400843f0 reads (see that record), and the handler is the case of 0x1403ec6a0 that keeps the token and the requester."
+proof = "Registered in 0x14006c290 (saved C line 256) with reader 0x1400843f0 and no writer. The client's own reader run on the bytes of vector.opcode.0x424.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x427"]
+statement = "Message 0x427, world server to client: the player joins a group. Its layout is the one the reader 0x1400844f0 reads (see that record), and the handler is 0x140602320 (raises Group_Join)."
+proof = "Registered in 0x14006c290 (saved C line 258) with reader 0x1400844f0 and no writer. The client's own reader run on the bytes of vector.opcode.0x427.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x437"]
+statement = "Message 0x437, world server to client: a member's flags changed. Its layout is the one the reader 0x1400838c0 reads (see that record), and the handler is 0x140602d20."
+proof = "Registered in 0x14006c290 (saved C line 245) with reader 0x1400838c0 and no writer. The client's own reader run on the bytes of vector.opcode.0x437.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x443"]
+statement = "Message 0x443, world server to client: the result of a group operation. Its layout is the one the reader 0x1400850c0 reads (see that record), and the handler is 0x140604e20 (raises Group_Operation_Result)."
+proof = "Registered in 0x14006c290 (saved C line 280) with reader 0x1400850c0 and no writer. The client's own reader run on the bytes of vector.opcode.0x443.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x447"]
+statement = "Message 0x447, world server to client: a member is made leader. Its layout is the one the reader 0x140083ac0 reads (see that record), and the handler is 0x1406031d0."
+proof = "Registered in 0x14006c290 (saved C line 247) with reader 0x140083ac0 and no writer. The client's own reader run on the bytes of vector.opcode.0x447.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x450"]
+statement = "Message 0x450, world server to client: a member leaves the player's group. Its layout is the one the reader 0x140083790 reads (see that record), and the handler is 0x1406027e0 (raises Group_Remove)."
+proof = "Registered in 0x14006c290 (saved C line 242) with reader 0x140083790 and no writer. The client's own reader run on the bytes of vector.opcode.0x450.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x456"]
+statement = "Message 0x456, world server to client: the result of a request to join. Its layout is the one the reader 0x140084640 reads (see that record), and the handler is 0x140602240."
+proof = "Registered in 0x14006c290 (saved C line 261) with reader 0x140084640 and no writer. The client's own reader run on the bytes of vector.opcode.0x456.body."
+grade = "fairly sure"
+gap = "What the client does with the values its handler does not use is not traced; the schema marks each such field open with its question."
+
+["opcode.0x42d"]
+statement = "Message 0x42d, world server to client: the player leaves its group: a 64-bit group id and a 4-bit reason of GroupLib.RemoveReason. The reader 0x140084570 is shared with messages 0x362 and 0x3cb, the handler 0x140602ae0 raises Group_Left with the reason, and the group frame has text for six reasons in ktGroupLeftResultStrings."
+proof = "Registered in 0x14006c290 (saved C line 259) with reader 0x140084570 and no writer. The client's own reader run on the bytes of vector.opcode.0x42d.body."
+grade = "fairly sure"
+gap = "Which reasons the server sends is the server's rule: ktGroupLeftResultStrings has no text for Disconnected."
+
+["opcode.0x41a"]
+statement = "Message 0x41a, client to world server: the answer to a group invite: a 64-bit invite id, one bit (1 accept, 0 decline) and a 32-bit roles word. The id is the first value of message 0x41f, kept by 0x140606d90. The accept sends the roles word that the Lua call GroupLib.AcceptInvite is given, the decline sends 0. The 32-bit value is not a group id."
+proof = "Registered in 0x14006c290 (saved C line 266) with writer 0x1400847b0 and no reader. Senders 0x1406019a0 (bit 1) and 0x140601a50 (bit 0) write the values as the writer record says."
+grade = "fairly sure"
+gap = "The client has no reader for 0x41a, so its own reader cannot be run on it: the bytes come from the writer's widths. Which role bits an add-on can send is not traced."
+
+["opcode.0x42b"]
+statement = "Message 0x42b, client to world server: leave or disband the group: a 64-bit group id and one bit, 1 for GroupLib.DisbandGroup and 0 for GroupLib.LeaveGroup."
+proof = "Registered in 0x14006c290 (saved C line 230) with writer 0x140082c10 and no reader. Senders 0x140742af0 (bit 1) and 0x140743070 (bit 0)."
+grade = "fairly sure"
+gap = "The client has no reader for 0x42b, so the bytes come from the writer's widths."
+
+["opcode.0x428"]
+statement = "Message 0x428, client to world server: kick a member: a 64-bit group id, a 14-bit realm id and a 64-bit character id."
+proof = "Registered in 0x14006c290 (saved C line 235) with writer 0x140083320 and no reader; the sender is 0x140601ad0."
+grade = "fairly sure"
+gap = "The client has no reader for 0x428, so the bytes come from the writer's widths."
+
+["opcode.0x446"]
+statement = "Message 0x446, client to world server: make a member the leader: a 64-bit group id, a 14-bit realm id and a 64-bit character id."
+proof = "Registered in 0x14006c290 (saved C line 236) with writer 0x140083320 and no reader; the sender is 0x140601b80."
+grade = "fairly sure"
+gap = "The client has no reader for 0x446, so the bytes come from the writer's widths."
+
+["opcode.0x453"]
+statement = "Message 0x453, client to world server: the answer to a request to join the group: a 64-bit value (the token of message 0x424), one bit (1 accept, 0 decline), the requester's name as a wide text and one bit."
+proof = "Registered in 0x14006c290 (saved C line 268) with writer 0x140084a10 and no reader. Senders 0x140742e10 (bit 1) and 0x140742ea0 (bit 0) write the token the handler of 0x424 kept and the requester's name."
+grade = "fairly sure"
+gap = "What the last bit means is not traced. The client has no reader for 0x453, so the bytes come from the writer's widths."
+
+["lua.GroupLib.Result"]
+statement = "GroupLib.Result, the 5-bit result of messages 0x41d and 0x456, as the client registers it in 0x140744d60: Sent 0, Declined 1, Accepted 2, NoPermissions 3, PlayerNotFound 5, Grouped 6, Pending 7, ExpiredInviter 8, IsInvited 9, ExpiredInvitee 10, InvitedYou 11, RealmNotFound 12, Full 13, RoleFull 14, NoInvitingSelf 15, ServerControlled 16, GroupNotFound 17, NotAcceptingRequests 18, Busy 19, SentToLeader 20, LeaderOffline 21, WrongFaction 22, PrivilegeRestricted 23, PvPFlagRestriction 24; the number 4 has no name."
+proof = "The registration function 0x140744d60 pushes each name with its number. The text of each result is in the tables of UI/GroupFrame/GroupDisplay.lua: ktInviteResultStrings (lines 102 to 124), ktJoinRequestResultStrings (125 to 149) and ktReferralStrings (150 to 167)."
+grade = "fairly sure"
+gap = "Which of these results the server sends in which case is the server's rule, and the text of each result was not read result by result."
+
+["lua.GroupLib.RemoveReason"]
+statement = "GroupLib.RemoveReason, the 4-bit reason of messages 0x450 and 0x42d, as the client registers it in 0x140744d60: Kicked 1, Disconnected 2, Left 3, Disband 4, RemovedByServer 5, VoteKicked 6, RemovedByServerForPvPFlag 9."
+proof = "The registration function 0x140744d60 pushes each name with its number. The table ktGroupLeftResultStrings in UI/GroupFrame/GroupDisplay.lua (lines 168 to 177) has an entry for Kicked, VoteKicked, Left, Disband, RemovedByServer and RemovedByServerForPvPFlag, and none for Disconnected; the handler of Group_Left reads its text by indexing that table with the reason (line 1136)."
+grade = "fairly sure"
+gap = "Whether the client shows anything for a Disconnected reason in a Group_Remove is not traced."
+
+["lua.GroupLib.ActionResult"]
+statement = "GroupLib.ActionResult, the 6-bit result of message 0x443, as the client registers it in 0x140744d60: LeaveSuccess 1, LeaveFailed 2, DisbandSuccess 3, DisbandFailed 4, KickSuccess 5, KickFailed 6, PromoteSuccess 7, PromoteFailed 8, FlagsSuccess 9, FlagsFailed 10, MemberFlagsSuccess 11, MemberFlagsFailed 12, NotInGroup 13, ChangeSettingsSuccess 14, ChangeSettingsFailed 15, MentoringInvalidMentor 16, MentoringInvalidMentee 17, InvalidGroup 18, MentoringSelf 19, ReadyCheckFailed 20, MarkingNotPermitted 21, InvalidMarkIndex 22, MentoringNotAllowed 23, InvalidMarkTarget 24, MentoringInCombat 25."
+proof = "The registration function 0x140744d60 pushes each name with its number. The text of each result is in the table ktActionResultStrings of UI/GroupFrame/GroupDisplay.lua (line 78)."
+grade = "fairly sure"
+gap = "The client's text for each result was not read result by result."
+
+["GroupDisplay.sizes"]
+statement = "UI/GroupFrame/GroupDisplay.lua sets the invite timeout knInviteTimeout to 29 (its comment: display only, minus one to give code time to start, so 30 seconds), the group size knGroupMax to 5 and the invite count knInviteMax to knGroupMax minus 1 (lines 223 to 226)."
+proof = "UI/GroupFrame/GroupDisplay.lua of the client's files, read by line."
+grade = "fairly sure"
+gap = "The group size and the invite timeout are read from the add-on, not from a game table; none was found. The invite timeout is display only, so the time the server waits is its own choice."
+
+["vector.opcode.0x41f.body"]
+statement = "Message 0x41f's body read by the client: invite id 4660, leader index 0, inviter index 0 and one member, Aria (faction 166, race 1, class 2, sex 1, level 50, effective level 50, path 2, every other value a distinct number), are the 969 bits 34120000 00000000 00000000 00000000 01000000 08410072 00690061 00a64000 20002493 a92a4002 00194040 19808019 c0c01900 011a40c1 01504534 23120100 00d0bc0a 00100020 00300040 00500060 00700080 009000a0 00b000c0 00300010 000a0000 000c0000 001e0000 00200000 00040000 002c0018 0000 (122 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084390 run through scripts/client_oracle.py check 1055 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 969, total_bits 976. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x41d.body"]
+statement = "Message 0x41d's body read by the client: invite id 5, the name Bo and the result 11 (InvitedYou), are the 109 bits 05000000 00000000 0442006f 000b (14 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400845c0 run through scripts/client_oracle.py check 1053 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 109, total_bits 112. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x424.body"]
+statement = "Message 0x424's body read by the client: token 119 and the member Bo (realm 7, character 153, flags 4, index 1), are the 983 bits 77000000 00000000 07402600 00000000 00000100 00008110 c01b8029 10000800 c964aa0a 90004006 10500620 60063070 06408006 50700054 11cd8844 00000034 af020004 0008000c 00100014 0018001c 00200024 0028002c 0030000c 00048002 00000003 00008007 00000008 00000001 0000000b 00068000 000000 (123 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400843f0 run through scripts/client_oracle.py check 1060 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 983, total_bits 984. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x456.body"]
+statement = "Message 0x456's body read by the client: value 5, the name Bo, the result 20 (SentToLeader) and the bit 1, are the 110 bits 05000000 00000000 0442006f 0034 (14 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084640 run through scripts/client_oracle.py check 1110 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 110, total_bits 112. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x427.body"]
+statement = "Message 0x427's body read by the client: the identity realm 7 character 153 and a group (id 11259375, flags 5, largest size 5, rule values 1, 2, 3 and 1, members Aria and Bo, leader identity realm 7 character 73588229205, realm 7 and one marker 1 on unit 85), are the 2308 bits 07402600 00000000 00c07bf3 2a000000 00400100 00800000 00400100 0040341d 00554433 22110000 002f0000 00084100 72006900 6100a640 00200024 93a92a40 02001940 40198080 19c0c019 00011a40 c1015045 34231201 0000d0bc 0a001000 20003000 40005000 60007000 80009000 a000b000 c0003000 10000a00 00000c00 00001e00 00002000 00000400 00002c00 18000000 00000e80 4c000000 00000000 02000000 02218037 00532000 100092c9 54152001 800c20a0 0c40c00c 60e00c80 000da0e0 00a8229a 11890000 00685e05 00080010 00180020 00280030 00380040 00480050 00580060 00180008 00050000 00060000 000f0000 00100000 00020000 0016000c 00010000 00074015 d18c4804 0000c001 10000000 10000000 50050000 00 (289 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400844f0 run through scripts/client_oracle.py check 1063 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 2308, total_bits 2312. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them. The flags word 5 is a test value: its bit 0 is set, and for a player with no current group the handler 0x140602320 still makes the new group the current one (saved C line 20), so the vector is a valid first group."
+grade = "sure"
+
+["vector.opcode.0x405.body"]
+statement = "Message 0x405's body read by the client: group id 11259375, the value 0 and the member Bo (realm 7, character 153, flags 4, index 1), are the 1015 bits efcdab00 00000000 00000000 07402600 00000000 00000100 00008110 c01b8029 10000800 c964aa0a 90004006 10500620 60063070 06408006 50700054 11cd8844 00000034 af020004 0008000c 00100014 0018001c 00200024 0028002c 0030000c 00048002 00000003 00008007 00000008 00000001 0000000b 00068000 000000 (127 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083710 run through scripts/client_oracle.py check 1029 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 1015, total_bits 1016. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x450.body"]
+statement = "Message 0x450's body read by the client: group id 11259375, the value 0, the identity realm 7 character 153 and the reason 1 (Kicked), are the 178 bits efcdab00 00000000 00000000 07402600 00000000 004000 (23 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083790 run through scripts/client_oracle.py check 1104 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 178, total_bits 184. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x42d.body"]
+statement = "Message 0x42d's body read by the client: group id 11259375 and the reason 3 (Left), are the 68 bits efcdab00 00000000 03 (9 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140084570 run through scripts/client_oracle.py check 1069 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 68, total_bits 72. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x447.body"]
+statement = "Message 0x447's body read by the client: group id 11259375, the value 1 and the identity realm 7 character 153, are the 174 bits efcdab00 00000000 01000000 07402600 00000000 0000 (22 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x140083ac0 run through scripts/client_oracle.py check 1095 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 174, total_bits 176. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x443.body"]
+statement = "Message 0x443's body read by the client: group id 11259375, the identity realm 7 character 153 and the 6-bit result 5 (ActionResult KickSuccess), are the 148 bits efcdab00 00000000 07402600 00000000 004001 (19 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400850c0 run through scripts/client_oracle.py check 1091 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 148, total_bits 152. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x437.body"]
+statement = "Message 0x437's body read by the client: group id 11259375, member index 1, the identity realm 7 character 153, the flags word 47 and the promotion bit 1, are the 207 bits efcdab00 00000000 01000000 07402600 00000000 00c00b00 0040 (26 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400838c0 run through scripts/client_oracle.py check 1079 on these bytes (2026-12-16): result 'ACCEPTED whole', bits_read 207, total_bits 208. The bytes are the values packed in the reader's order and widths; test/data/message/group_codec_server_messages_vector_test.gleam asserts them."
+grade = "sure"
+
+["GroupDisplay.ktGroupLeftResultStrings"]
+statement = "UI/GroupFrame/GroupDisplay.lua holds the table ktGroupLeftResultStrings (lines 168 to 177) with text for the reasons Kicked, VoteKicked, Left, Disband, RemovedByServer and RemovedByServerForPvPFlag; Disconnected is not in it, and the handler OnGroupLeft (line 1136) indexes the table with the reason it was given without a check, so a reason outside the table is an error in the add-on."
+proof = "UI/GroupFrame/GroupDisplay.lua of the client's files, read by line."
+grade = "fairly sure"
+gap = "The text of each entry was not read string by string, and whether the client sends a Group_Left for a Disconnected reason is not traced."
+
+["0x140743ff0"]
+statement = "GroupLib.SetLootRules, a function of the GroupLib table 0x140b74d50: it reads its script values and sends message 0x42E to the world server through 0x1403f4740."
+proof = "Saved C: the call SendWorldMessageKind0B(DAT_140c65898, 0x42e, &local_48) near the end of the function; the table entry is the pointer at 0x140b74ff8."
+grade = "fairly sure"
+gap = "Read from the saved C; not run on an emulator. The fields of message 0x42E were not decoded: it is used only as an example of a client group message the server has no row for."
+name = "GroupLibSetLootRules"
