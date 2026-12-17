@@ -22,6 +22,8 @@ import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_combat.{type Hostile, Attackable}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/unit/faction_level
@@ -29,8 +31,10 @@ import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import genesis_prime/unit/sight/shown
 import gleam/dict
+import gleam/list
 import gleam/option
 import gleam/set.{type Set}
+import gleam/string
 import support/character_tables
 import support/facts_support
 import support/game_connection_support as connection_support
@@ -167,12 +171,45 @@ pub fn player(
 }
 
 /// What the rule answers a request of `kind` for `unit_id` with, for the player over the
-/// picture, with the reasons already logged.
+/// picture, with the reasons already logged and no active tradeskill.
 pub fn taken(
   player player: interaction_player.Player,
   picture picture: shown.Picture,
   unit_id unit_id: Int,
   kind kind: Int,
+  logged logged: Set(String),
+) -> interaction.Taken {
+  taken_with(player:, picture:, unit_id:, kind:, tradeskills: [], logged:)
+}
+
+/// `taken` for a player whose active tradeskills have these ids.
+pub fn taken_with(
+  player player: interaction_player.Player,
+  picture picture: shown.Picture,
+  unit_id unit_id: Int,
+  kind kind: Int,
+  tradeskills tradeskills: List(Int),
+  logged logged: Set(String),
+) -> interaction.Taken {
+  taken_holding(
+    player:,
+    picture:,
+    unit_id:,
+    kind:,
+    held: list.map(tradeskills, fn(id) {
+      store.HeldTradeskill(tradeskill_id: id, experience: 0, active: True)
+    }),
+    logged:,
+  )
+}
+
+/// `taken` for a player who holds these tradeskills, active or not.
+pub fn taken_holding(
+  player player: interaction_player.Player,
+  picture picture: shown.Picture,
+  unit_id unit_id: Int,
+  kind kind: Int,
+  held held: List(store.HeldTradeskill),
   logged logged: Set(String),
 ) -> interaction.Taken {
   interaction.take(
@@ -183,6 +220,7 @@ pub fn taken(
     vendors: vendor_support.stocking(creature_ids: [74_812]),
     offers: fn(_) { interaction.NothingToOffer },
     talk_targets: fn(_, _) { False },
+    tradeskills: held,
     logged:,
   )
 }
@@ -246,4 +284,30 @@ pub fn clicked(
     now: world_entry_support.now(),
     message: forwarded(unit_id:, kind:, picture:),
   )
+}
+
+/// The state after the character takes the request (`clicked`).
+pub fn clicked_state(
+  state state: State,
+  rules rules: Rules,
+  unit_id unit_id: Int,
+  kind kind: Int,
+  picture picture: shown.Picture,
+) -> State {
+  clicked(state:, rules:, unit_id:, kind:, picture:).0
+}
+
+/// Asserts the request is declined: one warning that holds each of the words, and no window.
+pub fn assert_declined(
+  taken taken: interaction.Taken,
+  words words: List(String),
+  why why: String,
+) -> Nil {
+  let assert [interaction.Log(level: LogWarning, text:)] = taken.effects
+    as { why <> ": a declined request is one warning the first time" }
+  list.each(words, fn(word) {
+    assert string.contains(text, word)
+      as { why <> ": the warning names " <> word }
+  })
+  assert taken.window == interaction.Closes as { why <> ": nothing is held" }
 }

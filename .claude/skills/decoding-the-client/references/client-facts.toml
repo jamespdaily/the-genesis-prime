@@ -11919,10 +11919,23 @@ name = "BindPointClick"
 
 ["0x14039d880"]
 statement = "The click handler of interaction kind 44 (CraftingStation). It looks up the unit the game holds for kind 44; when the unit's creature record word 0x44 is 0 it returns 3. Otherwise it raises the UI event InvokeCraftingWindow with the unit's id, which opens the crafting window on the client, then calls SetInteraction with the unit's id and kind 44."
-proof = "client_trace of 0x1403a0d80, the function 0x14039d880 jumps to (saved C 2580df99bb1ce2aa): a map lookup at the game's offset 0x66c8 for key 0x2c, FindUnit, the test `*(*(unit + 0x18) + 0x44) == 0` returns 3, then FUN_14039e400, RaiseUiEvent with the name InvokeCraftingWindow and the unit's id (call at 0x1403a0e3c), then FUN_1403a71f0 (SetInteraction, record opcode.0x7ea) with the unit's id and 0x2c (call at 0x1403a0e51). The handler is the jump at 0x14039d880, entry 44 of the kind table 0x140c48150 (record 0x140c48150)."
+proof = "client_trace of 0x1403a0d80, the function 0x14039d880 jumps to (saved C 2580df99bb1ce2aa): a map lookup at the game's offset 0x66c8 for key 0x2c, FindUnit, the test `*(*(unit + 0x18) + 0x44) == 0` returns 3, then FUN_14039e400, RaiseUiEvent with the name InvokeCraftingWindow and the unit's id (call at 0x1403a0e3c), then FUN_1403a71f0 (SetInteraction, record opcode.0x7ea) with the unit's id and 0x2c (call at 0x1403a0e51). The listing shows `0x1403a0e44 MOV R9D,0x1` and `0x1403a0e4a LEA R8D,[R9 + 0x2b]` (kind 44) before the call, so the fourth argument is 1, and SetInteraction (saved C 0x1403a71f0.c) sends message 0x7ea with the unit and the kind when that argument is not 0; SetInteraction returns without sending when CheckInteractionTarget fails or the vehicle test holds (lines 25 to 37), so the client can raise InvokeCraftingWindow with no 0x7ea sent. The handler is the jump at 0x14039d880, entry 44 of the kind table 0x140c48150 (record 0x140c48150)."
 grade = "fairly sure"
-gap = "Word 0x44 is Creature2.tradeSkillIdStation: FillCreatureInfoBase 0x1404852b0 copies row word 0x1e (offset 120) into record word 0x11 (record Creature2.tradeSkillIdTrainer). Whether the SetInteraction call sends 0x7ea (its fourth argument) is not shown by the decompile."
+gap = "Word 0x44 is Creature2.tradeSkillIdStation: FillCreatureInfoBase 0x1404852b0 copies row word 0x1e (offset 120) into record word 0x11 (record Creature2.tradeSkillIdTrainer)."
 name = "CraftingStationClick"
+
+["0x140479560.station_kind"]
+statement = "The chooser marks the crafting station kind 44 for a unit only when its creature's Creature2 tradeSkillIdStation is not 0, the player holds an active tradeskill that fits the station (record 0x1403a0e80), and the player's level is at least 10 (the trainer kind 43 has the same level test). The chooser marks kind 44 nowhere else, so it offers the station click only for a creature with a station column. The kind's table entry is not allowed on a dead unit or on a Hostile one, walks the player to the unit first, and has the range 6.0, as the quest kinds and the trainer kind do."
+proof = "Saved C 0x140479560.c (hash 8eb22adb6de47956) lines 201 to 204: `if (*(int *)(param_1[3] + 0x44) != 0 && FUN_1403a0e80() != 0 && 9 < *(uint *)(lVar6 + 0x38)) *(undefined1 *)((longlong)param_1 + 0x2574) = 1`; the byte is 0x1914 + 44 x 0x48 = 0x2574, and it is the only store to that byte in the saved C of the chooser. Creature record word 0x44 is Creature2.tradeSkillIdStation (record 0x14039d880). Bytes at 0x140c48150 read from the client's file: entry 44 holds kind 44, active byte 0, dead byte 0, hostile byte 0, walk-to byte 1 and range 0x40c00000 (6.0), the same bytes as the entries of kinds 37 and 43."
+grade = "fairly sure"
+gap = "Not run live. The entry's dead and hostile bytes are the table's initial data, which the chooser's pass 0x14047a060 reads from the unit's own copy."
+
+["0x1403a0e80"]
+statement = "Whether the player holds a tradeskill that fits a crafting station unit. The player's tradeskill list is walked; an entry counts when it is active, its Tradeskill row exists and that row's flags have bit 4 (circuit-board crafting) or bit 8 (coordinate crafting), and the creature's tradeSkillIdStation is -1 (any such tradeskill) or the row's id. One counting entry gives 1; otherwise 0. So a specific station needs its own tradeskill active and a crafting tradeskill by its flags."
+proof = "Saved C 0x1403a0e80.c (hash 8eb22adb6de47956): the loop over the list at the game's offset 0x1698 with its count at 0x16a0 skips an entry whose word 0xc is 0 (the active flag of HeldTradeskill), finds the Tradeskill row by the entry's word 8 in the table map at DAT_140c65b90 + 0x10, tests `(row[4] & 4) != 0 || (row[4] & 8) != 0` (row word 4 is flags, record Tradeskill.flags) and `station == -1 || station == *row` where station is the creature record word 0x44, and returns 1. Its caller is the chooser 0x140479560 line 202 (record 0x140479560.station_kind)."
+grade = "fairly sure"
+gap = "Not run live. The entry's word 8 is read as the tradeskill id and word 0xc as the active flag from this function alone; the list's writer was not read."
+name = "PlayerHasStationTradeskill"
 
 ["0x14047a060"]
 statement = "Chooses a unit's current interaction: the lowest-numbered kind marked active. A kind is passed over, and its mark cleared, when the unit is dead and the kind is not allowed on a dead unit, or when the player's disposition toward the unit is Hostile and the kind is not allowed toward a hostile unit; every quest kind (11 to 23, 37, 51 to 63) allows neither. With no kind left the current interaction is None (101). A chosen kind other than None is replaced by kind 0, which has no click handler, while the unit is in combat or holds a second flag. So a quest giver that is dead, Hostile to the player or in combat offers no quest click."
@@ -21652,6 +21665,134 @@ grade = "fairly sure"
 gap = "Which tradeskill 0x140245c00 returns (it takes no argument in the saved C) is not read."
 name = "FindDiscoveredSchematicFloats"
 
+# Mail: results, messages and senders
+
+["GameLib.CodeEnumGenericError.mail_results"]
+statement = "The mail rows of GameLib.CodeEnumGenericError, by value: 53 Mail_CannotFindPlayer, 54 Mail_FailedToCreate, 64 Mail_Busy, 65 Mail_MailBoxOutOfRange, 66 Mail_NoAttachment, 67 Mail_InsufficientFunds, 68 Mail_InvalidInventorySlot, 69 Mail_UniqueExists, 70 Mail_CannotDelete, 71 Mail_DoesNotExist, 91 Mail_CannotTransferItem, 92 Mail_InvalidText, 93 Mail_CanNotHaveCoDAndGift, 101 Mail_InvalidDeliverySpeed, 119 Mail_CannotReturn, 120 Mail_CannotMailSelf, 125 Mail_CannotMailTrialAccount, 134 Mail_Squelched, 158 Mail_CannotSendAttachments, 161 Mail_LevelRequirement. There are 20 mail rows and no other value has a Mail_ name. The client's own send path raises two of them locally: 53 when the recipient's name fails text rule 0 and 64 when its per-mail limiter refuses; every other value comes from the server in message 0x5a2."
+proof = "Bytes at 0x140c2d820 read with client_pe (16-byte rows: a pointer to a UTF-16LE name, a 32-bit value; the table's registration is in GameLib.CodeEnumGenericError). Rows by their name pointer: Mail_CannotFindPlayer 53 at 0x140c2db50 (name 0x140ac3740), Mail_Busy 64 at 0x140c2dc00, Mail_DoesNotExist 71 at 0x140c2dc70, Mail_InvalidText 92 at 0x140c2ddc0, Mail_InvalidDeliverySpeed 101 at 0x140c2de50, Mail_CannotMailSelf 120 at 0x140c2df10, Mail_CannotSendAttachments 158 at 0x140c2e170, Mail_LevelRequirement 161 at 0x140c2e190 (the row before 162 Path_AlreadyUnlocked); the other twelve decoded the same way from the 162 rows. The sender 0x14062a4c0 raises MailResult with 0x35 (53) and 0x14062b0b0 with 0x40 (64) from the client's checks (saved C)."
+grade = "sure"
+
+["opcode.0x122"]
+statement = "Message 0x122 (290), client to world server: the player opened mail. Body: a 32-bit count, then that many 64-bit mail ids. The client sends it from MailSystemLib.MarkMultipleMessagesAsRead only for ids it holds unread, each once, and sets the read flag locally first. The server sends no answer."
+proof = "Registration in 0x14006c290 (saved C line 385): id 0x122, record 0x10, sizer LAB_14008a050, writer FUN_14008a070, no reader. Writer 0x14008a070 (saved C): WriteBitsSlow of the record's 32-bit count in 32 bits, then WriteBytesAsBits of count times 8 bytes from the record's pointer. Sender 0x14062b0b0 (see 0x14062b0b0)."
+grade = "fairly sure"
+gap = "Read from the saved C of the writer and the sender; no instruction-level read of the sender."
+
+["opcode.0x11e"]
+statement = "Message 0x11e (286), client to world server: the player deleted mail. Body: a 32-bit count, then that many 64-bit mail ids (the writer of message 0x122). The client sends it from MailSystemLib.DeleteMultipleMessages for ids it holds and keeps the mail in its own list until the server answers with message 0x5a7."
+proof = "Registration in 0x14006c290 (saved C line 386): id 0x11e, record 0x10, sizer LAB_14008a050, writer FUN_14008a070, no reader. Sender 0x14062ad80 (see 0x14062ad80)."
+grade = "fairly sure"
+gap = "Read from the saved C of the writer and the sender; no instruction-level read of the sender."
+
+["0x14062b0b0"]
+statement = "The sender of message 0x122: it applies a per-mail limiter (raising MailResult 0x40 and sending nothing when the limiter refuses), drops repeated ids, keeps only ids the inbox holds whose read flag (bit 2 of the entry's flag word) is clear, sets that flag locally and raises the event MailRead with the id, then sends message 0x122 with the kept ids. It sends nothing for ids already read or not held."
+proof = "Saved C 0x14062b0b0.c: lines 31 to 41 the limiter and RaiseUiEvent MailResult 0x40; lines 55 to 80 the repeat filter and the test (*(byte *)(lVar7 + 0x4c) & 2) == 0 before the id is kept; lines 90 to 118 the binary search of the inbox by id, the flag set (uVar6 = uVar5 | 2) and RaiseUiEvent MailRead; line 119 SendWorldMessage(0x122)."
+grade = "fairly sure"
+name = "SendMailOpened"
+gap = "Read from the saved C only; the limiter at its start is not decoded beyond its refusal."
+
+["0x14062ad80"]
+statement = "The sender of message 0x11e: it applies the same limiter as 0x14062b0b0, keeps the ids its inbox holds and sends message 0x11e with them; it does not remove them from the inbox, which message 0x5a7 does."
+proof = "Saved C 0x14062ad80.c: line 21 RaiseUiEvent MailResult 0x40, line 50 FUN_140629af0 (the inbox lookup by id) per id, line 70 SendWorldMessage(0x11e)."
+grade = "fairly sure"
+gap = "The lookup's use of its result when an id is not held is read from the saved C only."
+name = "SendMailDeleted"
+
+["opcode.0x5a7"]
+statement = "Message 0x5a7 (1447), world server to client: mail was deleted. Body: one 64-bit mail id. The client removes that mail from its inbox and raises its list-changed event; an id it does not hold changes nothing."
+proof = "Registration in 0x14006c290 (saved C line 514): id 0x5a7, record 8, reader seed_1400806f0 (one ReadUint64). Dispatch case 0x1403ef1d1 in 0x1403ec6a0: FUN_140629b70(inbox, id) then FUN_1404308e0 (the event)."
+grade = "fairly sure"
+gap = "FUN_140629b70's removal of an id it does not hold is read from the saved C only."
+
+["opcode.0x5a2"]
+statement = "Message 0x5a2 (1442), world server to client: the result of a mail action. Body: a 32-bit action number, a 64-bit mail id and an 8-bit result. A result other than 0 raises the event MailResult with it, whatever the action and the id; a result of 0 with action 2 or 3 marks the mail with that id read in the inbox, and other actions with a result of 0 do nothing."
+proof = "Registration in 0x14006c290 (saved C line 516): id 0x5a2, record 0x18, reader FUN_14008e820 (ReadBits32 32 at +0, ReadUint64 at +8, ReadBits32 8 at +0x10). Handler 0x14062a230 (dispatch case 0x1403ef18f in 0x1403ec6a0): param_2[4] != 0 raises MailResult; else for *param_2 - 2 < 2 the entry is found by id and its word at +0x4c is or-ed with 10."
+grade = "fairly sure"
+gap = "What each action number means is not read from the client: the server's action number for a refused delete is bezgelor's and not confirmed. The handler 0x14062a2b0 for the next message was read only as far as its result test."
+
+["opcode.0x5a3"]
+statement = "Message 0x5a3 (1443), world server to client: mail records. Body: a 1-bit new-mail flag, a 32-bit count, then per mail: a 64-bit id; a 32-bit sender type; a 14-bit value; the subject and the body (wide texts); two 21-bit text ids; an 18-bit creature id; a 4-bit currency type of the gift; a 64-bit gift amount; a 64-bit cash-on-delivery amount; a 32-bit float of days to expiry; 32 bits of flags; the sender's realm id (14 bits) and character id (64 bits); a 32-bit attachment count; the attachments (opcode.0x5a3.attachment_properties). The client adds each mail whose id it does not hold, in its list ordered by id, descending, and ignores one it holds; it raises its new-mail event with the flag when it added any."
+proof = "Registered in 0x1400a8190 (saved C line 17): id 0x5a3, record 0x10, reader 0x1400a9f60 (ReadBits32 1 at +0, ReadBits32 32 at +4 as the count, records of 0x68 bytes by 0x1400a9900). Record reader 0x1400a9900: ReadUint64 +0, ReadBits32 32 at +8, 14 at +0xc, ReadWideText +0x10 and +0x18, ReadBits32 21 at +0x20 and +0x24, 18 at +0x28, 4 at +0x2c, ReadUint64 +0x30 and +0x38, ReadFloat +0x40, ReadBits32 32 at +0x44, ReadRealmCharacterId (14 then 64 bits), ReadBits32 32 at +0x58 as the attachment count. The builder 0x1406b33f0 (saved C lines 300 to 333) names the amounts: it pushes the word at its object's +0x40 (the record's +0x38, the second amount) as a Game.Money of type 1 and then sets it as L\"monCod\" (FUN_1400fb540, the call that sets a field after its value, as for L\"itemAttached\" at line 548); it pushes the word at +0x38 (the record's +0x30, the first amount) as a Game.Money of the type at +0x34 (the record's 4-bit value, 1 when it is not 1 to 14) and sets it as L\"monGift\". The object's offsets are the record's plus 8. Handler 0x14062a340 (dispatch case 0x1403ef1bb): a non-zero count calls FUN_140629c20, which binary-searches the inbox by id (a smaller id sorts later) and appends only a missing id, then FUN_140430650 raises the event with the flag."
+grade = "fairly sure"
+gap = "The cash on delivery has no currency type on the wire: the builder gives it type 1 whatever the record holds. That the call FUN_1400fb540 sets a field after its value is read from its uses in 0x1406b33f0 (L\"itemAttached\" and L\"arAttachments\"), not from its own body. The values the Lua builder gives the other fields are in 0x1406b33f0.inbox_fields."
+
+["0x1406b33f0.inbox_fields"]
+statement = "The Lua mail builder 0x1406b33f0 reads the 14-bit value of an inbox record only to format a body given by a text id: it passes it to FUN_1406b1300 along with the record's body text id, and only on the branch where that text id is not 0. A record whose text ids are 0 never has the 14-bit value read, so the server sends 0 there. The creature id and the second text id are read the same way, only with a non-zero text id."
+proof = "Saved C 0x1406b33f0.c: the only reads of the word at +0x14 of the builder's object (the 14-bit value) are at lines 209 and 221, both FUN_1406b1300(local_db8, *(param_2 + 0x14), ...) inside the branch tested on the body text id at the object's offset 0x2c; the plain text branch (strBody set from the record's wide text) does not touch it."
+grade = "fairly sure"
+gap = "The caller that moves the record's fields into the builder's object was not read: the claim that the object's +0x14 is the record's wire +0xc follows the field order in 0x1400a9900 and the offsets of the first window."
+
+["0x1403e0370"]
+statement = "The price of a mail's send: FUN_1403e0370(has_attachments, speed) returns the GameFormula row 860 (0x35c) when the mail has no attachment, whatever its delivery speed; with attachments it returns row 862 (0x35e) for speed 1, row 863 (0x35f) for speed 2 and row 861 (0x35d) otherwise. The price of a plain mail is the row's dataint0 (50 credits in this client's table); a missing row gives 50 in the client. The caller FUN_1403e0630 takes the item count as the first argument and uses `count != 0` as has_attachments, and starts from the price (dataint0) before adding per item."
+proof = "Saved C 0x1403e0370.c: lines 26 to 49 row 0x35c (iVar4 default 0x32 = 50, the word at +4 is dataint0), lines 143 to 152 `if (param_1 == 0) &DAT_140dc2398` (the row 0x35c) else the speed tests; saved C 0x1403e0630.c line 14 FUN_1403e0370(param_2 != 0, param_3) and line 15 the price *plVar3 as the starting total. gleam run -m tools/table_rows -- GameFormula 860: dataint0 = 50, dataint01 = 0; rows 861 to 863 hold the attachment prices (1000, 100 and 50)."
+grade = "fairly sure"
+name = "MailSendCost"
+gap = "Read from the saved C only; what the has_attachments argument is called in the Lua mail API is not matched."
+
+["0x1403e0b60.rule_8"]
+statement = "Text rule 8 is GameLib.CodeEnumUserText.MailSubject: 1 to 49 UTF-16 units, no line breaks (flags 0), an empty text refused. The client's compose window requires a subject; the 0x168 sender 0x14062a4c0 checks only the recipient's name."
+proof = "InitTextRules 0x1403e0b60, rule slot 0x140c897f0 (table base 0x140c89730, stride 0x18, index 8): flags 0, least 1, bound 0x32 (saved C of the routine, 0x1403e0b60.rule_12 for the same layout). Enum registered in 0x140709460 (GameLib.CodeEnumUserText). Emulated: vector.0x1403e1170.rule8_rule9."
+grade = "fairly sure"
+gap = "The rule slot was read from the saved C of InitTextRules; the instruction addresses that store the three words are not recorded."
+
+["0x1403e0b60.rule_9"]
+statement = "Text rule 9 is GameLib.CodeEnumUserText.MailBody: 0 to 499 UTF-16 units, empty allowed, line breaks allowed (flags 0xC0, bit 0x40 set)."
+proof = "InitTextRules 0x1403e0b60, rule slot 0x140c89808 (table base 0x140c89730, stride 0x18, index 9): flags 0xc0, least 0, bound 500. Emulated: vector.0x1403e1170.rule8_rule9."
+grade = "fairly sure"
+gap = "The rule slot was read from the saved C of InitTextRules; the instruction addresses that store the three words are not recorded."
+
+["0x1403e0b60.rule_8_and_9.refused_units"]
+statement = "Text rules 8 (MailSubject) and 9 (MailBody) refuse a text holding any of these UTF-16 units: 0x01 to 0x1e, 0x7f to 0xa0, 0xad, 0x2028, 0x2029, 0xfdd0 to 0xfdef, 0xfeff, 0xfffe and 0xffff. Rule 9 passes 0x0a and 0x0d (line breaks, flag 0x40), which rule 8 refuses. Both pass every other unit of the swept ranges, among them 0x1f, 0xa1 to 0x2ff, a lone surrogate and 0xfdc0 to 0xfdcf. The set is the same as rule 12's apart from the line breaks."
+proof = "The query process's emulate request (2026-12-16) of CheckTextRule 0x1403e1170 on 'A', the unit, 'B' with the rule planted at its slot as InitTextRules stores it (rule 8: flags 0, least 1, bound 0x32; rule 9: flags 0xc0, least 0, bound 500), calls followed, the IsTextUnicode slot 0x140959030 stood in to return 0: 1315 units for each rule, 0x0 to 0x2ff, 0x2000 to 0x206f, 0x3000, 0x4e00, 0xd7f0 to 0xd80f, 0xdbf0 to 0xdc0f, 0xdff0 to 0xe00f, 0xf600, 0xfdc0 to 0xfdff and 0xfef0 to 0xffff. Rule 8 refused 0x1 to 0x1e, 0x7f to 0xa0, 0xad, 0x2028, 0x2029, 0xfdd0 to 0xfdef, 0xfeff, 0xfffe, 0xffff and passed every other swept unit. Rule 9 refused the same except 0xa and 0xd."
+grade = "fairly sure"
+gap = "A unit outside the swept ranges is not run: the Basic Multilingual Plane between 0x300 and 0x1fff and from 0x3001 to 0xd7ef was not swept, as for rule 12."
+
+["vector.0x1403e1170.rule8_rule9"]
+statement = "CheckTextRule on rule 8 (MailSubject): refuses the empty text, 50 'A' and 25 U+1F600 (50 units) and a text with a line feed or a carriage return between two letters; passes one 'A' and 49 'A'. On rule 9 (MailBody): passes the empty text, one 'A', 499 'A', 25 U+1F600 and a text with a line feed or a carriage return between two letters; refuses 500 'A'."
+proof = "The query process's emulate request (2026-12-16): CheckTextRule 0x1403e1170 with the text and rule 8 or 9, the rule planted at its slot (0x140c897f0 flags 0, least 1, bound 0x32; 0x140c89808 flags 0xc0, least 0, bound 500) as InitTextRules 0x1403e0b60 stores it, calls followed, the IsTextUnicode slot 0x140959030 stood in to return 0. Answer 1 passes, 0 refuses."
+grade = "sure"
+
+["0x14008a070"]
+statement = "The writer of messages 0x122 and 0x11e (mail opened, mail deleted): it writes the record's 32-bit count in 32 bits, then count times 8 bytes (the 64-bit mail ids) from the record's pointer."
+proof = "Registration in 0x14006c290 (saved C lines 385 and 386): ids 0x122 and 0x11e, record 0x10, sizer LAB_14008a050, writer FUN_14008a070, no reader. Writer 0x14008a070 (saved C): WriteBitsSlow of the count in 32 bits, then WriteBytesAsBits of count times 8 bytes (opcode.0x122, opcode.0x11e)."
+grade = "fairly sure"
+name = "WriteMailIds"
+gap = "Read from the saved C only."
+
+["0x1400a9f60"]
+statement = "The reader of message 0x5a3 (the inbox): a 1-bit flag, a 32-bit count, then count records, each read by 0x1400a9900."
+proof = "Saved C 0x1400a9f60.c (8eb22adb6de47956): ReadBits32 1 at +0, ReadBits32 32 at +4 as the count, records of 0x68 bytes by 0x1400a9900 (opcode.0x5a3)."
+grade = "fairly sure"
+name = "ReadMailInbox"
+gap = "Read from the saved C only."
+
+["0x1400a9900"]
+statement = "The reader of one mail record of message 0x5a3: a 64-bit id, a 32-bit sender type, a 14-bit value, two wide texts (subject and body), two 21-bit text ids, an 18-bit creature id, a 4-bit currency type, two 64-bit amounts (the gift, then the cash on delivery: opcode.0x5a3), a 32-bit float of days to expiry, 32 bits of flags, the sender's realm id (14 bits) and character id (64 bits), and a 32-bit attachment count followed by the attachments."
+proof = "Saved C 0x1400a9900.c (8eb22adb6de47956): ReadUint64 +0, ReadBits32 32 at +8, 14 at +0xc, ReadWideText +0x10 and +0x18, ReadBits32 21 at +0x20 and +0x24, 18 at +0x28, 4 at +0x2c, ReadUint64 +0x30 and +0x38, ReadFloat +0x40, ReadBits32 32 at +0x44, ReadRealmCharacterId (14 then 64 bits), ReadBits32 32 at +0x58 as the attachment count (opcode.0x5a3)."
+grade = "fairly sure"
+name = "ReadMailRecord"
+gap = "Read from the saved C only."
+
+["0x1400a9450"]
+statement = "The reader of one attachment of a mail in message 0x5a3: an 18-bit item id, a 32-bit stack, a 32-bit value, a 64-bit random-stat word, a 32-bit rune-slot word, a 64-bit rune value, an 18-bit category id, five 32-bit float multipliers and eight 32-bit values of list B; as one record."
+proof = "Saved C 0x1400a9450.c (8eb22adb6de47956); layout offsets: item id +0, stack +4, u32 +8, word +0x10, rune slots +0x18, value +0x20, category id +0x28, multipliers +0x2c, list B +0x40 (opcode.0x5a3.attachment_properties)."
+grade = "fairly sure"
+name = "ReadMailAttachment"
+gap = "Read from the saved C only."
+
+["0x1400806f0"]
+statement = "A reader of one 64-bit value (ReadUint64) into an 8-byte record: the reader of message 0x5a7 (mail deleted) and of 0x3c3."
+proof = "Registered in 0x14006c290 (saved C line 514) as the reader of id 0x5a7 with record 8; one ReadUint64 (opcode.0x5a7)."
+grade = "fairly sure"
+name = "ReadUint64Body"
+gap = "Read from the saved C only."
+
+["0x14008e820"]
+statement = "The reader of message 0x5a2 (the result of a mail action): a 32-bit action, a 64-bit mail id and an 8-bit result."
+proof = "Registration in 0x14006c290 (saved C line 516): id 0x5a2, record 0x18, reader FUN_14008e820 (ReadBits32 32 at +0, ReadUint64 at +8, ReadBits32 8 at +0x10) (opcode.0x5a2)."
+grade = "fairly sure"
+name = "ReadMailResult"
+gap = "Read from the saved C only."
 ["vector.opcode.0x493.body"]
 statement = "Message 0x493's body read by the client: guild 0x1122334455667788 named Moon with ten ranks (the first three used, seven padding slots), a standard, counts, ten bank tab names, one perk, the member Jo, the bank state and the nameplate bit set are the 4758 bits 8877665544332211084d006f006f006e 0001000000c2d0041006300740075006 2007c0ff03808203000000000000f0ff fffffffffffff7ffffffffffffffe730 04f0065007e00630069006c006400000 00000000000000000000000000000000 000000000000000000c0d0045006d006 20065006200740000000000000000000 00000000000000000000000000000000 00000010000000000000000000000000 00000000000000000000000000000000 10000000000000000000000000000000 00000000000000000000000000100000 00000000000000000000000000000000 00000000000000000000100000000000 00000000000000000000000000000000 00000000000000100000000000000000 00000000000000000000000000000000 00000000100000000000000000000000 00000000000000000000000000000000 00100000000000000000000000000000 00000000000000000000000000500604 0002c0006006100005800170061c0008 40023000000020000000401f00008002 000050d1bc7500000000700000002000 00006040051006200600000000000000 0000102030405060708090a0b0c0d0e0 f00011000000d004000000fe102001a4 010094a2c2e20223436383a3c3e30324 446484a4c4e404254565050000002800 10020000000000001000000020500278 03680000004000000080020000000000 f0a7000000c0000000e0000000800009 200d0001000020010000007d00000000 000020406080a0c0e00021416181a1c1 e10122426282a2c2e20223436383a3c3 e30324446484a4c4e40405fa00000000 000020 (595 bytes), which the reader takes back as those values, with success."
 proof = "The client's own reader through scripts/client_oracle.py check 0x493 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 2, bits_read 4758, total_bits 4760. The reader the client ran, 0x140091dc0 reading guild data 0x140090840, own member record 0x140090590, bank state 0x140090730, then the nameplate bit, is the layout of opcode.0x493; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."

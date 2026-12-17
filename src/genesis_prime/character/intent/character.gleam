@@ -13,6 +13,7 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
@@ -66,6 +67,8 @@ pub type Intent {
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
+  /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
+  Mail(asked: mail.Asked)
   /// 0x078F, the claim of the daily login rewards (its body is empty).
   DailyLogin
   /// 0x078E, the choice of the title the player shows (0 shows none).

@@ -171,6 +171,11 @@ fn outside_the_world(
         | option.Some(character_ask.Informing(..))
         | option.Some(character_ask.Finding(..))
         | option.Some(character_ask.Listing(..))
+        | option.Some(character_ask.FindingMailRecipient(..))
+        | option.Some(character_ask.SendingMail(..))
+        | option.Some(character_ask.ListingMail(..))
+        | option.Some(character_ask.OpeningMail)
+        | option.Some(character_ask.DeletingMail(..))
         | option.Some(character_ask.Accepting(..))
         | option.Some(character_ask.Settling)
         | option.Some(character_ask.Summoning(..))
@@ -249,6 +254,21 @@ fn daily_login_decided(
     handled:,
     now:,
     message: character_message.DailyLoginEntered,
+  )
+}
+
+/// The mail inbox's list, asked of the store as the player enters the world
+/// (genesis_prime/character/mail/mail `inbox_request`). It is the last decision of the entry,
+/// because the connection takes no frame while the store's answer is awaited.
+fn mail_entered_decided(
+  handled handled: exchange.Handled(Session),
+  now now: Now,
+) -> exchange.Handled(Session) {
+  use session <- client_connection.then(handled)
+  connection_character.taken(
+    session:,
+    now:,
+    message: character_message.MailEntered(own_realm: session.settings.realm_id),
   )
 }
 
@@ -1012,6 +1032,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForTitles(..)))
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
+    | step.Answer(FromStore(store.ForMail(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
     | step.Answer(FromHandOff(..))
@@ -1207,6 +1228,7 @@ fn in_the_world(
   |> reset_decided(now:)
   |> daily_login_decided(now:)
   |> then_carried(now:, decided: stay_timers_started(character:, now:))
+  |> mail_entered_decided(now:)
 }
 
 /// The frames among the chat's effects of the entry burst, in order, and the effects that are

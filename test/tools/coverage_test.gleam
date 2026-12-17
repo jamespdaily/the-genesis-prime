@@ -1996,7 +1996,7 @@ pub fn the_coverage_run_lists_the_bind_spells_left_out_row_test() -> Nil {
   assert !string.contains(line, "#") as "the line names no issue"
 }
 
-pub fn the_coverage_run_states_25_service_link_leave_outs_naming_taxi_station_and_portal_test() -> Nil {
+pub fn the_coverage_run_states_25_service_link_leave_outs_naming_taxi_and_portal_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.tag("world_data")
@@ -2031,10 +2031,10 @@ pub fn the_coverage_run_states_25_service_link_leave_outs_naming_taxi_station_an
   let assert Ok(gap) =
     list.find(lines, string.starts_with(_, "left out as a service link: "))
     as "the run lists the service-link gap"
-  assert string.contains(gap, "taxi")
-    && string.contains(gap, "station")
-    && string.contains(gap, "portal")
-    as "the gap names taxi, station and portal"
+  assert string.contains(gap, "taxi") && string.contains(gap, "portal")
+    as "the gap names taxi and portal"
+  assert !string.contains(gap, "station")
+    as "the gap names no station: a station creature starts"
   assert !string.contains(gap, "trainer")
     as "the gap names no trainer: those rows start"
 }
@@ -2059,8 +2059,8 @@ pub fn the_coverage_run_lists_the_bind_creatures_test() -> Nil {
     ]
     as "the run lists the count of bind creatures, each one without a spawn row and the service-link gap"
   assert spawn.service_link_gap
-    == "a creature with a station, taxi or portal link and no quest does not start: the service waits for its own system"
-    as "the gap names the services still left out, and no longer the bind point"
+    == "a creature with a taxi or portal link and no quest does not start: the service waits for its own system"
+    as "the gap names the services that wait for their own system, and not the bind point or the station"
   assert !string.contains(spawn.service_link_gap, "bind")
     as "a creature with a bind point is a unit of type 19, so the gap does not name it"
   use <- unitest.guard(client_tables.present())
@@ -2082,6 +2082,16 @@ pub fn the_coverage_run_lists_the_bind_creatures_test() -> Nil {
     as "55 bind creatures, 44 with a spawn and 11 with none"
   assert list.count(lines, string.starts_with(_, "no spawn: Creature2 ")) == 11
     as "one line for each of the 11 without a spawn row"
+  // The station creatures: 43 Creature2 rows with a station, 16 naming a tradeskill and 27
+  // of -1, 32 of them friendly to both by their own faction with no quest or objective link (the measure of
+  // `a_station_row_names_a_tradeskill_row_or_is_listed_as_a_gap_test`).
+  assert coverage.station_creature_lines(tables:, rows: [])
+    == [
+      "station creatures: 43 Creature2 rows with a station (16 name a tradeskill, 27 are -1), 32 of them no player faction may attack by its own faction's levels, with no quest and no objective link",
+      "stored spawn rows of station creatures: 0, of them 0 NonPlayer rows",
+      "left out as Friendly to both: " <> spawn.station_gap,
+    ]
+    as "the run counts the station creatures and states the Friendly to both gap"
 }
 
 /// The creatures a report counts as still punching with no stored spawn: the lines of the

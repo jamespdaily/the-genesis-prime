@@ -2847,3 +2847,7 @@ TargetGroup	2345	the targets of Challenge 220	challenge_test
 TargetGroup	948	the targets of Challenge 19	challenge_test
 TargetGroup	2970	the targets of Challenge 356	challenge_test
 Creature2	22499	the first creature of the first group of Challenge 220 target group (kill test)	challenge_rule_test
+Creature2	56722	Weapons Crafting Station, faction 219, station 1 (Weaponsmith)	interaction_station_test
+Creature2	56724	Armor Crafting Station, faction 219, station 12 (Armorer)	interaction_station_test
+Creature2	6999	Cooking Workbench BBQ Pit, faction 219, station 2 (Cooking)	interaction_station_test
+Creature2	21793	Crafting Station Exile, faction 219, station -1 (any crafting tradeskill)	interaction_station_test

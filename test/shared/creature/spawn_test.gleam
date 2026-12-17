@@ -6,7 +6,7 @@
 ////   `world_data.creature_disposition`, `world_data.spawn_checks`, `0x140649e20`,
 ////   `0x140787760`, `0x140717560`, `0x1403ad540`): only NonPlayer rows start; a
 ////   row Friendly to both player factions, a row whose creature
-////   has only a station, taxi or portal link and a row whose health stat is 0 do not; a creature
+////   has only a taxi or portal link and a row whose health stat is 0 do not; a creature
 ////   that gives or receives a quest starts, Friendly to both included; a row with
 ////   no stats starts, with the creature's own level and health.
 //// - A creature with no faction (faction 0) starts and is Neutral to both player
@@ -1066,13 +1066,52 @@ pub fn a_class_trainer_with_no_quest_starts_test() -> Nil {
     as "a class trainer link is no service link"
 }
 
-pub fn a_creature_with_only_a_taxi_station_or_portal_link_is_left_out_test() -> Nil {
+pub fn a_creature_with_a_station_and_no_taxi_or_portal_link_starts_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The station click acts on the client with no answer from the server
-  // (`0x14039d880` opens the crafting window), and the taxi kind sends 0x7ea
-  // (`0x140c48150`): each waits for its own system. The bind click is no service link: a
-  // Transmat Terminal is a unit of type 19 with its own cast (`interaction.kind_4.offer`).
-  let columns = ["tradeSkillIdStation", "taxiNodeId", "instancePortalId"]
+  // Creature2 `tradeSkillIdStation` (offset 120) marks kind 44 on the client
+  // (`0x140479560.station_kind`) and the click opens the client's own window
+  // (`0x14039d880`), which the server holds as the step's window, so a station is no
+  // service link. A taxi or a portal link stays one: the taxi kind sends 0x7ea
+  // (`0x140c48150`).
+  let station = [#("tradeSkillIdStation", Integer(1))]
+  let started_with = fn(changes, faction) {
+    selected_beast_changed(changes:, rows: [trainer_row(number: 1, faction:)])
+  }
+  let starts = started_with(station, 170)
+  assert started(starts) == [1]
+    as "a station and no link: a creature a player faction may attack starts"
+  assert left_out(selection: starts, reason: spawn.ServiceLink) == 0
+    as "a station is no service link"
+  let taxi = started_with([#("taxiNodeId", Integer(1)), ..station], 170)
+  assert started(taxi) == [] as "a station with a taxi link does not start"
+  assert left_out(selection: taxi, reason: spawn.ServiceLink) == 1
+    as "it is left out as a service link, for the taxi"
+  let portal = started_with([#("instancePortalId", Integer(1)), ..station], 170)
+  assert left_out(selection: portal, reason: spawn.ServiceLink) == 1
+    as "a station with a portal link is left out the same way"
+  let plain = started_with([], 170)
+  assert started(plain) == [1] as "no station and no link: unchanged, starts"
+  assert left_out(selection: plain, reason: spawn.ServiceLink) == 0
+  let friendly = started_with(station, 255)
+  assert started(friendly) == []
+    as "a station creature no player faction may attack, with no quest, does not start"
+  assert left_out(selection: friendly, reason: FriendlyToBoth) == 1
+    as "it is left out as Friendly to both, the case the station gap counts"
+  assert left_out(selection: friendly, reason: spawn.ServiceLink) == 0
+    as "and not as a service link"
+  assert string.contains(spawn.service_link_gap, "taxi")
+    && string.contains(spawn.service_link_gap, "portal")
+    as "the service-link gap names taxi and portal"
+  assert !string.contains(spawn.service_link_gap, "station") as "and no station"
+}
+
+pub fn a_creature_with_only_a_taxi_or_portal_link_is_left_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The taxi kind sends 0x7ea (`0x140c48150`) and the portal has its own system: each waits
+  // for it. A station is no service link (the test of the station above) and neither is the
+  // bind click: a Transmat Terminal is a unit of type 19 with its own cast
+  // (`interaction.kind_4.offer`).
+  let columns = ["taxiNodeId", "instancePortalId"]
   let selections =
     list.map(columns, fn(column) {
       #(
@@ -1087,7 +1126,7 @@ pub fn a_creature_with_only_a_taxi_station_or_portal_link_is_left_out_test() -> 
     assert left_out(selection: entry.1, reason: spawn.ServiceLink) == 1
       as { entry.0 <> " alone is a service link" }
   })
-  assert list.length(selections) == 3
+  assert list.length(selections) == 2
   let bind =
     selected_beast_changed(changes: [#("bindPointId", Integer(1))], rows: [
       spawn_support.beast_row(number: 1),

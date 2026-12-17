@@ -3037,23 +3037,17 @@ pub fn a_type_44_slot_whose_schematic_has_no_name_text_still_counts_test() -> Ni
 
 pub fn a_type_44_row_on_prerequisite_1048_ticks_only_at_tradeskill_tier_1_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The fixture lacks the client's Prerequisite 1048 (tradeskill 2, tier 1, comparison 1), so
-  // the rows add it.
+  // The fixture holds the client's Prerequisite 1048 (tradeskill 2, tier 1, comparison 1).
   let rows =
-    achievement_support.listed_rows(
-      rows: achievement_support.with_tradeskill_tier_one(
-        rows: fixture_tables.rows(),
+    achievement_support.listed_rows(rows: fixture_tables.rows(), listed: [
+      requiring(
+        achievement_support.schematic_listing(id: 20_001, schematics: [
+          unnamed_recipe,
+          second_unnamed_recipe,
+        ]),
+        prerequisite_id: achievement_support.tradeskill_tier_one,
       ),
-      listed: [
-        requiring(
-          achievement_support.schematic_listing(id: 20_001, schematics: [
-            unnamed_recipe,
-            second_unnamed_recipe,
-          ]),
-          prerequisite_id: achievement_support.tradeskill_tier_one,
-        ),
-      ],
-    )
+    ])
   use tables <- fixture_tables.on_rows(rows:, reaching: [])
   let exile = achievement_support.exile(level: 10)
   list.each(

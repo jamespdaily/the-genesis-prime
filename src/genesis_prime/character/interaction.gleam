@@ -15,6 +15,11 @@
 ////                                   player of level 10 or more, within reach and not Hostile: the trainer's
 ////                                   window is held on the unit and nothing is written (the client opens its own)
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 44}               ─▶ a shown, alive creature or static object whose row holds a station column, for a
+////                                   player of level 10 or more with an active tradeskill that fits the station,
+////                                   within reach and not Hostile: the station's window is held on the unit and
+////                                   nothing is written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {0, 0x65}                ─▶ nothing: the client's own end of an interaction
 //// 0x356 {}                       ─▶ nothing: the client shows a dialog with more than one response
 //// ```
@@ -72,13 +77,21 @@
 ////   `0x1403e85d0.interaction_check`), so the server refuses each as a value the client would
 ////   not send. The reach is the quest kinds' 6.0 plus the 3.0 a request may add
 ////   (`0x140c48150.43`), as for the vendor's.
+//// - **A station's click** (kind 44) is answered with nothing too: the client opens its crafting
+////   window inside the click (`0x14039d880`), so the server holds the window on the unit and
+////   writes nothing. The client marks a unit with kind 44 only when its Creature2
+////   `tradeSkillIdStation` is not 0, the player's level is at least 10 and an active
+////   tradeskill fits (`0x140479560.station_kind`, `0x1403a0e80`): the Tradeskill row's flags hold
+////   bit 4 or 8 and the station is -1 or the tradeskill's own id. The kind is not offered on a
+////   dead unit or a Hostile one and has the trainer's reach (`0x140c48150`), so the server
+////   refuses each as a value the client would not send.
 //// - **One check serves the kinds that open a window on a creature** (`click_check`): the
 ////   shown unit, creature or static object, its life, its disposition, the reach and the
 ////   kind's own row check. The vendor's order is the client's CheckInteractionTarget. The
-////   client sends no click of the quest and trainer kinds that fails a check, so the order of
-////   theirs is the server's own choice; each kind keeps its own refusals.
-//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31 and 43 waits for a
-////   step of its own.
+////   client sends no click of the quest, trainer and station kinds that fails a check, so the
+////   order of theirs is the server's own choice; each kind keeps its own refusals.
+//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 43 and 44 waits
+////   for a step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
@@ -90,11 +103,13 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
 import genesis_prime/data/table/creature2.{type Creature2}
-import genesis_prime/data/table/id.{type Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Faction2Id, TradeskillId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/tradeskill
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
 import genesis_prime/platform/step/step.{type LogLevel, LogDebug, LogWarning}
+import genesis_prime/platform/store/store.{type HeldTradeskill}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
@@ -105,6 +120,8 @@ import gleam/bool
 import gleam/dict
 import gleam/float
 import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
@@ -134,19 +151,58 @@ pub type Effect {
   RefuseVendor(unit_id: Int, code: Int)
 }
 
-/// What a message does to the window the player has open: a vendor's, which a purchase
-/// is made from (genesis_prime/character/vendor/vendor_purchase), or a tradeskill
-/// trainer's, which a learn is taken from (genesis_prime/character/tradeskill/tradeskill_trainer).
-/// The client has one interaction at a time, so one result sets both.
-pub type Window {
+/// The window the player has open: a vendor's, which a purchase is made from
+/// (genesis_prime/character/vendor/vendor_purchase), a tradeskill trainer's, which a learn
+/// is taken from (genesis_prime/character/tradeskill/tradeskill_trainer), or a crafting
+/// station's, which the client opens on its own and which no request of the server
+/// uses. The client has one interaction at a time, so the player holds one window.
+pub type OpenWindow {
   /// The vendor's window is open on this unit.
-  Opens(opened: vendor.Opened)
+  Vendor(opened: vendor.Opened)
   /// The tradeskill trainer's window is open on this unit.
-  OpensTrainer(opened: tradeskill_trainer.Opened)
+  Trainer(opened: tradeskill_trainer.Opened)
+  /// The crafting station's window is open on this unit.
+  Station(unit_id: Int)
+}
+
+/// What a message does to the window the player has open.
+pub type Window {
+  /// This window is open.
+  Opens(opened: OpenWindow)
   /// The player has no window open.
   Closes
   /// The window is as it was.
   Keeps
+}
+
+/// The vendor's window of the held window, if the held window is a vendor's.
+pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
+  case window {
+    Some(Vendor(opened:)) -> Some(opened)
+    Some(Trainer(..)) | Some(Station(..)) | None -> None
+  }
+}
+
+/// The trainer's window of the held window, if the held window is a trainer's.
+pub fn trainer_of(
+  window window: Option(OpenWindow),
+) -> Option(tradeskill_trainer.Opened) {
+  case window {
+    Some(Trainer(opened:)) -> Some(opened)
+    Some(Vendor(..)) | Some(Station(..)) | None -> None
+  }
+}
+
+/// The window after a message: what the message says, or the window as it was.
+pub fn after(
+  window window: Window,
+  held held: Option(OpenWindow),
+) -> Option(OpenWindow) {
+  case window {
+    Opens(opened:) -> Some(opened)
+    Closes -> None
+    Keeps -> held
+  }
 }
 
 /// The effects of a message, what it does to the vendor window and the reasons now
@@ -184,6 +240,9 @@ type Declined {
   TooFar(unit_id: Int)
   NotATrainer(unit_id: Int, creature_id: Creature2Id)
   BelowTrainerLevel(unit_id: Int, level: Int)
+  NotAStation(unit_id: Int, creature_id: Creature2Id)
+  BelowStationLevel(unit_id: Int, level: Int)
+  NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   KindNotTaken(kind: Int)
 }
 
@@ -233,6 +292,9 @@ const vendor_kind = 0x31
 /// The kind of a request to open a tradeskill trainer's window (`0x1403a71f0`).
 pub const trainer_kind = 43
 
+/// The kind of a request to open a crafting station's window (`0x140479560.station_kind`).
+pub const station_kind = 44
+
 /// The lowest level at which the client marks a unit with the trainer kind
 /// (`0x140479560.trainer_kinds`).
 pub const trainer_level = 10
@@ -253,6 +315,10 @@ const vendor_too_far = 17
 /// Vendor_Vendor_Disposition, the client's code for a vendor Hostile to the player.
 const vendor_disposition = 62
 
+/// The Tradeskill flags of a crafting profession: bit 4 (circuit board) or bit 8 (coordinate)
+/// (`0x1403a0e80`).
+const crafting_flags = 12
+
 /// The edge to edge distance a request is answered within: 6.0 for a quest kind
 /// (`0x1403ad690`) and for the vendor kind (`0x140c48160`, entry 0x31), and the 3.0 a
 /// request may add (`opcode.0x7ea`).
@@ -269,6 +335,7 @@ pub fn take(
   vendors vendors: Vendors,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
+  tradeskills tradeskills: List(HeldTradeskill),
   logged logged: Set(String),
 ) -> Taken {
   case asked {
@@ -310,10 +377,12 @@ pub fn take(
                 effects: [
                   OpenVendor(unit_id: request.unit_id, vendor: opened),
                 ],
-                window: Opens(opened: vendor.Opened(
-                  unit_id: request.unit_id,
-                  vendor: opened,
-                )),
+                window: Opens(
+                  opened: Vendor(opened: vendor.Opened(
+                    unit_id: request.unit_id,
+                    vendor: opened,
+                  )),
+                ),
                 logged:,
               )
             Error(refusal) -> vendor_refused_with(refusal:, logged:)
@@ -323,7 +392,29 @@ pub fn take(
             trainer_opened(unit_id: request.unit_id, player:, facts:, tables:)
           {
             Ok(opened) ->
-              Taken(effects: [], window: OpensTrainer(opened:), logged:)
+              Taken(
+                effects: [],
+                window: Opens(opened: Trainer(opened:)),
+                logged:,
+              )
+            Error(declined) -> declined_with(declined:, logged:)
+          }
+        kind, _ if kind == station_kind ->
+          case
+            station_opened(
+              unit_id: request.unit_id,
+              player:,
+              facts:,
+              tables:,
+              tradeskills:,
+            )
+          {
+            Ok(Nil) ->
+              Taken(
+                effects: [],
+                window: Opens(opened: Station(unit_id: request.unit_id)),
+                logged:,
+              )
             Error(declined) -> declined_with(declined:, logged:)
           }
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
@@ -410,6 +501,7 @@ pub type Click {
   TalkClick
   VendorClick
   TrainerClick
+  StationClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -428,7 +520,7 @@ pub type ClickRefused(own) {
 /// the order of the rest and in whether a static object may be clicked:
 /// - the vendor's order is the client's CheckInteractionTarget (`opcode.0x7ea`): a creature
 ///   only, then the row (`own`), alive, the reach, not Hostile;
-/// - the quest and trainer kinds, which the client sends only for a unit that passes each
+/// - the quest, trainer and station kinds, which the client sends only for a unit that passes each
 ///   check (`0x1403e85d0.interaction_check`), are checked alive, not Hostile, the row, the
 ///   reach, for a creature or a static object.
 /// `reach` says whether the distance is checked: a trade with a range of its own skips it.
@@ -448,6 +540,7 @@ pub fn click_check(
     unit_facts.Creature(talkable:), _ -> Ok(talkable)
     unit_facts.Object(talkable:), TalkClick
     | unit_facts.Object(talkable:), TrainerClick
+    | unit_facts.Object(talkable:), StationClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer, _ ->
       Error(ClickNotACreature)
@@ -488,7 +581,7 @@ pub fn click_check(
       use _ <- result.try(not_hostile())
       Ok(#(talkable, found))
     }
-    TalkClick | TrainerClick -> {
+    TalkClick | TrainerClick | StationClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -552,6 +645,66 @@ fn trainer_opened(
     unit_id:,
     listed: tradeskill_trainer.listed(tables:, trainer_column: column),
   ))
+}
+
+/// The station window the player may open: the unit is a shown creature or static object that
+/// is alive, not Hostile to the player, whose row holds a station column, for a player of at
+/// least the level the client marks a station from, who holds an active tradeskill that
+/// fits the station (`fits_station`), within reach. The station's tradeskill is not compared
+/// with a recipe's: the client does not either (`interaction.gaps`).
+fn station_opened(
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+  tradeskills tradeskills: List(HeldTradeskill),
+) -> Result(Nil, Declined) {
+  click_check(
+    click: StationClick,
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+    reach: CheckReach,
+    own: fn(talkable) {
+      let creature_id = talkable.creature_id
+      let station =
+        spawn.row_of_spawned(tables:, creature_id:).trade_skill_id_station
+      use <- bool.guard(
+        when: station == 0,
+        return: Error(NotAStation(unit_id:, creature_id:)),
+      )
+      use <- bool.guard(
+        when: player.level < trainer_level,
+        return: Error(BelowStationLevel(unit_id:, level: player.level)),
+      )
+      use <- bool.guard(
+        when: !fits_station(tables:, station:, tradeskills:),
+        return: Error(NoStationTradeskill(unit_id:, creature_id:, station:)),
+      )
+      Ok(Nil)
+    },
+  )
+  |> result.map(fn(_) { Nil })
+  |> result.map_error(declined_by(refused: _, unit_id:))
+}
+
+/// Whether one of the player's active tradeskills fits a station (`0x1403a0e80`): its
+/// Tradeskill row has bit 4 or 8 of the flags, and the station is -1 or the tradeskill's id.
+fn fits_station(
+  tables tables: table_store.Tables,
+  station station: Int,
+  tradeskills tradeskills: List(HeldTradeskill),
+) -> Bool {
+  list.any(tradeskills, fn(held) {
+    held.active
+    && case tradeskill.get(tables:, id: TradeskillId(held.tradeskill_id)) {
+      Ok(row) ->
+        int.bitwise_and(row.flags, crafting_flags) != 0
+        && { station == -1 || station == held.tradeskill_id }
+      Error(Nil) -> False
+    }
+  })
 }
 
 /// Whether the unit, standing at `place`, is within reach of the player: the distance
@@ -740,6 +893,9 @@ fn reason_of(declined declined: Declined) -> String {
     TooFar(..) -> "too far"
     NotATrainer(..) -> "not a trainer"
     BelowTrainerLevel(..) -> "below trainer level"
+    NotAStation(..) -> "not a station"
+    BelowStationLevel(..) -> "below station level"
+    NoStationTradeskill(..) -> "no station tradeskill"
     KindNotTaken(kind:) -> "kind " <> int.to_string(kind)
   }
 }
@@ -806,6 +962,29 @@ fn describe(declined declined: Declined) -> String {
       <> int.to_string(level)
       <> "): the client marks a trainer with kind 43 only from level "
       <> int.to_string(trainer_level)
+    NotAStation(unit_id:, creature_id:) ->
+      "0x07EA kind 44 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " has no station: the client marks no such unit with kind 44"
+    BelowStationLevel(unit_id:, level:) ->
+      "0x07EA kind 44 names unit "
+      <> int.to_string(unit_id)
+      <> ", but the player is below level "
+      <> int.to_string(trainer_level)
+      <> " (level "
+      <> int.to_string(level)
+      <> "): the client marks a station with kind 44 only from level "
+      <> int.to_string(trainer_level)
+    NoStationTradeskill(unit_id:, creature_id:, station:) ->
+      "0x07EA kind 44 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " has station "
+      <> int.to_string(station)
+      <> ", but the player holds no active crafting tradeskill that fits it: the client marks no such unit with kind 44"
     KindNotTaken(kind:) ->
       "0x07EA kind "
       <> int.to_string(kind)
@@ -827,6 +1006,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Trainer window",
       missing: "a click on a class trainer (a creature whose trainerClassIdMask is not 0) is not answered, and the interaction kind the client sends for it is not recorded: the request is logged and no window opens",
+    ),
+    gap.Entry(
+      area: "Station window",
+      missing: "a comparison of the station's tradeskill with the recipe's: the server holds the window for any matching active tradeskill, as the client's click test does (0x1403a0e80)",
+    ),
+    gap.Entry(
+      area: "Station window",
+      missing: "the item location 5 (96 slots, 0x1403faa60) has no name and no step builds it",
     ),
   ]
 }
