@@ -153,6 +153,7 @@ fn window_after(
       vendors: vendor_support.stocking(creature_ids: [74_812]),
       offers: fn(_) { interaction.Offered },
       talk_targets: fn(_, _) { False },
+      tradeskills: [],
       logged: set.new(),
     )
   taken.window
@@ -177,10 +178,12 @@ pub fn an_opened_vendor_is_held_and_any_other_interaction_answer_clears_it_test(
       message_id: interaction_request.message_id,
       body: request_body(unit_id: walker_unit, kind: 0x31),
     )
-    == interaction.Opens(opened: vendor.Opened(
-      unit_id: walker_unit,
-      vendor: walkers,
-    ))
+    == interaction.Opens(
+      opened: interaction.Vendor(vendor.Opened(
+        unit_id: walker_unit,
+        vendor: walkers,
+      )),
+    )
     as "opcode.0x7ea: a vendor request the client's check accepts opens the window the 0xBE needs"
   let closes = [
     #(
@@ -667,6 +670,7 @@ fn clicked_by_kind(kind kind: Int, setup setup: Setup) -> interaction.Taken {
     }),
     offers: fn(_) { interaction.Offered },
     talk_targets: fn(_, _) { setup.quest },
+    tradeskills: [],
     logged: set.new(),
   )
 }
@@ -943,7 +947,7 @@ fn assert_opens(kind kind: Int, setup setup: Setup) -> Nil {
     0x31, [interaction.OpenVendor(unit_id:, ..)], interaction.Opens(..) -> {
       assert unit_id == trainers.unit
     }
-    43, [], interaction.OpensTrainer(..) -> Nil
+    43, [], interaction.Opens(opened: interaction.Trainer(..)) -> Nil
     _, _, _ ->
       panic as { "kind " <> int.to_string(kind) <> ": a good click opens" }
   }

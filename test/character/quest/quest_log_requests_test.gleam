@@ -612,6 +612,7 @@ fn talked_to_walker_as(
     vendors: vendor_support.stocking(creature_ids: []),
     offers: fn(creature) { quest.offers(tables:, asker: held, creature:) },
     talk_targets: fn(_, _) { False },
+    tradeskills: [],
     logged: logged,
   )
 }

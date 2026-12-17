@@ -20,10 +20,10 @@
 
 import genesis_prime/character/character
 import genesis_prime/character/character_rule.{Log}
-import genesis_prime/character/interaction.{Closes, OpensTrainer}
+import genesis_prime/character/interaction.{Opens, Trainer}
 import genesis_prime/character/tradeskill/tradeskill_trainer.{Opened}
 import genesis_prime/data/table/id.{TradeskillId}
-import genesis_prime/platform/step/step.{LogDebug, LogWarning}
+import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import gleam/list
 import gleam/option.{None, Some}
@@ -60,17 +60,11 @@ fn click(
   )
 }
 
-/// Asserts the request is declined: one warning that holds each of the words, and no window.
 fn assert_declined(
   taken taken: interaction.Taken,
   words words: List(String),
 ) -> Nil {
-  let assert [interaction.Log(level: LogWarning, text:)] = taken.effects
-    as "a declined request is one warning the first time its reason is met"
-  list.each(words, fn(word) {
-    assert string.contains(text, word) as { "the warning names " <> word }
-  })
-  assert taken.window == Closes as "a declined request leaves no window open"
+  trainers.assert_declined(taken:, words:, why: "a declined request")
 }
 
 pub fn a_trainer_click_opens_the_window_for_a_player_of_level_10_in_reach_test() -> Nil {
@@ -100,10 +94,9 @@ pub fn a_trainer_click_opens_the_window_for_a_player_of_level_10_in_reach_test()
           <> ": the client opens its own window, so the server answers nothing"
         }
       assert taken.window
-        == OpensTrainer(opened: Opened(
-          unit_id: trainers.unit,
-          listed: listed(ids:),
-        ))
+        == Opens(
+          opened: Trainer(Opened(unit_id: trainers.unit, listed: listed(ids:))),
+        )
         as {
           why
           <> ": the window is held on the unit with the tradeskills it lists"
@@ -168,10 +161,12 @@ pub fn a_trainer_click_by_a_player_hostile_to_the_trainer_is_declined_test() -> 
   let taken =
     click(creature_id: trainers.trixion, gap: 1.0, faction: Dominion, level: 10)
   assert taken.window
-    == OpensTrainer(opened: Opened(
-      unit_id: trainers.unit,
-      listed: listed(ids: the_nine),
-    ))
+    == Opens(
+      opened: Trainer(Opened(
+        unit_id: trainers.unit,
+        listed: listed(ids: the_nine),
+      )),
+    )
     as "a trainer that is not Hostile to the Dominion player opens"
 }
 
@@ -185,10 +180,12 @@ pub fn a_trainer_click_out_of_reach_is_declined_test() -> Nil {
       level: 10,
     )
   assert opens.window
-    == OpensTrainer(opened: Opened(
-      unit_id: trainers.unit,
-      listed: listed(ids: the_nine),
-    ))
+    == Opens(
+      opened: Trainer(Opened(
+        unit_id: trainers.unit,
+        listed: listed(ids: the_nine),
+      )),
+    )
     as "a gap just inside 9.0 opens"
   list.each([reach +. 0.1, 40.0], fn(gap) {
     assert_declined(
@@ -243,7 +240,7 @@ pub fn a_declined_trainer_click_closes_any_open_window_and_logs_once_test() -> N
   let hostile =
     trainers.picture(creature_id: trainers.thorpe, gap: 1.0, alive: True)
   let trainer_window =
-    Some(Opened(unit_id: trainers.unit, listed: listed(ids: [13])))
+    Some(Trainer(Opened(unit_id: trainers.unit, listed: listed(ids: [13]))))
   let debug_lines = fn(outs) {
     list.filter(outs, fn(out) {
       case out {
@@ -256,7 +253,7 @@ pub fn a_declined_trainer_click_closes_any_open_window_and_logs_once_test() -> N
   let vendor_open =
     character.State(
       ..entered.character,
-      vendor: vendor_support.walkers_window(),
+      window: option.map(vendor_support.walkers_window(), interaction.Vendor),
     )
   let #(after, outs) =
     trainers.clicked(
@@ -266,24 +263,22 @@ pub fn a_declined_trainer_click_closes_any_open_window_and_logs_once_test() -> N
       kind: trainers.kind,
       picture: far,
     )
-  assert after.vendor == None
-    as "a refused trainer click closes the vendor window"
-  assert after.trainer == None as "and opens no trainer window"
+  assert after.window == None
+    as "a refused trainer click closes the vendor window and opens no trainer window"
   let assert [first] = driver.warnings(outs)
     as "the first refusal of a reason is one warning"
   assert string.contains(first, "too far") as "the warning names the reason"
   // A trainer window is open: the same refusal closes it, and a reason met before is a debug line.
   let #(again, outs) =
     trainers.clicked(
-      state: character.State(..after, trainer: trainer_window),
+      state: character.State(..after, window: trainer_window),
       rules:,
       unit_id: trainers.unit,
       kind: trainers.kind,
       picture: far,
     )
-  assert again.trainer == None
-    as "a refused trainer click closes the trainer window"
-  assert again.vendor == None as "and opens no vendor window"
+  assert again.window == None
+    as "a refused trainer click closes the trainer window and opens no vendor window"
   assert driver.warnings(outs) == []
     as "the same reason a second time is not a warning"
   let assert [Log(level: LogDebug, text: second)] = debug_lines(outs)
