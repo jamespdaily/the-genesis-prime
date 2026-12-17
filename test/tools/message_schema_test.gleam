@@ -760,7 +760,8 @@ pub fn the_real_unions_state_where_the_client_refuses_their_tags_test() -> Nil {
   let assert Ok(schema) = message_schema.parse(text) as "the real schema parses"
   // Each union's own `evidence` fact gives its bound: opcode.0x247 (type above
   // 35 fails the read), 0x140c1f070 and opcode.0x637 (kinds 0 to 29),
-  // 0x140085ca0 (chat type above 11 fails), 0x140094890 (tags 2 and 3 fail),
+  // 0x140c1ed80 (a /who term kind above 8 fails), 0x140085ca0 (chat type above
+  // 11 fails), 0x140094890 (tags 2 and 3 fail),
   // 0x140096230 (form 3 refuses), opcode.0x938 (all 32 stats are read).
   assert list.map(schema.unions, fn(union) { #(union.name, union.refused_from) })
     == [
@@ -768,6 +769,7 @@ pub fn the_real_unions_state_where_the_client_refuses_their_tags_test() -> Nil {
       #("movement_command", 30),
       #("relayed_movement", 30),
       #("start_movement", 30),
+      #("who_term", 9),
       #("chat_format", 12),
       #("spell_effect_result", 2),
       #("unit_stat_change", 32),

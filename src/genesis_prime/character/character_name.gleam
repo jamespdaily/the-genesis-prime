@@ -16,6 +16,7 @@
 //// the store is asked.
 
 import genesis_prime/data/ascii
+import genesis_prime/shared/player/name_fold
 import gleam/list
 import gleam/string
 
@@ -25,10 +26,11 @@ pub const listed_letters =
   "ÀÁÂÄÆÇÈÉÊËÌÍÎÏÑÒÓÔÖÙÚÛÜÝßàáâäæçèéêëìíîïñòóôöùúûüýÿŒœŸ"
 
 /// The name folded as the database's unique index folds it (migration 0005,
-/// ICU's `lower`), which is how two names that differ only in case are one name.
-/// A test compares it with the database's fold for every letter the rule takes.
+/// ICU's `lower`), which is how two names that differ only in case are one name
+/// (`name_fold.fold`, which the shared rules call too). A test compares it with the
+/// database's fold for every letter the rule takes.
 pub fn fold(name name: String) -> String {
-  string.lowercase(name)
+  name_fold.fold(name:)
 }
 
 /// Whether a name follows text rule 0 (CheckTextRule 0x1403e1170): 5 to 30 characters, each a

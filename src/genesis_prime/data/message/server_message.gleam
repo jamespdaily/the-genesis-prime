@@ -265,6 +265,7 @@ import genesis_prime/data/message/unit_threat.{type UnitThreat}
 import genesis_prime/data/message/unit_title.{type UnitTitle}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
 import genesis_prime/data/message/whisper_failed.{type WhisperFailed}
+import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/world_loading_screen_shown.{
   type WorldLoadingScreenShown,
 }
@@ -320,6 +321,7 @@ pub type ServerMessage {
   WhisperFailed(message: WhisperFailed)
   ChatChannelJoined(message: ChatChannelJoined)
   ChatZoneNamed(message: ChatZoneNamed)
+  WhoResponse(message: WhoResponse)
   QuestSpellShortcut(message: QuestSpellShortcut)
   ItemAdded(message: ItemAdded)
   ItemCountChanged(message: ItemCountChanged)
@@ -644,6 +646,7 @@ pub fn decode(
     0x01BC ->
       decoded(body, message_id, chat_channel_joined.decode, ChatChannelJoined)
     0x01DA -> decoded(body, message_id, chat_zone_named.decode, ChatZoneNamed)
+    0x095A -> decoded(body, message_id, who_response.decode, WhoResponse)
     0x0176 ->
       decoded(body, message_id, quest_spell_shortcut.decode, QuestSpellShortcut)
     0x0111 -> decoded(body, message_id, item_added.decode, ItemAdded)
@@ -1018,6 +1021,7 @@ pub fn name(message: ServerMessage) -> String {
     WhisperFailed(..) -> "whisper_failed"
     ChatChannelJoined(..) -> "chat_channel_joined"
     ChatZoneNamed(..) -> "chat_zone_named"
+    WhoResponse(..) -> "who_response"
     QuestSpellShortcut(..) -> "quest_spell_shortcut"
     ItemAdded(..) -> "item_added"
     ItemCountChanged(..) -> "item_count_changed"
