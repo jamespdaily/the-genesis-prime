@@ -166,7 +166,7 @@ pub fn settings_over(
         table: process.new_name("who_table"),
         index: process.new_name("who_index"),
         index_shutdown_ms: 1500,
-        rows_call_ms: 1500,
+        rows_call_ms: ask_support.beyond_the_test_ms,
       ),
       world: world(),
       send_deadline_ms: ask_support.beyond_the_test_ms,

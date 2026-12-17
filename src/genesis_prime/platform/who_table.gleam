@@ -19,7 +19,9 @@
 //// answered at once, without that change: the two are sent by different processes, and the
 //// runtime orders only the signals of one sender. On one node the writer's `Apply` is in the
 //// table's mailbox before the writer's end can be seen by anyone, so the gap is open only
-//// where a caller asks while the writer is still ending; the restart's call does not close it.
+//// where a caller asks while the writer is still ending. The restart's call meets that case
+//// only when the old index's first `Apply` is still unread, and on one node that `Apply` is
+//// already in the table's mailbox.
 
 import genesis_prime/platform/service/service
 import genesis_prime/platform/who_index.{type Outgoing, type WhoRow, Put, Remove}

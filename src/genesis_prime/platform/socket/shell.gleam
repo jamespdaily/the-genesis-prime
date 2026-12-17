@@ -1184,7 +1184,7 @@ fn tell(
     step.WhoIndex | step.WhoTable ->
       runtime.log(
         LogError,
-        "a rule told the who list, which no connection does yet: a connection's tell to it has no route",
+        "a rule told the who list, and a connection's tell to it has no route",
         step.no_one,
       )
     step.Sessions

@@ -108,6 +108,17 @@ pub fn a_remove_deletes_the_row_test() -> Nil {
   event_wait.until("the table to hold only Ben's row", fn() {
     read(table:) == Ok([ben])
   })
+  // A remove of a character that holds no row changes nothing.
+  apply(Remove(character_id: 7))
+  apply(Put(row(character: 9, name: "Cy")))
+  event_wait.until(
+    "the table to hold Ben's row and Cy's, after the second remove",
+    fn() { read(table:) == Ok([ben, row(character: 9, name: "Cy")]) },
+  )
+  apply(Remove(character_id: 9))
+  event_wait.until("the table to hold only Ben's row again", fn() {
+    read(table:) == Ok([ben])
+  })
   // A put of a held character replaces its row, as the index's `Enter` of a changed row does.
   let leveled = row(character: 8, name: "Ben 2")
   apply(Put(leveled))
@@ -171,7 +182,10 @@ pub fn rows_waits_for_the_writers_end_test() -> Nil {
   let answered = process.new_subject()
   let _caller =
     process.spawn_unlinked(fn() {
-      process.send(answered, who_table.rows(table, within_ms: 5000))
+      process.send(
+        answered,
+        who_table.rows(table, within_ms: ask_support.beyond_the_test_ms),
+      )
     })
   let ended = process.monitor(writer)
   process.send(release, Nil)
@@ -187,7 +201,8 @@ pub fn rows_waits_for_the_writers_end_test() -> Nil {
 pub fn rows_with_no_writer_answers_at_once_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(table, _) = started()
-  assert who_table.rows(table, within_ms: 5000) == Ok([])
+  assert who_table.rows(table, within_ms: ask_support.beyond_the_test_ms)
+    == Ok([])
     as "no writer ever sent a change, so nothing is waited for"
   // A writer that has ended before the call is not waited for either.
   let anna = row(character: 7, name: "Anna")
@@ -198,7 +213,8 @@ pub fn rows_with_no_writer_answers_at_once_test() -> Nil {
   let ended = process.monitor(writer)
   process.send(release, Nil)
   let _reason = ask_support.ended(watched: ended, what: "the writer to end")
-  let assert Ok(rows) = who_table.rows(table, within_ms: 5000)
+  let assert Ok(rows) =
+    who_table.rows(table, within_ms: ask_support.beyond_the_test_ms)
     as "the writer has ended"
   assert sorted(rows) == [anna] as "the row of a writer that has ended is given"
 }
