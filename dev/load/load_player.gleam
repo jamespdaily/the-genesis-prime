@@ -33,6 +33,7 @@
 import bots/game_client
 import bots/login_client.{type Ports}
 import bots/socket_read
+import genesis_prime/data/message/character_list_entry.{type CharacterListEntry}
 import genesis_prime/data/message/create_character.{CreateCharacter}
 import genesis_prime/data/message/create_character_result
 import genesis_prime/data/message/create_result
@@ -400,6 +401,11 @@ pub fn list_characters(game: game_client.Game) -> Nil {
     game_client.read(game:, count: 5)
     as "0x097F, 0x0968, 0x0966, 0x0036 and 0x0117 answer 0x07E0"
   Nil
+}
+
+/// Asks for the character list as `list_characters` does and gives its characters.
+pub fn characters(_game: game_client.Game) -> List(CharacterListEntry) {
+  panic as "not built"
 }
 
 /// Creates the player's character from the CharacterCreation row `creation_id` with the look

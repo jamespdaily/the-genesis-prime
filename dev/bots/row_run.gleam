@@ -92,7 +92,7 @@ pub type Work =
 /// How a row ended: the path of the whole file written and the numbers in it, or why there
 /// is no file.
 pub type Outcome {
-  Wrote(path: String, measured: Measured)
+  Wrote(path: String, measured: Measured, frames_heard: Int)
   NotWritten(words: String)
 }
 
@@ -211,7 +211,7 @@ fn publish(
           )
         Ok(line) ->
           case write_row(dir:, key: row.key, line:) {
-            Ok(path) -> Wrote(path:, measured:)
+            Ok(path) -> Wrote(path:, measured:, frames_heard: 0)
             Error(error) ->
               NotWritten(
                 words: "the file of the row cannot be written: "

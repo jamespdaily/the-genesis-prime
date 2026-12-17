@@ -34,6 +34,11 @@ pub type Ports {
   Ports(sts_port: Int, auth_port: Int, game_port: Int)
 }
 
+/// The three ports of `--ports`, STS, auth and game in that order.
+pub fn read_ports(_text: String) -> Result(Ports, Nil) {
+  panic as "not built"
+}
+
 /// How long the client waits to connect to a listener on this machine, in
 /// milliseconds.
 const connect_ms = 5000
