@@ -470,7 +470,7 @@ pub fn due(
   }
 }
 
-/// What the entries a change added to the held list leave of the invites: a held invite from the
+/// What the entries a change added or retyped in the held list leave of the invites: a held invite from the
 /// character now listed is closed (result 3 for a friend, 2 for an ignore or a rival), and an
 /// invite this character sent to it is dropped with its watch.
 pub fn entries_changed(
@@ -478,9 +478,14 @@ pub fn entries_changed(
   before before: List(store.HeldFriendship),
   after after: List(store.HeldFriendship),
 ) -> #(Invites, List(Effect)) {
+  // An entry is new when the list had none about that character of that type: a retype in place
+  // keeps its id and makes a new entry of the other type.
   let added =
     list.filter(after, fn(entry) {
-      !list.any(before, fn(old) { old.friendship_id == entry.friendship_id })
+      !list.any(before, fn(old) {
+        old.other_character_id == entry.other_character_id
+        && old.friendship_type == entry.friendship_type
+      })
     })
   list.fold(added, #(invites, []), fn(done, entry) {
     let #(invites, effects) = done

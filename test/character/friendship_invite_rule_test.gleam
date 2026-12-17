@@ -1085,6 +1085,48 @@ pub fn friendship_rule_new_friend_drops_the_held_invite_from_that_character_test
     as "an entry the list held before closes nothing"
 }
 
+pub fn friendship_rule_retyped_entry_closes_the_held_invite_from_that_character_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _, own) = holding_one()
+  // The entry keeps its id and changes its type: a rival made an ignore.
+  let #(invites, effects) =
+    friend_invite.entries_changed(
+      invites: state.invites,
+      before: [
+        support.entry(
+          id: support.first_id + 1,
+          other: sender_number,
+          number: 3,
+          note: "",
+        ),
+      ],
+      after: [
+        support.entry(
+          id: support.first_id + 1,
+          other: sender_number,
+          number: 1,
+          note: "",
+        ),
+      ],
+    )
+  assert effects
+    == [
+      friend_invite.Send(frame: invite_removed_frame(id: 3)),
+      friend_invite.CancelsTimer(invite: 3),
+      friend_invite.Tell(
+        to: ConnectionId(8),
+        tell: friend_tell.Refused(
+          watch: invites_support.first_watch + 6,
+          inviter: sender_number,
+          invitee: own,
+          result: 2,
+        ),
+      ),
+    ]
+    as "an entry retyped to an ignore closes the held invite: 0x03BB, its timer, and the result 2 to its sender"
+  assert invites.held == [] as "the invite is no longer held"
+}
+
 /// The 0x03BB the client reads for the invite `id`.
 fn invite_removed_frame(id id: Int) -> Frame {
   Frame(
