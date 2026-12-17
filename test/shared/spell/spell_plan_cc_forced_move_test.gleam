@@ -322,12 +322,12 @@ pub fn every_knockback_pull_and_pushback_row_names_a_helper_with_a_throw_test() 
   }
   let readings = list.map(rows, fn(row) { #(row, read(row, False)) })
   let refused = list.filter(readings, fn(entry) { result.is_error(entry.1) })
-  // The plan refuses 50 of these rows for an apply prerequisite it does not read (types
-  // 177, 102 and 196) or a target prerequisite that reads the struck unit (type 15),
+  // The plan refuses 28 of these rows for an apply prerequisite it does not read (types
+  // 102 and 196) or a target prerequisite that reads the struck unit (type 15),
   // before it reaches the helper: read as a spell that throws by its own row, which
   // never reads the helper, each is refused the same.
-  assert list.length(refused) == 50
-    as "50 state rows are refused for their prerequisites"
+  assert list.length(refused) == 28
+    as "28 state rows are refused for their prerequisites"
   list.each(refused, fn(entry) {
     assert read(entry.0, True) == entry.1
       as "a refused row is refused for its prerequisites, never for its helper"
