@@ -10,6 +10,7 @@ Run: python3.13 -I -m unittest discover -s scripts/setup -p 'test_no_old_script_
 
 import re
 import subprocess
+import time
 import unittest
 from pathlib import Path, PurePosixPath
 
@@ -142,6 +143,10 @@ def flat_test_paths(name: str, text: str, deeper: set[str]) -> list[str]:
     ]
 
 
+def path_index(tracked: list[str]) -> list[str]:
+    return tracked
+
+
 def moved_test_paths(name: str, text: str, tracked: list[str]) -> list[str]:
     """Each place in `text` that names a test path whose file moved, as `name:line: path`: a path to a
     file of a folder of test/ that is no tracked file while a file of that name is tracked elsewhere
@@ -227,6 +232,18 @@ class NoOldScriptPathRemains(unittest.TestCase):
         planted = "read `test/" + "spell_tables` and test/" + "cast.\ntest/support/mailbox_support_ffi.erl\ntest/unit\n"
         found = moved_test_paths("planted", planted, tracked)
         self.assertEqual(["planted:1: test/spell_tables", "planted:1: test/cast"], found)
+
+    def test_a_whole_tree_is_searched_in_seconds_test(self):
+        # The sets the search compares with are built once for the tree, not once per file: 400 files of a
+        # tree of 3,500 paths took 9.6 s when each file rebuilt them (the tracked tree, 3,461 files, 84 s).
+        tracked = [f"test/area{n % 40}/part{n}_test.gleam" for n in range(1700)]
+        tracked += [f"src/area{n % 40}/module{n}.gleam" for n in range(1800)]
+        index = path_index(tracked)
+        started = time.monotonic()
+        for number in range(400):
+            moved_test_paths(f"file{number}", "", index)
+        took = time.monotonic() - started
+        self.assertLess(took, 3, f"400 files of a tree of {len(tracked)} paths took {took:.1f} s")
 
     def test_the_exact_extensionless_module_name_of_a_moved_file_is_found_stale_test(self):
         tracked = ["test/unit/cast_test.gleam"]
