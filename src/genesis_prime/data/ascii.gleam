@@ -17,6 +17,17 @@ pub fn is_letter(grapheme: String) -> Bool {
   in_ranges(grapheme, [#(0x41, 0x5A), #(0x61, 0x7A)])
 }
 
+/// The Latin-1 and Latin Extended letters of the client's text rules, beyond A to Z and a to z
+/// (`IsTextRuleLetter 0x1403e09d0`).
+pub const text_rule_letters =
+  "ÀÁÂÄÆÇÈÉÊËÌÍÎÏÑÒÓÔÖÙÚÛÜÝßàáâäæçèéêëìíîïñòóôöùúûüýÿŒœŸ"
+
+/// Whether the grapheme is a letter of the client's text rules (`InitTextRules 0x1403e0b60`,
+/// `CheckTextRule 0x1403e1170`): A to Z, a to z or one of `text_rule_letters`.
+pub fn is_text_rule_letter(grapheme: String) -> Bool {
+  is_letter(grapheme) || string.contains(text_rule_letters, grapheme)
+}
+
 /// Whether the grapheme is an ASCII letter or digit.
 pub fn is_alphanumeric(grapheme: String) -> Bool {
   in_ranges(grapheme, [#(0x30, 0x39), #(0x41, 0x5A), #(0x61, 0x7A)])

@@ -17,13 +17,12 @@
 
 import genesis_prime/data/ascii
 import genesis_prime/shared/player/name_fold
-import genesis_prime/shared/text_rule
 import gleam/list
 import gleam/string
 
 /// The Latin-1 and Latin Extended letters of the client's list, beyond A to Z
 /// and a to z (IsTextRuleLetter 0x1403e09d0).
-pub const listed_letters = text_rule.listed_letters
+pub const listed_letters = ascii.text_rule_letters
 
 /// The name folded as the database's unique index folds it (migration 0005,
 /// ICU's `lower`), which is how two names that differ only in case are one name
@@ -46,8 +45,6 @@ pub fn follows_rule_0(name name: String) -> Bool {
   && !string.starts_with(name, " ")
   && !string.ends_with(name, " ")
   && list.all(characters, fn(character) {
-    character == " "
-    || ascii.is_letter(character)
-    || string.contains(listed_letters, character)
+    character == " " || ascii.is_text_rule_letter(character)
   })
 }

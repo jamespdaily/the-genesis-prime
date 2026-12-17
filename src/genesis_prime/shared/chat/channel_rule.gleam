@@ -6,7 +6,6 @@ import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/platform/store/store.{type CharacterId, type ChatAnswer}
-import genesis_prime/shared/text_rule
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
@@ -187,8 +186,7 @@ fn fits_rule_10(name name: String) -> Bool {
   count >= 1
   && count <= name_most
   && list.all(characters, fn(character) {
-    ascii.is_alphanumeric(character)
-    || string.contains(text_rule.listed_letters, character)
+    ascii.is_digit(character) || ascii.is_text_rule_letter(character)
   })
 }
 
