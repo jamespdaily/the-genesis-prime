@@ -294,6 +294,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(
         character.Friendship(asked: friendship.AnswersInvite(message:)),
       )
+    client_message.FriendshipInvitesSeen(message:) ->
+      ByCharacter(
+        character.Friendship(asked: friendship.SeesInvites(message:)),
+      )
     client_message.FriendshipSetNote(message:) ->
       ByCharacter(character.Friendship(asked: friendship.SetsNote(message:)))
     client_message.FriendshipAddByIdentity(message:) ->

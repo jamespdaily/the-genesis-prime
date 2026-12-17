@@ -71,6 +71,9 @@ import genesis_prime/data/message/friendship_add_request.{
 import genesis_prime/data/message/friendship_invite_response.{
   type FriendshipInviteResponse,
 }
+import genesis_prime/data/message/friendship_invites_seen.{
+  type FriendshipInvitesSeen,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   type FriendshipRemoveByIdentity,
 }
@@ -242,6 +245,7 @@ pub type ClientMessage {
   FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
   FriendshipRemoveByName(message: FriendshipRemoveByName)
   FriendshipInviteResponse(message: FriendshipInviteResponse)
+  FriendshipInvitesSeen(message: FriendshipInvitesSeen)
   FriendshipSetNote(message: FriendshipSetNote)
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
   TitleShowRequest(message: TitleShowRequest)
@@ -474,6 +478,13 @@ pub fn decode(
         friendship_invite_response.decode,
         FriendshipInviteResponse,
       )
+    0x03BD ->
+      decoded(
+        body,
+        message_id,
+        friendship_invites_seen.decode,
+        FriendshipInvitesSeen,
+      )
     0x03C7 ->
       decoded(body, message_id, friendship_set_note.decode, FriendshipSetNote)
     0x03B3 ->
@@ -625,6 +636,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       friendship_remove_by_name.encode(message)
     FriendshipInviteResponse(message:) ->
       friendship_invite_response.encode(message)
+    FriendshipInvitesSeen(message:) -> friendship_invites_seen.encode(message)
     FriendshipSetNote(message:) -> friendship_set_note.encode(message)
     FriendshipAddByIdentity(message:) ->
       friendship_add_by_identity.encode(message)
@@ -734,6 +746,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipRemoveByIdentity(..) -> friendship_remove_by_identity.message_id
     FriendshipRemoveByName(..) -> friendship_remove_by_name.message_id
     FriendshipInviteResponse(..) -> friendship_invite_response.message_id
+    FriendshipInvitesSeen(..) -> friendship_invites_seen.message_id
     FriendshipSetNote(..) -> friendship_set_note.message_id
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
     TitleShowRequest(..) -> title_show_request.message_id
@@ -840,6 +853,7 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipRemoveByIdentity(..) -> "friendship_remove_by_identity"
     FriendshipRemoveByName(..) -> "friendship_remove_by_name"
     FriendshipInviteResponse(..) -> "friendship_invite_response"
+    FriendshipInvitesSeen(..) -> "friendship_invites_seen"
     FriendshipSetNote(..) -> "friendship_set_note"
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
     TitleShowRequest(..) -> "title_show_request"

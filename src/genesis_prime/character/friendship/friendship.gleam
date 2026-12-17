@@ -75,7 +75,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Friend invites",
-      missing: "the answers 1 and 3 to an invite (0x03BC): the rule logs each as unhandled and keeps the connection, so the invite stays held until its player declines it, accepts it or its timer ends it, and no entry is made from it. The accept (answer 0) stores one friend row for each character in one transaction; the client has no result for an accept the store refuses (the sender's login moved on, either side lists the pair as an ignore or a rival, the sender's list is full, the database refuses the write), so the server sends the result 7 to both players, naming the sender in the invited player's 0x03C4, and 11 for the invited player's own full list, marked guesses. A connection that ends while the store writes may leave both rows stored with the sender told the result 4 (offline) and its list unchanged until its next login. The server's other own choices, marked guesses: an invite waits 300 seconds; an invite to a character the sender ignores gets the result 21 and to one the sender lists as a rival the result 18; a sender whom the invited player ignores gets the result 2; an invited player who holds 100 invites gets 16 sent to the sender; a second invite to a player whose first invite is waiting gets 16; a sender with 20 invites that wait gets the result 9, and so does an invite whose number is at the bound of 1,000,000,000; the sender gets 17 once the invited side holds the invite; an invite from a sender whose invite the player holds replaces it, even at 100 invites, with the removal of the old one for the client and no tell to the first invite's sender; a sender whom the player later ignores, rivals or lists as a friend loses its invite, with 2 for an ignore or rival and 3 for a friend told to that sender; the invite that waits at the end of its timer gets 8; the days of the 0x03BA are the wait in days as a float32; an invite for a player who left the world, or whose connection ended, gets the result 4",
+      missing: "the answers 1 and 3 to an invite (0x03BC): the rule logs each as unhandled and keeps the connection, so the invite stays held until its player declines it, accepts it or its timer ends it, and no entry is made from it. The accept (answer 0) stores one friend row for each character in one transaction; the client has no result for an accept the store refuses (the sender's login moved on, either side lists the pair as an ignore or a rival, the sender's list is full, the database refuses the write), so the server sends the result 7 to both players, naming the sender in the invited player's 0x03C4, and 11 for the invited player's own full list, marked guesses. A connection that ends while the store writes may leave both rows stored with the sender told the result 4 (offline) and its list unchanged until its next login. The invites seen (0x03BD) are taken and change nothing, as the client's code shows no use of them on the server. The server's other own choices, marked guesses: an invite waits 300 seconds; an invite to a character the sender ignores gets the result 21 and to one the sender lists as a rival the result 18; a sender whom the invited player ignores gets the result 2; an invited player who holds 100 invites gets 16 sent to the sender; a second invite to a player whose first invite is waiting gets 16; a sender with 20 invites that wait gets the result 9, and so does an invite whose number is at the bound of 1,000,000,000; the sender gets 17 once the invited side holds the invite; an invite from a sender whose invite the player holds replaces it, even at 100 invites, with the removal of the old one for the client and no tell to the first invite's sender; a sender whom the player later ignores, rivals or lists as a friend loses its invite, with 2 for an ignore or rival and 3 for a friend told to that sender; the invite that waits at the end of its timer gets 8; the days of the 0x03BA are the wait in days as a float32; an invite for a player who left the world, or whose connection ended, gets the result 4",
     ),
     gap.Entry(
       area: "Friend entries",
@@ -176,6 +176,31 @@ pub type Plan {
   /// The client's answer to an invite: the invite rule (genesis_prime/character/friendship/friend_invite)
   /// takes it, as only it holds the invites.
   Answers(message: FriendshipInviteResponse)
+}
+
+/// The most invite ids the client's sender puts in one 0x03BD (opcode.0x3bd: it sends only when
+/// its queue's last index is below 254).
+const most_invites_seen = 254
+
+/// The client's 0x03BD: the ids the client's list has shown. The client's code shows no use of
+/// them on the server, so they change nothing; a count the client's sender cannot send is
+/// logged.
+fn invites_seen(message message: FriendshipInvitesSeen) -> Plan {
+  let count = list.length(message.invite_ids)
+  case count > most_invites_seen {
+    True ->
+      Settled(effects: [
+        Log(
+          level: LogWarning,
+          text: "the list of invites seen names "
+            <> int.to_string(count)
+            <> " ids, more than the "
+            <> int.to_string(most_invites_seen)
+            <> " the client's sender puts in one message",
+        ),
+      ])
+    False -> Settled(effects: [])
+  }
 }
 
 /// What the rule does with the answer to the find of the name.
@@ -355,7 +380,7 @@ pub fn plan(
   case asked {
     SetsNote(message:) -> set_note(message:, own_realm:, held:)
     AnswersInvite(message:) -> Answers(message:)
-    SeesInvites(..) -> panic as "the invites seen are not read"
+    SeesInvites(message:) -> invites_seen(message:)
     AddByName(message:) ->
       with_mark(asked:, number: message.friendship_type, then: fn(mark) {
         add_by_name(message:, mark:, own_realm:, realm_name:)

@@ -363,11 +363,11 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
 /// taken inside 0x038C with the player in the world (opcode.0x3b4, opcode.0x3c1, opcode.0x3c2:
 /// the client sends each from inside 0x038C like every message of the world), and so does the
 /// unlock of a path; so do the answer to an invite, the note and the add by identity
-/// (opcode.0x3bc, opcode.0x3c7, opcode.0x3b3). Their owner is checked with every other row's, in
+/// (opcode.0x3bc, opcode.0x3c7, opcode.0x3b3) and the invites seen (opcode.0x3bd). Their owner is checked with every other row's, in
 /// `routing_rows_name_their_owner_test`.
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each([0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03C7, 0x03B3], fn(message_id) {
+  list.each([0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3], fn(message_id) {
     let named = "0x" <> int.to_base16(message_id)
     assert routing.route(AtWorld, InsideWorldMessage, message_id)
       == Ok(routing.Friendship)
@@ -530,6 +530,7 @@ const owners = [
   #(InsideWorldMessage, 0x03C1, Character, []),
   #(InsideWorldMessage, 0x03C2, Character, []),
   #(InsideWorldMessage, 0x03BC, Character, []),
+  #(InsideWorldMessage, 0x03BD, Character, []),
   #(InsideWorldMessage, 0x03C7, Character, []),
   #(InsideWorldMessage, 0x03B3, Character, []),
   // The request for the reward rotation of a content type reads no unit fact: the character's

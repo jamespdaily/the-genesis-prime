@@ -649,7 +649,7 @@ fn messages() -> EngineDeclaration {
       ),
       Missing(
         type_number: 0x03BC,
-        reason: "the answer to an invite is logged and not carried out, so the invite stays in the player's list",
+        reason: "the answers 1 and 3 to an invite are logged and not carried out, so the invite stays in the player's list",
         fact_key: "opcode.0x3bc",
       ),
       Missing(

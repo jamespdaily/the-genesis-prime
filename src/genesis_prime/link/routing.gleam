@@ -69,6 +69,7 @@ import genesis_prime/data/message/frame_time_report
 import genesis_prime/data/message/friendship_add_by_identity
 import genesis_prime/data/message/friendship_add_request
 import genesis_prime/data/message/friendship_invite_response
+import genesis_prime/data/message/friendship_invites_seen
 import genesis_prime/data/message/friendship_remove_by_identity
 import genesis_prime/data/message/friendship_remove_by_name
 import genesis_prime/data/message/friendship_set_note
@@ -827,6 +828,14 @@ const table = [
   ),
   Row(
     friendship_invite_response.message_id,
+    InsideWorldMessage,
+    Friendship,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    friendship_invites_seen.message_id,
     InsideWorldMessage,
     Friendship,
     Character,

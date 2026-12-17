@@ -559,7 +559,7 @@ pub const unit_fact_features = [
   #("character/ability/limited_action_set", [0x00B1]),
   #("character/info/info", [0x0597]),
   #("character/friendship/friendship", [
-    0x03B3, 0x03B4, 0x03BC, 0x03C1, 0x03C2, 0x03C7,
+    0x03B3, 0x03B4, 0x03BC, 0x03BD, 0x03C1, 0x03C2, 0x03C7,
   ]),
   #("character/path_window", [0x06BD, 0x06B2]),
   #("character/daily_login", [0x078F]),

@@ -58,6 +58,9 @@ import genesis_prime/data/message/friendship_invite_answer
 import genesis_prime/data/message/friendship_invite_response.{
   FriendshipInviteResponse,
 }
+import genesis_prime/data/message/friendship_invites_seen.{
+  FriendshipInvitesSeen,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
@@ -345,6 +348,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.FriendshipInviteResponse(message: FriendshipInviteResponse(
         invite_id: 77,
         response: friendship_invite_answer.Decline,
+      )),
+    ),
+    #(
+      0x03BD,
+      client_message.FriendshipInvitesSeen(message: FriendshipInvitesSeen(
+        invite_ids: [77, 78],
       )),
     ),
     #(
