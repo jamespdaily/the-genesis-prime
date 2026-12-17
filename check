@@ -39,16 +39,21 @@
 #                         starts nothing, as `scope` does.
 #        ./check ci-only BASE
 #                         the CI-only checks (below) that the files changed since the commit
-#                         BASE select: test_check_script when check, scripts/setup or the
-#                         workflow changed; the slow tool tests (test_no_old_script_path_remains,
-#                         test_merge_when_green, test_repeat_tests) when check or a file of
-#                         scripts changed; the client rows test (./check part client-suite)
-#                         when test/fixture/client_tables changed; scripts/workflow/run_tests on
-#                         each changed test/**/*_test.gleam that exists. It runs them beside each
-#                         other, prints a `ci-only: NAME because PATH` line for each, and ends
-#                         with `check passed (ci-only)` or `check FAILED: NAMES`. When no changed
-#                         file selects one it prints a single `ci-only:` line, starts nothing and
-#                         exits 0. It runs no setup check, no database and no watchdog.
+#                         BASE select, run as the parts of a part run are: the watchdog, the whole
+#                         setup check, gleam-build first where a selected check starts the built
+#                         code, the checks beside each other, the summary, and `check passed
+#                         (ci-only)` or `check FAILED: NAMES`. A row of ci_only_triggers names the
+#                         paths a check reads: the slow Python tests (quick_python_slow below, each
+#                         named by its module) when check or a file of scripts changed, and
+#                         the paths each reads besides (test_check_script: the workflow, the client
+#                         scripts it copies, the shard tests, the client fixtures; test_repeat_tests:
+#                         the workflow and the test runner); client-suite when the client's tables
+#                         or the scripts of the client suite changed; changed-tests, each changed
+#                         test/**/*_test.gleam that exists, on the built code. The one gap is the
+#                         import closure of the bot test, which test_check_script reads through
+#                         src, dev and test: a change there selects nothing, and CI's tools job
+#                         finds it. When no changed file selects a check it prints a single
+#                         `ci-only:` line, starts nothing and exits 0. Its budget is ci_only_budget.
 #
 # A part run starts as the full check does (the watchdog, then the whole setup check,
 # which when it fails runs nothing else), decides no scope and runs no branch-current:
@@ -275,7 +280,7 @@
 # refused; nor does a light-scope check, whose parts are CI's fast legs. The two others:
 # generated-tables (above, skipped where GENESIS_NO_CLIENT=1 and `./check part generated-tables`
 # runs it alone), and quick-python, every Python test module of scripts/setup, scripts/workflow
-# and scripts/data but the four that take over 20 s (quick_python_slow below), and the fact
+# and scripts/data (quick_python_folders, the tools job's) but the three that take over 20 s (quick_python_slow below), and the fact
 # checker's own tests, three at a time; a run that finds no module fails. It is a part of
 # ./check fast only, so `./check part quick-python` is refused too. The module
 # scripts/setup/test_whole_data_tag.py is one of them: a test that uses whole_data.sweep without
@@ -291,7 +296,7 @@
 #   scope: 11 s, measured 11 s in run 49950808631, plumbing: it chooses the legs from ./check scope
 #   check: 12 s, measured 11 s in run 49950808631, plumbing: it passes only when every leg of the part job passed
 #   warm-caches: 0 s, measured 0 s in run 49950808631, plumbing: on a push to main it saves the Gleam build cache
-#   tools: 420 s, measured 412 s in run 49950808631, the tests of the scripts in full, of which ./check fast runs the quick ones; test_check_script alone takes 527 s on a laptop
+#   tools: 420 s, measured 412 s in run 49950808631, the tests of the scripts in full, of which ./check fast runs the quick ones; test_check_script alone takes 527 s on a laptop; two more steps stay in CI: scripts/data/migration_base.py (a migration of the base changed, which needs the base commit of the pull request) and scripts/workflow/cited_things.py (guidance that cites a thing that does not exist, whose check of an open issue needs a GitHub token)
 #   repeat: 360 s, measured 360 s in run 49950808631, the added or changed test files run again to find a test that fails on some runs
 #   gleam-test: 710 s, measured 704 s in run 49950808631, the whole suite in three shards, of which ./check fast runs the three tags
 #   real-start: 160 s, measured 152 s in run 49950808631, the real server's boot with a bot: a minute of wall time that no loop can wait for
@@ -337,7 +342,7 @@ started=$(date +%s)
 full_parts="format gleam-build glinter generated-tables gleam-test real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep real-tables world-data literal-area migrations squirrel client-suite fact-checker"
 
 # The parts that start the code gleam-build built (run_built), in the order the chain starts them.
-built_parts="glinter gap-tests code-rule-tests registry-tests generated-tables squirrel real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep real-tables world-data gleam-test"
+built_parts="glinter gap-tests code-rule-tests registry-tests changed-tests generated-tables squirrel real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep real-tables world-data gleam-test"
 
 # in_list WORD LIST: succeeds when WORD is one of the words of LIST.
 in_list() {
@@ -430,8 +435,13 @@ fast_budget=${GENESIS_CHECK_FAST_BUDGET_SECONDS:-62}
 # was chosen.
 default_idle_window=120
 cpu_noise_hundredths=${GENESIS_CHECK_CPU_NOISE_HUNDREDTHS:-50}
+# The budget of ./check ci-only: its slowest check, test_check_script, takes 527 s on a laptop (the
+# tools row of the header), times 1.25, rounded up.
+ci_only_budget=${GENESIS_CHECK_CI_ONLY_BUDGET_SECONDS:-659}
 if [ "$mode" = fast ]; then
   budget=$fast_budget
+elif [ "$mode" = ci-only ]; then
+  budget=$ci_only_budget
 fi
 
 client_scripts=.claude/skills/decoding-the-client/scripts
@@ -701,31 +711,97 @@ if [ "$mode" = bot-scope ]; then
   exit 1
 fi
 
-# ./check ci-only BASE: runs the CI-only checks (the header lists them) that the files the working
-# tree changes since BASE select, each beside the others, and starts nothing when none is selected: it
-# prints one `ci-only:` line and exits 0. It runs no setup check and no watchdog, and starts no database;
-# the slow checks are the ones a part run or the tools job runs, named by what read the changed file.
-# Each entry of ci_only_triggers is "pattern|check", which matches_entries reads as the light set's
-# entries are read.
+# The Python test modules ./check fast leaves to CI's tools job: each took over 20 s in a run on
+# the development Mac (2026-12-16: test_check_script 527 s, test_merge_when_green 37 s,
+# test_repeat_tests 26 s; test_no_old_script_path_remains took 86 s until it built its sets once,
+# and now takes a few seconds); every other module of the three folders took under 10 s. ./check
+# ci-only runs them, each as a part of its own.
+quick_python_slow="test_check_script test_merge_when_green test_repeat_tests"
+
+# The folders of the Python test modules, as CI's tools job lists them (`for folder in ...`).
+quick_python_folders="scripts/setup scripts/workflow scripts/data"
+
+# ./check ci-only BASE: the CI-only checks (the header lists them) that the files the working tree changes
+# since BASE select. The selection is made here, before anything starts, so that a change which selects
+# nothing prints one `ci-only:` line and exits 0 before the setup check; the checks it selects
+# are parts, run below as the parts of a part run are.
+#
+# Each entry of ci_only_triggers is "pattern|check": a path that matches the pattern selects the check,
+# which is a module of quick_python_slow or the part client-suite. matches_entries reads the entries as
+# the light set's are read. A row holds the paths its check reads besides those of ci_only_every_slow_module.
+# The files a module reads that no row names: test_check_script reads the import closure of the bot test
+# (the modules it imports in src, dev and test) and BotReachTest compares it with the bot-free set.
 ci_only_triggers=(
-  "check|test_check_script"
-  "scripts/setup/**|test_check_script"
   ".github/workflows/check.yml|test_check_script"
-  "check|slow_tools"
-  "scripts/**|slow_tools"
-  "test/fixture/client_tables/**|client_rows"
+  ".tool-versions|test_check_script"
+  ".gitattributes|test_check_script"
+  ".claude/skills/decoding-the-client/scripts/check_support.py|test_check_script"
+  ".claude/skills/decoding-the-client/scripts/query_client.py|test_check_script"
+  ".claude/skills/decoding-the-client/scripts/ghidra_env.py|test_check_script"
+  ".claude/skills/decoding-the-client/scripts/formulas_by_hand.py|test_check_script"
+  "test/tools/test_shard.gleam|test_check_script"
+  "test/tools/test_shard_test.gleam|test_check_script"
+  "test/fixture/client_tables/**|test_check_script"
+  ".github/workflows/check.yml|test_repeat_tests"
+  "test/genesis_prime_test.gleam|test_repeat_tests"
+  "test/fixture/client_tables/**|client-suite"
+  ".claude/skills/decoding-the-client/scripts/**|client-suite"
+  ".claude/skills/playing-live/scripts/**|client-suite"
 )
 
-# The Python modules slow_tools runs, each as `FOLDER MODULE`; one that does not exist is left out.
-ci_only_slow_modules=(
-  "scripts/setup test_no_old_script_path_remains"
-  "scripts/workflow test_merge_when_green"
-  "scripts/workflow test_repeat_tests"
+# The paths every module of quick_python_slow reads: the check script, and the scripts it tests.
+ci_only_every_slow_module=(
+  "check|the script the tests plant and run"
+  "scripts/**|the scripts the tests run"
 )
 
-# ci_only_python FOLDER MODULE: one Python test module, as the tools job runs it.
-ci_only_python() {
-  python3.13 -I -m unittest discover -s "$1" -p "$2.py"
+# python_module_folder MODULE: the folder of the Python test module MODULE among those of the quick set
+# (quick_python_folders), nothing when none holds it.
+python_module_folder() {
+  local dir
+  for dir in $quick_python_folders; do
+    if [ -e "$dir/$1.py" ]; then
+      echo "$dir"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# ci_only_select: sets ci_only_parts to the checks the changed files select (words, in the order of the
+# rows) and ci_only_files to the changed test files that exist, and prints a `ci-only: NAME because PATH`
+# line for each check.
+ci_only_select() {
+  local path entry name module
+  ci_only_parts=""
+  ci_only_files=""
+  select_check() {
+    in_list "$1" "$ci_only_parts" && return
+    ci_only_parts="${ci_only_parts:+$ci_only_parts }$1"
+    echo "ci-only: $1 because $2"
+  }
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    for module in $quick_python_slow; do
+      python_module_folder "$module" >/dev/null || continue
+      matches_entries "$path" "${ci_only_every_slow_module[@]}" && select_check "$module" "$path"
+    done
+    for entry in "${ci_only_triggers[@]}"; do
+      name=${entry#*|}
+      matches_entries "$path" "$entry" || continue
+      if in_list "$name" "$quick_python_slow"; then
+        python_module_folder "$name" >/dev/null || continue
+      fi
+      select_check "$name" "$path"
+    done
+    case "$path" in
+      test/*_test.gleam) [ ! -f "$path" ] || ci_only_files="${ci_only_files:+$ci_only_files }$path" ;;
+    esac
+  done <<<"$changed_list"
+  if [ -n "$ci_only_files" ]; then
+    set -- $ci_only_files
+    select_check changed-tests "$1${2:+ and $(($# - 1)) more}"
+  fi
 }
 
 if [ "$mode" = ci-only ]; then
@@ -733,71 +809,11 @@ if [ "$mode" = ci-only ]; then
     echo "ci-only: $changed_files_error, so the files the branch changes are not known: run ./check part for each CI-only part"
     exit 1
   fi
-  ci_only_dir=$(mktemp -d)
-  ci_only_pids=()
-  ci_only_names=()
-  ci_only_tests=()
-  ci_only_selected=""
-  ci_only_start() {
-    local name=$1 path=$2
-    shift 2
-    echo "ci-only: $name because $path"
-    ci_only_names+=("$name")
-    ( "$@" ) >"$ci_only_dir/$name.log" 2>&1 &
-    ci_only_pids+=("$!")
-  }
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
-    for entry in "${ci_only_triggers[@]}"; do
-      name=${entry#*|}
-      in_list "$name" "$ci_only_selected" && continue
-      matches_entries "$path" "$entry" || continue
-      ci_only_selected="$ci_only_selected $name"
-      case "$name" in
-        test_check_script)
-          if [ -f scripts/setup/test_check_script.py ]; then
-            ci_only_start test_check_script "$path" ci_only_python scripts/setup test_check_script
-          fi
-          ;;
-        slow_tools)
-          for module_entry in "${ci_only_slow_modules[@]}"; do
-            if [ -f "${module_entry% *}/${module_entry#* }.py" ]; then
-              ci_only_start "${module_entry#* }" "$path" ci_only_python ${module_entry}
-            fi
-          done
-          ;;
-        client_rows)
-          ci_only_start client_rows "$path" ./check part client-suite
-          ;;
-      esac
-    done
-    case "$path" in
-      test/*_test.gleam) [ ! -f "$path" ] || ci_only_tests+=("$path") ;;
-    esac
-  done <<<"$changed_list"
-  if [ "${#ci_only_tests[@]}" -gt 0 ] && [ -f scripts/workflow/run_tests ]; then
-    ci_only_start run_tests "${ci_only_tests[0]}${ci_only_tests[1]:+ and $((${#ci_only_tests[@]} - 1)) more}" scripts/workflow/run_tests "${ci_only_tests[@]}"
-  fi
-  if [ "${#ci_only_pids[@]}" -eq 0 ]; then
+  ci_only_select
+  if [ -z "$ci_only_parts" ]; then
     echo "ci-only: nothing to run: no file changed since $scope_base selects a CI-only check"
-    rm -rf "$ci_only_dir"
     exit 0
   fi
-  ci_only_failed=""
-  for index in "${!ci_only_pids[@]}"; do
-    if ! wait "${ci_only_pids[$index]}"; then
-      ci_only_failed="${ci_only_failed:+$ci_only_failed, }${ci_only_names[$index]}"
-      echo "---- ${ci_only_names[$index]} ----"
-      cat "$ci_only_dir/${ci_only_names[$index]}.log"
-    fi
-  done
-  rm -rf "$ci_only_dir"
-  if [ -n "$ci_only_failed" ]; then
-    echo "check FAILED: $ci_only_failed"
-    exit 1
-  fi
-  echo "check passed (ci-only)"
-  exit 0
 fi
 
 work=$(mktemp -d)
@@ -815,6 +831,17 @@ case "$mode" in
       in_list "$part" "$needed" && parts="${parts:+$parts }$part"
     done
     scope_label=" (part $part_name${part_shard:+ $part_shard})"
+    ;;
+  ci-only)
+    needed="$ci_only_parts"
+    for name in $ci_only_parts; do
+      needed="$needed $(prerequisites_of "$name")"
+    done
+    parts=""
+    for part in $full_parts changed-tests $quick_python_slow; do
+      in_list "$part" "$needed" && parts="${parts:+$parts }$part"
+    done
+    scope_label=" (ci-only)"
     ;;
 esac
 
@@ -983,6 +1010,8 @@ if [ "$mode" = full ]; then
   fi
 elif [ "$mode" = part ]; then
   echo "scope: part $part_name, so only it and the parts it needs run ($parts)"
+elif [ "$mode" = ci-only ]; then
+  echo "scope: ci-only, so only the checks the changed files select and the parts they need run ($parts)"
 fi
 
 # The watchdog: USR1 to this shell when the check is hung. It samples once a second the
@@ -1549,6 +1578,7 @@ start_built_part() {
   case "$1" in
     glinter) ( step glinter glinter_part ) & ;;
     gap-tests | code-rule-tests | registry-tests | bot-measure-exile | bot-measure-dominion) ( step "$1" fast_tag_test_run "$1" ) & ;;
+    changed-tests) ( step changed-tests changed_tests_run ) & ;;
     generated-tables)
       if [ "${GENESIS_NO_CLIENT:-}" = 1 ]; then
         skip generated-tables "the tables are compared with the client's tables (GENESIS_NO_CLIENT=1 here)"
@@ -1596,43 +1626,35 @@ built_chain() {
   [ "${#pids[@]}" -eq 0 ] || wait "${pids[@]}"
 }
 
-# The Python test modules ./check fast leaves to CI's tools job: each took over 20 s in a run on
-# the development Mac (2026-12-16: test_check_script 527 s, test_no_old_script_path_remains 86 s,
-# test_merge_when_green 37 s, test_repeat_tests 26 s); every other module of the three folders
-# took under 10 s.
-quick_python_slow="test_check_script test_no_old_script_path_remains test_merge_when_green test_repeat_tests"
-
-# quick_python_set: the quick part of CI's tools job, each Python test module of scripts/setup,
-# scripts/workflow and scripts/data but the slow ones, three at a time, and the fact checker's own
-# tests. It covers the static reads of the repository that failed in CI after passing here, such as
-# the whole-data tag of the Gleam tests. A set of no module fails: the part ran nothing.
-quick_python_set() {
-  local results="$work/quick-python.d" lines="$work/quick-python.modules" dir file module count
-  mkdir -p "$results"
-  : >"$lines"
-  for dir in scripts/setup scripts/workflow scripts/data; do
-    for file in "$dir"/test_*.py; do
-      [ -e "$file" ] || continue
-      module=$(basename "$file" .py)
-      in_list "$module" "$quick_python_slow" || echo "$dir $module $results" >>"$lines"
-    done
+# changed_tests_run: each changed test file (ci_only_files) on the built code, one run each, because unitest
+# takes one file filter: the runs of `scripts/workflow/run_tests`, without the compile that rewrites the .app
+# files. A run that fails does not stop the ones after it.
+changed_tests_run() {
+  local file status=0
+  for file in $ci_only_files; do
+    echo "---- $file ----"
+    test_run changed-tests -- "$file" --no-color || status=1
   done
-  if [ -e "$client_scripts/test_check_facts.py" ]; then
-    echo "$client_scripts test_check_facts $results" >>"$lines"
-  fi
-  # A file named test_*.py that holds no test (a tool: test_list_check.py) ends with status 5, which
-  # is no failure; the part fails when no module ran a test.
+  return $status
+}
+
+# python_modules JOBS LIST: runs the Python test modules LIST names, one `FOLDER MODULE` a line, JOBS at a
+# time, each as CI's tools job runs it. A module that holds no test (a tool: test_list_check.py) ends with
+# status 5, which is no failure; a failed module's log is printed; the part fails when no module ran a test.
+python_modules() {
+  local jobs=$1 results ran failed_module count
+  results=$(mktemp -d "$work/python.XXXXXX")
   : >"$results/ran"
-  GENESIS_INTEGRATION=0 xargs -P 3 -L 1 sh -c '
-    python3.13 -I -m unittest discover -s "$0" -p "$1.py" >"$2/$1.log" 2>&1
-    case $? in
-      0) echo "$0/$1" >>"$2/ran" ;;
-      5) ;;
-      *) echo "$0/$1" >>"$2/failed" ;;
-    esac
-  ' <"$lines"
+  sed "s|\$| $results|" "$2" |
+    GENESIS_INTEGRATION=0 xargs -P "$jobs" -L 1 sh -c '
+      python3.13 -I -m unittest discover -s "$0" -p "$1.py" >"$2/$1.log" 2>&1
+      case $? in
+        0) echo "$0/$1" >>"$2/ran" ;;
+        5) ;;
+        *) echo "$0/$1" >>"$2/failed" ;;
+      esac
+    '
   if [ -s "$results/failed" ]; then
-    local failed_module
     while read -r failed_module; do
       echo "---- Python tests failed: $failed_module ----"
       cat "$results/$(basename "$failed_module").log"
@@ -1641,10 +1663,36 @@ quick_python_set() {
   fi
   count=$(wc -l <"$results/ran" | tr -d ' ')
   if [ "$count" = 0 ]; then
-    echo "no Python test module ran a test: the quick set is empty"
+    echo "no Python test module ran a test"
     return 1
   fi
   echo "$count Python test modules passed"
+}
+
+# quick_python_set: the quick part of CI's tools job, each Python test module of quick_python_folders but
+# the slow ones, three at a time, and the fact checker's own tests. It covers the static reads of the
+# repository that failed in CI after passing here, such as the whole-data tag of the Gleam tests.
+quick_python_set() {
+  local lines="$work/quick-python.modules" dir file module
+  : >"$lines"
+  for dir in $quick_python_folders; do
+    for file in "$dir"/test_*.py; do
+      [ -e "$file" ] || continue
+      module=$(basename "$file" .py)
+      in_list "$module" "$quick_python_slow" || echo "$dir $module" >>"$lines"
+    done
+  done
+  if [ -e "$client_scripts/test_check_facts.py" ]; then
+    echo "$client_scripts test_check_facts" >>"$lines"
+  fi
+  python_modules 3 "$lines"
+}
+
+# slow_python_module MODULE: one module of quick_python_slow, which ./check ci-only runs as a part.
+slow_python_module() {
+  local lines="$work/$1.modules"
+  echo "$(python_module_folder "$1") $1" >"$lines"
+  python_modules 1 "$lines"
 }
 
 facts_with_the_client_named() {
@@ -1707,6 +1755,9 @@ includes_part migrations && in_background step migrations prepare_database
 includes_part client-suite && in_background step client-suite client_suite
 includes_part fact-checker && in_background step fact-checker facts_with_the_client_named
 includes_part quick-python && in_background step quick-python quick_python_set
+for part in $quick_python_slow; do
+  includes_part "$part" && in_background step "$part" slow_python_module "$part"
+done
 wait "${part_pids[@]}"
 
 failed=""
@@ -1719,7 +1770,7 @@ for part in $parts; do
     failed="$failed $part"
     if [ "$hung" = yes ] && [ -f "$work/$part.started" ]; then
       printf '  %-18s FAILED  hung: %s\n' "$part" "$(hung_reason)"
-      if [ "$part" = gleam-test ] || in_list "$part" "$fast_tag_parts" || in_list "$part" "$full_tag_parts" || [ "$part" = client-suite ] || in_list "$part" "$tagged_parts"; then
+      if [ "$part" = gleam-test ] || in_list "$part" "$fast_tag_parts" || in_list "$part" "$full_tag_parts" || [ "$part" = client-suite ] || [ "$part" = changed-tests ] || in_list "$part" "$tagged_parts"; then
         running_tests "$part" | sed 's/^/                       still running: /'
       fi
       hung_names="${hung_names:+$hung_names, }$part"

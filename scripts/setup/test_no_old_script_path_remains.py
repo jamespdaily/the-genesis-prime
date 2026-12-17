@@ -12,6 +12,7 @@ import re
 import subprocess
 import time
 import unittest
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
@@ -143,24 +144,39 @@ def flat_test_paths(name: str, text: str, deeper: set[str]) -> list[str]:
     ]
 
 
-def path_index(tracked: list[str]) -> list[str]:
-    return tracked
+@dataclass(frozen=True)
+class PathIndex:
+    """What moved_test_paths compares a path with, built once for the tracked tree: `known` the tracked
+    paths, `names` the file names below a folder of test/, `stems` their stems (`NAME` and `NAME_test`)
+    and `folders` every folder of a tracked path."""
+
+    known: frozenset[str]
+    names: frozenset[str]
+    stems: frozenset[str]
+    folders: frozenset[str]
 
 
-def moved_test_paths(name: str, text: str, tracked: list[str]) -> list[str]:
+def path_index(tracked: list[str]) -> PathIndex:
+    below = [path for path in tracked if path.startswith("test/") and path.count("/") > 1]
+    names = {path.rsplit("/", 1)[1] for path in below}
+    return PathIndex(
+        known=frozenset(tracked),
+        names=frozenset(names),
+        stems=frozenset(stem for name in names for stem in (name.split(".", 1)[0], name.split(".", 1)[0].removesuffix("_test"))),
+        folders=frozenset(
+            folder
+            for path in tracked
+            for folder in (path.rsplit("/", 1)[0],) + tuple(str(parent) for parent in PurePosixPath(path).parents)
+        ),
+    )
+
+
+def moved_test_paths(name: str, text: str, index: PathIndex) -> list[str]:
     """Each place in `text` that names a test path whose file moved, as `name:line: path`: a path to a
     file of a folder of test/ that is no tracked file while a file of that name is tracked elsewhere
     below test/, or a flat `test/NAME` with no extension (a file or folder of that name is no
     tracked path) whose stem (`NAME` or `NAME_test`) a file below a folder of test/ has."""
-    below = [path for path in tracked if path.startswith("test/") and path.count("/") > 1]
-    names = {path.rsplit("/", 1)[1] for path in below}
-    stems = {stem for name in names for stem in (name.split(".", 1)[0], name.split(".", 1)[0].removesuffix("_test"))}
-    known = set(tracked)
-    folders = {
-        folder
-        for path in tracked
-        for folder in (path.rsplit("/", 1)[0],) + tuple(str(parent) for parent in PurePosixPath(path).parents)
-    }
+    known, names, stems, folders = index.known, index.names, index.stems, index.folders
     found = []
     for number, line in enumerate(text.splitlines(), 1):
         for match in SUBFOLDER_TEST_PATH.finditer(line):
@@ -230,7 +246,7 @@ class NoOldScriptPathRemains(unittest.TestCase):
     def test_test_path_without_extension_is_found_stale_test(self):
         tracked = ["test/unit/spell_tables_test.gleam", "test/support/mailbox_support_ffi.erl", "test/unit/cast.gleam"]
         planted = "read `test/" + "spell_tables` and test/" + "cast.\ntest/support/mailbox_support_ffi.erl\ntest/unit\n"
-        found = moved_test_paths("planted", planted, tracked)
+        found = moved_test_paths("planted", planted, path_index(tracked))
         self.assertEqual(["planted:1: test/spell_tables", "planted:1: test/cast"], found)
 
     def test_a_whole_tree_is_searched_in_seconds_test(self):
@@ -248,23 +264,24 @@ class NoOldScriptPathRemains(unittest.TestCase):
     def test_the_exact_extensionless_module_name_of_a_moved_file_is_found_stale_test(self):
         tracked = ["test/unit/cast_test.gleam"]
         planted = "read test/" + "cast_test and test/" + "cast\n"
-        self.assertEqual(["planted:1: test/cast_test", "planted:1: test/cast"], moved_test_paths("planted", planted, tracked))
+        self.assertEqual(["planted:1: test/cast_test", "planted:1: test/cast"], moved_test_paths("planted", planted, path_index(tracked)))
 
     def test_a_folder_holding_only_subfolders_is_a_tracked_path_test(self):
         tracked = ["test/unit/cast/cast_test.gleam", "test/other/unit_test.gleam"]
-        self.assertEqual([], moved_test_paths("kept", "see test/unit and test/other\n", tracked))
+        self.assertEqual([], moved_test_paths("kept", "see test/unit and test/other\n", path_index(tracked)))
 
     def test_a_test_path_to_a_moved_file_in_a_subfolder_is_found_stale_test(self):
         tracked = ["test/scripts/workflow/play_service/play_service_fake_tool.sh", "test/support/driven_time_ffi.erl"]
         planted = "sh test/" + "support/play_service_fake_tool.sh\n"
         self.assertEqual(
-            ["planted:1: test/support/play_service_fake_tool.sh"], moved_test_paths("planted", planted, tracked)
+            ["planted:1: test/support/play_service_fake_tool.sh"], moved_test_paths("planted", planted, path_index(tracked))
         )
         kept = "sh test/scripts/workflow/play_service/play_service_fake_tool.sh\ntest/support/driven_time_ffi.erl\n"
-        self.assertEqual([], moved_test_paths("kept", kept, tracked))
+        self.assertEqual([], moved_test_paths("kept", kept, path_index(tracked)))
 
     def test_no_flat_or_stale_subfolder_test_path_remains_test(self):
         tracked = tracked_files()
+        index = path_index(tracked)
         found = []
         for name in tracked:
             path = REPOSITORY / name
@@ -274,7 +291,7 @@ class NoOldScriptPathRemains(unittest.TestCase):
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 continue
-            found += moved_test_paths(name, text, tracked)
+            found += moved_test_paths(name, text, index)
         self.assertEqual([], found, "test paths whose file moved")
 
     def test_the_search_finds_a_planted_old_module_name(self):
