@@ -9,7 +9,7 @@
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
 ////                                                 ─▶ Movement, Camp, Chat, Cast,
 ////                                                    Activation, Binding, Recall, Craft, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, DailyLogin, TitleShow, GenericUnlock, Challenge, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, Mail, DailyLogin, TitleShow, GenericUnlock, Challenge, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -94,6 +94,9 @@ import genesis_prime/data/message/item_salvage_request
 import genesis_prime/data/message/item_split
 import genesis_prime/data/message/item_use
 import genesis_prime/data/message/loot_vacuum
+import genesis_prime/data/message/mail_delete
+import genesis_prime/data/message/mail_open
+import genesis_prime/data/message/mail_send
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
@@ -119,7 +122,6 @@ import genesis_prime/data/message/send_whisper
 import genesis_prime/data/message/sprint
 import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
-import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/supply_satchel_move_in
 import genesis_prime/data/message/supply_satchel_move_out
 import genesis_prime/data/message/take_loot
@@ -127,6 +129,7 @@ import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
 import genesis_prime/data/message/trade_cancel
+import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
@@ -236,6 +239,9 @@ pub type Feature {
   /// to remove one by identity, 0x03C1, or by name, 0x03C2
   /// (genesis_prime/character/friendship/friendship).
   Friendship
+  /// The client's send of a plain mail, 0x0168, its open, 0x0122, and its delete, 0x011E
+  /// (genesis_prime/character/mail/mail).
+  Mail
   /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
   DailyLogin
   /// The client's choice of the title to show, 0x078E (genesis_prime/character/title_grant).
@@ -884,6 +890,16 @@ const table = [
     friendship_add_by_identity.message_id,
     InsideWorldMessage,
     Friendship,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(mail_send.message_id, InsideWorldMessage, Mail, Character, [], [AtWorld]),
+  Row(mail_open.message_id, InsideWorldMessage, Mail, Character, [], [AtWorld]),
+  Row(
+    mail_delete.message_id,
+    InsideWorldMessage,
+    Mail,
     Character,
     [],
     [AtWorld],

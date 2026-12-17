@@ -39,6 +39,7 @@ import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/game_connection_support
 import support/place_support
+import support/unit_driver
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -57,6 +58,18 @@ fn the_last_report() -> unit_report.Report {
 /// The player in the world, with its unit's address.
 fn in_the_world() -> #(game_connection.State, UnitAddress) {
   #(game_connection_support.in_world(), game_connection_support.own_address())
+}
+
+/// The state after the entry's read of the character's due mail is answered with no mail: the
+/// shell takes no input while that ask is out, and these tests step the connection by hand.
+fn the_inbox_answered(
+  state state: game_connection.State,
+  taken taken: step.ConnectionStep(exchange.Request),
+) -> game_connection.State {
+  let assert Some(event) = unit_driver.inbox_answer(taken:)
+    as "the entry ends in the read of the inbox"
+  let #(answered, _) = game_connection.step(state, Input(now: now(), event:))
+  answered
 }
 
 /// The connection's step on the unit's message `message`, at the time `stamp`.
@@ -327,7 +340,7 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_in_two_pro
   let assert Some(ask) = support.asked(joining) as "the step asks the map"
   let assert map_message.Joined(address:, ..) = answer
     as "the map took the player"
-  let #(waiting, hosted) =
+  let #(joined, hosted) =
     game_connection.step(
       state,
       Input(
@@ -338,6 +351,7 @@ pub fn a_character_frame_before_the_first_entered_is_written_after_it_in_two_pro
         )),
       ),
     )
+  let waiting = the_inbox_answered(state: joined, taken: hosted)
   assert game_connection_support.written_ids(hosted) == []
     as "the character's frames of the entry wait for the unit's burst"
   let burst = Frame(message_id: 0x00AD, body: <<1>>)
@@ -403,7 +417,7 @@ pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_cha
     clock_origin_ms:,
   ) = answer
     as "the map took the player"
-  let #(waiting, hosted) =
+  let #(joined, hosted) =
     game_connection.step(
       state,
       Input(
@@ -414,6 +428,7 @@ pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_cha
         )),
       ),
     )
+  let waiting = the_inbox_answered(state: joined, taken: hosted)
   let assert OwnEffect(step.Tell(
     request: connection_exchange.AskGame(exchange.TellUnit(told:, ..)),
     ..,
@@ -903,7 +918,7 @@ pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_th
   let #(state, joining) = game_connection_support.joining()
   let answer = game_connection_support.map_answer(joining)
   let assert Some(ask) = support.asked(joining) as "the step asks the map"
-  let #(waiting, _) =
+  let #(joined, joined_step) =
     game_connection.step(
       state,
       Input(
@@ -914,6 +929,7 @@ pub fn a_unit_that_ends_before_the_hosts_watch_opens_ends_the_connection_with_th
         )),
       ),
     )
+  let waiting = the_inbox_answered(state: joined, taken: joined_step)
   let #(lost, taken) =
     game_connection.step(
       waiting,
@@ -977,7 +993,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
     clock_origin_ms:,
   ) = answer
     as "the map took the player"
-  let #(waiting, _) =
+  let #(joined, joined_step) =
     game_connection.step(
       state,
       Input(
@@ -988,6 +1004,7 @@ pub fn a_unit_that_dies_in_the_entry_window_gives_the_entry_report_equal_to_the_
         )),
       ),
     )
+  let waiting = the_inbox_answered(state: joined, taken: joined_step)
   let #(_, lost) =
     game_connection.step(
       waiting,

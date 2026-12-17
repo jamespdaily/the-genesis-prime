@@ -5538,3 +5538,113 @@ fields = [
   { name = "rank_9", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
   { name = "rank_10", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
 ]
+
+[[message]]
+id = 0x0168
+name = "mail_send"
+direction = "client_to_server"
+evidence = "opcode.0x168"
+summary = "the client sends a mail: the recipient's name and realm name, the subject and the message, the gift amount and the cash on delivery amount (the plain path sends only the first, so a plain mail has a second amount of 0), the delivery speed (0 to 3), the unit id of the mailbox the player stands at (0 without attachments) and ten 64-bit item ids (80 raw bytes, unused ones 0); the client checks that the recipient name passes text rule 0 and its compose window that the subject and the message are not empty"
+fields = [
+  { name = "recipient_name", kind = "wide_text", evidence = "0x140089b50", named_by = "opcode.0x168" },
+  { name = "recipient_realm_name", kind = "wide_text", evidence = "0x140089b50", named_by = "opcode.0x168" },
+  { name = "subject", kind = "wide_text", evidence = "0x140089b50", named_by = "opcode.0x168" },
+  { name = "body", kind = "wide_text", evidence = "0x140089b50", named_by = "opcode.0x168" },
+  { name = "gift_amount", kind = "unsigned", bits = 64, evidence = "0x140089b50", named_by = "opcode.0x168" },
+  { name = "cash_on_delivery_amount", kind = "unsigned", bits = 64, evidence = "0x140089b50", named_by = "opcode.0x168" },
+  { name = "delivery_speed", kind = "unsigned", bits = 2, evidence = "0x140089b50", named_by = "opcode.0x168" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140089b50", named_by = "opcode.0x168" },
+  { name = "item_ids", kind = "raw_bytes", count = 80, evidence = "0x140089b50", named_by = "opcode.0x168" },
+]
+
+[[message]]
+id = 0x0122
+name = "mail_open"
+direction = "client_to_server"
+evidence = "opcode.0x122"
+summary = "the client opened mail it held unread: the ids of the mail, each once"
+fields = [
+  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "0x14008a070", named_by = "opcode.0x122" },
+]
+
+[[message]]
+id = 0x011E
+name = "mail_delete"
+direction = "client_to_server"
+evidence = "opcode.0x11e"
+summary = "the client deleted mail it holds: the ids of the mail"
+fields = [
+  { name = "mail_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 64, evidence = "0x14008a070", named_by = "opcode.0x11e" },
+]
+
+[[record]]
+name = "mail_attachment"
+evidence = "opcode.0x5a3.attachment_properties"
+summary = "one attachment of a mail as message 0x5A3 carries it: the item id and stack, the item's property inputs, and the five stat multipliers and eight values of list B as raw bytes (a plain mail has none)"
+fields = [
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
+  { name = "stack_count", kind = "unsigned", bits = 32, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
+  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x1400a9450", open = "What is the attachment's second 32-bit value (record offset +8)? The reader stores it and the Lua builder 0x1406b33f0 does not name it. A plain mail has no attachment, so the server never writes it." },
+  { name = "random_stat_word", kind = "unsigned", bits = 64, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
+  { name = "rune_slots", kind = "unsigned", bits = 32, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
+  { name = "rune_value", kind = "unsigned", bits = 64, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
+  { name = "category_id", kind = "unsigned", bits = 18, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
+  { name = "multipliers", kind = "raw_bytes", count = 20, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
+  { name = "list_b", kind = "raw_bytes", count = 32, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
+]
+
+[[record]]
+name = "mail_entry"
+evidence = "opcode.0x5a3"
+summary = "one mail of the inbox as message 0x5A3 carries it: the id, the sender's type and identity, the subject and the message, the text ids and the creature id of a system mail (0 for a character's mail), the cash on delivery type and amount, the gift, the days to expiry, the flags (0x2 read, 0x8 not returnable, 0x20 no expiry) and the attachments"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "sender_type", kind = "unsigned", bits = 32, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "text_value", kind = "unsigned", bits = 14, evidence = "0x1400a9900", named_by = "0x1406b33f0.inbox_fields" },
+  { name = "subject", kind = "wide_text", evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "body", kind = "wide_text", evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "subject_text_id", kind = "unsigned", bits = 21, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "body_text_id", kind = "unsigned", bits = 21, evidence = "0x1400a9900", named_by = "0x1406b33f0.inbox_fields" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x1400a9900", named_by = "0x1406b33f0.inbox_fields" },
+  { name = "gift_currency_type", kind = "unsigned", bits = 4, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "gift_amount", kind = "unsigned", bits = 64, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "cash_on_delivery_amount", kind = "unsigned", bits = 64, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "expiry_days", kind = "float32", evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "sender_realm_id", kind = "unsigned", bits = 14, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "sender_character_id", kind = "unsigned", bits = 64, evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+  { name = "attachments", kind = "array", count_bits = 32, element = "mail_attachment", evidence = "0x1400a9900", named_by = "opcode.0x5a3" },
+]
+
+[[message]]
+id = 0x05A3
+name = "mail_inbox"
+direction = "server_to_client"
+evidence = "opcode.0x5a3"
+summary = "mail for the inbox: a flag that the mail is new (the client raises its new-mail event with it) and the mail; the client adds each mail whose id it does not hold and ignores one it holds"
+fields = [
+  { name = "new_mail", kind = "unsigned", bits = 1, evidence = "0x1400a9f60", named_by = "opcode.0x5a3" },
+  { name = "mails", kind = "array", count_bits = 32, element = "mail_entry", evidence = "0x1400a9f60", named_by = "opcode.0x5a3" },
+]
+
+[[message]]
+id = 0x05A7
+name = "mail_deleted"
+direction = "server_to_client"
+evidence = "opcode.0x5a7"
+summary = "mail was deleted: the client removes the mail with this id from its inbox"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x1400806f0", named_by = "opcode.0x5a7" },
+]
+
+[[message]]
+id = 0x05A2
+name = "mail_result"
+direction = "server_to_client"
+evidence = "opcode.0x5a2"
+summary = "the result of a mail action: an action number, the mail id and the result, a GameLib.CodeEnumGenericError mail number when it is not 0; the client raises MailResult for a result other than 0"
+fields = [
+  { name = "action", kind = "unsigned", bits = 32, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+  { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+]

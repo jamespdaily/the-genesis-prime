@@ -10,12 +10,14 @@ import bots/quest_plan.{type Aside, Aside}
 import bots/row_run.{type Hooks, Hooks}
 import bots/tutorial_bot
 import genesis_prime/data/message/enter_world.{EnterWorld}
+import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/already_there
+import support/fixture_tables
 import support/quest_plan_support
 
 /// The Exile Warrior row; its creation id plays no part in a row's run.
@@ -147,4 +149,16 @@ pub fn waiting_hooks(first first: fn() -> Nil) -> Hooks {
     }
     Ok(process.selector_receive_forever(selector))
   })
+}
+
+/// The twelve rows the fixture's `CharacterCreation` rows give.
+pub fn fixture_rows() -> List(bot_measure.Row) {
+  bot_measure.rows(creations: creation_table.all(fixture_tables.shared()))
+}
+
+/// The fixture's row of this key.
+pub fn row_named(key key: String) -> bot_measure.Row {
+  let assert Ok(row) = list.find(fixture_rows(), fn(row) { row.key == key })
+    as "the fixture holds a row of this key"
+  row
 }

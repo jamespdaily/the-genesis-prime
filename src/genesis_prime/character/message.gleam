@@ -29,6 +29,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/mail/mail
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
@@ -283,6 +284,13 @@ pub type Message {
   /// request names one and writes the change. `own_realm` is the realm this server serves, which
   /// the entry and the answers carry.
   Friended(asked: friendship.Asked, own_realm: Int)
+  /// The client's send (0x0168), open (0x0122) or delete (0x011E) of mail, read: the character
+  /// checks it, finds the recipient of a send in the store and has the store save, mark or
+  /// remove the rows. `own_realm` is the realm this server serves.
+  Mailed(asked: mail.Asked, own_realm: Int)
+  /// The player entered the world: the character asks the store for the mails due and the
+  /// client's inbox (0x05A3) is sent. `own_realm` is the realm this server serves.
+  MailEntered(own_realm: Int)
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)
