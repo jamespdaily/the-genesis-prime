@@ -67,6 +67,7 @@ import support/whole_data
 import tools/coverage/fact_record
 import tools/message_schema
 import tools/owned_test
+import unitest
 
 const all = 0x7fffffffffffffff
 
@@ -683,6 +684,7 @@ const master_mask = 0x28003ffc
 
 pub fn guild_codec_master_mask_matches_table_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let mask =
     list.filter(guild_permission.all(client_tables.every_table()), fn(row) {
