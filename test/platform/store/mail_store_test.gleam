@@ -462,17 +462,15 @@ pub fn mail_store_crossing_sends_both_commit_test() -> Nil {
           fn(answer) { process.send(replies, answer) },
         )
         as "the store started a worker"
-      let selector =
-        process.new_selector()
-        |> process.select_map(replies, fn(answer) {
-          let assert store.ForMail(answer) = answer
-            as "a mail request is answered with the answer of the mail"
-          Answered(answer)
-        })
-        |> process.select_specific_monitor(process.monitor(pid), fn(_down) {
-          WorkerEnded
-        })
-      selector
+      process.new_selector()
+      |> process.select_map(replies, fn(answer) {
+        let assert store.ForMail(answer) = answer
+          as "a mail request is answered with the answer of the mail"
+        Answered(answer)
+      })
+      |> process.select_specific_monitor(process.monitor(pid), fn(_down) {
+        WorkerEnded
+      })
     })
   event_wait.until("both sends to wait at the gate", fn() {
     load_wait_lock.waiting(pool: store.pool) >= 2
