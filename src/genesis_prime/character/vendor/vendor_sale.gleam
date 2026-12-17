@@ -91,6 +91,7 @@
 
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/item/inventory
 import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/vendor/vendor_trade.{
@@ -114,12 +115,11 @@ import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
-  type SessionEpoch, HeldItem, ItemsNotSaved, SaveRefused, Sold,
+  type SessionEpoch, ItemsNotSaved, SaveRefused, Sold,
 }
 import genesis_prime/shared/item/buyback.{
   type Buyback, type BuybackEntry, Buyback, BuybackEntry,
 }
-import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
@@ -818,7 +818,7 @@ pub fn answered_within(
       // The first `over - held` entries of the sale are dropped before the client hears of them.
       let unheard = int.max(0, over - held)
       #(
-        sold_from(items:, stacks:),
+        inventory.lowered(items:, taken: list.map(stacks, sold_stack)),
         currency.with_amount(
           currencies:,
           currency_type_id: sale.currency_type_id,
@@ -875,47 +875,10 @@ pub fn answered_within(
   }
 }
 
-/// Whether the sale takes the whole stack: it sells every item the stack holds.
-fn whole(stack stack: SoldItem) -> Bool {
-  stack.sold_count >= stack.held_count
-}
-
-/// The held items with each sold stack taken away, or lowered by the part sold.
-fn sold_from(
-  items items: List(HeldItem),
-  stacks stacks: List(SoldItem),
-) -> List(HeldItem) {
-  list.filter_map(items, fn(item) {
-    case list.find(stacks, fn(stack) { stack.item_guid == item.item_guid }) {
-      Error(Nil) -> Ok(item)
-      Ok(stack) ->
-        case whole(stack:) {
-          True -> Error(Nil)
-          False ->
-            Ok(
-              HeldItem(..item, stack_count: stack.held_count - stack.sold_count),
-            )
-        }
-    }
-  })
-}
-
 /// The frame that takes a whole stack away, or gives a part-sold stack its count, shown for
 /// the reason Vendor.
 fn stack_frame(stack stack: SoldItem) -> Frame {
-  case whole(stack:) {
-    True ->
-      item_frame.item_removed_frame(
-        guid: stack.item_guid,
-        reason: vendor_reason,
-      )
-    False ->
-      item_frame.count_changed_frame(
-        guid: stack.item_guid,
-        count: stack.held_count - stack.sold_count,
-        reason: vendor_reason,
-      )
-  }
+  inventory.lowered_frame(stack: sold_stack(stack:), reason: vendor_reason)
 }
 
 /// The 0xBA that adds the entry to the client's Buyback list (`opcode.0xba.price`).
@@ -1012,14 +975,17 @@ pub fn requirements() -> List(table_store.Requirement) {
 
 /// The stacks of the sale as the store's request names them.
 fn list_sold(sale sale: Sale) -> List(store.SoldStack) {
-  list.map([sale.first, ..sale.rest], fn(stack) {
-    store.SoldStack(
-      item_guid: stack.item_guid,
-      location: stack.location,
-      held_count: stack.held_count,
-      sold_count: stack.sold_count,
-    )
-  })
+  list.map([sale.first, ..sale.rest], fn(stack) { sold_stack(stack:) })
+}
+
+/// One stack of the sale as the store's request names it.
+fn sold_stack(stack stack: SoldItem) -> store.SoldStack {
+  store.SoldStack(
+    item_guid: stack.item_guid,
+    location: stack.location,
+    held_count: stack.held_count,
+    sold_count: stack.sold_count,
+  )
 }
 
 /// The refusals of a sale the client's checks give and this code does not.

@@ -140,7 +140,8 @@ import gleam/string
 /// 287 with the friend invite: two bots in the world, one invites the other by name, the other is shown the invite and accepts it, both are shown their entry and the sender's note reaches its next login, over real sockets, both connections and the store, which no layer below holds together.
 /// 288 with plain mail: three bots on a real connection each, one sends a plain mail to a character in the world and to one that is away, the first is told by a 0x05A3 and the second finds the mail in its login's, and each opens and deletes it. No layer below holds the sockets, the registry's watch that tells the recipient in the world, and the store's rows kept across the recipient's login together.
 /// 289 with the soak bot's entry: the tool logs in on a real login server, creates the row's character and reads its entry (0x01BC, 0x035C), and refuses an account that already holds a character. No layer below holds the tool's login, character creation and entry together on a real login server.
-pub const ceiling = 289
+/// 290 with a craft at a station: a player clicks a Crafting Station, presses the client's 0x0852 for a plain recipe and is answered with the 0x07FD, then at the end of the 2500 ms cast the bags and the satchel hold what the store saved and the 0x0853 comes last, over a real socket, the connection, the unit's cast, the character and the store together, which no layer below holds.
+pub const ceiling = 290
 
 /// A function that starts the server's listener or application.
 pub type Starter {

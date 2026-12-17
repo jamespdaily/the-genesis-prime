@@ -1719,10 +1719,11 @@ fn info(
 /// that names the account, the character, the epoch and each item as the request
 /// holds it (move_character_items.sql, split_character_item.sql,
 /// merge_character_items.sql, delete_character_item.sql, buy_from_vendor.sql,
-/// set_currency.sql); a spend or a delete of a use that taught recipes runs
+/// craft_item.sql, set_currency.sql); a spend or a delete of a use that taught recipes runs
 /// learn_character_schematics.sql after its statement matched, in the same transaction. A
 /// move answers `ItemsSaved` when it moved as many items as the request has moves,
-/// a split `ItemMade` with the new stack's guid, a merge and a delete `ItemsSaved`,
+/// a split and a craft that makes a stack `ItemMade` with the new stack's guid (a craft that makes none
+/// `ItemsSaved`), a merge and a delete `ItemsSaved`,
 /// a purchase `Bought` with the amount of its currency left and the stacks it made, a
 /// sale `Sold` with the amount of its currency held after it, a turn-in `TurnedIn` with the
 /// credits held after it and the stacks it made, a currency set `CurrencySet` with the
@@ -1767,6 +1768,29 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         session_epoch:,
         bag:,
         bag_after:,
+        placed:,
+      )
+    store.CraftItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      tradeskill_id:,
+      experience:,
+      experience_after:,
+      taken:,
+      satchel:,
+      placed:,
+    ) ->
+      craft_item(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        tradeskill_id:,
+        experience:,
+        experience_after:,
+        taken:,
+        satchel:,
         placed:,
       )
     MoveItems(account_id:, character_id:, session_epoch:, moves:) ->
@@ -2687,6 +2711,66 @@ fn open_bag(
       bag.bag_index,
       bag.stack_count,
       bag_after,
+      item2,
+      list.map(placed.grow, fn(growth) { growth.item_guid }),
+      list.map(placed.grow, fn(growth) { growth.held_count }),
+      list.map(placed.grow, fn(growth) { growth.new_count }),
+      list.map(placed.make, fn(stack) { stack.location }),
+      list.map(placed.make, fn(stack) { stack.bag_index }),
+      list.map(placed.make, fn(stack) { stack.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+    )
+  })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [row] ->
+        case row.item_guid {
+          Some(item_guid) -> ItemMade(item_guid:)
+          None -> ItemsSaved
+        }
+      _ ->
+        panic as "the statement makes at most one stack: the rule gives one item"
+    }
+  })
+}
+
+/// A craft: craft_item.sql, answered with `ItemMade` and the made stack's guid, or `ItemsSaved`
+/// when the craft made no stack.
+fn craft_item(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  tradeskill_id tradeskill_id: Int,
+  experience experience: Int,
+  experience_after experience_after: Int,
+  taken taken: List(store.SoldStack),
+  satchel satchel: List(store.MaterialChange),
+  placed placed: store.Placed,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let Item2Id(item2) = placed.item2_id
+  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.craft_item(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      tradeskill_id,
+      experience,
+      experience_after,
+      list.map(taken, fn(stack) { stack.item_guid }),
+      list.map(taken, fn(stack) { stack.location }),
+      list.map(taken, fn(stack) { stack.held_count }),
+      list.map(taken, fn(stack) { stack.sold_count }),
+      list.map(satchel, fn(change) { change.material_id }),
+      list.map(satchel, fn(change) { change.held }),
+      list.map(satchel, fn(change) { change.after }),
       item2,
       list.map(placed.grow, fn(growth) { growth.item_guid }),
       list.map(placed.grow, fn(growth) { growth.held_count }),

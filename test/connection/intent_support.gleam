@@ -20,6 +20,7 @@ import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/item_use.{type ItemUse}
+import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/link/intent/reader
 import genesis_prime/unit/intent/unit.{type Cast, type Kind, type Movement}
 import gleam/bit_array
@@ -103,6 +104,14 @@ pub fn binding(body body: BitArray) -> CastBindPoint {
   let assert unit.Binding(press:) =
     intent(message_id: cast_bind_point.message_id, body:)
     as "0x98 is the right-click of a bind point"
+  press
+}
+
+/// A 0x852 with this body.
+pub fn crafting(body body: BitArray) -> TradeskillCraft {
+  let assert unit.Crafting(press:) =
+    intent(message_id: tradeskill_craft.message_id, body:)
+    as "0x852 is the press of a craft"
   press
 }
 

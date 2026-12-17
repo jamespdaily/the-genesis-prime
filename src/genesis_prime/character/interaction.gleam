@@ -689,6 +689,63 @@ fn station_opened(
   |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
+/// Whether the station window the player holds on `unit_id` still stands at a craft's last go:
+/// the unit is still shown, alive, not Hostile to the player and within reach. The window passed
+/// the row, level and tradeskill checks of `station_opened` when it opened and a craft never
+/// compares the station's tradeskill with the recipe's (`interaction.gaps`), so only the
+/// checks of the unit's own state are repeated.
+pub fn station_held(
+  window window: Option(OpenWindow),
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, StationLost) {
+  case window {
+    Some(Station(unit_id: held)) if held == unit_id ->
+      click_check(
+        click: StationClick,
+        unit_id:,
+        player:,
+        facts:,
+        tables:,
+        reach: CheckReach,
+        own: fn(_) { Ok(Nil) },
+      )
+      |> result.map(fn(_) { Nil })
+      |> result.map_error(StationChanged(unit_id:, refused: _))
+    Some(Station(..)) | Some(Vendor(..)) | Some(Trainer(..)) | None ->
+      Error(NoStationWindow(unit_id:))
+  }
+}
+
+/// Why a station window no longer stands at a craft's last go.
+pub type StationLost {
+  NoStationWindow(unit_id: Int)
+  StationChanged(unit_id: Int, refused: ClickRefused(Nil))
+}
+
+/// The log's words for a lost station window.
+pub fn station_lost_text(lost: StationLost) -> String {
+  case lost {
+    NoStationWindow(unit_id:) ->
+      "the player holds no station window on the unit "
+      <> int.to_string(unit_id)
+    StationChanged(unit_id:, refused:) ->
+      "the station "
+      <> int.to_string(unit_id)
+      <> " "
+      <> case refused {
+        ClickNotShown -> "is not in the picture"
+        ClickNotACreature -> "is no creature or station object"
+        ClickDead -> "is dead"
+        ClickHostile -> "is hostile"
+        ClickTooFar -> "is out of reach"
+        ClickOwn(Nil) -> "fails its own check"
+      }
+  }
+}
+
 /// Whether one of the player's active tradeskills fits a station (`0x1403a0e80`): its
 /// Tradeskill row has bit 4 or 8 of the flags, and the station is -1 or the tradeskill's id.
 fn fits_station(

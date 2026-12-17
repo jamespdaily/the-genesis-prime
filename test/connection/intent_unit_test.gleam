@@ -51,6 +51,7 @@ import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
+import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/link/routing.{InsideWorldMessage}
@@ -133,6 +134,13 @@ fn rows() -> List(Row) {
   let activate = CastActivate(client_cast_id: 4, target_unit_id: 9)
   let bind = CastBindPoint(client_cast_id: 5, target_unit_id: 10)
   let recall = StuckRecall(action: RecallBind, client_cast_id: 6)
+  let craft =
+    TradeskillCraft(
+      client_cast_id: 7,
+      station_unit_id: 0x12346,
+      schematic_id: 1243,
+      count: 1,
+    )
   let shortcut =
     CastObjectiveAbility(
       client_cast_id: 5,
@@ -305,6 +313,12 @@ fn rows() -> List(Row) {
       encoded: stuck_recall.encode(recall),
       expected: unit.Recalling(recall),
       why: "0x0831 is the press of a recall button of the Stuck window",
+    ),
+    row(
+      message_id: 0x0852,
+      encoded: tradeskill_craft.encode(craft),
+      expected: unit.Crafting(craft),
+      why: "0x0852 is the press of Craft for a plain recipe at a station",
     ),
     row(
       message_id: 0x009D,

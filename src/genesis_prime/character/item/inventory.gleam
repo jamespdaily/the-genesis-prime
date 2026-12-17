@@ -1357,6 +1357,51 @@ pub fn describe(refusal refusal: Refusal) -> String {
   }
 }
 
+/// Whether a stack in a take or a sale is taken whole: every item it holds is gone.
+pub fn whole(stack stack: store.SoldStack) -> Bool {
+  stack.sold_count >= stack.held_count
+}
+
+/// The items with each stack of `taken` removed, or lowered by the part taken.
+pub fn lowered(
+  items items: List(HeldItem),
+  taken taken: List(store.SoldStack),
+) -> List(HeldItem) {
+  list.filter_map(items, fn(item) {
+    case list.find(taken, fn(stack) { stack.item_guid == item.item_guid }) {
+      Error(Nil) -> Ok(item)
+      Ok(stack) ->
+        case whole(stack:) {
+          True -> Error(Nil)
+          False ->
+            Ok(
+              store.HeldItem(
+                ..item,
+                stack_count: stack.held_count - stack.sold_count,
+              ),
+            )
+        }
+    }
+  })
+}
+
+/// The frame that takes a whole stack away, or gives a part-taken stack its count, shown for
+/// `reason`.
+pub fn lowered_frame(
+  stack stack: store.SoldStack,
+  reason reason: Int,
+) -> Frame {
+  case whole(stack:) {
+    True -> item_frame.item_removed_frame(guid: stack.item_guid, reason:)
+    False ->
+      item_frame.count_changed_frame(
+        guid: stack.item_guid,
+        count: stack.held_count - stack.sold_count,
+        reason:,
+      )
+  }
+}
+
 /// The items with each stack that grew holding its new count.
 pub fn grown(
   items items: List(HeldItem),

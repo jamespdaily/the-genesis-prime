@@ -1420,6 +1420,27 @@ pub type ItemsRequest {
     bag_after: Int,
     placed: Placed,
   )
+  /// A craft, all or none, in one statement: only while the login is the character's current
+  /// one and every stack of `taken`, every satchel row of `satchel`, every stack of
+  /// `placed.grow` and the experience of the tradeskill `tradeskill_id` are as they are held
+  /// (`held_count`, `held`, `experience`), each stack of `taken` is lowered by its `sold_count`
+  /// and deleted when that empties it, each satchel row is set to its `after` (a row that
+  /// reaches 0 holds 0, as the move out of the satchel leaves it), each stack of `placed.grow` is raised and each of `placed.make`
+  /// inserted as `BuyFromVendor` does it, and the tradeskill's experience is set to
+  /// `experience_after`. Answered by `ItemMade` with the guid of the stack made when
+  /// `placed.make` holds one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the
+  /// login is no longer current or a row was not as held.
+  CraftItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    tradeskill_id: Int,
+    experience: Int,
+    experience_after: Int,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+    placed: Placed,
+  )
 }
 
 /// The stacks that grow and the stacks that are made to hold one Item2 a turn-in gives.

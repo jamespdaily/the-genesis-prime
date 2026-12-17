@@ -44,7 +44,8 @@
 //// - **A checklist of items** (type 9 gained, type 80 used up) is ticked by `ItemGained` and
 ////   `ItemUsed`. The caller owes a gain to an Item2 whose held stacks grew in a step and a use to an
 ////   item a spend or a generic unlock took; an item the character already held at world entry owes
-////   nothing, and a craft owes nothing as the server has no crafting. That a gain ticks type 9 and
+////   nothing, and a craft owes its made item as any gain (the stacks of the Item2 held add up to more
+////   than before the step) and owes nothing for the materials it takes. That a gain ticks type 9 and
 ////   a use ticks type 80 are guesses of this server (the texts are the lead).
 //// - **That a kill ticks a type 5 slot, that entering a zone ticks a type 8 slot, that using a
 ////   creature ticks a type 16 slot and that learning a recipe ticks a type 44 slot** are guesses of

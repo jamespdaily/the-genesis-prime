@@ -1,0 +1,544 @@
+//// A plain craft on the real store, against a migrated database of the test's own
+//// (`test/support/database_support.gleam`). Expected values come from these places.
+//// - The contract of `CraftItem` (`genesis_prime/platform/store/store`): one request takes the
+////   materials from the stacks and the satchel, gives the output by growing a held stack or
+////   making a new one, and raises the tradeskill's experience, all in one transaction, only
+////   while the character's epoch is the request's and every row is as the request holds it; a
+////   request that does not match is answered `ItemsNotSaved` and changes no row, and a refusal of
+////   the database (the unique key `character_item_one_per_slot` of `priv/migrations/0019_*`,
+////   deferred to the commit, so a made stack at the place a taken stack frees is allowed) rolls
+////   the whole request back.
+//// - The cast rule's craft cast writes nothing: its last go raises `Crafted` and the character's
+////   one request follows it, so a logout before the go leaves every row as it was
+////   (`opcode.0x852`: the client's craft is a cast of Spell4 70386 of castTime 2500).
+//// - Each login raises the session epoch (`loot_save_test`), so a request made under an older
+////   epoch is not saved.
+//// - Item2 14781 and 14982 are the materials 11 and 107 (the satchel's ids); Item2 14892 is a
+////   recipe's output (maxStackCount 50), TradeskillSchematic2 1243 of tradeskill 16.
+
+import genesis_prime/character/item/currency
+import genesis_prime/character/vendor/vendor_purchase.{Asks}
+import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
+import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/platform/store/store.{
+  type HeldItem, type HeldTradeskill, CharacterLoaded, ForItems, ForTradeskills,
+  HeldTradeskill, ItemMade, ItemsNotSaved, ItemsSaved, MaterialChange, NewStack,
+  Placed, SaveRefused, SoldStack, StackGrowth, TradeskillsSaved,
+}
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/craft_spell
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/state as cast_state
+import gleam/int
+import gleam/list
+import gleam/set
+import platform/store/account_store_support.{type Stored}
+import shared/item/item_charge_support
+import support/character_support
+import support/character_tables
+import support/fixture_tables
+import tools/owned_test
+import unit/cast/cast_support
+
+const metal_item = 14_781
+
+const cloth_item = 14_982
+
+const output_item = 14_892
+
+const metal_material = 11
+
+const cloth_material = 107
+
+const tradeskill = 16
+
+const plain = 1243
+
+/// What the store holds of the character, as one login finds it: its epoch, the bags' stacks
+/// (guid, Item2, bag index, count) by place, the satchel's counts above 0 and the tradeskills.
+type Held {
+  Held(
+    epoch: store.SessionEpoch,
+    stacks: List(#(Int, Int, Int, Int)),
+    satchel: List(#(Int, Int)),
+    tradeskills: List(HeldTradeskill),
+  )
+}
+
+fn held(stored stored: Stored) -> Held {
+  let assert CharacterLoaded(
+    session_epoch:,
+    items:,
+    materials:,
+    tradeskills:,
+    ..,
+  ) =
+    account_store_support.load_character(
+      store: stored.store,
+      account: stored.account,
+      character_id: stored.character_id,
+    )
+    as "the character loads"
+  let stacks =
+    items
+    |> list.filter(fn(item: HeldItem) { item.location == 1 })
+    |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
+    |> list.map(fn(item) {
+      #(item.item_guid, item.item2_id.value, item.bag_index, item.stack_count)
+    })
+  let satchel =
+    materials
+    |> list.filter(fn(material) { material.count > 0 })
+    |> list.map(fn(material) { #(material.material_id, material.count) })
+  Held(epoch: session_epoch, stacks:, satchel:, tradeskills:)
+}
+
+/// Everything but the epoch, which each load raises.
+fn rows(
+  held held: Held,
+) -> #(List(#(Int, Int, Int, Int)), List(#(Int, Int)), List(HeldTradeskill)) {
+  #(held.stacks, held.satchel, held.tradeskills)
+}
+
+/// A character with 6 metal and 2 cloth in the bags (places 0 and 1) and 6 metal and 2 cloth in
+/// the satchel, and tradeskill 16 at 0 experience: the materials of Item2 14892's recipe
+/// (TradeskillSchematic2 1243), 10 metal and 4 cloth, are held over both.
+fn seeded() -> Stored {
+  // With no starting credits the character has no credits row, so the purchase that fills the
+  // satchel (a drop, no cost) is made over the 0 credits it holds.
+  let stored =
+    account_store_support.stored_holding_credits(
+      worn: character_support.row_466_items(),
+      items: [
+        item_charge_support.bag_item(
+          item2: metal_item,
+          bag_index: 0,
+          count: 6,
+          charges: 0,
+        ),
+        item_charge_support.bag_item(
+          item2: cloth_item,
+          bag_index: 1,
+          count: 2,
+          charges: 0,
+        ),
+      ],
+      starting_credits: 0,
+    )
+  let epoch = held(stored:).epoch
+  let tables = character_tables.shared()
+  let assert Ok(Asks(purchase:, ..)) =
+    vendor_purchase.looted(
+      item2_id: Item2Id(1039),
+      count: 1,
+      materials: [],
+      items: [],
+      currencies: currency.from_held(held: []),
+      tables:,
+      now_unix_ms: 1_745_526_400_000,
+      logged: set.new(),
+    )
+    as "the bags have room for the drop"
+  let purchase =
+    vendor_purchase.Purchase(
+      ..vendor_purchase.rolled(purchase:, tables:, entropy: <<>>),
+      satchel: [
+        MaterialChange(material_id: metal_material, held: 0, after: 6),
+        MaterialChange(material_id: cloth_material, held: 0, after: 2),
+      ],
+      grow: [],
+      make: [],
+    )
+  let assert ForItems(store.Bought(..)) =
+    account_store_support.ask(
+      store: stored.store,
+      request: vendor_purchase.request(
+        purchase:,
+        account_id: stored.account,
+        character_id: stored.character_id,
+        session_epoch: epoch,
+      ),
+    )
+    as "the satchel is filled"
+  assert account_store_support.ask(
+      store: stored.store,
+      request: store.Tradeskills(
+        store.SaveTradeskills(
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch: epoch,
+          changes: [
+            HeldTradeskill(
+              tradeskill_id: tradeskill,
+              experience: 0,
+              active: True,
+            ),
+          ],
+        ),
+      ),
+    )
+    == ForTradeskills(TradeskillsSaved)
+    as "the tradeskill is saved"
+  stored
+}
+
+/// The first craft of the seeded character, under `epoch`, over the bag stacks `stacks` (the
+/// metal's, then the cloth's): 10 metal (6 of the satchel, 4 of the bag's 6) and 4 cloth (2 of
+/// the satchel, the bag's 2), the output made at place 1 the cloth frees, 10 experience. The
+/// request holds the bag's metal as `metal_held`.
+fn first(
+  stored stored: Stored,
+  stacks stacks: List(#(Int, Int, Int, Int)),
+  epoch epoch: store.SessionEpoch,
+  metal_held metal_held: Int,
+) -> store.Request {
+  let assert [#(metal, _, _, _), #(cloth, _, _, _)] = stacks
+    as "the seeded bags hold the metal and the cloth"
+  store.Items(store.CraftItem(
+    account_id: stored.account,
+    character_id: stored.character_id,
+    session_epoch: epoch,
+    tradeskill_id: tradeskill,
+    experience: 0,
+    experience_after: 10,
+    taken: [
+      SoldStack(
+        item_guid: metal,
+        location: 1,
+        held_count: metal_held,
+        sold_count: 4,
+      ),
+      SoldStack(item_guid: cloth, location: 1, held_count: 2, sold_count: 2),
+    ],
+    satchel: [
+      MaterialChange(material_id: metal_material, held: 6, after: 0),
+      MaterialChange(material_id: cloth_material, held: 2, after: 0),
+    ],
+    placed: Placed(item2_id: Item2Id(output_item), grow: [], make: [
+      NewStack(
+        location: 1,
+        bag_index: 1,
+        stack_count: 5,
+        words: store.plain_words,
+      ),
+    ]),
+  ))
+}
+
+/// A second craft after the first: the 2 metal that remain, the 5 outputs grown to 10, the
+/// experience 10 to 20. Each argument is the value the request holds of a row, so a wrong one
+/// is a row that is not as held.
+fn second(
+  stored stored: Stored,
+  epoch epoch: store.SessionEpoch,
+  metal metal: Int,
+  metal_held metal_held: Int,
+  satchel_held satchel_held: Int,
+  output output: Int,
+  output_held output_held: Int,
+  experience experience: Int,
+  make make: List(store.NewStack),
+) -> store.Request {
+  store.Items(store.CraftItem(
+    account_id: stored.account,
+    character_id: stored.character_id,
+    session_epoch: epoch,
+    tradeskill_id: tradeskill,
+    experience:,
+    experience_after: 20,
+    taken: [
+      SoldStack(
+        item_guid: metal,
+        location: 1,
+        held_count: metal_held,
+        sold_count: 2,
+      ),
+    ],
+    satchel: [
+      MaterialChange(material_id: metal_material, held: satchel_held, after: 0),
+    ],
+    placed: Placed(
+      item2_id: Item2Id(output_item),
+      grow: [
+        StackGrowth(item_guid: output, held_count: output_held, new_count: 10),
+      ],
+      make:,
+    ),
+  ))
+}
+
+fn ask(stored stored: Stored, request request: store.Request) -> store.Answer {
+  account_store_support.ask(store: stored.store, request:)
+}
+
+pub fn a_craft_is_saved_all_or_none_and_a_stale_count_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = seeded()
+  let before = held(stored:)
+  assert before.stacks
+    |> list.map(fn(stack) { #(stack.1, stack.2, stack.3) })
+    == [#(metal_item, 0, 6), #(cloth_item, 1, 2)]
+    as "the seeded bags hold the metal and the cloth"
+  assert before.satchel == [#(metal_material, 6), #(cloth_material, 2)]
+    as "the satchel holds the metal and the cloth"
+  // A request over a count the bag does not hold saves nothing, not even its satchel or its
+  // experience.
+  assert ask(
+      stored:,
+      request: first(
+        stored:,
+        stacks: before.stacks,
+        epoch: before.epoch,
+        metal_held: 7,
+      ),
+    )
+    == ForItems(ItemsNotSaved)
+    as "a stack held with another count saves nothing"
+  let after_stale = held(stored:)
+  assert rows(held: after_stale) == rows(held: before)
+    as "the stale request changed no stack, no satchel count and no experience"
+  // The craft saves whole: the materials go, the output is made at the place the cloth
+  // frees, and the experience rises.
+  let assert ForItems(ItemMade(item_guid: made)) =
+    ask(
+      stored:,
+      request: first(
+        stored:,
+        stacks: before.stacks,
+        epoch: after_stale.epoch,
+        metal_held: 6,
+      ),
+    )
+    as "the craft is saved and answers the made stack's guid"
+  let crafted = held(stored:)
+  let assert [#(metal, _, _, _), ..] = before.stacks
+  assert crafted.stacks
+    == [#(metal, metal_item, 0, 2), #(made, output_item, 1, 5)]
+    as "4 metal left the bag's 6, the cloth stack went and the output took its place"
+  assert crafted.satchel == [] as "the satchel gave its 6 metal and its 2 cloth"
+  assert crafted.tradeskills
+    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    as "the experience rose by the tier row's 10"
+  // The same request again is the stale one: its stacks are no longer as it holds them.
+  assert ask(
+      stored:,
+      request: first(
+        stored:,
+        stacks: before.stacks,
+        epoch: crafted.epoch,
+        metal_held: 6,
+      ),
+    )
+    == ForItems(ItemsNotSaved)
+    as "a craft repeated over rows that changed is not saved"
+  assert rows(held: held(stored:)) == rows(held: crafted)
+    as "the repeated craft changed nothing"
+  // Each row of a request that is not as held is a refusal of the whole request.
+  let wrong = [
+    #("the metal's count", fn(epoch) {
+      second(
+        stored:,
+        epoch:,
+        metal:,
+        metal_held: 3,
+        satchel_held: 0,
+        output: made,
+        output_held: 5,
+        experience: 10,
+        make: [],
+      )
+    }),
+    #("the satchel's count", fn(epoch) {
+      second(
+        stored:,
+        epoch:,
+        metal:,
+        metal_held: 2,
+        satchel_held: 5,
+        output: made,
+        output_held: 5,
+        experience: 10,
+        make: [],
+      )
+    }),
+    #("the output stack's count", fn(epoch) {
+      second(
+        stored:,
+        epoch:,
+        metal:,
+        metal_held: 2,
+        satchel_held: 0,
+        output: made,
+        output_held: 4,
+        experience: 10,
+        make: [],
+      )
+    }),
+    #("the experience", fn(epoch) {
+      second(
+        stored:,
+        epoch:,
+        metal:,
+        metal_held: 2,
+        satchel_held: 0,
+        output: made,
+        output_held: 5,
+        experience: 99,
+        make: [],
+      )
+    }),
+  ]
+  list.each(wrong, fn(row) {
+    let #(what, request) = row
+    assert ask(stored:, request: request(held(stored:).epoch))
+      == ForItems(ItemsNotSaved)
+      as { "a request over another " <> what <> " is not saved" }
+    assert rows(held: held(stored:)) == rows(held: crafted)
+      as { "a request over another " <> what <> " changed a row" }
+  })
+  // A made stack at a place that holds a stack breaks the unique key: the taken stack, the
+  // satchel and the experience of the same request are rolled back too.
+  assert ask(
+      stored:,
+      request: second(
+        stored:,
+        epoch: held(stored:).epoch,
+        metal:,
+        metal_held: 2,
+        satchel_held: 0,
+        output: made,
+        output_held: 5,
+        experience: 10,
+        make: [
+          NewStack(
+            location: 1,
+            bag_index: 1,
+            stack_count: 1,
+            words: store.plain_words,
+          ),
+        ],
+      ),
+    )
+    == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
+    as "a made stack at a taken place is refused"
+  let refused = held(stored:)
+  assert rows(held: refused) == rows(held: crafted)
+    as "the refused craft left the metal, the satchel and the experience"
+  // The craft that grows a held stack is saved with no new guid.
+  assert ask(
+      stored:,
+      request: second(
+        stored:,
+        epoch: refused.epoch,
+        metal:,
+        metal_held: 2,
+        satchel_held: 0,
+        output: made,
+        output_held: 5,
+        experience: 10,
+        make: [],
+      ),
+    )
+    == ForItems(ItemsSaved)
+    as "a craft that makes no stack is answered saved"
+  let grown = held(stored:)
+  assert grown.stacks == [#(made, output_item, 1, 10)]
+    as "the last metal went and the output stack grew to 10"
+  assert grown.tradeskills
+    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 20, active: True)]
+    as "the experience rose to 20"
+  account_store_support.stop(stored.store)
+}
+
+/// The cast of a craft pressed at 1000 ms for the station's recipe, its timers run to the time
+/// given: what the cast raises up to then.
+fn cast_run_to(ms ms: Int) -> List(cast_state.Effect) {
+  let assert Ok(#(state, started)) =
+    cast.craft(
+      cast: cast_state.new(),
+      press: TradeskillCraft(
+        client_cast_id: 41,
+        station_unit_id: 5000,
+        schematic_id: plain,
+        count: 1,
+      ),
+      caster: cast_support.caster(),
+      activations: activate.activations(tables: fixture_tables.shared()),
+      verdict: craft_spell.verdict(
+        tables: fixture_tables.shared(),
+        schematic_id: plain,
+        count: 1,
+      ),
+      now: cast_support.at(ms: 1000),
+    )
+    as "the press is taken"
+  let #(_, steps) =
+    cast_support.run_timers_until(
+      state:,
+      effects: started,
+      from_ms: 1000,
+      until_ms: ms,
+    )
+  list.flat_map(steps, fn(step) { step.1 })
+  |> list.filter(fn(effect) {
+    case effect {
+      cast_state.Crafted(..) -> True
+      _ -> False
+    }
+  })
+}
+
+pub fn a_logout_during_the_cast_writes_nothing_and_a_relog_after_crafted_shows_all_or_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = seeded()
+  let before = held(stored:)
+  // The cast runs 2500 ms from its press at 1000 and raises Crafted at its last go: a player
+  // who logs out before it has the cast dropped with the unit, so nothing was asked of the store
+  // and a relog finds every row as it was.
+  assert cast_run_to(ms: 3499) == []
+    as "the cast raises no craft before its last go"
+  let relogged = held(stored:)
+  assert rows(held: relogged) == rows(held: before)
+    as "a logout before the go wrote nothing"
+  // The last go raises Crafted, the character's one request follows under the login's epoch,
+  // and a relog after it finds the whole craft.
+  assert list.length(cast_run_to(ms: 3500)) == 1
+    as "the last go raises one craft"
+  let assert ForItems(ItemMade(item_guid: made)) =
+    ask(
+      stored:,
+      request: first(
+        stored:,
+        stacks: before.stacks,
+        epoch: relogged.epoch,
+        metal_held: 6,
+      ),
+    )
+    as "the craft after the go is saved"
+  let after = held(stored:)
+  let assert [#(metal, _, _, _), ..] = before.stacks
+  assert after.stacks
+    == [#(metal, metal_item, 0, 2), #(made, output_item, 1, 5)]
+    as "the relog finds the materials taken and the output given"
+  assert after.satchel == [] as "and the satchel's materials taken"
+  assert after.tradeskills
+    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    as "and the experience raised"
+  // A craft whose request was made under the epoch before that relog arrives after it: the
+  // login is no longer current, so none of it is saved, and a relog finds the first craft only.
+  assert ask(
+      stored:,
+      request: first(
+        stored:,
+        stacks: before.stacks,
+        epoch: relogged.epoch,
+        metal_held: 6,
+      ),
+    )
+    == ForItems(ItemsNotSaved)
+    as "a request under the epoch of an earlier login is not saved"
+  let last = held(stored:)
+  assert rows(held: last) == rows(held: after)
+    as "the late request changed nothing"
+  account_store_support.stop(stored.store)
+}
