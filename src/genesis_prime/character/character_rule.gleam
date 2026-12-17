@@ -1385,42 +1385,17 @@ fn invite_decided(
   invites invites: friend_invite.Invites,
   effects effects: List(friend_invite.Effect),
 ) -> #(State, List(Out)) {
-  let logs =
-    list.filter_map(effects, fn(effect) {
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
       case effect {
-        friend_invite.Log(level:, text:) -> Ok(Log(level:, text:))
-        friend_invite.Send(..)
-        | friend_invite.Watch(..)
-        | friend_invite.Unwatch(..)
-        | friend_invite.TellWatched(..)
-        | friend_invite.Tell(..)
-        | friend_invite.StartsTimer(..)
-        | friend_invite.CancelsTimer(..) -> Error(Nil)
-      }
-    })
-  let frames =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        friend_invite.Send(frame:) -> Ok(frame)
-        friend_invite.Log(..)
-        | friend_invite.Watch(..)
-        | friend_invite.Unwatch(..)
-        | friend_invite.TellWatched(..)
-        | friend_invite.Tell(..)
-        | friend_invite.StartsTimer(..)
-        | friend_invite.CancelsTimer(..) -> Error(Nil)
-      }
-    })
-  let carried =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        friend_invite.Log(..) | friend_invite.Send(..) -> Error(Nil)
+        friend_invite.Log(level:, text:) -> AsLine(level:, text:)
+        friend_invite.Send(frame:) -> AsFrame(frame:)
         friend_invite.Watch(..)
         | friend_invite.Unwatch(..)
         | friend_invite.TellWatched(..)
         | friend_invite.Tell(..)
         | friend_invite.StartsTimer(..)
-        | friend_invite.CancelsTimer(..) -> Ok(Invited(effect:))
+        | friend_invite.CancelsTimer(..) -> AsCarried(Invited(effect:))
       }
     })
   let #(state, written) = writing(state: State(..state, invites:), frames:)
@@ -1463,18 +1438,11 @@ fn friendship_told(
   state state: State,
   effects effects: List(friendship.Effect),
 ) -> #(State, List(Out)) {
-  let logs =
-    list.filter_map(effects, fn(effect) {
+  let #(logs, frames, _) =
+    sorted(effects:, by: fn(effect) {
       case effect {
-        friendship.Log(level:, text:) -> Ok(Log(level:, text:))
-        friendship.Send(..) -> Error(Nil)
-      }
-    })
-  let frames =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        friendship.Send(frame:) -> Ok(frame)
-        friendship.Log(..) -> Error(Nil)
+        friendship.Log(level:, text:) -> AsLine(level:, text:)
+        friendship.Send(frame:) -> AsFrame(frame:)
       }
     })
   let #(state, written) = writing(state:, frames:)
@@ -2128,18 +2096,11 @@ fn bars_saved(
       class_bar: rules.loadout.abilities,
       save:,
     )
-  let answer =
-    list.filter_map(effects, fn(effect) {
+  let #(logs, answer, _) =
+    sorted(effects:, by: fn(effect) {
       case effect {
-        limited_action_set.Send(frame:) -> Ok(frame)
-        limited_action_set.Log(..) -> Error(Nil)
-      }
-    })
-  let logs =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        limited_action_set.Log(level:, text:) -> Ok(Log(level:, text:))
-        limited_action_set.Send(..) -> Error(Nil)
+        limited_action_set.Send(frame:) -> AsFrame(frame:)
+        limited_action_set.Log(level:, text:) -> AsLine(level:, text:)
       }
     })
   let class_bar = rules.loadout.abilities
@@ -2312,6 +2273,36 @@ fn then_told(first first: Told, second second: Told) -> Told {
     moves: list.append(first.moves, second.moves),
     released: list.append(first.released, second.released),
   )
+}
+
+/// What one effect of a rule is to the character: a log line, a frame of the character's own, or
+/// an out of another kind that the shell carries.
+type Sorted(carried) {
+  AsLine(level: LogLevel, text: String)
+  AsFrame(frame: Frame)
+  AsCarried(carried: carried)
+}
+
+/// The effects of a rule sorted by what `by` says each is: the log lines as outs, the frames and
+/// the carried ones, each kept in the order the rule made them.
+fn sorted(
+  effects effects: List(effect),
+  by by: fn(effect) -> Sorted(carried),
+) -> #(List(Out), List(Frame), List(carried)) {
+  let #(logs, frames, carried) =
+    list.fold(effects, #([], [], []), fn(done, effect) {
+      let #(logs, frames, carried) = done
+      case by(effect) {
+        AsLine(level:, text:) -> #(
+          [Log(level:, text:), ..logs],
+          frames,
+          carried,
+        )
+        AsFrame(frame:) -> #(logs, [frame, ..frames], carried)
+        AsCarried(carried: one) -> #(logs, frames, [one, ..carried])
+      }
+    })
+  #(list.reverse(logs), list.reverse(frames), list.reverse(carried))
 }
 
 /// What the character's own frames are held behind while a level is unapplied: the frames
@@ -2858,22 +2849,16 @@ fn standing_of(
 fn trade_effects(
   effects effects: List(vendor_trade.Effect),
 ) -> #(List(Out), List(Frame)) {
-  #(
-    list.filter_map(effects, fn(effect) {
+  let #(logs, frames, _) =
+    sorted(effects:, by: fn(effect) {
       case effect {
-        vendor_trade.Log(level:, text:) -> Ok(Log(level:, text:))
-        vendor_trade.Send(..) | vendor_trade.Refuse(..) -> Error(Nil)
-      }
-    }),
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        vendor_trade.Send(frame:) -> Ok(frame)
+        vendor_trade.Log(level:, text:) -> AsLine(level:, text:)
+        vendor_trade.Send(frame:) -> AsFrame(frame:)
         vendor_trade.Refuse(code:) ->
-          Ok(character_frame.generic_error_frame(code:))
-        vendor_trade.Log(..) -> Error(Nil)
+          AsFrame(frame: character_frame.generic_error_frame(code:))
       }
-    }),
-  )
+    })
+  #(logs, frames)
 }
 
 /// A request to talk to a unit: the dialog or the vendor's window opens (a tradeskill trainer's window
