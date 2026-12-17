@@ -6,6 +6,7 @@ import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/platform/store/store.{type CharacterId, type ChatAnswer}
+import genesis_prime/shared/text_rule
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
@@ -81,7 +82,7 @@ pub type Settled {
 /// (`InitTextRules 0x1403e0b60`: the bound 0x15 is exclusive).
 const name_most = 20
 
-/// The most characters of a channel password the client's text rule 13 allows (the same bound).
+/// The most UTF-16 units of a channel password the client's text rule 13 allows (the same bound).
 const password_most = 20
 
 /// The result of a join the client reads as a wrong password (`opcode.0x1bb`).
@@ -117,37 +118,34 @@ const flag_moderator = 2
 /// never has bit 8.
 const flag_muted = 4
 
+/// The trailing bit of the member list message: the client never reads it and no value of it
+/// changes what the player sees (`opcode.0x1c0`), so 0 is a marked safe value.
+const trailing_bit = 0
+
 /// Plans what the client's request needs. A type other than 18 is not this rule's. A name that
 /// text rule 10 refuses (1 to 20 letters or digits, no space) is told as a bad name and a
-/// password longer than 20 as an invalid password text, neither asked of the store.
+/// password that text rule 13 refuses (more than 20 UTF-16 units, or a refused unit) as an
+/// invalid password text, neither asked of the store.
 pub fn request(asker asker: Asker, request request: Request) -> Planned {
+  use <- bool.guard(
+    when: request.channel_type != custom_channel_type,
+    return: Unhandled(request.channel_type),
+  )
   case request {
-    Join(channel_type:, name:, password:) ->
-      case channel_type == custom_channel_type {
-        False -> Unhandled(channel_type:)
-        True -> plan_join(asker:, name:, password:)
-      }
-    Leave(channel_type:, channel_id:) ->
-      case channel_type == custom_channel_type {
-        False -> Unhandled(channel_type:)
-        True ->
-          Ask(
-            request: store.LeaveChatChannel(
-              character_id: asker.character_id,
-              channel_id:,
-            ),
-            pending: Pending(asker:, wait: Leaving(channel_id:)),
-          )
-      }
-    ListMembers(channel_type:, channel_id:) ->
-      case channel_type == custom_channel_type {
-        False -> Unhandled(channel_type:)
-        True ->
-          Ask(
-            request: store.ListChatMembers(channel_id:),
-            pending: Pending(asker:, wait: Listing(channel_id:)),
-          )
-      }
+    Join(name:, password:, ..) -> plan_join(asker:, name:, password:)
+    Leave(channel_id:, ..) ->
+      Ask(
+        request: store.LeaveChatChannel(
+          character_id: asker.character_id,
+          channel_id:,
+        ),
+        pending: Pending(asker:, wait: Leaving(channel_id:)),
+      )
+    ListMembers(channel_id:, ..) ->
+      Ask(
+        request: store.ListChatMembers(channel_id:),
+        pending: Pending(asker:, wait: Listing(channel_id:)),
+      )
   }
 }
 
@@ -156,7 +154,7 @@ fn plan_join(
   name name: String,
   password password: String,
 ) -> Planned {
-  case fits_rule_10(name:), password_points(password:) <= password_most {
+  case fits_rule_10(name:), fits_rule_13(password:) {
     False, _ -> refuse_join(name:, result: result_bad_name)
     True, False -> refuse_join(name:, result: result_invalid_password_text)
     True, True ->
@@ -190,9 +188,15 @@ fn fits_rule_10(name name: String) -> Bool {
   })
 }
 
-/// The password's length in code points, which the table's check counts too.
-fn password_points(password password: String) -> Int {
-  list.length(string.to_utf_codepoints(password))
+/// Whether a password follows text rule 13: 0 to 20 UTF-16 units, none refused, spaces allowed
+/// and no line break (`0x1403e0b60.rule_13`, flag 0x80 allows empty).
+fn fits_rule_13(password password: String) -> Bool {
+  text_rule.fits(
+    text: password,
+    least: 0,
+    most: password_most,
+    line_breaks_allowed: False,
+  )
 }
 
 /// Turns the store's answer into the tells and, for an answer the request cannot get, the error
@@ -214,14 +218,46 @@ fn told(message message: Message) -> Settled {
   Settled(tells: [Tell(ToAsker, message)], error: None)
 }
 
-/// The answer a request of this kind cannot get: nothing is told, and the shell logs the error.
-fn unexpected(request request: String) -> Settled {
+/// The answer a request of this kind cannot get: nothing is told, and the shell logs the error,
+/// which names the answer.
+fn unexpected(request request: String, answer answer: ChatAnswer) -> Settled {
   Settled(
     tells: [],
     error: Some(
-      "a chat " <> request <> " got an answer its statements never give",
+      "a chat "
+      <> request
+      <> " got the answer "
+      <> answer_kind(answer)
+      <> ", which its statements never give",
     ),
   )
+}
+
+/// The name of an answer as the log shows it: the variant, and a refusal's or constraint's own
+/// name; a joined channel's or a list's rows are left out.
+fn answer_kind(answer answer: ChatAnswer) -> String {
+  case answer {
+    store.ChatJoined(..) -> "ChatJoined"
+    store.ChatDone -> "ChatDone"
+    store.ChatLeft(..) -> "ChatLeft"
+    store.ChatRefused(refusal:) -> "ChatRefused " <> refusal_name(refusal:)
+    store.ChatConstraintRefused(constraint:) ->
+      "ChatConstraintRefused " <> constraint
+    store.ChatMemberships(..) -> "ChatMemberships"
+    store.ChatMembers(..) -> "ChatMembers"
+  }
+}
+
+fn refusal_name(refusal refusal: store.ChatRefusal) -> String {
+  case refusal {
+    store.ChatChannelDoesNotExist -> "ChatChannelDoesNotExist"
+    store.WrongChatPassword -> "WrongChatPassword"
+    store.ChatNoPermission -> "ChatNoPermission"
+    store.AlreadyChatMember -> "AlreadyChatMember"
+    store.NotChatMember -> "NotChatMember"
+    store.InvalidChatTarget -> "InvalidChatTarget"
+    store.TooManyChatChannels -> "TooManyChatChannels"
+  }
 }
 
 fn settle_join(answer answer: ChatAnswer, typed typed: String) -> Settled {
@@ -247,7 +283,7 @@ fn settle_join(answer answer: ChatAnswer, typed typed: String) -> Settled {
         store.ChatChannelDoesNotExist
         | store.ChatNoPermission
         | store.NotChatMember
-        | store.InvalidChatTarget -> unexpected(request: "join")
+        | store.InvalidChatTarget -> unexpected(request: "join", answer:)
       }
     // The table's checks that a join can break, by name (migration 0092).
     store.ChatConstraintRefused(constraint:) ->
@@ -256,12 +292,12 @@ fn settle_join(answer answer: ChatAnswer, typed typed: String) -> Settled {
           told(JoinFailed(name: typed, result: result_bad_name))
         "character_chat_channel_password_fits" ->
           told(JoinFailed(name: typed, result: result_invalid_password_text))
-        _ -> unexpected(request: "join")
+        _ -> unexpected(request: "join", answer:)
       }
     store.ChatDone
     | store.ChatLeft(..)
     | store.ChatMemberships(..)
-    | store.ChatMembers(..) -> unexpected(request: "join")
+    | store.ChatMembers(..) -> unexpected(request: "join", answer:)
   }
 }
 
@@ -292,8 +328,8 @@ fn settle_leave(
             Flag(
               channel_id:,
               flags: flag_word(
-                owner: True,
-                moderator: False,
+                owner: owner.is_owner,
+                moderator: owner.is_moderator,
                 muted: owner.is_muted,
               ),
             ),
@@ -311,13 +347,13 @@ fn settle_leave(
         | store.ChatNoPermission
         | store.AlreadyChatMember
         | store.InvalidChatTarget
-        | store.TooManyChatChannels -> unexpected(request: "leave")
+        | store.TooManyChatChannels -> unexpected(request: "leave", answer:)
       }
     store.ChatDone
     | store.ChatJoined(..)
     | store.ChatConstraintRefused(..)
     | store.ChatMemberships(..)
-    | store.ChatMembers(..) -> unexpected(request: "leave")
+    | store.ChatMembers(..) -> unexpected(request: "leave", answer:)
   }
 }
 
@@ -349,7 +385,7 @@ fn settle_list(
                   ),
                 )
               }),
-            trailing_bit: 0,
+            trailing_bit:,
           ))
       }
     store.ChatJoined(..)
@@ -357,7 +393,7 @@ fn settle_list(
     | store.ChatLeft(..)
     | store.ChatRefused(..)
     | store.ChatConstraintRefused(..)
-    | store.ChatMemberships(..) -> unexpected(request: "list")
+    | store.ChatMemberships(..) -> unexpected(request: "list", answer:)
   }
 }
 
@@ -395,10 +431,10 @@ pub fn gaps() -> List(gap.Entry) {
       "The client adds each name of a member list at the front, so the server sends the list in reverse join order to show the first joined first, which is a guess.",
     ),
     channel(
-      "The refused join message carries no channel id, so the server tells the name as typed, not the stored spelling of an existing channel.",
+      "The refused join message carries no channel id and the client has no rule for the name in it, so the server tells the name as typed, not the stored spelling of an existing channel, which is a guess.",
     ),
     channel(
-      "The client stops a send from a muted member for the flag bits 4 and 8 alike and does not say which one the list sends, so the server sends 4, which is a guess.",
+      "The client stops a send for the flag bits 4 and 8 alike and does not say which of them the player's own word in the joined message (0x1bc) and the flag message (0x1b7) means as muted, so the server sends 4 there, which is a guess; the member list (0x1c0) states 4.",
     ),
   ]
 }

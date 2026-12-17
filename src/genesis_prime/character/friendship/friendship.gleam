@@ -52,6 +52,7 @@ import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/text_rule
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -360,8 +361,12 @@ fn refuse(request request: Request, refusal refusal: Refusal) -> List(Effect) {
 /// (`0x1403e0b60.rule_12.units`, `.refused_units`). The client checks it before it sends and raises
 /// result 10 itself, so a note past it is one the client's own code would not send.
 fn note_refused(note note: String) -> Bool {
-  let units = bit_stream.utf16_units(note)
-  list.length(units) > note_units || list.any(units, chat.refused_by_text_rule)
+  !text_rule.fits(
+    text: note,
+    least: 0,
+    most: note_units,
+    line_breaks_allowed: False,
+  )
 }
 
 /// What the client's request `asked` leads to, on a server of the realm `own_realm` named

@@ -1515,6 +1515,29 @@ fn pass_chat_owner(
   }
 }
 
+/// The member that holds the ownership in the rows of a channel's members after an owner's
+/// leave. No rows is a channel the leave deleted. Rows with no owner are a state the trigger never
+/// leaves (migration 0092), so it crashes.
+fn new_owner_of(
+  rows: List(sql.ListChatMembersRow),
+) -> Option(store.ChatMember) {
+  case rows {
+    [] -> None
+    _ ->
+      case list.find(rows, fn(row) { row.is_owner }) {
+        Ok(row) ->
+          Some(store.ChatMember(
+            character_id: store.character_id(row.character_id),
+            name: row.name,
+            is_owner: row.is_owner,
+            is_moderator: row.is_moderator,
+            is_muted: row.is_muted,
+          ))
+        Error(Nil) -> panic as "an owner's leave leaves members with an owner"
+      }
+  }
+}
+
 /// A leave of a channel in one transaction: the channel's row lock, the leave and, when the
 /// leaver was the owner, the members list. The table's trigger has passed the ownership on by the
 /// time the list is read, so the member that holds it now is the new owner; none when the channel
@@ -1535,18 +1558,8 @@ fn leaving_channel(
       [sql.LeaveChatChannelRow(result: 0, was_owner: True)] ->
         sql.list_chat_members(connection, channel_id)
         |> result.map(fn(members) {
-          let new_owner =
-            list.find(members.rows, fn(row) { row.is_owner })
-            |> result.map(fn(row) {
-              store.ChatMember(
-                character_id: store.character_id(row.character_id),
-                name: row.name,
-                is_owner: row.is_owner,
-                is_moderator: row.is_moderator,
-                is_muted: row.is_muted,
-              )
-            })
-          pog.Returned(count: 1, rows: [#(0, option.from_result(new_owner))])
+          let new_owner = new_owner_of(members.rows)
+          pog.Returned(count: 1, rows: [#(0, new_owner)])
         })
       [row] -> Ok(pog.Returned(count: 1, rows: [#(row.result, None)]))
       _ -> panic as "the leave statement returns exactly one row"

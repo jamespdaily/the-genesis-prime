@@ -363,7 +363,9 @@ pub fn a_constraint_the_table_refuses_is_told_as_bad_name_or_invalid_password_te
     as "a password the table refuses is an invalid password text"
   let gone = settled("character_chat_member_character_exists")
   assert gone.tells == [] as "a character that is gone is told nothing"
-  assert option.is_some(gone.error) as "and the shell logs an error"
+  let assert Some(error) = gone.error as "and the shell logs an error"
+  assert string.contains(error, "character_chat_member_character_exists")
+    as { "that names the constraint: " <> error }
 }
 
 pub fn a_refusal_the_store_cannot_give_for_a_request_is_logged_and_not_told_test() -> Nil {
@@ -405,13 +407,15 @@ pub fn a_refusal_the_store_cannot_give_for_a_request_is_logged_and_not_told_test
         <> string.inspect(refusal)
         <> ": nothing is told"
       }
-    assert option.is_some(settled.error)
+    let assert Some(error) = settled.error
       as {
         request
         <> " answered "
         <> string.inspect(refusal)
         <> ": an error is logged"
       }
+    assert string.contains(error, "ChatRefused")
+      as { "the logged error names the answer: " <> error }
   }
   list.each(join_cannot, fn(refusal) {
     logged_not_told(
