@@ -496,3 +496,39 @@ pub fn mail_store_crossing_sends_both_commit_test() -> Nil {
   assert list.length(db.rows(store:)) == 2 as "both rows are written"
   account_store_support.stop(store)
 }
+
+pub fn mail_store_delete_keeps_a_mail_not_yet_due_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Cast(store:, account:, mine:, theirs:, epoch:) = cast()
+  let due =
+    db.insert(
+      store:,
+      recipient: mine,
+      sender: theirs,
+      subject: "S",
+      body: "B",
+      due_in_seconds: -5,
+    )
+  let timed =
+    db.insert(
+      store:,
+      recipient: mine,
+      sender: theirs,
+      subject: "S",
+      body: "B",
+      due_in_seconds: 3600,
+    )
+  // The client lists only the due mail, so an id it names that is not due is one it was never
+  // shown: the delete leaves it, as the open does.
+  assert db.delete(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+      epoch:,
+      mail_ids: [due, timed],
+    )
+    == store.MailRemoved(mail_ids: [due])
+    as "only the due mail is removed"
+  assert list_ids(db.rows(store:)) == [timed] as "the mail not yet due stays"
+  account_store_support.stop(store)
+}
