@@ -447,16 +447,15 @@ pub fn mail_store_crossing_sends_both_commit_test() -> Nil {
       let assert Ok(ToWorker(pid)) =
         worker.ask(
           store.name,
-          store.Mail(request: store.SendMail(
-            account_id: account,
-            character_id: store.character_id(sender),
-            session_epoch: epoch,
-            recipient_id: store.character_id(recipient),
+          store.Mail(request: db.send_request(
+            account:,
+            sender:,
+            epoch:,
+            recipient:,
             credits_held: 500,
             cost: 50,
             subject: "Hello",
             body: "Body",
-            deliver_after_seconds: 0,
           )),
           account_store_support.ask_deadline(),
           fn(answer) { process.send(replies, answer) },

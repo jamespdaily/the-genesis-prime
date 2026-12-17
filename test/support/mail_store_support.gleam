@@ -152,17 +152,40 @@ pub fn send(
 ) -> MailAnswer {
   ask(
     store:,
-    request: store.SendMail(
-      account_id: account,
-      character_id: store.character_id(sender),
-      session_epoch: epoch,
-      recipient_id: store.character_id(recipient),
+    request: send_request(
+      account:,
+      sender:,
+      epoch:,
+      recipient:,
       credits_held:,
       cost:,
       subject:,
       body:,
-      deliver_after_seconds: 0,
     ),
+  )
+}
+
+/// The request of a send from `sender` under `epoch` to `recipient`, due at once.
+pub fn send_request(
+  account account: AccountId,
+  sender sender: Int,
+  epoch epoch: SessionEpoch,
+  recipient recipient: Int,
+  credits_held credits_held: Int,
+  cost cost: Int,
+  subject subject: String,
+  body body: String,
+) -> store.MailRequest {
+  store.SendMail(
+    account_id: account,
+    character_id: store.character_id(sender),
+    session_epoch: epoch,
+    recipient_id: store.character_id(recipient),
+    credits_held:,
+    cost:,
+    subject:,
+    body:,
+    deliver_after_seconds: 0,
   )
 }
 
