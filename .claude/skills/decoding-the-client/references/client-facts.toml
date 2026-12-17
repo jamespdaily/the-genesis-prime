@@ -22803,6 +22803,22 @@ proof = "0x14065f3b0.c (73a2c399c3faf4ef) line 27 (row +0x44: 0 -> nil); 0x1403a
 grade = "fairly sure"
 gap = "The 27 rows are counted from the earlier map's dump, not re-counted here."
 
+["0x1405a5010"]
+statement = "HandleSpellCastResult, the handler of message 0x7fc: it finds the pending cast of the message's client cast id in the cast system's pending list, reports the result as a cast failure, runs 0x14046aa00 on the player (taken to clear the global cooldown) unless the hold-to-cast setting is on and the result is 13 (SpellAlreadyCasting), and destroys the pending cast it found. Its body does not touch the pending craft CraftItem stored (see the records 0x1405a1970 and 0x1405e6690): a craft refused at the press with 0x7fc leaves the client holding it until a 0x853 arrives."
+proof = "Saved C 0x1405a5010.c (cabfc399c345589f): the loop over *(DAT_140c65b70 + 0x7c8) comparing plVar4[0xc] with *param_2; ReportCastFailure(param_1, param_2[2], lVar5, 1); the test on DAT_140c45e40 / DAT_140c45e50 and param_2[2] != 0xd before FUN_14046aa00; DestroyCast(DAT_140c65b70, plVar4). No read or write of game+0x1698 or +0x438 in the body (the places the records 0x1405a1970 and 0x1405e6690 name for the pending craft). Records opcode.0x7fc and opcode.0x7fc.csi; the pending craft is in the records 0x1405a1970 and 0x1405e6690."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. FUN_14046aa00 and FUN_1400035b0 (a log call) are not read."
+name = "HandleSpellCastResult"
+
+
+["0x140599010"]
+statement = "GetSchematicInfo, the Lua function that builds a tradeskill schematic's info table for the crafting windows: itemOutput (an item object built from the Item2 row of the schematic's output item), bIsKnown, bIsOneUse, bIsAutoCraft (flags bit 3), bIsAutoLearn, bIsUniversal and the materials (itemMaterial, arMaterials). No read of the schematic row's outputCount was found in its body, so the count the server gives for a craft (the row's outputCount) is not settled by this function."
+proof = "Saved C 0x140599010.c (73a2c399c3faf4ef): the strings itemOutput, bIsKnown, bIsOneUse, bIsAutoCraft, bIsAutoLearn, bIsUniversal, itemMaterial and arMaterials, set with FUN_1400fb540 / FUN_14018f0e0 around lines 193-419; the Item2 row lVar11 is FUN_1400b5df0(DAT_140c658f0, puVar10[3]) (line 114: word 3, the output, as in the record 0x1405a1970) and itemOutput is set after FUN_1404ddaf0 builds the item object from it (lines 168-193). The schematic row words the body reads are 2 (tradeskill), 3 (output), 7 (tier), 8 (flags) and 9 on (materials); word 5, outputCount (`table_rows -- TradeskillSchematic2 ID=1243`: outputCount = 5, the sixth column), is not read as puVar10[5]. Record TradeskillSchematic2.flags.8 for the flag."
+grade = "fairly sure"
+gap = "Read from the saved C; its 37 callees are not all read, so whether another function shows an output count to the player is unread."
+name = "GetSchematicInfo"
+
+
 ["opcode.0x853"]
 statement = "Message 0x853 (2131), world server to client: the craft result. Body in order: pass (1 bit), the schematic crafted (15 bits), the item crafted (an Item2 id, 18 bits), a 32-bit value nothing reads, the discovery hot-or-cold value (32 bits; 3 means none), the discovery direction (4 bits), the experience earned (32 bits, shown only), then a 32-bit count and that many 32-bit Item2 ids of returned materials. The handler clears the craft the client keeps pending (the one CraftItem stored); only this message does, so a craft that ends without a result leaves the client holding it."
 proof = "Registration 0x14006c290.c line 1066: id 0x853, record 0x28, reader 0x1400a4560, no writer. Reader 0x1400a4560.c: ReadBits32 of 1, 0xf, 0x12, 0x20, 0x20, 4, 0x20 and 0x20 bits into words 0 to 7, then ReadBytesAsBits of the count times 4 bytes. Handler 0x1405e6690 (its own record). Lua: CraftingSummaryScreen.lua line 138 returns when idItemCrafted is 0."

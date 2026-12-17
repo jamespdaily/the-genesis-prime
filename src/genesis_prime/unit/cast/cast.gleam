@@ -362,6 +362,10 @@ fn craft_pressed(
                 cast_state.press_recorded(cast: after, client_cast_id:),
                 effects,
               )
+              // A guess: a press the live cast refuses (a second one while a craft runs, say) is
+              // told 0x853 pass 0 as every refused craft is. The client keeps one pending craft,
+              // which each press sets and only a 0x853 clears (`opcode.0x853`); the stock Lua
+              // sends no second press, so only a changed client meets this.
               PressAnswered(taken: #(answered, effects)) -> #(
                 answered,
                 list.append(effects, failed),
