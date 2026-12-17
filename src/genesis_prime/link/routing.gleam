@@ -5,11 +5,9 @@
 ////
 //// ```
 //// whole frame in the client's wrapper 0x0244 ─▶ route(stage, OnItsOwn, id)
-////                                                 ─▶ Hello, CharacterSelect, WorldEntry or WorldMessage
+////                                                 ─▶ the row's feature: the connection's own part, character select or world entry
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
-////                                                 ─▶ Movement, Camp, Chat, Cast,
-////                                                    Activation, Binding, Recall, Craft, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, Mail, DailyLogin, TitleShow, GenericUnlock, Challenge, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                 ─▶ the row's feature: one `Feature` variant for each group of messages
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
