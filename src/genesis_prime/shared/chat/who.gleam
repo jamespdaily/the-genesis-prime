@@ -11,7 +11,8 @@
 //// 'or', and an 'and' records nothing. What it settles for the answer (`opcode.0x95a`): an entry
 //// whose path is above 3 or whose zone has no WorldZone row is dropped, and the Who window keeps a
 //// list only for the results OK and Partial. Everything else here is the server's own guess and
-//// is marked where it is enforced and listed by `gaps`.
+//// is marked where it is enforced and listed by `gaps`. A value the client's own parser cannot make
+//// (`chat.who_terms`, `0x140646ff0`) is refused (`Refused`).
 ////
 //// The rule holds no clock and no player list: the shell gives the time and the players, and
 //// keeps one `Limiter` for each asker in the asker's connection.
@@ -21,12 +22,16 @@ import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/who_term.{
   type WhoTerm, Class, Faction, Guild, Level, Path, Player, Race, Word, Zone,
 }
+import genesis_prime/data/message/who_term_guild
+import genesis_prime/data/message/who_term_player
 import genesis_prime/data/message/who_term_word.{type WhoTermWord}
 import genesis_prime/data/table/loader/store.{type Tables}
+import genesis_prime/shared/player/name_fold
 import genesis_prime/shared/player/top_zone
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/string
 
 /// A player the rule may list, as the shell reads it from the players in the world.
@@ -100,9 +105,10 @@ pub fn new_limiter() -> Limiter {
 
 /// The answer to a request at a time in milliseconds, and the asker's limiter after it. Every
 /// attempt counts, a refused one too, and a refusal does not move the window's start. An attempt
-/// at or after the start plus 60 000 ms opens a new window; an attempt before the start counts in
-/// the window. A refused request is answered with no row and UnderCooldown, and the filter does
-/// not run.
+/// at or after the start plus 60 000 ms opens a new window; guess: an attempt before the start
+/// counts in the window. A request over the limit is answered with no row and UnderCooldown, and
+/// the filter does not run; one inside the limit may be refused for its values (`answer`), and it
+/// counts too.
 pub fn ask(
   tables tables: Tables,
   limiter limiter: Limiter,
@@ -124,18 +130,24 @@ pub fn ask(
 }
 
 /// The players the request lists, at most 50 in rising character id, with Partial when more than
-/// 50 matched. A player the client would drop is never listed: one whose path is above 3 or whose
-/// zone has no WorldZone row (`opcode.0x95a`).
+/// 50 matched, or the refusal of a request the client's parser cannot make. A player the client
+/// would drop is never listed: one whose path is above 3 or whose zone has no WorldZone row
+/// (`opcode.0x95a`).
 pub fn answer(
   tables tables: Tables,
   asker asker: WhoPlayer,
   request request: WhoRequest,
   candidates candidates: List(WhoPlayer),
 ) -> Result(Answer, Refused) {
+  use Nil <- result.try(refuse(request:))
+  let search = search_for(tables:, asker:, request:)
   let matches =
     candidates
-    |> list.filter(fn(player) { shown_by_client(tables:, player:) })
-    |> list.filter(matches_request(tables:, asker:, request:, player: _))
+    |> list.filter(fn(player) {
+      let zones = top_zone.chain(tables:, world_zone_id: player.world_zone_id)
+      shown_by_client(player:, zones:)
+      && matches_search(search:, player:, zones:)
+    })
     |> list.sort(fn(a, b) { int.compare(a.character_id, b.character_id) })
   case list.length(matches) > row_cap {
     True -> Ok(Answer(rows: list.take(matches, row_cap), result: WhoPartial))
@@ -143,60 +155,127 @@ pub fn answer(
   }
 }
 
-fn shown_by_client(tables tables: Tables, player player: WhoPlayer) -> Bool {
-  player.path <= 3
-  && top_zone.chain(tables:, world_zone_id: player.world_zone_id) != []
-}
-
-/// Whether the player is in the request's list. A request with no term lists the players under
-/// the asker's own top zone. Guess: the client does not say what the server answers to a bare
-/// /who (`0x140409b60` sends it with no term and no group).
-fn matches_request(
-  tables tables: Tables,
-  asker asker: WhoPlayer,
-  request request: WhoRequest,
-  player player: WhoPlayer,
-) -> Bool {
-  case request.terms {
-    [] -> {
-      let top_zones = top_zone.top_zones(tables)
-      case top_zone.of(top_zones:, world_zone_id: asker.world_zone_id) {
-        Error(Nil) -> False
-        Ok(asker_top) ->
-          top_zone.of(top_zones:, world_zone_id: player.world_zone_id)
-          == Ok(asker_top)
+/// Guess: the shape of a refusal. The project's rule is to refuse a value the client's own code
+/// would not send, and the client says nothing of what a server answers to one, so the rule
+/// returns the refusal and the shell logs it and sends no answer.
+///
+/// What the client's parser makes (`chat.who_terms`, `0x140646ff0`): each group value is the
+/// number of terms before an 'or', so the values rise from above 0 to below the term count; a
+/// path term is 0 to 3 and a word's path 0 to 4 (4 is none); a faction term is 166 or 167; a
+/// level's top is the larger number plus 1, so it is above its lowest.
+fn refuse(request request: WhoRequest) -> Result(Nil, Refused) {
+  case
+    rising_within(
+      request.group_values,
+      above: 0,
+      below: list.length(request.terms),
+    )
+  {
+    False -> Error(BadGroupValues(request.group_values))
+    True ->
+      case list.find(request.terms, fn(term) { !client_can_send(term) }) {
+        Ok(term) -> Error(BadTerm(term))
+        Error(Nil) -> Ok(Nil)
       }
-    }
-    terms ->
-      groups(terms:, group_values: request.group_values)
-      |> list.any(list.all(_, term_matches(tables:, player:, term: _)))
   }
 }
 
-/// The terms split into groups at the group values: each value is the number of terms before an
-/// 'or' (`0x140646ff0`), and the terms of a group must all match. Guess: a value that is not
-/// above the last kept one and below the term count is ignored, so no group is empty and none
-/// lists everyone (the client cannot send one; the wire can).
-fn groups(
-  terms terms: List(WhoTerm),
-  group_values group_values: List(Int),
-) -> List(List(WhoTerm)) {
-  let count = list.length(terms)
-  let cuts =
-    list.fold(group_values, [], fn(kept, value) {
-      let above_last = case kept {
-        [] -> value > 0
-        [last, ..] -> value > last
-      }
-      case above_last && value < count {
-        True -> [value, ..kept]
-        False -> kept
-      }
-    })
-    |> list.reverse
-  split_at(terms:, cuts:, taken: 0)
+fn rising_within(
+  values: List(Int),
+  above above: Int,
+  below below: Int,
+) -> Bool {
+  case values {
+    [] -> True
+    [value, ..rest] ->
+      value > above
+      && value < below
+      && rising_within(rest, above: value, below:)
+  }
 }
 
+fn client_can_send(term: WhoTerm) -> Bool {
+  case term {
+    Level(range) -> range.top > range.lowest
+    Path(path) -> path.path >= 0 && path.path <= 3
+    Faction(faction) -> faction.faction_id == 166 || faction.faction_id == 167
+    Word(word) -> word.path >= 0 && word.path <= 4
+    Race(_) | Class(_) | Zone(_) | Guild(_) | Player(_) -> True
+  }
+}
+
+/// What a request asks for, worked out once for all the candidates.
+type Search {
+  /// No term: the players under the asker's top zone, or nobody when the asker's zone has no row.
+  UnderTopZone(top_zone_id: Result(Int, Nil))
+  /// The terms in groups, a player listed when it matches every term of one group. The texts of
+  /// the terms are folded.
+  AnyGroup(groups: List(List(WhoTerm)))
+}
+
+/// Guess: the client does not say what the server answers to a bare /who (`0x140409b60` sends it
+/// with no term and no group), so the server lists the players under the asker's own top zone.
+fn search_for(
+  tables tables: Tables,
+  asker asker: WhoPlayer,
+  request request: WhoRequest,
+) -> Search {
+  case request.terms {
+    [] ->
+      UnderTopZone(
+        top_zone_id: top_zone.chain(tables:, world_zone_id: asker.world_zone_id)
+        |> list.last,
+      )
+    terms ->
+      AnyGroup(groups: split_at(
+        terms: list.map(terms, folded),
+        cuts: request.group_values,
+        taken: 0,
+      ))
+  }
+}
+
+/// The term with the text of a name, guild or word term folded, so that each candidate is
+/// compared with a text folded once.
+fn folded(term: WhoTerm) -> WhoTerm {
+  case term {
+    Guild(guild) ->
+      Guild(who_term_guild.WhoTermGuild(text: name_fold.fold(name: guild.text)))
+    Player(named) ->
+      Player(
+        who_term_player.WhoTermPlayer(text: name_fold.fold(name: named.text)),
+      )
+    Word(word) ->
+      Word(
+        who_term_word.WhoTermWord(..word, text: name_fold.fold(name: word.text)),
+      )
+    Level(_) | Race(_) | Path(_) | Class(_) | Faction(_) | Zone(_) -> term
+  }
+}
+
+/// The player's zone and its parents up to the top zone: empty when the zone has no row.
+type Zones =
+  List(Int)
+
+fn shown_by_client(player player: WhoPlayer, zones zones: Zones) -> Bool {
+  player.path <= 3 && zones != []
+}
+
+fn matches_search(
+  search search: Search,
+  player player: WhoPlayer,
+  zones zones: Zones,
+) -> Bool {
+  case search {
+    UnderTopZone(top_zone_id:) -> list.last(zones) == top_zone_id
+    AnyGroup(groups:) ->
+      list.any(groups, list.all(_, term_matches(player:, zones:, term: _)))
+  }
+}
+
+/// The terms split at the group values, which the request holds rising from above 0 to below the
+/// term count (`refuse`): each value is the number of terms before an 'or' (`0x140646ff0`), and
+/// the terms of a group must all match.
 fn split_at(
   terms terms: List(WhoTerm),
   cuts cuts: List(Int),
@@ -212,8 +291,8 @@ fn split_at(
 }
 
 fn term_matches(
-  tables tables: Tables,
   player player: WhoPlayer,
+  zones zones: Zones,
   term term: WhoTerm,
 ) -> Bool {
   case term {
@@ -223,52 +302,41 @@ fn term_matches(
     Path(path) -> player.path == path.path
     Class(class) -> player.class_id == class.class_id
     Faction(faction) -> player.faction_id == faction.faction_id
-    Zone(zone) -> in_zone(tables:, player:, world_zone_id: zone.world_zone_id)
+    // A zone term lists a player in that zone or any zone under it (the player's zones hold it).
+    Zone(zone) -> list.contains(zones, zone.world_zone_id)
     Guild(guild) ->
       case player.guild_name {
-        Some(name) -> contains(name:, text: guild.text)
+        Some(name) -> contains(name:, folded_text: guild.text)
         None -> False
       }
-    Player(named) -> contains(name: player.name, text: named.text)
-    Word(word) -> word_matches(tables:, player:, word:)
+    Player(named) -> contains(name: player.name, folded_text: named.text)
+    Word(word) -> word_matches(player:, zones:, word:)
   }
 }
 
-/// A zone term lists a player in that zone or any zone under it (the player's chain of parents
-/// holds it).
-fn in_zone(
-  tables tables: Tables,
-  player player: WhoPlayer,
-  world_zone_id world_zone_id: Int,
-) -> Bool {
-  list.contains(
-    top_zone.chain(tables:, world_zone_id: player.world_zone_id),
-    world_zone_id,
-  )
-}
-
 /// Guess (bezgelor's who.ex is the lead; the client sends the word with every race, path, class
-/// and zone it matches and says no order): the first of the word's race, path, class and zone
-/// that is set decides, and with none set the word is a name. A path of 4 is the client's none.
-/// The second zone is ignored.
+/// and zone it matches and does not say which decides): the first of the word's race, path,
+/// class and zone that is set decides, and with none set the word is a name. A path of 4 is the
+/// client's none. The second zone is ignored.
 fn word_matches(
-  tables tables: Tables,
   player player: WhoPlayer,
+  zones zones: Zones,
   word word: WhoTermWord,
 ) -> Bool {
   case word.race_id, word.path, word.class_id, word.world_zone_id {
     race, _, _, _ if race != 0 -> player.race_id == race
     _, path, _, _ if path != 4 -> player.path == path
     _, _, class, _ if class != 0 -> player.class_id == class
-    _, _, _, zone if zone != 0 -> in_zone(tables:, player:, world_zone_id: zone)
-    _, _, _, _ -> contains(name: player.name, text: word.text)
+    _, _, _, zone if zone != 0 -> list.contains(zones, zone)
+    _, _, _, _ -> contains(name: player.name, folded_text: word.text)
   }
 }
 
 /// Guess (bezgelor's who.ex; the client sends only the text): a name contains the text, ignoring
-/// case; empty text matches nobody.
-fn contains(name name: String, text text: String) -> Bool {
-  text != "" && string.contains(string.lowercase(name), string.lowercase(text))
+/// case (the text arrives folded, `name_fold.fold`, as the project folds names); empty text
+/// matches nobody.
+fn contains(name name: String, folded_text folded_text: String) -> Bool {
+  folded_text != "" && string.contains(name_fold.fold(name:), folded_text)
 }
 
 /// What the rule leaves undone, for the coverage measure.
@@ -278,7 +346,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The client does not say what a /who with no word answers with, so the server lists the players under the asker's own top zone, which is a guess.",
     ),
     who(
-      "The client sends a bare word with every race, path, class and zone it matches and says which decides, so the server takes the first set of race, path, class and zone, in that order, and else the name, which is a guess; the second zone it sends is ignored.",
+      "The client sends a bare word with every race, path, class and zone it matches and does not say which decides, so the server takes the first set of race, path, class and zone, in that order, and else the name, which is a guess; the second zone it sends is ignored.",
     ),
     who(
       "The client sends only the text of a player or guild term, so the server lists the names that contain it, ignoring case, and a term with empty text lists nobody, which is a guess.",
@@ -288,6 +356,12 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     who(
       "The client has no cooldown for /who, so the server refuses an asker's 11th request in 60 seconds as UnderCooldown, which is a retail value taken as a guess.",
+    ),
+    who(
+      "The client sends no group value or term value outside what its parser makes, so the server refuses a request that holds one by returning a refusal that the shell logs and does not answer, which is a guess.",
+    ),
+    who(
+      "The client keeps no clock for /who, so the server counts an attempt whose time is before its window's start inside that window, which is a guess.",
     ),
     who(
       "The numbers of the results OK, Partial and UnderCooldown are not read from the client, so the server sends 0, 1 and 2 in the UI's order, which is a guess.",
