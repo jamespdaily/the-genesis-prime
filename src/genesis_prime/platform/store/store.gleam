@@ -698,7 +698,7 @@ pub type FriendshipsRequest {
     note: String,
   )
   /// Stores the friendship of two characters, one row each, in one transaction: the two characters'
-  /// row locks (the lower character id first, so two accepts that cross never wait for each other),
+  /// row locks (the lower character id first, so two accepts that cross wait for each other but never deadlock),
   /// then one statement fenced by both accounts and both epochs. Each side's friend rows are counted
   /// in the statement against `limit`, and a row of another type for the pair on either side stops
   /// both rows. A side that already holds its friend row for the pair keeps it. Answered by

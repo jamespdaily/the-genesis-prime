@@ -18,12 +18,13 @@
 //// - `AcceptFriendship`'s doc: one row for each of the two characters, in one transaction fenced by
 ////   both accounts and both epochs; each side's friend rows are counted against the limit in the
 ////   statement; an ignore or a rival row of the pair on either side stops both rows; a second
-////   accept answers the rows as stored; two accepts that cross make one row each and wait for no
-////   one. The limit the tests give is the request's own, so a count that reaches it is the
+////   accept answers the rows as stored; two accepts that cross make one row each and wait for each
+////   other without a deadlock; an accept and an add by the other party at once both finish. The limit the tests give is the request's own, so a count that reaches it is the
 ////   statement's.
 //// A write does not raise the epoch, a load does, so the rows are read straight from the table.
 
 import genesis_prime/character/character_name
+import genesis_prime/character/friendship/friendship
 import genesis_prime/platform/store/store.{
   type AcceptParty, type AccountId, type FriendshipType, type FriendshipsAnswer,
   AcceptFriendship, AcceptParty, Accepter, AddFriendship, CharacterDeleted,
@@ -1188,9 +1189,6 @@ pub fn friendship_store_database_away_test() -> Nil {
 
 // ---- the accept ----
 
-/// The most friend rows a side holds in the accept tests: the server's limit.
-const accept_limit = 100
-
 /// Two characters of two accounts, each logged in once, on a store of its own: the one that
 /// accepts and the one that invited.
 type Match {
@@ -1240,7 +1238,7 @@ fn accept(
 ) -> FriendshipsAnswer {
   ask(
     store:,
-    request: AcceptFriendship(accepter:, inviter:, limit: accept_limit),
+    request: AcceptFriendship(accepter:, inviter:, limit: friendship.list_limit),
   )
 }
 
@@ -1381,6 +1379,35 @@ pub fn friendship_store_accept_stale_epoch_of_either_side_test() -> Nil {
     && rows_of(store: wrong, party: theirs) == []
     as "no row on either side"
   account_store_support.stop(wrong)
+  account_store_support.stop(store)
+}
+
+pub fn friendship_store_accept_of_a_character_deleted_after_its_login_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Match(store:, accepter:, inviter:) = matched(pool_size: 2)
+  // The character is held by its login's epoch, then deleted before the accept: the statement
+  // finds no such character on that side, as it finds a stale epoch.
+  delete(
+    store:,
+    account: accepter.account_id,
+    character_id: store.character_id_number(accepter.character_id),
+  )
+  assert accept(store:, accepter:, inviter:)
+    == FriendshipAcceptRefused(role: Accepter, refusal: SideNotHeld)
+    as "the deleted accepter: nothing is stored"
+  assert rows_of(store:, party: inviter) == [] as "and none for the inviter"
+  let Match(store: other, accepter: mine, inviter: theirs) =
+    matched(pool_size: 2)
+  delete(
+    store: other,
+    account: theirs.account_id,
+    character_id: store.character_id_number(theirs.character_id),
+  )
+  assert accept(store: other, accepter: mine, inviter: theirs)
+    == FriendshipAcceptRefused(role: Inviter, refusal: SideNotHeld)
+    as "the deleted inviter: nothing is stored"
+  assert rows_of(store: other, party: mine) == [] as "and none for the accepter"
+  account_store_support.stop(other)
   account_store_support.stop(store)
 }
 
@@ -1608,16 +1635,16 @@ fn matched_with_friends(
   Match(store:, accepter:, inviter:)
 }
 
-/// The accept stores both rows with `accept_limit - 1` friend rows held, and no row with
-/// `accept_limit`, for the side `role`; a row of another type does not count.
+/// The accept stores both rows with `friendship.list_limit - 1` friend rows held, and no row with
+/// `friendship.list_limit`, for the side `role`; a row of another type does not count.
 fn assert_the_limit_holds_for(role role: store.AcceptRole) -> Nil {
   let Match(store:, accepter:, inviter:) =
-    matched_with_friends(full: role, count: accept_limit - 1)
+    matched_with_friends(full: role, count: friendship.list_limit - 1)
   let assert FriendshipsAccepted(..) = accept(store:, accepter:, inviter:)
     as "a side with one row less than the limit takes the row"
   account_store_support.stop(store)
   let Match(store:, accepter:, inviter:) =
-    matched_with_friends(full: role, count: accept_limit)
+    matched_with_friends(full: role, count: friendship.list_limit)
   let full = case role {
     Accepter -> accepter
     Inviter -> inviter
@@ -1629,7 +1656,7 @@ fn assert_the_limit_holds_for(role role: store.AcceptRole) -> Nil {
   assert accept(store:, accepter:, inviter:)
     == FriendshipAcceptRefused(role:, refusal: ListFull)
     as "a side with the limit's rows takes none, and the answer names the side"
-  assert list.length(rows_of(store:, party: full)) == accept_limit
+  assert list.length(rows_of(store:, party: full)) == friendship.list_limit
     as "the full side holds the rows it held"
   assert rows_of(store:, party: free) == []
     as "the other side holds no row of the pair either"
@@ -1745,7 +1772,7 @@ pub fn friendship_store_accept_database_away_test() -> Nil {
       request: Friendships(AcceptFriendship(
         accepter:,
         inviter:,
-        limit: accept_limit,
+        limit: friendship.list_limit,
       )),
     )
     == Unavailable

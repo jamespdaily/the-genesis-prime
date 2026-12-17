@@ -1021,12 +1021,36 @@ fn accept_answer(
     row.accepter_full,
     row.inviter_full
   {
-    0, _, _, _, _, _ -> accept_refused(store.Accepter, store.SideNotHeld)
-    _, 0, _, _, _, _ -> accept_refused(store.Inviter, store.SideNotHeld)
-    _, _, True, _, _, _ -> accept_refused(store.Accepter, store.PairHeld)
-    _, _, _, True, _, _ -> accept_refused(store.Inviter, store.PairHeld)
-    _, _, _, _, True, _ -> accept_refused(store.Accepter, store.ListFull)
-    _, _, _, _, _, True -> accept_refused(store.Inviter, store.ListFull)
+    0, _, _, _, _, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Accepter,
+        refusal: store.SideNotHeld,
+      )
+    _, 0, _, _, _, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Inviter,
+        refusal: store.SideNotHeld,
+      )
+    _, _, True, _, _, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Accepter,
+        refusal: store.PairHeld,
+      )
+    _, _, _, True, _, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Inviter,
+        refusal: store.PairHeld,
+      )
+    _, _, _, _, True, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Accepter,
+        refusal: store.ListFull,
+      )
+    _, _, _, _, _, True ->
+      store.FriendshipAcceptRefused(
+        role: store.Inviter,
+        refusal: store.ListFull,
+      )
     _, _, False, False, False, False ->
       store.FriendshipsAccepted(
         accepter: store.HeldFriendship(
@@ -1043,14 +1067,6 @@ fn accept_answer(
         ),
       )
   }
-}
-
-/// The answer of an accept that stored nothing for the side `role`.
-fn accept_refused(
-  role: store.AcceptRole,
-  refusal: store.AcceptRefusal,
-) -> FriendshipsAnswer {
-  store.FriendshipAcceptRefused(role:, refusal:)
 }
 
 /// The number the character_friendship table keeps for a kind of entry: the client's own, as
@@ -2722,8 +2738,8 @@ fn locked(
 
 /// Runs one statement in a transaction that first takes the row lock of each of the characters
 /// `owners` (account id and character id), the lowest character id first whatever the order
-/// given, so two statements that take the same characters the other way round never wait for each
-/// other.
+/// given, so two statements that take the same characters the other way round wait for each other
+/// and never deadlock.
 fn locked_all(
   pool pool: Pool,
   owners owners: List(#(Int, Int)),
