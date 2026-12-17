@@ -79,6 +79,13 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads the items the store holds)
+//// Crafting    an answer of the items   ─▶ ReadCrafting     (the materials taken, the item made and the
+////             experience added, not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads the items, the materials and the
+////                                                experience the store holds)
 //// Changing    an answer of the items   ─▶ ReadChanging   (the total after or saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -148,6 +155,7 @@ import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
+import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -268,6 +276,9 @@ pub type Kind {
   /// `bag_after`) and give the item `yield` as `placed`. The frames and the items wait for the
   /// store's answer.
   OpeningBag(bag: HeldItem, bag_after: Int, yield: Int, placed: store.Placed)
+  /// The craft `crafted`: the store is asked to take its materials, make its item and add its
+  /// experience. The frames and the state wait for the store's answer.
+  Crafting(crafted: craft.Crafted, facts: unit_facts.Facts)
   /// The change of the active path the store is asked to make (`change`: the path, the time of
   /// the change and, for a paid change, the Service Token total, from what the character holds
   /// to what it holds after), for the client's intent `seq`: the frames and the character's path,
@@ -445,6 +456,12 @@ pub type Reading {
     placed: store.Placed,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to a craft.
+  ReadCrafting(
+    crafted: craft.Crafted,
+    facts: unit_facts.Facts,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a change of the active path.
   ReadChanging(
     change: path_window.Change,
@@ -542,6 +559,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | ClaimingDailyLogin(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
+    | Crafting(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -585,6 +603,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ClaimingDailyLogin(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
+    | Crafting(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -627,6 +646,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | ClaimingDailyLogin(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
+    | Crafting(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
@@ -696,6 +716,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMail(..), _
+        | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
@@ -804,6 +825,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:)
       })
+    Crafting(crafted:, facts:) ->
+      ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })
     Changing(change:, seq:, place:) ->
       ExpectsItems(fn(answer) { ReadChanging(change:, seq:, place:, answer:) })
     Binding(bind_point_id:) ->
@@ -927,6 +950,8 @@ fn what(kind kind: Kind) -> String {
       "the generic unlock of the item " <> int.to_string(item.item_guid)
     OpeningBag(bag:, ..) ->
       "the opening of the loot bag " <> int.to_string(bag.item_guid)
+    Crafting(crafted:, ..) ->
+      "the craft of the schematic " <> int.to_string(crafted.schematic_id)
     Changing(change:, ..) -> path_window.change_named(change:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
@@ -1000,6 +1025,7 @@ fn not_asked(kind kind: Kind) -> Next {
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
+    Crafting(..) -> asked_for(kind:, asked: "a craft")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")

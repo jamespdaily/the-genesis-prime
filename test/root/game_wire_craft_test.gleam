@@ -1,0 +1,276 @@
+//// A plain craft on the whole server: a level 10 player with Weaponsmithing clicks a crafting
+//// station (0x07EA of kind 44), presses Craft for a recipe it knows (0x0852), waits out the
+//// cast and is told the made item, over real sockets, a real database and the content load's
+//// spawn. The station is Creature2 21793 (station -1, any tradeskill), the world database's spawn
+//// 2516 in World 51, area 21 (`test/fixture/world_data_station`). Expected values come from these
+//// places.
+//// - `opcode.0x852`: the client casts Spell4 70386 (castTime 2500 ms) itself and sends its cast
+////   id, the station's unit id, the schematic and the count; the server answers the press with
+////   the cast's 0x07FD and takes nothing before the cast has run.
+//// - `opcode.0x853` (reader 0x1400a4560): pass 1, the schematic, the output item and the
+////   experience, sent once after the item frames, which a craft that ends without its go
+////   replaces with pass 0.
+//// - TradeskillSchematic2 1243: tradeskill 16, tier 1, flags 8 (plain), 10 metal and 4 cloth
+////   (the satchel's materials 11 and 107) for 5 of Item2 14892; the tier 1 row of TradeskillTier
+////   (tradeskill 16) gives craftXp 10.
+//// - The satchel is taken first (the player holds 6 metal and 2 cloth there) and the bags give the
+////   rest: this is a marked guess, as the character's rule test states.
+//// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
+
+import bots/bot_frames
+import bots/game_client
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
+import genesis_prime/data/message/tradeskill_craft_result
+import genesis_prime/data/message/tradeskill_update
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store.{HeldTradeskill}
+import gleam/dynamic/decode
+import gleam/list
+import platform/store/account_store_support
+import pog
+import support/character_support
+import support/character_tables
+import support/driven_time
+import support/game_wire_support.{await_settled, read_settled, send_play}
+import support/login_support
+import tools/owned_test
+import unit/cast/cast_support
+
+const folder = "test/fixture/world_data_station"
+
+/// The station's place, the world database's spawn 2516: World 51, area 21.
+const station_place = #(4205.015, -1041.89, -3980.783)
+
+/// The kind of the click on a crafting station (`0x140479560.station_kind`).
+const station_kind = 44
+
+/// The client's id of its craft cast.
+const craft_cast_id = 7
+
+/// Spell4 70386's castTime.
+const cast_ms = 2500
+
+const schematic = 1243
+
+const output_item = 14_892
+
+const metal_item = 14_781
+
+const cloth_item = 14_982
+
+const tradeskill = 16
+
+fn ids(frames frames: List(Frame)) -> List(Int) {
+  cast_support.ids(frames:)
+}
+
+/// The rows of the character's bags: Item2 and count, by place.
+fn bags(
+  pool pool: pog.Connection,
+  character character: Int,
+) -> List(#(Int, Int)) {
+  let assert Ok(returned) =
+    pog.query(
+      "select item2_id, stack_count from character_item where character_id = $1 and location = 1 order by bag_index",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.returning({
+      use item2 <- decode.field(0, decode.int)
+      use count <- decode.field(1, decode.int)
+      decode.success(#(item2, count))
+    })
+    |> pog.execute(pool)
+    as "the bag rows were read"
+  returned.rows
+}
+
+/// The counts of the character's satchel above 0, by material.
+fn satchel(
+  pool pool: pog.Connection,
+  character character: Int,
+) -> List(#(Int, Int)) {
+  let assert Ok(returned) =
+    pog.query(
+      "select material_id, count from character_supply_satchel where character_id = $1 and count > 0 order by 1",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.returning({
+      use material <- decode.field(0, decode.int)
+      use count <- decode.field(1, decode.int)
+      decode.success(#(material, count))
+    })
+    |> pog.execute(pool)
+    as "the satchel rows were read"
+  returned.rows
+}
+
+fn run(
+  pool pool: pog.Connection,
+  sql sql: String,
+  params params: List(Int),
+) -> Nil {
+  let assert Ok(_) =
+    list.fold(params, pog.query(sql), fn(query, param) {
+      pog.parameter(query, pog.int(param))
+    })
+    |> pog.execute(pool)
+    as "the seed row was stored"
+  Nil
+}
+
+/// The unit id of the static object the entry's 0x262 create: the one station of the spawn.
+fn station_unit(frames frames: List(Frame)) -> Int {
+  let assert [unit_id] =
+    list.filter_map(frames, fn(frame) {
+      case frame.message_id == 0x0262 {
+        False -> Error(Nil)
+        True ->
+          case game_client.created_unit(body: frame.body) {
+            Ok(game_client.ObjectCreated(unit_id:, ..)) -> Ok(unit_id)
+            _ -> Error(Nil)
+          }
+      }
+    })
+    as "opcode.0x262: the entry creates the one station unit for the player beside it"
+  unit_id
+}
+
+// Whole server: a click on a Crafting Station and the client's 0x0852 are answered with a 0x07FD and then, after the 2500 ms cast, a 0x0853 last, with the bags and the satchel as the store saved them, over one real connection, which no layer below holds
+pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 10,
+    )
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 51,
+    world_zone_id: 21,
+    position: #(station_place.0 +. 3.0, station_place.1, station_place.2),
+  )
+  // 6 metal and 2 cloth in the satchel, 4 metal and 2 cloth in the bags (the recipe needs 10 and
+  // 4), the recipe known, and Weaponsmithing (16) active with no experience.
+  run(
+    pool:,
+    sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 11, $2)",
+    params: [character, 6],
+  )
+  run(
+    pool:,
+    sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 107, $2)",
+    params: [character, 2],
+  )
+  run(
+    pool:,
+    sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 0, 4, 0)",
+    params: [character, metal_item],
+  )
+  run(
+    pool:,
+    sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 1, 2, 0)",
+    params: [character, cloth_item],
+  )
+  run(
+    pool:,
+    sql: "insert into character_schematic (character_id, tradeskill_schematic2_id) values ($1, $2)",
+    params: [character, schematic],
+  )
+  run(
+    pool:,
+    sql: "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, $2, 0, true)",
+    params: [character, tradeskill],
+  )
+  send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: fn(frames) {
+      game_client.entry_ended(frames)
+    })
+  let #(settled, have) = read_settled(time:, game:, have:)
+  let station = station_unit(frames: list.append(entry, settled))
+  let held_before = bags(pool:, character:)
+  assert held_before == [#(metal_item, 4), #(cloth_item, 2)]
+    as "the bags hold the seeded metal and cloth only"
+  // The click opens the client's own window: the server writes nothing.
+  game_client.click(game:, unit_id: station, kind: station_kind)
+  let #(opened, have) = read_settled(time:, game:, have:)
+  assert opened == []
+    as "opcode.0x7ea: the client opens its own crafting window, so nothing is written"
+  // The press of Craft: one 0x07FD under the client's own cast id, and nothing taken yet.
+  let assert Ok(press) =
+    tradeskill_craft.encode(TradeskillCraft(
+      client_cast_id: craft_cast_id,
+      station_unit_id: station,
+      schematic_id: schematic,
+      count: 1,
+    ))
+    as "the 0x0852 encodes"
+  game_client.send_world(
+    game:,
+    message_id: tradeskill_craft.message_id,
+    body: press,
+  )
+  let #(started_cast, have) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the craft cast's 0x07FD",
+      found: fn(frames) { list.contains(ids(frames:), 0x07FD) },
+    )
+  let assert [confirmed] =
+    bot_frames.decoded(started_cast, 0x07FD, spell_cast_confirmed.decode)
+    as "opcode.0x852: one 0x07FD answers the press"
+  assert confirmed.client_cast_id == craft_cast_id
+    as "it answers under the client's own cast id"
+  assert !list.contains(ids(frames: started_cast), 0x0853)
+    as "no result before the cast has run"
+  driven_time.advance(time:, ms: cast_ms - 1)
+  let #(early, have) = read_settled(time:, game:, have:)
+  assert !list.contains(ids(frames: early), 0x0853)
+    && bags(pool:, character:) == held_before
+    && satchel(pool:, character:) == [#(11, 6), #(107, 2)]
+    as "Spell4 70386's castTime is 2500: nothing is taken or told before it has run"
+  driven_time.advance(time:, ms: 1)
+  let #(crafted, _) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the craft's 0x0853",
+      found: fn(frames) { list.contains(ids(frames:), 0x0853) },
+    )
+  let assert [result] =
+    bot_frames.decoded(crafted, 0x0853, tradeskill_craft_result.decode)
+    as "opcode.0x853: one result for the craft"
+  assert #(result.pass, result.schematic_id, result.item2_id, result.experience)
+    == #(1, schematic, output_item, 10)
+    as "pass 1, for the recipe, the output Item2 14892 and the tier 1 row's experience 10"
+  assert list.last(ids(frames: crafted)) == Ok(0x0853)
+    as "the 0x0853 is the last of the craft's frames"
+  assert list.contains(ids(frames: crafted), tradeskill_update.message_id)
+    as "the experience is told in the tradeskill's 0x0860"
+  assert bags(pool:, character:) == [#(output_item, 5)]
+    as "the bags' metal and cloth were taken and 5 of the output were given"
+  assert satchel(pool:, character:) == []
+    as "the satchel's 6 metal and 2 cloth were taken first"
+  assert account_store_support.tradeskills_of(pool:, character_id: character)
+    == [HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True)]
+    as "the tradeskill holds the experience of the craft"
+  game_client.close(game:)
+  login_support.stop(started)
+}

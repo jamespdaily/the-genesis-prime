@@ -609,7 +609,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's tradeskills', the player's achievements',
-/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -623,6 +623,7 @@ pub type Request {
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
   Mail(request: MailRequest)
+  Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
 }
@@ -666,6 +667,137 @@ pub type MailRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     mail_ids: List(Int),
+  )
+}
+
+/// What the custom chat channels ask the store. Each write is one transaction that decides all
+/// its checks in the database, so two asks at once never both pass a check the first one's
+/// write would fail: the character, the channel and the target are named by their ids, and no
+/// request names the login's epoch, since the chat service is the one writer. A refusal of a
+/// check is `ChatRefused` with the number the client names for it (`ChatRefusal`); a refusal of
+/// a constraint is `ChatConstraintRefused` with its name.
+///
+/// Who may do what, and the order of a join's checks, are rules the client does not state (its
+/// senders' local checks are unread). Their lead is bezgelor's chat core
+/// (`social/chat/core.ex`: `kick` and `set_muted` need the owner or a moderator; `set_password`
+/// and `set_moderator` need the owner; a join checks the limit, then the channel, then
+/// membership, then the password), taken as a retail record would be, until the client's checks
+/// are read.
+pub type ChatRequest {
+  /// The character joins the channel named `name`, whatever the case, making it with the
+  /// character as owner when no channel has the name. An empty `password` is the same as none:
+  /// it makes an open channel, and an open channel takes any text. The checks run in this order
+  /// (bezgelor's lead, see the type):
+  /// the character is in fewer than `chat_channel_limit` channels (`TooManyChatChannels`), the
+  /// character is not a member of the channel (`AlreadyChatMember`), and the channel's password
+  /// is empty or equals `password` (`WrongChatPassword`). Answered with `ChatJoined`, or
+  /// `ChatRefused`.
+  JoinChatChannel(
+    character_id: CharacterId,
+    name: String,
+    password: Option(String),
+  )
+  /// The character leaves the channel. When it was the owner, ownership passes to a moderator,
+  /// else to the member who joined first (the lowest character id when they joined at one
+  /// instant); a channel left with no member is deleted. Answered with `ChatDone`, or
+  /// `ChatRefused` with `ChatChannelDoesNotExist` or `NotChatMember`.
+  LeaveChatChannel(character_id: CharacterId, channel_id: Int)
+  /// The owner or a moderator removes the target from the channel (bezgelor's lead, see the
+  /// type; the client's action 6, Kicked). Nothing bans it, so it may
+  /// join again at once. A moderator may kick the owner, and the owner rule above then runs.
+  /// Answered with `ChatDone` or `ChatRefused`.
+  KickChatMember(
+    character_id: CharacterId,
+    channel_id: Int,
+    target_id: CharacterId,
+  )
+  /// The owner makes the target the owner and becomes a plain member (the client's action 1,
+  /// PassOwner; only the owner, bezgelor's lead). Answered with `ChatDone`
+  /// or `ChatRefused`.
+  PassChatOwner(
+    character_id: CharacterId,
+    channel_id: Int,
+    target_id: CharacterId,
+  )
+  /// The owner makes the target a moderator (`moderator` True) or a plain member again (the
+  /// client's actions 2 and 3; only the owner, bezgelor's lead). Answered
+  /// with `ChatDone` or `ChatRefused`.
+  SetChatModerator(
+    character_id: CharacterId,
+    channel_id: Int,
+    target_id: CharacterId,
+    moderator: Bool,
+  )
+  /// The owner or a moderator mutes the target (`muted` True) or lets it speak again (the
+  /// client's actions 4 and 5; bezgelor's lead). Answered
+  /// with `ChatDone` or `ChatRefused`.
+  SetChatMute(
+    character_id: CharacterId,
+    channel_id: Int,
+    target_id: CharacterId,
+    muted: Bool,
+  )
+  /// The owner gives the channel a password, or with an empty or no `password` removes it (the
+  /// client's actions 8 and 9; only the owner, bezgelor's lead). Answered with `ChatDone` or
+  /// `ChatRefused`.
+  SetChatPassword(
+    character_id: CharacterId,
+    channel_id: Int,
+    password: Option(String),
+  )
+  /// The places the characters hold, ordered by character, then when they joined, then channel,
+  /// without a channel's password: a read that takes no lock and changes nothing. Answered with
+  /// `ChatMemberships`.
+  LoadChatMemberships(character_ids: List(CharacterId))
+  /// The members of the channel, ordered by when they joined, then character id, with their
+  /// names and flags: a read that takes no lock and changes nothing. A channel that is not
+  /// there has none. Answered with `ChatMembers`.
+  ListChatMembers(channel_id: Int)
+}
+
+/// The most channels one character is in: this project's own guess, as the client states none.
+pub const chat_channel_limit = 20
+
+/// Why a chat request changed nothing. The numbers are the client's ChatChannelResult values
+/// that it prints for each.
+pub type ChatRefusal {
+  /// 1: the channel is not there.
+  ChatChannelDoesNotExist
+  /// 2: the channel has a password and the request gave another.
+  WrongChatPassword
+  /// 3: the asker is not allowed this action in the channel.
+  ChatNoPermission
+  /// 12: the asker is in the channel already.
+  AlreadyChatMember
+  /// 14: the asker, or the target, is not in the channel.
+  NotChatMember
+  /// 20: the target is the asker.
+  InvalidChatTarget
+  /// 23: the asker is in `chat_channel_limit` channels already.
+  TooManyChatChannels
+}
+
+/// A character's place in a channel, as the flag word of the client's channel list shows it:
+/// owner, moderator and muted.
+pub type ChatMembership {
+  ChatMembership(
+    character_id: CharacterId,
+    channel_id: Int,
+    name: String,
+    is_owner: Bool,
+    is_moderator: Bool,
+    is_muted: Bool,
+  )
+}
+
+/// A member of a channel as its list shows them: the character, its name and its flags.
+pub type ChatMember {
+  ChatMember(
+    character_id: CharacterId,
+    name: String,
+    is_owner: Bool,
+    is_moderator: Bool,
+    is_muted: Bool,
   )
 }
 
@@ -1288,6 +1420,27 @@ pub type ItemsRequest {
     bag_after: Int,
     placed: Placed,
   )
+  /// A craft, all or none, in one statement: only while the login is the character's current
+  /// one and every stack of `taken`, every satchel row of `satchel`, every stack of
+  /// `placed.grow` and the experience of the tradeskill `tradeskill_id` are as they are held
+  /// (`held_count`, `held`, `experience`), each stack of `taken` is lowered by its `sold_count`
+  /// and deleted when that empties it, each satchel row is set to its `after` (a row that
+  /// reaches 0 holds 0, as the move out of the satchel leaves it), each stack of `placed.grow` is raised and each of `placed.make`
+  /// inserted as `BuyFromVendor` does it, and the tradeskill's experience is set to
+  /// `experience_after`. Answered by `ItemMade` with the guid of the stack made when
+  /// `placed.make` holds one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the
+  /// login is no longer current or a row was not as held.
+  CraftItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    tradeskill_id: Int,
+    experience: Int,
+    experience_after: Int,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+    placed: Placed,
+  )
 }
 
 /// The stacks that grow and the stacks that are made to hold one Item2 a turn-in gives.
@@ -1383,6 +1536,7 @@ pub type Answer {
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
   ForMail(answer: MailAnswer)
+  ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
 }
@@ -1406,6 +1560,22 @@ pub type MailAnswer {
   /// The answer to a delete: the ids the request named that the character held and the
   /// statement deleted.
   MailRemoved(mail_ids: List(Int))
+}
+
+/// What the store answers a chat request.
+pub type ChatAnswer {
+  /// The character is in the channel, which the join made when the character is its owner.
+  ChatJoined(membership: ChatMembership)
+  /// The leave, kick, pass, moderator, mute or password change is stored.
+  ChatDone
+  /// A check refused the request, so nothing changed.
+  ChatRefused(refusal: ChatRefusal)
+  /// The database refused the write for the constraint of this name, so nothing was stored.
+  ChatConstraintRefused(constraint: String)
+  /// The answer to a load of memberships.
+  ChatMemberships(memberships: List(ChatMembership))
+  /// The answer to a member list.
+  ChatMembers(members: List(ChatMember))
 }
 
 /// What the store answers a `SettleCharacter`.

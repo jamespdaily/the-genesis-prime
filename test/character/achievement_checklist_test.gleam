@@ -619,8 +619,7 @@ fn drained(state state: State, rules rules: character_rule.Rules) -> List(Out) {
 /// A gain of an item a type 9 row lists owes the gain, a consume of one a type 80 row lists owes
 /// the use (a saved spend or a saved generic unlock), each only to a slot of its own type, and the
 /// end of the input saves the tick in one ask; a move of a held stack between bags and an item no
-/// slot names owe nothing. The rule has no craft event, so a made item is a gap,
-/// not a case.
+/// slot names owe nothing. A made item is a gain like any, owed at the end of the craft's answer.
 pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [

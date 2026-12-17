@@ -5508,7 +5508,7 @@ gap = "The field names and their order are read from the instructions; which arg
 name = "RaiseChatMessage"
 
 ["opcode.0x1d3"]
-statement = "Message 0x1d3 (467), world server to client: the server refuses or reports on a line the client sent. Body in wire order: channel type (14 bits), channel id (64 bits), the result (5 bits, a ChatChannelResult: 17 InvalidMessageText, 19 TruncatedText, 6 Throttled and the others in lua.ChatSystemLib.ChatChannelResult) and the line's chat message id (16 bits). On a channel the client holds whose row lacks flag 0x100 it raises ChatResult, which ChatLog prints on the Command channel; in every case it then frees the line kept under the id. A 0x1d3 shows nothing of the line itself."
+statement = "Message 0x1d3 (467), world server to client: the server refuses or reports on a line the client sent. Body in wire order: channel type (14 bits), channel id (64 bits), the result (5 bits, a ChatChannelResult: 17 InvalidMessageText, 19 TruncatedText, 6 Throttled and the others in lua.ChatSystemLib.ChatChannelResult) and the line's chat message id (16 bits). On a channel the client holds whose row lacks flag 0x100 it raises ChatResult, which ChatLog prints on the Command channel; in every case it then frees the line kept under the id. A 0x1d3 shows nothing of the line itself. Chat message id 0 is never a kept line (ReleasePendingChatLine does nothing for 0), so a 0x1d3 with id 0 only reports a result: on a held Custom channel (row 18 lacks flag 0x100) ChatLog prints it, and on a channel the client does not hold nothing shows at all."
 proof = "Registered in 0x14006c290 (saved C line 295, hash 8eb22adb6de47956): id 0x1d3, record 0x18, reader 0x1400869d0. Reader instructions: 0x1400869f5 mov r8d, 0xe / 0x1400869fe call ReadBits32; 0x140086a0e call ReadUint64; 0x140086a1b mov r8d, 0x5; 0x140086a31 mov r8d, 0x10 / 0x140086a3a call ReadBits16. Handler 0x140403850 (case 0x1403efd68), saved C: the channel by 0x140407590, flag 0x100 test, 'ChatResult' with param_2[4], 0x140405e00 with the 16-bit id. ChatLog.lua OnChatResult (lines 910-930)."
 grade = "fairly sure"
 gap = "The handler is read from Ghidra's decompile; not run."
@@ -5526,16 +5526,144 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile and the handler's first instructions; not run. The name is the given WorldZone row's own localizedTextIdName (0x140403697 mov edx, dword ptr [rax+0x4], then 0x14040369a call 0x14034bdd0): the handler walks no parentZoneId, and a row with no text or an id with no row gives an empty name."
 
 ["opcode.0x1bc"]
-statement = "Message 0x1bc (444), world server to client: join a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits), a name (wide text) and three 32-bit values. When the client holds no channel of that type and id, it makes one only when the type's ChatChannel row has flag 0x80 (Zone, ZonePvP, Trade, Custom, Nexus and the language copies); the name is used only for type 18 (Custom), with the second 32-bit value as its slot; a row with flag 0x400 takes the name of the zone 0x1da last gave. It raises ChatJoin, also for a channel it already holds. Zone chat needs this message: the client never makes a Zone channel itself."
-proof = "Registered in 0x14006c290 (saved C line 303, hash 8eb22adb6de47956): id 0x1bc, record 0x28, reader 0x140086ee0 (ReadBits32 0xe, ReadUint64, ReadWideText, three ReadBits32 0x20). Handler 0x1404039f0 (case 0x1403efd86), saved C: 0x1401f20e0 the row, (row +0x34 & 0x80) == 0 returns; 0x140401690 makes the channel; type 0x12 takes param_2[7] and the name; flag 0x400 takes the zone name from chat +0xc8; 'ChatJoin'. ChatChannel rows read with gleam run -m tools/table_rows -- ChatChannel."
+statement = "Message 0x1bc (444), world server to client: join a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits), a name (wide text) and three 32-bit values. When the client holds no channel of that type and id, it makes one only when the type's ChatChannel row has flag 0x80 (Zone, ZonePvP, Trade, Custom, Nexus and the language copies); the name is used only for type 18 (Custom), and the second 32-bit value becomes that new Custom channel's flag word: the same word 0x1b7 later replaces, with 1 owner, 2 moderator, and 4 and 8 each stopping the player sending (opcode.0x1b7). It is no slot or order: the join handler stores no number for a Custom channel, and the channel's command text (ChatChannel:GetCommand) comes from its ChatChannel row. A row with flag 0x400 takes the name of the zone 0x1da last gave. It raises ChatJoin, also for a channel it already holds; for a held channel the flag word is not changed. Zone chat needs this message: the client never makes a Zone channel itself."
+proof = "Registered in 0x14006c290 (saved C line 304, hash 73a2c399c3faf4ef): id 0x1bc, record 0x28, reader 0x140086ee0 (saved C hash 8eb22adb6de47956: ReadBits32 0xe into +0, ReadUint64 into +8, ReadWideText into +0x10, ReadBits32 0x20 into +0x18, +0x1c and +0x20). Handler 0x1404039f0 (saved C hash 2580df99bb1ce2aa, case 0x1403efd86): 0x1401f20e0 the row, (row +0x34 & 0x80) == 0 returns; 0x140401690 makes the channel; type 0x12: '*local_res8 = param_2[7]' (the record's +0x1c, the second 32-bit value, into the new channel's first word) and the name into the channel's +0x18 text; flag 0x400 takes the zone name from chat +0xc8; 'ChatJoin'. The channel's first word is the one 0x1404037d0 (0x1b7) overwrites and IsOwner 0x140691d10 ('*puVar3 & 1'), IsModerator 0x140691d90 and CanSendOnChatChannel 0x140401cb0 ('(*param_1 & 0xc) == 0' for type 0x12) read. ChatChannel:GetCommand 0x1406919c0 reads the channel's +0x80 text, which 0x140401690 fills from the ChatChannel row's own command texts, not from 0x1bc. ChatChannel rows read with gleam run -m tools/table_rows -- ChatChannel. Client build 16042."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile; the first and third 32-bit values are not read on this path, and what reads them later is not traced."
+gap = "Read from Ghidra's decompile; the oracle was not run on 0x1bc. The first and third 32-bit values are not read by the handler; no other reader of them was searched for, as the record is freed after the handler."
 
 ["opcode.0x1bf"]
 statement = "Message 0x1bf (447), world server to client: leave a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits) and a reason (2 bits: 1 kicked, 2 banned). Only a channel the client holds whose row has flag 0x80 is left: the client raises ChatLeave and removes it."
 proof = "Registered in 0x14006c290 (saved C line 305, hash 8eb22adb6de47956): id 0x1bf, record 0x18, reader 0x140087020 (ReadBits32 0xe, ReadUint64, ReadBits32 2). Handler 0x140403c80 (case 0x1403efdaf), saved C: the channel by 0x140407590, its row's flag 0x80, 'ChatLeave' with (reason == 1, reason == 2), then removed and freed."
 grade = "fairly sure"
 gap = "Read from Ghidra's decompile only."
+
+["opcode.0x1ba"]
+statement = "Message 0x1ba (442), client to world server: join a chat channel. Body in wire order: channel type (14 bits), a name (wide text), a password (wide text) and a 32-bit value; it carries no channel id. ChatSystemLib.JoinChannel sends type 18 (Custom) with the name, the password (the second argument, or a default text when none is given) and the third argument as the 32-bit value (0 when none is given); called with a number it sends that number as the type and no name. The /join command sends type 18 with the typed name, the next typed word as the password (or a default text) and 0; when the typed name matches a ChatChannel row's own name it sends that row's type instead."
+proof = "Registered in 0x14006c290 (saved C line 288, hash 73a2c399c3faf4ef): id 0x1ba, record 0x20, sizer 0x140086660, writer 0x1400866f0 (saved C hash 8eb22adb6de47956: WriteBits 0xe of +0, two wide texts, WriteUintBits 0x20). The sizer adds 14 bits, both wide texts and 32. Senders: Lua JoinChannel 0x140730c30 (saved C hash 8eb22adb6de47956; the default password text DAT_1409f90fc) and the /join command 0x140406040 (saved C hash 2580df99bb1ce2aa; the default DAT_1409e854c, or through the row-name match 0x140404390 the row's type with DAT_1409e857c). Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the default password texts' contents and whether either sender refuses a name locally (results 13 BadName, 18 InvalidPasswordText) are not read. The 32-bit value comes back nowhere: 0x1bc's handler does not read the first or third value, and the second is the flag word."
+
+["opcode.0x1bb"]
+statement = "Message 0x1bb (443), world server to client: a join request failed. Body in wire order: channel type (14 bits), the channel's name (wide text) and a ChatChannelResult (5 bits); no channel id. The client raises ChatJoinResult with the name and the result for every 0x1bb, with no channel lookup. ChatLog prints it on the Command channel with its own text only for 2 BadPassword, 3 NoPermissions, 12 AlreadyMember, 13 BadName, 18 InvalidPasswordText and 23 TooManyCustomChannels; any other result, 0 included, prints the undefined-message line with the number. A successful join is 0x1bc, never a 0x1bb."
+proof = "Registered in 0x14006c290 (saved C line 305, hash 73a2c399c3faf4ef): id 0x1bb, record 0x18, reader 0x140086fa0 (saved C hash 8eb22adb6de47956: ReadBits32 0xe, ReadWideText, ReadBits32 5). Oracle: client_oracle.py check 0x1bb 1200c005 (type 18, empty name, result 23) is 'ACCEPTED whole', bits_read 27 of 32. Handler in HandleWorldMessage 0x1403ec6a0 case 0x1403efd95 through 0x1403f09b5: RaiseUiEvent 0x1400ea3e0 'ChatJoinResult' (string 0x140afb2a0) with format 0x1409ee734 'Si'. ChatLog.lua OnChatJoinResult and ktChatJoinOutputStrings (lines 140-148). Client build 16042."
+grade = "fairly sure"
+gap = "The handler is read from Ghidra's decompile; ChatLog's table is read from the Lua."
+
+["opcode.0x1be"]
+statement = "Message 0x1be (446), client to world server: leave a chat channel. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:Leave sends it, as does the leave slash command."
+proof = "Registered in 0x14006c290 (saved C line 289, hash 73a2c399c3faf4ef): id 0x1be, record 0x10, sizer 0x140085160, writer 0x1400867f0 (NOP; JMP 0x140085170 WriteCharacterIdentity: 14 bits then 64 bits). Senders: Leave 0x140692bc0 (method table entry 0x140c5d030) and 0x140406390. ChatChannel:CanLeave 0x140692b40 answers the row's flag 0x80. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the slash sender's local checks are not read."
+
+["opcode.0x1d2"]
+statement = "Message 0x1d2 (466), client to world server: ask for a chat channel's member list. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:RequestMembers sends it, as does a slash command; the answer is 0x1c0."
+proof = "Registered in 0x14006c290 (saved C line 290, hash 73a2c399c3faf4ef): id 0x1d2, record 0x10, the same sizer 0x140085160 and writer 0x1400867f0 as 0x1be. Senders: RequestMembers 0x1406928b0 (method table entry 0x140c5cff0) and 0x1404065f0. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the slash sender's local checks are not read."
+
+["opcode.0x1bd"]
+statement = "Message 0x1bd (445), client to world server: kick a member from a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits) and the member's name (wide text). ChatChannel:Kick sends it, as does a slash command."
+proof = "Registered in 0x14006c290 (saved C line 292, hash 73a2c399c3faf4ef): id 0x1bd, record 0x18, sizer 0x140086800 (starts ADD [RDX],0x4e: 78 bits, then the text), writer WriteNeighborInvite 0x140086850 (WriteCharacterIdentity, then the wide text). Senders: Kick 0x140692c40 (method table entry 0x140c5d050) and 0x140406ad0. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the senders' local checks are not read."
+
+["opcode.0x1cf"]
+statement = "Message 0x1cf (463), client to world server: pass a chat channel's ownership to a member. Body in wire order: channel type (14 bits), channel id (64 bits) and the member's name (wide text). ChatChannel:PassOwner sends it, as does a slash command."
+proof = "Registered in 0x14006c290 (saved C line 293, hash 73a2c399c3faf4ef): id 0x1cf, record 0x18, sizer 0x140086800, writer WriteNeighborInvite 0x140086850, as 0x1bd. Senders: PassOwner 0x140692a60 (method table entry 0x140c5d020) and 0x140406ca0. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the senders' local checks are not read."
+
+["opcode.0x1d0"]
+statement = "Message 0x1d0 (464), client to world server: set a chat channel's password. Body in wire order: channel type (14 bits), channel id (64 bits) and the password (wide text). ChatChannel:SetPassword sends it, as does a slash command."
+proof = "Registered in 0x14006c290 (saved C line 291, hash 73a2c399c3faf4ef): id 0x1d0, record 0x18, sizer 0x140086800, writer WriteNeighborInvite 0x140086850, as 0x1bd. Senders: SetPassword 0x140692d20 (method table entry 0x140c5d060) and 0x140406850. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; whether an empty text means 'remove the password' is the server's choice, as the client sends whatever text it was given; the senders' local checks are not read."
+
+["opcode.0x1cd"]
+statement = "Message 0x1cd (461), client to world server: make a chat channel member a moderator or not. Body in wire order: channel type (14 bits), channel id (64 bits), the member's name (wide text) and 1 bit (1 make moderator, 0 remove). ChatChannel:SetModerator sends it, as does a slash command."
+proof = "Registered in 0x14006c290 (saved C line 294, hash 73a2c399c3faf4ef): id 0x1cd, record 0x20, sizer 0x140086880 (0x4e, the text, 1), writer 0x1400868d0 (saved C hash 73a2c399c3faf4ef: WriteCharacterIdentity, wide text, 1 bit of record +0x18 != 0). Senders: SetModerator 0x1406921c0 (method table entry 0x140c5d000) and 0x140406e70. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; which Lua argument becomes the bit is not read, nor the slash sender's local checks."
+
+["opcode.0x1ce"]
+statement = "Message 0x1ce (462), client to world server: mute or unmute a chat channel member. Body in wire order: channel type (14 bits), channel id (64 bits), the member's name (wide text) and 1 bit (1 mute, 0 unmute). ChatChannel:SetMute sends it, as do two slash commands."
+proof = "Registered in 0x14006c290 (saved C line 295, hash 73a2c399c3faf4ef): id 0x1ce, record 0x20, sizer 0x140086880 and writer 0x1400868d0, as 0x1cd. Senders: SetMute 0x140692930 (method table entry 0x140c5d010), 0x1404072b0 and 0x140407090. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; which Lua argument becomes the bit is not read, nor the slash senders' local checks (two senders suggest one mutes and one unmutes)."
+
+["opcode.0x1c0"]
+statement = "Message 0x1c0 (448), world server to client: a chat channel's member list. Body in wire order: channel type (14 bits), channel id (64 bits), a count (32 bits), that many names (wide text), that many 32-bit member flag words, and 1 bit the client never reads. Only for a channel the client holds does it replace the channel's member list and raise ChatList, which ChatLog prints on the Command channel as a header then one line per member with owner, moderator and muted marks. Member flags: 1 owner, 2 moderator, 4 muted; other bits are not read. Each name is cut to 32 characters. The client adds each member at the front of its list, so ChatChannel:GetMembers gives them in the reverse of the message's order."
+proof = "Registered in 0x14006c290 (saved C line 307, hash 73a2c399c3faf4ef): id 0x1c0, record 0x30, reader 0x140087090 (saved C hash 8eb22adb6de47956: ReadBits32 0xe, ReadUint64, ReadBits32 0x20 count, count ReadWideText, ReadBytesAsBits of count x 4 bytes, ReadBits32 1 into +0x28). Oracle: client_oracle.py check 0x1c0 1240130000000000004000000000c001000040 (type 18, id 77, one empty name, flags 7, bit 1) is 'ACCEPTED whole', bits_read 151 of 152. Handler 0x140403d70 (saved C hash 2580df99bb1ce2aa, case 0x1403efdbe): the channel by 0x140407590, then 0x140401b70 (saved C hash 8eb22adb6de47956) with the names, the flags and the count, then 'ChatList'; +0x28 is not passed. 0x140401b70 frees the old list, copies each name into a 0x21-character buffer, sets owner from bit 0, moderator from bit 1, muted from bit 2, and links each member at the head. GetMembers 0x140692610 and 0x1406922f0 build strMemberName, bIsChannelOwner, bIsModerator, bIsMuted. ChatLog.lua OnChatList (line 994). Client build 16042."
+grade = "fairly sure"
+gap = "The handler and list builder are read from Ghidra's decompile; the reversed order rests on the head insert and was not run. What the trailing bit meant to the server is unknown, and no value of it changes what the player sees."
+
+["opcode.0x1b5"]
+statement = "Message 0x1b5 (437), world server to client: a moderation action on a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits), the actor's name (wide text), the acted-on name (wide text) and a ChatChannelAction (4 bits). Only for a channel the client holds does it raise ChatAction with the channel, the action, the actor and the acted-on name; ChatLog prints it on the Command channel ('<channel>: \"<actor>\" passed ownership to \"<acted on>\"' and the like); an action with no text prints the undefined-message line. AddPassword and RemovePassword lines name only the channel and the actor."
+proof = "Registered in 0x14006c290 (saved C line 308, hash 73a2c399c3faf4ef): id 0x1b5, record 0x28, reader 0x1400871c0 (saved C hash 8eb22adb6de47956: ReadBits32 0xe, ReadUint64, two ReadWideText, ReadBits32 4). Oracle: client_oracle.py check 0x1b5 12401300000000000000008001 (two empty texts, action 6) is 'ACCEPTED whole', bits_read 98 of 104. Handler 0x140403e00 (saved C hash 2580df99bb1ce2aa, case 0x1403efdcd): the channel by 0x140407590, 'ChatAction' with format 0x140b012d4. ChatLog.lua OnChatAction (line 1013) and ktChatActionOutputStrings (lines 128-138); texts 450058 (passed ownership: $1 channel, $2 actor, $3 acted on), 450059, 450075, 450081, 450085, 450173 and 450175 by client_files.py text. Client build 16042."
+grade = "fairly sure"
+gap = "The handler is read from Ghidra's decompile; ChatLog and the texts are read in full."
+
+["lua.ChatSystemLib.ChatChannelAction"]
+statement = "The chat moderation actions the client knows (ChatSystemLib.ChatChannelAction_*): 1 PassOwner, 2 AddModerator, 3 RemoveModerator, 4 Muted, 5 Unmuted, 6 Kicked, 8 AddPassword, 9 RemovePassword. Value 7 has no name, and ChatLog has no text for it."
+proof = "0x14072fae0 (saved C hash 8eb22adb6de47956, lines 129-198) registers each name after pushing its value as a double: 0x3ff0000000000000 (1) before ChatChannelAction_PassOwner through 0x4018000000000000 (6) before ChatChannelAction_Kicked, then 0x4020000000000000 (8) before ChatChannelAction_AddPassword and 0x4022000000000000 (9) before ChatChannelAction_RemovePassword. ChatLog.lua ktChatActionOutputStrings (lines 128-138) keys the same eight. Client build 16042."
+grade = "fairly sure"
+gap = "Read from the decompile of the registration; a value pushed another way than as a double before a name would hide a name for 7."
+
+["opcode.0x1b7"]
+statement = "Message 0x1b7 (439), world server to client: the player's own standing on a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits) and a 32-bit flag word. For a channel the client holds it replaces the channel's flag word and raises ChatFlag (ChatLog does nothing with it). The flag word: 1 owner (ChatChannel:IsOwner), 2 moderator (IsModerator); on a Custom channel (type 18) 4 or 8 each stop ChatChannel:CanSend; no other bit is read. The same word is first set by the second 32-bit value of 0x1bc. Which of 4 and 8 the server meant as muted is not shown by the client; 4 matches the muted bit of 0x1c0's member flags."
+proof = "Registered in 0x14006c290 (saved C line 303, hash 73a2c399c3faf4ef): id 0x1b7, record 0x18, reader 0x140086e70 (ReadBits32 0xe, ReadUint64, ReadBits32 0x20). Oracle: client_oracle.py check 0x1b7 1240130000000000000003000000 (type 18, id 77, flags 12) is 'ACCEPTED whole', bits_read 110 of 112. Handler 0x1404037d0 (saved C hash 2580df99bb1ce2aa, case 0x1403efd59): '*piVar1 = param_2[4]' on the found channel, then 'ChatFlag' (format 0x1409ee694). Readers of that word: IsOwner 0x140691d10 (& 1), IsModerator 0x140691d90 (>> 1 & 1), CanSendOnChatChannel 0x140401cb0 (saved C hash 13906f95d07bb7f9: 'case 0x12: return (*param_1 & 0xc) == 0'); the saved C holds no other caller of CanSendOnChatChannel than CanSend 0x140691e80 (grep of FUN_140401cb0 and CanSendOnChatChannel). ChatLog.lua OnChatFlag (line 897) is an empty example. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. Other readers of the channel's first word were searched only through the methods and CanSendOnChatChannel; a reader by offset elsewhere is not ruled out. The server's meaning for bits 4 and 8 (muted, GM-muted, no-speaking) is open; ChatChannelResult has 4 NoSpeaking, 5 Muted and 21 GMMuted for its refusals."
+
+["lua.ChatChannel.IsMuted"]
+statement = "ChatChannel:IsMuted never answers from the channel's state: for a channel the client holds it returns its first argument (the channel object, which Lua reads as true), and for one it does not hold it returns false. So no add-on can see the player's own mute through it; the muted mark in a member list (0x1c0) and CanSend do show it."
+proof = "Method table entry 0x140c5cf60 names IsMuted with 0x140691e10 (bytes at 0x140c5cf00 paired by the scratch script methods.py). Disassembly of 0x140691e10: when the channel is found it jumps to 0x140691e66 MOV EAX,1; RET without pushing a value, so Lua returns the top of the stack, the argument; it pushes false only on the not-found path. IsOwner 0x140691d10 and IsModerator 0x140691d90 push the bit. Client build 16042."
+grade = "fairly sure"
+gap = "Read from the disassembly; not run in the client."
+
+["opcode.0x959"]
+statement = "Message 0x959 (2393), client to world server: a /who search. Body in wire order: a term count (32 bits); each term as a kind (4 bits) and its value: 0 level (two 32-bit values, the lowest level and the highest level plus 1), 1 race (14 bits, a Race id), 2 path (3 bits: 0 Soldier, 1 Settler, 2 Scientist, 3 Explorer), 3 class (14 bits, a Class id), 4 zone (15 bits, a WorldZone id), 5 guild (wide text), 6 player name (wide text), 7 a bare word (wide text, then the race (14 bits), path (3 bits, 4 when the word names no path), class (14 bits), WorldZone id (15 bits) and a second WorldZone id (14 bits) that word matches, each 0 when it matches none), 8 faction (14 bits: 166 Dominion, 167 Exile); then a group count (32 bits) and that many 32-bit values, one per 'or' typed, each the number of terms before that 'or' (0x140646ff0). A /who with no words sends 0 terms and 0 groups (0x140409b60). The client's writer fails on a kind of 9 or more, so it never sends one."
+proof = "Registered in 0x14006c290 (saved C line 125, hash 73a2c399c3faf4ef): id 0x959, record 0x20, sizer 0x14007f1b0, writer 0x14007f270 (saved C hash 8eb22adb6de47956: WriteUintBits 0x20 count; per 0x28-byte term 0x14007f0c0 writes the kind in 4 bits and calls the table 0x140c1ed80 at the kind when it is below 9, else 0x80004005; then the group count and WriteBytesAsBits of count x 4 bytes). Table 0x140c1ed80 by bytes: 0x14007ec70, 0x14007a610, 0x14007edf0, 0x14007a610, 0x14007eea0, 0x14007ae80, 0x14007ae80, 0x14007efa0, 0x14007a610. Sender: the /who command 0x140409b60 (saved C hash 8eb22adb6de47956), which parses with 0x140647c90, 0x140646ff0 (texts 347806 'and', 347814 'or') and 0x140647ef0. Kinds and values in chat.who_terms. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile and the table's bytes; the oracle runs readers, and 0x959 has only a writer, so the layout is not run. Whether the Who window's search button sends 0x959 by another path is not read."
+
+["0x140c1ed80"]
+statement = "The /who term writers, one per term kind 0 to 8: level as two 32-bit values; race, class and faction as 14 bits; path as 3 bits; zone as 15 bits; guild and player name as wide text; a bare word as wide text then race 14, path 3, class 14, zone 15 and a second zone 14 bits."
+proof = "Bytes at 0x140c1ed80 (9 pointers): 0x14007ec70 (two WriteUintBits 0x20), 0x14007a610 (14 bits), 0x14007edf0 (3 bits), 0x14007a610, 0x14007eea0 (WriteMessage00F2Body, 15 bits), 0x14007ae80 (wide text), 0x14007ae80, 0x14007efa0 (wide text, 14, 3 by 0x1400a7300, 14, 15, 14), 0x14007a610. Called by 0x14007f0c0 under 0x14007f270 (saved C hash 8eb22adb6de47956). Client build 16042."
+grade = "fairly sure"
+gap = "The writers are read from Ghidra's decompile; not run."
+
+["chat.who_terms"]
+statement = "How the client turns /who text into 0x959 terms. A term starting with a keyword gives that kind: 'level' 0, 'race' 1, 'path' 2, 'class' 3, 'zone' 4, 'guild' 5, 'player' 6, 'faction' 8; one typed letter matches a keyword by its first letter. A level term 'N' sends lowest N and highest N+1; 'N-M' sends lowest N and highest the larger of N and M plus 1, so the highest is exclusive. A race, class or zone term sends the id of the Race, Class or WorldZone row whose name it matches; a path term matches Soldier, Settler, Scientist or Explorer by whole name or start; a faction term matches Dominion (166) or Exile (167). Guild and player terms send the typed text. A word with no keyword is kind 7 and carries the word with every race, path, class and zone it matches. Terms are separated by 'and' or 'or' (term, then any number of 'and'/'or' and a term); each 'or' records the number of terms before it as a group value, 'and' records nothing (0x140646ff0). A text the parser refuses posts an error on the Command channel and sends nothing."
+proof = "Keyword parser 0x140647740 (saved C hash eafe982ba4bb0438) reads the keyword table 0x140b29ff0, pairs (text id, kind): 374893 level 0, 374892 race 1, 374891 path 2, 374890 class 3, 374889 zone 4, 374888 guild 5, 374887 player 6, 769887 faction 8. Level in 0x140647740 case 0 and 0x140647c90: max = max(N, M) + 1. Path table 0x140b6fc60: 0 text 110928, 1 110929, 2 110930, 3 110931, by 0x1406474c0. Faction table 0x140b6fc80: 166 text 134588, 167 text 467250. Race 0x140647580, class 0x140647190, zone 0x140647340 (WorldZone rows with row[2] == 0 and row[1] != 0). Kind 7 in 0x140647c90: 0x140647580, 0x1406474c0 (4 when none), 0x140647190, then 0x140647340 twice (disassembly: CALL at 0x140647e7c and 0x140647e96), each 0 on no match. Groups by 0x140646ff0 (texts 347806 'and', 347814 'or'); sender 0x140409b60. Texts read with client_files.py text. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile and the tables' bytes; the term syntax between keyword and value, the error texts, and why kind 7 looks the zone up twice (the second sent as 14 bits) are not read. Case 3 of the 0x140647740 switch looked like a copy of the list's last entry, which may be decompile noise."
+
+["opcode.0x95a"]
+statement = "Message 0x95a (2394), world server to client: the /who answer. Body in wire order: an entry count (32 bits); each entry as name (wide text), realm name (wide text), level (32 bits), race (5 bits), class (5 bits), sex (2 bits), faction (14 bits), path (3 bits) and WorldZone id (15 bits); then a who result (2 bits). For each entry the client makes a table with strName, nLevel, eRaceId, eClassId, eFactionId, ePlayerPathType, idWorldZone, strRace, strClass (the female names when sex is 1), strFaction, strPath, strZone and strSubZone, and drops the entry when its path is above 3 or its WorldZone id has no row. strZone is the name of the zone's topmost parent that has a name, with strSubZone the zone's own name when the two differ; with no such parent strZone is the zone's own name. It raises WhoResponse with the list, the result and a text; the Who window keeps the list only when the result is OK or Partial, and otherwise shows its previous list again. The realm name is not put in the table."
+proof = "Registered in 0x14006c290 (saved C line 126, hash 73a2c399c3faf4ef): id 0x95a, record 0x18, reader 0x14007f660 (saved C hash 8eb22adb6de47956: count, per entry 0x14007f410, then ReadBits32 2 into +0x10). Oracle: client_oracle.py check 0x95a 0100000000003200000021640a2c0010 (one entry: empty name and realm, level 50, race 1, class 1, sex 1, faction 166, path 3, zone 1, result 1) is 'ACCEPTED whole', bits_read 126 of 128; '0000000001' (no entry, result 1) reads 34. Handler 0x14042e720 (saved C hash 2580df99bb1ce2aa, case 0x1403eee3e): per 0x30-byte entry the Race, Class, Faction2 and WorldZone rows; path 0..3 to texts 0x1b150..0x1b153, else none; the entry is pushed only when the path text and the zone row's text exist (0x14042ea55 TEST R12 / 0x14042ea5e TEST RBP); sex at +0x1c compared with 1 for the race and class texts; the parent walk by the WorldZone row's parent id; keys u_strName 0x140b01260 through u_strPath 0x140b012e0 by disassembly; RaiseUiEvent 'WhoResponse' (format 0x1409ee89c) with the list, param_2[4] and a text from the chat object. Who.lua OnWhoResponse (lines 247-260) and UpdateSearchResults (lines 357-402). Client build 16042."
+grade = "fairly sure"
+gap = "The handler is read from Ghidra's decompile. The numbers of the result are open (lua.GameLib.CodeEnumWhoResult names OK, Partial and UnderCooldown). What the third WhoResponse argument (strResponse) holds is not read; Who.lua does not use it. strSubZone when the parent's name equals the zone's own name is not read."
+
+["0x140646ff0"]
+statement = "Reads the word between two /who terms. 'and' (text 347806) records nothing; 'or' (text 347814) adds the number of terms read so far to the search's group list, which 0x959 sends as its group values; any other word fails the parse, so the client posts its error on the Command channel and sends no 0x959. The words are matched in full, as the localized texts are written. It fails also when no word is left. The /who parser reads a term, then while words remain this word and another term, so a text ending in 'and' or 'or' fails."
+proof = "Saved C 0x140646ff0.c (hash 8eb22adb6de47956): an empty token list returns 0x8000ffff; the first token compared with GetLocalizedText 0x54e9e (347806) character by character, a match returns 0 with nothing pushed; else compared with GetLocalizedText 0x54ea6 (347814), a match pushes *(param_1 + 0x38) by FUN_140003460 onto param_1 + 0x40 (0x8007000e when the list is full); else 0x80070057. In the sender 0x140409b60 the search record's +0x38 is the term count (local_b0, sent as 0x959's count) and +0x40/+0x48 the group list and its count (local_a8, local_a0). 0x140647c90 adds each term to the list at +0x30 by 0x140647f30, its count at +0x38. 0x140647ef0 (same hash): 0x140647c90, then while tokens remain 0x140646ff0 and itself. Texts read with client_files.py text 347806 347814. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; not run. Whether the compare is case-sensitive rests on the character loop, which compares 16-bit units without folding."
+name = "ParseWhoJoinWord"
+
+["0x140409b60"]
+statement = "The /who command: splits the typed text into words and, when there are none, sends 0x959 at once with 0 terms and 0 groups. Otherwise it parses the words into terms and groups (chat.who_terms) and sends 0x959 with them; when the parse fails it posts a localized error on the Command channel and sends nothing."
+proof = "Saved C 0x140409b60.c (hash 8eb22adb6de47956): lines 59-62 set the term count, term list, group count and group list to 0; line 176 '*local_c0 == local_c0' (the word list empty) skips 0x140647c90, 0x140646ff0 and 0x140647ef0 and reaches SendWorldMessageKind0B(..., 0x959, ...) at line 185 with those zeroes; otherwise the three parsers must each return a non-negative result; the else branch posts GetLocalizedText's text by FUN_140003890 on channel 2. Client build 16042."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; not run. The error text's id and how the words are split are not read."
+name = "SendWhoCommand"
+
+["lua.GameLib.CodeEnumWhoResult"]
+statement = "The who results the UI knows (GameLib.CodeEnumWhoResult): OK, Partial and UnderCooldown, listed in that order. The Who window keeps a new result list only for OK or Partial. Their numbers are open: 0x95a carries the result in 2 bits, and no number is read for any name."
+proof = "UI/LuaDocData/data.xml line 5016: EnumSet CodeEnumWhoResult (Id 12408) with Enum OK (12409), Partial (12410), UnderCooldown (12411); the file gives names, not values. Who.lua OnWhoResponse lines 247-248 compare with GameLib.CodeEnumWhoResult.OK and .Partial. A grep of the saved C (hash 73a2c399c3faf4ef state) for 'CodeEnumWhoResult', 'EnumWho' and '\"Partial' finds nothing, so the registration that gives the numbers is not in the saved C as a named string. Client build 16042."
+grade = "fairly sure"
+gap = "The numbers are not read. Settle them by finding the registration of GameLib's CodeEnum tables through the query process (for example the refs to a 'Partial' string in the exe's data) or by a live check: send 0x95a with each result value and see which shows the list. The doc file's order (OK, Partial, UnderCooldown) suggests 0, 1, 2 but is not a value."
 
 ["opcode.0x1c6"]
 statement = "Message 0x1c6 (454), world server to client: a line from the server by text ids, such as a creature's speech. Body: channel type (14 bits), channel id (64 bits), the speaker's text id (21 bits) and the line's text id (21 bits). With a line text id that is not 0 the client posts the two localized texts on that channel."
@@ -22729,3 +22857,98 @@ proof = "Saved C: the call SendWorldMessageKind0B(DAT_140c65898, 0x42e, &local_4
 grade = "fairly sure"
 gap = "Read from the saved C; not run on an emulator. The fields of message 0x42E were not decoded: it is used only as an example of a client group message the server has no row for."
 name = "GroupLibSetLootRules"
+
+["0x1405a1970"]
+statement = "CraftingLib.CraftItem(schematic, ...): the craft request of every crafting window. It does nothing while the player is busy (the game's craft-busy word set). It needs the TradeskillSchematic2 row, an open interaction of the station kind the row needs (EngravingStation 79 for tradeskill 22, MasterCraftsman 87 for a universal row of flags bit 2 and tier 0, else CraftingStation 44), the output Item2 row, the Tradeskill row, and the character's profession record for the tradeskill unless the row's tier is 0. The count is Lua argument 2, or argument 3 when the tradeskill has flag 8 (argument 2 is then the catalyst), default 1; it must not exceed the most crafts the profession allows (0x1405e47c0) nor the most crafts the materials allow. The materials allow, per material slot with an item and a cost, the player's count of that Item2 over bags, bank, shared realm bank and supply satchel (location mask 0x406) divided by the cost less the talent reduction; a slot whose reduction covers the cost is skipped. A flag-8 tradeskill also checks the catalyst (its row's tradeskill and tier must match, and its count must cover the count). Then: when the row has flags bit 3 (bIsAutoCraft) or the tradeskill is 22, it casts the craft spell (GameFormula 417) through 0x140399630, which sends 0x852; otherwise it sends 0x851 when the tradeskill has flag 8 and 0x852 when it has not. Last it stores the pending craft (schematic and count) on the profession list. The client takes no item: the order the materials leave in is the server's."
+proof = "Saved C 0x1405a1970.c (73a2c399c3faf4ef) lines 28-30 (game+0x1ad0 busy), 51-58 (kind 0x4f / 0x57 / 0x2c, FUN_1403a0d20 must be non-zero), 59 (FUN_1400b5df0 on row word 3, the output Item2), 78 (tradeskill row and profession record unless tier word 7 is 0), 82-84 (uVar14 = tradeskill flags & 8; bVar1 = row flags word 8 & 8 or tradeskill 0x16), 93 (FUN_1400f26a0 Lua argument 2 + (flag 8), default 1), 99-102 (FUN_1405e47c0 bound), 103-133 (five slots words 9-13 with costs 14-18, FUN_1405e6300(list, 6, tradeskill, output+0x144, material+0x144), CountItemsOfItem2AtLocation(store, 0x406, item) / (cost - reduction)), 151-158 (catalyst), 162-169 (cast path), 172-176 (send), 178 (FUN_1405e65f0). Listing: 0x1405a1d77 mov edx, 0x851; 0x1405a1d7c test r13d, r13d; 0x1405a1d81 mov edx, 0x852; 0x1405a1d86 call 0x1403f4900. Lua: Tradeskills/TradeskillSchematics.lua 599, Crafting/Crafting.lua 464, CraftingGrid/CraftingGrid.lua 574, MasterCraftsman/MasterCraftsman.lua 192, Runecrafting/Runecrafting.lua 655; no stock call passes a count."
+grade = "fairly sure"
+gap = "Read from the decompile and the send listing, not run. What FUN_14039e400 does before the send, what the substitute 0x1405e6430 returns, and what the catalyst count's location mask is (the material check's iVar3 + 1) are not read."
+name = "CraftItem"
+
+
+["opcode.0x852"]
+statement = "Message 0x852 (2130), client to world server: a craft request, four 32-bit values in order: the cast's unique id (0 when no cast was started), the station unit id (the open interaction of the kind the recipe needs), the TradeskillSchematic2 id, and the count. CraftItem sends it in two cases: after starting the craft spell's cast for an auto-craft recipe (TradeskillSchematic2 flags bit 3) or a tradeskill 22 recipe, and without a cast for a recipe of a tradeskill without flag 8 (the circuit tradeskills 1, 12, 14, 21)."
+proof = "Registration 0x14006c290.c line 1092: id 0x852, record 0x10, writer WriteMessage023FBody 0x14007d4a0 (four 32-bit values). Senders: 0x1405a1d81 mov edx, 0x852 then 0x1405a1d86 call 0x1403f4900; 0x140399749 mov edx, 0x852 then 0x140399751 call 0x1403f4900 (the cast path). Record words: Saved C 0x1405a1970.c lines 86-100 (local_68 low 0, high the station unit; local_60 the schematic and the count); 0x140399630.c line 37 writes the cast's id."
+grade = "fairly sure"
+gap = "No recording holds a 0x852. Which server reply ends a circuit craft started this way is not read here (the circuit window then sends 0x84f)."
+
+
+["opcode.0x851"]
+statement = "Message 0x851 (2129), client to world server: the craft request of a flag-8 tradeskill (Cooking 2, Technologist 16, Architect 17) when the recipe is not an auto-craft: the four 32-bit values of 0x852 (cast id 0, station unit, schematic, count), then the catalyst Item2 id in 18 bits (0 for none)."
+proof = "Registration 0x14006c290.c line 1093: id 0x851, record 0x14, writer 0x1400a5a70. Writer 0x1400a5a70.c (6ba38d868f75acff): WriteMessage023FBody, then word 4 masked 0x3ffff (18 bits) or WriteBitsSlow(…, 0x12). Sender 0x1405a1d77 mov edx, 0x851 when the tradeskill flag test is non-zero."
+grade = "fairly sure"
+gap = "No recording holds a 0x851. The catalyst value is the Lua argument as CraftItem read it; its row checks are read only in the decompile."
+
+
+["0x140399630"]
+statement = "Starts the craft spell's cast for CraftItem and sends 0x852: it starts a local cast of the spell, writes the cast's unique id as the request's first value and the station unit (by the same station kind rule as CraftItem) as its second, then sends 0x852. A cast result other than 0 or 0x13d makes CraftItem report the cast failure and send nothing."
+proof = "Saved C 0x140399630.c (49fd5a78aaad3411) line 30 StartLocalCast, line 37 the cast's id; listing 0x14039971b cmp dword ptr [rax + 0x8], 0x16 / 0x140399721 mov edx, 0x4f / 0x140399732 mov edx, 0x57 / 0x140399739 mov edx, 0x2c / 0x140399741 call 0x1403a0d20 / 0x14039974e mov dword ptr [rsi + 0x4], eax / 0x140399749 mov edx, 0x852 / 0x140399751 call 0x1403f4900. Caller 0x1405a1970.c lines 162-169 (FindSpell of 0x1405a3ca0's spell, ReportCastFailure 0x1403a12a0 unless the result is 0 or 0x13d)."
+grade = "fairly sure"
+gap = "What result 0x13d names, and which cast messages the server must answer the started cast with, are not read."
+name = "CraftItem"
+
+
+["0x1405a3ca0"]
+statement = "The craft spell id: GameFormula row 417's dataint0, read once and kept; 0 when the row is missing. Row 417 holds 70386, Spell4 'Crafting Spell - MBC - Tier 1' (base 47372, castTime 2500 ms), whose one effect (Spell4Effects 178474) is effect type 49 CraftItem."
+proof = "Saved C 0x1405a3ca0.c (73a2c399c3faf4ef): FindGameFormulaRow(0x1a1), *(row + 4). `gleam run -m tools/table_rows -- GameFormula 417`: dataint0 70386. `table_rows -- Spell4 70386`: castTime 2500, spell4BaseIdBaseSpell 47372. `table_rows -- Spell4Effects spellId=70386`: one row, effectType 49. Bytes at 0x140c34140 (Spell.CodeEnumSpellEffectType): 49 CraftItem."
+grade = "sure"
+name = "CraftSpellId"
+
+
+["GameFormula.1091"]
+statement = "GameFormula 1091 dataint0 is 10: the most crafts one request of a flag-8 tradeskill may ask for (0x1405e47c0 allows 1 otherwise)."
+proof = "`gleam run -m tools/table_rows -- GameFormula 1091`: dataint0 10. Its use is the existing record of 0x1405e47c0."
+grade = "fairly sure"
+gap = "The bound is read from 0x1405e47c0's record, not re-read here; the stock UI never passes a count."
+
+
+["TradeskillSchematic2.flags.8"]
+statement = "TradeskillSchematic2 flags bit 3 (value 8) is bIsAutoCraft: the recipe is made by the plain craft button (one craft, no grid or circuit), through the craft spell's cast and message 0x852. 83 of the 2,867 rows have it: 7 Cooking (tradeskill 2) and 76 Technologist (tradeskill 16); no other tradeskill has one."
+proof = "Saved C 0x140599010.c (73a2c399c3faf4ef) lines 292-315 (bIsAutoCraft = flags >> 3 & 1); Tradeskills/TradeskillSchematics.lua 369-373 and 576-599 (SimpleCraftBtn shown only for bIsAutoCraft at a station, CraftItem(nSimpleCraftId)); CraftItem's cast test 0x1405a1970.c line 83. `gleam run -m tools/table_rows -- TradeskillSchematic2` counted by tradeSkillId and flags & 8."
+grade = "fairly sure"
+gap = "The saved C shows the flag test; no instruction listing of it was read."
+
+
+["0x1400a4560"]
+statement = "Reader of message 0x853 (2131), world server to client, the craft result. Fields in order: pass (1 bit), the schematic crafted (15 bits), the item crafted (Item2, 18 bits), a 32-bit value nothing reads, the discovery hot-or-cold value (32 bits; 3 means none), the discovery direction (4 bits), the experience earned (32 bits, shown only), then a 32-bit count and that many 32-bit Item2 ids of returned materials."
+proof = "Saved C 0x1400a4560.c (8eb22adb6de47956): ReadBits32 1, 0xf, 0x12, 0x20, 0x20, 4, 0x20, 0x20 into words 0-7, then AllocateMessageSpace(count * 4) and ReadBytesAsBits. Registration 0x14006c290.c line 1066: id 0x853, record 0x28, no writer. Field use: 0x1405e6690 and 0x140430bf0; names from CraftingSummaryScreen.lua 138 (idSchematic, bPass, nEarnedXP, arMaterialReturnedIds, idSchematicCrafted, idItemCrafted)."
+grade = "fairly sure"
+gap = "No recording holds a 0x853. Word 3 is read and never used by the handler."
+name = "ReadTradeskillCraftResult"
+
+
+["0x1405e6690"]
+statement = "Handler of message 0x853. On a pass it marks the pending craft's schematic in its tradeskill's bit list (the same list 0x856's bit array fills), and raises CraftingDiscoveryHotCold (hot-or-cold, direction) unless hot-or-cold is 3, and triggers tutorial 28. Pass or fail, it raises CraftingSchematicComplete with the pending craft's schematic (the one CraftItem stored, not the message's), pass, experience, the returned material ids that are not 0, the message's schematic and its item, then clears the pending craft. The summary window shows nothing when the item is 0."
+proof = "Saved C 0x1405e6690.c (e9b6b6af37d00314): `if (*param_2 != 0)` block (FUN_140245c00 of the pending id at +0x438, FUN_1405e6000, FUN_1407b0810(list + 0x78, index, 1), `param_2[4] != 3` -> RaiseUiEvent 'CraftingDiscoveryHotCold', TriggerTutorial 0x1c); FUN_140430bf0 call; clears +0x438. 0x140430bf0.c (2580df99bb1ce2aa): RaiseUiEvent 'CraftingSchematicComplete' 'ibiTii', skips zero ids. CraftingSummaryScreen.lua 138-141 returns when idItemCrafted == 0."
+grade = "fairly sure"
+gap = "What the tradeskill's bit list marks for the player (a guess: crafted at least once, the first-craft marker) is not read; no Lua key reads it."
+name = "HandleTradeskillCraftResult"
+
+
+["Creature2.tradeSkillIdStation"]
+statement = "A creature's station tradeskill: 0 is no station (the click returns 3); a tradeskill id is a station of that tradeskill; -1 (0xffffffff, 27 rows) is a station of every tradeskill with flag 4 or 8 (1, 2, 12, 14, 16, 17, 21). Unit:GetCraftingStationTradeskills returns nil, every such tradeskill, or the one. The client never compares the station's tradeskill with the recipe's when crafting; it only makes the station clickable for a matching active profession."
+proof = "0x14065f3b0.c (73a2c399c3faf4ef) line 27 (row +0x44: 0 -> nil); 0x1403a0e80.c (8eb22adb6de47956); 0x1405a1970.c has no read of the station's row. `table_rows -- Tradeskill`: flags 4 or 8 on ids 1, 2, 12, 14, 16, 17, 21 (22 has 16, 13/15/18/19/20 have 2, 3 or 19)."
+grade = "fairly sure"
+gap = "The 27 rows are counted from the earlier map's dump, not re-counted here."
+
+["0x1405a5010"]
+statement = "HandleSpellCastResult, the handler of message 0x7fc: it finds the pending cast of the message's client cast id in the cast system's pending list, reports the result as a cast failure, runs 0x14046aa00 on the player (taken to clear the global cooldown) unless the hold-to-cast setting is on and the result is 13 (SpellAlreadyCasting), and destroys the pending cast it found. Its body does not touch the pending craft CraftItem stored (see the records 0x1405a1970 and 0x1405e6690): a craft refused at the press with 0x7fc leaves the client holding it until a 0x853 arrives."
+proof = "Saved C 0x1405a5010.c (cabfc399c345589f): the loop over *(DAT_140c65b70 + 0x7c8) comparing plVar4[0xc] with *param_2; ReportCastFailure(param_1, param_2[2], lVar5, 1); the test on DAT_140c45e40 / DAT_140c45e50 and param_2[2] != 0xd before FUN_14046aa00; DestroyCast(DAT_140c65b70, plVar4). No read or write of game+0x1698 or +0x438 in the body (the places the records 0x1405a1970 and 0x1405e6690 name for the pending craft). Records opcode.0x7fc and opcode.0x7fc.csi; the pending craft is in the records 0x1405a1970 and 0x1405e6690."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. FUN_14046aa00 and FUN_1400035b0 (a log call) are not read."
+name = "HandleSpellCastResult"
+
+
+["0x140599010"]
+statement = "GetSchematicInfo, the Lua function that builds a tradeskill schematic's info table for the crafting windows: itemOutput (an item object built from the Item2 row of the schematic's output item), bIsKnown, bIsOneUse, bIsAutoCraft (flags bit 3), bIsAutoLearn, bIsUniversal and the materials (itemMaterial, arMaterials). No read of the schematic row's outputCount was found in its body, so the count the server gives for a craft (the row's outputCount) is not settled by this function."
+proof = "Saved C 0x140599010.c (73a2c399c3faf4ef): the strings itemOutput, bIsKnown, bIsOneUse, bIsAutoCraft, bIsAutoLearn, bIsUniversal, itemMaterial and arMaterials, set with FUN_1400fb540 / FUN_14018f0e0 around lines 193-419; the Item2 row lVar11 is FUN_1400b5df0(DAT_140c658f0, puVar10[3]) (line 114: word 3, the output, as in the record 0x1405a1970) and itemOutput is set after FUN_1404ddaf0 builds the item object from it (lines 168-193). The schematic row words the body reads are 2 (tradeskill), 3 (output), 7 (tier), 8 (flags) and 9 on (materials); word 5, outputCount (`table_rows -- TradeskillSchematic2 ID=1243`: outputCount = 5, the sixth column), is not read as puVar10[5]. Record TradeskillSchematic2.flags.8 for the flag."
+grade = "fairly sure"
+gap = "Read from the saved C; its 37 callees are not all read, so whether another function shows an output count to the player is unread."
+name = "GetSchematicInfo"
+
+
+["opcode.0x853"]
+statement = "Message 0x853 (2131), world server to client: the craft result. Body in order: pass (1 bit), the schematic crafted (15 bits), the item crafted (an Item2 id, 18 bits), a 32-bit value nothing reads, the discovery hot-or-cold value (32 bits; 3 means none), the discovery direction (4 bits), the experience earned (32 bits, shown only), then a 32-bit count and that many 32-bit Item2 ids of returned materials. The handler clears the craft the client keeps pending (the one CraftItem stored); only this message does, so a craft that ends without a result leaves the client holding it."
+proof = "Registration 0x14006c290.c line 1066: id 0x853, record 0x28, reader 0x1400a4560, no writer. Reader 0x1400a4560.c: ReadBits32 of 1, 0xf, 0x12, 0x20, 0x20, 4, 0x20 and 0x20 bits into words 0 to 7, then ReadBytesAsBits of the count times 4 bytes. Handler 0x1405e6690 (its own record). Lua: CraftingSummaryScreen.lua line 138 returns when idItemCrafted is 0."
+grade = "fairly sure"
+gap = "No recording holds a 0x853. The unused word and the discovery fields are sent as 0, 3 and 0; what the pending craft's clearing does to a window that is open is read from the handler's record, not run."

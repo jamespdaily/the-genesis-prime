@@ -210,7 +210,7 @@ import genesis_prime/unit/cast/state.{
   HeldChange, HeldProc, Hit, HitCaster, HitCreature, HitOtherPlayer, HitPlayer,
   Immune, Log, Look, ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
-  ProcHold, QuestAdvanceDue, QuestAdvanced, Recalled, RepeatHeld, RestrictionEnd,
+  ProcHold, QuestAdvanceDue, QuestAdvanced, Crafted, Recalled, RepeatHeld, RestrictionEnd,
   Send, SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State,
   StateEnd, StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
   TargetModifierStart, Tick, TickStrike, WindowEnd,
@@ -294,6 +294,7 @@ pub fn heals_landed(
       | Activated(..)
       | Bound(..)
       | Recalled(..)
+      | Crafted(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> []
@@ -341,6 +342,7 @@ pub fn resources_spent(
       | Activated(..)
       | Bound(..)
       | Recalled(..)
+      | Crafted(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> Error(Nil)
