@@ -183,23 +183,23 @@ pub type Plan {
 const most_invites_seen = 254
 
 /// The client's 0x03BD: the ids the client's list has shown. The client's code shows no use of
-/// them on the server, so they change nothing; a count the client's sender cannot send is
-/// logged.
+/// them on the server, so they change nothing; a count the client's sender cannot send (none, as
+/// it sends nothing for an empty queue, or more than 254) is logged.
 fn invites_seen(message message: FriendshipInvitesSeen) -> Plan {
   let count = list.length(message.invite_ids)
-  case count > most_invites_seen {
-    True ->
+  case count >= 1 && count <= most_invites_seen {
+    True -> Settled(effects: [])
+    False ->
       Settled(effects: [
         Log(
           level: LogWarning,
           text: "the list of invites seen names "
             <> int.to_string(count)
-            <> " ids, more than the "
+            <> " ids, and the client's sender puts 1 to "
             <> int.to_string(most_invites_seen)
-            <> " the client's sender puts in one message",
+            <> " in one message",
         ),
       ])
-    False -> Settled(effects: [])
   }
 }
 

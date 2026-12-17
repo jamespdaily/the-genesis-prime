@@ -653,9 +653,11 @@ pub fn game_connection_friend_invite_sender_logs_out_test() -> Nil {
   assert support.written_ids(answered)
     == [friendship_added.message_id, friendship_invite_removed.message_id]
     as "the invitee's client is shown the new entry and loses the invite"
+  // World entry is fed the row the store would hold (the store tests hold that the accept stores
+  // it), and lists it.
   assert listed_after_a_relog(rows: [inviter_row()])
     == [friendship_support.without_realm(entry: entry_of(row: inviter_row()))]
-    as "the sender's next 0x03BE carries the friend"
+    as "the sender's next 0x03BE lists the friend row it is given"
   // The sender played again before the accept: its epoch is not the invite's, so the store holds
   // none of the two rows, and the invitee is told the request was not found.
   let #(sender, invitee, _) = invited()
@@ -816,7 +818,7 @@ pub fn game_connection_friend_accept_write_fails_test() -> Nil {
     as "the connection ends with reason 8 after the place is saved"
 }
 
-pub fn game_connection_friend_invite_target_ends_after_the_write_test() -> Nil {
+pub fn game_connection_friend_invite_target_ends_after_the_write_tells_the_sender_offline_test() -> Nil {
   use <- owned_test.run(10_000)
   // The store commits both rows, and the invitee's connection ends before it tells the sender.
   let #(sender, invitee, _) = invited()
@@ -824,7 +826,6 @@ pub fn game_connection_friend_invite_target_ends_after_the_write_test() -> Nil {
   let assert store.Friendships(store.AcceptFriendship(..)) =
     store_support.store_request(request: support.ask_request(asking))
     as "the accept asks the store, which may commit before the connection ends"
-  let _committed = rows_stored()
   assert support.written_ids(asking) == []
     as "the invitee's connection wrote nothing before it ended"
   let #(_, ended) =
@@ -835,12 +836,14 @@ pub fn game_connection_friend_invite_target_ends_after_the_write_test() -> Nil {
   assert results_of(taken: ended) == [invites_support.player_offline]
     && !rule_support.stops(ended)
     as "the sender is told the player is offline"
+  // That the accept stored the rows is the store tests'; here world entry is fed the row the store
+  // would hold, and lists it.
   assert listed_after_a_relog(rows: [inviter_row()])
     == [friendship_support.without_realm(entry: entry_of(row: inviter_row()))]
-    as "the sender's next 0x03BE carries the friend the store holds"
+    as "the sender's next 0x03BE lists the friend row it is given"
 }
 
-pub fn game_connection_friend_invite_accept_relog_test() -> Nil {
+pub fn game_connection_friend_invite_accept_relog_lists_the_rows_the_0x3b5_gave_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(sender, invitee, _) = invited()
   let #(invitee, asking) =
@@ -848,7 +851,8 @@ pub fn game_connection_friend_invite_accept_relog_test() -> Nil {
   let #(_, answered) =
     support.answer(state: invitee, taken: asking, outcome: rows_stored())
   let #(_, told) = delivered(state: sender, tell: the_tell(taken: answered))
-  // Each client's list after a relog holds the rows its 0x03B5 gave, as the type 0 entry.
+  // Each client's list after a relog holds the rows its 0x03B5 gave, as the type 0 entry. The rows
+  // are the 0x03B5's own, fed back to world entry: that the accept stored them is the store tests'.
   let accepter_rows = rows_told(steps: [answered])
   let inviter_rows = rows_told(steps: [told])
   assert list.map(listed_after_a_relog(rows: inviter_rows), fn(row) { row.3 })
