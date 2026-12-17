@@ -40,7 +40,7 @@ fn row_of(run run: support.Run, item item: Int) -> item_sweep.Row {
   row
 }
 
-// Whole server: a bot gives itself items with !item and uses them (0x943) on a real connection; no layer below holds the socket, the development command's grant, the server's reply frames and the bag the next grant needs
+// Whole server: a bot grants itself one item with !item, uses it with a 0x943 and reads the server's reply on a real connection, and the bag is empty after
 /// Item 446 is granted with `!item`, used with a 0x943 that names its place, and the server
 /// answers: the row holds a use whose reply was read inside the window and the bag held the
 /// item while it was used. The bot then deletes what the use left, so the bag is empty after.
@@ -59,7 +59,7 @@ pub fn the_bot_grants_one_item_uses_it_and_reads_the_reply_and_the_bag_is_empty_
   assert row.held_after == 0 as "the bot deleted what the use left"
 }
 
-// Whole server: a bot gives itself items with !item and uses them (0x943) on a real connection; no layer below holds the socket, the development command's grant, the server's reply frames and the bag the next grant needs
+// Whole server: the bag holds at most 16 slots and is empty after each item over the whole run on a real connection
 /// No row of a run of every item holds more than the 16 slots of the bag at once, and the bag
 /// is empty after each item, so the next grant finds a place. An item the grant did not put in
 /// the bag is a crafting material, which the server's grant puts in the supply satchel.
@@ -94,7 +94,7 @@ pub fn the_bag_never_fills_over_the_whole_run_test() -> Nil {
   })
 }
 
-// Whole server: a bot gives itself items with !item and uses them (0x943) on a real connection; no layer below holds the socket, the development command's grant, the server's reply frames and the bag the next grant needs
+// Whole server: a refused use of an item is answered on a real connection with a refusal that names a result above 0, and the item is kept
 /// An item the bot does not meet the requirements of (item 12631's Item2 prerequisite, item
 /// 4268's quest) is answered with a refusal that names a result: the word is `refused N` with N
 /// above 0, never a silent 0, and the item is kept.
@@ -119,7 +119,7 @@ pub fn a_refused_use_gives_a_refusal_result_and_never_a_silent_zero_test() -> Ni
   })
 }
 
-// Whole server: a bot gives itself items with !item and uses them (0x943) on a real connection; no layer below holds the socket, the development command's grant, the server's reply frames and the bag the next grant needs
+// Whole server: the sample line of each answer kind is marked among the lines of the run of grants and uses on a real connection
 /// The first line of each answer word and what became of the item is the one the real client
 /// checks by sight: exactly one sample line for each pair of the word and the item's fate the run
 /// gave, and it is the first line of that pair.
@@ -144,7 +144,7 @@ pub fn the_sample_line_of_each_answer_kind_is_marked_for_the_real_client_test() 
   })
 }
 
-// Whole server: a bot gives itself items with !item and uses them (0x943) on a real connection; no layer below holds the socket, the development command's grant, the server's reply frames and the bag the next grant needs
+// Whole server: each answer of the run of grants and uses on a real connection is held to the client's rows or counted in a class of gap
 /// Each answer of the run is held to the client's rows: it agrees with the first refusal they
 /// name (or with a cast where none is certain), or it is in a class of gap the gap text counts.
 /// None differs; the count of each class of gap and of "no target" answers is the count the gap

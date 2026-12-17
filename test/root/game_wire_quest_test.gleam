@@ -416,7 +416,7 @@ fn the_groups_hold_every_quest_once(
   })
 }
 
-// Whole server: twelve bots in two halves (the Exile rows and the Dominion rows) play on real connections to a server of their own, which no layer below holds
+// Whole server: six bots (the Exile rows), each on a fresh server of its own one after the other, play on real connections, which no layer below holds
 pub fn six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
   use <- owned_test.run(891_000)
   use <- unitest.tag("bot_measure_exile")
@@ -437,7 +437,7 @@ pub fn six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_
   )
 }
 
-// Whole server: twelve bots in two halves (the Exile rows and the Dominion rows) play on real connections to a server of their own, which no layer below holds
+// Whole server: six bots (the Dominion rows), each on a fresh server of its own one after the other, play on real connections, which no layer below holds
 pub fn six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test() -> Nil {
   use <- owned_test.run(786_000)
   use <- unitest.tag("bot_measure_dominion")

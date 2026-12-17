@@ -16,7 +16,7 @@ import support/driven_time
 import support/login_support
 import tools/owned_test
 
-// Whole server: the poll reads a connected socket that the STS listener holds open and writes nothing to; a plain socket pair could hold it (a lower-layer candidate, reported on the issue)
+// Whole server: a poll reads the socket the STS listener holds open and writes nothing to; a plain socket pair could hold it
 pub fn a_poll_gives_the_whole_messages_it_already_holds_without_waiting_for_the_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -47,7 +47,7 @@ pub fn a_poll_gives_the_whole_messages_it_already_holds_without_waiting_for_the_
   login_support.stop(started)
 }
 
-// Whole server: the poll reads a connected socket that the STS listener holds open and writes nothing to; a plain socket pair could hold it (a lower-layer candidate, reported on the issue)
+// Whole server: a poll with a bound reads the socket the STS listener holds open and writes nothing to; a plain socket pair could hold it
 pub fn a_poll_with_a_bound_still_returns_empty_after_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

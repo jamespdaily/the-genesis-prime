@@ -207,7 +207,7 @@ fn names_of(pool: pog.Connection) -> List(String) {
   returned.rows
 }
 
-// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
+// Whole server: a created character is stored, answered with create OK, listed and played into the world over one connection, the store and the map
 pub fn a_created_character_is_stored_at_its_start_place_answered_with_create_ok_listed_and_played_into_the_world_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -354,7 +354,7 @@ pub fn map_crash_whole_server_test() -> Nil {
 
 // ---- delete and rename ----
 
-// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
+// Whole server: a player who moves and drops is saved by the store and stands where it left at the next login
 pub fn a_player_who_moves_and_drops_is_saved_and_stands_where_it_left_at_the_next_login_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -437,7 +437,7 @@ pub fn a_player_who_moves_and_drops_is_saved_and_stands_where_it_left_at_the_nex
   login_support.stop(started)
 }
 
-// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
+// Whole server: a server stop with a player in the world saves the place it last stood at before the tree ends, the supervisor's exit meeting the connection's wait
 pub fn a_stop_with_a_player_in_the_world_saves_the_place_it_last_stood_at_before_the_tree_ends_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -494,7 +494,7 @@ pub fn a_stop_with_a_player_in_the_world_saves_the_place_it_last_stood_at_before
   game_client.close(game:)
 }
 
-// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
+// Whole server: a connection that crashes saves nothing and Ranch does not restart it, so the place saved before stands in the store
 pub fn a_connection_that_crashes_saves_nothing_is_not_restarted_and_the_place_saved_before_stands_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -544,7 +544,7 @@ pub fn a_connection_that_crashes_saves_nothing_is_not_restarted_and_the_place_sa
   login_support.stop(started)
 }
 
-// Whole server: the character list, play, camp and stop flows need the connection, the character, the store and the supervisor's exit together under a listener
+// Whole server: a player camps, returns to character select and plays the same character again at the place it camped at, over one connection and the store
 pub fn a_player_camps_returns_to_character_select_and_plays_the_same_character_again_at_the_place_it_camped_at_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

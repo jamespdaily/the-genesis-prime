@@ -137,7 +137,7 @@ fn lands_at_the_terminal(
     as "and so not where it stood when it pressed"
 }
 
-// Whole server: the recall needs the connection, the unit, the cast, the character and the map together under a listener (the 10 s cast, the leave and the join at the bind place), which no layer below holds
+// Whole server: the client's 0x0831 press of the bind recall is answered by one 0x07FD and the cast's end lands the player at the terminal, over the connection, the unit, the cast and the map
 pub fn a_recall_from_the_stuck_window_lands_at_the_terminal_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -175,7 +175,7 @@ pub fn a_recall_from_the_stuck_window_lands_at_the_terminal_test() -> Nil {
   login_support.stop(bound.started)
 }
 
-// Whole server: the recall needs the connection, the unit, the cast, the character and the map together under a listener (the 10 s cast, the leave and the join at the bind place), which no layer below holds
+// Whole server: the client's press of the Recall Ability item from the recall frame casts Spell4 8568 and lands the player at the terminal, over the connection, the unit, the cast and the map
 pub fn a_recall_from_the_recall_frame_lands_at_the_terminal_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each([KeyDownThenUp, OnePress], fn(wire) {
@@ -249,7 +249,7 @@ fn count_of(frames frames: List(Frame), message_id message_id: Int) -> Int {
   list.count(frames, fn(frame) { frame.message_id == message_id })
 }
 
-// Whole server: the recall needs the connection, the unit, the cast, the character and the map together under a listener (the 10 s cast, the leave and the join at the bind place), which no layer below holds
+// Whole server: the client's 0x0831 press of the House recall by a residence's owner lands the player in the owner's instance of the Skyplot at the end of the cast, over the connection, the store, the unit and the map
 pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_skyplot_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -354,7 +354,7 @@ pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_
   login_support.stop(started)
 }
 
-// Whole server: the recall needs the connection, the unit, the cast, the character and the map together under a listener (the 10 s cast, the leave and the join at the bind place), which no layer below holds
+// Whole server: the House item's press on the recall bar by a residence's owner lands the player in the owner's instance of the Skyplot, over the connection, the store, the unit and the map
 pub fn a_house_press_on_the_recall_bar_lands_in_the_owners_instance_of_the_skyplot_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

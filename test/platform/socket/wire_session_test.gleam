@@ -180,7 +180,7 @@ fn reseeded(path: String, seed: Seed) -> Nil {
   with_header(path, fn(header) { Header(..header, seed:) })
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: the committed session replays through the whole tree under two other game seeds, which shows whether a draw reached a field the client reads
 /// The game connection's seed is the root of every draw its rule makes. The
 /// committed session holds no required field that depends on it: replayed under
 /// two other seeds (a draw that reached a field the client reads would change
@@ -206,7 +206,7 @@ pub fn no_required_field_of_the_committed_session_depends_on_the_game_connection
   })
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: the committed session's three connections replay through the whole tree with the recorded seed and times to the fields the live session wrote
 pub fn the_committed_session_replays_to_its_required_fields_with_the_recorded_seed_and_times_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -304,7 +304,7 @@ fn replayed_with_the_last(
   result
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: a replay of a copy of the committed session through the whole tree stays green when a frame the server writes is left out of the recording
 pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_copy_of_it_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -319,7 +319,7 @@ pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_
     as "a frame the server writes and the recording lacks leaves the replay green"
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: a replay of a copy that holds a frame twice goes red only after the 5 s wait on the whole tree for a frame it never writes
 pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_not_write_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -349,7 +349,7 @@ pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_no
     as "it names the kind of the frame it waited for"
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: a replay of a copy with one required field changed goes red naming the message and the field, read from the frames the whole tree writes
 pub fn the_committed_session_goes_red_when_a_copy_has_one_required_field_changed_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -405,7 +405,7 @@ pub fn a_read_of_a_table_the_server_does_not_load_has_the_digest_the_committed_s
     as "the digest is of the client's files, so a read of any one table, one the server's tables hold or not, has the digest the server's tables have, which the committed session's header holds"
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: every recorded session replays through the whole tree over a copy to its required fields
 pub fn every_recorded_session_replays_to_its_required_fields_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -442,7 +442,7 @@ pub fn the_login_burst_ends_with_the_lists_in_the_recorded_order_test() -> Nil {
     as "once in the whole session: the one play"
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: the character list carries the time of its answer, so a game connection of the replayed tree writes other bytes when each answer is taken 100 ns later
 pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_bytes_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -471,7 +471,7 @@ pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_byt
     as "on the game connection, where the list is written"
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: the replay's log of unhandled messages is what the whole tree's rules log when they take each recorded message
 pub fn the_replay_logs_the_unhandled_messages_the_live_session_logged_and_nothing_else_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -493,7 +493,7 @@ pub fn the_replay_logs_the_unhandled_messages_the_live_session_logged_and_nothin
     as "each world message the game rule took and did not handle, once, by its id; the movement messages of the player (0x0637, 0x063A, 0x00D5, 0x063B and 0x00F2, which the live client sent) are handled, so none is logged, and the client's 0x07EA is taken by the interaction rule, and its 0x07CC by the rotation rule, so neither is logged as unhandled; the order the live client sent them in differs from one session to the next, so only the set is checked"
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: every message of a replayed session reaches the whole tree's rules and is handled or logged as unhandled by its id
 pub fn every_message_a_recorded_session_replays_is_handled_or_logged_as_unhandled_by_its_id_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -513,7 +513,7 @@ pub fn every_message_a_recorded_session_replays_is_handled_or_logged_as_unhandle
   })
 }
 
-// Whole server: a recorded session replays through the server's whole tree over a copy, which only a replay of a whole copy can show
+// Whole server: a client message that no rule takes (0x0FFF in the auth wrapper) reaches a replayed connection and is reported unhandled by its id
 pub fn a_client_message_nothing_handles_is_reported_by_its_id_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())

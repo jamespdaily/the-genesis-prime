@@ -52,7 +52,7 @@ fn planned(row row: spell_sweep.Row) -> Bool {
   }
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: the sweep seats one character of each of six classes through real connections and reads each bag from the server's frames
 /// One character of each class the sweep seats (1, 2, 3, 4, 5 and 7) at level 50 reads a bag
 /// of 29 slots: the class's 28 abilities and the Recall item.
 pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
@@ -72,7 +72,7 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   })
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 13 left out being refused as unknown or listed as not pressable
 /// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 155
 /// the plans hold, and the 13 they leave out, which are refused as an unknown spell (11) or
 /// listed as not pressable (2, the Ground abilities).
@@ -99,7 +99,7 @@ pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
     as "2 of them are Ground abilities, listed as not pressable"
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: each caster-kind ability's answer (a cast, a go or a go that struck no one) is the server's frame on a real connection after the bot waits out the cooldowns
 /// Each planned ability cast at the caster or at nothing gets an answer inside the window
 /// after the bot waits out the cooldowns and the resource: a cast, a confirmed go or a go
 /// that struck no one, never no answer and never a refusal.
@@ -138,7 +138,7 @@ fn answered(answer: answer.Answer) -> Bool {
   }
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: the four Targeted abilities' cast start or go, and the NoTarget refusal with no target, are the server's answers on a real connection
 /// The four Targeted abilities (three of class 3, one of class 7) pressed at the creature get
 /// a cast start or a go, and pressed with no target they are refused NoTarget (91).
 pub fn sweep_targeted_spells_answer_at_creature_test() -> Nil {
@@ -164,7 +164,7 @@ pub fn sweep_targeted_spells_answer_at_creature_test() -> Nil {
   })
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: a cast's start to its last go is timed on the server's frames on a real connection against the table's cast time
 /// For the 24 planned spells with a cast time, the cast's start to its last go is within the
 /// table's cast time and the sweep's read step. (The finish is not the mark: an effect that
 /// lasts after the last go holds the cast open, as Bio Shell's does for 1000 ms.)
@@ -195,7 +195,7 @@ pub fn sweep_cast_time_within_table_wait_test() -> Nil {
   })
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: the refusal kind of a second press inside a cooldown is the server's answer on a real connection
 /// A second press inside the cooldown of an ability whose table gives one is refused with the
 /// kind the table gives: group, then own, then global.
 pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
@@ -328,7 +328,7 @@ fn caster_rows_of(
   })
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: the Exile's caster-kind lines that found no unit at the baseline now answer cast or effect in the rows the server's frames gave on real connections
 /// At the Exile (167) each Caster-kind ability that found no unit at the baseline's first form
 /// answers "cast" or "effect" now. The lines of each word are counted: the words "cast" and
 /// "effect" hold every one of them, and "no target" and the refusals none.
@@ -365,7 +365,7 @@ pub fn the_caster_lines_that_were_no_target_now_answer_cast_or_effect_test() -> 
     }
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: the caster-kind lines that still answer no target are explained by the client's rows against the answers the server gave on real connections
 /// Every Caster-kind line pressed with the creature alive and out of a fight that still answers
 /// "no target" at the Exile has a reason from the client's rows: its first go strikes no unit
 /// (a Proxy spell for its children, or a property of the caster), finds only the caster's
@@ -434,7 +434,7 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
     }
 }
 
-// Whole server: each claim is about what the server writes to a bot's socket on a real connection during the one sweep of the 168 abilities, which no layer below holds
+// Whole server: the bots' sends on real connections show that the sweep sends no 0x009A for a Ground ability
 /// A Ground ability is listed "not pressable, client sends 0x009B": the schema has no 0x9B,
 /// so the sweep sends no 0x9A for it.
 pub fn sweep_never_presses_ground_spell_test() -> Nil {

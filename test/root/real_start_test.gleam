@@ -298,7 +298,7 @@ pub fn the_real_server_boots_and_a_bot_plays_the_opening_test() -> Nil {
     as "SIGTERM ends the node with status 0, the bot still connected"
 }
 
-// Whole server: the real server boots in its own node and a bot plays the opening, which only a real node shows
+// Whole server: a real node started on a folder with no tables ends with status 1 before its ready line, and its report names the first table file
 pub fn a_folder_with_no_tables_ends_the_node_before_its_ready_line_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
