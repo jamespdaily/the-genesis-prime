@@ -97,7 +97,8 @@ import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/content/refusal
-import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
@@ -1080,6 +1081,41 @@ fn started_creatures(selection selection: spawn.Selection) -> Set(Int) {
   |> set.from_list
 }
 
+/// The coverage run's lines for the station creatures: the Creature2 rows with a station
+/// (`tradeSkillIdStation` not 0), how many name a tradeskill, how many are -1, how many of them
+/// no player faction may attack with no quest (each by its own faction), the stored spawn rows
+/// of those creatures, how many of them are NonPlayer rows, and the gap.
+pub fn station_creature_lines(
+  tables tables: store.Tables,
+  rows rows: List(spawn.Row),
+) -> List(String) {
+  let measured = spawn.station_rows(tables:)
+  let stored =
+    list.filter(rows, fn(row) {
+      case creature2.get(tables, Creature2Id(row.creature_id)) {
+        Ok(creature) -> creature.trade_skill_id_station != 0
+        Error(Nil) -> False
+      }
+    })
+  [
+    "station creatures: "
+      <> int.to_string(measured.named + measured.any)
+      <> " Creature2 rows with a station ("
+      <> int.to_string(measured.named)
+      <> " name a tradeskill, "
+      <> int.to_string(measured.any)
+      <> " are -1), "
+      <> int.to_string(measured.friendly_to_both)
+      <> " of them no player faction may attack by its own faction's levels, with no quest and no objective link",
+    "stored spawn rows of station creatures: "
+      <> int.to_string(list.length(stored))
+      <> ", of them "
+      <> int.to_string(list.count(stored, fn(row) { row.entity_type == 0 }))
+      <> " NonPlayer rows",
+    "left out as Friendly to both: " <> spawn.station_gap,
+  ]
+}
+
 /// The coverage run's lines for the bind creatures: how many have a spawn row and how many
 /// have none, each one without, the gap the service-link left-out reason states and each row
 /// an activate cast leaves out by its Spell4Effects id (the bind spell holds one).
@@ -1139,6 +1175,8 @@ fn spawn_coverage_text(
       ],
       ["", "Bind creatures and the service-link gap:"],
       list.map(bind_creature_lines(tables:, rows:), fn(line) { "- " <> line }),
+      ["", "Station creatures:"],
+      list.map(station_creature_lines(tables:, rows:), fn(line) { "- " <> line }),
       ["", "Creatures that fight on sight:"],
       list.map(
         creature_attack_guess.fights_on_sight_report(

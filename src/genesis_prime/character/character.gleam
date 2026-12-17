@@ -24,6 +24,7 @@ import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite.{type Invites}
+import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
 import genesis_prime/character/message as character_message
@@ -31,8 +32,6 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
-import genesis_prime/character/tradeskill/tradeskill_trainer
-import genesis_prime/character/vendor/vendor
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -77,10 +76,9 @@ pub type State {
     /// and the character's own turn-ins have saved it since
     /// (genesis_prime/character/account_currency).
     account_currencies: AccountCurrencies,
-    vendor: Option(vendor.Opened),
-    /// The trainer window the character holds open, beside the vendor's: one interaction result
-    /// sets both, so the two are never open together.
-    trainer: Option(tradeskill_trainer.Opened),
+    /// The window the character holds open, a vendor's, a trainer's or a crafting station's:
+    /// the client has one interaction at a time, so one result sets it.
+    window: Option(interaction.OpenWindow),
     buyback: Buyback,
     experience: Int,
     /// The rested experience pool the character holds: the accrual at entry, less what kills took

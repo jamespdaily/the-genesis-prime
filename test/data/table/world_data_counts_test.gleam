@@ -714,7 +714,7 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
       as "a stored row's creature is in the client's table"
     creature.taxi_node_id != 0
   })
-    as "every one of them is a taxi creature: a station or portal creature has no such row, and a trainer starts"
+    as "every one of them is a taxi creature: a portal creature has no such row, and a trainer starts"
 }
 
 pub fn no_started_trainer_fights_on_sight_test() -> Nil {
@@ -989,4 +989,46 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
         <> int.to_string(world_id)
       }
   })
+}
+
+pub fn a_station_row_names_a_tradeskill_row_or_is_listed_as_a_gap_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(
+    world_content_support.spawn_file_sha256()
+    == world_content_support.pinned_spawn_sha256,
+  )
+  // Creature2 `tradeSkillIdStation` is not 0 on 43 rows: 16 name a Tradeskill id and 27 are
+  // -1, the value `0x1403a0e80` reads as any station (`0x140479560.station_kind`). The
+  // measure is `spawn.station_rows` over the client's Creature2 and Tradeskill rows.
+  let tables = client_tables.with_content_tables()
+  let measured = spawn.station_rows(tables:)
+  assert measured.named_without_tradeskill == []
+    as "every station row that names a tradeskill names a Tradeskill row"
+  assert measured.named == 16
+    as "Creature2 rows whose station column names a Tradeskill id"
+  assert measured.any == 27
+    as "Creature2 rows whose station column is -1, counted by the measure"
+  assert measured.friendly_to_both == 32
+    as "Creature2 rows with a station that no player faction may attack by their own faction's levels, with no quest and no objective link: what a spawned NonPlayer row of them leaves out as Friendly to both"
+  // The world database's rows of those creatures (`spawn.tsv`, by entity type): none is a
+  // NonPlayer row, so the load starts none of them and `left_out_for` drops none; the 41 rows
+  // are static objects, which the load sends whatever the creature's faction.
+  let stored =
+    list.filter(world_content_support.stored_rows(), fn(row) {
+      let assert Ok(creature) =
+        creature2.get(tables, Creature2Id(row.creature_id))
+        as "a stored row's creature is in the client's table"
+      creature.trade_skill_id_station != 0
+    })
+  assert list.filter(stored, fn(row) { row.entity_type == 0 }) == []
+    as "stored NonPlayer rows of a creature with a station"
+  assert list.length(stored) == 41
+    as "stored rows of a creature with a station, all entity types"
+  assert list.all(stored, fn(row) {
+    row.entity_type == 8 || row.entity_type == 10
+  })
+    as "every one is a static object of entity type 8 or 10"
 }

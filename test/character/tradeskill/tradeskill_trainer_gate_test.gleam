@@ -24,6 +24,7 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered, Tradeskilling}
 import genesis_prime/character/character_rule.{type Out, type Rules, Log, ToLink}
 import genesis_prime/character/experience.{Credited, LevelRose, Progress}
+import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
 import genesis_prime/character/tradeskill/tradeskill_trainer.{Opened}
 import genesis_prime/data/table/id.{TradeskillId}
@@ -57,10 +58,10 @@ fn ids(ids ids: List(Int)) -> List(id.TradeskillId) {
 }
 
 /// The window the click on the trainer (unit 40) opens, for a trainer that lists `listed`.
-fn window(
-  listed listed: List(Int),
-) -> option.Option(tradeskill_trainer.Opened) {
-  Some(Opened(unit_id: trainers.unit, listed: ids(ids: listed)))
+fn window(listed listed: List(Int)) -> option.Option(interaction.OpenWindow) {
+  Some(
+    interaction.Trainer(Opened(unit_id: trainers.unit, listed: ids(ids: listed))),
+  )
 }
 
 /// A Dominion character of level 10 that rules the picture's vendor, and the picture: Adjutant
@@ -79,30 +80,20 @@ fn a_player_at_the_trainer() -> #(State, Rules, shown.Picture) {
   )
 }
 
-fn click(
-  state state: State,
-  rules rules: Rules,
-  unit_id unit_id: Int,
-  kind kind: Int,
-  picture picture: shown.Picture,
-) -> State {
-  trainers.clicked(state:, rules:, unit_id:, kind:, picture:).0
-}
-
 pub fn a_trainer_click_after_the_level_rises_to_10_opens_the_window_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = driver.a_medic_at(level: 9)
   let picture =
     trainers.picture(creature_id: trainers.trixion, gap: 1.0, alive: True)
   let refused =
-    click(
+    trainers.clicked_state(
       state: entered.character,
       rules:,
       unit_id: trainers.unit,
       kind: trainers.kind,
       picture:,
     )
-  assert refused.trainer == None as "a character of level 9 is refused"
+  assert refused.window == None as "a character of level 9 is refused"
   // The step that sets the level the character holds: the gain that carries the rise to 10.
   let assert Ok(ten) =
     experience.entering(
@@ -125,14 +116,14 @@ pub fn a_trainer_click_after_the_level_rises_to_10_opens_the_window_test() -> Ni
     )
   assert risen.loaded.level == 10 as "the character holds level 10 now"
   let opened =
-    click(
+    trainers.clicked_state(
       state: risen,
       rules:,
       unit_id: trainers.unit,
       kind: trainers.kind,
       picture:,
     )
-  assert opened.trainer == window(listed: the_nine)
+  assert opened.window == window(listed: the_nine)
     as "the same click opens the window: the rule reads the level the character holds now, not the level at login"
 }
 
@@ -140,10 +131,17 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
   use <- owned_test.run(10_000)
   let #(state, rules, picture) = a_player_at_the_trainer()
   let opened =
-    click(state:, rules:, unit_id: trainers.unit, kind: trainers.kind, picture:)
-  assert opened.trainer == window(listed: the_nine)
+    trainers.clicked_state(
+      state:,
+      rules:,
+      unit_id: trainers.unit,
+      kind: trainers.kind,
+      picture:,
+    )
+  assert opened.window == window(listed: the_nine)
     as "a kind 43 click the rule takes opens the window"
-  assert opened.vendor == None as "and opens no vendor window"
+  assert interaction.vendor_of(window: opened.window) == None
+    as "and opens no vendor window"
   list.each(
     [
       #(end_unit, end_kind, "the client's own end {0, 0x65} (its OnClose)"),
@@ -153,21 +151,25 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
     ],
     fn(row) {
       let #(unit_id, kind, what) = row
-      let after = click(state: opened, rules:, unit_id:, kind:, picture:)
-      assert after.trainer == None as { what <> " closes the trainer window" }
+      let after =
+        trainers.clicked_state(state: opened, rules:, unit_id:, kind:, picture:)
+      assert after.window == None as { what <> " closes the trainer window" }
     },
   )
   let after_a_vendor_click =
-    click(
+    trainers.clicked_state(
       state: opened,
       rules:,
       unit_id: trainers.vendor_unit,
       kind: 0x31,
       picture:,
     )
-  assert after_a_vendor_click.trainer == None
+  assert interaction.trainer_of(window: after_a_vendor_click.window) == None
     as "a vendor request closes the trainer window"
-  assert option.map(after_a_vendor_click.vendor, fn(window) { window.unit_id })
+  assert option.map(
+      interaction.vendor_of(window: after_a_vendor_click.window),
+      fn(window) { window.unit_id },
+    )
     == Some(trainers.vendor_unit)
     as "and opens the vendor's"
   // The dialog's responses shown (0x0356) is not a new interaction: the window is kept.
@@ -178,16 +180,25 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
       now: world_entry_support.now(),
       message: trainers.forwarded_responses_shown(picture:),
     )
-  assert kept.trainer == opened.trainer as "0x0356 keeps the window"
+  assert kept.window == opened.window as "0x0356 keeps the window"
   // A map change starts a character with no window (world entry).
-  assert driver.a_medic_at(level: 10).0.character.trainer == None
+  assert driver.a_medic_at(level: 10).0.character.window == None
     as "a character entering a map holds no trainer window"
-  assert driver.a_medic_at(level: 10).0.character.vendor == None
+  assert interaction.vendor_of(
+      window: driver.a_medic_at(level: 10).0.character.window,
+    )
+    == None
     as "and no vendor window"
   // The player's death changes neither window: the vendor's does not close either, so the
   // trainer's follows it.
   let vendor_open =
-    click(state:, rules:, unit_id: trainers.vendor_unit, kind: 0x31, picture:)
+    trainers.clicked_state(
+      state:,
+      rules:,
+      unit_id: trainers.vendor_unit,
+      kind: 0x31,
+      picture:,
+    )
   let dead_facts =
     shown.facts(
       picture:,
@@ -209,10 +220,8 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
           event: character_message.Moved,
         ),
       )
-    assert died.trainer == open.trainer
-      as "a death leaves the trainer window as it was"
-    assert died.vendor == open.vendor
-      as "a death leaves the vendor window as it was"
+    assert died.window == open.window
+      as "a death leaves the vendor window and the trainer window as they were"
   })
 }
 
@@ -220,38 +229,53 @@ pub fn a_vendor_window_and_a_trainer_window_are_never_open_together_test() -> Ni
   use <- owned_test.run(10_000)
   let #(state, rules, picture) = a_player_at_the_trainer()
   let vendor_open =
-    click(state:, rules:, unit_id: trainers.vendor_unit, kind: 0x31, picture:)
-  assert vendor_open.vendor != None as "the vendor's window is open"
+    trainers.clicked_state(
+      state:,
+      rules:,
+      unit_id: trainers.vendor_unit,
+      kind: 0x31,
+      picture:,
+    )
+  assert interaction.vendor_of(window: vendor_open.window) != None
+    as "the vendor's window is open"
   let trainer_click =
-    click(
+    trainers.clicked_state(
       state: vendor_open,
       rules:,
       unit_id: trainers.unit,
       kind: trainers.kind,
       picture:,
     )
-  assert trainer_click.trainer == window(listed: the_nine)
+  assert trainer_click.window == window(listed: the_nine)
     as "a trainer click opens the trainer's window"
-  assert trainer_click.vendor == None as "and closes the vendor's"
+  assert interaction.vendor_of(window: trainer_click.window) == None
+    as "and closes the vendor's"
   let vendor_click =
-    click(
+    trainers.clicked_state(
       state: trainer_click,
       rules:,
       unit_id: trainers.vendor_unit,
       kind: 0x31,
       picture:,
     )
-  assert vendor_click.vendor != None
+  assert interaction.vendor_of(window: vendor_click.window) != None
     as "a vendor click opens the vendor's window"
-  assert vendor_click.trainer == None as "and closes the trainer's"
+  assert interaction.trainer_of(window: vendor_click.window) == None
+    as "and closes the trainer's"
 }
 
 pub fn a_taken_learn_leaves_the_window_for_the_clients_own_close_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules, picture) = a_player_at_the_trainer()
   let opened =
-    click(state:, rules:, unit_id: trainers.unit, kind: trainers.kind, picture:)
-  assert opened.trainer == window(listed: the_nine)
+    trainers.clicked_state(
+      state:,
+      rules:,
+      unit_id: trainers.unit,
+      kind: trainers.kind,
+      picture:,
+    )
+  assert opened.window == window(listed: the_nine)
     as "the click opens the window"
   // A learn the rule takes: the ask is out, then the store saves it. The window stays.
   let #(asking, outs) =
@@ -266,7 +290,7 @@ pub fn a_taken_learn_leaves_the_window_for_the_clients_own_close_test() -> Nil {
     == Some(Tradeskilling(changes: [learning.held_active(13, 0)], seq:))
     as "the learn is taken: the store is asked"
   assert asks(outs) == 1 as "one ask"
-  assert asking.trainer == opened.trainer
+  assert asking.window == opened.window
     as "the window stays while the ask is out"
   let #(saved, _) =
     learning.answered(
@@ -276,7 +300,7 @@ pub fn a_taken_learn_leaves_the_window_for_the_clients_own_close_test() -> Nil {
     )
   assert saved.tradeskills == [learning.held_active(13, 0)]
     as "the book holds the entry after the save"
-  assert saved.trainer == opened.trainer
+  assert saved.window == opened.window
     as "the server does not close the window after a learn: the client's own close does"
   // A learn the rule refuses (a tradeskill the window does not list): the window stays too.
   let #(refused, _) =
@@ -287,12 +311,17 @@ pub fn a_taken_learn_leaves_the_window_for_the_clients_own_close_test() -> Nil {
       learn_id: 2,
       replaced_id: 0,
     )
-  assert refused.trainer == opened.trainer
-    as "a refused learn leaves the window"
+  assert refused.window == opened.window as "a refused learn leaves the window"
   // The client's close ends it.
   let closed =
-    click(state: refused, rules:, unit_id: end_unit, kind: end_kind, picture:)
-  assert closed.trainer == None as "the client's {0, 0x65} closes the window"
+    trainers.clicked_state(
+      state: refused,
+      rules:,
+      unit_id: end_unit,
+      kind: end_kind,
+      picture:,
+    )
+  assert closed.window == None as "the client's {0, 0x65} closes the window"
 }
 
 fn asks(outs: List(Out)) -> Int {
@@ -306,7 +335,7 @@ fn asks(outs: List(Out)) -> Int {
 
 type Row {
   Row(
-    window: option.Option(tradeskill_trainer.Opened),
+    window: option.Option(interaction.OpenWindow),
     learn_id: Int,
     refused_with: option.Option(String),
     why: String,
@@ -371,7 +400,7 @@ pub fn a_learn_request_is_taken_only_from_an_open_window_for_a_listed_tradeskill
         character.State(
           ..entered.character,
           tradeskills: [],
-          trainer: row.window,
+          window: row.window,
         )
       let #(after, outs) =
         learning.clicked_from(
@@ -383,7 +412,7 @@ pub fn a_learn_request_is_taken_only_from_an_open_window_for_a_listed_tradeskill
         )
       assert driver.written_ids(outs) == []
         as { row.why <> ": no frame goes out at the ask or the refusal" }
-      assert after.trainer == row.window
+      assert after.window == row.window
         as { row.why <> ": the window is not changed" }
       case row.refused_with {
         Some(text) -> {
@@ -411,7 +440,7 @@ pub fn a_learn_request_is_taken_only_from_an_open_window_for_a_listed_tradeskill
     },
   )
   // A reason is a warning the first time it is met on the connection and a debug line after.
-  let none_open = character.State(..entered.character, trainer: None)
+  let none_open = character.State(..entered.character, window: None)
   let #(once, outs) =
     learning.clicked_from(
       state: none_open,

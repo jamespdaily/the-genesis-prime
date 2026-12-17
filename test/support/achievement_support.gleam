@@ -17,8 +17,7 @@
 //// - A type 1 achievement is the same copy with no slot, whose objectId names a Creature2 row and
 ////   whose value is the kills it needs (`counter_listing`).
 //// - A type 44 achievement is the same copy whose slots name TradeskillSchematic2 rows the fixture
-////   holds (`0x14048c100`); the fixture lacks the client's Prerequisite 1048, so
-////   `with_tradeskill_tier_one` adds it as the client's row has it.
+////   holds (`0x14048c100`); the fixture holds the client's Prerequisite 1048 (`tradeskill_tier_one`).
 //// - A FILETIME is the Windows tick count of a moment: the 100 ns ticks since 1601, which is
 ////   11,644,473,600,000 ms before the Unix epoch (`opcode.0xae`).
 
@@ -428,29 +427,6 @@ pub fn prerequisite_of_type(
       copy_of: dominion_only,
       id:,
       with: [#("prerequisiteTypeId0", Integer(type_id))],
-    ),
-  )
-}
-
-/// The rows with the client's Prerequisite 1048 added, which the fixture lacks: a copy of the
-/// Dominion's whose one condition is type 19, comparison 1, TradeskillTier 65, value 1, as the
-/// client's row has it.
-pub fn with_tradeskill_tier_one(
-  rows rows: fixture_tables.Rows,
-) -> fixture_tables.Rows {
-  refused_or(
-    fixture_tables.add(
-      rows:,
-      table: "Prerequisite",
-      copy_of: dominion_only,
-      id: tradeskill_tier_one,
-      with: [
-        #("prerequisiteTypeId0", Integer(19)),
-        #("prerequisiteComparisonId0", Integer(1)),
-        #("objectId0", Integer(65)),
-        #("objectId1", Integer(0)),
-        #("value0", Integer(1)),
-      ],
     ),
   )
 }

@@ -18,7 +18,7 @@
 ////   both player factions, `0x14045a950.faction_zero`), whose health
 ////   stat is not 0, and either whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
-////   station, taxi or portal link; a row with no stats is kept. The
+////   taxi or portal link; a row with no stats is kept. The
 ////   client marks a creature's quest kinds from its own Creature2 row
 ////   (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
 ////   whatever else it links to. The client lets a player attack a Hostile or a
@@ -105,7 +105,7 @@ import genesis_prime/data/table/id.{
   type Creature2Id, type PrerequisiteId, type Spell4Id, type UnitProperty2Id,
   Creature2ArcheTypeId, Creature2DifficultyId, Creature2DisplayInfoId,
   Creature2Id, Creature2ResistId, Creature2TierId, CreatureLevelId, Faction2Id,
-  InstancePortalId, PathMissionId, UnitProperty2Id,
+  InstancePortalId, PathMissionId, TradeskillId, UnitProperty2Id,
 }
 import genesis_prime/data/table/instance_portal
 import genesis_prime/data/table/loader/store as table_store
@@ -113,6 +113,7 @@ import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/unit_property2
 import genesis_prime/data/table/world
 import genesis_prime/data/world/checklist_index
@@ -477,16 +478,23 @@ pub type LeftOut {
   /// Friendly to both player factions, and the creature gives and receives no quest and
   /// has no link to an objective.
   FriendlyToBoth
-  /// The creature's row has a station, taxi or portal link and no quest.
+  /// The creature's row has a taxi or portal link and no quest.
   ServiceLink
   /// Health stat 0: the client creates the unit dead (`opcode.0x262.creature`).
   Dead
 }
 
 /// The gap the coverage run states for the creatures `ServiceLink` leaves out: the services
-/// whose own systems the server lacks.
+/// whose own systems the server lacks. A station is no service link: its click holds a window
+/// (`interaction`).
 pub const service_link_gap =
-  "a creature with a station, taxi or portal link and no quest does not start: the service waits for its own system"
+  "a creature with a taxi or portal link and no quest does not start: the service waits for its own system"
+
+/// The gap the coverage run states for the station creatures `left_out_for` drops as
+/// Friendly to both. The run counts them (`station_rows`): the client's Creature2 rows each by
+/// its own faction, and the stored spawn rows of station creatures by entity type.
+pub const station_gap =
+  "a station creature that no player faction may attack and that gives or receives no quest is left out as Friendly to both when its row is spawned as a NonPlayer, as any creature is; a static object of a station creature stands whatever its faction"
 
 /// What one world has of the client's tables' spawns, the coverage measure: how
 /// many start, how many NonPlayer rows are left out and why, how many static
@@ -1269,7 +1277,7 @@ pub type SummonRefusal {
   FailsTheChecks(error: SpawnError)
   /// The row passes them, but a stored spawn of it would not start
   /// (`left_out_of`): a creature friendly to both player factions, one with
-  /// only a station, taxi or portal link, or one with no health (a creature with a quest is
+  /// only a taxi or portal link, or one with no health (a creature with a quest is
   /// neither of the first two, one with an objective link is not the first). A summon is refused
   /// for the same reason, a server choice, so it starts only what a spawn
   /// starts.
@@ -1618,6 +1626,66 @@ pub fn faction_levels(
       from: faction_level.dominion_faction,
       to: faction,
     ),
+  )
+}
+
+/// The Creature2 rows whose `tradeSkillIdStation` is not 0, counted by the measure
+/// of the station gap (`station_rows`).
+pub type StationRows {
+  StationRows(
+    /// Rows whose column names a Tradeskill id (not -1).
+    named: Int,
+    /// The creature ids among them whose Tradeskill id has no Tradeskill row.
+    named_without_tradeskill: List(Int),
+    /// Rows whose column is -1, which the client reads as any station.
+    any: Int,
+    /// Rows of either kind that no player faction may attack by the faction's own
+    /// levels and that give or receive no quest and have no objective link: the rows
+    /// `left_out_for` leaves out as `FriendlyToBoth` if one of them is spawned as a NonPlayer.
+    friendly_to_both: Int,
+  )
+}
+
+/// The measure of the station gap over the client's Creature2 rows: the rows with a station,
+/// those that name a Tradeskill id and whether its row exists, those of -1, and those a
+/// spawned NonPlayer row of would be left out as Friendly to both (`left_out_for`, with the
+/// faction's own levels and health above 0).
+pub fn station_rows(tables tables: table_store.Tables) -> StationRows {
+  let stations =
+    list.filter(creature2.all(tables), fn(row) {
+      row.trade_skill_id_station != 0
+    })
+  let #(any, named) =
+    list.partition(stations, fn(row) { row.trade_skill_id_station == -1 })
+  let levels = faction_level.build(tables:)
+  let friendly_to_both = fn(row: Creature2) {
+    let attackable =
+      Attackable(
+        exile: faction_level.attackable_by(
+          levels:,
+          player: faction_level.exile_faction,
+          unit: row.faction_id,
+        ),
+        dominion: faction_level.attackable_by(
+          levels:,
+          player: faction_level.dominion_faction,
+          unit: row.faction_id,
+        ),
+      )
+    left_out_for(attackable:, creature: row, health: 1) == Ok(FriendlyToBoth)
+  }
+  StationRows(
+    named: list.length(named),
+    named_without_tradeskill: list.filter_map(named, fn(row) {
+      case
+        tradeskill.get(tables:, id: TradeskillId(row.trade_skill_id_station))
+      {
+        Ok(_) -> Error(Nil)
+        Error(Nil) -> Ok(row.id)
+      }
+    }),
+    any: list.length(any),
+    friendly_to_both: list.count(stations, friendly_to_both),
   )
 }
 
@@ -2301,7 +2369,7 @@ pub fn reach_of(
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
-/// `combatant.fights_on_sight`) and no quest and no objective link, a station, taxi or portal link and no quest,
+/// `combatant.fights_on_sight`) and no quest and no objective link, a taxi or portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
@@ -2335,8 +2403,10 @@ fn left_out_for(
   }
 }
 
-/// Whether the creature is a tradeskill station or links to a taxi or an instance portal:
-/// the columns the client reads for a unit's services, which wait for their own systems.
+/// Whether the creature links to a taxi or an instance portal: the columns the client reads
+/// for a unit's services, which wait for their own systems. A tradeskill station
+/// (`tradeSkillIdStation`) is no service link: it starts, and a click on it holds the
+/// station window (`interaction`).
 /// A creature that trains a class or a tradeskill (`trainerClassIdMask`,
 /// `tradeSkillIdTrainer`) is no service link: it starts, a server choice (approved 2026-12-06).
 /// A click on a tradeskill trainer opens its window (`interaction`); a click on a class trainer
@@ -2344,14 +2414,9 @@ fn left_out_for(
 /// service link either: a Transmat Terminal is a unit of type 19 with its own cast
 /// (`bind_creature`).
 fn has_service_link(row: Creature2) -> Bool {
-  list.any(
-    [
-      row.trade_skill_id_station,
-      row.taxi_node_id,
-      row.instance_portal_id,
-    ],
-    fn(column) { column != 0 },
-  )
+  list.any([row.taxi_node_id, row.instance_portal_id], fn(column) {
+    column != 0
+  })
 }
 
 /// The started spawns and the static objects by world, each world's with its
