@@ -174,6 +174,7 @@ import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/bind_point_held
+import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{
   type State as CharacterState, Saves, State as CharacterState,
 }
@@ -192,7 +193,9 @@ import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_plots
-import genesis_prime/character/reward/contract_track.{TrackOwner}
+import genesis_prime/character/reward/contract_track.{
+  type TrackOwner, TrackOwner,
+}
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/title_grant
@@ -1001,6 +1004,15 @@ fn character_number(character: Character) -> Int {
   store.character_id_number(character.character_id)
 }
 
+/// The character the reward tracks are chosen for.
+fn track_owner(character character: Character) -> TrackOwner {
+  TrackOwner(
+    character_number: character_number(character),
+    class_id: character.class_id.value,
+    faction_id: character.faction_id,
+  )
+}
+
 /// The items by location, then bag index, the order the client is sent them in.
 fn in_sending_order(items: List(store.HeldItem)) -> List(store.HeldItem) {
   list.sort(items, fn(first, second) {
@@ -1222,11 +1234,7 @@ fn joining_a_play(
       case
         contract_track.entries(
           tables:,
-          owner: TrackOwner(
-            character_number: character_number(character),
-            class_id: character.class_id.value,
-            faction_id: character.faction_id,
-          ),
+          owner: track_owner(character:),
           held: reward_tracks.kept,
         )
       {
@@ -1502,6 +1510,15 @@ pub fn joined(
               faction: character.faction_id,
               held: set.new(),
             )
+          // The Challenge log of the zone the character enters.
+          let challenged =
+            challenge.entered_zone(
+              tables:,
+              book: challenge.new(),
+              owner: track_owner(character:),
+              now_ms: now.monotonic_ms,
+              world_zone_id: start_place.world_zone_id(place),
+            )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
           // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the friendship lists
           // and 0x856 at a play, the quest log, the items, the loadout and the path.
@@ -1570,6 +1587,7 @@ pub fn joined(
                 )),
               ],
               list.map(path_log.frames(paths:), Send),
+              list.map(challenged.frames, Send),
               housing_sent(
                 owner: character_id_number,
                 realm_id:,
@@ -1658,6 +1676,7 @@ pub fn joined(
                 titles:,
               ),
               logged: set.new(),
+              challenges: challenged.book,
             ),
             told: told_after(entry:),
             start:,
@@ -2597,10 +2616,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the mail list (0x5A3): the client's empty inbox needs no message, and the server stores no mail",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the challenge records (0xC7): they need the Challenge table, which the server does not load, and a state of the player's challenges",
     ),
     gap.Entry(
       area: "World entry",

@@ -706,6 +706,12 @@ fn character_intent(
         now:,
         message: character_message.GenericUnlockRequested(request:),
       )
+    intent_character.ChallengeChoice(challenge_id:, choice:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.ChallengeChosen(challenge_id:, choice:),
+      )
     intent_character.ItemSalvage(request:) ->
       connection_character.taken(
         session:,

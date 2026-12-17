@@ -4073,6 +4073,92 @@ fields = [
   { name = "entries", kind = "array", count_bits = 32, element = "achievement_entry", evidence = "opcode.0xaf", named_by = "opcode.0xaf" },
 ]
 
+[[record]]
+name = "challenge_record"
+evidence = "challenge.record"
+summary = "one challenge of the 0x00C7 list, as the record reader 0x1400aa930 reads it: the id, the type, nine 32-bit words, four 1-bit flags (unlocked, active, in cooldown, left area), six 32-bit times, and the three tier goals as 12 bytes"
+fields = [
+  { name = "challenge_id", kind = "unsigned", bits = 14, evidence = "challenge.record", named_by = "opcode.0xc7" },
+  { name = "challenge_type", kind = "unsigned", bits = 4, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "word_08", kind = "unsigned", bits = 32, evidence = "0x1400aa930", open = "What does the record's word at offset 0x08 hold? The client stores it and no function of the saved C reads it, so the server sends 0." },
+  { name = "word_0c", kind = "unsigned", bits = 32, evidence = "0x1400aa930", open = "What does the record's word at offset 0x0c hold? The client stores it and no function of the saved C reads it, so the server sends 0." },
+  { name = "word_10", kind = "unsigned", bits = 32, evidence = "0x1400aa930", open = "What does the record's word at offset 0x10 hold? The client stores it and no function of the saved C reads it, so the server sends 0." },
+  { name = "current_count", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "tier_goal", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "objective_percent", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "tiers_achieved", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "last_reward_tier", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "completion_count", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "unlocked", kind = "unsigned", bits = 1, evidence = "challenge.log", named_by = "challenge.record" },
+  { name = "active", kind = "unsigned", bits = 1, evidence = "opcode.0xc7", named_by = "challenge.record" },
+  { name = "in_cooldown", kind = "unsigned", bits = 1, evidence = "opcode.0xc7", named_by = "challenge.record" },
+  { name = "left_area", kind = "unsigned", bits = 1, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "active_remaining_ms", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "active_duration_ms", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "cooldown_remaining_ms", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "word_48", kind = "unsigned", bits = 32, evidence = "0x1400aa930", open = "What does the record's word at offset 0x48 hold? The client stores it and no reader of the saved C uses it, so the server sends 0." },
+  { name = "left_area_remaining_ms", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "word_50", kind = "unsigned", bits = 32, evidence = "0x1400aa930", open = "What does the record's word at offset 0x50 hold? The client stores it and no reader of the saved C uses it, so the server sends 0." },
+  { name = "first_tier_goal", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "second_tier_goal", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+  { name = "third_tier_goal", kind = "unsigned", bits = 32, evidence = "challenge.record", named_by = "challenge.record" },
+]
+
+[[message]]
+id = 0x00C7
+name = "challenge_records"
+direction = "server_to_client"
+evidence = "opcode.0xc7"
+summary = "the player's challenge records: the client replaces or adds each record, lists in the Challenge log the ones whose unlocked or active flag is set and have a Challenge row, and makes an active one its type's active challenge; it is the only message that adds a challenge to the client's list"
+fields = [
+  { name = "records", kind = "array", count_bits = 32, element = "challenge_record", evidence = "opcode.0xc7", named_by = "opcode.0xc7" },
+]
+
+[[message]]
+id = 0x00C6
+name = "challenge_event"
+direction = "server_to_client"
+evidence = "opcode.0xc6"
+summary = "a challenge event: for a challenge in the Challenge table that holds a record from 0x00C7 the kind chooses it (0 unlocked, 1 activated, 3 abandoned, 4 ended by time, 5 ended by leaving the area, 8 completed, 9 tier achieved and so on); kinds 8 and 9 carry the 0-based tier index, which the client shows plus 1; without a record the client ignores the message, and for an id with no Challenge row only kind 13 is accepted"
+fields = [
+  { name = "challenge_id", kind = "unsigned", bits = 14, evidence = "opcode.0xc6", named_by = "opcode.0xc6" },
+  { name = "kind", kind = "unsigned", bits = 5, evidence = "opcode.0xc6", named_by = "opcode.0xc6" },
+  { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0xc6", named_by = "opcode.0xc6" },
+]
+
+[[message]]
+id = 0x00C5
+name = "challenge_choice"
+direction = "client_to_server"
+evidence = "opcode.0xc5"
+summary = "the player's choice about a challenge: 1 activate, 2 abandon, 14 accept a shared challenge, 15 reject one; the client's senders always write the 32-bit value 0, so a message with another value is not the client's"
+fields = [
+  { name = "challenge_id", kind = "unsigned", bits = 14, evidence = "opcode.0xc5", named_by = "opcode.0xc5" },
+  { name = "choice", kind = "unsigned", bits = 5, evidence = "opcode.0xc5", named_by = "opcode.0xc5" },
+  { name = "value", kind = "constant", bits = 32, value = 0, evidence = "opcode.0xc5", named_by = "opcode.0xc5" },
+]
+
+[[message]]
+id = 0x00A9
+name = "challenge_shared"
+direction = "server_to_client"
+evidence = "opcode.0xa9"
+summary = "another player shares a challenge: the client raises ChallengeShared and waits for the player's answer (0x00C5 choice 14 or 15)"
+fields = [
+  { name = "challenge_id", kind = "unsigned", bits = 14, evidence = "opcode.0xa9", named_by = "opcode.0xa9" },
+  { name = "sharer_id", kind = "unsigned", bits = 32, evidence = "opcode.0xa9", open = "What does the 32-bit value hold? No function of the saved C reads it; bezgelor sends the sharer's unit id." },
+]
+
+[[message]]
+id = 0x00AA
+name = "challenge_share_expired"
+direction = "server_to_client"
+evidence = "opcode.0xaa"
+summary = "a shared challenge's answer time ran out; HandleWorldMessage calls no function for it"
+fields = [
+  { name = "challenge_id", kind = "unsigned", bits = 14, evidence = "opcode.0xaa", named_by = "opcode.0xaa" },
+]
+
 [[message]]
 id = 0x03BE
 name = "friendship_list"
@@ -4358,6 +4444,16 @@ evidence = "opcode.0x7d3"
 summary = "all the player's reward tracks: the client drops the tracks it held, stores each entry as 0x07CD does (an entry with the active bit becomes its type's active track) and raises RewardTracksLoaded, which the Contracts window's reward bars wait for"
 fields = [
   { name = "tracks", kind = "array", count_bits = 32, element = "reward_track_entry", evidence = "opcode.0x7d3", named_by = "opcode.0x7d3" },
+]
+
+[[message]]
+id = 0x07CD
+name = "reward_track_update"
+direction = "server_to_client"
+evidence = "opcode.0x7cd"
+summary = "one reward track of the player: the client stores the entry as the reload 0x07D3 does for each of its entries (an entry with the active bit becomes its type's active track), and ignores a track id that is unknown or of a type from 6 up"
+fields = [
+  { name = "entry", kind = "record", record = "reward_track_entry", evidence = "opcode.0x7cd", named_by = "opcode.0x7cd" },
 ]
 
 [[record]]

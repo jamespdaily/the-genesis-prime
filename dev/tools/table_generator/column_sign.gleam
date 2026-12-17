@@ -53,6 +53,12 @@ pub fn all() -> List(ColumnSign) {
       evidence: "0x1400200e0 compares the value as unsigned",
     ),
     ColumnSign(
+      table: "Challenge",
+      column: "completionCount",
+      sign: Signed,
+      evidence: "GetCompletionTotal 0x140685740 returns the column and UI/Challenges/ChallengeLog.lua IsStartable 1607-1609 compares it to -1 for unlimited; 638 rows hold -1",
+    ),
+    ColumnSign(
       table: "LevelUpUnlock",
       column: "level",
       sign: Unsigned,

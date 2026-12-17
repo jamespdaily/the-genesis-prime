@@ -320,8 +320,8 @@ pub fn map_crash_whole_server_test() -> Nil {
   process.kill(found.pid)
   let again = game_client.read_entry(game:)
   assert list.map(again, fn(frame) { frame.message_id })
-    == game_client.holocrypt_entry_ids()
-    as "the client is sent the burst of a join inside the world again: the entry's messages but those that its game object keeps, as a move to a place gives"
+    == game_wire_support.with_challenges(ids: game_client.holocrypt_entry_ids())
+    as "the client is sent the burst of a join inside the world again: the entry's messages but those that its game object keeps, as a move to a place gives, with the challenge list of the zone (0xC7)"
   let assert [Frame(body: world, ..), ..] = first
   let assert [Frame(body: world_again, ..), ..] = again
   let assert Ok(entered) = enter_world.decode(world)
@@ -607,8 +607,8 @@ pub fn a_player_camps_returns_to_character_select_and_plays_the_same_character_a
   send_play(game:, character_id: character)
   let second_burst = game_client.read_entry(game:)
   assert list.map(second_burst, fn(frame) { frame.message_id })
-    == game_client.world_entry_ids
-    as "the play enters the world again as at the first entry"
+    == game_wire_support.with_challenges(ids: game_client.world_entry_ids)
+    as "the play enters the world again as at the first entry, with the challenge list of the zone it is at (0xC7)"
   let second = game_client.unit_create_player_in(frames: second_burst)
   assert second.unit_id == 2
     as "opcode.0x262: the camp took the first unit out of the map, and the map never gives a unit id twice"

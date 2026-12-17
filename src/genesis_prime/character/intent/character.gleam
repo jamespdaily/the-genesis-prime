@@ -72,6 +72,8 @@ pub type Intent {
   TitleShowRequest(title_id: Int)
   /// 0x0400, the use of the generic unlock of the held item at a place.
   GenericUnlock(request: GenericUnlockRequest)
+  /// 0x00C5, the player's choice about a challenge of the Challenge log.
+  ChallengeChoice(challenge_id: Int, choice: Int)
   /// 0x015E, the salvage of the held item at a place (a loot bag opens to its recorded contents).
   ItemSalvage(request: ItemSalvageRequest)
   /// 0x06BD, the unlock of a path in the path window (the path is the message's 3 bits).

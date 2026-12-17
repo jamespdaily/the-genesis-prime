@@ -556,6 +556,14 @@ type UntypedReference {
 
 const untyped_references = [
   UntypedReference(
+    "Challenge",
+    [#("challengeTypeEnum", 0)],
+    ["target"],
+    "target",
+    "TargetGroup",
+    "challenge.requirements (a type 0 Challenge row's target, when not 0, is the TargetGroup that holds the units a kill counts for)",
+  ),
+  UntypedReference(
     "DailyLoginReward",
     [#("dailyLoginRewardTypeEnum", 0)],
     [],
