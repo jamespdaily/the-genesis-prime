@@ -479,6 +479,29 @@ pub fn a_marked_test_that_reaches_no_listener_is_a_breach_test() -> Nil {
     ]
 }
 
+pub fn a_marker_above_a_helper_that_starts_the_server_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let file =
+    module("a_test", [
+      "import genesis_prime/root/server",
+      "",
+      "// Whole server: the helper starts it",
+      "fn helper() {",
+      "  server.start()",
+      "}",
+    ])
+  assert whole_server_rule.marker_breaches(files: [file])
+    == [
+      Breach(
+        path: "test/a_test.gleam",
+        line: 3,
+        rule: "this `// Whole server:` marker is above no whole-server test",
+      ),
+    ]
+    as "a helper reaches the server, but only a public test function is a whole-server test"
+}
+
 pub fn a_marker_with_no_reason_text_is_a_breach_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
