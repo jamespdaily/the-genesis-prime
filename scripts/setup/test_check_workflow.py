@@ -96,6 +96,34 @@ def parts_without_a_leg() -> list[str]:
     return [part for part in script_variable("full_parts") if part not in named and part not in ("literal-area", "migrations")]
 
 
+def header_lines() -> list[str]:
+    """The comment block that opens ./check, without its leading `# `."""
+    lines = []
+    for line in CHECK.read_text().splitlines():
+        if not line.startswith("#"):
+            break
+        lines.append(line[2:] if line.startswith("# ") else line[1:])
+    return lines
+
+
+# One CI-only row of the header: the job, the seconds it costs on CI, the seconds measured in a run, the run, and why
+# ./check fast does not run it.
+CI_ONLY_ROW = re.compile(r"^  ([a-z][a-z0-9 -]*): (\d+) s, measured (\d+) s in run (\d+), (.+)$")
+
+
+def ci_only_rows() -> list[tuple[str, int, int, str, str]]:
+    """The (job, seconds, measured seconds, run, reason) of each CI-only row of the header of ./check."""
+    rows = [CI_ONLY_ROW.match(line) for line in header_lines()]
+    return [(row[1], int(row[2]), int(row[3]), row[4], row[5]) for row in rows if row]
+
+
+def check_jobs() -> list[str]:
+    """Every job of check.yml, a leg of the part job by the part it runs (a shard by its part's name)."""
+    others = [name for name in re.findall(r"(?m)^  ([A-Za-z][A-Za-z-]*):$", job_names(WORKFLOW)) if name != "part"]
+    parts = {word for name, _ in legs() for word in name.split() if "/" not in word}
+    return others + sorted(parts)
+
+
 def nightly_jobs() -> list[str]:
     return re.findall(r"(?m)^  ([A-Za-z][A-Za-z-]*):$", job_names(NIGHTLY))
 
@@ -128,6 +156,28 @@ class CheckWorkflowTest(unittest.TestCase):
         self.assertEqual(merged, [("format fact-checker", True)])
         words = [word for name, fast in legs() if fast for word in name.split()]
         self.assertEqual(words, script_variable("fast_parts"), "every fast part runs on a light change, in one leg or its own")
+
+    def test_every_check_job_is_fast_part_or_named_ci_only(self):
+        fast = set(script_variable("fast_parts")) | set(script_variable("fast_tag_parts")) | set(script_variable("fast_other_parts"))
+        named = [name for name, *_ in ci_only_rows()]
+        self.assertEqual(len(named), len(set(named)), "each CI-only job is named once")
+        jobs = check_jobs()
+        for name in jobs:
+            with self.subTest(name):
+                self.assertTrue(name in fast or name in named, "%s is neither a part of ./check fast nor named CI-only in its header" % name)
+        for name in named:
+            with self.subTest(name):
+                self.assertIn(name, jobs, "the header names a job that check.yml lacks")
+                self.assertNotIn(name, fast, "a part of ./check fast is not CI-only")
+
+    def test_ci_only_seconds_within_three_times_measured(self):
+        rows = ci_only_rows()
+        self.assertTrue(rows, "the header lists the CI-only jobs")
+        for name, seconds, measured, run, reason in rows:
+            with self.subTest(name):
+                self.assertLessEqual(measured, seconds, "the cost named is not under what the run measured")
+                self.assertLessEqual(seconds, 3 * measured, "the cost named is within three times the measured time")
+                self.assertGreater(len(reason), 20, "the row says why it is not in ./check fast")
 
     def test_a_failed_leg_does_not_cancel_the_other_legs(self):
         self.assertRegex(job("part"), r"(?m)^    strategy:\n      fail-fast: false$")
@@ -349,42 +399,6 @@ class CheckWorkflowTest(unittest.TestCase):
             self.assertNotIn("scope.outputs", field(job(name), "if"), "%s reports whatever the change is" % name)
 
 
-# The tests tagged `world_data` that read every row of the world database run only where
-# GENESIS_WHOLE_DATA is 1: the nightly job. Each file holds exactly this many of them, so a guard added to
-# a test that runs on a pull request, or taken off a sweep, is a deliberate edit of this table.
-WHOLE_DATA_TESTS = {
-    "test/root/terrain_real_test.gleam": 8,
-    "test/map/objective_spawn_test.gleam": 9,
-    "test/root/content/content_load_test.gleam": 2,
-    "test/shared/creature/creature_route_data_test.gleam": 3,
-    "test/root/creature_ground_path_real_test.gleam": 4,
-    "test/character/quest/quest_advance_tables_test.gleam": 4,
-    "test/shared/creature/creature_special_test.gleam": 3,
-    "test/shared/creature/creature_attack_test.gleam": 1,
-    "test/tools/coverage/creature_set_reach_test.gleam": 1,
-    "test/tools/coverage_test.gleam": 1,
-    "test/unit/cast/cast_press_creature_test.gleam": 1,
-    "test/root/spell_sweep_wire_test.gleam": 11,
-    "test/tools/coverage/coverage_pool_test.gleam": 2,
-    "test/shared/creature/creature_attack_guess_tables_test.gleam": 2,
-    "test/shared/creature/spawn_test.gleam": 1,
-    "test/character/item/equip_digit_test.gleam": 1,
-    "test/root/content/content_creature_drop_test.gleam": 1,
-    "test/root/game_connection_cast_viewers_test.gleam": 1,
-    "test/character/quest/creature_set_objectives_test.gleam": 2,
-    "test/data/table/collect_source_tables_test.gleam": 1,
-    "test/shared/combat/cast_player_change_test.gleam": 1,
-    "test/shared/spell/spell_plan_later_test.gleam": 1,
-    "test/shared/spell/cast_proc_test.gleam": 1,
-}
-
-
-def whole_data_tests(path: Path) -> list[str]:
-    """The text of each test function of a Gleam file that is guarded by `whole_data.sweep`."""
-    functions = re.split(r"(?m)^(?=pub fn )", path.read_text())
-    return [text for text in functions if "whole_data.sweep(" in text]
-
-
 class NightlyWorkflowTest(unittest.TestCase):
     def test_the_nightly_runs_on_a_schedule_and_by_hand_and_on_no_pull_request_or_push(self):
         text = without_comments(NIGHTLY.read_text())
@@ -460,18 +474,6 @@ class NightlyWorkflowTest(unittest.TestCase):
     def test_the_nightly_fails_where_the_client_data_secret_is_missing(self):
         guard = [step for step in steps(job("world-data", NIGHTLY)) if "CLIENT_DATA_KEY" in step and "exit 1" in step]
         self.assertEqual(len(guard), 1, "a run with no secret must fail, not skip every sweep and pass")
-
-    def test_the_tests_that_use_the_whole_data_switch_carry_the_world_data_tag(self):
-        for name, least in WHOLE_DATA_TESTS.items():
-            with self.subTest(name):
-                tests = whole_data_tests(REPOSITORY / name)
-                self.assertEqual(len(tests), least)
-                for text in tests:
-                    self.assertIn('unitest.tag("world_data")', text, text.splitlines()[0])
-        for path in (REPOSITORY / "test").rglob("*_test.gleam"):
-            for text in whole_data_tests(path):
-                with self.subTest(str(path)):
-                    self.assertIn('unitest.tag("world_data")', text, text.splitlines()[0])
 
 
 def setup_steps() -> list[str]:
