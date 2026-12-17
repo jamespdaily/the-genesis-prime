@@ -25,6 +25,7 @@ import genesis_prime/character/interaction.{Closes, Opens, Station}
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/intent
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/link/message as link_message
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_combat.{Hostile}
@@ -40,6 +41,7 @@ import support/facts_support
 import support/trainer_support as trainers
 import support/vendor_support
 import tools/owned_test
+import unit/cast/cast_support
 
 /// Creature2 56722: Weapons Crafting Station, station 1.
 const weapons_station = 56_722
@@ -293,6 +295,17 @@ fn buy_with(
   #(outs, after.logged)
 }
 
+/// The ids of the frames a forwarded message is settled with, in order.
+fn settled_ids(outs outs: List(character_rule.Out)) -> List(Int) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      character_rule.ToLink(link_message.Settled(frames:, ..)) ->
+        cast_support.ids(frames:)
+      _ -> []
+    }
+  })
+}
+
 pub fn one_window_is_held_at_a_time_and_a_vendor_or_trainer_action_against_another_window_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules, picture) = a_player_at_the_station()
@@ -343,7 +356,7 @@ pub fn one_window_is_held_at_a_time_and_a_vendor_or_trainer_action_against_anoth
   // A buy needs the vendor's window: against the trainer's or the station's it is refused
   // as it is with no window (`opcode.0xbe`).
   let none = buy_with(state:, rules:, window: None)
-  assert driver.written_ids(outs: none.0) == [0x106]
+  assert settled_ids(outs: none.0) == [0x106]
     as "a buy with no window is refused with the 0x106"
   assert buy_with(state:, rules:, window: trainer_open.window) == none
     as "a buy against the trainer's window is refused the same way"
