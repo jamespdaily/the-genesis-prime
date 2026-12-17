@@ -24,6 +24,7 @@ import gleam/bit_array
 import gleam/bool
 import gleam/crypto
 import gleam/int
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 import mug
@@ -35,8 +36,20 @@ pub type Ports {
 }
 
 /// The three ports of `--ports`, STS, auth and game in that order.
-pub fn read_ports(_text: String) -> Result(Ports, Nil) {
-  panic as "not built"
+pub fn read_ports(text: String) -> Result(Ports, Nil) {
+  case list.map(string.split(text, ","), int.parse) {
+    [Ok(sts_port), Ok(auth_port), Ok(game_port)] ->
+      case list.all([sts_port, auth_port, game_port], is_port) {
+        True -> Ok(Ports(sts_port:, auth_port:, game_port:))
+        False -> Error(Nil)
+      }
+    _ -> Error(Nil)
+  }
+}
+
+/// A TCP port: from 1 to 65535.
+fn is_port(number: Int) -> Bool {
+  number >= 1 && number <= 65_535
 }
 
 /// How long the client waits to connect to a listener on this machine, in

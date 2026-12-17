@@ -631,7 +631,7 @@ fn parse(
       use ports <- result.try(read_once(
         given: raw.ports,
         text:,
-        read: read_ports,
+        read: login_client.read_ports,
         twice: PortsTwice,
         not_read: NotPorts,
       ))
@@ -659,22 +659,6 @@ fn read_once(
     None, Ok(value) -> Ok(value)
     None, Error(Nil) -> Error(not_read(text))
   }
-}
-
-/// The three ports of `--ports`, STS, auth and game in that order, each from 1 to 65535.
-fn read_ports(text: String) -> Result(Ports, Nil) {
-  case list.map(string.split(text, ","), int.parse) {
-    [Ok(sts_port), Ok(auth_port), Ok(game_port)] ->
-      case list.all([sts_port, auth_port, game_port], is_port) {
-        True -> Ok(Ports(sts_port:, auth_port:, game_port:))
-        False -> Error(Nil)
-      }
-    _ -> Error(Nil)
-  }
-}
-
-fn is_port(number: Int) -> Bool {
-  number >= 1 && number <= 65_535
 }
 
 /// Reads on after `--prepare` or `--prepared`, which are refused together.

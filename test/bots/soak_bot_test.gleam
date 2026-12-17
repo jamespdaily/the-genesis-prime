@@ -15,7 +15,7 @@
 ////   with the reason `mug.describe_error(mug.Econnrefused)` (`socket_failure_test`).
 //// No test here runs a real clock: the hooks are injected, as in `row_run_test`.
 
-import bots/bot_measure.{type Row, Row}
+import bots/bot_measure.{type Row}
 import bots/game_client
 import bots/login_client.{Ports}
 import bots/row_account.{UnknownKey}
@@ -26,7 +26,6 @@ import bots/soak_bot.{type Live, Live, Mode, Refused, Shell}
 import bots/socket_failure.{ConnectFailed}
 import bots/socket_read
 import exception
-import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/dynamic/decode
@@ -41,7 +40,6 @@ import pog
 import simplifile
 import support/already_there
 import support/driven_time
-import support/fixture_tables
 import support/game_wire_support
 import support/login_support
 import support/quest_plan_support
@@ -56,26 +54,6 @@ const world_folder = "test/fixture/world_data_bot_measure"
 
 /// The row limit when `--limit-minutes` is not given: 30 minutes.
 const default_limit_ms = 1_800_000
-
-fn fixture_rows() -> List(Row) {
-  bot_measure.rows(creations: creation_table.all(fixture_tables.shared()))
-}
-
-fn row_named(key key: String) -> Row {
-  let assert Ok(row) = list.find(fixture_rows(), fn(row) { row.key == key })
-    as "the fixture holds a row of this key"
-  row
-}
-
-/// The Exile Medic, CharacterCreation 477 in the fixture.
-fn medic_exile() -> Row {
-  Row(
-    key: "Medic Exile",
-    creation_id: 477,
-    class_id: 4,
-    faction_id: bot_measure.exile_faction,
-  )
-}
 
 /// The hooks of a bot whose clock never moves and whose server never writes: no test here
 /// runs a real clock.
@@ -206,18 +184,21 @@ pub fn the_tools_arguments_are_read_into_one_mode_or_refused_with_their_words_te
   })
 
   // No `--row` names every row of the table, in its order.
-  let rows = fixture_rows()
+  let rows = row_support.fixture_rows()
   assert list.length(rows) == 12 as "the fixture holds the twelve rows"
   assert soak_bot.rows_for(rows:, keys: []) == Ok(rows)
     as "no --row: all rows of bot_measure.rows, in order"
   assert soak_bot.rows_for(rows:, keys: ["Medic Dominion", "Warrior Exile"])
-    == Ok([row_named("Warrior Exile"), row_named("Medic Dominion")])
+    == Ok([
+      row_support.row_named("Warrior Exile"),
+      row_support.row_named("Medic Dominion"),
+    ])
     as "the rows named, in the table's order"
 }
 
 pub fn an_unknown_row_key_is_refused_with_the_listed_keys_before_a_socket_opens_test() -> Nil {
   use <- owned_test.run(30_000)
-  let rows = fixture_rows()
+  let rows = row_support.fixture_rows()
   let known = list.map(rows, fn(row) { row.key })
   assert list.length(known) == 12 as "the twelve keys are listed"
   let expected = fn(key) { row_account.describe(UnknownKey(key:, known:)) }
@@ -247,8 +228,8 @@ fn recorded(events events: process.Subject(String)) -> List(String) {
 
 pub fn every_rows_setup_is_made_before_the_first_socket_and_a_row_starts_after_the_one_before_ended_test() -> Nil {
   use <- owned_test.run(30_000)
-  let first = row_named("Warrior Exile")
-  let second = row_named("Medic Dominion")
+  let first = row_support.row_named("Warrior Exile")
+  let second = row_support.row_named("Medic Dominion")
   let events = process.new_subject()
   let note = fn(text) { process.send(events, text) }
   let shell = fn(setup: fn(Row) -> Result(row_data.Setup, row_data.Missing)) {
@@ -336,9 +317,9 @@ pub fn every_rows_setup_is_made_before_the_first_socket_and_a_row_starts_after_t
 pub fn a_row_with_no_file_does_not_stop_the_rest_and_sets_the_status_at_the_end_test() -> Nil {
   use <- owned_test.run(30_000)
   let rows = [
-    row_named("Warrior Exile"),
-    row_named("Medic Dominion"),
-    row_named("Medic Exile"),
+    row_support.row_named("Warrior Exile"),
+    row_support.row_named("Medic Dominion"),
+    row_support.row_named("Medic Exile"),
   ]
   let events = process.new_subject()
   let shell = fn(outcome: fn(Row) -> row_run.Outcome) {
@@ -396,7 +377,7 @@ pub fn a_row_with_no_file_does_not_stop_the_rest_and_sets_the_status_at_the_end_
 pub fn each_frame_is_told_exactly_once_and_the_heard_count_equals_frames_read_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let row = medic_exile()
+    let row = row_support.row_named("Medic Exile")
     // An entry with no 0x636 grant: play ends Stuck at "enter the simulation", with no read
     // of the socket, and its report goes through `row_rule.counted`.
     let entry =
@@ -443,7 +424,7 @@ pub fn each_frame_is_told_exactly_once_and_the_heard_count_equals_frames_read_te
 pub fn a_closed_port_ends_the_row_with_the_connect_failure_words_test() -> Nil {
   use <- owned_test.run(30_000)
   recording_support.in_folder(fn(folder) {
-    let row = medic_exile()
+    let row = row_support.row_named("Medic Exile")
     let port = dashboard_support.free_port()
     let ports = Ports(sts_port: port, auth_port: port, game_port: port)
     let ended =
@@ -525,9 +506,9 @@ pub fn the_tool_enters_the_world_as_the_row_through_a_real_login_and_refuses_an_
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let ports = login_support.ports(started)
-  let exile = row_named("Medic Exile")
-  let dominion = row_named("Medic Dominion")
-  let held = row_named("Warrior Dominion")
+  let exile = row_support.row_named("Medic Exile")
+  let dominion = row_support.row_named("Medic Dominion")
+  let held = row_support.row_named("Warrior Dominion")
   let assert Ok(_) = row_account.prepare(pool:, rows: [exile, dominion, held])
     as "the three rows' accounts are made"
 

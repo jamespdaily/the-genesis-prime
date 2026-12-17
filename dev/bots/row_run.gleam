@@ -211,7 +211,8 @@ fn publish(
           )
         Ok(line) ->
           case write_row(dir:, key: row.key, line:) {
-            Ok(path) -> Wrote(path:, measured:, frames_heard: 0)
+            Ok(path) ->
+              Wrote(path:, measured:, frames_heard: frames_heard(verdict:))
             Error(error) ->
               NotWritten(
                 words: "the file of the row cannot be written: "
@@ -219,6 +220,14 @@ fn publish(
               )
           }
       }
+  }
+}
+
+/// How many frames the verdict holds: every frame the bot heard, from entry on.
+fn frames_heard(verdict verdict: Verdict) -> Int {
+  case verdict {
+    row_rule.Write(frames:, ..) -> list.length(frames)
+    row_rule.NoFile(..) -> 0
   }
 }
 
