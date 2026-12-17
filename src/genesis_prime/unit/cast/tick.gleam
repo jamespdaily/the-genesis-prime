@@ -1729,6 +1729,7 @@ pub fn subject_of(
     ),
     difficulty: None,
     stealthed: Some(cast_state.stealthed(cast:)),
+    dead: None,
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([

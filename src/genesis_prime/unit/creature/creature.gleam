@@ -1981,6 +1981,7 @@ fn creature_facts(
       now_ms:,
     )),
     caster:,
+    dead: False,
   )
 }
 

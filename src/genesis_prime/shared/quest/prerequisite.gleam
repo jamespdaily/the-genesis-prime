@@ -542,6 +542,8 @@ pub type Subject {
     /// for a creature's side, so type 116 is not read for it
     /// (genesis_prime/unit/cast/state `stealthed`).
     stealthed: Option(Bool),
+    /// Whether the subject is dead.
+    dead: Option(Bool),
     /// The caster's resource slots by slot number, which only a player's cast rule
     /// holds: `None` for a creature's side, so type 64 is not read for it. A slot
     /// the class does not hold is left out and reads 0.0.
@@ -647,6 +649,7 @@ pub fn of_struck(
     vitals: dict.new(),
     difficulty: None,
     stealthed: None,
+    dead: None,
     resource_slots: None,
     rolls: [],
     positions: case first {
@@ -688,6 +691,7 @@ pub fn of_target(
     vitals: dict.new(),
     difficulty: None,
     stealthed: None,
+    dead: None,
     resource_slots: None,
     rolls: [],
     positions: Placed(first: target, second: caster),
@@ -732,6 +736,8 @@ pub type CreatureFacts {
     /// is not held.
     creature: Pose,
     caster: Option(Pose),
+    /// Whether it is dead.
+    dead: Bool,
   )
 }
 
@@ -767,6 +773,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     ]),
     difficulty: Some(facts.difficulty),
     stealthed: None,
+    dead: None,
     resource_slots: None,
     rolls: [],
     positions: case facts.caster {
@@ -796,6 +803,7 @@ pub fn bare_subject() -> Subject {
     vitals: dict.new(),
     difficulty: None,
     stealthed: None,
+    dead: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
@@ -832,6 +840,7 @@ pub fn of_wearer(
     vitals: dict.new(),
     difficulty: None,
     stealthed: None,
+    dead: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
@@ -3176,6 +3185,7 @@ pub fn entering_subject(
     }),
     difficulty: None,
     stealthed: Some(False),
+    dead: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
