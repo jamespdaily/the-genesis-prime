@@ -160,7 +160,9 @@ pub fn a_row_that_reports_is_written_as_one_whole_line_after_its_worker_is_dead_
       let expected =
         row_support.measured_whole(row:, frames:, stopped:, aside: asides)
       let path = folder <> key_file
-      assert outcome == Wrote(path:, measured: expected) as why
+      assert outcome
+        == Wrote(path:, measured: expected, frames_heard: list.length(frames))
+        as why
       assert simplifile.read(path) == Ok(line_of(expected))
         as "the file holds the line of the measure and a newline, whole"
       let pid =
@@ -212,7 +214,12 @@ pub fn a_deadline_with_the_worker_busy_kills_it_even_when_it_traps_exits_and_wri
           limit_ms: 600_000,
         )
       let path = folder <> key_file
-      assert outcome == Wrote(path:, measured: expected)
+      assert outcome
+        == Wrote(
+          path:,
+          measured: expected,
+          frames_heard: list.length(first) + list.length(second),
+        )
         as "the deadline's line holds the numbers of the two batches heard"
       assert simplifile.read(path) == Ok(line_of(expected))
         as "the file holds the time limit and the numbers heard, whole"
@@ -389,7 +396,12 @@ pub fn a_worker_that_crashes_exits_normal_without_a_report_or_is_killed_from_out
         stopped: None,
         aside: [],
       )
-    assert outcome == Wrote(path: folder <> key_file, measured: expected)
+    assert outcome
+      == Wrote(
+        path: folder <> key_file,
+        measured: expected,
+        frames_heard: list.length(frames),
+      )
       as "a row after the three that ended in no file writes its own line"
     assert simplifile.read(folder <> key_file) == Ok(line_of(expected))
   })
@@ -439,7 +451,12 @@ pub fn a_typed_socket_failure_is_the_rows_ending_and_a_bug_in_the_bot_keeps_its_
           stopped: Some(row_rule.describe_failure(failure)),
           aside: [],
         )
-      assert outcome == Wrote(path: folder <> key_file, measured: expected)
+      assert outcome
+        == Wrote(
+          path: folder <> key_file,
+          measured: expected,
+          frames_heard: list.length(frames),
+        )
         as string.inspect(failure)
       assert simplifile.read(folder <> key_file) == Ok(line_of(expected))
         as "the failure's words are the row's ending in the file"

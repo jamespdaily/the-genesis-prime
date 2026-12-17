@@ -23,7 +23,6 @@ import bots/row_account.{
   type Prepared, AlreadyThere, Made, Prepare, Prepared, TablesNotRead,
   UnknownKey,
 }
-import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/data/table/loader/store
 import genesis_prime/platform/login/srp
 import gleam/dynamic/decode
@@ -34,18 +33,13 @@ import pog
 import simplifile
 import support/content_support
 import support/database_support
-import support/fixture_tables
 import support/planted_table
+import support/row_support
 import tools/open_wait
 import tools/owned_test
 
 /// The creation ids of the twelve rows, in order (see the module's list).
 const creation_ids = [466, 473, 474, 475, 476, 477, 478, 481, 482, 483, 488, 489]
-
-/// The twelve rows the fixture's `CharacterCreation` rows give.
-fn fixture_rows() -> List(Row) {
-  bot_measure.rows(creations: creation_table.all(fixture_tables.shared()))
-}
 
 /// The twelve keys as the committed baseline holds them, one for each of its runs.
 fn baseline_keys() -> List(String) {
@@ -54,12 +48,6 @@ fn baseline_keys() -> List(String) {
   let assert Ok(runs) = bot_measure.parse_baseline(text:)
     as "the committed baseline parses"
   list.map(runs, fn(run) { run.key })
-}
-
-fn row_named(key key: String) -> Row {
-  let assert Ok(row) = list.find(fixture_rows(), fn(row) { row.key == key })
-    as "the fixture holds a row of this key"
-  row
 }
 
 fn outcomes(prepared prepared: List(Prepared)) -> List(row_account.Outcome) {
@@ -71,14 +59,17 @@ pub fn the_rows_listed_are_the_twelve_keys_in_creation_id_order_one_on_each_line
   let expected = baseline_keys()
   assert list.length(expected) == 12
     as "the baseline holds the twelve rows, so the comparison is not empty"
-  assert string.split(row_account.keys_text(rows: fixture_rows()), "\n")
+  assert string.split(
+      row_account.keys_text(rows: row_support.fixture_rows()),
+      "\n",
+    )
     == expected
     as "the twelve keys, one on each line, in the order of the rows' creation ids"
 }
 
 pub fn a_key_no_row_has_is_refused_with_the_keys_the_tables_give_test() -> Nil {
   use <- owned_test.run(10_000)
-  let rows = fixture_rows()
+  let rows = row_support.fixture_rows()
   let known = baseline_keys()
   // Each case: the keys asked for, and the first of them that no row has.
   let cases = [
@@ -105,7 +96,7 @@ pub fn a_key_no_row_has_is_refused_with_the_keys_the_tables_give_test() -> Nil {
 
 pub fn no_key_chooses_all_twelve_rows_and_named_keys_choose_their_rows_in_creation_id_order_once_test() -> Nil {
   use <- owned_test.run(10_000)
-  let rows = fixture_rows()
+  let rows = row_support.fixture_rows()
   // Each case: the keys asked for, and the creation ids of the rows chosen.
   let cases = [
     #([], creation_ids),
@@ -159,7 +150,7 @@ pub fn arguments_that_name_no_mode_or_two_modes_or_a_stray_word_are_refused_with
 
 pub fn a_login_name_is_lower_case_with_no_space_or_comma_and_is_its_rows_own_test() -> Nil {
   use <- owned_test.run(10_000)
-  let rows = fixture_rows()
+  let rows = row_support.fixture_rows()
   let names = list.map(rows, row_account.login_name)
   list.each(names, fn(name) {
     assert name == string.lowercase(name)
@@ -171,9 +162,11 @@ pub fn a_login_name_is_lower_case_with_no_space_or_comma_and_is_its_rows_own_tes
   })
   assert list.length(list.unique(names)) == list.length(rows)
     as "each row has a login name of its own"
-  assert row_account.login_name(row: row_named(key: "Warrior Exile"))
+  assert row_account.login_name(row: row_support.row_named(key: "Warrior Exile"))
     == "row-warrior-exile"
-  assert row_account.login_name(row: row_named(key: "ESPer Dominion"))
+  assert row_account.login_name(row: row_support.row_named(
+      key: "ESPer Dominion",
+    ))
     == "row-esper-dominion"
 }
 
@@ -216,7 +209,7 @@ fn count(database database: String, table table: String) -> Int {
 pub fn preparing_the_twelve_rows_makes_twelve_accounts_and_no_character_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(database, pool) = pool()
-  let rows = fixture_rows()
+  let rows = row_support.fixture_rows()
   let assert Ok(prepared) = row_account.prepare(pool:, rows:)
     as "the twelve accounts were prepared"
   assert prepared == list.map(rows, fn(row) { Prepared(row:, outcome: Made) })
@@ -242,7 +235,7 @@ fn stored_logins(pool pool: pog.Connection) -> List(String) {
 pub fn a_prepared_accounts_verifier_is_the_one_the_row_password_gives_with_its_salt_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(_database, pool) = pool()
-  let row = row_named(key: "Medic Exile")
+  let row = row_support.row_named(key: "Medic Exile")
   let assert Ok(_) = row_account.prepare(pool:, rows: [row])
     as "the row's account was prepared"
   let login_name = row_account.login_name(row:)
@@ -307,7 +300,7 @@ fn stored(pool pool: pog.Connection, rows rows: List(Row)) -> List(Stored) {
 pub fn an_account_already_there_is_left_as_it_is_and_the_rest_are_made_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(database, pool) = pool()
-  let rows = fixture_rows()
+  let rows = row_support.fixture_rows()
   let first_five = list.take(rows, 5)
   let assert Ok(first) = row_account.prepare(pool:, rows: first_five)
     as "five rows were prepared"
@@ -334,7 +327,7 @@ pub fn an_account_already_there_is_left_as_it_is_and_the_rest_are_made_test() ->
 pub fn two_prepares_at_once_leave_one_account_for_each_row_and_make_each_row_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(database, pool) = pool()
-  let rows = fixture_rows()
+  let rows = row_support.fixture_rows()
   let done = process.new_subject()
   list.each([1, 2], fn(_) {
     process.spawn(fn() { process.send(done, row_account.prepare(pool:, rows:)) })
@@ -357,7 +350,7 @@ pub fn two_prepares_at_once_leave_one_account_for_each_row_and_make_each_row_onc
 pub fn a_prepared_line_names_the_login_name_where_the_launcher_reads_it_test() -> Nil {
   use <- owned_test.run(10_000)
   let lead = "prepared: list "
-  list.each(fixture_rows(), fn(row) {
+  list.each(row_support.fixture_rows(), fn(row) {
     list.each([Made, AlreadyThere], fn(outcome) {
       let line = row_account.prepared_line(row:, outcome:)
       let context = row.key <> ": " <> line
