@@ -4,6 +4,8 @@
 //// - `opcode.0x3b4`, `opcode.0x3ba`: an add of type 0 (Friend) is an invite, and the invited
 ////   character's window is shown it by a 0x03BA that names the sender, the sender's note and the
 ////   sender's character.
+//// - `opcode.0x3c4`: the sender is told result 17 (invited) once the invited character's connection
+////   holds the invite, naming the character as the sender typed it.
 //// - `opcode.0x3bc`, `opcode.0x3bb`: the invited character's accept (response 0, Mutual) takes
 ////   the invite out of its window by a 0x03BB with the invite's id.
 //// - `opcode.0x3b5`: each side's client is shown its new entry by a 0x03B5 with the other
@@ -21,12 +23,21 @@ import genesis_prime/data/message/friendship_entry.{
   type FriendshipEntry, FriendshipEntry,
 }
 import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged}
+import genesis_prime/data/message/friendship_result.{
+  type FriendshipResult, FriendshipResult,
+}
+import genesis_prime/platform/store/store.{AccountId}
+import gleam/list
+import pog
+import support/connection_rule_support as support
 import support/driven_time
 import support/friendship_support
 import support/game_wire_support.{
-  create_request, created_result, in_select, new_player, send_play, start,
+  connected_as, create_request, created_result, in_select, new_player, send_play,
+  start,
 }
 import support/login_support
+import support/path_unlock_support
 import tools/owned_test
 
 /// The note the invite carries.
@@ -34,6 +45,14 @@ const invite_note = "well met"
 
 /// The note the sender sets on the entry once it is accepted.
 const entry_note = "my guide"
+
+/// The result number of 0x03C4 that tells a sender its invite is held
+/// (`lua.FriendshipLib.FriendshipResult`: 17 invited).
+const invited_result = 17
+
+fn is_invited(result: FriendshipResult) -> Bool {
+  result.result == invited_result
+}
 
 /// The character plays: the entries the 0x03BE of the entry burst holds, and the bytes read beyond
 /// the burst.
@@ -75,7 +94,10 @@ pub fn whole_server_friend_bots_invite_accept_note_test() -> Nil {
       friendship_type: 0,
       note: invite_note,
     )
-  assert invited.added == [] && invited.results == []
+  // The invited character's connection may or may not have told the sender result 17 (invited)
+  // before the answer's pong, so only an entry or another result is excluded here, and the 17 is
+  // counted once the sender has read the accept's tell.
+  assert invited.added == [] && list.all(invited.results, is_invited)
     as "opcode.0x3b4: an invite adds no entry and refuses nothing"
 
   // The invited character's window is shown the invite once its connection took the tell.
@@ -116,6 +138,11 @@ pub fn whole_server_friend_bots_invite_accept_note_test() -> Nil {
     && sender_entry.friendship_type == 0
     && sender_entry.friendship_id >= friendship_support.first_id
     as "the sender's entry names the invited character, the type 0 and an id of 2^48 or more"
+  // The invited connection told the sender before the accept, so both reads together hold the
+  // 17 once, in whichever of them it came.
+  assert list.append(invited.results, told.results)
+    == [FriendshipResult(name: "zed qu", result: invited_result)]
+    as "opcode.0x3c4: the sender is told result 17 (invited) once, naming the invited character"
 
   // The sender sets a note on its entry.
   let #(noted, _) =
@@ -135,7 +162,8 @@ pub fn whole_server_friend_bots_invite_accept_note_test() -> Nil {
     ]
     as "opcode.0x3c9: the note is told with the friendship id of the sender's entry"
 
-  // The sender's next login lists the entry with the note.
+  // Each character's next login lists its entry: the sender's with the note, the invited
+  // character's as the accept showed it.
   game_client.close(game: sender)
   game_client.close(game: invitee)
   login_support.await_no_game_connection(started)
@@ -143,6 +171,22 @@ pub fn whole_server_friend_bots_invite_accept_note_test() -> Nil {
   let #(listed, _) = plays(game: sender, character_id: sender_id)
   assert listed == [FriendshipEntry(..sender_entry, note: entry_note)]
     as "the 0x03BE of the next login holds the entry with the note"
+  let invitee =
+    connected_as(
+      started:,
+      port:,
+      account: AccountId(path_unlock_support.account_of(
+        pool: pog.named_connection(started.settings.pool.pool_name),
+        character: invitee_id,
+      )),
+      login_name: "player2",
+      game_account_id: support.guid_of(0x22),
+      key: support.guid_of(2),
+    )
+  let #(invitee_listed, _) = plays(game: invitee, character_id: invitee_id)
+  assert invitee_listed == [invitee_entry]
+    as "the 0x03BE of the invited character's next login holds the entry the accept showed it"
+  game_client.close(game: invitee)
   game_client.close(game: sender)
   login_support.stop(started)
 }
