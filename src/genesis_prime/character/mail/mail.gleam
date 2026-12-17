@@ -33,6 +33,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/text_rule
 import gleam/bit_array
 import gleam/bool
 import gleam/list
@@ -276,8 +277,23 @@ fn plan_send(
       || has_item_id(item_ids: message.item_ids),
     return: refuse(CannotSendAttachments),
   )
+  // Text rule 8 for the subject (1 to 49 units, no line break, `0x1403e0b60.rule_8`) and text
+  // rule 9 for the body (up to 499 units, the two line breaks allowed, `.rule_9`); an empty body
+  // is refused as well, which rule 9 allows: the server's choice, because the client's compose
+  // window requires a body.
   use <- bool.guard(
-    when: !subject_fits(message.subject) || !body_fits(message.body),
+    when: !text_rule.fits(
+      text: message.subject,
+      least: 1,
+      most: subject_units,
+      line_breaks_allowed: False,
+    )
+      || !text_rule.fits(
+      text: message.body,
+      least: 1,
+      most: body_units,
+      line_breaks_allowed: True,
+    ),
     return: refuse(InvalidText),
   )
   Find(draft: Draft(
@@ -291,29 +307,6 @@ fn plan_send(
 /// Whether any of the ten item ids of the client's send is not 0.
 fn has_item_id(item_ids item_ids: BitArray) -> Bool {
   item_ids != <<0:size(bit_array.bit_size(item_ids))>>
-}
-
-/// Whether a subject passes text rule 8: 1 to 49 UTF-16 units, none refused and no line break
-/// (`0x1403e0b60.rule_8`).
-fn subject_fits(subject: String) -> Bool {
-  let units = bit_stream.utf16_units(subject)
-  let count = list.length(units)
-  count >= 1
-  && count <= subject_units
-  && !list.any(units, chat.refused_by_text_rule)
-}
-
-/// Whether a body passes text rule 9: up to 499 UTF-16 units, none refused but the two line
-/// breaks (`0x1403e0b60.rule_9`). An empty body is refused as well, which the rule allows: the
-/// server's choice, because the client's compose window requires a body.
-fn body_fits(body: String) -> Bool {
-  let units = bit_stream.utf16_units(body)
-  let count = list.length(units)
-  count >= 1
-  && count <= body_units
-  && !list.any(units, fn(unit) {
-    unit != 0x0a && unit != 0x0d && chat.refused_by_text_rule(unit)
-  })
 }
 
 /// The ask that finds the recipient: the name folded as the store folds it.

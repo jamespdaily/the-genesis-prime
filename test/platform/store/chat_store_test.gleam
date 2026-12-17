@@ -23,8 +23,8 @@
 //// A write names no epoch, so the rows are read straight from the tables.
 
 import genesis_prime/platform/store/store.{
-  AlreadyChatMember, CharacterDeleted, ChatChannelDoesNotExist,
-  ChatConstraintRefused, ChatDone, ChatJoined, ChatMember, ChatMembers,
+  type ChatMember, AlreadyChatMember, CharacterDeleted, ChatChannelDoesNotExist,
+  ChatConstraintRefused, ChatDone, ChatJoined, ChatLeft, ChatMember, ChatMembers,
   ChatMemberships, ChatNoPermission, ChatRefused, DeleteCharacter, Deleted,
   ForSelect, InvalidChatTarget, NotChatMember, Select, TooManyChatChannels,
   Unavailable, WrongChatPassword,
@@ -35,7 +35,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import load/load_wait_lock
-import platform/store/account_store_support
+import platform/store/account_store_support.{type Store}
 import platform/store/relay
 import pog
 import support/chat_store_support.{type Cast, Answered, Cast, WorkerEnded}
@@ -595,7 +595,7 @@ pub fn leaving_a_channel_frees_a_place_under_the_limit_test() -> Nil {
   let assert [first, ..] = fill(cast:, character: mine, count: 20)
     as "the rooms were made"
   assert chat_store_support.leave(store:, character: mine, channel: first)
-    == ChatDone
+    == ChatLeft(new_owner: None)
     as "the leave is taken"
   let assert ChatJoined(_) =
     chat_store_support.join(
@@ -800,7 +800,7 @@ pub fn a_member_who_leaves_loses_only_their_row_test() -> Nil {
       leaves,
     ])
   assert chat_store_support.leave(store:, character: leaves, channel:)
-    == ChatDone
+    == ChatLeft(new_owner: None)
     as "the leave is taken"
   assert chat_store_support.rows_of(store:, channel:)
     |> list.map(fn(row) { #(row.character_id, row.is_owner) })
@@ -831,7 +831,7 @@ pub fn the_last_member_who_leaves_deletes_the_channel_and_frees_the_name_test() 
       character: mine,
       channel: old.channel_id,
     )
-    == ChatDone
+    == ChatLeft(new_owner: None)
     as "its only member leaves"
   assert chat_store_support.channels(store:) == [] as "the channel is deleted"
   let assert ChatJoined(new) =
@@ -872,7 +872,9 @@ pub fn an_owner_who_leaves_passes_ownership_to_a_moderator_test() -> Nil {
     == ChatDone
     as "the owner makes the last member a moderator"
   assert chat_store_support.leave(store:, character: owner, channel:)
-    == ChatDone
+    == ChatLeft(
+      new_owner: Some(listed_member(store:, channel:, character: moderator)),
+    )
     as "the owner leaves"
   assert chat_store_support.rows_of(store:, channel:)
     |> list.map(fn(row) { #(row.character_id, row.is_owner, row.is_moderator) })
@@ -902,7 +904,9 @@ pub fn an_owner_who_leaves_with_no_moderator_passes_ownership_to_the_earliest_jo
     at: "2020-01-01 00:00:00+00",
   )
   assert chat_store_support.leave(store:, character: owner, channel:)
-    == ChatDone
+    == ChatLeft(
+      new_owner: Some(listed_member(store:, channel:, character: earlier)),
+    )
     as "the owner leaves"
   assert chat_store_support.owners_of(store:, channel:) == [earlier]
     as "the member who joined first owns the channel, not the lowest id"
@@ -932,7 +936,9 @@ pub fn two_members_joined_at_one_instant_tie_on_the_lowest_character_id_test() -
     )
   })
   assert chat_store_support.leave(store:, character: owner, channel:)
-    == ChatDone
+    == ChatLeft(
+      new_owner: Some(listed_member(store:, channel:, character: lower_id)),
+    )
     as "the owner leaves"
   assert chat_store_support.owners_of(store:, channel:) == [lower_id]
     as "of two that joined at one instant the lowest character id owns the channel"
@@ -981,10 +987,76 @@ pub fn ownership_passes_in_either_row_order_test() -> Nil {
     == ChatDone
     as "ownership passes to the later row again"
   assert chat_store_support.leave(store:, character: second, channel:)
-    == ChatDone
+    == ChatLeft(
+      new_owner: Some(listed_member(store:, channel:, character: first)),
+    )
     as "the owner, whose row is the later one, leaves"
   assert chat_store_support.owners_of(store:, channel:) == [first]
     as "the earlier row's character owns the channel"
+  account_store_support.stop(store)
+}
+
+/// The member's row as the channel's list shows it now.
+fn listed_member(
+  store store: Store,
+  channel channel: Int,
+  character character: Int,
+) -> ChatMember {
+  let assert ChatMembers(members) =
+    chat_store_support.list_members(store:, channel:)
+  let assert Ok(member) =
+    list.find(members, fn(member) {
+      member.character_id == store.character_id(character)
+    })
+    as "the character is a member"
+  member
+}
+
+pub fn a_leave_answer_names_the_member_who_became_owner_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = chat_store_support.cast(pool_size: 1, characters: 4)
+  let store = cast.store
+  let owner = chat_store_support.nth(cast:, index: 0)
+  let plain = chat_store_support.nth(cast:, index: 1)
+  let moderator = chat_store_support.nth(cast:, index: 2)
+  let latest = chat_store_support.nth(cast:, index: 3)
+  // The moderator joined after the plain member, so only the moderator's flag chooses.
+  let channel =
+    chat_store_support.channel_of(store:, name: "Guild", members: [
+      owner,
+      plain,
+      moderator,
+      latest,
+    ])
+  assert chat_store_support.set_moderator(
+      store:,
+      asker: owner,
+      channel:,
+      target: moderator,
+      moderator: True,
+    )
+    == ChatDone
+    as "the owner makes a member a moderator"
+  assert chat_store_support.leave(store:, character: plain, channel:)
+    == ChatLeft(new_owner: None)
+    as "a plain member who leaves names no new owner"
+  assert chat_store_support.leave(store:, character: owner, channel:)
+    == ChatLeft(
+      new_owner: Some(listed_member(store:, channel:, character: moderator)),
+    )
+    as "the owner who leaves names the moderator, as the list shows them after the leave"
+  let successor = listed_member(store:, channel:, character: moderator)
+  assert successor.is_owner && !successor.is_moderator
+    as "the moderator owns the channel and is no moderator"
+  assert chat_store_support.leave(store:, character: moderator, channel:)
+    == ChatLeft(
+      new_owner: Some(listed_member(store:, channel:, character: latest)),
+    )
+    as "with no moderator left the owner who leaves names the earliest joined"
+  assert chat_store_support.leave(store:, character: latest, channel:)
+    == ChatLeft(new_owner: None)
+    as "the last member, the owner, names none"
+  assert chat_store_support.channels(store:) == [] as "the channel is gone"
   account_store_support.stop(store)
 }
 
@@ -997,7 +1069,7 @@ pub fn a_moderator_who_leaves_leaves_the_owner_unchanged_test() -> Nil {
   let moderator = chat_store_support.nth(cast:, index: 1)
   let plain = chat_store_support.nth(cast:, index: 2)
   assert chat_store_support.leave(store:, character: moderator, channel:)
-    == ChatDone
+    == ChatLeft(new_owner: None)
     as "the moderator leaves"
   assert chat_store_support.rows_of(store:, channel:)
     |> list.map(fn(row) { #(row.character_id, row.is_owner, row.is_moderator) })
@@ -1230,7 +1302,7 @@ pub fn a_target_who_is_not_in_the_channel_is_answered_not_member_test() -> Nil {
   let moderator = chat_store_support.nth(cast:, index: 1)
   let outsider = chat_store_support.nth(cast:, index: 2)
   assert chat_store_support.leave(store:, character: outsider, channel:)
-    == ChatDone
+    == ChatLeft(new_owner: None)
     as "the third character leaves"
   let before = chat_store_support.rows(store:)
   let table = [

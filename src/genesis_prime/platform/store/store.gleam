@@ -699,7 +699,7 @@ pub type ChatRequest {
   )
   /// The character leaves the channel. When it was the owner, ownership passes to a moderator,
   /// else to the member who joined first (the lowest character id when they joined at one
-  /// instant); a channel left with no member is deleted. Answered with `ChatDone`, or
+  /// instant); a channel left with no member is deleted. Answered with `ChatLeft`, or
   /// `ChatRefused` with `ChatChannelDoesNotExist` or `NotChatMember`.
   LeaveChatChannel(character_id: CharacterId, channel_id: Int)
   /// The owner or a moderator removes the target from the channel (bezgelor's lead, see the
@@ -1568,6 +1568,10 @@ pub type ChatAnswer {
   ChatJoined(membership: ChatMembership)
   /// The leave, kick, pass, moderator, mute or password change is stored.
   ChatDone
+  /// The leave is stored. `new_owner` is the member the channel's ownership passed to when the
+  /// leaver was the owner and a member remains, as the channel's members list shows it; none
+  /// when the leaver was not the owner or the channel was deleted.
+  ChatLeft(new_owner: Option(ChatMember))
   /// A check refused the request, so nothing changed.
   ChatRefused(refusal: ChatRefusal)
   /// The database refused the write for the constraint of this name, so nothing was stored.

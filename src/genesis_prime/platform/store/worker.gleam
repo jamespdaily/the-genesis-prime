@@ -1338,18 +1338,7 @@ fn chat(
       )
     }
     store.LeaveChatChannel(character_id:, channel_id:) ->
-      channel_unit(
-        pool,
-        channel_id,
-        fn(connection) {
-          sql.leave_chat_channel(
-            connection,
-            channel_id,
-            store.character_id_number(character_id),
-          )
-        },
-        fn(row) { row.result },
-      )
+      leaving_channel(pool, character_id, channel_id)
     store.KickChatMember(character_id:, channel_id:, target_id:) ->
       changing_channel(pool, character_id, channel_id, target_id, Kicked, "")
     store.SetChatModerator(character_id:, channel_id:, target_id:, moderator:) ->
@@ -1524,6 +1513,67 @@ fn pass_chat_owner(
     }
     _ -> Ok(demoted)
   }
+}
+
+/// The member that holds the ownership in the rows of a channel's members after an owner's
+/// leave. No rows is a channel the leave deleted. Rows with no owner are a state the trigger never
+/// leaves (migration 0092), so it crashes.
+fn new_owner_of(
+  rows: List(sql.ListChatMembersRow),
+) -> Option(store.ChatMember) {
+  case rows {
+    [] -> None
+    _ ->
+      case list.find(rows, fn(row) { row.is_owner }) {
+        Ok(row) ->
+          Some(store.ChatMember(
+            character_id: store.character_id(row.character_id),
+            name: row.name,
+            is_owner: row.is_owner,
+            is_moderator: row.is_moderator,
+            is_muted: row.is_muted,
+          ))
+        Error(Nil) -> panic as "an owner's leave leaves members with an owner"
+      }
+  }
+}
+
+/// A leave of a channel in one transaction: the channel's row lock, the leave and, when the
+/// leaver was the owner, the members list. The table's trigger has passed the ownership on by the
+/// time the list is read, so the member that holds it now is the new owner; none when the channel
+/// was deleted with the leaver's row.
+fn leaving_channel(
+  pool: Pool,
+  character_id: CharacterId,
+  channel_id: Int,
+) -> Result(store.ChatAnswer, Nil) {
+  chat_unit(pool, fn(connection) {
+    use _ <- result.try(sql.lock_chat_channel(connection, channel_id))
+    use left <- result.try(sql.leave_chat_channel(
+      connection,
+      channel_id,
+      store.character_id_number(character_id),
+    ))
+    case left.rows {
+      [sql.LeaveChatChannelRow(result: 0, was_owner: True)] ->
+        sql.list_chat_members(connection, channel_id)
+        |> result.map(fn(members) {
+          let new_owner = new_owner_of(members.rows)
+          pog.Returned(count: 1, rows: [#(0, new_owner)])
+        })
+      [row] -> Ok(pog.Returned(count: 1, rows: [#(row.result, None)]))
+      _ -> panic as "the leave statement returns exactly one row"
+    }
+  })
+  |> one_row_answer(
+    answer: fn(left) {
+      case left {
+        #(0, new_owner) -> store.ChatLeft(new_owner:)
+        #(result, _) -> chat_result(result)
+      }
+    },
+    refused: store.ChatConstraintRefused,
+  )
 }
 
 /// A change of a channel or of one of its members by the action, in one `channel_unit`.

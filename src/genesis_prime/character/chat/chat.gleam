@@ -78,6 +78,7 @@ import genesis_prime/shared/chat/chat_tell.{
   type Line, type Said, type Speaker, type Tell, Line, Speaker,
 }
 import genesis_prime/shared/player/top_zone.{type TopZones}
+import genesis_prime/shared/text_rule
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -904,23 +905,7 @@ fn is_a_line(
 /// refuses it (`0x1403e0ae0`) and it is not the no-break space 0xa0, which
 /// ParseChatText keeps (`0x140402720`).
 fn is_dropped(unit: Int) -> Bool {
-  refused_by_text_rule(unit) && unit != 0xa0
-}
-
-/// Whether text rule 12, a friendship note, refuses the UTF-16 unit
-/// (`0x1403e0b60.rule_12.refused_units`): the units IsTextRuleCharacterAllowed refuses
-/// (`0x1403e0ae0`), the no-break space 0xa0 among them.
-pub fn refused_by_text_rule(unit: Int) -> Bool {
-  unit < 0x1f
-  || unit == 0xa0
-  || { unit >= 0x7f && unit <= 0x9f }
-  || unit == 0xad
-  || unit == 0x2028
-  || unit == 0x2029
-  || unit == 0xd0a
-  || unit == 0xfeff
-  || { unit >= 0xfdd0 && unit <= 0xfdef }
-  || unit >= 0xfffe
+  text_rule.refused_unit(unit) && unit != 0xa0
 }
 
 /// The start and end of a format's range in the text (`0x140085ca0`).
