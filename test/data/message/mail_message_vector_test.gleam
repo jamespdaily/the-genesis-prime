@@ -188,8 +188,8 @@ fn entry_bits(entry entry: MailEntry) -> List(#(Int, Int)) {
       #(21, entry.body_text_id),
       #(18, entry.creature_id),
       #(4, entry.cash_on_delivery_type),
-      #(64, entry.cash_on_delivery_amount),
       #(64, entry.gift_amount),
+      #(64, entry.cash_on_delivery_amount),
       #(32, entry.expiry_days),
       #(32, entry.flags),
       #(14, entry.sender_realm_id),
@@ -241,6 +241,8 @@ pub fn mail_codec_inbox_open_delete_vectors_test() -> Nil {
   let second =
     MailEntry(
       ..plain(mail_id: 4_294_967_296, subject: "S", body: "", flags: 0x2a),
+      gift_amount: 7,
+      cash_on_delivery_amount: 9,
       sender_realm_id: 16_383,
       sender_character_id: 18_446_744_073_709_551_615,
     )
