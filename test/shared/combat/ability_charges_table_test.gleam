@@ -126,9 +126,11 @@ pub fn a_tier_change_keeps_held_capped_at_the_new_most_test() -> Nil {
         }
         let before = ability_charges.held(book:, base:, charges: from)
         let after = ability_charges.held(book:, base:, charges: to)
-        let expected = case to.most > 0 {
+        // A tier whose most is 0 spends nothing, so the book holds nothing of the base and
+        // the tier played next starts full.
+        let expected = case from.most > 0 {
           True -> int.min(before, to.most)
-          False -> 0
+          False -> to.most
         }
         assert after == expected
           as "the number held stays and is capped at the new tier's most"

@@ -1,13 +1,24 @@
 //// The charges a player holds of each ability that uses them: how many it holds, when
 //// one comes back, and what the client is told.
 ////
-//// Not built yet: each function gives the wrong answer for every case, so a test of the
-//// rule fails at it.
+//// The client never spends or gives back a charge itself: it writes the number held only
+//// from message 0x914 and from the fill to the most when an ability enters its book
+//// (`SetAbilityCharges` 0x1405a6c90, `AddAbilityBookEntry` 0x1403ba550). Its press check
+//// (`CastAbilityBagSpell` 0x14039a040) refuses with 182 an ability that uses charges and
+//// holds none. So the server keeps the count, spends one at a cast, gives charges back
+//// at the steps, and tells the client the number held each time it changes.
+////
+//// Guesses (no client code or table settles them): the number held is not saved, a
+//// player who enters holds the most of every ability; a step lasts the row's
+//// `abilityRechargeTime` and gives its `abilityRechargeCount`, capped at the most; a
+//// spend while a step runs does not restart it; a row whose recharge count or time is 0
+//// never recharges.
 
 import genesis_prime/data/table/id.{type Spell4BaseId}
 import genesis_prime/data/table/spell4.{type Spell4}
 import gleam/dict.{type Dict}
-import gleam/option.{type Option, None}
+import gleam/int
+import gleam/option.{type Option, None, Some}
 
 /// The charge data of one Spell4 row: the most the player holds, the time of one
 /// recharge step and the charges a step gives back.
@@ -32,9 +43,20 @@ type Entry {
   Entry(held: Int, running: Bool)
 }
 
-/// The charge data of a Spell4 row, none when the row has none.
-pub fn of_row(row _row: Spell4) -> Option(Charges) {
-  None
+/// The charge data of a Spell4 row, none when the row has none. The client's loader
+/// (`RegisterSpellCharges` 0x1405693b0) registers a row whose charge count, recharge
+/// time or recharge count is not 0; a row whose count is 0 loads with a most of 0, which
+/// uses no charges.
+pub fn of_row(row row: Spell4) -> Option(Charges) {
+  case
+    row.ability_charge_count,
+    row.ability_recharge_time,
+    row.ability_recharge_count
+  {
+    0, 0, 0 -> None
+    most, recharge_ms, recharge_count ->
+      Some(Charges(most:, recharge_ms:, recharge_count:))
+  }
 }
 
 /// A player who has just entered: every ability holds its most.
@@ -42,39 +64,97 @@ pub fn new() -> Book {
   Book(entries: dict.new())
 }
 
-/// The charges held of the base under this row's data.
+/// The charges held of the base under this row's data: the most for a base not met
+/// yet, and never more than the most, which a change of tier can lower.
 pub fn held(
-  book _book: Book,
-  base _base: Spell4BaseId,
-  charges _charges: Charges,
+  book book: Book,
+  base base: Spell4BaseId,
+  charges charges: Charges,
 ) -> Int {
-  let Entry(held:, running: _) = Entry(held: 0, running: False)
-  held
+  int.min(entry_of(book:, base:, charges:).held, charges.most)
 }
 
 /// Whether a press of the ability may go on: it uses no charges, or holds one.
 pub fn pressable(
-  book _book: Book,
-  base _base: Spell4BaseId,
+  book book: Book,
+  base base: Spell4BaseId,
   charges charges: Option(Charges),
 ) -> Bool {
-  option.is_some(charges)
+  case charges {
+    None -> True
+    Some(Charges(most: 0, ..)) -> True
+    Some(charges) -> held(book:, base:, charges:) > 0
+  }
 }
 
-/// A cast spends one charge.
+/// A cast spends one charge: the new number is told, and a recharge step starts when none
+/// runs and the ability is below its most. A spend at none held changes nothing.
 pub fn spend(
   book book: Book,
-  base _base: Spell4BaseId,
-  charges _charges: Charges,
+  base base: Spell4BaseId,
+  charges charges: Charges,
 ) -> #(Book, List(Effect)) {
-  #(book, [])
+  let now = held(book:, base:, charges:)
+  case now > 0 {
+    False -> #(book, [])
+    True -> {
+      let left = now - 1
+      let entry = entry_of(book:, base:, charges:)
+      let starts = !entry.running && steps(charges:) && left < charges.most
+      let entry = Entry(held: left, running: entry.running || starts)
+      let effects = case starts {
+        True -> [
+          Tell(base:, held: left),
+          StartStep(base:, after_ms: charges.recharge_ms),
+        ]
+        False -> [Tell(base:, held: left)]
+      }
+      #(put(book:, base:, entry:), effects)
+    }
+  }
 }
 
-/// A recharge step of the base ends.
+/// A recharge step of the base ends: it gives the row's recharge count back, up to the
+/// most, the total is told, and the next step starts while the ability is below its most.
+/// A base with no step running has none to end.
 pub fn step_ended(
   book book: Book,
-  base _base: Spell4BaseId,
-  charges _charges: Charges,
+  base base: Spell4BaseId,
+  charges charges: Charges,
 ) -> #(Book, List(Effect)) {
-  #(book, [])
+  case dict.get(book.entries, base.value) {
+    Ok(Entry(running: True, ..) as entry) -> {
+      let total = int.min(entry.held + charges.recharge_count, charges.most)
+      let again = steps(charges:) && total < charges.most
+      let effects = case again {
+        True -> [
+          Tell(base:, held: total),
+          StartStep(base:, after_ms: charges.recharge_ms),
+        ]
+        False -> [Tell(base:, held: total)]
+      }
+      #(put(book:, base:, entry: Entry(held: total, running: again)), effects)
+    }
+    Ok(Entry(running: False, ..)) | Error(Nil) -> #(book, [])
+  }
+}
+
+/// Whether a step of this row can give a charge back at all.
+fn steps(charges charges: Charges) -> Bool {
+  charges.recharge_ms > 0 && charges.recharge_count > 0
+}
+
+fn entry_of(
+  book book: Book,
+  base base: Spell4BaseId,
+  charges charges: Charges,
+) -> Entry {
+  case dict.get(book.entries, base.value) {
+    Ok(entry) -> entry
+    Error(Nil) -> Entry(held: charges.most, running: False)
+  }
+}
+
+fn put(book book: Book, base base: Spell4BaseId, entry entry: Entry) -> Book {
+  Book(entries: dict.insert(book.entries, base.value, entry))
 }
