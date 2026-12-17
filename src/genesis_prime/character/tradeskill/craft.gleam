@@ -25,7 +25,8 @@
 ////   room refuse the whole craft and nothing is taken (a marked guess). The answer carries one
 ////   guid, so an output that needs more than one new stack is refused.
 //// - **The experience** is the craftXp of the TradeskillTier row of the recipe's tradeskill and
-////   tier (tier 0 takes tier 1), added to the book entry with its `active` unchanged.
+////   tier (tier 0 takes tier 1), added to the book entry with its `active` unchanged and stopped
+////   at the requiredXp of the tradeskill's top tier (bezgelor's cap, `experience_after`).
 ////   A first craft of a recipe adds nothing more (a marked guess). The client measures the
 ////   tier from the experience itself (`opcode.0x860`).
 
@@ -62,8 +63,9 @@ pub type Crafted {
   Crafted(
     schematic_id: Int,
     tradeskill_id: Int,
-    /// The experience the tradeskill holds, and what it holds after the craft.
-    experience: Int,
+    /// The book's active entry of the recipe's tradeskill as it is held, and the experience it
+    /// holds after the craft.
+    entry: HeldTradeskill,
     experience_after: Int,
     /// The stacks of the bags the materials leave, and the satchel's changes: the materials the
     /// satchel gave, with the output's own change merged in when the output is a satchel material.
@@ -83,7 +85,6 @@ pub type Refusal {
   NotKnown(schematic_id: Int)
   AboveMeasuredTier(schematic_id: Int, tier: Int, measured: Int)
   NoTierRow(tradeskill_id: Int, tier: Int)
-  TradeskillNotActive(schematic_id: Int)
   MaterialShort(schematic_id: Int, item2_id: Int, wanted: Int, short: Int)
   MakesNothing(schematic_id: Int)
   OutputHasNoRow(schematic_id: Int, item2_id: Int)
@@ -116,8 +117,6 @@ pub fn refusal_text(refusal: Refusal) -> String {
       <> int.to_string(tradeskill_id)
       <> " has no TradeskillTier row of tier "
       <> int.to_string(tier)
-    TradeskillNotActive(schematic_id:) ->
-      named(schematic_id) <> "'s tradeskill is not held active"
     MaterialShort(schematic_id:, item2_id:, wanted:, short:) ->
       named(schematic_id)
       <> " needs "
@@ -190,20 +189,25 @@ pub fn decide(
     NotKnown(schematic_id:),
   )
   let tier = int.max(1, schematic.tier)
+  // An entry that is not held active measures tier 0 (`tradeskill_book.tiers`), so the one tier
+  // check refuses it as it refuses a tier above the measure.
+  use entry <- result.try(
+    list.find(book, fn(held) {
+      held.tradeskill_id == schematic.trade_skill_id && held.active
+    })
+    |> result.replace_error(AboveMeasuredTier(schematic_id:, tier:, measured: 0)),
+  )
   let measured =
-    dict.get(tradeskill_book.tiers(book:, tables:), schematic.trade_skill_id)
+    dict.get(
+      tradeskill_book.tiers(book: [entry], tables:),
+      schematic.trade_skill_id,
+    )
     |> result.unwrap(0)
   use <- require(
     tier <= measured,
     AboveMeasuredTier(schematic_id:, tier:, measured:),
   )
   use award <- result.try(award_of(tables:, schematic:, tier:))
-  use entry <- result.try(
-    list.find(book, fn(held) {
-      held.tradeskill_id == schematic.trade_skill_id && held.active
-    })
-    |> result.replace_error(TradeskillNotActive(schematic_id:)),
-  )
   use paid <- result.try(paid(
     tables:,
     schematic:,
@@ -227,8 +231,13 @@ pub fn decide(
   Ok(Crafted(
     schematic_id:,
     tradeskill_id: schematic.trade_skill_id,
-    experience: entry.experience,
-    experience_after: entry.experience + award * count,
+    entry:,
+    experience_after: experience_after(
+      tables:,
+      tradeskill_id: schematic.trade_skill_id,
+      held: entry.experience,
+      gained: award * count,
+    ),
     taken: paid.taken,
     satchel:,
     placed:,
@@ -251,6 +260,23 @@ fn award_of(
     tradeskill_id: schematic.trade_skill_id,
     tier:,
   ))
+}
+
+/// The experience held after `gained` is added, stopped at the requiredXp of the tradeskill's top
+/// tier. The cap is bezgelor's (`tradeskills/rules.ex`, `max_xp` and `add_xp`: the client's
+/// progress bar stops at the top tier); what the client holds or shows above that is unread. An
+/// entry already above the cap keeps what it holds.
+fn experience_after(
+  tables tables: table_store.Tables,
+  tradeskill_id tradeskill_id: Int,
+  held held: Int,
+  gained gained: Int,
+) -> Int {
+  let top =
+    tradeskill_tier.all(tables)
+    |> list.filter(fn(row) { row.trade_skill_id == tradeskill_id })
+    |> list.fold(0, fn(top, row) { int.max(top, row.required_xp) })
+  int.max(held, int.min(held + gained, top))
 }
 
 /// What the materials cost: the bags' stacks and the satchel's changes.
@@ -483,6 +509,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Crafting",
       missing: "an output that needs more than one new stack, or that grows a stack its materials leave, which a craft refuses because the store's answer carries one new stack's guid",
+    ),
+    gap.Entry(
+      area: "Crafting",
+      missing: "what the client does with experience above the requiredXp of a tradeskill's top tier: a craft stops the experience at it, bezgelor's cap, and the client's own handling of more is unread",
     ),
     gap.Entry(
       area: "Crafting",

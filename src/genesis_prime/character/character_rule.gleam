@@ -8362,29 +8362,26 @@ fn craft_taken(
   count count: Int,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  let decided = case state.asking {
-    Some(_) -> Error("another ask of the store is out")
-    None ->
-      craft.decide(
-        window: state.window,
-        station:,
-        player: standing_of(state:, place: facts.place),
-        facts:,
-        tables: rules.tables,
-        book: state.tradeskills,
-        known: state.schematics,
-        materials: state.materials,
-        items: state.items,
-        currencies: state.currencies,
-        logged: state.logged,
-        now_unix_ms: step.unix_milliseconds(now:),
-        schematic_id: schematic,
-        count:,
-      )
-      |> result.map_error(craft.refusal_text)
-  }
+  let decided =
+    craft.decide(
+      window: state.window,
+      station:,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+      book: state.tradeskills,
+      known: state.schematics,
+      materials: state.materials,
+      items: state.items,
+      currencies: state.currencies,
+      logged: state.logged,
+      now_unix_ms: step.unix_milliseconds(now:),
+      schematic_id: schematic,
+      count:,
+    )
   case decided {
-    Error(why) -> craft_refused(state:, schematic:, why:)
+    Error(why) ->
+      craft_refused(state:, schematic:, why: craft.refusal_text(why))
     Ok(crafted) ->
       asks_store(
         state: State(..state, logged: crafted.logged),
@@ -8393,7 +8390,7 @@ fn craft_taken(
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
           tradeskill_id: crafted.tradeskill_id,
-          experience: crafted.experience,
+          experience: crafted.entry.experience,
           experience_after: crafted.experience_after,
           taken: crafted.taken,
           satchel: crafted.satchel,
@@ -8504,19 +8501,7 @@ fn craft_saved(
       made,
     )
   let entry =
-    store.HeldTradeskill(
-      tradeskill_id: crafted.tradeskill_id,
-      experience: crafted.experience_after,
-      active: True,
-    )
-  let entry = case
-    list.find(state.tradeskills, fn(held) {
-      held.tradeskill_id == crafted.tradeskill_id
-    })
-  {
-    Ok(held) -> store.HeldTradeskill(..held, experience: entry.experience)
-    Error(Nil) -> entry
-  }
+    store.HeldTradeskill(..crafted.entry, experience: crafted.experience_after)
   let state =
     State(
       ..state,
@@ -8547,17 +8532,27 @@ fn craft_saved(
         item_frame.held_item_frame(item: stack, now_unix_ms: unix_ms, reason:)
       }),
       character_frame.supply_satchel_frames(changes: crafted.satchel),
-      [tradeskill_book.frame(entry:)],
+      case entry.experience == crafted.entry.experience {
+        True -> []
+        False -> [tradeskill_book.frame(entry:)]
+      },
       [
         craft_spell.passed_frame(
           schematic_id: crafted.schematic_id,
           item2_id: placed.item2_id.value,
-          experience: crafted.experience_after - crafted.experience,
+          experience: crafted.experience_after - crafted.entry.experience,
         ),
       ],
     ])
-  // The frames are the client's own, written before the copy and what the items now held open.
-  let #(state, written) = writing(state:, frames:)
+  // The unit writes the frames once it holds the items (`items_left`). Recipes that joined with
+  // no item changed still reach the unit's copy, which then carries the frames.
+  let #(state, joined_copy, frames) = case joined && items == held_before {
+    True -> {
+      let #(state, copied, _) = items_copied(state:, items:, before: frames)
+      #(state, copied, [])
+    }
+    False -> #(state, [], frames)
+  }
   let #(state, left) =
     items_left(
       state:,
@@ -8567,19 +8562,15 @@ fn craft_saved(
       seq: None,
       left: ItemsLeft(
         logs: [],
-        frames: [],
+        frames:,
         items:,
         currencies: state.currencies,
         buyback: state.buyback,
-        // Recipes that joined without an item changing still reach the unit's copy.
-        spend_answered: case joined && items == held_before {
-          True -> Some(state.spend_answered)
-          False -> None
-        },
+        spend_answered: None,
         timer: fn(held) { items_timer(before: held_before, after: held, now:) },
       ),
     )
-  #(state, list.append(written, left))
+  #(state, list.append(joined_copy, left))
 }
 
 /// The client's unlock request for an item (0x0400), decided by `generic_unlock.decide`. A place
