@@ -110,6 +110,22 @@ import genesis_prime/data/message/group_operation_result.{
 }
 import genesis_prime/data/message/group_remove.{type GroupRemove}
 import genesis_prime/data/message/group_request_result.{type GroupRequestResult}
+import genesis_prime/data/message/guild_invite.{type GuildInvite}
+import genesis_prime/data/message/guild_joined.{type GuildJoined}
+import genesis_prime/data/message/guild_list.{type GuildList}
+import genesis_prime/data/message/guild_member_change.{type GuildMemberChange}
+import genesis_prime/data/message/guild_member_removed.{type GuildMemberRemoved}
+import genesis_prime/data/message/guild_nameplate_change.{
+  type GuildNameplateChange,
+}
+import genesis_prime/data/message/guild_ranks.{type GuildRanks}
+import genesis_prime/data/message/guild_removed.{type GuildRemoved}
+import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
+import genesis_prime/data/message/guild_result_notice_second.{
+  type GuildResultNoticeSecond,
+}
+import genesis_prime/data/message/guild_roster.{type GuildRoster}
+import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
@@ -417,6 +433,18 @@ pub type ServerMessage {
   GroupMemberPromoted(message: GroupMemberPromoted)
   GroupOperationResult(message: GroupOperationResult)
   GroupMemberFlagsChanged(message: GroupMemberFlagsChanged)
+  GuildInvite(message: GuildInvite)
+  GuildJoined(message: GuildJoined)
+  GuildList(message: GuildList)
+  GuildRoster(message: GuildRoster)
+  GuildMemberChange(message: GuildMemberChange)
+  GuildMemberRemoved(message: GuildMemberRemoved)
+  GuildRemoved(message: GuildRemoved)
+  GuildNameplateChange(message: GuildNameplateChange)
+  GuildUnitName(message: GuildUnitName)
+  GuildResultNotice(message: GuildResultNotice)
+  GuildResultNoticeSecond(message: GuildResultNoticeSecond)
+  GuildRanks(message: GuildRanks)
 }
 
 /// Why a body is not a message the server sends.
@@ -888,6 +916,33 @@ pub fn decode(
         group_member_flags_changed.decode,
         GroupMemberFlagsChanged,
       )
+    0x0491 -> decoded(body, message_id, guild_invite.decode, GuildInvite)
+    0x0493 -> decoded(body, message_id, guild_joined.decode, GuildJoined)
+    0x0497 -> decoded(body, message_id, guild_list.decode, GuildList)
+    0x04A0 -> decoded(body, message_id, guild_roster.decode, GuildRoster)
+    0x04A3 ->
+      decoded(body, message_id, guild_member_change.decode, GuildMemberChange)
+    0x04A2 ->
+      decoded(body, message_id, guild_member_removed.decode, GuildMemberRemoved)
+    0x0495 -> decoded(body, message_id, guild_removed.decode, GuildRemoved)
+    0x04AC ->
+      decoded(
+        body,
+        message_id,
+        guild_nameplate_change.decode,
+        GuildNameplateChange,
+      )
+    0x04AE -> decoded(body, message_id, guild_unit_name.decode, GuildUnitName)
+    0x04C9 ->
+      decoded(body, message_id, guild_result_notice.decode, GuildResultNotice)
+    0x04CA ->
+      decoded(
+        body,
+        message_id,
+        guild_result_notice_second.decode,
+        GuildResultNoticeSecond,
+      )
+    0x04C5 -> decoded(body, message_id, guild_ranks.decode, GuildRanks)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1062,6 +1117,18 @@ pub fn name(message: ServerMessage) -> String {
     GroupMemberPromoted(..) -> "group_member_promoted"
     GroupOperationResult(..) -> "group_operation_result"
     GroupMemberFlagsChanged(..) -> "group_member_flags_changed"
+    GuildInvite(..) -> "guild_invite"
+    GuildJoined(..) -> "guild_joined"
+    GuildList(..) -> "guild_list"
+    GuildRoster(..) -> "guild_roster"
+    GuildMemberChange(..) -> "guild_member_change"
+    GuildMemberRemoved(..) -> "guild_member_removed"
+    GuildRemoved(..) -> "guild_removed"
+    GuildNameplateChange(..) -> "guild_nameplate_change"
+    GuildUnitName(..) -> "guild_unit_name"
+    GuildResultNotice(..) -> "guild_result_notice"
+    GuildResultNoticeSecond(..) -> "guild_result_notice_second"
+    GuildRanks(..) -> "guild_ranks"
   }
 }
 

@@ -204,8 +204,9 @@ pub type Kind {
   /// of the type: the encoder writes the array's length there.
   UnsignedArrayCountedByField(count_field: String, bits: Int)
   /// Records of the named record, as many as the earlier unsigned field
-  /// `count_field` says, with no count of their own. The count field is no
-  /// field of the type: the encoder writes the array's length there.
+  /// `count_field` says, with no count of their own. The count field is no field
+  /// of the type: the encoder writes the array's length there, and the arrays
+  /// after it that are counted by this array hold as many records.
   ArrayOfRecordCountedByField(count_field: String, record: String)
   /// A value of `bits` bits that is always `value`. It is no field of the
   /// type: the encoder writes it, and the decoder refuses any other value.
@@ -676,6 +677,7 @@ fn check_counted_by_loop(
           }
         ArrayOfWideText(..)
         | ArrayOfRecord(..)
+        | ArrayOfRecordCountedByField(..)
         | ArrayOfUnsigned(..)
         | ArrayOfFloat32(..) ->
           check_counted_by_loop(fields: rest, earlier_arrays: [
@@ -695,7 +697,6 @@ fn check_counted_by_loop(
         | RawBytes(..)
         | WholeFrame
         | UnsignedArrayCountedByField(..)
-        | ArrayOfRecordCountedByField(..)
         | Constant(..)
         | OneRecord(..) -> check_counted_by_loop(fields: rest, earlier_arrays:)
       }

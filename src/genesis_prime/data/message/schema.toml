@@ -5166,3 +5166,335 @@ fields = [
   { name = "member_flags", kind = "unsigned", bits = 32, evidence = "0x1400838c0", named_by = "0x140602d20" },
   { name = "from_promotion", kind = "unsigned", bits = 1, evidence = "0x1400838c0", named_by = "0x140602d20" },
 ]
+
+[[record]]
+name = "guild_standard_part"
+evidence = "0x140090470"
+summary = "one part of a guild standard (the banner): the part's id and its three colour ids, each in 14 bits; the client reads them as idPart and idColor1 to idColor3 of the standard table the Guild window builds"
+fields = [
+  { name = "part_id", kind = "unsigned", bits = 14, evidence = "0x140090470", named_by = "0x140090470" },
+  { name = "color_1", kind = "unsigned", bits = 14, evidence = "0x140090470", named_by = "0x140090470" },
+  { name = "color_2", kind = "unsigned", bits = 14, evidence = "0x140090470", named_by = "0x140090470" },
+  { name = "color_3", kind = "unsigned", bits = 14, evidence = "0x140090470", named_by = "0x140090470" },
+]
+
+[[record]]
+name = "guild_standard"
+evidence = "0x140090530"
+summary = "a guild's standard: the background icon, the foreground icon and the scan lines, each one guild_standard_part (the client's GetStandard keys them tBackgroundIcon, tForegroundIcon and tScanLines)"
+fields = [
+  { name = "background_icon", kind = "record", record = "guild_standard_part", evidence = "0x140090530", named_by = "0x140090530" },
+  { name = "foreground_icon", kind = "record", record = "guild_standard_part", evidence = "0x140090530", named_by = "0x140090530" },
+  { name = "scan_lines", kind = "record", record = "guild_standard_part", evidence = "0x140090530", named_by = "0x140090530" },
+]
+
+[[record]]
+name = "guild_rank"
+evidence = "0x1400901b0"
+summary = "one rank of a guild: its name, its permission bits (bit 0 means the rank is not valid, bit n is GuildPermission row n; the client's GetRanks hands Lua the value xor 1), the bank tab flags (6 bits per tab, bit 3 of a tab's 6 bits is bVisible), and the bank withdraw and repair limits (0x7fffffffffffffff means all)"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "0x1400901b0", named_by = "0x1400901b0" },
+  { name = "permissions", kind = "unsigned", bits = 32, evidence = "0x1400901b0", named_by = "0x1400901b0" },
+  { name = "bank_tab_flags", kind = "unsigned", bits = 64, evidence = "0x1400901b0", named_by = "0x1400901b0" },
+  { name = "bank_withdraw_limit", kind = "unsigned", bits = 64, evidence = "0x1400901b0", named_by = "0x1400901b0" },
+  { name = "bank_repair_limit", kind = "unsigned", bits = 64, evidence = "0x1400901b0", named_by = "0x1400901b0" },
+]
+
+[[record]]
+name = "guild_member"
+evidence = "0x140090590"
+summary = "one member record of a guild: the character's identity, rank, name, gender, class, path, level, days since last online (0 is online), PvP wins, losses and draws, note and community plot index; the client's roster row builder 0x1405808c0 gives them to Lua as nRank (value + 1), strName, eClass, ePathType, nLevel, fLastOnline, nPvPWins, nPvPLosses, strNote and nCommunityReservedPlotIndex (it reads nPvPDraws from the losses word, so the draws reach Lua only through GetMyPvpRatings of the player's own entry)"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "rank_index", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "name", kind = "wide_text", evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "gender", kind = "unsigned", bits = 2, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "class_id", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "path", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "last_online_days", kind = "float32", evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "pvp_wins", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "pvp_losses", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "pvp_draws", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "note", kind = "wide_text", evidence = "0x140090590", named_by = "0x140090590" },
+  { name = "field_14", kind = "unsigned", bits = 32, evidence = "0x140090590", open = "What do the bits of the value at offset 0x48 of the member record mean? The client keeps bit 1 at guild offset 0x37c for the player's own entry and its use was not traced (0x140090590)." },
+  { name = "plot_index", kind = "unsigned", bits = 32, evidence = "0x140090590", named_by = "0x140090590" },
+]
+
+[[record]]
+name = "guild_bank_state"
+evidence = "0x140090730"
+summary = "a guild's bank state for the player today: the money withdrawn, the ten per-tab counts of items withdrawn (ten 32-bit values) and the money spent on repairs, as GetBankMoneyWithdrawnToday, GetBankTabItemWithdrawnToday and GetBankMoneyRepairToday return them"
+fields = [
+  { name = "money_withdrawn_today", kind = "unsigned", bits = 64, evidence = "0x140090730", named_by = "0x140090730" },
+  { name = "items_withdrawn_today", kind = "raw_bytes", count = 40, evidence = "0x140090730", named_by = "0x140090730" },
+  { name = "money_repair_today", kind = "unsigned", bits = 64, evidence = "0x140090730", named_by = "0x140090730" },
+]
+
+[[record]]
+name = "guild_perk"
+evidence = "0x14008d430"
+summary = "one pair of the perk list of a guild's data: a 14-bit id and a 32-bit float, which the client stores in a tree with a deadline; which table the id names and whether the float is days is open"
+fields = [
+  { name = "field_1", kind = "unsigned", bits = 14, evidence = "0x14008d430", open = "Which table's row does the 14-bit id name? The client stores it as the key of the guild's perk tree and GetPerks returns it; its table was not traced (0x14008d430)." },
+  { name = "field_2", kind = "float32", evidence = "0x14008d430", open = "What does the float mean? The client stores it as the deadline of the perk in the guild's perk tree (0x14008d430)." },
+]
+
+[[record]]
+name = "guild_data"
+evidence = "0x140090840"
+summary = "a guild's data as the client keeps it: id, name, flags, type, ten ranks (slots with an empty name and permissions 0x1 are unused), standard, member and online counts, influence, money, war coins, ten bank tab names, perks, message of the day, info message, queue state, the guild's PvP wins, losses, draws and rating and creation date"
+fields = [
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "name", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_1", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_2", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_3", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_4", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_5", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_6", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_7", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_8", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_9", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "rank_10", kind = "record", record = "guild_rank", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "member_count", kind = "unsigned", bits = 32, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "online_count", kind = "unsigned", bits = 32, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "influence", kind = "unsigned", bits = 32, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bonus_influence_remaining", kind = "unsigned", bits = 32, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "money", kind = "unsigned", bits = 64, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "war_coins", kind = "unsigned", bits = 32, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_count", kind = "unsigned", bits = 32, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_1", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_2", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_3", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_4", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_5", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_6", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_7", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_8", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_9", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "bank_tab_name_10", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "field_33", kind = "raw_bytes", count = 16, evidence = "0x140090840", open = "What do the two 64-bit values mean? The client keeps them at guild offsets 0x210 and 0x218 and no use was traced (0x140090840)." },
+  { name = "perks", kind = "array", count_bits = 32, element = "guild_perk", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "message_of_the_day", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "info_message", kind = "wide_text", evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "queue_state", kind = "unsigned", bits = 3, evidence = "0x140090840", named_by = "0x140090840" },
+  { name = "pvp_wins", kind = "unsigned", bits = 32, evidence = "0x140090790", named_by = "0x140090790" },
+  { name = "pvp_losses", kind = "unsigned", bits = 32, evidence = "0x140090790", named_by = "0x140090790" },
+  { name = "pvp_draws", kind = "unsigned", bits = 32, evidence = "0x140090790", named_by = "0x140090790" },
+  { name = "pvp_rating", kind = "unsigned", bits = 32, evidence = "0x140090790", named_by = "0x140090790" },
+  { name = "field_42", kind = "raw_bytes", count = 8, evidence = "0x140090790", open = "What do the last two of the six 32-bit values mean? The client's guild copy keeps the first four (wins, losses, draws and rating) and copies neither of these, and no other reader of them was found (0x140090790)." },
+  { name = "creation_date_days", kind = "float32", evidence = "0x140090840", named_by = "0x140090840" },
+]
+
+[[message]]
+id = 0x0481
+name = "guild_register"
+direction = "client_to_server"
+evidence = "opcode.0x481"
+summary = "the client asks to register a guild at a registrar: the unit id of the registrar (the client sends 0 unless the player's interaction is with a creature of kind 0x46), the guild type, the guild name and the master, council and member rank names in the order GuildLib.Create passes them, the standard (all parts 0 from the Lua call) and one flag the Lua call passes as 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140091630", named_by = "opcode.0x481" },
+  { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x140091630", named_by = "opcode.0x481" },
+  { name = "name", kind = "wide_text", evidence = "0x140091630", named_by = "opcode.0x481" },
+  { name = "master_rank_name", kind = "wide_text", evidence = "0x140091630", named_by = "opcode.0x481" },
+  { name = "council_rank_name", kind = "wide_text", evidence = "0x140091630", named_by = "opcode.0x481" },
+  { name = "member_rank_name", kind = "wide_text", evidence = "0x140091630", named_by = "opcode.0x481" },
+  { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140091630", named_by = "opcode.0x481" },
+  { name = "field_8", kind = "unsigned", bits = 1, evidence = "0x140091630", open = "What does the 1-bit flag mean? GuildLib.Create passes 0 and no use was traced (opcode.0x481)." },
+]
+
+[[message]]
+id = 0x0490
+name = "guild_invite_response"
+direction = "client_to_server"
+evidence = "opcode.0x490"
+summary = "the client answers a guild invite: one bit, 1 to accept and 0 to decline"
+fields = [
+  { name = "accepted", kind = "unsigned", bits = 1, evidence = "0x14007e610", named_by = "opcode.0x490" },
+]
+
+[[message]]
+id = 0x04B1
+name = "guild_operation_request"
+direction = "client_to_server"
+evidence = "opcode.0x4b1"
+summary = "the client asks for an operation on a guild: the guild's identity, two values the senders always set to 0, a name (read for kick and invite, empty otherwise) and the operation: 1 disband, 8 invite, 9 kick, 10 leave, 11 request the roster"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400915f0", named_by = "opcode.0x4b1" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400915f0", named_by = "opcode.0x4b1" },
+  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x140090b40", open = "What does the 32-bit value mean? Every sender sets it to 0 (opcode.0x4b1)." },
+  { name = "field_4", kind = "unsigned", bits = 64, evidence = "0x140090b40", open = "What does the 64-bit value mean? Every sender sets it to 0 (opcode.0x4b1)." },
+  { name = "name", kind = "wide_text", evidence = "0x140090b40", named_by = "opcode.0x4b1" },
+  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" } ] },
+]
+
+[[message]]
+id = 0x0491
+name = "guild_invite"
+direction = "server_to_client"
+evidence = "opcode.0x491"
+summary = "a guild invites the player: the guild's name, the inviter's name, the flags, the guild type and a 64-bit value the invite's spam report is filed under; the handler raises GuildInvite and keeps the invite until the player answers with 0x490"
+fields = [
+  { name = "guild_name", kind = "wide_text", evidence = "0x1400922d0", named_by = "opcode.0x491" },
+  { name = "inviter_name", kind = "wide_text", evidence = "0x1400922d0", named_by = "opcode.0x491" },
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "0x1400922d0", named_by = "opcode.0x491" },
+  { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x1400922d0", named_by = "opcode.0x491" },
+  { name = "field_5", kind = "unsigned", bits = 64, evidence = "0x1400922d0", open = "Does the 64-bit value hold the inviter's id or the guild's id? The client stores it as the id of the invite-spam report that GuildLib.PrepareInfractionReportInvite builds, and with 0 that call returns nothing, so the report button of the invite fails; which id the report needs is not read (opcode.0x491)." },
+]
+
+[[message]]
+id = 0x0493
+name = "guild_joined"
+direction = "server_to_client"
+evidence = "opcode.0x493"
+summary = "the data of one guild the player is in: the guild's data, the player's own member record, the bank state and the nameplate flag; the client adds the guild and raises GuildChange"
+fields = [
+  { name = "guild", kind = "record", record = "guild_data", evidence = "0x140091dc0", named_by = "opcode.0x493" },
+  { name = "member", kind = "record", record = "guild_member", evidence = "0x140091dc0", named_by = "opcode.0x493" },
+  { name = "bank_state", kind = "record", record = "guild_bank_state", evidence = "0x140091dc0", named_by = "opcode.0x493" },
+  { name = "nameplate_flag", kind = "unsigned", bits = 1, evidence = "0x140091dc0", named_by = "opcode.0x493" },
+]
+
+[[message]]
+id = 0x0497
+name = "guild_list"
+direction = "server_to_client"
+evidence = "opcode.0x497"
+summary = "the guilds the player is in at world entry: a count, the index of the guild whose nameplate flag is set, then that many guild data, then that many member records of the player, then that many bank states"
+fields = [
+  { name = "guild_count", kind = "unsigned", bits = 32, evidence = "0x140091c10", named_by = "opcode.0x497" },
+  { name = "nameplate_guild_index", kind = "unsigned", bits = 32, evidence = "0x140091c10", named_by = "opcode.0x497" },
+  { name = "guilds", kind = "array", count_field = "guild_count", element = "guild_data", evidence = "0x140091c10", named_by = "opcode.0x497" },
+  { name = "members", kind = "array", counted_by = "guilds", element = "guild_member", evidence = "0x140091c10", named_by = "opcode.0x497" },
+  { name = "bank_states", kind = "array", counted_by = "guilds", element = "guild_bank_state", evidence = "0x140091c10", named_by = "opcode.0x497" },
+]
+
+[[message]]
+id = 0x04A0
+name = "guild_roster"
+direction = "server_to_client"
+evidence = "opcode.0x4a0"
+summary = "the member records of a guild: the guild's identity, the records, and a done bit that opens the roster window and marks the roster as received"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140091f70", named_by = "opcode.0x4a0" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140091f70", named_by = "opcode.0x4a0" },
+  { name = "members", kind = "array", count_bits = 32, element = "guild_member", evidence = "0x140091f70", named_by = "opcode.0x4a0" },
+  { name = "done", kind = "unsigned", bits = 1, evidence = "0x140091f70", named_by = "opcode.0x4a0" },
+]
+
+[[message]]
+id = 0x04A3
+name = "guild_member_change"
+direction = "server_to_client"
+evidence = "opcode.0x4a3"
+summary = "one member record of a guild is added or replaced, with the guild's new member and online counts"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140092060", named_by = "opcode.0x4a3" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092060", named_by = "opcode.0x4a3" },
+  { name = "member", kind = "record", record = "guild_member", evidence = "0x140092060", named_by = "opcode.0x4a3" },
+  { name = "member_count", kind = "unsigned", bits = 16, evidence = "0x140092060", named_by = "opcode.0x4a3" },
+  { name = "online_count", kind = "unsigned", bits = 16, evidence = "0x140092060", named_by = "opcode.0x4a3" },
+]
+
+[[message]]
+id = 0x04A2
+name = "guild_member_removed"
+direction = "server_to_client"
+evidence = "opcode.0x4a2"
+summary = "a member leaves a guild: the guild's identity, the removed member's identity and the guild's new member and online counts"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140092160", named_by = "opcode.0x4a2" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092160", named_by = "opcode.0x4a2" },
+  { name = "removed_realm_id", kind = "unsigned", bits = 14, evidence = "0x140092160", named_by = "opcode.0x4a2" },
+  { name = "removed_character_id", kind = "unsigned", bits = 64, evidence = "0x140092160", named_by = "opcode.0x4a2" },
+  { name = "member_count", kind = "unsigned", bits = 16, evidence = "0x140092160", named_by = "opcode.0x4a2" },
+  { name = "online_count", kind = "unsigned", bits = 16, evidence = "0x140092160", named_by = "opcode.0x4a2" },
+]
+
+[[message]]
+id = 0x0495
+name = "guild_removed"
+direction = "server_to_client"
+evidence = "opcode.0x495"
+summary = "the guild with this identity is gone from the player: the client removes it and raises GuildChange"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "opcode.0x495" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "opcode.0x495" },
+]
+
+[[message]]
+id = 0x04AC
+name = "guild_nameplate_change"
+direction = "server_to_client"
+evidence = "opcode.0x4ac"
+summary = "the guild's nameplate flag: when the identity is the player's guild the client sets the flag it keeps and raises GuildNameplateChange"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "opcode.0x4ac" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "opcode.0x4ac" },
+]
+
+[[message]]
+id = 0x04AE
+name = "guild_unit_name"
+direction = "server_to_client"
+evidence = "opcode.0x4ae"
+summary = "the guild name of a unit in view: the unit id, the guild's name and the guild type; the client sets the name its nameplate shows"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140093050", named_by = "opcode.0x4ae" },
+  { name = "guild_name", kind = "wide_text", evidence = "0x140093050", named_by = "opcode.0x4ae" },
+  { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x140093050", named_by = "opcode.0x4ae" },
+]
+
+[[message]]
+id = 0x04C9
+name = "guild_result_notice"
+direction = "server_to_client"
+evidence = "opcode.0x4c9"
+summary = "the result of a guild action: the guild's identity, a rank (the event gets it plus 1), a name and the result; the handler raises the UI event GuildResult"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140091e50", named_by = "opcode.0x4c9" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140091e50", named_by = "opcode.0x4c9" },
+  { name = "rank_index", kind = "unsigned", bits = 32, evidence = "0x140091e50", named_by = "opcode.0x4c9" },
+  { name = "name", kind = "wide_text", evidence = "0x140091e50", named_by = "opcode.0x4c9" },
+  { name = "result", kind = "unsigned", bits = 8, evidence = "0x140091e50", named_by = "lua.GuildLib.GuildResult", values_type = "GuildResult", values = [ { value = 0, name = "success", evidence = "lua.GuildLib.GuildResult" }, { value = 1, name = "at_max_guild_count", evidence = "lua.GuildLib.GuildResult" }, { value = 2, name = "invalid_emblem_selected", evidence = "lua.GuildLib.GuildResult" }, { value = 3, name = "invalid_guild_name", evidence = "lua.GuildLib.GuildResult" }, { value = 4, name = "not_in_a_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 5, name = "rank_lacks_sufficient_permissions", evidence = "lua.GuildLib.GuildResult" }, { value = 6, name = "unknown_character", evidence = "lua.GuildLib.GuildResult" }, { value = 7, name = "character_cannot_join_more_guilds", evidence = "lua.GuildLib.GuildResult" }, { value = 8, name = "character_already_has_a_guild_invite", evidence = "lua.GuildLib.GuildResult" }, { value = 9, name = "character_invited", evidence = "lua.GuildLib.GuildResult" }, { value = 10, name = "guildmaster_cannot_leave_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 11, name = "character_not_in_your_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 12, name = "cannot_kick_higher_or_equal_ranked_member", evidence = "lua.GuildLib.GuildResult" }, { value = 13, name = "kicked_member", evidence = "lua.GuildLib.GuildResult" }, { value = 14, name = "no_pending_invites", evidence = "lua.GuildLib.GuildResult" }, { value = 15, name = "pending_invite_expired", evidence = "lua.GuildLib.GuildResult" }, { value = 16, name = "cannot_promote_member_above_your_rank", evidence = "lua.GuildLib.GuildResult" }, { value = 17, name = "promoted_to_guild_master", evidence = "lua.GuildLib.GuildResult" }, { value = 18, name = "promoted_member", evidence = "lua.GuildLib.GuildResult" }, { value = 19, name = "can_only_demote_lower_ranked_members", evidence = "lua.GuildLib.GuildResult" }, { value = 20, name = "member_is_already_lowest_rank", evidence = "lua.GuildLib.GuildResult" }, { value = 21, name = "demoted_member", evidence = "lua.GuildLib.GuildResult" }, { value = 22, name = "invalid_rank", evidence = "lua.GuildLib.GuildResult" }, { value = 23, name = "invalid_rank_name", evidence = "lua.GuildLib.GuildResult" }, { value = 24, name = "can_only_delete_empty_ranks", evidence = "lua.GuildLib.GuildResult" }, { value = 25, name = "vote_already_in_progress", evidence = "lua.GuildLib.GuildResult" }, { value = 26, name = "already_cast_a_vote", evidence = "lua.GuildLib.GuildResult" }, { value = 27, name = "invalid_election", evidence = "lua.GuildLib.GuildResult" }, { value = 28, name = "vote_failed_to_pass", evidence = "lua.GuildLib.GuildResult" }, { value = 29, name = "no_vote_in_progress", evidence = "lua.GuildLib.GuildResult" }, { value = 30, name = "member_already_guild_master", evidence = "lua.GuildLib.GuildResult" }, { value = 31, name = "vote_started", evidence = "lua.GuildLib.GuildResult" }, { value = 32, name = "invite_accepted", evidence = "lua.GuildLib.GuildResult" }, { value = 33, name = "invite_declined", evidence = "lua.GuildLib.GuildResult" }, { value = 34, name = "guild_name_unavailable", evidence = "lua.GuildLib.GuildResult" }, { value = 35, name = "guild_disbanded", evidence = "lua.GuildLib.GuildResult" }, { value = 36, name = "rank_modified", evidence = "lua.GuildLib.GuildResult" }, { value = 37, name = "rank_created", evidence = "lua.GuildLib.GuildResult" }, { value = 38, name = "rank_deleted", evidence = "lua.GuildLib.GuildResult" }, { value = 39, name = "unable_to_process", evidence = "lua.GuildLib.GuildResult" }, { value = 40, name = "member_quit", evidence = "lua.GuildLib.GuildResult" }, { value = 41, name = "voted", evidence = "lua.GuildLib.GuildResult" }, { value = 42, name = "vote_passed", evidence = "lua.GuildLib.GuildResult" }, { value = 43, name = "guild_loading", evidence = "lua.GuildLib.GuildResult" }, { value = 44, name = "kicked_you", evidence = "lua.GuildLib.GuildResult" }, { value = 45, name = "can_only_modify_ranks_below_yours", evidence = "lua.GuildLib.GuildResult" }, { value = 46, name = "you_quit", evidence = "lua.GuildLib.GuildResult" }, { value = 47, name = "you_joined", evidence = "lua.GuildLib.GuildResult" }, { value = 48, name = "rank_renamed", evidence = "lua.GuildLib.GuildResult" }, { value = 49, name = "member_online", evidence = "lua.GuildLib.GuildResult" }, { value = 50, name = "member_offline", evidence = "lua.GuildLib.GuildResult" }, { value = 51, name = "cannot_invite_guild_full", evidence = "lua.GuildLib.GuildResult" }, { value = 52, name = "vote_too_recent_to_have_another", evidence = "lua.GuildLib.GuildResult" }, { value = 53, name = "not_in_that_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 54, name = "invalid_flags", evidence = "lua.GuildLib.GuildResult" }, { value = 55, name = "at_max_circle_count", evidence = "lua.GuildLib.GuildResult" }, { value = 56, name = "emblem_changed", evidence = "lua.GuildLib.GuildResult" }, { value = 57, name = "emblem_color_changed", evidence = "lua.GuildLib.GuildResult" }, { value = 58, name = "standard_changed", evidence = "lua.GuildLib.GuildResult" }, { value = 59, name = "not_a_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 60, name = "invalid_standard", evidence = "lua.GuildLib.GuildResult" }, { value = 61, name = "you_created", evidence = "lua.GuildLib.GuildResult" }, { value = 62, name = "max_war_party_count", evidence = "lua.GuildLib.GuildResult" }, { value = 63, name = "vendor_out_of_range", evidence = "lua.GuildLib.GuildResult" }, { value = 64, name = "not_a_bank_tab", evidence = "lua.GuildLib.GuildResult" }, { value = 65, name = "banker_out_of_range", evidence = "lua.GuildLib.GuildResult" }, { value = 66, name = "no_bank", evidence = "lua.GuildLib.GuildResult" }, { value = 67, name = "bank_tab_already_loaded", evidence = "lua.GuildLib.GuildResult" }, { value = 68, name = "no_bank_item_selected", evidence = "lua.GuildLib.GuildResult" }, { value = 69, name = "bank_item_moved", evidence = "lua.GuildLib.GuildResult" }, { value = 70, name = "rank_lacks_rank_rename_permission", evidence = "lua.GuildLib.GuildResult" }, { value = 71, name = "invalid_bank_tab_name", evidence = "lua.GuildLib.GuildResult" }, { value = 72, name = "cannot_withdraw_bank_item", evidence = "lua.GuildLib.GuildResult" }, { value = 73, name = "bank_tab_not_loaded", evidence = "lua.GuildLib.GuildResult" }, { value = 74, name = "cannot_deposit_bank_item", evidence = "lua.GuildLib.GuildResult" }, { value = 75, name = "max_arena_team_count", evidence = "lua.GuildLib.GuildResult" }, { value = 76, name = "already_a_member", evidence = "lua.GuildLib.GuildResult" }, { value = 77, name = "bank_tab_withdraws_exceeded", evidence = "lua.GuildLib.GuildResult" }, { value = 78, name = "bank_tab_not_visible", evidence = "lua.GuildLib.GuildResult" }, { value = 79, name = "bank_tab_does_not_accept_deposits", evidence = "lua.GuildLib.GuildResult" }, { value = 80, name = "bank_tab_requires_authenticator", evidence = "lua.GuildLib.GuildResult" }, { value = 81, name = "bank_tab_cannot_withdraw", evidence = "lua.GuildLib.GuildResult" }, { value = 82, name = "insufficient_influence", evidence = "lua.GuildLib.GuildResult" }, { value = 83, name = "requires_prereq", evidence = "lua.GuildLib.GuildResult" }, { value = 84, name = "bank_tab_bought", evidence = "lua.GuildLib.GuildResult" }, { value = 85, name = "exceeded_money_withdraw_limit_today", evidence = "lua.GuildLib.GuildResult" }, { value = 86, name = "insufficient_money_in_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 87, name = "insufficient_money_on_character", evidence = "lua.GuildLib.GuildResult" }, { value = 88, name = "not_enough_renown", evidence = "lua.GuildLib.GuildResult" }, { value = 89, name = "invalid_emblem_color_selected", evidence = "lua.GuildLib.GuildResult" }, { value = 90, name = "cannot_disband_team_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 91, name = "cannot_leave_team_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 92, name = "cannot_remove_from_team_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 93, name = "insufficient_war_coins", evidence = "lua.GuildLib.GuildResult" }, { value = 94, name = "perk_does_not_exist", evidence = "lua.GuildLib.GuildResult" }, { value = 95, name = "perk_is_already_unlocked", evidence = "lua.GuildLib.GuildResult" }, { value = 96, name = "requires_perk_purchase", evidence = "lua.GuildLib.GuildResult" }, { value = 97, name = "perk_not_activateable", evidence = "lua.GuildLib.GuildResult" }, { value = 98, name = "cannot_modify_residence_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 99, name = "not_high_enough_level", evidence = "lua.GuildLib.GuildResult" }, { value = 100, name = "generic_active_game_failure", evidence = "lua.GuildLib.GuildResult" }, { value = 101, name = "cannot_change_ranks_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 102, name = "cannot_change_permissions_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 103, name = "cannot_edit_bank_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 104, name = "invalid_message_of_the_day", evidence = "lua.GuildLib.GuildResult" }, { value = 105, name = "invalid_member_note", evidence = "lua.GuildLib.GuildResult" }, { value = 106, name = "insufficent_members", evidence = "lua.GuildLib.GuildResult" }, { value = 107, name = "not_a_war_party", evidence = "lua.GuildLib.GuildResult" }, { value = 108, name = "requires_achievement", evidence = "lua.GuildLib.GuildResult" }, { value = 109, name = "not_a_valid_war_party_item", evidence = "lua.GuildLib.GuildResult" }, { value = 110, name = "invalid_guild_recruit_description", evidence = "lua.GuildLib.GuildResult" }, { value = 111, name = "unusable_guild_recruit_description", evidence = "lua.GuildLib.GuildResult" }, { value = 112, name = "invalid_guild_info", evidence = "lua.GuildLib.GuildResult" }, { value = 113, name = "not_enough_credits", evidence = "lua.GuildLib.GuildResult" }, { value = 115, name = "cannot_delete_default_ranks", evidence = "lua.GuildLib.GuildResult" }, { value = 116, name = "duplicate_rank_name", evidence = "lua.GuildLib.GuildResult" }, { value = 117, name = "invite_sent", evidence = "lua.GuildLib.GuildResult" }, { value = 118, name = "bank_tab_invalid_permissions", evidence = "lua.GuildLib.GuildResult" }, { value = 119, name = "busy", evidence = "lua.GuildLib.GuildResult" }, { value = 120, name = "perk_is_already_active", evidence = "lua.GuildLib.GuildResult" }, { value = 121, name = "cannot_create_while_in_queue", evidence = "lua.GuildLib.GuildResult" }, { value = 122, name = "privilege_restricted", evidence = "lua.GuildLib.GuildResult" }, { value = 123, name = "at_max_community_count", evidence = "lua.GuildLib.GuildResult" }, { value = 124, name = "must_be_homeowner", evidence = "lua.GuildLib.GuildResult" }, { value = 125, name = "character_not_a_homeowner", evidence = "lua.GuildLib.GuildResult" }, { value = 126, name = "rename_not_available", evidence = "lua.GuildLib.GuildResult" }, { value = 127, name = "invite_restricted_no_entitlement", evidence = "lua.GuildLib.GuildResult" }, { value = 128, name = "exceeds_money_trade_limit", evidence = "lua.GuildLib.GuildResult" } ] },
+]
+
+[[message]]
+id = 0x04CA
+name = "guild_result_notice_second"
+direction = "server_to_client"
+evidence = "opcode.0x4ca"
+summary = "a second message that shares the reader and handler of 0x4c9 (same fields, same event); what makes the client's server send this id rather than 0x4c9 was not traced"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140091e50", named_by = "opcode.0x4ca" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140091e50", named_by = "opcode.0x4ca" },
+  { name = "rank_index", kind = "unsigned", bits = 32, evidence = "0x140091e50", named_by = "opcode.0x4ca" },
+  { name = "name", kind = "wide_text", evidence = "0x140091e50", named_by = "opcode.0x4ca" },
+  { name = "result", kind = "unsigned", bits = 8, evidence = "0x140091e50", named_by = "lua.GuildLib.GuildResult", values_type = "GuildResult", values = [ { value = 0, name = "success", evidence = "lua.GuildLib.GuildResult" }, { value = 1, name = "at_max_guild_count", evidence = "lua.GuildLib.GuildResult" }, { value = 2, name = "invalid_emblem_selected", evidence = "lua.GuildLib.GuildResult" }, { value = 3, name = "invalid_guild_name", evidence = "lua.GuildLib.GuildResult" }, { value = 4, name = "not_in_a_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 5, name = "rank_lacks_sufficient_permissions", evidence = "lua.GuildLib.GuildResult" }, { value = 6, name = "unknown_character", evidence = "lua.GuildLib.GuildResult" }, { value = 7, name = "character_cannot_join_more_guilds", evidence = "lua.GuildLib.GuildResult" }, { value = 8, name = "character_already_has_a_guild_invite", evidence = "lua.GuildLib.GuildResult" }, { value = 9, name = "character_invited", evidence = "lua.GuildLib.GuildResult" }, { value = 10, name = "guildmaster_cannot_leave_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 11, name = "character_not_in_your_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 12, name = "cannot_kick_higher_or_equal_ranked_member", evidence = "lua.GuildLib.GuildResult" }, { value = 13, name = "kicked_member", evidence = "lua.GuildLib.GuildResult" }, { value = 14, name = "no_pending_invites", evidence = "lua.GuildLib.GuildResult" }, { value = 15, name = "pending_invite_expired", evidence = "lua.GuildLib.GuildResult" }, { value = 16, name = "cannot_promote_member_above_your_rank", evidence = "lua.GuildLib.GuildResult" }, { value = 17, name = "promoted_to_guild_master", evidence = "lua.GuildLib.GuildResult" }, { value = 18, name = "promoted_member", evidence = "lua.GuildLib.GuildResult" }, { value = 19, name = "can_only_demote_lower_ranked_members", evidence = "lua.GuildLib.GuildResult" }, { value = 20, name = "member_is_already_lowest_rank", evidence = "lua.GuildLib.GuildResult" }, { value = 21, name = "demoted_member", evidence = "lua.GuildLib.GuildResult" }, { value = 22, name = "invalid_rank", evidence = "lua.GuildLib.GuildResult" }, { value = 23, name = "invalid_rank_name", evidence = "lua.GuildLib.GuildResult" }, { value = 24, name = "can_only_delete_empty_ranks", evidence = "lua.GuildLib.GuildResult" }, { value = 25, name = "vote_already_in_progress", evidence = "lua.GuildLib.GuildResult" }, { value = 26, name = "already_cast_a_vote", evidence = "lua.GuildLib.GuildResult" }, { value = 27, name = "invalid_election", evidence = "lua.GuildLib.GuildResult" }, { value = 28, name = "vote_failed_to_pass", evidence = "lua.GuildLib.GuildResult" }, { value = 29, name = "no_vote_in_progress", evidence = "lua.GuildLib.GuildResult" }, { value = 30, name = "member_already_guild_master", evidence = "lua.GuildLib.GuildResult" }, { value = 31, name = "vote_started", evidence = "lua.GuildLib.GuildResult" }, { value = 32, name = "invite_accepted", evidence = "lua.GuildLib.GuildResult" }, { value = 33, name = "invite_declined", evidence = "lua.GuildLib.GuildResult" }, { value = 34, name = "guild_name_unavailable", evidence = "lua.GuildLib.GuildResult" }, { value = 35, name = "guild_disbanded", evidence = "lua.GuildLib.GuildResult" }, { value = 36, name = "rank_modified", evidence = "lua.GuildLib.GuildResult" }, { value = 37, name = "rank_created", evidence = "lua.GuildLib.GuildResult" }, { value = 38, name = "rank_deleted", evidence = "lua.GuildLib.GuildResult" }, { value = 39, name = "unable_to_process", evidence = "lua.GuildLib.GuildResult" }, { value = 40, name = "member_quit", evidence = "lua.GuildLib.GuildResult" }, { value = 41, name = "voted", evidence = "lua.GuildLib.GuildResult" }, { value = 42, name = "vote_passed", evidence = "lua.GuildLib.GuildResult" }, { value = 43, name = "guild_loading", evidence = "lua.GuildLib.GuildResult" }, { value = 44, name = "kicked_you", evidence = "lua.GuildLib.GuildResult" }, { value = 45, name = "can_only_modify_ranks_below_yours", evidence = "lua.GuildLib.GuildResult" }, { value = 46, name = "you_quit", evidence = "lua.GuildLib.GuildResult" }, { value = 47, name = "you_joined", evidence = "lua.GuildLib.GuildResult" }, { value = 48, name = "rank_renamed", evidence = "lua.GuildLib.GuildResult" }, { value = 49, name = "member_online", evidence = "lua.GuildLib.GuildResult" }, { value = 50, name = "member_offline", evidence = "lua.GuildLib.GuildResult" }, { value = 51, name = "cannot_invite_guild_full", evidence = "lua.GuildLib.GuildResult" }, { value = 52, name = "vote_too_recent_to_have_another", evidence = "lua.GuildLib.GuildResult" }, { value = 53, name = "not_in_that_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 54, name = "invalid_flags", evidence = "lua.GuildLib.GuildResult" }, { value = 55, name = "at_max_circle_count", evidence = "lua.GuildLib.GuildResult" }, { value = 56, name = "emblem_changed", evidence = "lua.GuildLib.GuildResult" }, { value = 57, name = "emblem_color_changed", evidence = "lua.GuildLib.GuildResult" }, { value = 58, name = "standard_changed", evidence = "lua.GuildLib.GuildResult" }, { value = 59, name = "not_a_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 60, name = "invalid_standard", evidence = "lua.GuildLib.GuildResult" }, { value = 61, name = "you_created", evidence = "lua.GuildLib.GuildResult" }, { value = 62, name = "max_war_party_count", evidence = "lua.GuildLib.GuildResult" }, { value = 63, name = "vendor_out_of_range", evidence = "lua.GuildLib.GuildResult" }, { value = 64, name = "not_a_bank_tab", evidence = "lua.GuildLib.GuildResult" }, { value = 65, name = "banker_out_of_range", evidence = "lua.GuildLib.GuildResult" }, { value = 66, name = "no_bank", evidence = "lua.GuildLib.GuildResult" }, { value = 67, name = "bank_tab_already_loaded", evidence = "lua.GuildLib.GuildResult" }, { value = 68, name = "no_bank_item_selected", evidence = "lua.GuildLib.GuildResult" }, { value = 69, name = "bank_item_moved", evidence = "lua.GuildLib.GuildResult" }, { value = 70, name = "rank_lacks_rank_rename_permission", evidence = "lua.GuildLib.GuildResult" }, { value = 71, name = "invalid_bank_tab_name", evidence = "lua.GuildLib.GuildResult" }, { value = 72, name = "cannot_withdraw_bank_item", evidence = "lua.GuildLib.GuildResult" }, { value = 73, name = "bank_tab_not_loaded", evidence = "lua.GuildLib.GuildResult" }, { value = 74, name = "cannot_deposit_bank_item", evidence = "lua.GuildLib.GuildResult" }, { value = 75, name = "max_arena_team_count", evidence = "lua.GuildLib.GuildResult" }, { value = 76, name = "already_a_member", evidence = "lua.GuildLib.GuildResult" }, { value = 77, name = "bank_tab_withdraws_exceeded", evidence = "lua.GuildLib.GuildResult" }, { value = 78, name = "bank_tab_not_visible", evidence = "lua.GuildLib.GuildResult" }, { value = 79, name = "bank_tab_does_not_accept_deposits", evidence = "lua.GuildLib.GuildResult" }, { value = 80, name = "bank_tab_requires_authenticator", evidence = "lua.GuildLib.GuildResult" }, { value = 81, name = "bank_tab_cannot_withdraw", evidence = "lua.GuildLib.GuildResult" }, { value = 82, name = "insufficient_influence", evidence = "lua.GuildLib.GuildResult" }, { value = 83, name = "requires_prereq", evidence = "lua.GuildLib.GuildResult" }, { value = 84, name = "bank_tab_bought", evidence = "lua.GuildLib.GuildResult" }, { value = 85, name = "exceeded_money_withdraw_limit_today", evidence = "lua.GuildLib.GuildResult" }, { value = 86, name = "insufficient_money_in_guild", evidence = "lua.GuildLib.GuildResult" }, { value = 87, name = "insufficient_money_on_character", evidence = "lua.GuildLib.GuildResult" }, { value = 88, name = "not_enough_renown", evidence = "lua.GuildLib.GuildResult" }, { value = 89, name = "invalid_emblem_color_selected", evidence = "lua.GuildLib.GuildResult" }, { value = 90, name = "cannot_disband_team_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 91, name = "cannot_leave_team_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 92, name = "cannot_remove_from_team_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 93, name = "insufficient_war_coins", evidence = "lua.GuildLib.GuildResult" }, { value = 94, name = "perk_does_not_exist", evidence = "lua.GuildLib.GuildResult" }, { value = 95, name = "perk_is_already_unlocked", evidence = "lua.GuildLib.GuildResult" }, { value = 96, name = "requires_perk_purchase", evidence = "lua.GuildLib.GuildResult" }, { value = 97, name = "perk_not_activateable", evidence = "lua.GuildLib.GuildResult" }, { value = 98, name = "cannot_modify_residence_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 99, name = "not_high_enough_level", evidence = "lua.GuildLib.GuildResult" }, { value = 100, name = "generic_active_game_failure", evidence = "lua.GuildLib.GuildResult" }, { value = 101, name = "cannot_change_ranks_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 102, name = "cannot_change_permissions_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 103, name = "cannot_edit_bank_with_active_game", evidence = "lua.GuildLib.GuildResult" }, { value = 104, name = "invalid_message_of_the_day", evidence = "lua.GuildLib.GuildResult" }, { value = 105, name = "invalid_member_note", evidence = "lua.GuildLib.GuildResult" }, { value = 106, name = "insufficent_members", evidence = "lua.GuildLib.GuildResult" }, { value = 107, name = "not_a_war_party", evidence = "lua.GuildLib.GuildResult" }, { value = 108, name = "requires_achievement", evidence = "lua.GuildLib.GuildResult" }, { value = 109, name = "not_a_valid_war_party_item", evidence = "lua.GuildLib.GuildResult" }, { value = 110, name = "invalid_guild_recruit_description", evidence = "lua.GuildLib.GuildResult" }, { value = 111, name = "unusable_guild_recruit_description", evidence = "lua.GuildLib.GuildResult" }, { value = 112, name = "invalid_guild_info", evidence = "lua.GuildLib.GuildResult" }, { value = 113, name = "not_enough_credits", evidence = "lua.GuildLib.GuildResult" }, { value = 115, name = "cannot_delete_default_ranks", evidence = "lua.GuildLib.GuildResult" }, { value = 116, name = "duplicate_rank_name", evidence = "lua.GuildLib.GuildResult" }, { value = 117, name = "invite_sent", evidence = "lua.GuildLib.GuildResult" }, { value = 118, name = "bank_tab_invalid_permissions", evidence = "lua.GuildLib.GuildResult" }, { value = 119, name = "busy", evidence = "lua.GuildLib.GuildResult" }, { value = 120, name = "perk_is_already_active", evidence = "lua.GuildLib.GuildResult" }, { value = 121, name = "cannot_create_while_in_queue", evidence = "lua.GuildLib.GuildResult" }, { value = 122, name = "privilege_restricted", evidence = "lua.GuildLib.GuildResult" }, { value = 123, name = "at_max_community_count", evidence = "lua.GuildLib.GuildResult" }, { value = 124, name = "must_be_homeowner", evidence = "lua.GuildLib.GuildResult" }, { value = 125, name = "character_not_a_homeowner", evidence = "lua.GuildLib.GuildResult" }, { value = 126, name = "rename_not_available", evidence = "lua.GuildLib.GuildResult" }, { value = 127, name = "invite_restricted_no_entitlement", evidence = "lua.GuildLib.GuildResult" }, { value = 128, name = "exceeds_money_trade_limit", evidence = "lua.GuildLib.GuildResult" } ] },
+]
+
+[[message]]
+id = 0x04C5
+name = "guild_ranks"
+direction = "server_to_client"
+evidence = "opcode.0x4c5"
+summary = "the ten rank slots of a guild: its identity and ten ranks; the client replaces the guild's ranks and raises GuildChange"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_1", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_2", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_3", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_4", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_5", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_6", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_7", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_8", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_9", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+  { name = "rank_10", kind = "record", record = "guild_rank", evidence = "0x140092230", named_by = "opcode.0x4c5" },
+]

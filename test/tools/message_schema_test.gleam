@@ -847,6 +847,25 @@ pub fn the_reader_knows_records_counted_by_an_earlier_unsigned_field_test() -> N
     ]
 }
 
+pub fn an_array_after_records_counted_by_a_field_may_take_its_count_from_them_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 0x497 writes a count, the guilds, then the player's member records and the bank states with
+  // one for each guild: the arrays after the counted records take their length from them.
+  assert field_kinds(union_schema(
+      variants: flag_and_pair,
+      fields: records_counted_by_a_field
+        <> "\n  { name = \"others\", kind = \"array\", counted_by = \"pairs\", element = \"planted_pair\", evidence = \"x\" },",
+    ))
+    == [
+      Unsigned(bits: 32, values: None),
+      ArrayOfRecordCountedByField(
+        count_field: "how_many",
+        record: "planted_pair",
+      ),
+      ArrayOfRecordCountedBy(counted_by: "pairs", record: "planted_pair"),
+    ]
+}
+
 pub fn records_counted_by_a_field_that_is_missing_or_not_unsigned_are_refused_test() -> Nil {
   use <- owned_test.run(5000)
   assert message_schema.parse(union_schema(

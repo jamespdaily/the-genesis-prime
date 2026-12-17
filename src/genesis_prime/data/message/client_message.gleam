@@ -93,6 +93,13 @@ import genesis_prime/data/message/group_leave.{type GroupLeave}
 import genesis_prime/data/message/group_promote.{type GroupPromote}
 import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
+import genesis_prime/data/message/guild_invite_response.{
+  type GuildInviteResponse,
+}
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
+import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
@@ -271,6 +278,9 @@ pub type ClientMessage {
   GroupKick(message: GroupKick)
   GroupPromote(message: GroupPromote)
   GroupRequestAnswer(message: GroupRequestAnswer)
+  GuildRegister(message: GuildRegister)
+  GuildInviteResponse(message: GuildInviteResponse)
+  GuildOperationRequest(message: GuildOperationRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -559,6 +569,21 @@ pub fn decode(
     0x0446 -> decoded(body, message_id, group_promote.decode, GroupPromote)
     0x0453 ->
       decoded(body, message_id, group_request_answer.decode, GroupRequestAnswer)
+    0x0481 -> decoded(body, message_id, guild_register.decode, GuildRegister)
+    0x0490 ->
+      decoded(
+        body,
+        message_id,
+        guild_invite_response.decode,
+        GuildInviteResponse,
+      )
+    0x04B1 ->
+      decoded(
+        body,
+        message_id,
+        guild_operation_request.decode,
+        GuildOperationRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -682,6 +707,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     GroupKick(message:) -> group_kick.encode(message)
     GroupPromote(message:) -> group_promote.encode(message)
     GroupRequestAnswer(message:) -> group_request_answer.encode(message)
+    GuildRegister(message:) -> guild_register.encode(message)
+    GuildInviteResponse(message:) -> guild_invite_response.encode(message)
+    GuildOperationRequest(message:) -> guild_operation_request.encode(message)
   }
 }
 
@@ -796,6 +824,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     GroupKick(..) -> group_kick.message_id
     GroupPromote(..) -> group_promote.message_id
     GroupRequestAnswer(..) -> group_request_answer.message_id
+    GuildRegister(..) -> guild_register.message_id
+    GuildInviteResponse(..) -> guild_invite_response.message_id
+    GuildOperationRequest(..) -> guild_operation_request.message_id
   }
 }
 
@@ -910,6 +941,9 @@ pub fn name(message: ClientMessage) -> String {
     GroupKick(..) -> "group_kick"
     GroupPromote(..) -> "group_promote"
     GroupRequestAnswer(..) -> "group_request_answer"
+    GuildRegister(..) -> "guild_register"
+    GuildInviteResponse(..) -> "guild_invite_response"
+    GuildOperationRequest(..) -> "guild_operation_request"
   }
 }
 

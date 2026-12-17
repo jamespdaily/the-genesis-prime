@@ -69,6 +69,12 @@ import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/graphics_report.{GraphicsReport}
+import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
+import genesis_prime/data/message/guild_operation
+import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_register.{GuildRegister}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/group_invite.{GroupInvite}
 import genesis_prime/data/message/group_invite_response.{GroupInviteResponse}
 import genesis_prime/data/message/group_kick.{GroupKick}
@@ -643,6 +649,55 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       0x00E3,
       client_message.ClientDefaultAttack(message: ClientDefaultAttack(
         button_pressed: 1,
+      )),
+    ),
+    #(
+      0x0481,
+      client_message.GuildRegister(message: GuildRegister(
+        unit_id: 0x0A0B0C0D,
+        guild_type: 2,
+        name: "Moon",
+        master_rank_name: "Boss",
+        council_rank_name: "Mid",
+        member_rank_name: "Low",
+        standard: GuildStandard(
+          background_icon: GuildStandardPart(
+            part_id: 101,
+            color_1: 1,
+            color_2: 2,
+            color_3: 3,
+          ),
+          foreground_icon: GuildStandardPart(
+            part_id: 102,
+            color_1: 4,
+            color_2: 5,
+            color_3: 6,
+          ),
+          scan_lines: GuildStandardPart(
+            part_id: 103,
+            color_1: 7,
+            color_2: 8,
+            color_3: 9,
+          ),
+        ),
+        field_8: 0,
+      )),
+    ),
+    #(
+      0x0490,
+      client_message.GuildInviteResponse(message: GuildInviteResponse(
+        accepted: 1,
+      )),
+    ),
+    #(
+      0x04B1,
+      client_message.GuildOperationRequest(message: GuildOperationRequest(
+        realm_id: 1,
+        guild_id: 7,
+        field_3: 0,
+        field_4: 0,
+        name: "Ann",
+        operation: guild_operation.Invite,
       )),
     ),
     #(
