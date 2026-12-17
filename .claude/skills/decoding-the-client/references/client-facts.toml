@@ -11643,10 +11643,10 @@ grade = "sure"
 name = "GetUnlockedBankBagSlots"
 
 ["0x1403a68e0"]
-statement = "Whether a held item is offered in the open trade (a guess at the list's meaning); delete sends nothing and a move is refused with PlayerBusy while it is."
-proof = "Saved C of 0x1403a68e0: returns 1 when the item's guid is in a list held by the game object, which 0x1403aecd0 also tests."
-grade = "guess"
-gap = "The list's writer is not read; the trade messages' handlers would settle it."
+statement = "Whether a held item is offered in the open trade: true when its guid matches an entry of the trade's item list (either side's entries, as message 0x18e added them). Delete sends nothing and a move is refused with PlayerBusy while it is."
+proof = "Saved C 0x1403a68e0 (e9b6b6af37d00314): with game object 0x6718 set, walks the list at record 0x18 (count at record 0x20) in steps of 0x50 bytes comparing entry 0x10 with the guid. The list's writer: HandleWorldMessage case 0x1403eca70 for message 0x18e appends there through 0x140718bd0; entry 0x10 is the item guid (record opcode.0x18e). 0x1403aecd0 also tests it."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the entry owner is not tested, so a partner's item with the same guid would also match (guids are unique per item, so this is not expected)."
 name = "IsItemInTrade"
 
 ["0x1403a6770"]
@@ -15298,10 +15298,10 @@ grade = "fairly sure"
 gap = "Read from the decompile only; the u32 at +8 is not named."
 
 ["opcode.0x18e"]
-statement = "Message 0x18e, world server to client: one trade window item, a 0x50-byte record: u32, u32, 18-bit item id, u64, u32, random-stat word (u64), rune slots (u32), the 4+3x10 value (u64), 18-bit category-143 id and five 32-bit float multipliers. The record is appended to the trade object and the Lua trade builder (itemTrading, bIsMine, nItemId, nQuantity) builds properties with a FIXED count of 5 multipliers and no list B, so they must be 1.0f."
-proof = "Registered in 0x1400a8190 (cc54e920d5411539, line 18), record 0x50, reader 0x1400aa2b0 (8eb22adb6de47956). Dispatch case 0x1403eca70 appends via 0x140718bd0 to (game+0x6718)+0x18. 0x14074b1d0 (49fd5a78aaad3411, param_2 an int pointer): param_2[10] rune slots, *(u64*)(param_2+0xc) = byte 0x30 split as 4+3x10, *(u64*)(param_2+8) = byte 0x20 the word (0 gives version 1, or 0 for Item2Family 1/2), count 5 with floats at +0x3c, then BuildItemProperties. Record offsets: u32 +0, u32 +4, item id +8, u64 +0x10, u32 +0x18, word +0x20, rune slots +0x28, value +0x30, category id +0x38, multipliers +0x3c."
+statement = "Message 0x18e (398), world server to client: one item added to the trade, a 0x50-byte record: entry id (u32, the nId the client passes back to RemoveItem; the server picks it), owner unit id (u32, the side that offers it; bIsMine when it is the player's), 18-bit item id, item guid (u64, the value the add check, IsItemInTrade and messages 0x194 and 0x195 compare), quantity (u32, nQuantity), random-stat word (u64), rune slots (u32), the 4+3x10 value (u64), 18-bit category-143 id and five 32-bit float multipliers. While a trade is open, accepted, and not both sides have committed, the client clears both commit flags, appends the record and raises P2PTradeChange; otherwise it drops it. The Lua trade builder builds properties with a FIXED count of 5 multipliers and no list B, so they must be 1.0f."
+proof = "Registered in 0x1400a8190 (cc54e920d5411539, line 18), record 0x50, reader 0x1400aa2b0 (8eb22adb6de47956). Dispatch case 0x1403eca70 appends via 0x140718bd0 to (game+0x6718)+0x18. 0x14074b1d0 (49fd5a78aaad3411, param_2 an int pointer): param_2[10] rune slots, *(u64*)(param_2+0xc) = byte 0x30 split as 4+3x10, *(u64*)(param_2+8) = byte 0x20 the word (0 gives version 1, or 0 for Item2Family 1/2), count 5 with floats at +0x3c, then BuildItemProperties. Record offsets: u32 +0, u32 +4, item id +8, u64 +0x10, u32 +0x18, word +0x20, rune slots +0x28, value +0x30, category id +0x38, multipliers +0x3c. Field names: 0x14074b1d0 names +0 'nId' (bytes at 0x1409f9544), compares +4 with the player's unit id for 'bIsMine', and names +0x18 'nQuantity'; the add check 0x1403adc30 compares entry +4 with the side and entry +0x10 with the item guid; RemoveItem's sender 0x1403a6c50 finds the entry by +0 and sends +0x10 in 0x194; the 0x195 case 0x1403a6f10 removes by +0x10. The case's tests (game+0x6718, its +0x10 accepted word, the +4 and +0xc commit words) are read from HandleWorldMessage's saved C."
 grade = "fairly sure"
-gap = "The fields at +0, +4, +0x10 and +0x18 are not named (probably side, slot, guid, count). No client sender of 0x18e was found."
+gap = "Read from Ghidra's decompile. That +0x10 holds the same guid the client sent in 0x18d is read from the client comparing them, not from a recording. The server chooses the entry id; the client only needs it unique among the trade's entries."
 
 ["0x140099c90"]
 statement = "Reads one auction item record: seven u64, the 18-bit item id, a u32, the 18-bit category-143 id, a 3-bit multiplier count and that many 32-bit floats, the random-stat word (u64), rune slots (u32), the 4+3x10 value (u64) and a u32. Used by the readers of 0x565, 0x64d, 0x560, 0x6dd and 0x563. The Lua ItemAuction builder 0x1406a1530 builds properties from the word, the counted multipliers, the 18-bit id, the rune slots and the 4+3x10 value."
@@ -22967,3 +22967,292 @@ grade = "sure"
 statement = "Text rule 13 is GameLib.CodeEnumUserText.ChatCustomChannelPassword: 0 to 20 UTF-16 units, empty allowed (flag 0x80), spaces allowed, no line breaks. Nothing in the client checks it: no sender and no UI Lua file uses it."
 proof = "InitTextRules 0x1403e0b60: 0x1403e0f93 mov dword ptr [0x140c89868], 0x80; 0x1403e0f9d mov qword ptr [0x140c89870], rbx (0: 0x1403e0cce xor ebx, ebx, and no later write to rbx before the store); 0x1403e0fa4 mov qword ptr [0x140c89878], 0x15. No saved-C CheckTextRule call passes 13; grep of ~/.genesis-prime/client-files/UI for ChatCustomChannelPassword finds none."
 grade = "sure"
+
+["RewardPropertyPremiumModifier.Trading"]
+statement = "The client's own rows for the Trading reward property (14, data 0, an integer property): under the Hybrid premium system one row gives 1 from tier 0 up (row 60); under the VIP system one row gives 1 from tier 1 up (row 63). No row gives Trading at VIP tier 0, so by the client's own rows a VIP tier 0 player has no Trading value and P2PTrading.CanInitiateTrade answers MissingEntitlement (19) for that player."
+proof = "gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=14: row 60 (premiumSystemEnum 1, tier 0, rewardPropertyData 0, modifierValueInt 1, flags 1) and row 63 (premiumSystemEnum 2, tier 1, rewardPropertyData 0, modifierValueInt 1, flags 1); no other row names 14. gleam run -m tools/table_rows -- RewardProperty 14: rewardModifierValueTypeEnum 1. How rows become values (flags bit 1 counts for each higher tier, the system kept by gmode): record RewardPropertyPremiumModifier.rewardPropertyId. The reader of the value: HasTradingRewardProperty 0x1403a6930."
+grade = "fairly sure"
+gap = "The rows are read and the tier rule comes from the record named; that the server's own 0x92c is the only source of the client's map is from record 0x1403a6930. Whether retail sent Trading to VIP tier 0 players regardless of the rows is not in the client."
+
+["RewardPropertyPremiumModifier.MoneyTradeLimit"]
+statement = "The client's own rows for the MoneyTradeLimit reward property (20, data 0, an integer property): under the VIP premium system tier 0 has 10,000,000 (row 66, that tier only) and tier 1 and up have 15,000,000 (row 123); the Hybrid system has no row. The property's presence only switches the client's money offer check on: the cap the check compares against is the money trade limit of messages 0x25e and 0x919, not this value (record 0x1403b5040)."
+proof = "gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=20: row 66 (premiumSystemEnum 2, tier 0, rewardPropertyData 0, modifierValueInt 10000000, flags 0) and row 123 (premiumSystemEnum 2, tier 1, rewardPropertyData 0, modifierValueInt 15000000, flags 1); no row with premiumSystemEnum 1. gleam run -m tools/table_rows -- RewardProperty 20: rewardModifierValueTypeEnum 1. Tier rule: record RewardPropertyPremiumModifier.rewardPropertyId. The money offer check: SetMoney's sender 0x1403a6ce0 and 0x1403b5040."
+grade = "fairly sure"
+gap = "The rows are read; the tier rule comes from the record named. The units of the values (copper) are taken from GetMoneyTradeLimit returning a Money object of type credits; no reader compares the property's own value to an amount."
+
+["0x1403b5040"]
+statement = "Says whether the player has the MoneyTradeLimit reward property: true only when the reward property map holds MoneyTradeLimit (20, data 0) as an integer with a value other than 0. It mirrors HasTradingRewardProperty. The value itself is never read here: callers then compare against the money trade limit set by message 0x25e or 0x919."
+proof = "Saved C 0x1403b5040 (8eb22adb6de47956): a search of the tree at game object 0x1c00 for key 0x14 (20) with data word 0, then the node's type word == 1 and value word != 0; the same shape as 0x1403a6930. Callers read: SetMoney's sender 0x1403a6ce0 and GetMoneyTradeLimit 0x1406f7d60."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile, not instruction by instruction; the full caller list was not taken (call_paths.py and client_trace.py need ~/.genesis-prime/env.sh, which this decode may not read)."
+name = "HasMoneyTradeLimitRewardProperty"
+
+["0x1406f7d60"]
+statement = "The Lua function GameLib.GetMoneyTradeLimit(): nil when the player lacks the MoneyTradeLimit reward property; otherwise a Money object of credits holding the money trade limit last set by message 0x25e (on world entry) or 0x919 (kind 0x1e). trading.lua's OnMoneyTradeLimitChanged sets the cash field's cap to it and does nothing on nil."
+proof = "Saved C 0x1406f7d60 (8eb22adb6de47956): 0x1403b5040 == 0 pushes nil (type 0); else the u64 at game object 0x1670 with type word 1, as 'Game.Money'. Named by the pair at bytes at 0x140b72990: name 0x140b42788 'GetMoneyTradeLimit', function 0x1406f7d60 (a scratch read of the exe's bytes). Writers of game object 0x1670: HandleMessage025E 0x1403b5f80 (the body's money trade limit, record opcode.0x25e) and 0x1403c70e0 (0x919 kind 0x1e, raises MoneyTradeLimitChanged, record opcode.0x919). trading.lua lines 499 to 509."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the library the pair belongs to is taken from trading.lua's call GameLib.GetMoneyTradeLimit, not from the registration."
+name = "GetMoneyTradeLimit"
+
+["0x1403a6ce0"]
+statement = "Sends message 0x197 (the player's money offer in the open trade) after the client's own checks: a trade must be open; an amount equal to the current offer succeeds and sends nothing; the amount must be at most the player's credits; when the player has the MoneyTradeLimit reward property the amount must also be at most the money trade limit from message 0x25e or 0x919; the partner unit must be found, and both the player and the partner must be players with the same realm value. Any failure returns an error and sends nothing. The amount is taken as 32 bits and sent as a 64-bit value. So a server that sends MoneyTradeLimit while its 0x25e money trade limit is 0 makes the client refuse every money offer without a message."
+proof = "Saved C 0x1403a6ce0 (8eb22adb6de47956): game object 0x6718 == 0 -> 0x80004005; the current offer is record 0x28 (initiator) or 0x30 (target) by the player's unit id; equal -> 0; amount <= u64 at game object 0x15f8 (credits); 0x1403b5040 != 0 -> amount <= u64 at game object 0x1670; FindUnit on the partner id; unit type 0x14 or 0x17 for each, then the words at unit 0x1a0 must be equal; SendWorldMessage(0x197, amount). Objdump: 0x1403a6d3d mov ebp, edx (the amount argument zero-extended from 32 bits). Caller: Lua SetMoney 0x14074b0c0 (pushes a boolean of success). The message: 0x197 registered in 0x14006c290 (73a2c399c3faf4ef, line 376), size 8, WriteUint64Body."
+grade = "fairly sure"
+gap = "The word at unit 0x1a0 is read as the realm from P2PTradeError 16 DifferentRealms; its writer is not read. The Lua SetMoney's conversion of its Money argument to the 32-bit amount (0x1400f26a0) is not read."
+name = "SendTradeMoney"
+
+["opcode.0x197"]
+statement = "Message 0x197 (407), client to world server: set the player's money offer in the open trade. Body: one u64 amount in copper (the client sends at most a 32-bit value). Sent only by SetMoney's sender after its own checks (record 0x1403a6ce0); trading.lua also clamps the amount to the player's credits and, on un-commit, sets it to 0 first."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 376): id 0x197, size 8, WriteUint64Body. Sender: 0x1403a6ce0 (8eb22adb6de47956), SendWorldMessage(0x197, &amount). trading.lua OnCashAmountChanged (lines 465 to 480) and OnCommitCancel (lines 452 to 461)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. Not seen in any recorded sitting (the investigator's search of 83 sittings found only 0x18f among the trade messages)."
+
+["opcode.0x198"]
+statement = "Message 0x198 (408), world server to client: a trade money offer changed. Body: u32 unit id of the side that offers, then a u64 amount. When a trade is open, accepted, and not both sides have committed, the client clears both commit flags, stores the amount as the initiator's offer when the unit id is the initiator's or as the target's when it is the target's, and raises P2PTradeChange. Otherwise it does nothing."
+proof = "Registration in 0x1400a8190 (cc54e920d5411539, line 19): id 0x198, record 0x10, writer 0x1400aa3e0, reader 0x140098280. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403ecad4 checks game object 0x6718, its accepted word, the two commit words, then sets record 0x28 or 0x30 by unit id and raises P2PTradeChange."
+grade = "fairly sure"
+gap = "The case was read from the saved C of HandleWorldMessage, not instruction by instruction. A unit id that is neither side is dropped after both commits are cleared."
+
+["0x140098280"]
+statement = "Reads message 0x198's body: a 32-bit unit id, then a u64 amount."
+proof = "Saved C 0x140098280 (8eb22adb6de47956). Objdump: 0x1400982a5 mov r8d, 0x20; 0x1400982ae call 0x14006c090 (ReadBits32, 32 bits into record 0); 0x1400982b7 lea rdx, [rbx + 0x8]; 0x1400982be call 0x14006c120 (u64 into record 8)."
+grade = "fairly sure"
+gap = "0x14006c120 is taken as the u64 reader by its use for 8-byte fields in other readers; it has no record of its own."
+name = "ReadMessage0198Body"
+
+["opcode.0x192"]
+statement = "Message 0x192 (402), client to world server: invite a player to trade. Body: one u32, the partner's unit id. The client sends it only when the partner is a player unit, the player has the Trading reward property, and P2PTrading's trade checks pass (no trade open, not riding, within 6 m, neither in combat nor dead). It then holds its own trade record with itself as initiator."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 371): id 0x192, size 4, WriteUint32Body. Sender: 0x1403a6a40 (73a2c399c3faf4ef), called by Lua InitiateTrade 0x14074ada0 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting. Read from Ghidra's decompile and the instructions named in record 0x1403a6a40."
+
+["0x1403a6a40"]
+statement = "Begins a trade with a unit: returns P2PTradeError NoTarget (3) when the unit is missing or not a player, MissingEntitlement (19) without the Trading reward property, the trade checks' error (2, 3, 4, 7, 8, 10 or 11), or Params (1) when either unit id is 0. Otherwise it makes the trade record (the player as initiator, the partner as target, nothing accepted) and sends message 0x192 with the partner's unit id, then returns Ok (0)."
+proof = "Saved C 0x1403a6a40 (73a2c399c3faf4ef). Objdump: FindUnit 0x1403d90d0 called with the partner id; 0x1403a6a6c cmp dword ptr [rax + 0x80], 0x14 (player type) -> 3; HasTradingRewardProperty 0x1403a6930 == 0 -> 0x13; 0x1403ad990 (8eb22adb6de47956) for 2, 3, 4 and then 0x1403ada10 for 7, 8, 10, 11 (record 0x14074acc0); a 0x40-byte record at game object 0x6718 with 0 = own unit id, 8 = partner id; 0x1405598d0 on game object 0x70b0; SendWorldMessage(0x192, partner id). Caller: Lua InitiateTrade 0x14074ada0 (8eb22adb6de47956), which passes the unit's id and returns 3 when it finds no unit."
+grade = "fairly sure"
+gap = "What 0x1405598d0 does on game object 0x70b0 is not read (it is also called by AcceptInvite)."
+name = "BeginTrade"
+
+["0x14074ada0"]
+statement = "The Lua function P2PTrading.InitiateTrade(unit): returns a P2PTradeError number; NoTarget (3) when the unit is not found, otherwise the result of beginning the trade (record 0x1403a6a40), which sends message 0x192 on Ok."
+proof = "Saved C 0x14074ada0 (8eb22adb6de47956): FindUnit on the argument, then 0x1403a6a40 with the unit's id. Named by the pair in P2PTrading's function table at 0x140b753a0 (scratch luatab.py)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "P2PTrading.InitiateTrade"
+
+["opcode.0x193"]
+statement = "Message 0x193 (403), world server to client: a trade invite. Body: one u32, the inviter's unit id. The client makes a fresh trade record with the inviter as initiator and itself as target, replacing any record it held, and raises the Lua event P2PTradeInvite with the inviter's id; a 0 inviter id or no player unit is refused."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 509): id 0x193, record 4, reader ReadMessage0591Body 0x14007ab50 (one 32-bit value). HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403eca5e calls 0x1403a6e60."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. Not seen in any recorded sitting."
+
+["0x1403a6e60"]
+statement = "Handles a trade invite (message 0x193): makes a fresh trade record with the inviter as initiator and the player as target, nothing accepted or committed, and stores it as the open trade without freeing or checking an earlier one; fails when the inviter id or the player's unit id is 0; otherwise raises P2PTradeInvite with the inviter's id. So a server must not send 0x193 to a player who is already in a trade or invited."
+proof = "Saved C 0x1403a6e60 (2580df99bb1ce2aa): AllocMemory(0x40), fields zeroed, stored at game object 0x6718 before any test; player unit id at game object 0x78 then 8; body word 0; either 0 -> 0x80004005; record 8 = own id, record 0 = inviter; RaiseUiEvent(.., 'P2PTradeInvite', .., inviter id)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. The earlier record, if any, is overwritten without a free (read from the absence of a free in this function)."
+name = "HandleTradeInvite"
+
+["opcode.0x18c"]
+statement = "Message 0x18c (396), client to world server: accept the trade invite. Body: empty. Sent by P2PTrading.AcceptInvite when the player holds an invite (a trade record whose initiator is not the player) and has the Trading reward property. The client does not mark the trade accepted itself; result code 3 from the server does."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 373): id 0x18c, size 1, SizeEmptyBody and WriteEmptyBody. Sender: Lua AcceptInvite 0x14074ae30 (73a2c399c3faf4ef)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting."
+
+["0x14074ae30"]
+statement = "The Lua function P2PTrading.AcceptInvite(): when the player holds an invite and has the Trading reward property, sends message 0x18c (empty); otherwise sends nothing."
+proof = "Saved C 0x14074ae30 (73a2c399c3faf4ef): game object 0x6718 != 0 and record 0 != the player's unit id, HasTradingRewardProperty 0x1403a6930 != 0, 0x1405598d0 on game object 0x70b0, SendWorldMessage(0x18c). Named by the pair in P2PTrading's function table at 0x140b753a0 (scratch luatab.py)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "P2PTrading.AcceptInvite"
+
+["opcode.0x191"]
+statement = "Message 0x191 (401), client to world server: decline the trade invite. Body: empty. Sent by P2PTrading.DeclineInvite when the player holds an invite (a trade record whose initiator is not the player)."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 374): id 0x191, size 1, SizeEmptyBody and WriteEmptyBody. Sender: Lua DeclineInvite 0x14074aed0 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting. trading.lua also calls DeclineInvite right after CancelTrade when the crafting window closes (line 496), so a 0x191 with no invite held is not sent but a 0x18f may come first."
+
+["0x14074aed0"]
+statement = "The Lua function P2PTrading.DeclineInvite(): when the player holds an invite, sends message 0x191 (empty)."
+proof = "Saved C 0x14074aed0 (8eb22adb6de47956): game object 0x6718 != 0 and record 0 != the player's unit id, SendWorldMessage(0x191). Named by the pair in P2PTrading's function table at 0x140b753a0 (scratch luatab.py)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "P2PTrading.DeclineInvite"
+
+["opcode.0x196"]
+statement = "Message 0x196 (406), world server to client: a trade result. Body: a 5-bit result code (P2PTrading.P2PTradeResultCode, 0 to 18), then a 1-bit end flag. The codes name sides absolutely (initiator or target), not the receiver, so both clients can get the same code. A set end flag ends the client's trade (P2PCancelTrade). The client's handling per code is record 0x1403a6fa0."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 511): id 0x196, record 8, reader 0x14008e730. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403ecb16 calls 0x1403a6fa0 with the code and the flag. Code names: P2PTrading's registration 0x14074be90."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile and the instructions in the records named. Not seen in any recorded sitting."
+
+["0x14008e730"]
+statement = "Reads message 0x196's body: a 5-bit result code, then a 1-bit end flag."
+proof = "Saved C 0x14008e730 (8eb22adb6de47956). Objdump: 0x14008e755 mov r8d, 0x5; 0x14008e75e call 0x14006c090 (ReadBits32 into record 0); 0x14008e767 lea rdx, [rbx + 0x4]; 0x14008e76b mov r8d, 0x1; 0x14008e774 call 0x14006c090 (into record 4)."
+grade = "sure"
+name = "ReadMessage0196Body"
+
+["0x1403a6fa0"]
+statement = "Handles a trade result (message 0x196). Codes above 18 skip to the event. Code 3 (PlayerAcceptedInvite) marks the trade accepted; 6 and 7 set and clear the initiator's commit, 8 and 9 the target's (each only while a trade is open). Code 11 (FinishedSuccess) adds the partner to the suggested friends and shows a success text. Codes 0, 1, 2, 4, 5, 10 and 12 to 17 show one error text; code 18 shows none. Every code then raises P2PTradeResult with the code. When the end flag is set it also raises P2PCancelTrade with the code and frees the trade. trading.lua answers 3 by opening the window (the initiator then adds its pending items), 4 with the decline notice, 6 and 8 with the commit indicator; P2PCancelTrade with 0 shows the error notice and with 17 'Trading_DisabledForThatPlayer'."
+proof = "Saved C 0x1403a6fa0 (73a2c399c3faf4ef). Objdump: 0x1403a6fba cmp eax, 0x12; 0x1403a6fbd ja 0x1403a710f (codes 0 to 18 through the 19-entry table at 0x1403a71a0). Code 3: record 0x10 = 1; 6/7: record 4 = 1/0; 8/9: record 0xc = 1/0; 11: FindUnit on the partner, 0x1405e2530 (game object 0x6838, the partner's unit 0x1a0 word and name), text 0x54ecb; the rest: GetLocalizedText 0x14034bdd0 of 0x54ed5 shown through 0x140003890 (DAT_140c658a0, 2). RaiseUiEvent 'P2PTradeResult' (0x140afb178); end flag: 'P2PCancelTrade' (0x140afb1a8), the item list and record freed, game object 0x6718 = 0. trading.lua OnP2PTradeResult and OnP2PCancelTrade (lines 290 to 326)."
+grade = "fairly sure"
+gap = "The texts 0x54ecb and 0x54ed5 were not read (client_files.py text needs the shell environment from ~/.genesis-prime/env.sh, which this decode may not read). That 0x1405e2530 adds a suggested friend is from its record name, not read here. Which code each side should get is not in the client: each client reads the codes the same way."
+name = "HandleTradeResult"
+
+["P2PTrading.P2PTradeResultCode"]
+statement = "The Lua enum of trade results, the codes of message 0x196: 0 ErrorInitiating, 1 PlayerLogOut, 2 PlayerCanceled, 3 PlayerAcceptedInvite, 4 PlayerDeclinedInvite, 5 MissingPlayer, 6 InitiatorCommitted, 7 InitiatorUnCommitted, 8 TargetCommitted, 9 TargetUnCommitted, 10 NothingToTrade, 11 FinishedSuccess, 12 DbFailedToInit, 13 DbFailed, 14 ErrorAddingItem, 15 ErrorRemovingItem, 16 TargetBusy, 17 TargetNotAllowedToTrade, 18 InviteFailedNoTrading (each name prefixed P2PTradeResultCode_)."
+proof = "Saved C 0x14074be90 (8eb22adb6de47956, P2PTrading's registration): each name ('P2PTradeResultCode_ErrorInitiating' at line 17 onward) is set after its number is pushed as a double; read by a scratch parse of that file pairing each pushed double with the following name."
+grade = "fairly sure"
+gap = "Read from the saved C only; not run."
+
+["0x14074be90"]
+statement = "Registers the Lua library P2PTrading: its functions, the enums P2PTradeResultCode (0 to 18) and P2PTradeError (0 to 21), and the constant kMaxTradeItems = 8, the most items one side may offer."
+proof = "Saved C 0x14074be90 (8eb22adb6de47956): line 11 FUN_140057020(.., 'P2PTrading', 0x140b753a0); the enum names follow from line 17; line 382 pushes the double 0x4020000000000000 (8.0) and line 386 names it 'kMaxTradeItems'. The check that enforces 8 is 0x1403adc30; trading.lua line 19 sets knMaxTradeItems = 8."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile only."
+name = "RegisterP2PTradingLib"
+
+["opcode.0x18d"]
+statement = "Message 0x18d (397), client to world server: offer an item in the open trade. Body: one u64, the item's guid. The client sends it only when its own check passes (record 0x1403adc30): the item is in the player's inventory, may be traded to that partner, is not already offered, and the player's side holds fewer than 8 items."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 375): id 0x18d, size 8, WriteUint64Body. Sender: 0x1403a6b50 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting."
+
+["0x1403a6b50"]
+statement = "Offers an item in the open trade: finds the item in the player's inventory and the partner unit, runs the add check (record 0x1403adc30), and on success sends message 0x18d with the item's guid; otherwise returns an error and sends nothing. Called by the bag window's button handler and the Lua P2PTrading.AddItem."
+proof = "Saved C 0x1403a6b50 (8eb22adb6de47956): 0x1403ac780 on game object 0xa0 finds the item; FindUnit on the partner; 0x1403adc30(record, own unit id, item guid from the item's function at slot 0x30, item, partner's unit 0x1a0 word); 0 -> SendWorldMessage(0x18d, guid), else 0x80004005. Callers: BagWindowOnButtonUp 0x1406d34c0 (73a2c399c3faf4ef, line 297) and Lua AddItem 0x14074af50 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. That the slot 0x30 function returns the guid is read from the value the add check compares to record entry 0x10, which RemoveItem sends as the guid."
+name = "OfferTradeItem"
+
+["0x1403adc30"]
+statement = "The client's check before it offers an item in a trade: no item gives ItemNotFoundInInventory (15); an item that may not go to that partner gives BindUnique (17); an item the player's side already offers gives ItemAlreadyInTradeSession (13); a side that already offers 8 items gives TooManyItems (21); otherwise 0. Only the player's own side's items count toward the limit."
+proof = "Saved C 0x1403adc30 (8eb22adb6de47956). Objdump: 0x1403adc47 test r9, r9 then 0x1403adc4c lea eax, [r9 + 0xf] (15); 0x1403adc6e call qword ptr [rax + 0x68] (the item's own test with the partner's unit 0x1a0 word) then 0x1403adc75 mov eax, 0x11 (17); the loop over 0x50-byte entries from record 0x18 (count at record 0x20): 0x1403adca0 cmp dword ptr [rax - 0xc], edi (entry 4, the owner, against this side), 0x1403adca5 cmp qword ptr [rax], rbx (entry 0x10, the guid) -> 0x1403adcd2 mov eax, 0xd (13), else 0x1403adcaa inc edx; 0x1403adcb8 cmp edx, 0x8; 0x1403adcbb jb; 0x1403adcbd mov eax, 0x15 (21). Error names: P2PTrading.P2PTradeError. Only caller: 0x1403a6b50."
+grade = "fairly sure"
+gap = "What the item's own test (the function at slot 0x68) checks is not read; the name BindUnique for 17 is the enum's. 'Only caller' is from the saved C search, not call_paths.py, which needs ~/.genesis-prime/env.sh."
+name = "CheckTradeItemOffer"
+
+["opcode.0x194"]
+statement = "Message 0x194 (404), client to world server: withdraw an item from the open trade. Body: one u64, the item's guid. The client sends it only for an item its own side offers; Lua names the item by the entry id the server gave it in message 0x18e."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 377): id 0x194, size 8, WriteUint64Body. Sender: 0x1403a6c50 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting."
+
+["0x1403a6c50"]
+statement = "Withdraws an item from the open trade: finds the trade entry whose id (the nId the server gave in message 0x18e) equals the argument and whose owner is the player, then sends message 0x194 with that entry's item guid; otherwise returns an error and sends nothing. Called by Lua P2PTrading.RemoveItem(tItem.nId)."
+proof = "Saved C 0x1403a6c50 (8eb22adb6de47956): walks the 0x50-byte entries from record 0x18; entry 0 == argument and entry 4 == the player's unit id; SendWorldMessage(0x194, entry 0x10). Caller: Lua RemoveItem 0x14074b020 (8eb22adb6de47956); trading.lua line 259 P2PTrading.RemoveItem(tItem.nId)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "WithdrawTradeItem"
+
+["opcode.0x195"]
+statement = "Message 0x195 (405), world server to client: an item left the trade. Body: one u64, the item's guid. When a trade is open, accepted, and not both sides have committed, the client clears both commit flags, removes the entry with that guid, and raises P2PTradeChange; otherwise it does nothing."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 510): id 0x195, record 8, reader 0x1400806f0 (ReadUint64). HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403ecac2 calls 0x1403a6f10 (2580df99bb1ce2aa), which tests game object 0x6718, record 0x10 and the two commit words, finds the entry whose 0x10 guid matches, clears record 4 and 0xc, removes it (0x14079ad50) and raises P2PTradeChange."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. A guid with no entry still clears both commits."
+
+["0x1403a6f10"]
+statement = "Handles message 0x195: while the trade is accepted and not both committed, clears both commits, removes the trade entry with the given item guid, and raises P2PTradeChange."
+proof = "Saved C 0x1403a6f10 (2580df99bb1ce2aa); called from HandleWorldMessage case 0x1403ecac2."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "HandleTradeItemRemoved"
+
+["opcode.0x190"]
+statement = "Message 0x190 (400), client to world server: commit or un-commit the player's side of the trade. Body: empty. Commit (the CommitTrade confirm button) and P2PTrading.UnCommit send the same empty message, so the server reads it by the sender's commit state: a toggle. trading.lua's un-commit first sets the money offer to 0, then un-commits, then cancels the trade."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 378, by decimal 400): size 1, SizeEmptyBody and WriteEmptyBody. Senders: 0x1403a6e00 (2580df99bb1ce2aa; also through the thunk 0x140516c10), reached from the confirm-button handler 0x1406cb2b0 (8eb22adb6de47956) for state 2, which trading.lua line 246 sets as GameLib.CodeEnumConfirmButtonType.CommitTrade; and Lua UnCommit 0x14074b160 (8eb22adb6de47956). trading.lua OnCommitCancel lines 452 to 461 ('TODO TEMP!!!!!! Until uncommit is fixed')."
+grade = "fairly sure"
+gap = "That state 2 is CommitTrade is read from the handler's call and trading.lua, not from the enum's registration. Not seen in any recorded sitting."
+
+["0x1403a6e00"]
+statement = "Commits the player's side of the open trade: sends message 0x190 (empty) and raises P2PTradeCommit locally; fails without a trade. The commit flag itself is set only by the server's result codes 6 or 8."
+proof = "Saved C 0x1403a6e00 (2580df99bb1ce2aa): game object 0x6718 == 0 -> 0x80004005; SendWorldMessage(400, a zero byte); RaiseUiEvent(.., 'P2PTradeCommit', ''). Callers: the confirm-button handler 0x1406cb2b0 and the thunk 0x140516c10."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "CommitTrade"
+
+["0x14074b160"]
+statement = "The Lua function P2PTrading.UnCommit(): with a trade open, sends message 0x190 (empty), the same message as a commit."
+proof = "Saved C 0x14074b160 (8eb22adb6de47956): game object 0x6718 test, SendWorldMessage(400). Named by the pair in P2PTrading's function table at 0x140b753a0 (scratch luatab.py)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "P2PTrading.UnCommit"
+
+["0x14074b1d0"]
+statement = "Builds the Lua table of one trade item for P2PTrading.GetTradeItems: nId (the entry id the server gave), bIsMine (the owner unit id is the player's), bIsMoney false, nQuantity, nItemId and itemTrading (the item built from the rest of the 0x18e record)."
+proof = "Saved C 0x14074b1d0 (49fd5a78aaad3411): record word 0 as the field named by bytes at 0x1409f9544 ('nId'); word 1 == the player's unit id (game object 0x78 then 8) as 'bIsMine'; 'bIsMoney' 0; word 6 as 'nQuantity'; word 2 as 'nItemId'; 'itemTrading'. Called per entry by Lua GetTradeItems 0x14074b8d0 (8eb22adb6de47956) over record 0x18 with count record 0x20."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "BuildTradeItemTable"
+
+
+["opcode.0x26a"]
+statement = "Message 0x26a (618), world server to client: the CREDD exchange info (Lua event CREDDExchangeInfoResults). Body in wire order: nBuyOrderCount (u32); three buy prices (u64 copper each, for the top 1, 10 and 50 orders); nSellOrderCount (u32); three sell prices (u64 each, the same three depths); a u32 count, then that many CREDD orders of the player (each: u64, u64, 1 bit, u64, u64; record 0x14009ff00). The client builds arBuyOrderPrices and arSellOrderPrices with exactly three entries each ({monPrice, nCount} with nCount 1, 10, 50) whatever the counts say, so an empty book is both counts 0, six prices 0 and an order count 0; MarketplaceCREDD.lua reads entry 1 of each list unguarded. The client handles the message only when it was started under the Hybrid premium system (gmode 0); under VIP (gmode 1) the message is dropped and no event is raised."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 935): id 0x26a, record 0x50, reader 0x14009ff80. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403f109a calls 0x14042b9a0 (2580df99bb1ce2aa). In 0x14042b9a0: line 49 tests DAT_140c635f0 0x1708 == 0 (the gmode word: StartClient 0x14000b690 (73a2c399c3faf4ef) line 1098 stores GetNumberArgument 'gmode' there; record AccountItemLib.CodeEnumPremiumSystem); objdump 0x14042ba4b mov r10d, dword ptr [rsi] with 0x14042ba65 lea r8, [0x140b00fd0] ('nBuyOrderCount', UTF-16) and 0x14042ba9c mov r11d, dword ptr [rsi + 0x20] with 0x14042baa7 lea r8, [0x140b00f60] ('nSellOrderCount'); two loops of three over record 8 and record 0x28 as 'Game.Money' 'monPrice' with 'nCount' from bytes at 0x140afc8c0 (1, 10, 50); 'arBuyOrderPrices', 'arSellOrderPrices'; record 0x40 entries of 0x28 bytes from record 0x48 through 0x1404341e0 ('Game.CREDDExchangeOrder'); RaiseUiEvent 'CREDDExchangeInfoResults' (stats table, order list). MarketplaceCREDD.lua lines 236 to 262; MarketplaceListings.lua lines 305 to 320."
+grade = "fairly sure"
+gap = "The CREDD order entry's five fields are not named (0x1404341e0 wraps the entry as a Game.CREDDExchangeOrder object; its accessors were not read). The text the CREDD window shows for a 0 price was not seen live."
+
+["0x14009ff80"]
+statement = "Reads message 0x26a's body: a u32 (buy order count); 24 raw bytes (three u64 buy prices); a u32 (sell order count); 24 raw bytes (three u64 sell prices); a u32 count, then that many 0x28-byte CREDD order entries (record 0x14009ff00). There is no cap on the count other than message space."
+proof = "Saved C 0x14009ff80 (8eb22adb6de47956). Objdump: 0x14009ffc7 call 0x14006c090 (ReadBits32, 0x20 bits, record 0); 0x14009ffda mov r8d, 0x18 then 0x14009ffe3 call 0x140337160 (ReadBytesAsBits, 0x18 bytes into record 8); 0x14009fff6 mov r8d, 0x20 then 0x14009ffff call 0x14006c090 (record 0x20); 0x1400a0012 mov r8d, 0x18 then 0x1400a001b call 0x140337160 (record 0x28); 0x1400a002a mov r8d, 0x20 then 0x1400a0033 call 0x14006c090 (record 0x40, the count); 0x1400a004c call 0x1403374e0 (count x 0x28 bytes); 0x1400a007f call 0x14009ff00 per entry. ReadBytesAsBits counts bytes (its record; other readers pass count x 4 for u32 arrays)."
+grade = "sure"
+name = "ReadMessage026ABody"
+
+["0x14009ff00"]
+statement = "Reads one CREDD exchange order of message 0x26a: u64, u64, a 1-bit flag, u64, u64."
+proof = "Saved C 0x14009ff00 (8eb22adb6de47956): ReadUint64 into 0, ReadUint64 into 8, ReadBits32 of 1 bit into 0x10, ReadUint64 into 0x18, ReadUint64 into 0x20."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the fields are not named (the 1 bit is likely buy or sell, the u64s likely an order id, a price and times; unread)."
+name = "ReadCREDDExchangeOrder"
+
+["0x14042b9a0"]
+statement = "Handles the CREDD exchange info (message 0x26a): under the Hybrid premium system only, builds the stats table (nBuyOrderCount, nSellOrderCount, arBuyOrderPrices and arSellOrderPrices of three {monPrice, nCount} entries each with nCount 1, 10 and 50) and the list of the player's CREDD orders, and raises CREDDExchangeInfoResults(stats, orders). Under VIP it does nothing."
+proof = "Saved C 0x14042b9a0 (2580df99bb1ce2aa); the instructions and bytes are named in record opcode.0x26a."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile apart from the instructions named in opcode.0x26a."
+name = "HandleCREDDExchangeInfo"
+
+["opcode.0x64c"]
+statement = "Message 0x64c (1612), world server to client: the player's own commodity orders (Lua event OwnedCommodityOrders, an array of CommodityOrder objects). Body: a u32 count, then that many 0x38-byte orders (record 0x140099bb0). An empty list is count 0, and the event then carries an empty table."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 816): id 0x64c, record 0x10, reader 0x14009acf0. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403f0c09 calls 0x14042b610 (2580df99bb1ce2aa): a new table, then per entry 0x140433640 ('Game.CommodityOrder'), RaiseUiEvent 'OwnedCommodityOrders'. Requested by MarketplaceLib.RequestOwnedCommodityOrders (MarketplaceCommodity.lua line 343, MarketplaceListings.lua line 217)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. The order fields are not named."
+
+["0x14009acf0"]
+statement = "Reads message 0x64c's body: a u32 count, then that many 0x38-byte commodity orders (record 0x140099bb0)."
+proof = "Saved C 0x14009acf0 (8eb22adb6de47956). Objdump: 0x14009ad22 mov r8d, 0x20; 0x14009ad30 call 0x14006c090 (ReadBits32, the count); 0x14009ad40 imul rdx, rdx, 0x38; 0x14009ad44 call 0x1403374e0; 0x14009ad66 imul r8, r8, 0x38; 0x14009ad6a add r8, qword ptr [rdi + 0x8]; 0x14009ad6e call 0x140099bb0 per entry."
+grade = "sure"
+name = "ReadMessage064CBody"
+
+["0x140099bb0"]
+statement = "Reads one commodity order: u64, an 18-bit item id, a u32, u64, u64, a 1-bit flag, a 1-bit flag, u64, u64."
+proof = "Saved C 0x140099bb0 (8eb22adb6de47956): ReadUint64 into 0; ReadBits32 0x12 bits into 8; ReadBits32 0x20 into 0xc; ReadUint64 into 0x10 and 0x18; ReadBits32 1 into 0x20 and 1 into 0x24; ReadUint64 into 0x28 and 0x30."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; that the 18-bit field is the item id is from its width (the item id width elsewhere), and no field is named: 0x140433640 wraps the entry as a Game.CommodityOrder object whose accessors were not read."
+name = "ReadCommodityOrder"
+
+["opcode.0x64d"]
+statement = "Message 0x64d (1613), world server to client: the player's own item auctions (Lua event OwnedItemAuctions, an array of ItemAuction objects). Body: a u32 count, then that many 0x70-byte auction item records (record 0x140099c90). An empty list is count 0."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 820): id 0x64d, record 0x10, reader 0x14009af30. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403f0c8d calls 0x14042b770 (2580df99bb1ce2aa): a new table, then per entry 0x140433750 ('Game.ItemAuction'), RaiseUiEvent 'OwnedItemAuctions'. Requested by MarketplaceLib.RequestOwnedItemAuctions (MarketplaceAuction.lua line 1460, MarketplaceListings.lua line 218)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the record's own gaps are in 0x140099c90."
+
+["0x14009af30"]
+statement = "Reads message 0x64d's body: a u32 count, then that many 0x70-byte auction item records (record 0x140099c90)."
+proof = "Saved C 0x14009af30 (45db9ea8bc8ed260): ReadBits32 0x20 bits (the count), AllocateMessageSpace(count x 0x70), then ReadAuctionItemRecord 0x140099c90 per entry at entry x 0x70."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "ReadMessage064DBody"
+
+["0x14042b610"]
+statement = "Handles message 0x64c: builds a Lua array of the player's commodity orders and raises OwnedCommodityOrders with it."
+proof = "Saved C 0x14042b610 (2580df99bb1ce2aa): a new table; for each of the count entries (0x38 bytes apart) 0x140433640 pushes a Game.CommodityOrder; RaiseUiEvent 'OwnedCommodityOrders'."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "HandleOwnedCommodityOrders"
+
+["0x14042b770"]
+statement = "Handles message 0x64d: builds a Lua array of the player's item auctions and raises OwnedItemAuctions with it."
+proof = "Saved C 0x14042b770 (2580df99bb1ce2aa): a new table; for each of the count entries (0x70 bytes apart) 0x140433750 pushes a Game.ItemAuction; RaiseUiEvent 'OwnedItemAuctions'."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "HandleOwnedItemAuctions"
