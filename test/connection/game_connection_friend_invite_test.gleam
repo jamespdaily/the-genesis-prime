@@ -363,3 +363,70 @@ pub fn game_connection_friend_invite_sender_camps_test() -> Nil {
   assert support.written_ids(late) == [] && tells_of(taken: late) == []
     as "the reply that comes after the camp is dropped: nothing is written or told"
 }
+
+/// The invitee's client adds "Ab Cd" (the sender, character 42) as `number` (1 an ignore, 3 a
+/// rival): the find is answered with the character 42 and the write with the entry saved. Gives
+/// the invitee after it and the step of the write's answer.
+fn marks_the_sender(
+  invitee invitee: game_connection.State,
+  number number: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(invitee, finding) =
+    support.read(
+      state: invitee,
+      bytes: friendship_support.client_bytes(
+        message: friendship_support.message(
+          name: "ab cd",
+          realm_name: case number {
+            3 -> friendship_support.realm_name()
+            _ -> ""
+          },
+          number:,
+          note: "",
+        ),
+      ),
+    )
+  let #(invitee, writing) =
+    support.answer(
+      state: invitee,
+      taken: finding,
+      outcome: step.Answer(
+        FromStore(
+          store.ForFriendships(answer: store.CharacterFound(
+            character_id: store.character_id(42),
+            name: "Ab Cd",
+          )),
+        ),
+      ),
+    )
+  support.answer(
+    state: invitee,
+    taken: writing,
+    outcome: step.Answer(
+      FromStore(
+        store.ForFriendships(answer: store.FriendshipSaved(
+          friendship_id: friendship_support.first_id,
+        )),
+      ),
+    ),
+  )
+}
+
+pub fn game_connection_friend_invite_new_ignore_or_rival_closes_the_held_invite_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each([1, 3], fn(number) {
+    let #(sender, invitee, holding) = invited()
+    let assert [#(timer, _)] = support.timers_started(taken: holding)
+      as "the invitee's connection started one timer"
+    let #(_, marked) = marks_the_sender(invitee:, number:)
+    assert removed_ids(taken: marked) == [invites_support.first_invite_id]
+      as "the invitee's client loses the invite of the character it now ignores or rivals"
+    assert rule_support.timers_cancelled(marked) == [timer]
+      as "its timer is cancelled"
+    let assert [refused] = tells_of(taken: marked)
+      as "the invitee tells the sender once"
+    let #(_, refusal) = delivered(state: sender, tell: refused)
+    assert results_of(taken: refusal) == [invites_support.declined]
+      as "the sender's client is told the invite was declined"
+  })
+}

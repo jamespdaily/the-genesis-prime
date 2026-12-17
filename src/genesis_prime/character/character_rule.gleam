@@ -1356,12 +1356,13 @@ fn friendship_listed(
 ) -> #(State, List(Out)) {
   case friendship.listed(change:, held: state.friendships, answer:) {
     Ok(friendship.Listed(held:, effects:)) -> {
+      let before = state.friendships
       let #(state, told) =
         friendship_told(state: State(..state, friendships: held), effects:)
       let #(invites, dropped) =
         friend_invite.entries_changed(
           invites: state.invites,
-          before: state.friendships,
+          before:,
           after: held,
         )
       let #(state, invited) = invite_decided(state:, invites:, effects: dropped)
