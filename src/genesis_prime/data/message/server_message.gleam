@@ -10,6 +10,7 @@
 //// reads the body is the message. A number no such message has is reported as
 //// unknown.
 
+import genesis_prime/data/message/ability_charges.{type AbilityCharges}
 import genesis_prime/data/message/ability_points.{type AbilityPoints}
 import genesis_prime/data/message/ability_tiers.{type AbilityTiers}
 import genesis_prime/data/message/account_currency_list.{
@@ -335,6 +336,7 @@ pub type ServerMessage {
   SpellUpdate(message: SpellUpdate)
   ActionSetAmps(message: ActionSetAmps)
   AbilityPoints(message: AbilityPoints)
+  AbilityCharges(message: AbilityCharges)
   ActionSet(message: ActionSet)
   ActionSetSaved(message: ActionSetSaved)
   InnateIndexSet(message: InnateIndexSet)
@@ -665,6 +667,7 @@ pub fn decode(
     0x017B -> decoded(body, message_id, spell_update.decode, SpellUpdate)
     0x01A3 -> decoded(body, message_id, action_set_amps.decode, ActionSetAmps)
     0x0169 -> decoded(body, message_id, ability_points.decode, AbilityPoints)
+    0x0914 -> decoded(body, message_id, ability_charges.decode, AbilityCharges)
     0x019D -> decoded(body, message_id, action_set.decode, ActionSet)
     0x00B2 -> decoded(body, message_id, action_set_saved.decode, ActionSetSaved)
     0x019F -> decoded(body, message_id, innate_index_set.decode, InnateIndexSet)
@@ -1035,6 +1038,7 @@ pub fn name(message: ServerMessage) -> String {
     SpellUpdate(..) -> "spell_update"
     ActionSetAmps(..) -> "action_set_amps"
     AbilityPoints(..) -> "ability_points"
+    AbilityCharges(..) -> "ability_charges"
     ActionSet(..) -> "action_set"
     ActionSetSaved(..) -> "action_set_saved"
     InnateIndexSet(..) -> "innate_index_set"

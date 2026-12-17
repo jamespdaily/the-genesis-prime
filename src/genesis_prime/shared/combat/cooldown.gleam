@@ -401,7 +401,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Cooldowns",
-      missing: "the charges of an ability: the server keeps none",
+      missing: "the charges of an ability that a type 90 effect changes, the most the client adds to an ability for a lasting charge bonus, and the step time the cooldown rate scales: the server keeps the number held, sends it and recharges at the row's time and count, and the type 90 effect is not built",
     ),
     gap.Entry(
       area: "Cooldowns",

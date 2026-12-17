@@ -684,6 +684,10 @@ pub type Due {
   /// The ChargeRelease threshold of the ability `spell4_id` reaches the charge
   /// level `level`.
   ChargeLevel(spell4_id: Int, level: Int)
+  /// A recharge step of the ability base `base` ends (`ability_charges.step_ended`), under the
+  /// row's `charges` it started with: the charges it gives back are told. It is the player's, not a cast's, so the caster's
+  /// death leaves it running.
+  ChargeStep(base: Spell4BaseId, charges: ability_charges.Charges)
   /// Tick `tick` of the periodic row `effect_id` of the cast `cast_id` on the unit
   /// `unit_id` lands (genesis_prime/shared/spell/ticking `tick_at_ms`); only the next tick of a
   /// row on a unit is armed.
@@ -2078,6 +2082,7 @@ pub fn source_of(due due: Due) -> Option(unit_properties.Source) {
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
+    | ChargeStep(..)
     | ChargeLevel(..)
     | Tick(..) -> None
   }
@@ -2145,9 +2150,43 @@ pub fn is_quest_advance(due due: Due) -> Bool {
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
+    | ChargeStep(..)
     | ChargeLevel(..)
     | Tick(..) -> False
   }
+}
+
+/// Whether a timer is a recharge step of an ability.
+fn is_charge_step(due due: Due) -> Bool {
+  case due {
+    ChargeStep(..) -> True
+    Go(..)
+    | Finish(..)
+    | StartChild(..)
+    | NodesEnd(..)
+    | StateEnd(..)
+    | ModifierStart(..)
+    | TargetModifierStart(..)
+    | ForcedMoveStart(..)
+    | PlayerChangeEnd(..)
+    | ModifierEnd(..)
+    | RestrictionEnd(..)
+    | CooldownModifierStarts(..)
+    | CooldownModifierEnds(..)
+    | ProcDue(..)
+    | QuestAdvanceDue(..)
+    | StartHeld
+    | RepeatHeld
+    | WindowEnd(..)
+    | ChargeLevel(..)
+    | Tick(..) -> False
+  }
+}
+
+/// Whether the timer outlives the caster's death: a delayed quest advance (`is_quest_advance`)
+/// and a recharge step of an ability, which is the player's and no cast's.
+pub fn survives_death(due due: Due) -> Bool {
+  is_quest_advance(due:) || is_charge_step(due:)
 }
 
 /// Whether the timer waits for the start or the end of the caster's own change `source`: a
@@ -2176,6 +2215,7 @@ pub fn waits_for_caster_change(
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
+    | ChargeStep(..)
     | ChargeLevel(..)
     | Tick(..) -> False
   }

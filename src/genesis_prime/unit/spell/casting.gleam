@@ -82,6 +82,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -136,6 +137,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/address/unit_address
@@ -1061,7 +1063,11 @@ pub fn caster_of(
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
-    charges_of: fn(_) { option.None },
+    charges_of: fn(spell4_id) {
+      spell4.get(tables:, id: spell4_id)
+      |> option.from_result
+      |> option.then(ability_charges.of_row)
+    },
   )
 }
 

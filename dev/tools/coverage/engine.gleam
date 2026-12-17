@@ -502,7 +502,7 @@ fn spell_effects() -> EngineDeclaration {
     missing: [
       Missing(
         type_number: 90,
-        reason: "needs an ability's charges changed and sent (0x0914)",
+        reason: "needs an ability's charges changed by the effect: the server keeps the number held and sends it (0x0914), but no effect gives or takes charges",
         fact_key: "Spell4Effects.effectType.90",
       ),
     ],

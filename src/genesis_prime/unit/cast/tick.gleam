@@ -47,13 +47,14 @@ import genesis_prime/unit/cast/state.{
   type Paid, type Reached, type State, type StrikeGate, type Struck,
   type TargetVerdict, type TickAsked, type TickKey, type Ticking, type TickingOn,
   type Verdict, Accept, Broadcast, CancelTimer, Caster, CasterChangeStarts,
-  CasterSide, ChargeLevel, CooldownModifierEnds, CooldownModifierStarts,
-  Deflected, FindProxyTickUnits, Finish, ForcedMoveStart, Gain, Go, Heal, Healed,
-  HeldChange, Hit, HitOtherPlayer, Immune, Lingering, Live, Look, ModifierEnd,
-  ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd, ProcDue, ProxyTickAsked,
-  QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd, Send, StartChild,
-  StartHeld, Starts, State, StateEnd, StrikeWithBlow, TargetModifierStart,
-  TellHeal, Tick, TickAsked, TickStrike, TickingOn, UnitSide, WindowEnd,
+  CasterSide, ChargeLevel, ChargeStep, CooldownModifierEnds,
+  CooldownModifierStarts, Deflected, FindProxyTickUnits, Finish, ForcedMoveStart,
+  Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer, Immune, Lingering,
+  Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd,
+  ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd,
+  Send, StartChild, StartHeld, Starts, State, StateEnd, StrikeWithBlow,
+  TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike, TickingOn,
+  UnitSide, WindowEnd,
 } as cast_state
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -316,6 +317,7 @@ fn tick_timers_cancelled(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..) -> False
     }
   })
@@ -1195,6 +1197,7 @@ pub fn cancel_nodes_end(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..)
       | Tick(..) -> False
     }
@@ -1335,6 +1338,7 @@ fn pending_heals(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..)
       | Tick(..) -> Error(Nil)
     }
@@ -1370,6 +1374,7 @@ pub fn pending_heals_cancelled(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..)
       | Tick(..) -> False
     }
