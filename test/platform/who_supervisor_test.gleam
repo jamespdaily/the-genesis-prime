@@ -1,0 +1,237 @@
+//// The who supervisor's tree, started as the server starts it (`server.who`) with the
+//// sessions' connection registry beside it. Expected values come from the tree's contract in the
+//// doc comment of `genesis_prime/root/server`: the table lives under the supervisor and outlives
+//// a crash of the index, the restarted index reads its rows back and watches them, a crash of
+//// the table restarts the index with no rows, and a supervisor past its restart limit ends alone
+//// and its sibling stays. A stand-in connection is a process that joins the registry under a
+//// connection id, as the connection shell does, and the index is told as a connection tells it.
+
+import genesis_prime/platform/service/service.{TellCall}
+import genesis_prime/platform/socket/registry
+import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/who_index.{type WhoRow, Enter, Exit, WhoRow}
+import genesis_prime/platform/who_table
+import genesis_prime/root/server
+import genesis_prime/shared/chat/who.{type WhoPlayer, WhoPlayer}
+import gleam/erlang/process.{type Pid}
+import gleam/int
+import gleam/list
+import gleam/option.{None}
+import gleam/otp/static_supervisor as supervisor
+import root/ask_support
+import support/driven_time
+import support/event_wait
+import support/login_support
+import support/supervisor_children
+import tools/dashboard/dashboard_coverage_support
+import tools/open_wait
+import tools/owned_test
+
+fn player(character character: Int, name name: String) -> WhoPlayer {
+  WhoPlayer(
+    character_id: character,
+    name:,
+    realm_name: "Test",
+    guild_name: None,
+    level: 10,
+    race_id: 1,
+    class_id: 1,
+    sex: 0,
+    faction_id: 166,
+    path: 0,
+    world_zone_id: 1,
+  )
+}
+
+fn row(
+  character character: Int,
+  connection connection: Int,
+  name name: String,
+) -> WhoRow(WhoPlayer) {
+  WhoRow(
+    character_id: character,
+    connection: ConnectionId(connection),
+    player: player(character:, name:),
+  )
+}
+
+/// The server's settings, and a tree that holds the connection registry and then the who
+/// supervisor, as the server's tree orders them, ended with the test. The tree's pid is given.
+fn started() -> #(server.Settings, Pid) {
+  let settings = login_support.servers_settings_on(time: driven_time.new())
+  let assert Ok(tree) =
+    supervisor.new(supervisor.OneForOne)
+    |> supervisor.restart_tolerance(intensity: 10, period: 5)
+    |> supervisor.add(registry.supervised(settings.registry))
+    |> supervisor.add(server.who(settings))
+    |> supervisor.start
+    as "the tree started"
+  process.unlink(tree.pid)
+  ask_support.guard(tree.pid)
+  #(settings, tree.pid)
+}
+
+/// A process that is the connection `id` in the registry and does nothing else.
+fn connection(settings settings: server.Settings, id id: Int) -> Pid {
+  let ready = process.new_subject()
+  let pid =
+    process.spawn_unlinked(fn() {
+      registry.join(registry: settings.registry, connection: ConnectionId(id))
+      process.send(ready, Nil)
+      process.sleep_forever()
+    })
+  open_wait.received(
+    from: ready,
+    what: "the stand-in connection to join the registry",
+  )
+  pid
+}
+
+fn tell(
+  settings settings: server.Settings,
+  message message: who_index.Message(WhoPlayer),
+) -> Nil {
+  let assert Ok(_) =
+    service.send_by_name(name: settings.who.index, message: TellCall(message:))
+    as "the who index is running"
+  Nil
+}
+
+/// The rows the table holds, in character order.
+fn read(
+  settings settings: server.Settings,
+) -> Result(List(WhoRow(WhoPlayer)), who_table.TableGone) {
+  case who_table.read_all(settings.who.table) {
+    Ok(rows) ->
+      Ok(
+        list.sort(rows, by: fn(a, b) {
+          int.compare(a.character_id, b.character_id)
+        }),
+      )
+    Error(gone) -> Error(gone)
+  }
+}
+
+pub fn a_crash_of_who_index_loses_no_rows_test() -> Nil {
+  use <- owned_test.run(15_000)
+  let #(settings, _) = started()
+  let _first = connection(settings:, id: 1)
+  let _second = connection(settings:, id: 2)
+  let anna = row(character: 7, connection: 1, name: "Anna")
+  let ben = row(character: 8, connection: 2, name: "Ben")
+  tell(settings:, message: Enter(anna))
+  tell(settings:, message: Enter(ben))
+  event_wait.until("the table to hold both rows", fn() {
+    read(settings:) == Ok([anna, ben])
+  })
+  let old = dashboard_coverage_support.holder(settings.who.index)
+  process.kill(old)
+  let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
+  assert read(settings:) == Ok([anna, ben])
+    as "the table, which the index does not own, kept both rows"
+  // The restarted index holds the rows it took back: an exit of Ben's connection removes his.
+  tell(settings:, message: Exit(character_id: 8, connection: ConnectionId(2)))
+  event_wait.until("the restarted index to remove Ben's row", fn() {
+    read(settings:) == Ok([anna])
+  })
+}
+
+pub fn a_restarted_index_watches_the_rows_it_took_test() -> Nil {
+  use <- owned_test.run(15_000)
+  let #(settings, _) = started()
+  let first = connection(settings:, id: 1)
+  let _second = connection(settings:, id: 2)
+  let anna = row(character: 7, connection: 1, name: "Anna")
+  let ben = row(character: 8, connection: 2, name: "Ben")
+  tell(settings:, message: Enter(anna))
+  tell(settings:, message: Enter(ben))
+  event_wait.until("the table to hold both rows", fn() {
+    read(settings:) == Ok([anna, ben])
+  })
+  let old = dashboard_coverage_support.holder(settings.who.index)
+  process.kill(old)
+  let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
+  // Only the restarted index can remove the row now: the one that took it is dead.
+  process.kill(first)
+  event_wait.until(
+    "the restarted index to remove the row of the ended connection",
+    fn() { read(settings:) == Ok([ben]) },
+  )
+}
+
+pub fn a_crash_of_who_table_restarts_the_index_with_no_rows_test() -> Nil {
+  use <- owned_test.run(15_000)
+  let #(settings, _) = started()
+  let _first = connection(settings:, id: 1)
+  let anna = row(character: 7, connection: 1, name: "Anna")
+  tell(settings:, message: Enter(anna))
+  event_wait.until("the table to hold the row", fn() {
+    read(settings:) == Ok([anna])
+  })
+  let old_table = dashboard_coverage_support.holder(settings.who.table)
+  let old_index = dashboard_coverage_support.holder(settings.who.index)
+  process.kill(old_table)
+  let _table =
+    ask_support.await_new_pid(name: settings.who.table, not: old_table)
+  let _index =
+    ask_support.await_new_pid(name: settings.who.index, not: old_index)
+  assert read(settings:) == Ok([])
+    as "the rows were the table's, and the table was lost"
+  // The restarted pair serves: a new login is put and read.
+  let _second = connection(settings:, id: 2)
+  let ben = row(character: 8, connection: 2, name: "Ben")
+  tell(settings:, message: Enter(ben))
+  event_wait.until("the restarted table to hold the new row", fn() {
+    read(settings:) == Ok([ben])
+  })
+}
+
+pub fn a_who_supervisor_over_its_limit_ends_alone_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(settings, tree) = started()
+  // The tree's children, in start order: the sibling that stands in for the store, then the
+  // who supervisor.
+  let assert [sibling, who_supervisor] =
+    supervisor_children.in_start_order(tree)
+    as "the registry and the who supervisor run"
+  let ended = process.monitor(who_supervisor)
+  // Five restarts in a minute are allowed (`server.who`); the sixth end is over the limit.
+  list.each(list.repeat(Nil, times: 5), fn(_) {
+    let old = dashboard_coverage_support.holder(settings.who.index)
+    process.kill(old)
+    let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
+    Nil
+  })
+  assert process.is_alive(who_supervisor)
+    as "five restarts are within the limit"
+  process.kill(dashboard_coverage_support.holder(settings.who.index))
+  let _reason =
+    ask_support.ended(
+      watched: ended,
+      what: "the who supervisor to end over its limit",
+    )
+  assert process.is_alive(sibling)
+    as "the sibling is not the who supervisor's to end"
+  assert process.is_alive(tree)
+    as "the tree above it is not ended by a temporary child"
+  assert process.named(settings.who.table) == Error(Nil)
+    as "the who supervisor's own children ended with it"
+  assert process.named(settings.who.index) == Error(Nil)
+}
+
+pub fn the_locate_finds_the_who_index_and_the_who_table_test() -> Nil {
+  use <- owned_test.run(15_000)
+  let settings = login_support.servers_settings_on(time: driven_time.new())
+  assert server.locate(settings)(step.WhoIndex) == Error(Nil)
+    as "no who supervisor runs"
+  assert server.locate(settings)(step.WhoTable) == Error(Nil)
+  let #(settings, tree) = started()
+  let assert [_, who_supervisor] = supervisor_children.in_start_order(tree)
+    as "the registry and the who supervisor run"
+  let assert [table, index] = supervisor_children.in_start_order(who_supervisor)
+    as "the who supervisor holds the table, then the index"
+  assert server.locate(settings)(step.WhoTable) == Ok(table)
+    as "the table is found by its name"
+  assert server.locate(settings)(step.WhoIndex) == Ok(index)
+    as "the index is found by its name"
+}
