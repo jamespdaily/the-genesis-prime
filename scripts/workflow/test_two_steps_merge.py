@@ -214,7 +214,105 @@ def schema_block(name: str, number: int, direction: str) -> str:
 def add_step(tree: Tree, step: str, where: str, first_id: int) -> None:
     """What one step writes: a client message, a server message and a migration, each at the place
     `where` in every list the real step edits."""
-    raise NotImplementedError("the edits of a step are not written yet")
+    client, server = f"{step}_request", f"{step}_reply"
+    c, s = camel(client), camel(server)
+    ids = (first_id, first_id + 1)
+
+    # The schema: the two messages, before a message a third of the way down or at the file's end.
+    schema = tree.read(SCHEMA)
+    blocks = schema_block(client, ids[0], "client_to_server") + schema_block(server, ids[1], "server_to_client")
+    if where == MID:
+        schema = add_before(schema, r"^\[\[message\]\]$", MID, blocks)
+    else:
+        schema = schema.rstrip("\n") + "\n\n" + blocks.rstrip("\n") + "\n"
+    tree.write(SCHEMA, schema)
+
+    # The generated files the generator writes from the schema.
+    tree.write(f"src/genesis_prime/data/message/{client}.gleam", message_module(client, ids[0]))
+    tree.write(f"src/genesis_prime/data/message/{server}.gleam", message_module(server, ids[1]))
+    tree.write(CLIENT, generated(tree.read(CLIENT), CLIENT_KINDS, client, client, ids[0], where))
+    tree.write(SERVER, generated(tree.read(SERVER), SERVER_KINDS, server, server, ids[1], where))
+
+    # The client message's own test: its import and its sample.
+    text = tree.read(CLIENT_TEST)
+    text = add_sorted(
+        text, r"import genesis_prime/data/message/([a-z0-9_]+)", client, f"import genesis_prime/data/message/{client}.{{{c}}}"
+    )
+    sample = f"    #(0x{ids[0]:04X}, client_message.{c}(message: {c}(value: 1))),"
+    if where == MID:
+        text = add_before(text, r"^    #\(", MID, sample)
+    else:
+        text = add_at_list_end(text, "pub fn client_samples", "  ]\n", sample)
+    tree.write(CLIENT_TEST, text)
+
+    # The two exhaustive lists of client messages: the new one joins a group of alternatives.
+    for path, tail in ((RECORDED, "Plain"), (INTENT, "Outside")):
+        text = tree.read(path)
+        if where == MID:
+            text = add_after(text, r"^    \| client_message\.\w+\(\.\.\)$", MID, f"    | client_message.{c}(..)")
+        else:
+            last = re.findall(rf"^    \| client_message\.\w+\(\.\.\) -> {tail}$", text, re.MULTILINE)[-1]
+            text = text.replace(last, last.replace(f" -> {tail}", "") + f"\n    | client_message.{c}(..) -> {tail}")
+        tree.write(path, text)
+
+    # The routing table: import, Feature variant, the doc's list when it has one, and the row.
+    text = tree.read(ROUTING)
+    text = add_sorted(text, r"import genesis_prime/data/message/([a-z0-9_]+)", client, f"import genesis_prime/data/message/{client}")
+    before, body, after = region(text, "pub type Feature {\n", "\n}")
+    body = add_after(body, r"^  [A-Z][A-Za-z0-9]*$", where, f"  /// probe\n  {c}")
+    text = before + body + after
+    text = list_in_doc(text, c, where)
+    row = f"  Row({client}.message_id, InsideWorldMessage, {c}, Unit, [], [AtWorld]),"
+    if where == MID:
+        text = add_after(text, r"^  Row\(.*\),$", MID, row)
+    else:
+        text = add_at_list_end(text, "const table = [", "\n]\n", row)
+    tree.write(ROUTING, text)
+
+    # The routing test's owners and the import rule's unit-fact features.
+    text = tree.read(ROUTING_TEST)
+    owner = f"  #(InsideWorldMessage, 0x{ids[0]:04X}, Unit, []),"
+    if where == MID:
+        text = add_after(text, r"^  #\(InsideWorldMessage, 0x[0-9A-F]{4}, \w+, \[.*\]\),$", MID, owner)
+    else:
+        text = add_at_list_end(text, "const owners = [", "\n]\n", owner)
+    tree.write(ROUTING_TEST, text)
+    text = tree.read(IMPORT_RULE)
+    if where == MID:
+        text = add_after(text, r"^    0x[0-9A-F]{4},$", MID, f"    0x{ids[0]:04X},")
+    else:
+        text = add_at_list_end(text, "pub const unit_fact_features = [", "\n]\n", f'  #("unit/{step}", [\n    0x{ids[0]:04X},\n  ]),')
+    tree.write(IMPORT_RULE, text)
+
+    # The migration (the same number on both branches), its hash file, the named-schemas list and
+    # the generated queries module.
+    migration = f"0093_{step}"
+    sql = f"-- probe {step}\ncreate table character_{step} (id integer primary key);\n"
+    tree.write(f"priv/migrations/{migration}.sql", sql)
+    tree.write(f"{HASHES}/{migration}.sha256", hashlib.sha256(sql.encode()).hexdigest() + "\n")
+    text = tree.read(NAMED_SCHEMAS)
+    text = add_sorted(text, r'  #\("([a-z_0-9]+)", "character"\),', f"character_{step}", f'  #("character_{step}", "character"),')
+    tree.write(NAMED_SCHEMAS, text)
+    query = f"/// probe query of {step}\npub fn {step}_probe() -> Nil {{\n  Nil\n}}\n"
+    text = tree.read(SQL)
+    if where == MID:
+        lines = text.split("\n")
+        at = next(i for i, line in enumerate(lines) if re.match(r"pub fn ([a-z_0-9]+)\(", line))
+        while lines[at - 1].startswith(("///", "@")):
+            at -= 1
+        lines[at:at] = query.split("\n")
+        text = "\n".join(lines)
+    else:
+        text = text.rstrip("\n") + "\n\n" + query
+    tree.write(SQL, text)
+
+    # The fact file (merged by union), and a new test file with its whole-server marker.
+    tree.write(FACTS, tree.read(FACTS).rstrip("\n") + f'\n\n["probe.{step}"]\nstatement = "probe"\nproof = "probe"\ngrade = "sure"\n')
+    tree.write(
+        f"test/root/probe_{step}_test.gleam",
+        "import genesis_prime/root/server\n\n"
+        f"{MARKER} probe {step}\npub fn probe_{step}_test() {{\n  let _ = server.start\n  Nil\n}}\n",
+    )
 
 
 def list_in_doc(text: str, variant: str, where: str) -> str:
