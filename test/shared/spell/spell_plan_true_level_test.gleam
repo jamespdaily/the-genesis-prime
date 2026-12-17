@@ -20,14 +20,13 @@ import support/client_tables
 import support/fixture_tables
 import support/planted_table
 import support/spell_tables
-import support/whole_data
 import tools/owned_test
 import unitest
 
 pub fn rows_behind_true_level_plan_without_the_not_read_refusal_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("world_data")
-  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // Every CCStateSet row whose caster apply is, or nests, a row with a type 177 condition.
   let behind =

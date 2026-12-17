@@ -65,7 +65,7 @@ pub fn true_level_without_a_first_unit_is_not_read_test() -> Nil {
     as "no first unit to read: not decided, which is not a pass"
 }
 
-pub fn true_level_of_a_creature_caster_is_its_level_test() -> Nil {
+pub fn true_level_of_a_creature_subject_is_its_level_test() -> Nil {
   use <- owned_test.run(5000)
   // The creature of `support.creature_facts` is level 9.
   let subject = prerequisite.of_creature(facts: support.creature_facts())

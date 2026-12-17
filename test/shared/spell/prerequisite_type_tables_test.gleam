@@ -43,7 +43,6 @@ import support/client_tables
 import support/database_support
 import support/fact_file
 import support/spell_tables
-import support/whole_data
 import tools/coverage/fact_record
 import tools/coverage/measurement.{Handled, Measured}
 import tools/coverage_support
@@ -710,8 +709,8 @@ fn comparison_holds(
 /// (`Prerequisite.prerequisiteTypeId.177`, `0x1404a2100` case 0xb1).
 pub fn every_true_level_condition_in_the_table_is_read_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("world_data")
-  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let rows = prerequisite_table.all(tables)
   let holders =
@@ -726,52 +725,48 @@ pub fn every_true_level_condition_in_the_table_is_read_test() -> Nil {
     })
   assert list.length(conditions) == 220
     as "the client's Prerequisite table holds 220 conditions of type 177"
-  list.each(holders, fn(row) {
-    let label = "Prerequisite " <> int.to_string(row.id)
-    let assert Ok(gate) = prerequisite_support.from_tables(tables:, row: row.id)
-      as { label <> " loads" }
-    assert !list.contains(prerequisite.unread_types(prerequisite: gate), 177)
-      as { label <> ": no condition of type 177 is left undecoded" }
-    assert !list.contains(
-      prerequisite.press_unread_types(prerequisite: gate),
-      177,
-    )
-      as { label <> ": a press can check every condition of type 177" }
-    // A row of that one condition alone is decided by the true level the player holds.
-    case row.flags, prerequisite.kept_conditions(row:) {
-      0, [#(177, comparison, _, value)] ->
-        list.each([1, 20, 29, 30, 31, 100], fn(true_level) {
-          let subject =
-            prerequisite.Subject(
-              ..prerequisite_support.holding(held: [], second_unit: None),
-              player: Some(
-                prerequisite.Player(
-                  ..prerequisite_support.player(),
-                  level: 77,
-                  true_level:,
-                ),
-              ),
-            )
-          let expected = case
-            comparison_holds(comparison:, measured: true_level, value:)
-          {
-            True -> prerequisite.Passes
-            False -> prerequisite.Fails
-          }
-          assert prerequisite.check(prerequisite: gate, subject:) == expected
-            as {
-              label
-              <> " at true level "
-              <> int.to_string(true_level)
-              <> ": comparison "
-              <> int.to_string(comparison)
-              <> " against "
-              <> int.to_string(value)
+  let single_condition_rows =
+    list.map(holders, fn(row) {
+      let label = "Prerequisite " <> int.to_string(row.id)
+      let assert Ok(gate) =
+        prerequisite_support.from_tables(tables:, row: row.id)
+        as { label <> " loads" }
+      assert !list.contains(prerequisite.unread_types(prerequisite: gate), 177)
+        as { label <> ": no condition of type 177 is left undecoded" }
+      assert !list.contains(
+        prerequisite.press_unread_types(prerequisite: gate),
+        177,
+      )
+        as { label <> ": a press can check every condition of type 177" }
+      // A row of that one condition alone is decided by the true level the player holds.
+      case row.flags, prerequisite.kept_conditions(row:) {
+        0, [#(177, comparison, _, value)] -> {
+          list.each([1, 20, 29, 30, 31, 100], fn(true_level) {
+            let subject = prerequisite_support.player_at(level: 77, true_level:)
+            let expected = case
+              comparison_holds(comparison:, measured: true_level, value:)
+            {
+              True -> prerequisite.Passes
+              False -> prerequisite.Fails
             }
-        })
-      _, _ -> Nil
-    }
-  })
+            assert prerequisite.check(prerequisite: gate, subject:) == expected
+              as {
+                label
+                <> " at true level "
+                <> int.to_string(true_level)
+                <> ": comparison "
+                <> int.to_string(comparison)
+                <> " against "
+                <> int.to_string(value)
+              }
+          })
+          True
+        }
+        _, _ -> False
+      }
+    })
+  assert list.count(single_condition_rows, fn(checked) { checked }) == 138
+    as "138 rows hold one condition of type 177 alone with flags 0, each decided by the true level"
   let assert Measured(types:, ..) = coverage_support.measured("Prerequisites")
     as "the Prerequisites engine's source is a table"
   let assert Ok(line) = list.find(types, fn(line) { line.type_number == 177 })
