@@ -6,7 +6,7 @@
 ////   `world_data.creature_disposition`, `world_data.spawn_checks`, `0x140649e20`,
 ////   `0x140787760`, `0x140717560`, `0x1403ad540`): only NonPlayer rows start; a
 ////   row Friendly to both player factions, a row whose creature
-////   has only a station, taxi or portal link and a row whose health stat is 0 do not; a creature
+////   has only a taxi or portal link and a row whose health stat is 0 do not; a creature
 ////   that gives or receives a quest starts, Friendly to both included; a row with
 ////   no stats starts, with the creature's own level and health.
 //// - A creature with no faction (faction 0) starts and is Neutral to both player
@@ -1105,13 +1105,13 @@ pub fn a_creature_with_a_station_and_no_taxi_or_portal_link_starts_test() -> Nil
   assert !string.contains(spawn.service_link_gap, "station") as "and no station"
 }
 
-pub fn a_creature_with_only_a_taxi_station_or_portal_link_is_left_out_test() -> Nil {
+pub fn a_creature_with_only_a_taxi_or_portal_link_is_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The station click acts on the client with no answer from the server
-  // (`0x14039d880` opens the crafting window), and the taxi kind sends 0x7ea
-  // (`0x140c48150`): each waits for its own system. The bind click is no service link: a
-  // Transmat Terminal is a unit of type 19 with its own cast (`interaction.kind_4.offer`).
-  let columns = ["tradeSkillIdStation", "taxiNodeId", "instancePortalId"]
+  // The taxi kind sends 0x7ea (`0x140c48150`) and the portal has its own system: each waits
+  // for it. A station is no service link (the test of the station above) and neither is the
+  // bind click: a Transmat Terminal is a unit of type 19 with its own cast
+  // (`interaction.kind_4.offer`).
+  let columns = ["taxiNodeId", "instancePortalId"]
   let selections =
     list.map(columns, fn(column) {
       #(
@@ -1126,7 +1126,7 @@ pub fn a_creature_with_only_a_taxi_station_or_portal_link_is_left_out_test() -> 
     assert left_out(selection: entry.1, reason: spawn.ServiceLink) == 1
       as { entry.0 <> " alone is a service link" }
   })
-  assert list.length(selections) == 3
+  assert list.length(selections) == 2
   let bind =
     selected_beast_changed(changes: [#("bindPointId", Integer(1))], rows: [
       spawn_support.beast_row(number: 1),

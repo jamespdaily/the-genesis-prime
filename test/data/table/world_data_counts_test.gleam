@@ -714,7 +714,7 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
       as "a stored row's creature is in the client's table"
     creature.taxi_node_id != 0
   })
-    as "every one of them is a taxi creature: a station or portal creature has no such row, and a trainer starts"
+    as "every one of them is a taxi creature: a portal creature has no such row, and a trainer starts"
 }
 
 pub fn no_started_trainer_fights_on_sight_test() -> Nil {
@@ -1011,7 +1011,7 @@ pub fn a_station_row_names_a_tradeskill_row_or_is_listed_as_a_gap_test() -> Nil 
     as "Creature2 rows whose station column names a Tradeskill id"
   assert measured.any == 27
     as "Creature2 rows whose station column is -1, counted by the measure"
-  assert measured.friendly_to_both == 36
+  assert measured.friendly_to_both == 32
     as "Creature2 rows with a station that no player faction may attack by their own faction's levels, with no quest and no objective link: what a spawned NonPlayer row of them leaves out as Friendly to both"
   // The world database's rows of those creatures (`spawn.tsv`, by entity type): none is a
   // NonPlayer row, so the load starts none of them and `left_out_for` drops none; the 41 rows
