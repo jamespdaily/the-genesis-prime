@@ -1468,6 +1468,87 @@ pub fn friendship_store_accept_crossing_at_once_test() -> Nil {
   account_store_support.stop(store)
 }
 
+pub fn friendship_store_accept_and_an_add_by_the_other_party_at_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let Match(store:, accepter:, inviter:) = matched(pool_size: 8)
+  // An accept takes the lower character id's row lock first. An add by the higher id's character
+  // holds its own row lock and checks the foreign key to the lower's row, which a `for update`
+  // lock refuses it; the accept waits for the higher's lock: a cycle the database ends by
+  // refusing one of the two. Each round is a new pair, the accepter the higher id in the even
+  // rounds and the inviter in the odd, and the accept and the add start together.
+  let rounds = 16
+  let answers = process.new_subject()
+  let pairs =
+    list.map(number_support.counting(from: 1, count: rounds), fn(round) {
+      let low =
+        character_support.insert(
+          pool: store.pool,
+          account: accepter.account_id,
+          name: "Low " <> lettered(round),
+          class_id: 1,
+          path: 2,
+        )
+      let high =
+        character_support.insert(
+          pool: store.pool,
+          account: inviter.account_id,
+          name: "High " <> lettered(round),
+          class_id: 1,
+          path: 2,
+        )
+      let low_party =
+        party(store:, account: accepter.account_id, character_id: low)
+      let high_party =
+        party(store:, account: inviter.account_id, character_id: high)
+      #(low_party, high_party, int.is_even(round))
+    })
+  list.each(pairs, fn(round) {
+    let #(low, high, accepter_is_high) = round
+    let #(accepting, inviting) = case accepter_is_high {
+      True -> #(high, low)
+      False -> #(low, high)
+    }
+    let _accepts =
+      process.spawn(fn() {
+        process.send(answers, #(
+          round,
+          accept(store:, accepter: accepting, inviter: inviting),
+        ))
+      })
+    let _adds =
+      process.spawn(fn() {
+        process.send(answers, #(
+          round,
+          add(
+            store:,
+            account: high.account_id,
+            owner: store.character_id_number(high.character_id),
+            epoch: high.session_epoch,
+            other: store.character_id_number(low.character_id),
+            friendship_type: Ignore,
+            note: "",
+          ),
+        ))
+      })
+  })
+  let received =
+    list.map(number_support.counting(from: 1, count: rounds * 2), fn(_) {
+      open_wait.received(
+        from: answers,
+        what: "every accept and add of every round to be answered",
+      )
+    })
+  list.each(pairs, fn(round) {
+    let #(_, high, _) = round
+    assert list.length(list.filter(received, fn(answer) { answer.0 == round }))
+      == 2
+      as "the accept and the add of the round are both answered"
+    assert list.length(rows_of(store:, party: high)) == 1
+      as "the higher character holds one row about the lower, whichever came first"
+  })
+  account_store_support.stop(store)
+}
+
 /// The number in letters (a for 0 to j for 9), for a character name, which holds no digit
 /// (`character_name` rule 0).
 fn lettered(number: Int) -> String {
