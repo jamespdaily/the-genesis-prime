@@ -5532,16 +5532,16 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile; the oracle was not run on 0x1bc. The first and third 32-bit values are not read by the handler; no other reader of them was searched for, as the record is freed after the handler."
 
 ["opcode.0x1bf"]
-statement = "Message 0x1bf (447), world server to client: leave a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits) and a reason (2 bits: 1 kicked, 2 banned). Only a channel the client holds whose row has flag 0x80 is left: the client raises ChatLeave and removes it."
-proof = "Registered in 0x14006c290 (saved C line 305, hash 8eb22adb6de47956): id 0x1bf, record 0x18, reader 0x140087020 (ReadBits32 0xe, ReadUint64, ReadBits32 2). Handler 0x140403c80 (case 0x1403efdaf), saved C: the channel by 0x140407590, its row's flag 0x80, 'ChatLeave' with (reason == 1, reason == 2), then removed and freed."
+statement = "Message 0x1bf (447), world server to client: leave a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits) and a reason (2 bits: 1 kicked, 2 banned). Only a channel the client holds whose row has flag 0x80 is left: the client raises ChatLeave(channel, reason == 1, reason == 2) and removes and frees it; a reason of 0 or 3 is a plain leave. It reads no other state, so whether the player had called Leave makes no difference. ChatLog prints the left, kicked or banned line on the Command channel and moves each window's input from that channel to Say; it closes no window."
+proof = "Registered in 0x14006c290 (saved C line 305, hash 8eb22adb6de47956): id 0x1bf, record 0x18, reader 0x140087020 (ReadBits32 0xe, ReadUint64, ReadBits32 2). Handler 0x140403c80 (case 0x1403efdaf): 0x140403c9c call 0x140407590; 0x140403cc0 cmp type, then the id; 0x140403ccf test byte [r8+0x34], 0x80; 0x140403ce0 cmp reason, 2 / 0x140403cee sete; 0x140403cf1 cmp reason, 1 / 0x140403d00 sete; 0x140403d13 RaiseUiEvent 'ChatLeave' (format 0x1409ee7ec); 0x140403d1e call 0x140408580, 0x140403d29 call 0x140007270, 0x140403d31 call 0x1404019f0, 0x140403d3b call 0x14018b900. Leave 0x140692bc0 only sends 0x1be. ChatLog.lua OnChatLeave lines 971-991 (the only ChatLeave handler in the UI Lua)."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile only."
+gap = "The handler is read from the instructions; ChatLog's effects are read from the Lua, not run. Text 449807 'Left player channel $1n' is taken as ChatLog_LeftChannel by its words only."
 
 ["opcode.0x1ba"]
-statement = "Message 0x1ba (442), client to world server: join a chat channel. Body in wire order: channel type (14 bits), a name (wide text), a password (wide text) and a 32-bit value; it carries no channel id. ChatSystemLib.JoinChannel sends type 18 (Custom) with the name, the password (the second argument, or a default text when none is given) and the third argument as the 32-bit value (0 when none is given); called with a number it sends that number as the type and no name. The /join command sends type 18 with the typed name, the next typed word as the password (or a default text) and 0; when the typed name matches a ChatChannel row's own name it sends that row's type instead."
-proof = "Registered in 0x14006c290 (saved C line 288, hash 73a2c399c3faf4ef): id 0x1ba, record 0x20, sizer 0x140086660, writer 0x1400866f0 (saved C hash 8eb22adb6de47956: WriteBits 0xe of +0, two wide texts, WriteUintBits 0x20). The sizer adds 14 bits, both wide texts and 32. Senders: Lua JoinChannel 0x140730c30 (saved C hash 8eb22adb6de47956; the default password text DAT_1409f90fc) and the /join command 0x140406040 (saved C hash 2580df99bb1ce2aa; the default DAT_1409e854c, or through the row-name match 0x140404390 the row's type with DAT_1409e857c). Client build 16042."
+statement = "Message 0x1ba (442), client to world server: join a chat channel. Body in wire order: channel type (14 bits), a name (wide text), a password (wide text) and a 32-bit value; it carries no channel id. ChatSystemLib.JoinChannel sends type 18 (Custom) with the name, the password (the second argument, or an empty text when none is given) and the third argument as the 32-bit value (0 when none is given); called with a number it sends that number as the type and no name. The /join command sends type 18 with the typed name, the next typed word as the password (or an empty text) and 0; when the typed name matches a ChatChannel row's own name it sends that row's type instead; with no word it sends nothing and raises ChatResult 1 (DoesntExist) on the Command channel. No sender checks the name or the password: any length, an empty name and any characters go out. So 'no password' and an empty password are the same bytes, and results 13 BadName and 18 InvalidPasswordText reach the player only from the server (0x1bb)."
+proof = "Registered in 0x14006c290 (saved C line 288, hash 73a2c399c3faf4ef): id 0x1ba, record 0x20, sizer 0x140086660, writer 0x1400866f0 (saved C hash 8eb22adb6de47956: WriteBits 0xe of +0, two wide texts, WriteUintBits 0x20). Senders: Lua JoinChannel 0x140730c30 (method entry: string 0x140b46cf8, pointer at file 0xb73730), 0x140730cc2 lea rdx, [0x1409f90fc]; /join 0x140406040, 0x140406283 lea [0x1409e854c], 0x14040629e call 0x140404390 then 0x1404062aa lea [0x1409e857c], 0x1404061aa cmp rax, 1 (word count), 0x140406304..0x140406337 ChatResult with channel (1, 0) and 1. Bytes (client_pe read, .rdata): 0x1409f90fc 00 00 00 00 'CharacterEldan...'; 0x1409e854c 00 00 00 00 'EquipItem...'; 0x1409e857c 00 00 00 00 'Experience...'. Neither sender calls CheckTextRule (saved C 0x140730c30.c hash 8eb22adb6de47956, 0x140406040.c hash 2580df99bb1ce2aa). ChatJoinResult is raised only in HandleWorldMessage 0x1403ec6a0 case 0x1403efd95 (0x1bb). Client build 16042."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile; the default password texts' contents and whether either sender refuses a name locally (results 13 BadName, 18 InvalidPasswordText) are not read. The 32-bit value comes back nowhere: 0x1bc's handler does not read the first or third value, and the second is the flag word."
+gap = "Whether /join's tokenizer 0x14018f570 yields an empty word for '' or keeps spaces inside quotes is not read. The 32-bit value comes back nowhere: 0x1bc's handler does not read the first or third value, and the second is the flag word."
 
 ["opcode.0x1bb"]
 statement = "Message 0x1bb (443), world server to client: a join request failed. Body in wire order: channel type (14 bits), the channel's name (wide text) and a ChatChannelResult (5 bits); no channel id. The client raises ChatJoinResult with the name and the result for every 0x1bb, with no channel lookup. ChatLog prints it on the Command channel with its own text only for 2 BadPassword, 3 NoPermissions, 12 AlreadyMember, 13 BadName, 18 InvalidPasswordText and 23 TooManyCustomChannels; any other result, 0 included, prints the undefined-message line with the number. A successful join is 0x1bc, never a 0x1bb."
@@ -5550,16 +5550,14 @@ grade = "fairly sure"
 gap = "The handler is read from Ghidra's decompile; ChatLog's table is read from the Lua."
 
 ["opcode.0x1be"]
-statement = "Message 0x1be (446), client to world server: leave a chat channel. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:Leave sends it, as does the leave slash command."
-proof = "Registered in 0x14006c290 (saved C line 289, hash 73a2c399c3faf4ef): id 0x1be, record 0x10, sizer 0x140085160, writer 0x1400867f0 (NOP; JMP 0x140085170 WriteCharacterIdentity: 14 bits then 64 bits). Senders: Leave 0x140692bc0 (method table entry 0x140c5d030) and 0x140406390. ChatChannel:CanLeave 0x140692b40 answers the row's flag 0x80. Client build 16042."
-grade = "fairly sure"
-gap = "Read from Ghidra's decompile; the slash sender's local checks are not read."
+statement = "Message 0x1be (446), client to world server: leave a chat channel. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:Leave sends it for any channel the client holds, without asking CanLeave; the leave slash command sends it for the held channel its first word names, and with no word or an unheld name raises ChatResult 1 (DoesntExist) on the Command channel and sends nothing."
+proof = "Registered in 0x14006c290 (saved C line 289, hash 73a2c399c3faf4ef): id 0x1be, record 0x10, sizer 0x140085160, writer 0x1400867f0 (NOP; JMP 0x140085170 WriteCharacterIdentity: 14 bits then 64 bits). Leave 0x140692bc0 (method entry: string 0x140b33a54, pointer at file 0xc5b430; saved C 8eb22adb6de47956): lookup 0x140401220 by type and id, send. Slash 0x140406390 (saved C 2580df99bb1ce2aa): 0x140404300 by name; 0x140406561..0x140406594 ChatResult with channel (1, 0) and 1. ChatChannel:CanLeave 0x140692b40 answers the row's flag 0x80. Client build 16042."
+grade = "sure"
 
 ["opcode.0x1d2"]
-statement = "Message 0x1d2 (466), client to world server: ask for a chat channel's member list. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:RequestMembers sends it, as does a slash command; the answer is 0x1c0."
-proof = "Registered in 0x14006c290 (saved C line 290, hash 73a2c399c3faf4ef): id 0x1d2, record 0x10, the same sizer 0x140085160 and writer 0x1400867f0 as 0x1be. Senders: RequestMembers 0x1406928b0 (method table entry 0x140c5cff0) and 0x1404065f0. Client build 16042."
-grade = "fairly sure"
-gap = "Read from Ghidra's decompile; the slash sender's local checks are not read."
+statement = "Message 0x1d2 (466), client to world server: ask for a chat channel's member list. Body in wire order: channel type (14 bits) and channel id (64 bits). ChatChannel:RequestMembers sends it for any channel the client holds; a slash command sends it for the held channel its first word names, and with no word or an unheld name raises ChatResult 1 (DoesntExist) on the Command channel and sends nothing. The answer is 0x1c0."
+proof = "Registered in 0x14006c290 (saved C line 290, hash 73a2c399c3faf4ef): id 0x1d2, record 0x10, the same sizer 0x140085160 and writer 0x1400867f0 as 0x1be. RequestMembers 0x1406928b0 (method table entry 0x140c5cff0; saved C 8eb22adb6de47956): 0x140401220 by type and id, send. Slash 0x1404065f0 (saved C 2580df99bb1ce2aa): 0x140404300 by name; 0x1404067c1..0x1404067f4 ChatResult with channel (1, 0) and 1. Client build 16042."
+grade = "sure"
 
 ["opcode.0x1bd"]
 statement = "Message 0x1bd (445), client to world server: kick a member from a chat channel. Body in wire order: channel type (14 bits), channel id (64 bits) and the member's name (wide text). ChatChannel:Kick sends it, as does a slash command."
@@ -22952,3 +22950,20 @@ statement = "Message 0x853 (2131), world server to client: the craft result. Bod
 proof = "Registration 0x14006c290.c line 1066: id 0x853, record 0x28, reader 0x1400a4560, no writer. Reader 0x1400a4560.c: ReadBits32 of 1, 0xf, 0x12, 0x20, 0x20, 4, 0x20 and 0x20 bits into words 0 to 7, then ReadBytesAsBits of the count times 4 bytes. Handler 0x1405e6690 (its own record). Lua: CraftingSummaryScreen.lua line 138 returns when idItemCrafted is 0."
 grade = "fairly sure"
 gap = "No recording holds a 0x853. The unused word and the discovery fields are sent as 0, 3 and 0; what the pending craft's clearing does to a window that is open is read from the handler's record, not run."
+
+["0x1407013d0"]
+statement = "GameLib.IsTextValid(text, rule, filterClass): true when the text passes the client's text rule, and, when a filter class below 3 is given, the word filter of that class too."
+proof = "Method entry: string 'IsTextValid' 0x140b430c0, pointer at file offset 0xb72100, next word 0x1407013d0. Saved C 0x1407013d0.c (8eb22adb6de47956): CheckTextRule(text, arg 2); arg 3 < 3 -> DAT_140c65890 vtable +8 (text, class, 0, 0) == 0; pushes a boolean."
+grade = "fairly sure"
+gap = "The word filter's matching is not read."
+name = "IsTextValid"
+
+["0x1403e0b60.rule_10"]
+statement = "Text rule 10 is GameLib.CodeEnumUserText.ChatCustomChannelName: 1 to 20 UTF-16 units of letters and digits, no spaces (flags 0x30). Only ChatLog's join form checks it, through IsTextValid with the Strict filter; no message sender checks it."
+proof = "InitTextRules 0x1403e0b60: 0x1403e0f3b mov dword ptr [0x140c89820], 0x30; 0x1403e0f45 mov qword ptr [0x140c89828], 0x1; 0x1403e0f50 mov qword ptr [0x140c89830], 0x15 (rule 10 = 0x140c89730 + 10 x 0x18). Flag meanings: CheckTextRule 0x1403e1170. No saved-C CheckTextRule call passes 10 (all 30 call lines listed). ChatLog.lua:2341."
+grade = "sure"
+
+["0x1403e0b60.rule_13"]
+statement = "Text rule 13 is GameLib.CodeEnumUserText.ChatCustomChannelPassword: 0 to 20 UTF-16 units, empty allowed (flag 0x80), spaces allowed, no line breaks. Nothing in the client checks it: no sender and no UI Lua file uses it."
+proof = "InitTextRules 0x1403e0b60: 0x1403e0f93 mov dword ptr [0x140c89868], 0x80; 0x1403e0f9d mov qword ptr [0x140c89870], rbx (0: 0x1403e0cce xor ebx, ebx, and no later write to rbx before the store); 0x1403e0fa4 mov qword ptr [0x140c89878], 0x15. No saved-C CheckTextRule call passes 13; grep of ~/.genesis-prime/client-files/UI for ChatCustomChannelPassword finds none."
+grade = "sure"
