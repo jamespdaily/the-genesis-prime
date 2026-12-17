@@ -734,6 +734,13 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.OwnCommodityOrdersRequest(..)
     | client_message.CreddExchangeRequest(..)
     | client_message.TradeCancel(..)
+    | client_message.GroupInvite(..)
+    | client_message.GroupRequestJoin(..)
+    | client_message.GroupInviteResponse(..)
+    | client_message.GroupLeave(..)
+    | client_message.GroupKick(..)
+    | client_message.GroupPromote(..)
+    | client_message.GroupRequestAnswer(..)
     | client_message.InputKeySetRequest(..)
     | client_message.InteractionRequest(..)
     | client_message.DialogResponsesShown(..)
@@ -761,12 +768,16 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.TitleShowRequest(..)
     | client_message.DailyLoginRewardsRequest(..)
     | client_message.GenericUnlockRequest(..)
+    | client_message.ChallengeChoice(..)
     | client_message.ItemSalvageRequest(..)
     | client_message.PremiumLockboxKeyRequest(..)
     | client_message.PathChangeRequest(..)
     | client_message.PathUnlockRequest(..)
     | client_message.RewardRotationRequest(..)
-    | client_message.TakeMeHomeRequest(..) -> Plain
+    | client_message.TakeMeHomeRequest(..)
+    | client_message.GuildRegister(..)
+    | client_message.GuildInviteResponse(..)
+    | client_message.GuildOperationRequest(..) -> Plain
   }
 }
 

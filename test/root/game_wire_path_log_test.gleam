@@ -15,6 +15,7 @@
 
 import bots/game_client
 import character/world_entry_support
+import genesis_prime/data/message/challenge_records
 import genesis_prime/data/message/path_clear
 import genesis_prime/data/message/path_current_episode
 import genesis_prime/data/message/path_episode_progress
@@ -58,14 +59,14 @@ pub fn world_entry_sends_0x6bc_0x6b4_the_episode_then_0x6bf_test() -> Nil {
   send_play(game:, character_id: character)
   let entry = game_client.read_entry(game:)
   let ids = cast_support.ids(frames: entry)
-  // 0x6BC, 0x6B4, 0x6B5 and 0x6BF follow one another, and the entry goes on with 0x636.
+  // 0x6BC, 0x6B4, 0x6B5 and 0x6BF follow one another, and the entry goes on with the Challenge log's 0xC7.
   assert ids_from_the_path(frames: entry, count: 5)
     == [
       player_path.message_id,
       path_clear.message_id,
       path_episode_progress.message_id,
       path_current_episode.message_id,
-      0x0636,
+      challenge_records.message_id,
     ]
     as "opcode.0x6b4: 0x6BC creates the client's path, the clear that needs it follows, then the episode, then 0x6BF names it, then the entry goes on"
   assert list.count(ids, fn(id) { id == path_clear.message_id }) == 1

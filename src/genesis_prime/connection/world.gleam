@@ -79,6 +79,7 @@
 ////   A stop that cuts the claim short with the player in the world goes back to
 ////   the world, and the stop that follows saves.
 
+import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
@@ -335,12 +336,15 @@ pub fn deadline_due(
       character_message.Fired(trigger: character_message.ItemExpiry)
     character_rule.OfLoot ->
       character_message.Timer(timer: character_message.LootHolderTimer)
+    character_rule.OfChallenge ->
+      character_message.Timer(timer: character_message.ChallengeTimer)
   })
 }
 
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
 /// item expiry timer for the earliest moment a held item runs out and the loot holder timer for
-/// the earliest moment a drop's corpse ends, when no timer runs: at entry and when the claim is
+/// the earliest moment a drop's corpse ends and the challenge timer for the started challenge's
+/// time limit, when no timer runs: at entry and when the claim is
 /// made again.
 fn stay_timers_started(
   character character: character.State,
@@ -363,6 +367,14 @@ fn stay_timers_started(
         now_ms: now.monotonic_ms,
       ),
       connection_effects.MovesDeadlineTimer(character_rule.OfLoot, _),
+    ),
+    list.map(
+      deadline_timer.moved(
+        before: option.None,
+        after: challenge.next_deadline(book: character.challenges),
+        now_ms: now.monotonic_ms,
+      ),
+      connection_effects.MovesDeadlineTimer(character_rule.OfChallenge, _),
     ),
   ])
 }

@@ -20,6 +20,7 @@ import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
 }
+import genesis_prime/data/message/challenge_choice.{type ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
@@ -83,6 +84,22 @@ import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
 import genesis_prime/data/message/graphics_report.{type GraphicsReport}
+import genesis_prime/data/message/group_invite.{type GroupInvite}
+import genesis_prime/data/message/group_invite_response.{
+  type GroupInviteResponse,
+}
+import genesis_prime/data/message/group_kick.{type GroupKick}
+import genesis_prime/data/message/group_leave.{type GroupLeave}
+import genesis_prime/data/message/group_promote.{type GroupPromote}
+import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
+import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
+import genesis_prime/data/message/guild_invite_response.{
+  type GuildInviteResponse,
+}
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
+import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
@@ -238,6 +255,7 @@ pub type ClientMessage {
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
   TradeskillLearn(message: TradeskillLearn)
+  ChallengeChoice(message: ChallengeChoice)
   FriendshipAddRequest(message: FriendshipAddRequest)
   FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
   FriendshipRemoveByName(message: FriendshipRemoveByName)
@@ -253,6 +271,16 @@ pub type ClientMessage {
   DailyLoginRewardsRequest(message: DailyLoginRewardsRequest)
   PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest)
   GenericUnlockRequest(message: GenericUnlockRequest)
+  GroupInvite(message: GroupInvite)
+  GroupRequestJoin(message: GroupRequestJoin)
+  GroupInviteResponse(message: GroupInviteResponse)
+  GroupLeave(message: GroupLeave)
+  GroupKick(message: GroupKick)
+  GroupPromote(message: GroupPromote)
+  GroupRequestAnswer(message: GroupRequestAnswer)
+  GuildRegister(message: GuildRegister)
+  GuildInviteResponse(message: GuildInviteResponse)
+  GuildOperationRequest(message: GuildOperationRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -446,6 +474,8 @@ pub fn decode(
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
     0x0857 ->
       decoded(body, message_id, tradeskill_learn.decode, TradeskillLearn)
+    0x00C5 ->
+      decoded(body, message_id, challenge_choice.decode, ChallengeChoice)
     0x03B4 ->
       decoded(
         body,
@@ -523,6 +553,36 @@ pub fn decode(
         message_id,
         generic_unlock_request.decode,
         GenericUnlockRequest,
+      )
+    0x0416 -> decoded(body, message_id, group_invite.decode, GroupInvite)
+    0x0422 ->
+      decoded(body, message_id, group_request_join.decode, GroupRequestJoin)
+    0x041A ->
+      decoded(
+        body,
+        message_id,
+        group_invite_response.decode,
+        GroupInviteResponse,
+      )
+    0x042B -> decoded(body, message_id, group_leave.decode, GroupLeave)
+    0x0428 -> decoded(body, message_id, group_kick.decode, GroupKick)
+    0x0446 -> decoded(body, message_id, group_promote.decode, GroupPromote)
+    0x0453 ->
+      decoded(body, message_id, group_request_answer.decode, GroupRequestAnswer)
+    0x0481 -> decoded(body, message_id, guild_register.decode, GuildRegister)
+    0x0490 ->
+      decoded(
+        body,
+        message_id,
+        guild_invite_response.decode,
+        GuildInviteResponse,
+      )
+    0x04B1 ->
+      decoded(
+        body,
+        message_id,
+        guild_operation_request.decode,
+        GuildOperationRequest,
       )
     _ -> Error(UnknownMessage(message_id:))
   }
@@ -618,6 +678,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
     TradeskillLearn(message:) -> tradeskill_learn.encode(message)
+    ChallengeChoice(message:) -> challenge_choice.encode(message)
     FriendshipAddRequest(message:) -> friendship_add_request.encode(message)
     FriendshipRemoveByIdentity(message:) ->
       friendship_remove_by_identity.encode(message)
@@ -639,6 +700,16 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     PremiumLockboxKeyRequest(message:) ->
       premium_lockbox_key_request.encode(message)
     GenericUnlockRequest(message:) -> generic_unlock_request.encode(message)
+    GroupInvite(message:) -> group_invite.encode(message)
+    GroupRequestJoin(message:) -> group_request_join.encode(message)
+    GroupInviteResponse(message:) -> group_invite_response.encode(message)
+    GroupLeave(message:) -> group_leave.encode(message)
+    GroupKick(message:) -> group_kick.encode(message)
+    GroupPromote(message:) -> group_promote.encode(message)
+    GroupRequestAnswer(message:) -> group_request_answer.encode(message)
+    GuildRegister(message:) -> guild_register.encode(message)
+    GuildInviteResponse(message:) -> guild_invite_response.encode(message)
+    GuildOperationRequest(message:) -> guild_operation_request.encode(message)
   }
 }
 
@@ -730,6 +801,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
     TradeskillLearn(..) -> tradeskill_learn.message_id
+    ChallengeChoice(..) -> challenge_choice.message_id
     FriendshipAddRequest(..) -> friendship_add_request.message_id
     FriendshipRemoveByIdentity(..) -> friendship_remove_by_identity.message_id
     FriendshipRemoveByName(..) -> friendship_remove_by_name.message_id
@@ -745,6 +817,16 @@ pub fn message_id(message: ClientMessage) -> Int {
     DailyLoginRewardsRequest(..) -> daily_login_rewards_request.message_id
     PremiumLockboxKeyRequest(..) -> premium_lockbox_key_request.message_id
     GenericUnlockRequest(..) -> generic_unlock_request.message_id
+    GroupInvite(..) -> group_invite.message_id
+    GroupRequestJoin(..) -> group_request_join.message_id
+    GroupInviteResponse(..) -> group_invite_response.message_id
+    GroupLeave(..) -> group_leave.message_id
+    GroupKick(..) -> group_kick.message_id
+    GroupPromote(..) -> group_promote.message_id
+    GroupRequestAnswer(..) -> group_request_answer.message_id
+    GuildRegister(..) -> guild_register.message_id
+    GuildInviteResponse(..) -> guild_invite_response.message_id
+    GuildOperationRequest(..) -> guild_operation_request.message_id
   }
 }
 
@@ -836,6 +918,7 @@ pub fn name(message: ClientMessage) -> String {
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
     TradeskillLearn(..) -> "tradeskill_learn"
+    ChallengeChoice(..) -> "challenge_choice"
     FriendshipAddRequest(..) -> "friendship_add_request"
     FriendshipRemoveByIdentity(..) -> "friendship_remove_by_identity"
     FriendshipRemoveByName(..) -> "friendship_remove_by_name"
@@ -851,6 +934,16 @@ pub fn name(message: ClientMessage) -> String {
     DailyLoginRewardsRequest(..) -> "daily_login_rewards_request"
     PremiumLockboxKeyRequest(..) -> "premium_lockbox_key_request"
     GenericUnlockRequest(..) -> "generic_unlock_request"
+    GroupInvite(..) -> "group_invite"
+    GroupRequestJoin(..) -> "group_request_join"
+    GroupInviteResponse(..) -> "group_invite_response"
+    GroupLeave(..) -> "group_leave"
+    GroupKick(..) -> "group_kick"
+    GroupPromote(..) -> "group_promote"
+    GroupRequestAnswer(..) -> "group_request_answer"
+    GuildRegister(..) -> "guild_register"
+    GuildInviteResponse(..) -> "guild_invite_response"
+    GuildOperationRequest(..) -> "guild_operation_request"
   }
 }
 

@@ -362,6 +362,11 @@ pub const save_retry_timer = TimerId(19)
 /// free one after `save_retry_timer`.
 pub const end_deadline_timer = TimerId(20)
 
+/// The timer that fires when the started challenge's time limit runs out, while the player is in
+/// the world (genesis_prime/character/challenge/challenge `next_deadline`). Its number is the next
+/// free one after `end_deadline_timer`.
+pub const challenge_timer = TimerId(21)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -423,6 +428,7 @@ const stay_timers = [
   quest_deadline_timer,
   item_expiry_timer,
   loot_holder_timer,
+  challenge_timer,
   daily_login_timer,
 ]
 
@@ -432,6 +438,7 @@ pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
     character_rule.OfQuests -> quest_deadline_timer
     character_rule.OfItems -> item_expiry_timer
     character_rule.OfLoot -> loot_holder_timer
+    character_rule.OfChallenge -> challenge_timer
   }
 }
 
@@ -443,6 +450,7 @@ pub fn deadline_of(
     _ if timer == quest_deadline_timer -> Ok(character_rule.OfQuests)
     _ if timer == item_expiry_timer -> Ok(character_rule.OfItems)
     _ if timer == loot_holder_timer -> Ok(character_rule.OfLoot)
+    _ if timer == challenge_timer -> Ok(character_rule.OfChallenge)
     _ -> Error(Nil)
   }
 }
