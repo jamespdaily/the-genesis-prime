@@ -7,6 +7,7 @@ import bots/game_client
 import character/quest/tutorial_support
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/connection/connection as game_connection
@@ -4629,6 +4630,7 @@ pub fn session_in(
     unhandled_channels_logged: set.new(),
     unknown_zones_logged: set.new(),
     next_whisper: 1,
+    invite_numbers: friend_invite.first_numbers(),
     carried: unit_carried.Carried(
       move_seq: 0,
       report_seq: 0,

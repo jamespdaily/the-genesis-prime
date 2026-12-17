@@ -784,8 +784,8 @@ fn carried_out(
 }
 
 /// A message of the character for the unit of the player in the world, told to the unit, then the
-/// rest of the character's outs. A `Leave` also copies the whisper number: a reply to a whisper of
-/// this stay never meets a new one.
+/// rest of the character's outs. A `Leave` also copies the whisper number and the invite numbers: a reply to a
+/// whisper or an invite of this stay never meets a new one.
 fn to_unit(
   session session: Session,
   original original: Session,
@@ -798,7 +798,7 @@ fn to_unit(
     None -> without_a_unit(session:, original:, now:, message:, rest:, written:)
     Some(unit) -> {
       let session = case message {
-        unit_message.Leave(..) -> whisper_number_kept(session:)
+        unit_message.Leave(..) -> numbers_kept(session:)
         unit_message.Begin(..)
         | unit_message.Copy(..)
         | unit_message.ReportNow(..)
@@ -866,13 +866,17 @@ fn without_a_unit(
   }
 }
 
-/// The session with the chat's next whisper number, which counts for the connection's life,
-/// copied from the character that leaves, so a reply to a whisper of this stay never meets a new
-/// one.
-fn whisper_number_kept(session session: Session) -> Session {
+/// The session with the chat's next whisper number and the friend invites' numbers, which count
+/// for the connection's life, copied from the character that leaves, so a reply to a whisper or
+/// an invite of this stay never meets a new one.
+fn numbers_kept(session session: Session) -> Session {
   case connection_state.character_of(session.status) {
     Some(character) ->
-      Session(..session, next_whisper: chat.next_whisper(chat: character.chat))
+      Session(
+        ..session,
+        next_whisper: chat.next_whisper(chat: character.chat),
+        invite_numbers: friend_invite.numbers_of(invites: character.invites),
+      )
     None -> session
   }
 }

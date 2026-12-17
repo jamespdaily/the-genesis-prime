@@ -430,3 +430,30 @@ pub fn game_connection_friend_invite_new_ignore_or_rival_closes_the_held_invite_
       as "the sender's client is told the invite was declined"
   })
 }
+
+pub fn game_connection_friend_invite_reply_to_an_invite_of_an_earlier_play_is_dropped_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(sender, sending) = invites(sender: sender_in_world())
+  let assert [Watch(watch: WatchId(first), ..), ..] =
+    rule_support.effects_of(sending)
+    as "the sender's connection watches the invitee's"
+  let #(_, holding) =
+    delivered(state: invitee_in_world(), tell: the_invite(taken: sending))
+  let assert [held] = tells_of(taken: holding)
+    as "the invitee tells the sender the invite is held"
+  let #(camped, _) = support.camp_steps(state: sender)
+  let #(again, _) =
+    support.entered_again_from(
+      in_character_select: camped,
+      character: support.world_character(),
+    )
+  let #(again, second) = invites(sender: again)
+  let assert [Watch(watch: WatchId(next), ..), ..] =
+    rule_support.effects_of(second)
+    as "the sender's connection of the second play watches the invitee's"
+  assert next != first
+    as "the watch of the second play's invite is not the first play's, so a reply to the first never names it"
+  let #(_, late) = delivered(state: again, tell: held)
+  assert support.written_ids(late) == [] && tells_of(taken: late) == []
+    as "the reply of the first play's invite is dropped: nothing is written or told"
+}

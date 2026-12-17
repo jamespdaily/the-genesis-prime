@@ -77,6 +77,13 @@ pub type Invites {
   )
 }
 
+/// What a connection counts its invites by: the next invite id and the next watch number. They
+/// count for the connection's life, so a reply to an invite of an earlier play never meets an
+/// invite of a later one.
+pub type Numbers {
+  Numbers(next_id: Int, next_watch: Int)
+}
+
 /// What the rule carries out, in order.
 pub type Effect {
   Send(frame: Frame)
@@ -98,9 +105,30 @@ pub type Decided {
   )
 }
 
-/// The invites of a character that holds none and has sent none.
+/// The numbers of a connection that has had no invite.
+pub fn first_numbers() -> Numbers {
+  Numbers(next_id: 1, next_watch: first_watch)
+}
+
+/// The numbers `invites` has counted to.
+pub fn numbers_of(invites invites: Invites) -> Numbers {
+  Numbers(next_id: invites.next_id, next_watch: invites.next_watch)
+}
+
+/// The invites of a play that begins with none held or sent, counting on from `numbers`.
+pub fn starting(numbers numbers: Numbers) -> Invites {
+  Invites(
+    held: [],
+    pending: [],
+    next_id: numbers.next_id,
+    next_watch: numbers.next_watch,
+  )
+}
+
+/// The invites of a character that holds none and has sent none, on a connection that has had
+/// no invite.
 pub fn none() -> Invites {
-  Invites(held: [], pending: [], next_id: 1, next_watch: first_watch)
+  starting(numbers: first_numbers())
 }
 
 /// The client's results (`lua.FriendshipLib.FriendshipResult`) the rule sends or tells.
@@ -483,8 +511,9 @@ pub fn entries_changed(
 }
 
 /// What a camp leaves: each invite held is closed and its sender told the player is offline, and
-/// each invite sent is dropped with its watch. The counters stay, so the next invite never
-/// reuses an id or a watch of this connection.
+/// each invite sent is dropped with its watch. The counters stay, and the connection keeps them
+/// for the next play (`connection_state.Session.invite_numbers`), so the next invite never reuses
+/// an id or a watch of this connection.
 pub fn left(invites invites: Invites) -> #(Invites, List(Effect)) {
   #(
     Invites(..invites, held: [], pending: []),

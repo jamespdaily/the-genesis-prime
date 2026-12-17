@@ -751,6 +751,7 @@ pub fn loaded(
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
+  invite_numbers invite_numbers: friend_invite.Numbers,
   origin origin: Origin,
   now now: Now,
 ) -> Result(Loaded, Nil) {
@@ -861,6 +862,7 @@ pub fn loaded(
                     connection:,
                     tables:,
                     visibility:,
+                    invite_numbers:,
                     origin:,
                   )
                 _ ->
@@ -967,6 +969,7 @@ pub fn loaded(
             connection:,
             tables:,
             visibility:,
+            invite_numbers:,
             origin:,
           )
         store.ItemsNotSaved ->
@@ -1182,6 +1185,7 @@ fn joining_a_play(
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
+  invite_numbers invite_numbers: friend_invite.Numbers,
   origin origin: Origin,
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
@@ -1280,7 +1284,7 @@ fn joining_a_play(
               titles:,
               materials:,
               friendships:,
-              invites: friend_invite.none(),
+              invites: friend_invite.starting(numbers: invite_numbers),
               daily_login:,
               generic_unlocks:,
               residence:,

@@ -8,6 +8,7 @@ import genesis_prime/character/character
 import genesis_prime/character/character_rule.{
   type QuestRules, type Rules, QuestRules, Rules,
 }
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
@@ -601,6 +602,7 @@ fn loaded_after_rest(
       tables:,
       visibility:,
       spawns:,
+      invite_numbers: friend_invite.first_numbers(),
       origin: origin(),
       now:,
     )
@@ -636,6 +638,7 @@ pub fn answered(
     tables:,
     visibility: dict.new(),
     spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    invite_numbers: friend_invite.first_numbers(),
     origin: origin(),
     now: now(),
   )

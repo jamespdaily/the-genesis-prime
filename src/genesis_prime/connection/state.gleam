@@ -7,6 +7,7 @@ import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
 import genesis_prime/character/character_rule
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/tutorial.{type Chain}
@@ -233,6 +234,10 @@ pub type Session {
     /// for the connection's life, so a reply to a whisper of an earlier stay in
     /// the world never meets a new whisper (genesis_prime/character/chat/chat).
     next_whisper: Int,
+    /// The numbers the connection's players count their friend invites by, which count for the
+    /// connection's life, so a reply to an invite of an earlier play never meets a new invite
+    /// (genesis_prime/character/friendship/friend_invite).
+    invite_numbers: friend_invite.Numbers,
     /// What the connection's life carries from one unit to the next: the counters the unit
     /// holds while it is in the world (`Carried`).
     carried: Carried,
