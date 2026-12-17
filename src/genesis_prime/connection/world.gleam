@@ -176,6 +176,7 @@ fn outside_the_world(
         | option.Some(character_ask.ListingMail(..))
         | option.Some(character_ask.OpeningMail)
         | option.Some(character_ask.DeletingMail(..))
+        | option.Some(character_ask.Accepting(..))
         | option.Some(character_ask.Settling)
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Loading)
@@ -935,6 +936,7 @@ pub fn entry_answered(
           tables: session.settings.tables,
           visibility: session.settings.visibility,
           spawns: session.settings.loaded_spawns,
+          invite_numbers: session.invite_numbers,
           origin: origin_of(session:, now:),
           now:,
         )

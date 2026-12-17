@@ -97,10 +97,13 @@
 //// Listing     an answer of the friendships ─▶ ReadListing   (FriendshipSaved, FriendshipAlreadyStored,
 ////                                                           FriendshipMissing, FriendshipNotHeld,
 ////                                                           FriendshipRefused)
+//// Accepting   an answer of the friendships ─▶ ReadAccepting   (FriendshipsAccepted, FriendshipAcceptRefused,
+////                                                           FriendshipRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                                (a find wrote nothing; a write may have committed, so
-////                                                no frame is sent and the next login loads the rows)
+////                                                (a find wrote nothing; a write or an accept may have
+////                                                committed, so no frame is sent and the next login
+////                                                loads the rows)
 //// FindingMailRecipient, SendingMail, ListingMail, OpeningMail, DeletingMail
 ////             an answer of the friendships (the find) or of the mail ─▶ ReadMailRecipient, ReadMailSent,
 ////                                        ReadMailListed, ReadMailOpened, ReadMailDeleted
@@ -138,6 +141,7 @@
 ////   connection's status list `holds_a_player`.
 
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
@@ -327,6 +331,10 @@ pub type Kind {
   OpeningMail
   /// The store is asked to remove the mails with these ids, which the client deleted.
   DeletingMail(mail_ids: List(Int))
+  /// The accept of a held friend invite the store is asked to write, both friendship rows in
+  /// one transaction: `invite` is the held invite (the answer carries none of it), and the
+  /// invitee's list, the client's frames and the sender's tell wait for the answer.
+  Accepting(invite: friend_invite.Held)
   /// The residence a development command settles for the character, which the store is asked to
   /// save: the player stays in the world, and the answer is told as one system line.
   Settling
@@ -478,6 +486,8 @@ pub type Reading {
   ReadMailOpened(answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), answer: store.MailAnswer)
+  /// The answer of the write of an accepted invite's two rows.
+  ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
   ReadSettling(answer: store.ResidenceAnswer)
 }
@@ -550,6 +560,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | Accepting(..)
     | Settling -> None
   }
 }
@@ -588,6 +599,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | Accepting(..)
     | Settling
     | Summoning(..) -> True
   }
@@ -629,6 +641,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | Accepting(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -809,6 +822,8 @@ fn expects(kind kind: Kind) -> Expects {
     OpeningMail -> ExpectsMail(fn(answer) { ReadMailOpened(answer:) })
     DeletingMail(mail_ids:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, answer:) })
+    Accepting(invite:) ->
+      ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
@@ -928,6 +943,7 @@ fn what(kind kind: Kind) -> String {
     ListingMail(..) -> "the list of the mails due"
     OpeningMail -> "the mark of mails read"
     DeletingMail(..) -> "the removal of mails"
+    Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
   }
 }
@@ -999,6 +1015,7 @@ fn not_asked(kind kind: Kind) -> Next {
     ListingMail(..) -> asked_for(kind:, asked: "a list of the mails due")
     OpeningMail -> asked_for(kind:, asked: "a mark of mails read")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
+    Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->

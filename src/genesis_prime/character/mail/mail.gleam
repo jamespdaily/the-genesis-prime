@@ -120,12 +120,7 @@ pub type Asked {
 
 /// A send the rule checked and the store is asked to carry out.
 pub type Draft {
-  Draft(
-    recipient_name: String,
-    subject: String,
-    body: String,
-    own_realm: Int,
-  )
+  Draft(recipient_name: String, subject: String, body: String, own_realm: Int)
 }
 
 /// The results of the client's mail result list (`GameLib.CodeEnumGenericError.mail_results`) the
@@ -358,7 +353,9 @@ pub fn found(
     | store.FriendshipAlreadyStored(..)
     | store.FriendshipMissing
     | store.FriendshipNotHeld
-    | store.FriendshipRefused(..) -> Error(Nil)
+    | store.FriendshipRefused(..)
+    | store.FriendshipsAccepted(..)
+    | store.FriendshipAcceptRefused(..) -> Error(Nil)
   }
 }
 

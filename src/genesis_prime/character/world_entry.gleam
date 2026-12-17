@@ -182,6 +182,7 @@ import genesis_prime/character/character_frame
 import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
+import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/item/currency.{type Currencies}
@@ -393,6 +394,9 @@ pub opaque type State {
     /// The ignored and rival entries the character holds, as the store held them; a map change
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
+    /// The friend invites the character holds and has sent; a map change keeps them, a play
+    /// starts with none.
+    invites: Invites,
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
@@ -750,6 +754,7 @@ pub fn loaded(
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
+  invite_numbers invite_numbers: friend_invite.Numbers,
   origin origin: Origin,
   now now: Now,
 ) -> Result(Loaded, Nil) {
@@ -860,6 +865,7 @@ pub fn loaded(
                     connection:,
                     tables:,
                     visibility:,
+                    invite_numbers:,
                     origin:,
                   )
                 _ ->
@@ -966,6 +972,7 @@ pub fn loaded(
             connection:,
             tables:,
             visibility:,
+            invite_numbers:,
             origin:,
           )
         store.ItemsNotSaved ->
@@ -1190,6 +1197,7 @@ fn joining_a_play(
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
+  invite_numbers invite_numbers: friend_invite.Numbers,
   origin origin: Origin,
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
@@ -1284,6 +1292,7 @@ fn joining_a_play(
               titles:,
               materials:,
               friendships:,
+              invites: friend_invite.starting(numbers: invite_numbers),
               daily_login:,
               generic_unlocks:,
               residence:,
@@ -1392,6 +1401,7 @@ pub fn joined(
       titles:,
       materials:,
       friendships:,
+      invites:,
       daily_login:,
       generic_unlocks:,
       residence:,
@@ -1620,6 +1630,7 @@ pub fn joined(
               titles:,
               materials:,
               friendships:,
+              invites:,
               daily_login:,
               generic_unlocks:,
               daily_login_told: False,
@@ -2244,6 +2255,7 @@ pub fn rejoining(
     titles: character.titles,
     materials: character.materials,
     friendships: character.friendships,
+    invites: character.invites,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
     residence: character.residence,
@@ -2290,6 +2302,7 @@ fn joining(
   titles titles: List(store.HeldTitle),
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
+  invites invites: Invites,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   residence residence: Option(store.HeldResidence),
@@ -2337,6 +2350,7 @@ fn joining(
       titles:,
       materials:,
       friendships:,
+      invites:,
       daily_login:,
       generic_unlocks:,
       residence:,

@@ -34,6 +34,9 @@
 ////   order: the Lua builder of the record names them strNote and strCharacterName), a class (14 bits), a
 ////   path (3) and a level (8). `opcode.0x3bb`, reader 0x1400806f0: the invite id in 64 bits.
 ////   `opcode.0x3bc`, writer 0x14009b750: the invite id in 64 bits, the answer in 3 bits.
+////   `opcode.0x3bd`, writer 0x14009b8f0: an 8-bit count, then that many invite ids of 64 bits;
+////   its sender 0x1405df820 (from InviteMarkSeen 0x1405de890) sends only a list of 254 or fewer,
+////   so a count of 255 is a value the writer's 8 bits can hold and the client never sends.
 ////   `opcode.0x3c7`, writer 0x140086850: the identity (14 + 64 bits), then the note (a wide
 ////   text). `opcode.0x3b3`, writer 0x14009b390: the identity, the type in 4 bits, the note.
 ////   None of the five has a vector in the fact file, the repository or the recordings of this
@@ -60,6 +63,7 @@ import genesis_prime/data/message/friendship_invite_response.{
 import genesis_prime/data/message/friendship_invites_received.{
   FriendshipInvitesReceived,
 }
+import genesis_prime/data/message/friendship_invites_seen.{FriendshipInvitesSeen}
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged}
 import genesis_prime/data/message/friendship_presence.{
@@ -76,6 +80,7 @@ import genesis_prime/data/message/friendship_result.{FriendshipResult}
 import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
+import genesis_prime/link/routing
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -84,6 +89,7 @@ import qcheck
 import simplifile
 import support/fact_file
 import support/message_support
+import support/number_support
 import tools/coverage/fact_record
 import tools/message_schema
 import tools/owned_test
@@ -1034,4 +1040,85 @@ pub fn friendship_codec_note_and_identity_vector_test() -> Nil {
       value: 16,
     ))
     as "a type of 5 bits does not fit the client's 4"
+}
+
+/// The bytes of 0x3bd for the invite ids: the count in 8 bits, then each id in 64.
+fn seen_bits(ids ids: List(Int)) -> BitArray {
+  message_support.counted(
+    count_bits: 8,
+    entries: list.map(ids, fn(id) { [#(64, id)] }),
+  )
+}
+
+pub fn friendship_invites_seen_message_vector_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_fact_is_settled(key: "opcode.0x3bd")
+  // No id, one id and two ids at the edges of their width.
+  let rows = [
+    #("no id", []),
+    #("one id", [0x0102030405060708]),
+    #("two ids at the edges", [1, largest_64_bit_value]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, ids) = row
+    message_support.assert_codec(
+      name: "0x3bd with " <> name,
+      body: seen_bits(ids),
+      value: FriendshipInvitesSeen(invite_ids: ids),
+      encode: friendship_invites_seen.encode,
+      decode: friendship_invites_seen.decode,
+    )
+  })
+  // The most the client's sender sends (254 ids) and the first count it never sends (255): the
+  // writer's 8 bits hold both, so the codec carries both and the rule refuses the second.
+  list.each([254, 255], fn(count) {
+    let ids = list.map(number_range(count), fn(number) { number * 3 })
+    message_support.assert_codec(
+      name: "0x3bd with " <> int.to_string(count) <> " ids",
+      body: seen_bits(ids),
+      value: FriendshipInvitesSeen(invite_ids: ids),
+      encode: friendship_invites_seen.encode,
+      decode: friendship_invites_seen.decode,
+    )
+  })
+  assert friendship_invites_seen.encode(
+      FriendshipInvitesSeen(invite_ids: number_range(256)),
+    )
+    == Error(bit_stream.ValueDoesNotFit(
+      field: "invite_ids",
+      bits: 8,
+      value: 256,
+    ))
+    as "a count of 9 bits does not fit the client's 8"
+  assert friendship_invites_seen.decode(<<0, 9>>)
+    == Error(bit_stream.TrailingBytes(1))
+    as "a byte after the list is left unread"
+  // The schema holds the message as client to server with every field's evidence in the fact
+  // file, and the routing table takes it inside the world's message for the friendship rule.
+  let assert Ok(text) =
+    simplifile.read("src/genesis_prime/data/message/schema.toml")
+    as "the schema is committed"
+  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let assert [message] =
+    list.filter(schema.messages, fn(message) { message.id == 0x03BD })
+    as "the schema has one entry for 0x03BD"
+  assert message.direction == message_schema.ClientToServer
+    as "the client sends it"
+  assert list.map(message.fields, fn(field) { field.name }) == ["invite_ids"]
+    as "its one field is the list of ids"
+  assert routing.route(routing.AtWorld, routing.InsideWorldMessage, 0x03BD)
+    == Ok(routing.Friendship)
+    as "the world takes it for the friendship rule"
+  assert routing.route(
+      routing.AtCharacterSelect,
+      routing.InsideWorldMessage,
+      0x03BD,
+    )
+    == Error(Nil)
+    as "character select does not take it"
+}
+
+/// The numbers 1 to `count`.
+fn number_range(count: Int) -> List(Int) {
+  number_support.counting(from: 1, count:)
 }

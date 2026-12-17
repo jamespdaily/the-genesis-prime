@@ -763,6 +763,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.FriendshipRemoveByIdentity(..)
     | client_message.FriendshipRemoveByName(..)
     | client_message.FriendshipInviteResponse(..)
+    | client_message.FriendshipInvitesSeen(..)
     | client_message.FriendshipSetNote(..)
     | client_message.FriendshipAddByIdentity(..)
     | client_message.MailSend(..)

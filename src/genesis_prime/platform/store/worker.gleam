@@ -976,6 +976,99 @@ fn friendships(
         },
         counts: fn(row) { #(row.held, row.changed) },
       )
+    store.AcceptFriendship(accepter:, inviter:, limit:) -> {
+      let AccountId(accepter_account) = accepter.account_id
+      let AccountId(inviter_account) = inviter.account_id
+      let accepter_character = store.character_id_number(accepter.character_id)
+      let inviter_character = store.character_id_number(inviter.character_id)
+      locked_all(
+        pool:,
+        owners: [
+          #(accepter_account, accepter_character),
+          #(inviter_account, inviter_character),
+        ],
+        statement: fn(connection) {
+          sql.accept_character_friendship(
+            connection,
+            accepter_character,
+            accepter_account,
+            store.session_epoch_number(accepter.session_epoch),
+            inviter_character,
+            inviter_account,
+            store.session_epoch_number(inviter.session_epoch),
+            limit,
+          )
+        },
+      )
+      |> one_row_answer(
+        answer: accept_answer(_, accepter_character, inviter_character),
+        refused: FriendshipRefused,
+      )
+    }
+  }
+}
+
+/// The answer to an accept from the row its statement gave: the first reason in the order
+/// `SideNotHeld`, `PairHeld`, `ListFull`, the accepter's before the inviter's, or both stored
+/// rows, each naming the other character of its side.
+fn accept_answer(
+  row: sql.AcceptCharacterFriendshipRow,
+  accepter_character: Int,
+  inviter_character: Int,
+) -> FriendshipsAnswer {
+  case
+    row.accepter_held,
+    row.inviter_held,
+    row.accepter_blocked,
+    row.inviter_blocked,
+    row.accepter_full,
+    row.inviter_full
+  {
+    0, _, _, _, _, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Accepter,
+        refusal: store.SideNotHeld,
+      )
+    _, 0, _, _, _, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Inviter,
+        refusal: store.SideNotHeld,
+      )
+    _, _, True, _, _, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Accepter,
+        refusal: store.PairHeld,
+      )
+    _, _, _, True, _, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Inviter,
+        refusal: store.PairHeld,
+      )
+    _, _, _, _, True, _ ->
+      store.FriendshipAcceptRefused(
+        role: store.Accepter,
+        refusal: store.ListFull,
+      )
+    _, _, _, _, _, True ->
+      store.FriendshipAcceptRefused(
+        role: store.Inviter,
+        refusal: store.ListFull,
+      )
+    _, _, False, False, False, False ->
+      store.FriendshipsAccepted(
+        accepter: store.HeldFriendship(
+          friendship_id: row.accepter_friendship_id,
+          other_character_id: inviter_character,
+          friendship_type: row.accepter_friendship_type,
+          note: row.accepter_note,
+        ),
+        inviter: store.HeldFriendship(
+          friendship_id: row.inviter_friendship_id,
+          other_character_id: accepter_character,
+          friendship_type: row.inviter_friendship_type,
+          note: row.inviter_note,
+        ),
+      )
   }
 }
 
@@ -2766,13 +2859,28 @@ fn locked(
   statement statement: fn(pog.Connection) ->
     Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
+  locked_all(pool:, owners: [#(account_id, character_id)], statement:)
+}
+
+/// Runs one statement in a transaction that first takes the row lock of each of the characters
+/// `owners` (account id and character id), the lowest character id first whatever the order
+/// given, so two statements that take the same characters the other way round wait for each other
+/// and never deadlock.
+fn locked_all(
+  pool pool: Pool,
+  owners owners: List(#(Int, Int)),
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  let in_order =
+    list.sort(owners, fn(one, other) { int.compare(one.1, other.1) })
   attempt(fn() {
     in_transaction(pool, fn(connection) {
-      use _ <- result.try(sql.lock_character_for_save(
-        connection,
-        character_id,
-        account_id,
-      ))
+      use _ <- result.try(
+        list.try_each(in_order, fn(owner) {
+          sql.lock_character_for_save(connection, owner.1, owner.0)
+        }),
+      )
       statement(connection)
     })
   })

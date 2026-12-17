@@ -207,6 +207,7 @@ pub fn the_schema_generates_one_module_for_each_message_and_record_and_the_clien
       "src/genesis_prime/data/message/friendship_invite_removed.gleam",
       "src/genesis_prime/data/message/friendship_invite_response.gleam",
       "src/genesis_prime/data/message/friendship_invites_received.gleam",
+      "src/genesis_prime/data/message/friendship_invites_seen.gleam",
       "src/genesis_prime/data/message/friendship_list.gleam",
       "src/genesis_prime/data/message/friendship_note_changed.gleam",
       "src/genesis_prime/data/message/friendship_presence.gleam",

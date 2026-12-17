@@ -176,11 +176,12 @@ import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
-  AskPresence, FromMap, FromPresence, SentByChat, SentByFoe, SentByKill,
-  SentByLine, SentByMap, SentByPeer, SentByPlayer, SentBySessions, SentByTarget,
-  SentToCharacter, SentToLink, TellBroadcast, TellChat, TellCreature,
-  TellLanding, TellLifeChanged, TellMove, TellMoved, TellReady, TellReleased,
-  TellSay, TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
+  AskPresence, FromMap, FromPresence, SentByChat, SentByFoe, SentByFriend,
+  SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentBySessions,
+  SentByTarget, SentToCharacter, SentToLink, TellBroadcast, TellChat,
+  TellCreature, TellFriend, TellLanding, TellLifeChanged, TellMove, TellMoved,
+  TellReady, TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
+  TellVisibilityChanged,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -477,6 +478,7 @@ pub fn directory(settings: Settings) -> Directory {
       | AskGame(TellReleased(..))
       | AskGame(TellMove(..))
       | AskGame(TellChat(..))
+      | AskGame(TellFriend(..))
       | AskGame(TellCreature(..))
       | AskGame(TellBroadcast(..))
       | AskGame(TellSnapshot(..))
@@ -584,12 +586,14 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
   case tell_route.kind_of(request:) {
     tell_route.ChatTellKind(tell:) ->
       registry.deliver_to(pid, SentByChat(tell:))
+    tell_route.FriendTellKind(tell:) ->
+      registry.deliver_to(pid, SentByFriend(tell:))
     tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.OtherKind ->
       runtime.log(
         LogError,
-        "a rule told a connection by name something other than a chat tell",
+        "a rule told a connection by name something other than a chat or friend tell",
         step.no_one,
       )
   }
@@ -1373,6 +1377,7 @@ fn recorded_join(request request: Request, writer writer: Writer) -> Request {
       ))
     tell_route.MapJoinKind(..)
     | tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.OtherKind -> request
   }
@@ -1384,7 +1389,7 @@ fn recorded_join(request request: Request, writer writer: Writer) -> Request {
 fn stamped_by_the_unit(message message: Message) -> Option(Now) {
   case message {
     SentToLink(stamp:, ..) | SentToCharacter(stamp:, ..) -> Some(stamp)
-    SentBySessions(..) | SentByChat(..) -> None
+    SentBySessions(..) | SentByChat(..) | SentByFriend(..) -> None
   }
 }
 

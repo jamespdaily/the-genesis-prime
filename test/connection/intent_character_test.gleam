@@ -41,6 +41,9 @@ import genesis_prime/data/message/friendship_invite_answer
 import genesis_prime/data/message/friendship_invite_response.{
   FriendshipInviteResponse,
 }
+import genesis_prime/data/message/friendship_invites_seen.{
+  FriendshipInvitesSeen,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
@@ -167,6 +170,7 @@ fn rows() -> List(Row) {
       invite_id: 77,
       response: friendship_invite_answer.Decline,
     )
+  let seen = FriendshipInvitesSeen(invite_ids: [77, 78])
   let note = FriendshipSetNote(realm_id: 1, character_id: 1234, note: "hi")
   let add_by_identity =
     FriendshipAddByIdentity(
@@ -502,6 +506,13 @@ fn rows() -> List(Row) {
       character.Friendship(asked: friendship.AnswersInvite(message: answer)),
       Refused,
       "0x03BC, the decline of invite 77",
+    ),
+    Row(
+      0x03BD,
+      bit_stream.must(seen, friendship_invites_seen.encode),
+      character.Friendship(asked: friendship.SeesInvites(message: seen)),
+      Refused,
+      "0x03BD, the invites 77 and 78 seen",
     ),
     Row(
       0x03C7,

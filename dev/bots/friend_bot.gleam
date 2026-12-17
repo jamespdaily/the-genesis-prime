@@ -1,4 +1,4 @@
-//// The ignore and rival actions of a scripted client: each encodes its message with the codec,
+//// The friend actions of a scripted client (ignore, rival, invite, accept a held invite, set a note): each encodes its message with the codec,
 //// sends it as a world message, reads what the server wrote in answer and gives that decoded.
 //// The answer to every action is all the server wrote up to its pong, which is all it wrote
 //// before it took the ping (`game_client.read_until_pong`).
@@ -8,7 +8,17 @@ import bots/game_client.{type Game}
 import genesis_prime/data/message/friendship_add_request.{FriendshipAddRequest}
 import genesis_prime/data/message/friendship_added
 import genesis_prime/data/message/friendship_entry.{type FriendshipEntry}
+import genesis_prime/data/message/friendship_invite.{type FriendshipInvite}
+import genesis_prime/data/message/friendship_invite_answer.{Mutual}
+import genesis_prime/data/message/friendship_invite_removed
+import genesis_prime/data/message/friendship_invite_response.{
+  FriendshipInviteResponse,
+}
+import genesis_prime/data/message/friendship_invites_received
 import genesis_prime/data/message/friendship_list
+import genesis_prime/data/message/friendship_note_changed.{
+  type FriendshipNoteChanged,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
@@ -17,6 +27,7 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 }
 import genesis_prime/data/message/friendship_removed
 import genesis_prime/data/message/friendship_result.{type FriendshipResult}
+import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/result
 import gleam/string
@@ -32,6 +43,12 @@ pub type Answer {
     removed: List(Int),
     /// 0x3C4: a refusal, with the name and the result number.
     results: List(FriendshipResult),
+    /// 0x3BA: the invites the client's window now shows, as each message lists them.
+    invites: List(List(FriendshipInvite)),
+    /// 0x3BB: the invite id of an invite that is gone from the window.
+    invites_removed: List(Int),
+    /// 0x3C9: an entry whose note changed.
+    note_changes: List(FriendshipNoteChanged),
   )
 }
 
@@ -51,6 +68,27 @@ pub fn answer_in(frames frames: List(Frame)) -> Answer {
       frames,
       friendship_result.message_id,
       friendship_result.decode,
+    ),
+    invites: bot_frames.decoded(
+      frames,
+      friendship_invites_received.message_id,
+      fn(body) {
+        friendship_invites_received.decode(body)
+        |> result.map(fn(message) { message.invites })
+      },
+    ),
+    invites_removed: bot_frames.decoded(
+      frames,
+      friendship_invite_removed.message_id,
+      fn(body) {
+        friendship_invite_removed.decode(body)
+        |> result.map(fn(message) { message.invite_id })
+      },
+    ),
+    note_changes: bot_frames.decoded(
+      frames,
+      friendship_note_changed.message_id,
+      friendship_note_changed.decode,
     ),
   )
 }
@@ -116,6 +154,45 @@ pub fn add(
   note note: String,
 ) -> #(Answer, BitArray) {
   send_add(game:, name:, realm_name:, friendship_type:, note:)
+  read_answer(game:, have:)
+}
+
+/// The answer to the held invite `invite_id` with the mutual response (0): what the server wrote up
+/// to its pong, and the bytes beyond it.
+pub fn accept(
+  game game: Game,
+  have have: BitArray,
+  invite_id invite_id: Int,
+) -> #(Answer, BitArray) {
+  sent(
+    game:,
+    message_id: friendship_invite_response.message_id,
+    encoded: friendship_invite_response.encode(FriendshipInviteResponse(
+      invite_id:,
+      response: Mutual,
+    )),
+  )
+  read_answer(game:, have:)
+}
+
+/// The note `note` set on the entry about the character `character_id` of the realm `realm_id`:
+/// what the server wrote up to its pong, and the bytes beyond it.
+pub fn set_note(
+  game game: Game,
+  have have: BitArray,
+  realm_id realm_id: Int,
+  character_id character_id: Int,
+  note note: String,
+) -> #(Answer, BitArray) {
+  sent(
+    game:,
+    message_id: friendship_set_note.message_id,
+    encoded: friendship_set_note.encode(FriendshipSetNote(
+      realm_id:,
+      character_id:,
+      note:,
+    )),
+  )
   read_answer(game:, have:)
 }
 

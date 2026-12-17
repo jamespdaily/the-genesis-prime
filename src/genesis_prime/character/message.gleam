@@ -49,6 +49,7 @@ import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
 import genesis_prime/shared/quest/objective_event
@@ -255,6 +256,9 @@ pub type Message {
   /// or a whisper and its replies to the name group (genesis_prime/shared/chat/chat_tell). Both
   /// arrive as one mailbox message, so the character tells them apart by the tell.
   Told(tell: Tell)
+  /// What another connection told this one about a friend invite: the invite itself, or a reply
+  /// to the invite this character sent (genesis_prime/shared/friendship/friend_tell).
+  FriendTold(tell: friend_tell.Tell)
   /// The client's character info request (0x0597), read: the character looks the character up
   /// in the store and answers 0x0599. `own_realm` is the realm this server serves; a request for
   /// another realm is answered not found with no lookup.
@@ -313,6 +317,9 @@ pub type Timer {
   LootHolderTimer
   /// The next UTC midnight, the start of the next login day.
   DailyLoginTimer
+  /// The invite numbered `invite` has waited out its time
+  /// (genesis_prime/character/friendship/friend_invite `timeout_ms`).
+  InviteTimer(invite: Int)
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
 }

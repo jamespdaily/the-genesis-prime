@@ -751,6 +751,43 @@ pub type FriendshipsRequest {
     friendship_id: Int,
     note: String,
   )
+  /// Stores the friendship of two characters, one row each, in one transaction: the two characters'
+  /// row locks (the lower character id first, so two accepts that cross wait for each other but never deadlock),
+  /// then one statement fenced by both accounts and both epochs. Each side's friend rows are counted
+  /// in the statement against `limit`, and a row of another type for the pair on either side stops
+  /// both rows. A side that already holds its friend row for the pair keeps it. Answered by
+  /// `ForFriendships` with `FriendshipsAccepted` or `FriendshipAcceptRefused`.
+  AcceptFriendship(accepter: AcceptParty, inviter: AcceptParty, limit: Int)
+}
+
+/// One of the two characters an accept writes for: the account that holds it, the character and
+/// the `session_epoch` the character's login was told, which fences the write as an add's does.
+pub type AcceptParty {
+  AcceptParty(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+  )
+}
+
+/// Which of the two characters of an accept an answer is about.
+pub type AcceptRole {
+  /// The character that accepted the invite.
+  Accepter
+  /// The character that sent the invite.
+  Inviter
+}
+
+/// Why an accept stored nothing for one of its two characters.
+pub type AcceptRefusal {
+  /// A later login raised the character's `session_epoch` past the request's, or the account has no
+  /// such character.
+  SideNotHeld
+  /// The character holds a row of another type for the pair (an ignore or a rival), which the
+  /// accept leaves as it is.
+  PairHeld
+  /// The character holds as many friend rows as the request's limit and none for the pair.
+  ListFull
 }
 
 /// What a character info lookup asks the store.
@@ -1419,6 +1456,13 @@ pub type FriendshipsAnswer {
   /// foreign key `character_friendship_other_character_exists`, `character_friendship_not_self`
   /// or `character_friendship_note_fits_the_client`), so nothing was stored.
   FriendshipRefused(constraint: String)
+  /// The answer to an accept: both characters hold their friend row for the pair, each as stored
+  /// (a row a side already held is the one it keeps, so a second accept answers the same rows).
+  FriendshipsAccepted(accepter: HeldFriendship, inviter: HeldFriendship)
+  /// The answer to an accept: nothing was stored, for `refusal` of the character in `role`. When
+  /// both characters have a reason, the order is `SideNotHeld`, `PairHeld`, `ListFull`, and the
+  /// accepter's before the inviter's.
+  FriendshipAcceptRefused(role: AcceptRole, refusal: AcceptRefusal)
 }
 
 /// What the store answers a `SaveTradeskills`.
