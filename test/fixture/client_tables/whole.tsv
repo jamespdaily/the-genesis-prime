@@ -34,6 +34,7 @@ HousingMapInfo
 HousingNeighborhoodInfo
 HousingPlotInfo
 HousingPropertyInfo
+InputAction
 InstancePortal
 Item2Category
 Item2Family

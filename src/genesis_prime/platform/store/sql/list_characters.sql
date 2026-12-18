@@ -23,6 +23,7 @@ select
   bones,
   needs_rename,
   shown_title_id,
+  input_key_set,
   array(
     select item2_id
     from character_item

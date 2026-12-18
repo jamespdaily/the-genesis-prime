@@ -361,6 +361,7 @@ fn character(id: Int) -> store.Character {
     bones: [],
     naming: NameStands,
     shown_title_id: 0,
+    input_key_set: 3,
   )
 }
 
