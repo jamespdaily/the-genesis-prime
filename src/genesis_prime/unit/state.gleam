@@ -24,7 +24,6 @@
 ////   connection's stream.
 
 import genesis_prime/character/message as character_message
-import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/table/id.{type PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
@@ -294,12 +293,12 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
 }
 
 /// What controls the player's own unit: whether the client moves it (the readiness holds
-/// `ClientReady`) and the CCState value of each crowd control state it is held in.
+/// `ClientReady`) and each crowd control state it is held in.
 pub fn own_control(entered entered: State) -> unit_facts.OwnControl {
   unit_facts.OwnControl(
     client_moves: entered.readiness == readiness.ClientReady,
     held_states: dict.values(entered.cast.restrictions)
-      |> list.map(fn(held) { crowd_control_state.to_value(held.state) }),
+      |> list.map(fn(held) { held.state }),
   )
 }
 

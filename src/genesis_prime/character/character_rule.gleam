@@ -3143,6 +3143,8 @@ fn event_taken(
         )
       #(state, list.append(challenged, outs))
     }
+    // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
+    // server stands the player up on death.
     character_message.Died ->
       case seat.stood_by_death(seated: state.seat) {
         Some(frame) -> writing(State(..state, seat: None), [frame])

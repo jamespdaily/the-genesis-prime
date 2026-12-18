@@ -352,7 +352,8 @@ pub type Event {
   /// `world_zone_id`: the zone channel follows it, and the first report of the stay writes
   /// each joined channel's 0x01BC again.
   TerrainReady(world_zone_id: Int)
-  /// The player died: a seated player stands.
+  /// The player died: a seated player stands. Marked guess: the client's own behaviour for a
+  /// dead sitter is not checked, and the server stands the player up on death.
   Died
 }
 

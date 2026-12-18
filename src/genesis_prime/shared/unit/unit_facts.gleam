@@ -3,6 +3,7 @@
 //// own life and the place it stands at. The unit builds one (genesis_prime/unit/sight/shown
 //// `facts`) and sends it with each message that asks the character to decide.
 
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
@@ -48,16 +49,15 @@ pub type OwnLife {
 }
 
 /// What the rules of the character read of what controls the player's own unit: whether the
-/// client moves it itself, and the crowd control states the unit holds, each as its
-/// CCState value.
+/// client moves it itself, and the crowd control states the unit holds.
 pub type OwnControl {
   OwnControl(
     /// The server's reading of the client's `unit.0xd50`: true once the client has finished
     /// loading the world, which is when it controls the unit (`opcode.0x14e`). Open: the client's
     /// word is set by the control message of the unit, whose rule is not read.
     client_moves: Bool,
-    /// The CCState value of each crowd control state the unit is held in.
-    held_states: List(Int),
+    /// Each crowd control state the unit is held in.
+    held_states: List(CrowdControlState),
   )
 }
 

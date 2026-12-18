@@ -25,6 +25,7 @@ import genesis_prime/character/seat.{Seat}
 import genesis_prime/connection/intent
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/socket/frame.{Frame}
@@ -102,7 +103,10 @@ fn the_player_is_held_by(
 ) -> unit_facts.Facts {
   unit_facts.Facts(
     ..facts,
-    control: unit_facts.OwnControl(client_moves: True, held_states: states),
+    control: unit_facts.OwnControl(
+      client_moves: True,
+      held_states: list.map(states, crowd_control_state.from_value),
+    ),
   )
 }
 

@@ -12,6 +12,9 @@
 ////   word set, so the server answers a seated player with 0x08CF `{player, 0}` (EndPlayerEmote
 ////   0x1403a2550). From a player who is not seated it is the same message a move, a cast or a
 ////   fight sends, and nothing is answered.
+//// - Marked guess: only that message and the player's death stand a seated player up. The
+////   client's own code for a move, a cast or a fight while seated is not checked, and the
+////   server keeps the seat through each of them.
 
 import genesis_prime/character/interaction.{
   type ClickRefused, ChairClick, ClickDead, ClickHostile, ClickNotACreature,
@@ -20,18 +23,18 @@ import genesis_prime/character/interaction.{
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/unit_seat_set.{UnitSeatSet}
-import genesis_prime/data/table/cc_states
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/unit/interaction_player.{type Player}
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
 import gleam/int
-import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
@@ -42,9 +45,6 @@ pub type Seat {
 
 /// The Creature2 activationFlags bit the client's chair click needs (`opcode.0x14e`).
 const chair_flag = 0x200000
-
-/// The CCStates flags bit that stops the client from sitting (`0x14045e630`).
-const cc_blocks_sitting = 2
 
 /// The first and the last of the emotes the client plays when it sits, by the height of the
 /// chair (SetUnitSeat 0x14047fc40).
@@ -149,20 +149,21 @@ pub fn take_sit(
   Ok(Seat(unit_id: facts.own_unit_id, chair_unit_id: unit_id))
 }
 
-/// Whether none of the crowd control states held has the flag that stops a sit, by the flags
-/// of the CCStates rows.
+/// Whether none of the crowd control states held is one that stops a sit: the states whose
+/// CCStates flags hold bit 2, the mask the client's own movement check shares
+/// (genesis_prime/shared/spell/crowd_control `stopping_mask`).
 fn not_held(
-  held held: List(Int),
+  held held: List(CrowdControlState),
   tables tables: table_store.Tables,
 ) -> Result(Nil, Refusal) {
-  let blocking =
-    cc_states.all(tables)
-    |> list.filter(fn(row) {
-      int.bitwise_and(row.flags, cc_blocks_sitting) != 0
-    })
-    |> list.map(fn(row) { cc_states.id(row).value })
-  case list.find(held, list.contains(blocking, _)) {
-    Ok(state) -> Error(HeldByCrowdControl(state:))
+  case
+    crowd_control.first_masked(
+      mask: crowd_control.stopping_mask(tables:),
+      held:,
+    )
+  {
+    Ok(state) ->
+      Error(HeldByCrowdControl(state: crowd_control_state.to_value(state)))
     Error(Nil) -> Ok(Nil)
   }
 }
@@ -209,6 +210,8 @@ pub fn emoted(
 }
 
 /// The frame that stands a seated player up when it dies, or none when it is not seated.
+/// Marked guess: the client's own behaviour for a dead sitter is not checked, and the server
+/// stands the player up on death.
 pub fn stood_by_death(seated seated: Option(Seat)) -> Option(Frame) {
   option.map(seated, fn(seat) { stand_frame(seat:) })
 }

@@ -82,7 +82,8 @@ pub type State {
     /// the client has one interaction at a time, so one result sets it.
     window: Option(interaction.OpenWindow),
     /// The chair the player sits in, set by its 0x014E and cleared by the stand-up that the
-    /// client's 0x037E asks for or by the player's death (genesis_prime/character/seat).
+    /// client's 0x037E asks for or by the player's death (genesis_prime/character/seat); a move
+    /// leaves it (marked guess there).
     seat: Option(seat.Seat),
     buyback: Buyback,
     experience: Int,
