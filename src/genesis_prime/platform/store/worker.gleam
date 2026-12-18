@@ -1384,8 +1384,36 @@ fn support(
         },
         refused: store.ReportRefused,
       )
-    store.SavePlayerReport(..) ->
-      Ok(store.ReportRefused(constraint: "the player report is not written"))
+    store.SavePlayerReport(
+      character_id:,
+      reported_character_id:,
+      reason:,
+      source:,
+      unit_id:,
+      days_from_now:,
+      ignore_permanently:,
+      text:,
+    ) ->
+      attempt(fn() {
+        sql.save_player_report(
+          pool.connection,
+          store.character_id_number(character_id),
+          store.character_id_number(reported_character_id),
+          reason,
+          source,
+          option.unwrap(unit_id, 0),
+          days_from_now,
+          ignore_permanently,
+          text,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          let sql.SavePlayerReportRow(report_id:) = row
+          store.ReportSaved(report_id:)
+        },
+        refused: store.ReportRefused,
+      )
   }
 }
 

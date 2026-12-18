@@ -1,6 +1,8 @@
 //// The report actions of a scripted client: each encodes its message with the codec, sends it as
 //// a world message and reads what the server wrote up to its pong (`game_client.read_until_pong`),
-//// which is all it wrote before it took the ping. The client expects no answer to either.
+//// which is all it wrote before it took the ping. The client expects no answer to a report, but a
+//// report about a player that asks to ignore the player is followed by the friendship frames of the
+//// ignore entry.
 
 import bots/game_client.{type Game}
 import genesis_prime/data/message/bug_report.{BugReport}

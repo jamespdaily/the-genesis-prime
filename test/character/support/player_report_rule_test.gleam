@@ -352,3 +352,45 @@ fn numbers(from from: Int, to to: Int) -> List(Int) {
   int.range(from:, to: to + 1, with: [], run: list.prepend)
   |> list.reverse
 }
+
+pub fn player_report_days_not_a_finite_number_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The days are the 32 bits of a float the client's DaysFromNow gives, never infinite or not a
+  // number; a float the runtime cannot hold is refused, and any finite one is saved as sent.
+  list.each(
+    [
+      #("infinity", 0x7F800000, False),
+      #("negative infinity", 0xFF800000, False),
+      #("not a number", 0x7FC00000, False),
+      #("minus one day", 0xBF800000, True),
+      #(
+        "plus one day, which the client's own report never holds",
+        0x3F800000,
+        True,
+      ),
+    ],
+    fn(row) {
+      let #(what, days_from_now, fits) = row
+      let #(_, outs) =
+        taken(
+          message: PlayerReport(
+            ..report_of(
+              realm_id: friendship_support.realm(),
+              character_id: other_character,
+              reason: 0,
+              source: 0,
+            ),
+            days_from_now:,
+          ),
+        )
+      let as_expected = case fits {
+        True -> saved(outs:)
+        False -> refused(outs:)
+      }
+      assert as_expected
+        as {
+          what <> " is saved when finite and refused with a warning when not"
+        }
+    },
+  )
+}
