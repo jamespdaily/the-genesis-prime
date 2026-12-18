@@ -4,7 +4,8 @@
 -- A bug report holds the category the player chose; a suggestion holds none (the check below).
 -- The unit and the quest are the ids the player's client sent, and are null when it sent 0 for
 -- none; no row is checked against the world, since a unit is gone once it despawns. The 1 to
--- 500 limit of the text is a backstop this project chose; the client states none. The report
+-- 500 limit of the text is a backstop this project chose; the client states none. The check
+-- counts code points, a looser bound than the 500 UTF-16 units the rule keeps. The report
 -- outlives its character: when the character is deleted the row stays and its character is
 -- cleared.
 create table "character".support_report (

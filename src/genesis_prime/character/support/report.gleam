@@ -31,7 +31,15 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Bug reports and suggestions",
-      missing: "the client's code caps neither text and checks neither for empty text, and the stock bug window caps its text only by disabling its button above 500 characters: the server refuses a text over 500 UTF-16 units and an empty text, for both kinds, as marked server choices, logs the refusal as a warning and keeps the connection",
+      missing: "the client's code caps neither text and checks neither for empty text, and the stock bug window caps its text only by disabling its button above 500 characters: the server refuses a text over 500 UTF-16 units and an empty text, for both kinds, as marked server choices, logs the over-long text as a warning and the empty text (which the stock suggestion command sends) at debug level, and keeps the connection",
+    ),
+    gap.Entry(
+      area: "Bug reports and suggestions",
+      missing: "a text holding the UTF-16 unit 0 is refused with a warning, for both kinds: the client's conversion of the report window's text (0x14018f2d0) stops at the first 0 unit, so the stock client sends none, and Postgres cannot store one",
+    ),
+    gap.Entry(
+      area: "Bug reports and suggestions",
+      missing: "there is no limit on the reports one player may send: each one is a row, however many",
     ),
     gap.Entry(
       area: "Bug reports and suggestions",
@@ -74,8 +82,8 @@ pub type Plan {
 
 /// What the rule does with the client's request. A bug report's subcategory must be a row of the
 /// client's BugSubcategory table (the client's report window offers those and no other; the
-/// value 0 is no row); the text of either kind must be 1 to `text_units` UTF-16 units. A refusal
-/// is a warning and asks nothing, a request that passes is a draft for the store, where the
+/// value 0 is no row); the text of either kind must be 1 to `text_units` UTF-16 units and hold no
+/// unit 0. A refusal asks nothing, a request that passes is a draft for the store, where the
 /// client's 0 for a unit or a quest means none.
 pub fn plan(asked asked: Asked, tables tables: table_store.Tables) -> Plan {
   case asked {
@@ -88,57 +96,59 @@ pub fn plan(asked asked: Asked, tables tables: table_store.Tables) -> Plan {
       {
         Error(Nil) ->
           refused(
+            step.LogWarning,
             "a bug report names the subcategory "
-            <> int.to_string(message.subcategory_id)
-            <> ", which the client's table does not hold",
+              <> int.to_string(message.subcategory_id)
+              <> ", which the client's table does not hold",
           )
         Ok(_) ->
-          checked(
+          checked(Draft(
+            kind: store.BugKind,
+            subcategory_id: Some(message.subcategory_id),
+            unit_id: none_when_zero(message.unit_id),
+            quest_id: none_when_zero(message.quest_id),
             text: message.description,
-            draft: Draft(
-              kind: store.BugKind,
-              subcategory_id: Some(message.subcategory_id),
-              unit_id: none_when_zero(message.unit_id),
-              quest_id: none_when_zero(message.quest_id),
-              text: message.description,
-            ),
-          )
+          ))
       }
     Suggests(message:) ->
-      checked(
+      checked(Draft(
+        kind: store.SuggestionKind,
+        subcategory_id: None,
+        unit_id: None,
+        quest_id: None,
         text: message.text,
-        draft: Draft(
-          kind: store.SuggestionKind,
-          subcategory_id: None,
-          unit_id: None,
-          quest_id: None,
-          text: message.text,
-        ),
-      )
+      ))
   }
 }
 
-/// The draft when its text is 1 to `text_units` units, a refusal when not.
-fn checked(text text: String, draft draft: Draft) -> Plan {
-  let units = list.length(bit_stream.utf16_units(text))
-  case units {
-    0 -> refused("the text is empty")
-    units if units > text_units ->
+/// The draft when its text is 1 to `text_units` units with no unit 0, a refusal when not. The
+/// stock client sends no unit 0, since its conversion of the window's text stops at the first
+/// one (0x14018f2d0), and no empty bug report, but its suggestion command sends an empty text
+/// when typed with no words: that refusal is routine and logs at debug level.
+fn checked(draft: Draft) -> Plan {
+  let units = bit_stream.utf16_units(draft.text)
+  let count = list.length(units)
+  case count {
+    0 -> refused(step.LogDebug, "the text is empty")
+    count if count > text_units ->
       refused(
+        step.LogWarning,
         "the text holds "
-        <> int.to_string(units)
-        <> " UTF-16 units, over the "
-        <> int.to_string(text_units)
-        <> " the server keeps",
+          <> int.to_string(count)
+          <> " UTF-16 units, over the "
+          <> int.to_string(text_units)
+          <> " the server keeps",
       )
-    _ -> Save(draft:)
+    _ ->
+      case list.contains(units, 0) {
+        True -> refused(step.LogWarning, "the text holds the UTF-16 unit 0")
+        False -> Save(draft:)
+      }
   }
 }
 
-fn refused(why: String) -> Plan {
-  Settled(effects: [
-    Log(level: step.LogWarning, text: "report refused: " <> why),
-  ])
+fn refused(level: LogLevel, why: String) -> Plan {
+  Settled(effects: [Log(level:, text: "report refused: " <> why)])
 }
 
 /// The client sends 0 for no unit and for no quest.
