@@ -1130,7 +1130,8 @@ fn not_asked(kind kind: Kind) -> Next {
     SavingReport -> asked_for(kind:, asked: "a save of a report")
     LoadingKeySet(..) -> asked_for(kind:, asked: "a load of a key set")
     SavingKeySet -> asked_for(kind:, asked: "a save of a key set")
-    SavingKeySetKind(..) -> asked_for(kind:, asked: "a save of the kind of key set")
+    SavingKeySetKind(..) ->
+      asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")

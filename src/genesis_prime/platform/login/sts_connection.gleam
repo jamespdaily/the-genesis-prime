@@ -90,8 +90,8 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{
   type Account, AccountFound, FindAccount, ForAchievements, ForBind,
   ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForResidence,
-  ForSchematics, ForSelect, ForTaxiNodes, ForTitles, ForTradeskills, ForWorld, Login,
-  NoSuchAccount, Unavailable,
+  ForSchematics, ForSelect, ForTaxiNodes, ForTitles, ForTradeskills, ForWorld,
+  Login, NoSuchAccount, Unavailable,
 }
 import gleam/int
 import gleam/option.{type Option, None, Some}

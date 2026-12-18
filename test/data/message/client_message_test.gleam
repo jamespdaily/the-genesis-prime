@@ -89,7 +89,6 @@ import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
-import genesis_prime/data/message/key_binding.{KeyBinding}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -98,6 +97,7 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/key_binding.{KeyBinding}
 import genesis_prime/data/message/login_request.{LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
