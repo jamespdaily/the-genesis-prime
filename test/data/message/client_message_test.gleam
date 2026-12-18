@@ -51,6 +51,7 @@ import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
+import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
 import genesis_prime/data/message/frame_time_report.{FrameTimeReport}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
@@ -86,7 +87,9 @@ import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
+import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -95,6 +98,7 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/item_use.{ItemUse}
+import genesis_prime/data/message/key_binding.{KeyBinding}
 import genesis_prime/data/message/login_request.{LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
@@ -491,6 +495,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
     #(
       0x078E,
       client_message.TitleShowRequest(message: TitleShowRequest(title_id: 12)),
+    ),
+    #(
+      0x00FF,
+      client_message.FlightPurchaseRequest(
+        message: FlightPurchaseRequest(route_ids: [3, 4]),
+      ),
     ),
     #(
       0x07CC,
@@ -1003,6 +1013,33 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.InputKeySetRequest(message: InputKeySetRequest(
         key_set_id: 0x0123_4567_89AB,
       )),
+    ),
+    #(
+      0x056F,
+      client_message.InputKeySet(message: InputKeySet(
+        bindings: [
+          KeyBinding(
+            action_id: 12,
+            device_1: 1,
+            device_2: 2,
+            device_3: 0,
+            code_1: 0x41,
+            code_2: 0x0100_0005,
+            code_3: 0,
+            modifier_1: 4,
+            modifier_2: 0,
+            modifier_3: 0,
+            unread_10: 0,
+            unread_11: 0,
+            unread_12: 0,
+          ),
+        ],
+        key_set_id: 0,
+      )),
+    ),
+    #(
+      0x0571,
+      client_message.InputKeySetSelect(message: InputKeySetSelect(kind: 4)),
     ),
     #(
       0x07EA,

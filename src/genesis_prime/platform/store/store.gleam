@@ -116,7 +116,8 @@ pub type Naming {
 /// request carried: the look's labels with their values, and each bone value as
 /// the 32 bits of its float. `naming` is the entry's rename bit. `shown_title_id` is the
 /// CharacterTitle id the character shows beside its name (0 for none), which the player picks in
-/// the character window.
+/// the character window. `input_key_set` is the kind of key set the character uses, 3 for the account's
+/// and 4 for the character's (`opcode.0x571`), which the player chooses in the options window.
 pub type Character {
   Character(
     character_id: CharacterId,
@@ -132,6 +133,7 @@ pub type Character {
     bones: List(Int),
     naming: Naming,
     shown_title_id: Int,
+    input_key_set: Int,
   )
 }
 
@@ -609,7 +611,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -625,6 +627,7 @@ pub type Request {
   Friendships(request: FriendshipsRequest)
   Mail(request: MailRequest)
   Support(request: SupportRequest)
+  KeySets(request: KeySetsRequest)
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
@@ -661,6 +664,51 @@ pub type SupportRequest {
     days_from_now: Float,
     ignore_permanently: Bool,
     text: String,
+  )
+}
+
+/// Whose key set a request names: the account's, which every character of the account shares, or
+/// the one character's.
+pub type KeySetScope {
+  AccountSet
+  CharacterSet
+}
+
+/// One input action's binding as the store keeps it: the client's InputAction id and the twelve
+/// 32-bit numbers the client sent with it, in the client's order (`opcode.0x56f`), stored as sent.
+pub type KeyBinding {
+  KeyBinding(action_id: Int, words: List(Int))
+}
+
+/// What the player's key bindings ask the store.
+pub type KeySetsRequest {
+  /// The bindings saved for the account or for the character, in the order of their action ids.
+  /// A read on the pool with no fence. Answered by `ForKeySets` with `KeySetLoaded`, an empty list
+  /// for a set that was never saved.
+  LoadKeySet(
+    account_id: AccountId,
+    character_id: CharacterId,
+    scope: KeySetScope,
+  )
+  /// The whole set of the scope replaced by `bindings`, in one transaction, only while the
+  /// character's `session_epoch` is still `session_epoch` and the account holds it. Answered by
+  /// `ForKeySets`: `KeySetSaved`, `KeySetNotHeld` for a character another login holds, or
+  /// `KeySetRefused`.
+  SaveKeySet(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    scope: KeySetScope,
+    bindings: List(KeyBinding),
+  )
+  /// The set the character uses, 3 for the account's and 4 for the character's, saved under the
+  /// same fence as `SaveKeySet`. Answered by `ForKeySets`: `KeySetSaved`, `KeySetNotHeld` or
+  /// `KeySetRefused`.
+  SaveKeySetKind(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    kind: Int,
   )
 }
 
@@ -1595,6 +1643,7 @@ pub type Answer {
   ForFriendships(answer: FriendshipsAnswer)
   ForMail(answer: MailAnswer)
   ForSupport(answer: SupportAnswer)
+  ForKeySets(answer: KeySetsAnswer)
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
@@ -1619,6 +1668,19 @@ pub type MailAnswer {
   /// The answer to a delete: the ids the request named that the character held and the
   /// statement deleted.
   MailRemoved(mail_ids: List(Int))
+}
+
+/// What the store answers a key bindings request.
+pub type KeySetsAnswer {
+  /// The bindings of a `LoadKeySet`, in the order of their action ids.
+  KeySetLoaded(bindings: List(KeyBinding))
+  /// The save changed the rows as asked.
+  KeySetSaved
+  /// The character is held by another login, or the account does not hold it, so nothing was
+  /// saved.
+  KeySetNotHeld
+  /// The database refused a row for the constraint of this name, so nothing was saved.
+  KeySetRefused(constraint: String)
 }
 
 /// What the store answers a `SaveReport`.

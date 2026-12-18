@@ -245,6 +245,7 @@ pub fn through_the_store(
       )
     store.Friendships(store.AcceptFriendship(..))
     | store.Chat(..)
+    | store.KeySets(..)
     | store.Login(..)
     | store.Select(..)
     | store.World(..) ->

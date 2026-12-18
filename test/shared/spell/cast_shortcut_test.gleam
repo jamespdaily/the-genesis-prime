@@ -29,6 +29,7 @@ import genesis_prime/shared/spell/activate.{type Target, Body, Usable}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/unit_news.{CastStarted}
+import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/unit/sight/held_state
@@ -465,6 +466,132 @@ pub fn a_shortcut_press_whose_caster_cast_prerequisite_fails_is_refused_151_test
     as "Spell4 34448's prerequisiteIdCasterCast is Prerequisite 11700, which the caster with no quest fails: 0x1403ace00 refuses with 151"
   assert support.tells(effects:) == [] && support.started_timers(effects:) == []
     as "no cast starts"
+}
+
+pub fn a_pressed_creatures_subject_carries_the_states_the_press_holds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 77268's TargetCast, Prerequisite 36053, takes a gate of type 56 on Taunt (state 13):
+  // the first unit of the gate is the pressed creature, and its table is the states the caster's
+  // client was told the creature holds (`Usable.held`; `0x14045d440.count`, `0x1404a2100` case
+  // 56).
+  use tables <- fixture_tables.changed(table: "Prerequisite", id: 36_053, with: [
+    #("flags", Integer(0)),
+    #("prerequisiteTypeId0", Integer(56)),
+    #("prerequisiteTypeId1", Integer(0)),
+    #("prerequisiteComparisonId0", Integer(1)),
+    #("prerequisiteComparisonId1", Integer(0)),
+    #("value0", Integer(13)),
+    #("value1", Integer(0)),
+    #("objectId0", Integer(0)),
+  ])
+  let shortcuts = shortcut_spell.shortcuts(tables:)
+  let scene_of = fn(held) {
+    Scene(..nothing_shown(), units: [
+      Unit(..unit(id: 910, of: 30_233, at: 3.0), held:),
+    ])
+  }
+  let at_the_creature = fn(held) {
+    press_at_with(
+      shortcuts:,
+      scene: scene_of(held),
+      state: cast_state.new(),
+      spell4_id: 77_268,
+      target: 910,
+      at: 1000,
+    ).1
+  }
+  let taunting = at_the_creature([crowd_control_state.Taunt])
+  assert support.refusal_results(effects: taunting) == []
+    && confirmed_targets(effects: taunting) == [910]
+    as "a creature held under Taunt meets the gate of state 13: the cast starts"
+  assert support.warning_lines(effects: taunting) == []
+    as "the condition is read, so no warning about an unread condition is written"
+  assert support.refusal_results(effects: at_the_creature([]))
+    == [code(cast_result.PrereqTargetCast)]
+    as "a creature that holds no state fails the gate: refused 281"
+  assert support.refusal_results(effects: at_the_creature([Stun]))
+    == [code(cast_result.PrereqTargetCast)]
+    as "a creature held under another state (Stun, 0) fails the gate of state 13: refused 281"
+}
+
+pub fn a_press_of_a_spell_whose_cast_gate_reads_a_state_is_decided_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 34448's CasterCast, Prerequisite 11700, takes a gate of type 56 on Root (state 2), and
+  // Spell4 77268's TargetCast, Prerequisite 36053, a gate of type 77 on comparison 2 (no state
+  // held). `0x1403ace00` decides each from the table of the unit it names: the caster's own
+  // is the states its casts hold, the creature's the states its client was told.
+  use tables <- fixture_tables.changes(edits: [
+    #("Prerequisite", 11_700, [
+      #("flags", Integer(0)),
+      #("prerequisiteTypeId0", Integer(56)),
+      #("prerequisiteTypeId1", Integer(0)),
+      #("prerequisiteComparisonId0", Integer(1)),
+      #("prerequisiteComparisonId1", Integer(0)),
+      #("value0", Integer(2)),
+      #("value1", Integer(0)),
+    ]),
+    #("Prerequisite", 36_053, [
+      #("flags", Integer(0)),
+      #("prerequisiteTypeId0", Integer(77)),
+      #("prerequisiteTypeId1", Integer(0)),
+      #("prerequisiteComparisonId0", Integer(2)),
+      #("prerequisiteComparisonId1", Integer(0)),
+      #("value0", Integer(0)),
+      #("value1", Integer(0)),
+      #("objectId0", Integer(0)),
+    ]),
+  ])
+  let shortcuts = shortcut_spell.shortcuts(tables:)
+  let rooted =
+    cast_state.State(
+      ..cast_state.new(),
+      restrictions: dict.insert(
+        dict.new(),
+        unit_properties.Source(cast_id: 5, effect_id: Spell4EffectsId(1)),
+        cast_state.HeldRestriction(
+          state: crowd_control_state.Root,
+          instance_id: 1,
+        ),
+      ),
+    )
+  let by_the_caster = fn(state) {
+    press_at_with(
+      shortcuts:,
+      scene: nothing_shown(),
+      state:,
+      spell4_id: the_prerequisite_spell,
+      target: 0,
+      at: 1000,
+    ).1
+  }
+  let free = by_the_caster(cast_state.new())
+  assert support.refusal_results(effects: free)
+    == [code(cast_result.PrereqCasterCast)]
+    && support.warning_lines(effects: free) == []
+    as "a caster whose casts hold no Root fails the gate of state 2: refused 151, with the condition read"
+  let held = by_the_caster(rooted)
+  assert support.refusal_results(effects: held) == []
+    && support.tells(effects: held) != []
+    as "a caster whose cast holds Root meets the gate: the cast starts"
+  let at_the_creature = fn(held) {
+    press_at_with(
+      shortcuts:,
+      scene: Scene(..nothing_shown(), units: [
+        Unit(..unit(id: 910, of: 30_233, at: 3.0), held:),
+      ]),
+      state: cast_state.new(),
+      spell4_id: 77_268,
+      target: 910,
+      at: 1000,
+    ).1
+  }
+  let calm = at_the_creature([])
+  assert support.refusal_results(effects: calm) == []
+    && confirmed_targets(effects: calm) == [910]
+    as "a creature that holds no state meets the gate of no state held: the cast starts"
+  assert support.refusal_results(effects: at_the_creature([Stun]))
+    == [code(cast_result.PrereqTargetCast)]
+    as "a creature that holds a state fails it: refused 281"
 }
 
 pub fn a_client_side_interaction_shortcut_cast_counts_after_its_answer_test() -> Nil {

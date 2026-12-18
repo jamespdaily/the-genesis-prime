@@ -2,7 +2,7 @@
 -- same columns as the list, with the saved place and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
--- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085) and the time of the last save in Unix milliseconds
+-- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
 -- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 -- and a save write from the time they are given: the entry works out the time away
 -- from its own recorded clock and this time, so the database's clock enters it only
@@ -51,4 +51,5 @@ returning
   unlocked_paths,
   path_changed_at,
   shown_title_id,
+  input_key_set,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;

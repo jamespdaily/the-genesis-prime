@@ -6,7 +6,8 @@
 //// ```
 //// the character's experience (saved, or the least of its level: genesis_prime/character/experience)
 //// Character.class  ─▶ Class row ─▶ item_proficiencies (startingItemProficiencies)
-//// the client's start values ─▶ costume index -1, input key set 3, action set 0
+//// the client's start values ─▶ costume index -1, action set 0
+//// Character.input_key_set ─▶ the key set the player chose, 3 until one is chosen
 //// every other field          ─▶ 0 or empty
 //// ```
 ////
@@ -22,8 +23,10 @@
 ////   playable class (`requirements`).
 //// - **The start values** are the client's own for a new game object: costume
 ////   index -1 (the value 0 would make the first costume slot the active one),
-////   input key set 3, action set 0 (a value of 4 or more empties the action bar)
+////   action set 0 (a value of 4 or more empties the action bar)
 ////   (`0x1403e1400`, `opcode.0x25e.safe_body`).
+//// - **The input key set** is the kind the character chose (3 the account's, 4 its own) and 3
+////   until it chooses (`opcode.0x571`, `opcode.0x25e`).
 //// - **The 15 currencies** are what the character holds, credits first
 ////   (genesis_prime/character/item/currency, `opcode.0x25e`).
 //// - **The supply satchel's counts** are the character's saved counts by material id: 512 values
@@ -116,7 +119,7 @@ pub fn frame(
         bonus_ability_tier_points: 0,
         reputations: reputation_standing.list_of(standings:),
         pets: [],
-        input_key_set: 3,
+        input_key_set: character.input_key_set,
         bind_point:,
         costume_index: 0xFFFFFFFF,
         attribute_points: 0,

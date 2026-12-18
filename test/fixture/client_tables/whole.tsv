@@ -34,6 +34,7 @@ HousingMapInfo
 HousingNeighborhoodInfo
 HousingPlotInfo
 HousingPropertyInfo
+InputAction
 InstancePortal
 Item2Category
 Item2Family
@@ -73,6 +74,7 @@ Spell4TierRequirements
 Spell4ValidTargets
 SpellCoolDown
 TaxiNode
+TaxiRoute
 Tradeskill
 TradeskillMaterial
 TradeskillTier

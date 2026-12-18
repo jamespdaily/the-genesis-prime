@@ -218,6 +218,16 @@ type Condition {
   /// flag is 1 for a dead unit and 0 for a living one, comparison 1 passes when it equals
   /// the value, 2 when it differs, and any other fails; the objectId is not read.
   DeathState(comparison: Comparison, value: Int)
+  /// Type 56: whether entry `value` of the first unit's 28-entry crowd-control table is set
+  /// (`Prerequisite.prerequisiteTypeId.56`, `0x1404a2100` case 56): an entry is the count of
+  /// effects that hold the state (`0x14045d440.count`), set while it is above 0, and a value
+  /// of 28 or more counts as not set. Comparison 1 passes when it is set, 2 when it is not,
+  /// and any other fails; the objectId is not read.
+  CcStateSet(comparison: Comparison, value: Int)
+  /// Type 77: whether any entry of the first unit's crowd-control table is set
+  /// (`Prerequisite.prerequisiteTypeId.77`, `0x1404a2100` case 77): comparison 1 passes when
+  /// one is, 2 when none is, and any other fails; the objectId and the value are not read.
+  AnyCcState(comparison: Comparison)
   /// Type 2: whether the player's race equals the value
   /// (`Prerequisite.prerequisiteTypeId.2`, `0x14049c4e0`).
   PlayerRace(comparison: Comparison, value: Int)
@@ -551,6 +561,11 @@ pub type Subject {
     /// `0x14049c800`): held by the caster, a creature and a player struck in sight; `None` for a
     /// subject that holds no death state, so type 12 is not read for it.
     dead: Option(Bool),
+    /// The crowd-control state numbers (`Unit.CodeEnumCCState`, 0 to 27) the subject holds, which
+    /// types 56 and 77 read from the unit's 28-entry table (`0x14045d440.count`): `None` for a
+    /// subject that holds no table, so they are not read for it. A state is in the list while
+    /// any hold of it lasts.
+    cc_states: Option(List(Int)),
     /// The caster's resource slots by slot number, which only a player's cast rule
     /// holds: `None` for a creature's side, so type 64 is not read for it. A slot
     /// the class does not hold is left out and reads 0.0.
@@ -602,6 +617,15 @@ pub fn with_health(subject subject: Subject, health health: Vital) -> Subject {
 /// any unit). Type 12 is decided for any subject that holds the flag, whatever it `seen`.
 pub fn with_death(subject subject: Subject, dead dead: Bool) -> Subject {
   Subject(..subject, dead: Some(dead))
+}
+
+/// The subject with the crowd-control states a unit the caster holds a picture of holds, which
+/// types 56 and 77 read (`0x14045d440.count`).
+pub fn with_cc_states(
+  subject subject: Subject,
+  cc_states cc_states: List(Int),
+) -> Subject {
+  Subject(..subject, cc_states: Some(cc_states))
 }
 
 /// The subject with a creature in the check, whose checklist index (the one its 0x262
@@ -664,6 +688,7 @@ pub fn of_struck(
     difficulty: None,
     stealthed: None,
     dead: None,
+    cc_states: None,
     resource_slots: None,
     rolls: [],
     positions: case first {
@@ -697,6 +722,7 @@ pub fn of_target(
   quests quests: QuestView,
   creature_id creature_id: Int,
   dead dead: Bool,
+  cc_states cc_states: List(Int),
   checker checker: Checker,
 ) -> Subject {
   Subject(
@@ -707,6 +733,7 @@ pub fn of_target(
     difficulty: None,
     stealthed: None,
     dead: Some(dead),
+    cc_states: Some(cc_states),
     resource_slots: None,
     rolls: [],
     positions: Placed(first: target, second: caster),
@@ -755,6 +782,8 @@ pub type CreatureFacts {
     /// (`InitUnitFromCreate` `0x140457bc5`, stored at `0x140457bce`) and by `SetUnitDead`
     /// (`0x14045ec90`).
     dead: Bool,
+    /// The crowd-control state numbers it holds, for types 56 and 77.
+    cc_states: List(Int),
   )
 }
 
@@ -768,6 +797,10 @@ pub const creature_class_id = 23
 /// 0x262 sends no stat 19, so its breath, Vital 2, starts at it
 /// (`opcode.0x262.absent_stats`).
 const breath_maximum = 100.0
+
+/// The entries of a unit's crowd-control table (`Unit.CodeEnumCCState` has 28 values); a value
+/// of this or more reads as an entry that is not set (`0x1404a2100` case 56).
+const crowd_control_state_count = 28
 
 /// The subject of a creature that checks a gate of a strike it was told: the creature first,
 /// with `facts`, and the caster second. The creature's vitals are its health (1) and Interrupt
@@ -791,6 +824,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     difficulty: Some(facts.difficulty),
     stealthed: None,
     dead: Some(facts.dead),
+    cc_states: Some(facts.cc_states),
     resource_slots: None,
     rolls: [],
     positions: case facts.caster {
@@ -821,6 +855,7 @@ pub fn bare_subject() -> Subject {
     difficulty: None,
     stealthed: None,
     dead: None,
+    cc_states: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
@@ -858,6 +893,7 @@ pub fn of_wearer(
     difficulty: None,
     stealthed: None,
     dead: None,
+    cc_states: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
@@ -1117,6 +1153,8 @@ pub fn live_cast_of(
     | UnitLevel(..)
     | TrueLevel(..)
     | DeathState(..)
+    | CcStateSet(..)
+    | AnyCcState(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1446,6 +1484,8 @@ fn condition_of(
     1 -> UnitLevel(relation: relation_of(code: comparison), value:)
     177 -> TrueLevel(relation: relation_of(code: comparison), value:)
     12 -> DeathState(comparison: comparison_of(comparison), value:)
+    56 -> CcStateSet(comparison: comparison_of(comparison), value:)
+    77 -> AnyCcState(comparison: comparison_of(comparison))
     2 -> PlayerRace(comparison: comparison_of(comparison), value:)
     3 -> UnitClass(comparison: comparison_of(comparison), value:)
     26 -> InZone(comparison: comparison_of(comparison), value:)
@@ -1550,6 +1590,8 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | UnitLevel(..)
     | TrueLevel(..)
     | DeathState(..)
+    | CcStateSet(..)
+    | AnyCcState(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1621,6 +1663,8 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | UnitLevel(..)
       | TrueLevel(..)
       | DeathState(..)
+      | CcStateSet(..)
+      | AnyCcState(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1694,6 +1738,8 @@ pub fn objective_links(
       | UnitLevel(..)
       | TrueLevel(..)
       | DeathState(..)
+      | CcStateSet(..)
+      | AnyCcState(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1766,6 +1812,8 @@ pub fn press_unread_types(
       | UnitLevel(..)
       | TrueLevel(..)
       | DeathState(..)
+      | CcStateSet(..)
+      | AnyCcState(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1862,6 +1910,8 @@ fn unread_by(
       | UnitLevel(..)
       | TrueLevel(..)
       | DeathState(..)
+      | CcStateSet(..)
+      | AnyCcState(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1930,7 +1980,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    56 | 61 | 67 | 77 | 86 | 87 | 102 | 103 | 117 -> column_reading.Reads
+    61 | 67 | 86 | 87 | 102 | 103 | 117 -> column_reading.Reads
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
     24 -> open("What the bit set holds")
@@ -1990,7 +2040,7 @@ pub fn unread_on_a_struck_unit(
         prerequisite_type,
       ]
       NestedRow(row:) -> unread_on_a_struck_unit(prerequisite: row)
-      UnitDeath | WhoItIs | ReadElsewhere -> []
+      UnitDeath | UnitCcStates | WhoItIs | ReadElsewhere -> []
     }
   })
   |> list.unique
@@ -2017,6 +2067,8 @@ type Reading {
   /// Whether the unit is dead (12): the caster's picture of a player or a creature holds the
   /// flag, and a creature holds its own.
   UnitDeath
+  /// The crowd-control states the unit holds, which types 56 and 77 read.
+  UnitCcStates
   /// The health of a player the caster's picture holds (40): a creature holds none of its own
   /// to check against.
   PlayerHealth(prerequisite_type: Int)
@@ -2045,6 +2097,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
     TrueLevel(..) -> OwnState(prerequisite_type: 177)
     DeathState(..) -> UnitDeath
+    CcStateSet(..) | AnyCcState(..) -> UnitCcStates
     UnitClass(..) -> OwnState(prerequisite_type: 3)
     TargetOfLiveCast(..) -> CastsHeld(prerequisite_type: 15)
     StackCount(..) -> CastsHeld(prerequisite_type: 59)
@@ -2109,7 +2162,7 @@ pub fn checked_by_creature(prerequisite prerequisite: Prerequisite) -> Bool {
 
 fn held_by_the_unit(reading reading: Reading) -> Bool {
   case reading {
-    OwnState(..) | UnitDeath | WhoItIs -> True
+    OwnState(..) | UnitDeath | UnitCcStates | WhoItIs -> True
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
     PlayerHealth(..) | CastsHeld(..) | ReadElsewhere -> False
   }
@@ -2228,6 +2281,8 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     TrueLevel(..) -> Some(177)
     UnitClass(..) -> Some(3)
     DeathState(..)
+    | CcStateSet(..)
+    | AnyCcState(..)
     | Nested(..)
     | UnderCastBy(..)
     | StackCountByCaster(..)
@@ -2421,6 +2476,14 @@ fn condition_decided(
     DeathState(comparison:, value:) -> #(
       rolls,
       death_state_verdict(comparison:, value:, subject:),
+    )
+    CcStateSet(comparison:, value:) -> #(
+      rolls,
+      cc_state_verdict(comparison:, value: Some(value), subject:),
+    )
+    AnyCcState(comparison:) -> #(
+      rolls,
+      cc_state_verdict(comparison:, value: None, subject:),
     )
     PlayerRace(comparison:, value:) -> #(rolls, case subject.player {
       Some(player) ->
@@ -2944,6 +3007,29 @@ fn death_state_verdict(
   }
 }
 
+/// The verdict of a crowd-control state condition: type 56 (`value` is `Some`) asks whether
+/// entry `value` of the subject's 28-entry table is set, type 77 (`value` is `None`) whether
+/// any entry is; comparison 1 passes when it is set, 2 when it is not, any other fails, and
+/// a value of 28 or more is an entry that is not set (`Prerequisite.prerequisiteTypeId.56`,
+/// `Prerequisite.prerequisiteTypeId.77`, `0x14045d440.count`). A subject that holds no table
+/// is `NotRead`.
+fn cc_state_verdict(
+  comparison comparison: Comparison,
+  value value: Option(Int),
+  subject subject: Subject,
+) -> Verdict {
+  case subject.cc_states, value {
+    None, Some(_) -> NotRead(prerequisite_type: 56)
+    None, None -> NotRead(prerequisite_type: 77)
+    Some(states), Some(value) ->
+      equality_verdict(
+        comparison:,
+        equal: value < crowd_control_state_count && list.contains(states, value),
+      )
+    Some(states), None -> equality_verdict(comparison:, equal: states != [])
+  }
+}
+
 /// Type 116's verdict: comparison 1 passes for a stealthed subject and 2 for one that is
 /// not, any other fails, and a subject that holds no stealth is `NotRead(116)`
 /// (`Prerequisite.prerequisiteTypeId.116`).
@@ -3196,6 +3282,18 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Prerequisites",
       missing: "a unit of type 23 (a ghost) that is not a dead player's own, which the client's check of type 12 counts as dead: the server holds one dead flag for each player and each creature, and reads none for another unit",
     ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the crowd-control states a player's own unit holds (types 56 and 77): the unit holds only the states its own casts put on it (a CCStateSet row aimed at the caster); the server has no source for a state a creature or another player puts on a player's own unit, so a gate on the caster reads those states alone",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "when a crowd-control state is counted (types 56 and 77): the server reads a state as held from the moment its rule applies it, while the client counts it after message 0x87f and the CCStateSet effect have both arrived, and never counts a state whose effect has a delay above 0; a gate checked between the two moments reads the server's",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the crowd-control states of a unit the caster's picture does not hold (types 56 and 77): there is no table to read, so a gate on such a unit is not read",
+    ),
   ]
 }
 
@@ -3238,6 +3336,7 @@ pub fn entering_subject(
     difficulty: None,
     stealthed: Some(False),
     dead: None,
+    cc_states: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,

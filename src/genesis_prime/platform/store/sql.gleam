@@ -2506,6 +2506,7 @@ pub type ListCharactersRow {
     bones: List(Int),
     needs_rename: Bool,
     shown_title_id: Int,
+    input_key_set: Int,
     worn_item2_ids: List(Int),
   )
 }
@@ -2543,7 +2544,8 @@ pub fn list_characters(
     use bones <- decode.field(18, decode.list(decode.int))
     use needs_rename <- decode.field(19, decode.bool)
     use shown_title_id <- decode.field(20, decode.int)
-    use worn_item2_ids <- decode.field(21, decode.list(decode.int))
+    use input_key_set <- decode.field(21, decode.int)
+    use worn_item2_ids <- decode.field(22, decode.list(decode.int))
     decode.success(ListCharactersRow(
       character_id:,
       name:,
@@ -2566,6 +2568,7 @@ pub fn list_characters(
       bones:,
       needs_rename:,
       shown_title_id:,
+      input_key_set:,
       worn_item2_ids:,
     ))
   }
@@ -2595,6 +2598,7 @@ select
   bones,
   needs_rename,
   shown_title_id,
+  input_key_set,
   array(
     select item2_id
     from character_item
@@ -2905,6 +2909,45 @@ order by generic_unlock_entry_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_account_key_set` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_account_key_set.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadAccountKeySetRow {
+  LoadAccountKeySetRow(action_id: Int, words: List(Int))
+}
+
+/// The key bindings the account `$1` saved, in the order of their action ids, with the twelve
+/// numbers of each as the client sent them. An account that saved none has no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_account_key_set(
+  db: pog.Connection,
+  account_id: Int,
+) -> Result(pog.Returned(LoadAccountKeySetRow), pog.QueryError) {
+  let decoder = {
+    use action_id <- decode.field(0, decode.int)
+    use words <- decode.field(1, decode.list(decode.int))
+    decode.success(LoadAccountKeySetRow(action_id:, words:))
+  }
+
+  "-- The key bindings the account `$1` saved, in the order of their action ids, with the twelve
+-- numbers of each as the client sent them. An account that saved none has no row.
+select action_id, words
+from account_key_binding
+where account_id = $1
+order by action_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character.sql`.
 ///
@@ -2945,6 +2988,7 @@ pub type LoadCharacterRow {
     unlocked_paths: Int,
     path_changed_at: Option(Int),
     shown_title_id: Int,
+    input_key_set: Int,
     saved_at_unix_ms: Int,
   )
 }
@@ -2953,7 +2997,7 @@ pub type LoadCharacterRow {
 /// same columns as the list, with the saved place and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
 /// 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
-/// (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085) and the time of the last save in Unix milliseconds
+/// (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
 /// (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 /// and a save write from the time they are given: the entry works out the time away
 /// from its own recorded clock and this time, so the database's clock enters it only
@@ -3008,7 +3052,8 @@ pub fn load_character(
     use unlocked_paths <- decode.field(29, decode.int)
     use path_changed_at <- decode.field(30, decode.optional(decode.int))
     use shown_title_id <- decode.field(31, decode.int)
-    use saved_at_unix_ms <- decode.field(32, decode.int)
+    use input_key_set <- decode.field(32, decode.int)
+    use saved_at_unix_ms <- decode.field(33, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -3042,6 +3087,7 @@ pub fn load_character(
       unlocked_paths:,
       path_changed_at:,
       shown_title_id:,
+      input_key_set:,
       saved_at_unix_ms:,
     ))
   }
@@ -3050,7 +3096,7 @@ pub fn load_character(
 -- same columns as the list, with the saved place and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
--- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085) and the time of the last save in Unix milliseconds
+-- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
 -- (`saved_at_unix_ms`, the whole milliseconds of `last_saved_at`, which the create
 -- and a save write from the time they are given: the entry works out the time away
 -- from its own recorded clock and this time, so the database's clock enters it only
@@ -3099,6 +3145,7 @@ returning
   unlocked_paths,
   path_changed_at,
   shown_title_id,
+  input_key_set,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;
 "
   |> pog.query
@@ -3482,6 +3529,51 @@ order by location, bag_index;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_character_key_set` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_key_set.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterKeySetRow {
+  LoadCharacterKeySetRow(action_id: Int, words: List(Int))
+}
+
+/// The key bindings the character `$1` saved, in the order of their action ids, with the twelve
+/// numbers of each as the client sent them. The character must be the account `$2`'s: another
+/// account's character has no row for it. A character that saved none has no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_key_set(
+  db: pog.Connection,
+  character_key_binding_character_id: Int,
+  character_account_id: Int,
+) -> Result(pog.Returned(LoadCharacterKeySetRow), pog.QueryError) {
+  let decoder = {
+    use action_id <- decode.field(0, decode.int)
+    use words <- decode.field(1, decode.list(decode.int))
+    decode.success(LoadCharacterKeySetRow(action_id:, words:))
+  }
+
+  "-- The key bindings the character `$1` saved, in the order of their action ids, with the twelve
+-- numbers of each as the client sent them. The character must be the account `$2`'s: another
+-- account's character has no row for it. A character that saved none has no row.
+select character_key_binding.action_id, character_key_binding.words
+from character_key_binding
+join character on character.character_id = character_key_binding.character_id
+where character_key_binding.character_id = $1
+  and character.account_id = $2
+order by character_key_binding.action_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_key_binding_character_id))
+  |> pog.parameter(pog.int(character_account_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -5590,6 +5682,98 @@ select
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_account_key_set` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_account_key_set.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveAccountKeySetRow {
+  SaveAccountKeySetRow(held: Int)
+}
+
+/// The account's key set replaced whole, in one statement: the account `$2` holds the character
+/// `$1` at the login `$3` (its `session_epoch`, as load_character.sql told that login), the actions
+/// `$4` are bound with the twelve numbers each of `$5` (the numbers of every action one after the
+/// other, twelve for each action id, in the order of the ids), and every other action of the
+/// account's set is removed. An action already bound has its numbers replaced. A row the table's
+/// checks refuse (account_key_binding_words_fit_32_bits, account_key_binding_action_id_fits_14_bits)
+/// raises, which rolls the transaction back. The ids are named once each: the rule refuses a repeat.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1): held 0 is a
+/// character another login holds or another account's, and then nothing was changed.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+/// that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_account_key_set(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: List(Int),
+  arg_5: List(Int),
+) -> Result(pog.Returned(SaveAccountKeySetRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveAccountKeySetRow(held:))
+  }
+
+  "-- The account's key set replaced whole, in one statement: the account `$2` holds the character
+-- `$1` at the login `$3` (its `session_epoch`, as load_character.sql told that login), the actions
+-- `$4` are bound with the twelve numbers each of `$5` (the numbers of every action one after the
+-- other, twelve for each action id, in the order of the ids), and every other action of the
+-- account's set is removed. An action already bound has its numbers replaced. A row the table's
+-- checks refuse (account_key_binding_words_fit_32_bits, account_key_binding_action_id_fits_14_bits)
+-- raises, which rolls the transaction back. The ids are named once each: the rule refuses a repeat.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1): held 0 is a
+-- character another login holds or another account's, and then nothing was changed.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+-- that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.account_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+wanted as (
+  select
+    ids.action_id,
+    ($5::bigint[])[(ids.position - 1) * 12 + 1 : ids.position * 12] as words
+  from unnest($4::int[]) with ordinality as ids(action_id, position)
+),
+removed as (
+  delete from account_key_binding
+  using allowed
+  where account_key_binding.account_id = allowed.account_id
+    and account_key_binding.action_id <> all ($4::int[])
+  returning 1
+),
+stored as (
+  insert into account_key_binding (account_id, action_id, words)
+  select allowed.account_id, wanted.action_id, wanted.words
+  from allowed
+  cross join wanted
+  on conflict (account_id, action_id) do update set words = excluded.words
+  returning 1
+)
+select count(*)::int as held
+from allowed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_bind_point` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_bind_point.sql`.
 ///
@@ -5765,6 +5949,100 @@ select
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_character_key_set` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_character_key_set.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveCharacterKeySetRow {
+  SaveCharacterKeySetRow(held: Int)
+}
+
+/// The character's key set replaced whole, in one statement: the account `$2` holds the character
+/// `$1` at the login `$3` (its `session_epoch`, as load_character.sql told that login), the actions
+/// `$4` are bound with the twelve numbers each of `$5` (the numbers of every action one after the
+/// other, twelve for each action id, in the order of the ids), and every other action of the
+/// character's set is removed. An action already bound has its numbers replaced. A row the table's
+/// checks refuse (character_key_binding_words_fit_32_bits,
+/// character_key_binding_action_id_fits_14_bits) raises, which rolls the transaction back. The ids
+/// are named once each: the rule refuses a repeat.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1): held 0 is a
+/// character another login holds or another account's, and then nothing was changed.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+/// that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_character_key_set(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: List(Int),
+  arg_5: List(Int),
+) -> Result(pog.Returned(SaveCharacterKeySetRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveCharacterKeySetRow(held:))
+  }
+
+  "-- The character's key set replaced whole, in one statement: the account `$2` holds the character
+-- `$1` at the login `$3` (its `session_epoch`, as load_character.sql told that login), the actions
+-- `$4` are bound with the twelve numbers each of `$5` (the numbers of every action one after the
+-- other, twelve for each action id, in the order of the ids), and every other action of the
+-- character's set is removed. An action already bound has its numbers replaced. A row the table's
+-- checks refuse (character_key_binding_words_fit_32_bits,
+-- character_key_binding_action_id_fits_14_bits) raises, which rolls the transaction back. The ids
+-- are named once each: the rule refuses a repeat.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1): held 0 is a
+-- character another login holds or another account's, and then nothing was changed.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+-- that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+wanted as (
+  select
+    ids.action_id,
+    ($5::bigint[])[(ids.position - 1) * 12 + 1 : ids.position * 12] as words
+  from unnest($4::int[]) with ordinality as ids(action_id, position)
+),
+removed as (
+  delete from character_key_binding
+  using allowed
+  where character_key_binding.character_id = allowed.character_id
+    and character_key_binding.action_id <> all ($4::int[])
+  returning 1
+),
+stored as (
+  insert into character_key_binding (character_id, action_id, words)
+  select allowed.character_id, wanted.action_id, wanted.words
+  from allowed
+  cross join wanted
+  on conflict (character_id, action_id) do update set words = excluded.words
+  returning 1
+)
+select count(*)::int as held
+from allowed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -6083,6 +6361,72 @@ returning login_days;
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.int(arg_5))
   |> pog.parameter(pog.int(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_input_key_set` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_input_key_set.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveInputKeySetRow {
+  SaveInputKeySetRow(held: Int)
+}
+
+/// The kind of key set the character `$1` of the account `$2` uses is set to `$4` (3 the account's,
+/// 4 its own). It changes only while the character is still held by the login that asks, that is
+/// while its `session_epoch` ($3) is still the one that login was told (load_character.sql). The
+/// same kind saved again leaves the row as it is and is held all the same. A refusing check of the
+/// table (character_input_key_set_is_3_or_4) raises, which rolls the transaction back.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1): held 0 is a
+/// character another login holds.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_input_key_set(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(SaveInputKeySetRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveInputKeySetRow(held:))
+  }
+
+  "-- The kind of key set the character `$1` of the account `$2` uses is set to `$4` (3 the account's,
+-- 4 its own). It changes only while the character is still held by the login that asks, that is
+-- while its `session_epoch` ($3) is still the one that login was told (load_character.sql). The
+-- same kind saved again leaves the row as it is and is held all the same. A refusing check of the
+-- table (character_input_key_set_is_3_or_4) raises, which rolls the transaction back.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1): held 0 is a
+-- character another login holds.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with written as (
+  update character
+  set input_key_set = $4::int
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+  returning 1
+)
+select count(*)::int as held
+from written;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

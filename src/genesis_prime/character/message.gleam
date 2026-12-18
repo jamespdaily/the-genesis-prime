@@ -29,12 +29,16 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/support/report
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
 import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
+}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -284,6 +288,9 @@ pub type Message {
   /// The client's random roll request (0x071B), read: the character answers with a number it
   /// draws in the range the request asks, in 0x071C. `own_realm` is the realm this server serves.
   RollRequested(request: RandomRollRequest, own_realm: Int)
+  /// The client's flight purchase or shuttle request (0x00FF), read: the character checks the
+  /// chain of TaxiRoute rows as the client builds it and charges the fare.
+  FlightPurchased(request: FlightPurchaseRequest)
   /// The client's request to add (0x03B4) or remove (0x03C1, 0x03C2) an entry about another
   /// character, read: the character checks it, looks the character up in the store when the
   /// request names one and writes the change. `own_realm` is the realm this server serves, which
@@ -300,6 +307,9 @@ pub type Message {
   /// has the store save it; the client expects no answer. `own_realm` is the realm this server
   /// serves, which a report about a player must name.
   ReportAsked(asked: report.Asked, own_realm: Int)
+  /// The client's request for a key set (0x0570), its save of one (0x056F) or its choice of the
+  /// one it uses (0x0571), read: the character checks it and asks the store.
+  KeysAsked(asked: keys.Asked)
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)

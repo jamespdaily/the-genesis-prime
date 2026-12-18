@@ -43,7 +43,6 @@ const partial_ids = [
   #(0x0269, "opcode.0x269", "0x26A"),
   #(0x018F, "opcode.0x18f", "0x192"),
   #(0x0180, "opcode.0x180", "scanbot"),
-  #(0x0570, "opcode.0x570", "0x56F"),
   #(0x012B, "opcode.0x12b", "shared-challenge"),
 ]
 
@@ -55,6 +54,28 @@ fn as_sent(recorded: Recorded) -> BitArray {
     0x0241 -> wire.sent(id: message_id, body:)
     _ -> wire.carried(id: message_id, body:)
   }
+}
+
+pub fn a_flight_purchase_is_handled_with_the_ride_gap_stated_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use <- unitest.tag("coverage")
+  let routing = coverage_support.engine_named("Client message routing")
+  let assert Measured(types:, ..) =
+    measurement.from_values(
+      engine: routing,
+      values: sent_message.all(),
+      starting: [],
+    )
+    as "the routing engine is measured over the ids the client sends"
+  let assert Ok(TypeLine(status:, ..)) =
+    list.find(types, fn(line) { line.type_number == 0x00FF })
+    as "0x00FF is an id the client sends"
+  let assert HandledWithGap(reason:, fact_key:, ..) = status
+    as "0x00FF is handled with a stated gap: the player is not carried"
+  assert fact_key == "opcode.0xff" as "the gap names the message's fact record"
+  assert string.contains(reason, "not carried")
+    as { "the reason says the ride is not built (" <> reason <> ")" }
+  assert !string.contains(reason, "#") as "the reason names no issue"
 }
 
 pub fn a_random_roll_is_handled_with_the_group_gap_stated_test() -> Nil {

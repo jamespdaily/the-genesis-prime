@@ -664,9 +664,9 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x400",
       ),
       Missing(
-        type_number: 0x0570,
-        reason: "the reply 0x56F is not sent, so the player's saved key bindings do not load",
-        fact_key: "opcode.0x570",
+        type_number: 0x00FF,
+        reason: "the fare is charged and the player is not carried to the destination; the player's place at a flight path creature is not checked, and a chain of routes is charged at its own sum without a check that it is the cheapest the client's search finds",
+        fact_key: "opcode.0xff",
       ),
       Missing(
         type_number: 0x071B,

@@ -14,8 +14,8 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -131,6 +131,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the row may have committed; the client expects no
 ////                                                answer, so no frame is sent)
+//// LoadingKeySet, SavingKeySet, SavingKeySetKind
+////             an answer of the key bindings ─▶ ReadKeySetLoaded, ReadKeySetSaved, ReadKeySetKindSaved
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (a save may have committed; the client sends a set
+////                                                only to the server and asks for it again at entry)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -253,6 +259,9 @@ pub type Kind {
     held: Int,
     looter_unit_id: Int,
   )
+  /// The payment of the fare `fare` of the flight or shuttle over the routes `route_ids`: the
+  /// store is asked to set the credits to the total after it, and the answer writes the total.
+  PayingFare(route_ids: List(Int), fare: Int)
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
   /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
   /// against `facts`, together with the recipes `teaches` its spell teaches, which the same
@@ -373,6 +382,13 @@ pub type Kind {
   /// saved, which the friendship rule decides as it does for the client's own add, and
   /// `own_realm` is the realm this server serves.
   SavingPlayerReport(ignore: Option(friendship.Asked), own_realm: Int)
+  /// The store is asked for the key set with this id (0 the account's, else the character's),
+  /// which the client asked for and is sent.
+  LoadingKeySet(set_id: Int)
+  /// The store is asked to replace the key set the client sent.
+  SavingKeySet
+  /// The store is asked to keep the kind of key set the client chose (3 or 4).
+  SavingKeySetKind(kind: Int)
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
@@ -449,6 +465,8 @@ pub type Reading {
     looter_unit_id: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to the payment of a fare.
+  ReadPayingFare(route_ids: List(Int), fare: Int, answer: store.ItemsAnswer)
   /// The answer of the items to a spend, which the same request made with its recipes.
   ReadSpending(
     ref: Int,
@@ -551,6 +569,12 @@ pub type Reading {
     own_realm: Int,
     answer: store.SupportAnswer,
   )
+  /// The answer of the load of a key set the client asked for.
+  ReadKeySetLoaded(set_id: Int, answer: store.KeySetsAnswer)
+  /// The answer of the replacement of a key set.
+  ReadKeySetSaved(answer: store.KeySetsAnswer)
+  /// The answer of the save of the kind of key set the client chose.
+  ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
@@ -600,6 +624,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
+    | PayingFare(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -630,6 +655,9 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
+    | LoadingKeySet(..)
+    | SavingKeySet
+    | SavingKeySetKind(..)
     | Accepting(..)
     | Settling -> None
   }
@@ -648,6 +676,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
+    | PayingFare(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -674,6 +703,9 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
+    | LoadingKeySet(..)
+    | SavingKeySet
+    | SavingKeySetKind(..)
     | Accepting(..)
     | Settling
     | Summoning(..) -> True
@@ -695,6 +727,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
+    | PayingFare(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -721,6 +754,9 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
+    | LoadingKeySet(..)
+    | SavingKeySet
+    | SavingKeySetKind(..)
     | Accepting(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
@@ -778,9 +814,12 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForSupport(answer:), ExpectsSupport(read:) ->
           ReadStore(reading: read(answer))
+        store.ForKeySets(answer:), ExpectsKeySets(read:) ->
+          ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMail(..), _
         | store.ForSupport(..), _
+        | store.ForKeySets(..), _
         | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
@@ -838,6 +877,7 @@ type Expects {
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
+  ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -870,6 +910,8 @@ fn expects(kind kind: Kind) -> Expects {
           answer:,
         )
       })
+    PayingFare(route_ids:, fare:) ->
+      ExpectsItems(fn(answer) { ReadPayingFare(route_ids:, fare:, answer:) })
     Spending(ref:, item:, spend:, facts:, teaches:) ->
       ExpectsItems(fn(answer) {
         ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
@@ -922,6 +964,11 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsSupport(fn(answer) {
         ReadPlayerReportSaved(ignore:, own_realm:, answer:)
       })
+    LoadingKeySet(set_id:) ->
+      ExpectsKeySets(fn(answer) { ReadKeySetLoaded(set_id:, answer:) })
+    SavingKeySet -> ExpectsKeySets(fn(answer) { ReadKeySetSaved(answer:) })
+    SavingKeySetKind(kind:) ->
+      ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
@@ -1012,6 +1059,8 @@ fn what(kind kind: Kind) -> String {
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
+    PayingFare(fare:, ..) ->
+      "the payment of the flight fare of " <> int.to_string(fare)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
     Learning(message:) ->
@@ -1054,6 +1103,9 @@ fn what(kind kind: Kind) -> String {
     SavingReport -> "the save of a bug report or a suggestion"
     FindingReportedPlayer(..) -> "the find of the character a report names"
     SavingPlayerReport(..) -> "the save of a report about a player"
+    LoadingKeySet(..) -> "the load of a key set"
+    SavingKeySet -> "the save of a key set"
+    SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
   }
@@ -1104,6 +1156,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
+    PayingFare(..) -> asked_for(kind:, asked: "a flight fare payment")
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
@@ -1133,6 +1186,10 @@ fn not_asked(kind kind: Kind) -> Next {
       asked_for(kind:, asked: "a find of the character a report names")
     SavingPlayerReport(..) ->
       asked_for(kind:, asked: "a save of a report about a player")
+    LoadingKeySet(..) -> asked_for(kind:, asked: "a load of a key set")
+    SavingKeySet -> asked_for(kind:, asked: "a save of a key set")
+    SavingKeySetKind(..) ->
+      asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
