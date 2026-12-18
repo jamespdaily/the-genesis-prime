@@ -25,6 +25,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import shared/quest/prerequisite_support as support
 import support/player_state_support
+import support/quest_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -185,4 +186,97 @@ pub fn a_struck_players_subject_carries_the_players_alive_flag_test() -> Nil {
   assert prerequisite.check(prerequisite: must_be_dead, subject: struck(11))
     == NotRead(prerequisite_type: 12)
     as "a unit with no held flag leaves the gate unread"
+}
+
+pub fn a_struck_creatures_subject_carries_the_creatures_dead_flag_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The caster's picture holds creature 20 dead and creature 21 alive (`ShownCreature.alive`).
+  let caster =
+    cast_state.Caster(
+      ..cast_support.caster(),
+      creatures_dead: dict.from_list([#(20, True), #(21, False)]),
+    )
+  let struck = fn(unit_id) {
+    cast_tick.struck_subject(
+      cast: cast_state.new(),
+      caster:,
+      primary_target: unit_id,
+      poses: dict.new(),
+      indexes: dict.new(),
+      units: dict.new(),
+    )
+  }
+  assert struck(20).dead == Some(True)
+    as "a struck creature the picture shows dead holds a flag of 1"
+  assert struck(21).dead == Some(False)
+    as "a struck creature the picture shows alive holds a flag of 0"
+  assert struck(22).dead == None
+    as "a unit the picture holds no creature or player for holds no flag"
+  let must_be_living = support.single(id: 1, condition: #(12, 1, 0, 0))
+  assert prerequisite.check(prerequisite: must_be_living, subject: struck(21))
+    == Passes
+    as "a gate of value 0 passes a living creature"
+  assert prerequisite.check(prerequisite: must_be_living, subject: struck(20))
+    == Fails
+    as "a gate of value 0 fails a dead creature"
+  assert prerequisite.check(prerequisite: must_be_living, subject: struck(22))
+    == NotRead(prerequisite_type: 12)
+    as "a unit with no held flag leaves the gate unread"
+}
+
+pub fn a_pressed_units_subject_carries_the_units_dead_flag_test() -> Nil {
+  use <- owned_test.run(5000)
+  let caster = cast_support.caster()
+  let pressed = fn(dead) {
+    cast_tick.target_subject_of(
+      cast: cast_state.new(),
+      caster:,
+      unit_id: 20,
+      creature_id: 15_727,
+      in_combat: False,
+      dead:,
+      place: caster.place,
+    )
+  }
+  assert pressed(False).dead == Some(False)
+    as "a press on a living unit holds a flag of 0"
+  assert pressed(True).dead == Some(True)
+    as "a press on a dead unit holds a flag of 1"
+  let must_be_living = support.single(id: 1, condition: #(12, 1, 0, 0))
+  let must_be_dead = support.single(id: 2, condition: #(12, 1, 0, 1))
+  assert prerequisite.check(
+      prerequisite: must_be_living,
+      subject: pressed(False),
+    )
+    == Passes
+    as "a press on a living target passes a gate of value 0"
+  assert prerequisite.check(prerequisite: must_be_dead, subject: pressed(False))
+    == Fails
+    as "a press on a living target fails a gate of value 1"
+  assert prerequisite.check(prerequisite: must_be_dead, subject: pressed(True))
+    == Passes
+    as "a press on a dead target passes a gate of value 1"
+}
+
+pub fn a_held_flag_decides_the_gate_of_a_subject_known_by_its_place_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `with_death` alone, with no health set before it: the flag is held, so the gate is decided.
+  let origin = support.pose(x: 0.0, z: 0.0, yaw: 0.0)
+  let struck =
+    support.struck(
+      first: Some(origin),
+      second: origin,
+      player: support.player(),
+      quests: quest_support.view_of(rows: []),
+    )
+  let must_be_dead = support.single(id: 1, condition: #(12, 1, 0, 1))
+  assert prerequisite.check(
+      prerequisite: must_be_dead,
+      subject: prerequisite.with_death(subject: struck, dead: True),
+    )
+    == Passes
+    as "a held flag decides the gate whether or not the subject holds a health"
+  assert prerequisite.check(prerequisite: must_be_dead, subject: struck)
+    == NotRead(prerequisite_type: 12)
+    as "a subject known by its place alone, with no flag, leaves the gate unread"
 }

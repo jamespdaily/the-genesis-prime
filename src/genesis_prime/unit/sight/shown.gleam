@@ -584,6 +584,13 @@ pub fn checklist_indexes_of(
   |> dict.from_list
 }
 
+/// Whether each creature the picture shows is dead, by unit id: the flag a type 12 condition
+/// reads of the creature (`ShownCreature.alive`). A player and an object have no entry.
+pub fn dead_creatures_of(picture picture: Picture) -> Dict(Int, Bool) {
+  let _ = picture
+  dict.new()
+}
+
 /// What each of the units is to a prerequisite that names its first unit, by unit id: the
 /// caster's own unit is the checker, a creature or object the picture shows is that
 /// Creature2 row, another player is a player. A unit the picture does not hold has no

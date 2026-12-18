@@ -17,11 +17,13 @@
 //// - `LuaUnitIsDead` `0x1406535f0` reads the same word for any unit, so a struck player's
 ////   gate is decided from the player's own alive flag (`PlayerState.alive`).
 
+import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes, Subject}
 import genesis_prime/shared/spell/spell_plan.{Always, GatedOnCaster}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import shared/quest/prerequisite_support as support
 import support/client_tables
 import support/fixture_tables
@@ -63,31 +65,36 @@ pub fn rows_behind_death_state_plan_without_the_not_read_refusal_test() -> Nil {
         <> " plans without the not-read refusal under type 12"
       }
   })
-  let #(holds_47, aimed_at_the_caster) =
-    behind
-    |> list.filter(fn(found) {
-      found.1
-      == Error(spell_plan.TargetPrerequisiteReadsStruckUnit(
-        spell4_id: found.0.spell_id,
-        effect_id: found.0.id,
-        prerequisite_type: 12,
-      ))
+  // The cast rule holds the flag of every unit a gate is tested on (the caster, a player in
+  // sight, a creature in the picture), so a gate of type 12 is never refused as unread, with or
+  // without type 47 beside it.
+  let refused_for_12 =
+    list.filter(behind, fn(found) {
+      case found.1 {
+        Error(spell_plan.TargetPrerequisiteReadsStruckUnit(
+          prerequisite_type: 12,
+          ..,
+        )) -> True
+        _ -> False
+      }
     })
-    |> list.partition(fn(found) {
-      support.reaches(
-        tables:,
-        type_id: 47,
-        row_id: { found.0 }.prerequisite_id_target_apply,
-      )
-    })
-  assert list.map(holds_47, fn(found) { found.0.id })
-    == [105_266, 131_524, 173_896, 204_593]
-    as "the 4 rows whose gate also holds type 47 stay refused: the creature does not check it"
-  // A press has the caster itself as its primary target, so no creature checks the gate of a row
-  // aimed at the primary target (`PastTheCaster`).
-  assert list.map(aimed_at_the_caster, fn(found) { found.0.id })
-    == [42_095, 42_709, 42_713, 42_715, 42_729, 99_378]
-    as "the 6 rows aimed at the primary target in a press, or at the caster too, have no creature to check the gate"
+  assert list.map(refused_for_12, fn(found) { found.0.id }) == []
+    as "no row is refused for type 12"
+  // The 4 rows whose gate holds type 47 beside 12, and the 6 rows a press aims at its primary
+  // target (target applies 681 and 21), are applied by the cast rule behind their gate.
+  list.each(
+    [
+      105_266, 131_524, 173_896, 204_593, 42_095, 42_709, 42_713, 42_715, 42_729,
+      99_378,
+    ],
+    fn(id) {
+      let assert Ok(#(_, reading)) =
+        list.find(behind, fn(found) { { found.0 }.id == id })
+        as "the row is behind a gate that reaches a type 12 condition"
+      assert result.is_ok(reading)
+        as { "Spell4Effects " <> int.to_string(id) <> " plans behind its gate" }
+    },
+  )
 }
 
 pub fn a_death_state_gate_alone_on_a_struck_creature_is_checked_by_the_creature_test() -> Nil {
@@ -117,20 +124,50 @@ pub fn a_death_state_gate_alone_on_a_struck_creature_is_checked_by_the_creature_
     as "Prerequisite 18863 loads"
   assert prerequisite.checked_by_creature(prerequisite: gate)
     as "a creature checks a gate of type 12 alone from its own state"
-  // The client's Prerequisite 18863 as it is: type 47 and type 12.
+  // The client's Prerequisite 18863 as it is: type 47 and type 12. The creature does not check
+  // a gate that holds type 47, so the cast rule does, and it holds the creature's flag.
   let client = fixture_tables.shared()
-  assert spell_plan.read_row(
+  let assert Ok(spell_plan.Applied(spell_plan.ReadEffects(effects: [beside_47]))) =
+    spell_plan.read_row(
       tables: client,
       sources: spell_plan.sources_of(client),
       place: spell_tables.pressed,
       effect: spell_tables.effect_row_in(tables: client, id: 105_266),
     )
-    == Error(spell_plan.TargetPrerequisiteReadsStruckUnit(
-      spell4_id: 45_273,
-      effect_id: 105_266,
-      prerequisite_type: 12,
-    ))
-    as "the same gate beside type 47 stays refused: the creature does not check it"
+    as "the same gate beside type 47 plans"
+  let assert spell_plan.LastingEffect(lasting: beside_47) = beside_47.kind
+    as "the row is a lasting row"
+  let assert spell_plan.GatedOnTarget(prerequisite: gate) = beside_47.condition
+    as "the cast rule checks the gate for each unit the row reaches"
+  assert prerequisite.id(prerequisite: gate) == PrerequisiteId(18_863)
+}
+
+pub fn a_death_state_gate_on_the_primary_target_of_a_press_is_checked_by_the_cast_rule_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Kept edit: Prerequisite 18863 made a gate of type 12 alone (comparison 1, value 0), and
+  // Spell4Effects 105266 aimed at the primary target alone (targetFlags 2) instead of the area:
+  // in a press the primary target is the caster's own, which no creature checks.
+  use tables <- fixture_tables.changes(edits: [
+    #("Prerequisite", 18_863, [
+      #("prerequisiteTypeId0", planted_table.Integer(12)),
+      #("prerequisiteComparisonId0", planted_table.Integer(1)),
+      #("value0", planted_table.Integer(0)),
+    ]),
+    #("Spell4Effects", 105_266, [#("targetFlags", planted_table.Integer(2))]),
+  ])
+  let assert Ok(spell_plan.Applied(spell_plan.ReadEffects(effects: [planned]))) =
+    spell_plan.read_row(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      place: spell_tables.pressed,
+      effect: spell_tables.effect_row_in(tables:, id: 105_266),
+    )
+    as "a row aimed at the primary target behind a gate of type 12 plans"
+  let assert spell_plan.LastingEffect(lasting:) = planned.kind
+    as "the row is a lasting row"
+  let assert spell_plan.GatedOnTarget(prerequisite: gate) = lasting.condition
+    as "the cast rule checks the gate for the unit the press names"
+  assert prerequisite.id(prerequisite: gate) == PrerequisiteId(18_863)
 }
 
 pub fn a_death_state_gate_on_a_struck_player_is_accepted_test() -> Nil {

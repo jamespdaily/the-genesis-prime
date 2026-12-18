@@ -617,6 +617,7 @@ pub fn caster() -> Caster {
     held_target: None,
     players_in_sight: dict.new(),
     other_players: dict.new(),
+    creatures_dead: dict.new(),
     hit_radius: place_support.player_hit_radius,
     pvp_flagged: False,
     group_id: 0,

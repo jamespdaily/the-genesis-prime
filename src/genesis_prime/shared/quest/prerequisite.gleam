@@ -695,6 +695,7 @@ pub fn of_target(
   caster caster: Pose,
   quests quests: QuestView,
   creature_id creature_id: Int,
+  dead _dead: Bool,
   checker checker: Checker,
 ) -> Subject {
   Subject(

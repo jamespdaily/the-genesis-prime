@@ -187,7 +187,7 @@ pub fn damage_row_past_the_caster_behind_a_gate_reading_the_struck_unit_is_refus
         40,
         6,
         Some(30),
-        "which reads the state of the creature it strikes, and the row is not one its strike carries to the creature",
+        "which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself",
       ),
     ],
     fn(row) {

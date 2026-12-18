@@ -74,6 +74,7 @@ pub fn target_subject_of(
   unit_id unit_id: Int,
   creature_id creature_id: Int,
   in_combat in_combat: Bool,
+  dead dead: Bool,
   place place: Place,
 ) -> prerequisite.Subject {
   prerequisite.of_target(
@@ -84,6 +85,7 @@ pub fn target_subject_of(
     caster: area.pose_of(place: caster.place),
     quests: caster.quests,
     creature_id:,
+    dead:,
     checker: caster.checker,
   )
 }
