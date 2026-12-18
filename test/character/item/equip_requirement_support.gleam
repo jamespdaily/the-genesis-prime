@@ -23,7 +23,7 @@ pub fn engineer() -> Wearer {
       gender: 0,
       world_id: 870,
       zones: [],
-      planes: 0,
+      planes: prerequisite.starting_planes,
       zone_flags: [],
     ),
     item_proficiencies: 66,

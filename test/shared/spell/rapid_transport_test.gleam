@@ -70,7 +70,7 @@ fn player(
     gender: 0,
     world_id:,
     zones: [],
-    planes: 0,
+    planes: prerequisite.starting_planes,
     zone_flags: [],
   )
 }
