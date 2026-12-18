@@ -398,6 +398,59 @@ pub fn a_give_applies_once_per_cast_test() -> Nil {
     as "the steps that follow bring it back to the most"
 }
 
+pub fn a_delayed_give_row_gives_nothing_at_any_go_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects 145891 (Spell4 54652, base 23274, 3 charges) with a delayTime of 100, the
+  // value of the client's row 151687: the client applies an effect from the go only when its
+  // delay is 0 (`0x1405d6880.delayed_apply`), and the base holds charge data, so a give would
+  // show at once in the number held.
+  let delayed =
+    fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 145_891,
+      with: [#("delayTime", Integer(100))],
+      body: fn(tables) {
+        let assert Ok(spell) =
+          spell_plan.spell_alone(
+            tables:,
+            sources: spell_plan.sources_of(tables:),
+            spell4_id: 54_652,
+            chain: [],
+          )
+          as "the spell plans with the delayed row"
+        spell
+      },
+    )
+  let spell =
+    spell_plan.Spell(
+      ..giving(rows: []),
+      effects: delayed.effects,
+      phase_delays_ms: [0, 1000],
+    )
+  let caster = holding(bases: [#(assassinate, three())])
+  let state = spent_all(base: assassinate, charges: three())
+  let #(after, effects) = pressed(spell:, caster:, state:)
+  let #(after, fired) =
+    support.run_timers_each(
+      caster:,
+      state: after,
+      effects:,
+      from_ms: 1000,
+      struck_of: fn(_) { [] },
+    )
+  assert list.flat_map(
+      [effects, ..list.map(fired, fn(step) { step.1 })],
+      fn(step) { told(effects: step) },
+    )
+    == []
+    as "a delayed row gives no charge and tells nothing at the first go, the second or after"
+  assert rule.held(book: after.charges, base: assassinate, charges: three())
+    == 0
+    as "the count the server keeps stays 0"
+  assert spell_plan.payloads(spell:, as_kind: spell_plan.as_charge_give) == []
+    as "a delayed row is left out of the plan's effects, so no go can reach it"
+}
+
 pub fn a_caster_prerequisite_gates_a_give_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects 228140 (Spell4 87364, Assassinate) waits on caster apply prerequisite 43589
