@@ -130,7 +130,23 @@ fn named(refusal: rapid_transport.Refusal) -> String {
 fn rides(effects effects: List(Effect)) -> List(Ride) {
   list.filter_map(effects, fn(effect) {
     case effect {
-      cast_state.Completed(from: cast_state.RapidTransport(ride:)) -> Ok(ride)
+      cast_state.Completed(from: cast_state.RapidTransport(ride:, ..)) ->
+        Ok(ride)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The cast each transport go raises with its ride: the client's cast id and the Spell4 id, which
+/// the character refuses a last go it cannot pay by.
+fn go_casts(effects effects: List(Effect)) -> List(#(Int, Int)) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      cast_state.Completed(from: cast_state.RapidTransport(
+        client_cast_id:,
+        spell4_id:,
+        ..,
+      )) -> Ok(#(client_cast_id, spell4_id))
       _ -> Error(Nil)
     }
   })
@@ -228,6 +244,9 @@ pub fn rapid_transport_casts_spell_of_game_formula_1307_test() -> Nil {
     )
   assert rides_of(steps: all) == [#(pressed_at + cast_ms, ride())]
     as "the last go, at the end of the 5000 ms, raises one ride"
+  assert list.flat_map(all, fn(step) { go_casts(effects: step.1) })
+    == [#(client_cast_id, 82_922)]
+    as "the go carries the client's cast id and the Spell4 id of the cast, for a refusal of the fare"
 }
 
 pub fn rapid_transport_token_spell_is_refused_as_unbuilt_test() -> Nil {

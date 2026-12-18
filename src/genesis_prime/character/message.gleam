@@ -173,6 +173,8 @@ pub type Message {
   RapidTransport(
     from: UnitAddress,
     ride: rapid_transport.Ride,
+    client_cast_id: Int,
+    spell4_id: Int,
     health: Int,
     alive: Bool,
   )

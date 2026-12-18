@@ -219,12 +219,14 @@ pub fn cast_result_330_in_all_four_copies_test() -> Nil {
       as {
         owner <> "." <> field_name <> " names 330 as rapid_transport_invalid"
       }
-    assert !list.any(named.values, fn(value) { value.value == 331 })
+    assert list.any(named.values, fn(value) {
+      value.value == 331 && value.name == "service_tokens_insufficient_funds"
+    })
       as {
         owner
         <> "."
         <> field_name
-        <> " does not name 331: the client gives it before it sends a press it counts unaffordable, and the server sends no rapid transport result but 330"
+        <> " names 331 as service_tokens_insufficient_funds: the client's name for the result of a rapid transport the player cannot pay (0x1403b1f40, case 0x8b), which the server sends at the cast's last go"
       }
   })
   let assert Ok(statement) =
@@ -236,6 +238,10 @@ pub fn cast_result_330_in_all_four_copies_test() -> Nil {
     as "the generated codec reads 330 as a name, not as a number it does not know"
   assert cast_result.to_value(cast_result.from_value(330)) == 330
     as "and writes the name back as 330"
+  assert cast_result.from_value(331) != cast_result.Other(331)
+    as "the generated codec reads 331 as a name, not as a number it does not know"
+  assert cast_result.to_value(cast_result.from_value(331)) == 331
+    as "and writes the name back as 331"
 }
 
 fn the_schema() -> message_schema.Schema {

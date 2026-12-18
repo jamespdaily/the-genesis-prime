@@ -1396,10 +1396,12 @@ fn completed(
         facts: unit_state.facts_of(entered:, now:),
       )),
     ]
-    cast_state.RapidTransport(ride:) -> [
+    cast_state.RapidTransport(ride:, client_cast_id:, spell4_id:) -> [
       out.ToCharacter(message: character_message.RapidTransport(
         from: entered.address,
         ride:,
+        client_cast_id:,
+        spell4_id:,
         health: player_life.health(life: entered.life),
         alive: player_life.state(life: entered.life) == player_life.Alive,
       )),

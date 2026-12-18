@@ -411,7 +411,11 @@ fn rapid_transport_begun(
         role: Shortcut(
           interaction: cast_press.interaction_of(spell:),
           aimed: None,
-          from: RapidTransport(ride:),
+          from: RapidTransport(
+            ride:,
+            client_cast_id:,
+            spell4_id: activations.transport.plain,
+          ),
         ),
         target_subject: None,
         dropping: fn(cast) { #(cast, []) },

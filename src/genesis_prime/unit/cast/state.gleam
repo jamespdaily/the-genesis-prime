@@ -1022,8 +1022,14 @@ pub type PressedFrom {
   /// before its last go tells the client the result 0x853 with pass 0.
   Craft(station_unit_id: Int, schematic_id: Int, count: Int)
   /// A press of a rapid transport to a taxi node (`opcode.0x141`): its last go raises
-  /// `Completed` with the ride, and the cast counts no objective.
-  RapidTransport(ride: rapid_transport.Ride)
+  /// `Completed` with the ride, and the cast counts no objective. `client_cast_id` and
+  /// `spell4_id` name the cast, so a last go the player cannot pay is refused to the client
+  /// by the cast it numbered.
+  RapidTransport(
+    ride: rapid_transport.Ride,
+    client_cast_id: Int,
+    spell4_id: Int,
+  )
 }
 
 /// The passed-in value the cast's heals and absorbs read in place of the caster's own: an

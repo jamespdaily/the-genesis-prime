@@ -30,7 +30,9 @@ import genesis_prime/character/character_rule.{
 }
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/currency_changed
+import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{LogError, LogInfo, LogWarning}
@@ -52,6 +54,12 @@ const node_id = 195
 /// The fare of the ride: node 195 of tier 7 from 1000 units away in its own world
 /// (`rapid_transport_test`'s row).
 const fare = 38_170
+
+/// The client's id of the transport cast, which the refusal of a last go it cannot pay answers.
+const cast_id = 41
+
+/// Spell4 82922, the transport spell the cast was of.
+const transport_spell = 82_922
 
 /// The health the unit had at the go.
 const health_now = 777
@@ -103,6 +111,8 @@ fn arrived(
     message: character_message.RapidTransport(
       from: state.unit,
       ride: the_ride(),
+      client_cast_id: cast_id,
+      spell4_id: transport_spell,
       health: health_now,
       alive:,
     ),
@@ -167,22 +177,49 @@ fn the_move() -> character_message.Move {
 
 pub fn rapid_transport_cannot_pay_at_completion_charges_and_moves_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Each row: the credits, whether the rider lives, the level of the one line and its words.
+  // Each row: the credits, whether the rider lives, the level of the one line and its words, and
+  // the results of the cast refusals the client is told: the short rider is refused with 331
+  // (`ServiceTokens_InsufficentFunds`, `0x1403b1f40` case 0x8b, which the client's own press check
+  // gives for a fare it counts unaffordable), the dead rider is told nothing.
   let rows = [
-    #("one credit short of the fare", fare - 1, True, LogInfo, "credits"),
-    #("no credits at all", 0, True, LogInfo, "credits"),
-    #("a dead rider with credits to spare", plenty, False, LogWarning, "dead"),
+    #("one credit short of the fare", fare - 1, True, LogInfo, "credits", [331]),
+    #("no credits at all", 0, True, LogInfo, "credits", [331]),
+    #(
+      "a dead rider with credits to spare",
+      plenty,
+      False,
+      LogWarning,
+      "dead",
+      [],
+    ),
   ]
   list.each(rows, fn(row) {
-    let #(who, credits, alive, level, words) = row
+    let #(who, credits, alive, level, words, told) = row
     let #(state, rules) = holding(credits:)
     let #(after, outs) = arrived(state:, rules:, alive:)
     assert after == state as { who <> ": nothing changes" }
     assert path_support.asked(outs:) == []
       as { who <> ": nothing is asked of the store, so nothing is charged" }
     assert moves(outs:) == [] as { who <> ": no move starts" }
-    assert driver.link_frames(outs:) == []
-      as { who <> ": the client is told nothing" }
+    let refusals =
+      connection_support.decoded(
+        driver.link_frames(outs:),
+        spell_cast_refused.message_id,
+        spell_cast_refused.decode,
+      )
+    assert list.map(refusals, fn(refused) {
+        cast_result.to_value(refused.result)
+      })
+      == told
+      as { who <> ": the client is told the result of its cast" }
+    assert list.all(refusals, fn(refused) {
+      refused.client_cast_id == cast_id && refused.spell4_id == transport_spell
+    })
+      as {
+        who <> ": the refusal names the client's cast and the transport spell"
+      }
+    assert list.length(driver.link_frames(outs:)) == list.length(told)
+      as { who <> ": no other frame is written" }
     let assert [#(logged_level, line)] = driver.logs(outs:)
       as { who <> ": one line is logged" }
     assert logged_level == level
