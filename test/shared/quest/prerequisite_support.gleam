@@ -26,6 +26,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None}
 import support/fixture_tables
+import support/quest_support
 
 /// A Prerequisite row with these conditions, as (type, comparison, objectId,
 /// value), and these flags.
@@ -760,5 +761,62 @@ pub fn verdicts_by_comparison(
     #(5, prerequisite.Fails),
     #(6, prerequisite.Fails),
     #(7, prerequisite.Fails),
+  ]
+}
+
+/// The subject of a press on a creature (Creature2 15727) that is alive, out of combat and
+/// holds no effect, at the caster's own place.
+pub fn pressed_creature() -> Subject {
+  let origin = pose(x: 0.0, z: 0.0, yaw: 0.0)
+  prerequisite.of_target(
+    under: [],
+    caster_unit: 7,
+    in_combat: False,
+    target: origin,
+    caster: origin,
+    quests: quest_support.view_of(rows: []),
+    creature_id: 15_727,
+    dead: False,
+    cc_states: [],
+    checker: empty_checker(),
+  )
+}
+
+/// A subject of each builder the rule has, by name: a caster, a pressed creature, a
+/// struck unit, a wearer and a creature's attack.
+pub fn every_builder() -> List(#(String, Subject)) {
+  let origin = pose(x: 0.0, z: 0.0, yaw: 0.0)
+  [
+    #(
+      "a caster",
+      holding(held: [], second_unit: option.None)
+        |> checked_by(items: [], book: [], world_difficulty: 0),
+    ),
+    #("a pressed creature", pressed_creature()),
+    #(
+      "a struck unit",
+      struck(
+        first: option.Some(origin),
+        second: origin,
+        player: player(),
+        quests: quest_support.view_of(rows: []),
+      ),
+    ),
+    #(
+      "a wearer",
+      prerequisite.of_wearer(
+        factions: prerequisite.Factions(current: 0, base: 0),
+        player: player(),
+        checker: empty_checker(),
+      ),
+    ),
+    #("a creature's attack", prerequisite.of_difficulty(difficulty: 1)),
+    #(
+      "a unit the check cannot name",
+      of_unit(
+        subject: holding(held: [], second_unit: option.None),
+        unit: prerequisite.UnknownUnit,
+      ),
+    ),
   ]
 }
