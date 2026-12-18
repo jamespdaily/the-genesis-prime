@@ -317,11 +317,6 @@ pub const trainer_level = 10
 /// The kind, with unit 0, that ends an interaction (`opcode.0x7ea`).
 const end = 0x65
 
-/// The first and last kind of a click on a flight path creature (`opcode.0x7ea`).
-const taxi_shuttle_kind = 45
-
-const taxi_known_kind = 48
-
 /// Vendor_NoVendor, the client's code for a unit that is not in its picture.
 const vendor_no_vendor = 59
 
@@ -438,7 +433,10 @@ pub fn take(
               )
             Error(declined) -> declined_with(declined:, logged:)
           }
-        kind, _ if kind >= taxi_shuttle_kind && kind <= taxi_known_kind ->
+        kind, _
+          if kind >= taxi_unlock.shuttle_kind
+          && kind <= taxi_unlock.known_node_kind
+        ->
           case
             taxi_clicked(
               unit_id: request.unit_id,
@@ -490,18 +488,28 @@ fn taxi_clicked(
         )
         |> result.map_error(taxi_declined(refused: _, unit_id:, creature_id:)),
       )
-      use <- bool.guard(
-        when: kind != chosen,
-        return: Error(TaxiKindNotChosen(
-          unit_id:,
-          node_id:,
-          asked: kind,
-          chosen:,
-        )),
-      )
-      case kind == taxi_unlock.new_node_kind {
-        True -> Ok([UnlockTaxiNode(node_id:)])
-        False -> Ok([])
+      let held_again =
+        chosen == taxi_unlock.known_node_kind
+        && list.contains(taxi_nodes, node_id)
+      case kind == chosen, kind == taxi_unlock.new_node_kind {
+        True, True -> Ok([UnlockTaxiNode(node_id:)])
+        True, False -> Ok([])
+        // The client may keep kind 47 on a unit already in view after the node is unlocked:
+        // `0x140479560.taxi_kinds` leaves open whether the unit is rebuilt then. A held node is
+        // taken as a no-op until that is settled, and is not blamed on the client.
+        False, True if held_again ->
+          Ok([
+            Log(
+              level: LogDebug,
+              text: "0x07EA kind 47 names unit "
+                <> int.to_string(unit_id)
+                <> ", whose taxi node "
+                <> int.to_string(node_id)
+                <> " the player already holds: nothing is done",
+            ),
+          ])
+        False, _ ->
+          Error(TaxiKindNotChosen(unit_id:, node_id:, asked: kind, chosen:))
       }
     },
   )

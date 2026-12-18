@@ -152,8 +152,9 @@ pub fn taxi_unlock_whole_server_test() -> Nil {
     position: #(markus_place.0 +. 3.0, markus_place.1, markus_place.2),
   )
   let first = enter(time:, game:, character:)
-  assert entry_support.taxi_node_lists(frames: first.entry) == []
-    as "opcode.0x188: a character holding no node is sent no list"
+  assert entry_support.taxi_node_lists(frames: first.entry)
+    == [TaxiNodesUnlocked(taxi_node_ids: [])]
+    as "opcode.0x188: a character holding no node is sent one list with count 0"
   // The client's choice for a node not open is kind 48's neighbour 47: kind 48 is refused.
   click(visitor: first, kind: open_node_kind)
   let #(refused, first) = settled(time:, visitor: first)

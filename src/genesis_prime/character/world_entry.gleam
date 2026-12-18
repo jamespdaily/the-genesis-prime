@@ -1547,8 +1547,9 @@ pub fn joined(
               world_zone_id: start_place.world_zone_id(place),
             )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
-          // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the friendship lists
-          // and 0x856 at a play, the quest log, the items, the loadout and the path.
+          // answer's time: 0x92C, the points, the AMP lists, the flight path nodes at a play, 0x25E
+          // at a play, the friendship lists and 0x856 at a play, the quest log, the items, the
+          // loadout and the path.
           let block =
             list.flatten([
               [
@@ -1572,6 +1573,9 @@ pub fn joined(
               // the event the power counter reads (`opcode.0x1a3`), and a set with none needs
               // no message, since the client's lists start empty (`0x140034330`).
               amp_lists_sent(action_sets:),
+              // The flight path nodes at a play. The place is the server's: the client needs only
+              // 0x19B before it, which sets the faction the list is filtered by (`0x1404accf0`).
+              taxi_nodes_sent(entry:, node_ids: taxi_nodes),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
               titles_sent(
@@ -1581,7 +1585,6 @@ pub fn joined(
                 now_unix_seconds: step.unix_seconds_of(now:),
               ),
               generic_unlocks_sent(entry:, entries: generic_unlocks),
-              taxi_nodes_sent(entry:, node_ids: taxi_nodes),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -2191,17 +2194,17 @@ fn generic_unlocks_sent(
 }
 
 /// 0x0188 for a play, the whole set of flight path nodes the character has unlocked
-/// (`opcode.0x188`): the client replaces its own set with it, and an empty set changes nothing, so
-/// a character with none is sent none. A join from inside the world sends none.
+/// (`opcode.0x188`): the client replaces its own set with it, and the client's code does not show
+/// that anything else clears it between two characters of one client run, so it is sent also when
+/// empty (count 0), which clears the nodes of the character played before. Unlike
+/// `generic_unlocks_sent`, whose empty list changes nothing. A join from inside the world sends
+/// none.
 fn taxi_nodes_sent(
   entry entry: Entry,
   node_ids node_ids: List(Int),
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  case node_ids {
-    [] -> []
-    _ -> [Send(taxi_unlock.list_frame(node_ids:))]
-  }
+  [Send(taxi_unlock.list_frame(node_ids:))]
 }
 
 /// One warning for each title a play leaves out of its 0x18B, with the reason, and none at a

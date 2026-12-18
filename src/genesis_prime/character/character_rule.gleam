@@ -3217,21 +3217,23 @@ fn talked(
     )
   let window = interaction.after(window: taken.window, held: state.window)
   let state = State(..state, logged: taken.logged, window:)
-  let #(state, logs, frames, told) =
-    list.fold(taken.effects, #(state, [], [], quiet), fn(so_far, effect) {
-      let #(state, logs, frames, told) = so_far
+  let #(state, logs, frames, told, unlock) =
+    list.fold(taken.effects, #(state, [], [], quiet, None), fn(so_far, effect) {
+      let #(state, logs, frames, told, unlock) = so_far
       case effect {
         interaction.Log(level:, text:) -> #(
           state,
           list.append(logs, [Log(level:, text:)]),
           frames,
           told,
+          unlock,
         )
         interaction.OpenDialog(unit_id:) -> #(
           state,
           logs,
           list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
           told,
+          unlock,
         )
         interaction.TalkedTo(target:, checklist_index:) -> {
           let #(state, counted) =
@@ -3247,6 +3249,7 @@ fn talked(
             logs,
             list.append(frames, counted.frames),
             then_told(first: told, second: Told(..counted, frames: [])),
+            unlock,
           )
         }
         interaction.OpenVendor(unit_id:, vendor:) -> #(
@@ -3257,6 +3260,7 @@ fn talked(
             character_frame.buyback_list_frame(entries: state.buyback.entries),
           ]),
           told,
+          unlock,
         )
         interaction.RefuseVendor(unit_id:, code:) -> #(
           state,
@@ -3266,23 +3270,19 @@ fn talked(
             character_frame.vendor_refused_frame(unit_id:),
           ]),
           told,
+          unlock,
         )
-        interaction.UnlockTaxiNode(..) -> #(state, logs, frames, told)
+        interaction.UnlockTaxiNode(node_id:) -> #(
+          state,
+          logs,
+          frames,
+          told,
+          Some(node_id),
+        )
       }
     })
-  case
-    list.find_map(taken.effects, fn(effect) {
-      case effect {
-        interaction.UnlockTaxiNode(node_id:) -> Ok(node_id)
-        interaction.Log(..)
-        | interaction.OpenDialog(..)
-        | interaction.TalkedTo(..)
-        | interaction.OpenVendor(..)
-        | interaction.RefuseVendor(..) -> Error(Nil)
-      }
-    })
-  {
-    Ok(node_id) ->
+  case unlock {
+    Some(node_id) ->
       asks_store(
         state:,
         request: store.TaxiNodes(store.SaveTaxiNode(
@@ -3293,7 +3293,7 @@ fn talked(
         )),
         kind: character_ask.SavingTaxiNode(node_id:, seq:),
       )
-    Error(Nil) ->
+    None ->
       intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
   }
 }
