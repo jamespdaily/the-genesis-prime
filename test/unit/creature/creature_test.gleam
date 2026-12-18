@@ -2118,6 +2118,63 @@ pub fn strike_row_passing_its_gate_lands_as_before_test() -> Nil {
     as "the health news is the ungated strike's"
 }
 
+pub fn a_creature_subject_carries_its_death_state_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Prerequisite.prerequisiteTypeId.12 (`0x14049c800`): the flag is 1 for a dead unit and 0 for
+  // a living one; relation 1 passes when it equals the value. A strike reaches a creature
+  // only while it lives (`creature_life.is_dead` refuses a corpse first), so the Beast the
+  // gate is tested on is alive, and its flag is 0.
+  let #(_, taken) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: gated(strike: strike_of(damage: 10, cast_id: 1), gates: [
+        gate(effect_id: 1, condition: #(12, 1, 0, 0)),
+        gate(effect_id: 2, condition: #(12, 1, 0, 1)),
+        gate(effect_id: 3, condition: #(12, 2, 0, 1)),
+      ]),
+    )
+  assert passed(answer_of(taken)) == [1, 3]
+    as "a living creature passes a gate of value 0 (relation 1) and of value 1 with relation 2, and fails the gate that needs a dead unit"
+}
+
+pub fn a_creatures_own_facts_carry_the_states_it_holds_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `0x14045d440.count`: entry `value` of the unit's table is set while any effect holds the
+  // state, and `0x1404a2100` cases 56 and 77 read it (type 77: any entry). A strike's Stun
+  // (state 0, 2500 ms) is held by the creature from its landing, and ends by its own timer.
+  let probe = fn(state, at_ms, cast_id) {
+    told(
+      state:,
+      at_ms:,
+      message: gated(strike: strike_of(damage: 1, cast_id:), gates: [
+        gate(effect_id: 1, condition: #(56, 1, 0, 0)),
+        gate(effect_id: 2, condition: #(56, 1, 0, 6)),
+        gate(effect_id: 3, condition: #(56, 2, 0, 0)),
+        gate(effect_id: 4, condition: #(77, 1, 0, 0)),
+        gate(effect_id: 5, condition: #(77, 2, 0, 0)),
+      ]),
+    )
+  }
+  let #(state, free) = probe(watched_by_two(), 5900, 1)
+  assert passed(answer_of(free)) == [3, 5]
+    as "a creature that holds no state is free of every entry: only the gates of comparison 2 pass"
+  let #(state, landed) =
+    told(state:, at_ms: 6000, message: stunning_strike(cast_id: 2))
+  let assert [stun_timer] =
+    list.filter(timers_started(landed), fn(started) {
+      result.is_ok(creature.control_of(timer: started.0))
+    })
+    as "the strike held one state, with its timer"
+  let #(state, held) = probe(state, 6100, 3)
+  assert passed(answer_of(held)) == [1, 4]
+    as "the creature held under Stun passes the gates for state 0 and for any state, and fails the gate for state 6"
+  let #(state, _) = fired(state:, at_ms: 8500, timer: stun_timer.0)
+  let #(_, after) = probe(state, 8600, 4)
+  assert passed(answer_of(after)) == [3, 5]
+    as "once its timer ends the Stun, the creature holds no state again"
+}
+
 pub fn gate_reads_the_creature_when_the_strike_arrives_test() -> Nil {
   use <- owned_test.run(5000)
   // At most 39 health: the Beast has 52 now and 39 after a strike of 13.

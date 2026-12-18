@@ -274,6 +274,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
     ),
     NamedCheck(
       path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "every_true_level_condition_in_the_table_is_read_test",
+      reason: "reads every Prerequisite row for its 220 conditions of type 177 and decides the 138 rows of one condition at six true levels (checks the tables, 1 s)",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
       test_name: "the_numbers_no_record_explains_hold_no_prerequisite_type_row_test",
       reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
     ),
@@ -463,6 +468,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "reads every Proc row of the planned trees held by another unit",
     ),
     NamedCheck(
+      path: "test/shared/spell/spell_plan_true_level_test.gleam",
+      test_name: "rows_behind_true_level_plan_without_the_not_read_refusal_test",
+      reason: "reads every Spell4Effects row of effect type 4 for the 49 behind a type 177 caster gate (checks the tables, 0.5 s)",
+    ),
+    NamedCheck(
       path: "test/shared/spell/spell_tier_test.gleam",
       test_name: "the_tiers_of_every_base_the_book_can_hold_have_the_clients_costs_levels_and_count_test",
       reason: "reads the tiers of every Spell4Base the book can hold",
@@ -475,7 +485,7 @@ pub fn named_data_checks() -> List(NamedCheck) {
     NamedCheck(
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
       test_name: "press_past_bag_refused_test",
-      reason: "presses every ability of each class's bag past the bag (155 abilities at level 50)",
+      reason: "presses every ability of each class's bag past the bag (156 abilities at level 50)",
     ),
     NamedCheck(
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
@@ -495,7 +505,7 @@ pub fn named_data_checks() -> List(NamedCheck) {
     NamedCheck(
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
       test_name: "every_planned_ability_casts_with_table_times_test",
-      reason: "casts every planned ability of each class (155 at level 50)",
+      reason: "casts every planned ability of each class (156 at level 50)",
     ),
     NamedCheck(
       path: "test/unit/cast/spell_sweep_rule_test.gleam",

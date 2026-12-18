@@ -10,6 +10,7 @@
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/bug_report.{type BugReport}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
 import genesis_prime/data/message/camp_request.{type CampRequest}
 import genesis_prime/data/message/cancel_buff.{type CancelBuff}
@@ -62,6 +63,9 @@ import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
+}
 import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
 import genesis_prime/data/message/friendship_add_by_identity.{
   type FriendshipAddByIdentity,
@@ -105,7 +109,9 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
+import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
 import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
@@ -140,6 +146,7 @@ import genesis_prime/data/message/quest_mention.{type QuestMention}
 import genesis_prime/data/message/quest_retry.{type QuestRetry}
 import genesis_prime/data/message/quest_track.{type QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
@@ -152,6 +159,7 @@ import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/suggestion.{type Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{
   type SupplySatchelMoveIn,
 }
@@ -257,6 +265,8 @@ pub type ClientMessage {
   CreddExchangeRequest(message: CreddExchangeRequest)
   TradeCancel(message: TradeCancel)
   InputKeySetRequest(message: InputKeySetRequest)
+  InputKeySet(message: InputKeySet)
+  InputKeySetSelect(message: InputKeySetSelect)
   InteractionRequest(message: InteractionRequest)
   DialogResponsesShown(message: DialogResponsesShown)
   VendorPurchase(message: VendorPurchase)
@@ -295,6 +305,10 @@ pub type ClientMessage {
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
+  BugReport(message: BugReport)
+  Suggestion(message: Suggestion)
+  RandomRollRequest(message: RandomRollRequest)
+  FlightPurchaseRequest(message: FlightPurchaseRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -474,6 +488,9 @@ pub fn decode(
         input_key_set_request.decode,
         InputKeySetRequest,
       )
+    0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
+    0x0571 ->
+      decoded(body, message_id, input_key_set_select.decode, InputKeySetSelect)
     0x07EA ->
       decoded(body, message_id, interaction_request.decode, InteractionRequest)
     0x0356 ->
@@ -611,6 +628,17 @@ pub fn decode(
     0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
     0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
+    0x0830 -> decoded(body, message_id, bug_report.decode, BugReport)
+    0x0833 -> decoded(body, message_id, suggestion.decode, Suggestion)
+    0x071B ->
+      decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
+    0x00FF ->
+      decoded(
+        body,
+        message_id,
+        flight_purchase_request.decode,
+        FlightPurchaseRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -699,6 +727,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
     TradeCancel(message:) -> trade_cancel.encode(message)
     InputKeySetRequest(message:) -> input_key_set_request.encode(message)
+    InputKeySet(message:) -> input_key_set.encode(message)
+    InputKeySetSelect(message:) -> input_key_set_select.encode(message)
     InteractionRequest(message:) -> interaction_request.encode(message)
     DialogResponsesShown(message:) -> dialog_responses_shown.encode(message)
     VendorPurchase(message:) -> vendor_purchase.encode(message)
@@ -743,6 +773,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
+    BugReport(message:) -> bug_report.encode(message)
+    Suggestion(message:) -> suggestion.encode(message)
+    RandomRollRequest(message:) -> random_roll_request.encode(message)
+    FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
   }
 }
 
@@ -828,6 +862,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     CreddExchangeRequest(..) -> credd_exchange_request.message_id
     TradeCancel(..) -> trade_cancel.message_id
     InputKeySetRequest(..) -> input_key_set_request.message_id
+    InputKeySet(..) -> input_key_set.message_id
+    InputKeySetSelect(..) -> input_key_set_select.message_id
     InteractionRequest(..) -> interaction_request.message_id
     DialogResponsesShown(..) -> dialog_responses_shown.message_id
     VendorPurchase(..) -> vendor_purchase.message_id
@@ -866,6 +902,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
+    BugReport(..) -> bug_report.message_id
+    Suggestion(..) -> suggestion.message_id
+    RandomRollRequest(..) -> random_roll_request.message_id
+    FlightPurchaseRequest(..) -> flight_purchase_request.message_id
   }
 }
 
@@ -951,6 +991,8 @@ pub fn name(message: ClientMessage) -> String {
     CreddExchangeRequest(..) -> "credd_exchange_request"
     TradeCancel(..) -> "trade_cancel"
     InputKeySetRequest(..) -> "input_key_set_request"
+    InputKeySet(..) -> "input_key_set"
+    InputKeySetSelect(..) -> "input_key_set_select"
     InteractionRequest(..) -> "interaction_request"
     DialogResponsesShown(..) -> "dialog_responses_shown"
     VendorPurchase(..) -> "vendor_purchase"
@@ -989,6 +1031,10 @@ pub fn name(message: ClientMessage) -> String {
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"
+    BugReport(..) -> "bug_report"
+    Suggestion(..) -> "suggestion"
+    RandomRollRequest(..) -> "random_roll_request"
+    FlightPurchaseRequest(..) -> "flight_purchase_request"
   }
 }
 

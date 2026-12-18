@@ -3825,6 +3825,47 @@ fields = [
   { name = "key_set_id", kind = "unsigned", bits = 64, evidence = "opcode.0x570", named_by = "opcode.0x570" },
 ]
 
+[[record]]
+name = "key_binding"
+evidence = "opcode.0x56f"
+summary = "one input action's binding in a key set: the InputAction id, then twelve 32-bit values, the device, the key code and the modifier of each of the action's three inputs, and three values the client writes as 0 and never reads"
+fields = [
+  { name = "action_id", kind = "unsigned", bits = 14, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_1", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_2", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_3", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_1", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_2", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_3", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_1", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_2", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_3", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_10", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_11", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_12", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+]
+
+[[message]]
+id = 0x056F
+name = "input_key_set"
+direction = "both"
+evidence = "opcode.0x56f"
+summary = "an input key set, the player's key bindings: the server sends it as the answer to message 0x570, and the client sends it to save its bindings; the bindings, then the key set id, 0 for the account's set and the character's id for the character's set"
+fields = [
+  { name = "bindings", kind = "array", count_bits = 32, element = "key_binding", evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "key_set_id", kind = "unsigned", bits = 64, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+]
+
+[[message]]
+id = 0x0571
+name = "input_key_set_select"
+direction = "client_to_server"
+evidence = "opcode.0x571"
+summary = "the client selects which input key set it uses: 3 for the account's set and 4 for the character's (GameLib.CodeEnumInputSets); the client sends whatever number its Lua passes, and its stock window passes only those two"
+fields = [
+  { name = "kind", kind = "unsigned", bits = 32, evidence = "opcode.0x571", named_by = "opcode.0x571" },
+]
+
 [[message]]
 id = 0x07EA
 name = "interaction_request"
@@ -5026,6 +5067,26 @@ fields = [
   { name = "result", kind = "unsigned", bits = 3, evidence = "0x14007fdc0", named_by = "opcode.0x985" },
 ]
 
+[[message]]
+id = 0x0186
+name = "taxi_node_unlocked"
+direction = "server_to_client"
+evidence = "opcode.0x186"
+summary = "one taxi node the player unlocks: the TaxiNode id, 14 bits; the client adds it to its unlocked set when the node is in its taxi graph and its faction fits the player, drops node 0, a type 2 node and a node of the other faction, then raises FlightPathUpdate"
+fields = [
+  { name = "taxi_node_id", kind = "unsigned", bits = 14, evidence = "0x14007a530", named_by = "opcode.0x186" },
+]
+
+[[message]]
+id = 0x0188
+name = "taxi_nodes_unlocked"
+direction = "server_to_client"
+evidence = "opcode.0x188"
+summary = "the whole set of taxi nodes the player has unlocked: the client empties its set, adds each id that is not 0, is in its taxi graph and fits the player's faction, then raises FlightPathUpdate"
+fields = [
+  { name = "taxi_node_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14008eaa0", named_by = "opcode.0x188" },
+]
+
 [[record]]
 name = "group_stat"
 evidence = "0x1400823c0"
@@ -5801,4 +5862,65 @@ fields = [
   { name = "action", kind = "unsigned", bits = 32, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+]
+
+[[message]]
+id = 0x0830
+name = "bug_report"
+direction = "client_to_server"
+evidence = "opcode.0x830"
+summary = "the player's bug report: the BugSubcategory row the player chose (0 when the caller gave none), the selected unit's id (0 for none), the quest's id (0 for none) and the description; the client expects no answer, and its code caps the description at nothing (the stock bug window disables its button above 500 characters)"
+fields = [
+  { name = "subcategory_id", kind = "unsigned", bits = 16, evidence = "opcode.0x830", named_by = "0x140700340" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x830", named_by = "0x140700340" },
+  { name = "quest_id", kind = "unsigned", bits = 32, evidence = "opcode.0x830", named_by = "0x140700340" },
+  { name = "description", kind = "wide_text", evidence = "opcode.0x830", named_by = "0x140700340" },
+]
+
+[[message]]
+id = 0x0833
+name = "suggestion"
+direction = "client_to_server"
+evidence = "opcode.0x833"
+summary = "the player's suggestion from the slash command: the text as typed, empty when no argument was typed; the client expects no answer and checks neither the text's length nor that it is not empty"
+fields = [
+  { name = "text", kind = "wide_text", evidence = "opcode.0x833", named_by = "opcode.0x833" },
+]
+
+[[message]]
+id = 0x071B
+name = "random_roll_request"
+direction = "client_to_server"
+evidence = "opcode.0x71b"
+summary = "the client asks for a random roll from the slash commands random and roll: the roller's identity and the result as zeros, the low bound and the high bound; it sends only a low bound at most the high bound (unsigned) and a high bound of 1,000,000 or less, so the server answers with message 0x071C"
+fields = [
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+  { name = "min", kind = "unsigned", bits = 32, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+  { name = "max", kind = "unsigned", bits = 32, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+  { name = "result", kind = "unsigned", bits = 32, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+]
+
+[[message]]
+id = 0x071C
+name = "random_roll_result"
+direction = "server_to_client"
+evidence = "opcode.0x71c"
+summary = "a random roll's result, which the client prints in chat as '<name> rolls <result> (<low>-<high>)' for the roller whose identity is the player's own (or a member of the player's current group); the client does not check the result against the bounds"
+fields = [
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+  { name = "min", kind = "unsigned", bits = 32, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+  { name = "max", kind = "unsigned", bits = 32, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+  { name = "result", kind = "unsigned", bits = 32, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+]
+
+[[message]]
+id = 0x00FF
+name = "flight_purchase_request"
+direction = "client_to_server"
+evidence = "opcode.0xff"
+summary = "the client buys a taxi flight or takes a shuttle: the ids of the TaxiRoute rows of the route chain from the vendor's node to the destination in flying order, in the order the client's own cheapest-path search found them; it carries no price and no node id, so the server checks the chain and charges its own price"
+fields = [
+  { name = "route_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x140089490", named_by = "opcode.0xff" },
 ]

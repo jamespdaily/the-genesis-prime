@@ -55,6 +55,9 @@
 //// - **A learned recipe is one statement** (learn_character_schematic.sql) after the character's
 ////   row lock, fenced by the epoch; the load reads the character's recipes
 ////   (load_character_schematics.sql) in its own transaction.
+//// - **An unlocked flight path node is one statement** (save_character_taxi_node.sql) after the
+////   character's row lock, fenced by the epoch; the load reads the character's nodes
+////   (load_character_taxi_nodes.sql) with the character.
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
@@ -244,6 +247,10 @@ const action_set_checks = [
 /// which a learn refused answers `SchematicRefused` with.
 const character_schematic_id_is_positive = "character_schematic_id_is_positive"
 
+/// The check of the character_taxi_node table (migration 0093) that a node's id fits the 14 bits
+/// the client reads, which a save refused answers `TaxiNodeRefused` with.
+const character_taxi_node_id_fits_14_bits = "character_taxi_node_id_fits_14_bits"
+
 /// The checks of the character_tradeskill table (migration 0065): a tradeskill's id is above 0
 /// and its experience is one 32-bit word. A save that a check refuses answers
 /// `TradeskillsRefused` with the check's name.
@@ -324,6 +331,23 @@ const character_supply_satchel_material_below_512 =
 const character_shown_title_id_fits_14_bits =
   "character_shown_title_id_fits_14_bits"
 
+/// The checks of the key binding tables and of the character's key set (migration 0095) that a
+/// number fits the 32 bits of the client's value, an action id its 14 bits and the kind of set is
+/// 3 or 4, which a key set save refused answers `KeySetRefused` with.
+const account_key_binding_words_fit_32_bits =
+  "account_key_binding_words_fit_32_bits"
+
+const character_key_binding_words_fit_32_bits =
+  "character_key_binding_words_fit_32_bits"
+
+const account_key_binding_action_id_fits_14_bits =
+  "account_key_binding_action_id_fits_14_bits"
+
+const character_key_binding_action_id_fits_14_bits =
+  "character_key_binding_action_id_fits_14_bits"
+
+const character_input_key_set_is_3_or_4 = "character_input_key_set_is_3_or_4"
+
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
 pub fn mapped_constraints() -> List(String) {
@@ -338,6 +362,7 @@ pub fn mapped_constraints() -> List(String) {
     character_scientist_experience_is_in_range,
     character_explorer_experience_is_in_range,
     character_schematic_id_is_positive,
+    character_taxi_node_id_fits_14_bits,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
     character_achievement_id_is_positive,
@@ -356,6 +381,11 @@ pub fn mapped_constraints() -> List(String) {
     character_chat_channel_name_fits,
     character_chat_channel_password_fits,
     character_chat_member_character_exists,
+    account_key_binding_words_fit_32_bits,
+    character_key_binding_words_fit_32_bits,
+    account_key_binding_action_id_fits_14_bits,
+    character_key_binding_action_id_fits_14_bits,
+    character_input_key_set_is_3_or_4,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -583,6 +613,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Schematics(request:) ->
       schematics(pool, request)
       |> result.map(ForSchematics)
+    store.TaxiNodes(request:) ->
+      taxi_nodes(pool, request)
+      |> result.map(store.ForTaxiNodes)
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
@@ -601,6 +634,12 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Mail(request:) ->
       mail(pool, request)
       |> result.map(store.ForMail)
+    store.Support(request:) ->
+      support(pool, request)
+      |> result.map(store.ForSupport)
+    store.KeySets(request:) ->
+      key_sets(pool, request)
+      |> result.map(store.ForKeySets)
     store.Chat(request:) ->
       chat(pool, request)
       |> result.map(store.ForChat)
@@ -651,6 +690,47 @@ fn schematics(
       }
     },
     refused: SchematicRefused,
+  )
+}
+
+/// Runs the player's flight path node save: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_character_taxi_node.sql, which names the account,
+/// the character and the epoch. A node stored is `TaxiNodeSaved`, one already stored
+/// `TaxiNodeAlreadyStored`, a character another login holds `TaxiNodeNotHeld`, and a refusal of
+/// the id check `TaxiNodeRefused`; `Error(Nil)` when the database is away.
+fn taxi_nodes(
+  pool: Pool,
+  request: store.TaxiNodesRequest,
+) -> Result(store.TaxiNodesAnswer, Nil) {
+  let store.SaveTaxiNode(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    taxi_node_id:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_character_taxi_node(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        taxi_node_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterTaxiNodeRow(held: 0, ..) -> store.TaxiNodeNotHeld
+        sql.SaveCharacterTaxiNodeRow(held: _, added: 0) ->
+          store.TaxiNodeAlreadyStored
+        sql.SaveCharacterTaxiNodeRow(held: _, added: _) -> store.TaxiNodeSaved
+      }
+    },
+    refused: store.TaxiNodeRefused,
   )
 }
 
@@ -1288,6 +1368,160 @@ fn mail(
         refused: store.MailRefused,
       )
     }
+  }
+}
+
+/// Runs one of the player's report requests: one insert, with no row lock and no epoch, since a
+/// report changes nothing the character holds. A number the client sent as 0 is `None` here and
+/// goes to the statement as 0, which stores it as null. A refusal of a check or of the
+/// character's key is `ReportRefused`, `Error(Nil)` when the database is away.
+fn support(
+  pool: Pool,
+  request: store.SupportRequest,
+) -> Result(store.SupportAnswer, Nil) {
+  let store.SaveReport(
+    character_id:,
+    kind:,
+    subcategory_id:,
+    unit_id:,
+    quest_id:,
+    text:,
+  ) = request
+  attempt(fn() {
+    sql.save_support_report(
+      pool.connection,
+      case kind {
+        store.BugKind -> "bug"
+        store.SuggestionKind -> "suggestion"
+      },
+      store.character_id_number(character_id),
+      option.unwrap(subcategory_id, 0),
+      option.unwrap(unit_id, 0),
+      option.unwrap(quest_id, 0),
+      text,
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      let sql.SaveSupportReportRow(report_id:) = row
+      store.ReportSaved(report_id:)
+    },
+    refused: store.ReportRefused,
+  )
+}
+
+/// Runs one of the player's key binding requests. A load is one read on the pool, the character's
+/// own set only for the account that holds it. A save of a set, and of the kind of set, is one
+/// transaction: the character's row lock (lock_character_for_save.sql) and then its statement,
+/// which names the account, the character and the epoch. A character another login holds is
+/// `KeySetNotHeld` and nothing is changed, a refusal of a check `KeySetRefused` (the transaction
+/// rolled back), `Error(Nil)` when the database is away.
+fn key_sets(
+  pool: Pool,
+  request: store.KeySetsRequest,
+) -> Result(store.KeySetsAnswer, Nil) {
+  case request {
+    store.LoadKeySet(account_id:, character_id:, scope:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      case scope {
+        store.AccountSet ->
+          query(fn() { sql.load_account_key_set(pool.connection, account_id) })
+          |> result.map(fn(rows) {
+            store.KeySetLoaded(
+              bindings: list.map(rows, fn(row) {
+                store.KeyBinding(action_id: row.action_id, words: row.words)
+              }),
+            )
+          })
+        store.CharacterSet ->
+          query(fn() {
+            sql.load_character_key_set(
+              pool.connection,
+              character_id,
+              account_id,
+            )
+          })
+          |> result.map(fn(rows) {
+            store.KeySetLoaded(
+              bindings: list.map(rows, fn(row) {
+                store.KeyBinding(action_id: row.action_id, words: row.words)
+              }),
+            )
+          })
+      }
+    }
+    store.SaveKeySet(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      scope:,
+      bindings:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      let session_epoch = store.session_epoch_number(session_epoch)
+      let ids = list.map(bindings, fn(binding) { binding.action_id })
+      let words = list.flat_map(bindings, fn(binding) { binding.words })
+      case scope {
+        store.AccountSet ->
+          locked(pool:, account_id:, character_id:, statement: fn(connection) {
+            sql.save_account_key_set(
+              connection,
+              character_id,
+              account_id,
+              session_epoch,
+              ids,
+              words,
+            )
+          })
+          |> one_row_answer(
+            answer: fn(row) { key_set_held(held: row.held) },
+            refused: store.KeySetRefused,
+          )
+        store.CharacterSet ->
+          locked(pool:, account_id:, character_id:, statement: fn(connection) {
+            sql.save_character_key_set(
+              connection,
+              character_id,
+              account_id,
+              session_epoch,
+              ids,
+              words,
+            )
+          })
+          |> one_row_answer(
+            answer: fn(row) { key_set_held(held: row.held) },
+            refused: store.KeySetRefused,
+          )
+      }
+    }
+    store.SaveKeySetKind(account_id:, character_id:, session_epoch:, kind:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.save_input_key_set(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          kind,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { key_set_held(held: row.held) },
+        refused: store.KeySetRefused,
+      )
+    }
+  }
+}
+
+/// What a key set statement's count of characters held answers: none held is a character another
+/// login holds.
+fn key_set_held(held held: Int) -> store.KeySetsAnswer {
+  case held {
+    0 -> store.KeySetNotHeld
+    _ -> store.KeySetSaved
   }
 }
 
@@ -3727,6 +3961,11 @@ fn load_character(
           sql.load_character_schematics(connection, character_id)
         }),
       )
+      use taxi_node_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_taxi_nodes(connection, character_id)
+        }),
+      )
       use reward_track_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_reward_tracks(connection, character_id)
@@ -3790,6 +4029,7 @@ fn load_character(
             ability_tiers: ability_tier_rows.rows,
             action_amps: action_amp_rows.rows,
             schematics: schematic_rows.rows,
+            taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
@@ -3818,6 +4058,7 @@ fn load_character(
         ability_tiers: ability_tier_rows,
         action_amps: action_amp_rows,
         schematics: schematic_rows,
+        taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
@@ -3857,6 +4098,7 @@ fn load_character(
           bones: row.bones,
           naming: naming(row.needs_rename),
           shown_title_id: row.shown_title_id,
+          input_key_set: row.input_key_set,
         ),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
@@ -3896,6 +4138,7 @@ fn load_character(
         schematics: list.map(schematic_rows, fn(row) {
           row.tradeskill_schematic2_id
         }),
+        taxi_nodes: list.map(taxi_node_rows, fn(row) { row.taxi_node_id }),
         reward_tracks: list.map(reward_track_rows, fn(row) {
           store.HeldRewardTrack(
             reward_track_id: row.reward_track_id,
@@ -3981,6 +4224,7 @@ type LoadRow {
     ability_tiers: List(sql.LoadCharacterAbilityTiersRow),
     action_amps: List(sql.LoadCharacterActionAmpsRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
+    taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
@@ -4377,6 +4621,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     bones: row.bones,
     naming: naming(row.needs_rename),
     shown_title_id: row.shown_title_id,
+    input_key_set: row.input_key_set,
   )
 }
 

@@ -13,12 +13,17 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
+import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
+}
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
 }
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
@@ -27,6 +32,7 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
@@ -69,6 +75,11 @@ pub type Intent {
   Friendship(asked: friendship.Asked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
+  /// 0x0830, the bug report, and 0x0833, the suggestion.
+  Report(asked: report.Asked)
+  /// 0x0570, the request for a key set, 0x056F, the save of one, and 0x0571, the choice of the
+  /// set in use.
+  Keys(asked: keys.Asked)
   /// 0x078F, the claim of the daily login rewards (its body is empty).
   DailyLogin
   /// 0x078E, the choice of the title the player shows (0 shows none).
@@ -86,4 +97,10 @@ pub type Intent {
   PathChange(request: PathChangeRequest)
   /// 0x07CC, the request for the reward rotation of one content type (0 to 6).
   RewardRotationAsked(content_type: Int)
+  /// 0x071B, the random roll the slash commands random and roll ask for (the bounds are the
+  /// message's, and the identity and result it carries are not taken).
+  Roll(request: RandomRollRequest)
+  /// 0x00FF, the purchase of a taxi flight or a shuttle ride: the ids of the TaxiRoute rows of the
+  /// chain the client found.
+  FlightPurchase(request: FlightPurchaseRequest)
 }

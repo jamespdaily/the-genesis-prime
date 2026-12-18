@@ -92,18 +92,17 @@ pub fn proxy_press_whose_proxy_spell_cannot_be_planned_fails_the_load_test() -> 
 pub fn proxy_press_gate_holding_a_condition_type_the_server_does_not_read_is_refused_at_load_test() -> Nil {
   use <- owned_test.run(60_000)
   // Kept edit: Prerequisite 16451, the caster apply gate of Proxy row 96992, made a
-  // condition of type 102, the type of Prerequisite 11196 and 11197 (Spell4Effects 69198
-  // and 69199), which `Prerequisite.prerequisiteTypeId0` names and no decoder reads.
+  // condition of type 103, which `Prerequisite.prerequisiteTypeId0` names and no decoder reads.
   fixture_tables.changed(
     table: "Prerequisite",
     id: 16_451,
-    with: [#("prerequisiteTypeId0", planted_table.Integer(102))],
+    with: [#("prerequisiteTypeId0", planted_table.Integer(103))],
     body: fn(tables) {
       assert spell_tables.ability_planned_alone(tables:, spell4_id: 42_603)
         == Error(spell_plan.ApplyPrerequisiteNotRead(
           spell4_id: 42_603,
           effect_id: 96_992,
-          prerequisite_type: 102,
+          prerequisite_type: 103,
         ))
         as "a gate holding a type no decoder reads is refused at load, as every apply gate is, not skipped at run time"
     },
@@ -392,13 +391,13 @@ pub fn every_press_spell_of_the_client_plans_but_the_two_the_plan_cannot_read_te
     == [
       #(
         34_759,
-        spell_plan.ApplyPrerequisiteNotRead(
-          spell4_id: 34_759,
-          effect_id: 69_198,
-          prerequisite_type: 102,
+        spell_plan.FriendlyAreaNotRead(
+          spell4_id: 34_760,
+          effect_id: 69_200,
+          target_flags: 5,
         ),
       ),
       #(76_511, spell_plan.NoRow(table: "Spell4Base", id: 76_506)),
     ]
-    as "Spell4 34759 is refused for the type 102 gate (Prerequisite 11196) of its Proxy row 69198, which no decoder reads; were it read, its child 34760 is refused for row 69200, aimed by flag 5. Spell4 76511 is refused for the Spell4Base row 76506 its tree names, which the client's table does not hold"
+    as "Spell4 34759 is refused for its child 34760, whose row 69200 is aimed by flag 5, a friendly area the server does not read (the type 102 gate of its Proxy row 69198 is decided on the caster). Spell4 76511 is refused for the Spell4Base row 76506 its tree names, which the client's table does not hold"
 }

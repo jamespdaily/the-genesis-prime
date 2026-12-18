@@ -19,13 +19,16 @@ import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
+import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/client_message
@@ -33,6 +36,7 @@ import genesis_prime/data/message/daily_login_rewards_request.{
   DailyLoginRewardsRequest,
 }
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
@@ -41,9 +45,7 @@ import genesis_prime/data/message/friendship_invite_answer
 import genesis_prime/data/message/friendship_invite_response.{
   FriendshipInviteResponse,
 }
-import genesis_prime/data/message/friendship_invites_seen.{
-  FriendshipInvitesSeen,
-}
+import genesis_prime/data/message/friendship_invites_seen.{FriendshipInvitesSeen}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   FriendshipRemoveByIdentity,
 }
@@ -52,6 +54,9 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 }
 import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
+import genesis_prime/data/message/input_key_set.{InputKeySet}
+import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
+import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
@@ -71,9 +76,11 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/suggestion.{Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
 import genesis_prime/data/message/take_loot.{TakeLoot}
@@ -90,6 +97,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import support/message_support
 import tools/owned_test
 
 /// What the body cut one byte short gives.
@@ -138,6 +146,14 @@ fn rows() -> List(Row) {
       amp_ids: [5],
     )
   let asked = CharacterInfoRequest(kind: 3, realm: 1, character_id: 77)
+  let bug =
+    BugReport(
+      subcategory_id: 7,
+      unit_id: 0,
+      quest_id: 88,
+      description: "The door",
+    )
+  let suggestion = Suggestion(text: "Benches")
   let send =
     MailSend(
       recipient_name: "zed qu",
@@ -183,7 +199,17 @@ fn rows() -> List(Row) {
   let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
   let take = TakeLoot(owner_unit_id: 7, loot_id: 0xC000_0001, one_item: 0)
   let rotation = RewardRotationRequest(content_type: 2)
+  let roll =
+    RandomRollRequest(realm: 0, character_id: 0, min: 1, max: 100, result: 0)
+  let flight = FlightPurchaseRequest(route_ids: [3, 4])
   [
+    Row(
+      0x00FF,
+      bit_stream.must(flight, flight_purchase_request.encode),
+      character.FlightPurchase(request: flight),
+      Refused,
+      "0x00FF, the flight purchase of routes 3 and 4 as the client's writer packs them",
+    ),
     Row(
       0x014F,
       bit_stream.must(take, take_loot.encode),
@@ -476,6 +502,51 @@ fn rows() -> List(Row) {
       "0x011E, the delete of mail 7",
     ),
     Row(
+      0x0830,
+      bit_stream.must(bug, bug_report.encode),
+      character.Report(asked: report.ReportsBug(message: bug)),
+      Refused,
+      "0x0830, a bug report of subcategory 7",
+    ),
+    Row(
+      0x0833,
+      bit_stream.must(suggestion, suggestion.encode),
+      character.Report(asked: report.Suggests(message: suggestion)),
+      Refused,
+      "0x0833, a suggestion",
+    ),
+    Row(
+      0x0570,
+      bit_stream.must(
+        InputKeySetRequest(key_set_id: 0),
+        input_key_set_request.encode,
+      ),
+      character.Keys(
+        asked: keys.Requests(message: InputKeySetRequest(key_set_id: 0)),
+      ),
+      Refused,
+      "0x0570, the request of the account's key set",
+    ),
+    Row(
+      0x056F,
+      bit_stream.must(
+        InputKeySet(bindings: [], key_set_id: 0),
+        input_key_set.encode,
+      ),
+      character.Keys(
+        asked: keys.Saves(message: InputKeySet(bindings: [], key_set_id: 0)),
+      ),
+      Refused,
+      "0x056F, the save of an empty account key set",
+    ),
+    Row(
+      0x0571,
+      bit_stream.must(InputKeySetSelect(kind: 4), input_key_set_select.encode),
+      character.Keys(asked: keys.Selects(message: InputKeySetSelect(kind: 4))),
+      Refused,
+      "0x0571, the choice of the character's key set",
+    ),
+    Row(
       0x03B4,
       bit_stream.must(add, friendship_add_request.encode),
       character.Friendship(asked: friendship.AddByName(message: add)),
@@ -563,6 +634,13 @@ fn rows() -> List(Row) {
       character.RewardRotationAsked(content_type: 2),
       Refused,
       "0x07CC, the request for the rotation of content type 2",
+    ),
+    Row(
+      0x071B,
+      bit_stream.must(roll, random_roll_request.encode),
+      character.Roll(request: roll),
+      Refused,
+      "0x071B, the random roll of 1 to 100 as the client sends it, the identity and result zero",
     ),
     Row(
       0x0400,
@@ -747,4 +825,53 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
     as "the message decodes"
   assert intent.owner_of(message: character_message) == reader.Character
     as "the take is the character's"
+}
+
+pub fn flight_purchase_malformed_request_ends_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The body the client sends for the routes 3 and 4 (`opcode.0xff`: a 32-bit count, then 32 bits each).
+  let body = message_support.packed([#(32, 2), #(32, 3), #(32, 4)])
+  assert result.is_ok(intent.for_character(message_id: 0x00FF, body:))
+    as "the whole body is taken"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(
+      message_id: 0x00FF,
+      body: intent_support.cut_short(body),
+    ),
+    message_id: 0x00FF,
+  )
+    as "0x00FF cut one byte short ends inside a field, so it is refused under its own id"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(message_id: 0x00FF, body: <<>>),
+    message_id: 0x00FF,
+  )
+    as "0x00FF with no body is refused under its own id"
+}
+
+pub fn roll_malformed_request_ends_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The body the client sends for a roll of 1 to 100 (`opcode.0x71b`: 174 bits, 22 bytes).
+  let body =
+    message_support.packed([
+      #(14, 0),
+      #(64, 0),
+      #(32, 1),
+      #(32, 100),
+      #(32, 0),
+    ])
+  assert result.is_ok(intent.for_character(message_id: 0x071B, body:))
+    as "the whole body is taken"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(
+      message_id: 0x071B,
+      body: intent_support.cut_short(body),
+    ),
+    message_id: 0x071B,
+  )
+    as "0x071B cut one byte short ends inside a field, so it is refused under its own id"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(message_id: 0x071B, body: <<>>),
+    message_id: 0x071B,
+  )
+    as "0x071B with no body is refused under its own id"
 }

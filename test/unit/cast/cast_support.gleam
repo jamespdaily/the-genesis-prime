@@ -617,6 +617,8 @@ pub fn caster() -> Caster {
     held_target: None,
     players_in_sight: dict.new(),
     other_players: dict.new(),
+    creatures_dead: dict.new(),
+    creatures_held: dict.new(),
     hit_radius: place_support.player_hit_radius,
     pvp_flagged: False,
     group_id: 0,
@@ -634,6 +636,7 @@ pub fn caster() -> Caster {
       race_id: 1,
       class_id: 1,
       level: 1,
+      true_level: 1,
       path: 0,
       gender: 0,
       world_id: 3460,
@@ -2889,32 +2892,34 @@ pub fn listed_target_info(
   )
 }
 
-/// The state with each live cast holding one node, on the unit 7, kept until 4000 by a
-/// crowd-control state, with these effects.
-pub fn live_casts_holding_only_a_node(
+/// The state with each cast, live or lingering, holding one node, on the unit 7, kept until
+/// 4000 by a crowd-control state, with these effects.
+pub fn casts_holding_only_a_node(
   state state: State,
   effects effects: List(lasting.NodeEffect),
 ) -> State {
+  let nodes =
+    dict.from_list([
+      #(
+        7,
+        lasting.Node(
+          unit_id: 7,
+          count: 1,
+          life: lasting.EndsAt(ms: 4000),
+          effects:,
+          armed_ms: 1000,
+          held_until_ms: Some(4000),
+          struck: None,
+        ),
+      ),
+    ])
   cast_state.State(
     ..state,
     casts: dict.map_values(state.casts, fn(_, live) {
-      cast_state.Live(
-        ..live,
-        nodes: dict.from_list([
-          #(
-            7,
-            lasting.Node(
-              unit_id: 7,
-              count: 1,
-              life: lasting.EndsAt(ms: 4000),
-              effects:,
-              armed_ms: 1000,
-              held_until_ms: Some(4000),
-              struck: None,
-            ),
-          ),
-        ]),
-      )
+      cast_state.Live(..live, nodes:)
+    }),
+    lingering: dict.map_values(state.lingering, fn(_, lingering) {
+      cast_state.Lingering(..lingering, nodes:)
     }),
   )
 }

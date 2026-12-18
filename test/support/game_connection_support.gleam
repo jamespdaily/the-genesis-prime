@@ -631,6 +631,7 @@ pub fn character(
     bones: [],
     naming: NameStands,
     shown_title_id: 0,
+    input_key_set: 3,
   )
 }
 
@@ -715,6 +716,7 @@ pub fn world_character() -> store.Character {
     bones: character_support.bones(48),
     naming: NameStands,
     shown_title_id: 0,
+    input_key_set: 3,
   )
 }
 
@@ -897,6 +899,7 @@ pub fn joining_holding_rested(
           titles: [],
           materials: [],
           daily_login: store.no_daily_login,
+          taxi_nodes: [],
           generic_unlocks: [],
           friendships:,
           residence: None,
@@ -1429,6 +1432,7 @@ pub fn entered_stocking_with_quests(
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
+            taxi_nodes: [],
             generic_unlocks: [],
             friendships: [],
             residence: None,
@@ -2830,6 +2834,7 @@ pub fn entered_with_dev_commands(
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
+            taxi_nodes: [],
             generic_unlocks: [],
             friendships: [],
             residence: None,

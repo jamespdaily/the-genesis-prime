@@ -1996,7 +1996,7 @@ pub fn the_coverage_run_lists_the_bind_spells_left_out_row_test() -> Nil {
   assert !string.contains(line, "#") as "the line names no issue"
 }
 
-pub fn the_coverage_run_states_25_service_link_leave_outs_naming_taxi_and_portal_test() -> Nil {
+pub fn the_coverage_run_states_no_service_link_leave_outs_and_names_the_portal_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
   use <- unitest.tag("world_data")
@@ -2007,9 +2007,9 @@ pub fn the_coverage_run_states_25_service_link_leave_outs_naming_taxi_and_portal
     == world_content_support.pinned_spawn_sha256,
   )
   // The run prints each world's coverage line (`spawn.describe_coverage`), then the lines of
-  // the bind creatures, which carry the gap the service-link leave-out states. Of the 30
-  // stored taxi rows with no quest 5 are Friendly to both, so 25 are left out as a service
-  // link (`world_data_counts_test`).
+  // the bind creatures, which carry the gap the service-link leave-out states. A taxi creature
+  // starts, and no stored row has a portal link, so none is left out as a service link
+  // (`world_data_counts_test`).
   let service_link_counts =
     list.map(world_content_support.selection().coverage, fn(world) {
       let line = spawn.describe_coverage(coverage: world)
@@ -2021,8 +2021,8 @@ pub fn the_coverage_run_states_25_service_link_leave_outs_naming_taxi_and_portal
         as "the service-link leave-out count is a number"
       counted
     })
-  assert int.sum(service_link_counts) == 25
-    as "the coverage lines state 25 service-link leave-outs in all worlds"
+  assert int.sum(service_link_counts) == 0
+    as "the coverage lines state no service-link leave-outs in any world"
   let lines =
     coverage.bind_creature_lines(
       tables: client_tables.shared(),
@@ -2031,8 +2031,8 @@ pub fn the_coverage_run_states_25_service_link_leave_outs_naming_taxi_and_portal
   let assert Ok(gap) =
     list.find(lines, string.starts_with(_, "left out as a service link: "))
     as "the run lists the service-link gap"
-  assert string.contains(gap, "taxi") && string.contains(gap, "portal")
-    as "the gap names taxi and portal"
+  assert string.contains(gap, "portal") && !string.contains(gap, "taxi")
+    as "the gap names the portal and no taxi: a flight master starts"
   assert !string.contains(gap, "station")
     as "the gap names no station: a station creature starts"
   assert !string.contains(gap, "trainer")
@@ -2059,8 +2059,8 @@ pub fn the_coverage_run_lists_the_bind_creatures_test() -> Nil {
     ]
     as "the run lists the count of bind creatures, each one without a spawn row and the service-link gap"
   assert spawn.service_link_gap
-    == "a creature with a taxi or portal link and no quest does not start: the service waits for its own system"
-    as "the gap names the services that wait for their own system, and not the bind point or the station"
+    == "a creature with an instance portal link and no quest does not start: the portal waits for its own system"
+    as "the gap names the portal that waits for its own system, and not the bind point, the station or the taxi node"
   assert !string.contains(spawn.service_link_gap, "bind")
     as "a creature with a bind point is a unit of type 19, so the gap does not name it"
   use <- unitest.guard(client_tables.present())

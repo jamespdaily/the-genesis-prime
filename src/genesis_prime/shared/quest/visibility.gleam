@@ -76,6 +76,7 @@ pub fn hidden_at_entry(
       world_id: start_place.world_id(place),
       zone: start_place.world_zone_id(place),
       level: character.level,
+      true_level: character.level,
     )
   let subject =
     prerequisite.entering_subject(

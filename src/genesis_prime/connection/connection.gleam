@@ -733,6 +733,21 @@ fn character_intent(
         now:,
         message: character_message.RotationAsked(content_type:),
       )
+    intent_character.FlightPurchase(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.FlightPurchased(request:),
+      )
+    intent_character.Roll(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.RollRequested(
+          request:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
     intent_character.Friendship(asked:) ->
       connection_character.taken(
         session:,
@@ -750,6 +765,18 @@ fn character_intent(
           asked:,
           own_realm: session.settings.realm_id,
         ),
+      )
+    intent_character.Report(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.ReportAsked(asked:),
+      )
+    intent_character.Keys(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.KeysAsked(asked:),
       )
   }
 }

@@ -1593,6 +1593,8 @@ fn aimed_in_range(
           unit_id: press.unit_id,
           creature_id:,
           in_combat:,
+          dead: !alive,
+          cc_states: list.map(press.held, crowd_control_state.to_value),
           place: target_body.place,
         )),
         dropping: fn(cast) { #(cast, []) },
@@ -5001,8 +5003,8 @@ pub fn level_up_started(
 /// server's own start (`level_up_started`), whose go pays the 25 of slot 0 the check reserved.
 /// A press the check holds for a moment (a cooldown or a cast about to end) is refused as
 /// `press_checked` refuses it, since the client's key frame is not sent again. The spell's TargetCast
-/// prerequisite 35864 (type 56, which the server does not read) is left out, as it would make
-/// the check refuse every press as not built (`cast_cost.gaps`).
+/// prerequisite 35864 (type 56, comparison 2, value 12) is checked on the player's own unit, which
+/// the client's key frame passes as both units: a player held under Disable is refused.
 pub fn sprint_started(
   cast cast: State,
   caster caster: Caster,
@@ -5013,7 +5015,7 @@ pub fn sprint_started(
     cast_press.verdict(
       cast:,
       caster:,
-      spell: spell_plan.Spell(..spell, target_cast: None),
+      spell:,
       now_ms: now.monotonic_ms,
       is_release: False,
       target_subject: None,

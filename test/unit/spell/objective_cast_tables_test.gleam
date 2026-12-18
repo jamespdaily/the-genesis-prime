@@ -161,10 +161,9 @@ pub fn the_targeted_objective_spells_plan_test() -> Nil {
       }
     })
     |> list.sort(by: int.compare)
-  assert list.length(aimed_ids(tables:, shortcuts:)) == 58
-    as "58 of the 59 distinct spells the 73 targeted type 11 rows name plan as Aimed (`spell_plan.spell_alone`, measured over the client's table), Spell4 35436 among them without its until-removed Knockdown row, and Spell4 34470, 34471 and 34474, whose effect type 17 rows 68247, 68258 and 68251 (flags 3, the caster and the primary target) the plan refused as an unread aim before #794"
-  assert cannot_be_planned == [43_461]
-    as "the other spell cannot be planned (`spell_plan.spell_alone`), so its press is refused 285 as not built; Spell4 43461's effect 99378 (type 17, aimed at the primary target) is behind target gate Prerequisite 21, whose condition is of type 12, which the server does not read (#818)"
+  assert list.length(aimed_ids(tables:, shortcuts:)) == 59
+    as "all 59 distinct spells the 73 targeted type 11 rows name plan as Aimed (`spell_plan.spell_alone`, measured over the client's table), Spell4 35436 among them without its until-removed Knockdown row, Spell4 34470, 34471 and 34474, whose effect type 17 rows 68247, 68258 and 68251 (flags 3, the caster and the primary target) the plan refused as an unread aim before #794, and Spell4 43461, whose effect 99378 (type 17, aimed at the primary target) is behind target gate Prerequisite 21, a condition of type 12 that the cast rule decides from the flag of the unit the press names"
+  assert cannot_be_planned == [] as "no targeted spell is refused as not built"
 }
 
 /// The rows whose Aimed spell has a CasterCast the server reads none of, or a TargetCast
@@ -183,6 +182,8 @@ fn unjudgeable_rows(tables tables: Tables) -> List(Int) {
       caster: pose,
       quests: quest_log.view(log: log),
       creature_id: 0,
+      dead: False,
+      cc_states: [],
       checker: prerequisite_support.empty_checker(),
     )
   cast_rows(tables:)

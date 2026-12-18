@@ -638,6 +638,7 @@ pub fn select_rows_3_test() -> Nil {
         achievements: [],
         titles: [],
         daily_login: store.no_daily_login,
+        taxi_nodes: [],
         generic_unlocks: [],
         friendships: [],
         residence: None,

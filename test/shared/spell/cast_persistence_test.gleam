@@ -1100,15 +1100,18 @@ pub fn a_periodic_proxys_persistence_checks_the_caster_as_second_unit_even_when_
 
 pub fn a_periodic_proxys_persistence_of_a_type_the_server_does_not_read_keeps_the_cast_with_one_debug_line_test() -> Nil {
   use <- owned_test.run(5000)
-  let type_12 = prerequisites.single(id: 41_836, condition: #(12, 1, 0, 0))
-  let type_56 = prerequisites.single(id: 41_837, condition: #(56, 1, 0, 0))
-  assert prerequisite.unread_types(prerequisite: type_12) == [12]
-    && prerequisite.unread_types(prerequisite: type_56) == [56]
-    as "types 12 and 56 are ones the server does not read"
+  let assert [first_type, second_type, ..] = prerequisites.unread_types()
+  let first =
+    prerequisites.single(id: 41_836, condition: #(first_type, 1, 0, 0))
+  let second =
+    prerequisites.single(id: 41_837, condition: #(second_type, 1, 0, 0))
+  assert prerequisite.unread_types(prerequisite: first) == [first_type]
+    && prerequisite.unread_types(prerequisite: second) == [second_type]
+    as "the two lowest types the server does not read are ones it does not read"
   let plans =
     support.plans_of([
-      periodic_holder(spell4_id: 7023, base: 3, persistence: Some(type_12)),
-      periodic_holder(spell4_id: 7024, base: 1, persistence: Some(type_56)),
+      periodic_holder(spell4_id: 7023, base: 3, persistence: Some(first)),
+      periodic_holder(spell4_id: 7024, base: 1, persistence: Some(second)),
     ])
   let fighting = support.caster_in_combat(in_combat: True)
   let #(state, _) =

@@ -2,6 +2,7 @@ table
 AccountCurrencyType
 ActionSlotPrereq
 BindPoint
+BugSubcategory
 CCStateAdditionalData
 CCStates
 Challenge
@@ -33,6 +34,7 @@ HousingMapInfo
 HousingNeighborhoodInfo
 HousingPlotInfo
 HousingPropertyInfo
+InputAction
 InstancePortal
 Item2Category
 Item2Family
@@ -71,6 +73,8 @@ Spell4Thresholds
 Spell4TierRequirements
 Spell4ValidTargets
 SpellCoolDown
+TaxiNode
+TaxiRoute
 Tradeskill
 TradeskillMaterial
 TradeskillTier

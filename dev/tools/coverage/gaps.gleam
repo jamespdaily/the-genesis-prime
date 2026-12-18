@@ -23,13 +23,16 @@ import bots/vendor_sweep
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/cinematic
 import genesis_prime/character/daily_login
+import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
@@ -44,6 +47,7 @@ import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/schematic_book
@@ -135,6 +139,7 @@ pub fn registry() -> List(Entry) {
     rotation_essence_reward.gaps(),
     reward_rotation.gaps(),
     currency.gaps(),
+    flight_purchase.gaps(),
     communicator.gaps(),
     objective.gaps(),
     prerequisite.gaps(),
@@ -156,6 +161,8 @@ pub fn registry() -> List(Entry) {
     character_info.gaps(),
     friendship.gaps(),
     mail.gaps(),
+    report.gaps(),
+    keys.gaps(),
     routing.gaps(),
     hello_reply.gaps(),
     dropped.gaps(),
@@ -239,6 +246,7 @@ pub fn registry() -> List(Entry) {
     spell_sweep.gaps(),
     vendor_sweep.gaps(),
     item_sweep.gaps(),
+    cinematic.gaps(),
   ])
 }
 

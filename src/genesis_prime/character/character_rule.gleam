@@ -130,6 +130,7 @@ import genesis_prime/character/daily_login
 import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
+import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
@@ -143,6 +144,7 @@ import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/item/wearer
+import genesis_prime/character/keys/keys
 import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
@@ -166,6 +168,9 @@ import genesis_prime/character/reward/contract_track.{
 }
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/roll/roll
+import genesis_prime/character/support/report
+import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/schematic_book
@@ -181,12 +186,16 @@ import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
+}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
@@ -205,6 +214,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/random
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
@@ -524,9 +534,13 @@ fn sent_by(
     | character_message.FriendTold(..)
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
+    | character_message.RollRequested(..)
+    | character_message.FlightPurchased(..)
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
+    | character_message.ReportAsked(..)
+    | character_message.KeysAsked(..)
     | character_message.Presence(..) -> None
   }
 }
@@ -729,10 +743,17 @@ fn taken(
       info_asked(state:, asked:, own_realm:)
     character_message.RotationAsked(content_type:) ->
       rotation_asked(state:, rules:, now:, content_type:)
+    character_message.RollRequested(request:, own_realm:) ->
+      roll_requested(state:, request:, own_realm:)
+    character_message.FlightPurchased(request:) ->
+      flight_purchased(state:, rules:, request:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->
       mail_asked(state:, rules:, asked:, own_realm:)
+    character_message.ReportAsked(asked:) ->
+      report_asked(state:, rules:, asked:)
+    character_message.KeysAsked(asked:) -> keys_asked(state:, rules:, asked:)
     character_message.MailEntered(own_realm:) ->
       asks_store(
         state:,
@@ -1131,6 +1152,8 @@ fn read_store(
         looter_unit_id:,
         answer:,
       )
+    character_ask.ReadPayingFare(route_ids:, fare:, answer:) ->
+      fare_paid_answered(state:, route_ids:, fare:, answer:)
     character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:) ->
       spend_answered(
         state:,
@@ -1149,6 +1172,8 @@ fn read_store(
       learn_answered(state:, rules:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, rules:, changes:, seq:, answer:)
+    character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
+      taxi_node_answered(state:, node_id:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
       unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
@@ -1209,6 +1234,14 @@ fn read_store(
         effects: mail.deleted(mail_ids:, answer:),
         what: "the delete of mail",
       )
+    character_ask.ReadReportSaved(answer:) ->
+      report_told(state:, effects: report.saved(answer:))
+    character_ask.ReadKeySetLoaded(set_id:, answer:) ->
+      keys_told(state:, effects: keys.loaded(set_id:, answer:))
+    character_ask.ReadKeySetSaved(answer:) ->
+      keys_told(state:, effects: keys.saved(answer:))
+    character_ask.ReadKeySetKindSaved(kind:, answer:) ->
+      key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
@@ -1534,6 +1567,107 @@ fn mail_told(
   #(state, list.flatten([logs, written, chats]))
 }
 
+/// The client sent a bug report or a suggestion. The rule logs a refusal at once with no ask; a
+/// report that passes asks the store to save it, and the client expects no answer to either.
+fn report_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: report.Asked,
+) -> #(State, List(Out)) {
+  case report.plan(asked:, tables: rules.tables) {
+    report.Settled(effects:) -> report_told(state:, effects:)
+    report.Save(draft:) ->
+      asks_store(
+        state:,
+        request: report.save_request(draft:, character_id: state.character_id),
+        kind: character_ask.SavingReport,
+      )
+  }
+}
+
+/// The log lines of the report rule's effects, in order.
+fn report_told(
+  state state: State,
+  effects effects: List(report.Effect),
+) -> #(State, List(Out)) {
+  #(
+    state,
+    list.map(effects, fn(effect) {
+      let report.Log(level:, text:) = effect
+      Log(level:, text:)
+    }),
+  )
+}
+
+/// The client asked for a key set, saved one or chose the set it uses. A refusal is logged at
+/// once with no ask, and the client expects no answer to it; a request that passes asks the store,
+/// and the load's answer is the 0x056F the client is sent.
+fn keys_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: keys.Asked,
+) -> #(State, List(Out)) {
+  case
+    keys.plan(
+      asked:,
+      tables: rules.tables,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+    )
+  {
+    keys.Settled(effects:) -> keys_told(state:, effects:)
+    keys.Load(set_id:, request:) ->
+      asks_store(state:, request:, kind: character_ask.LoadingKeySet(set_id:))
+    keys.Save(request:) ->
+      asks_store(state:, request:, kind: character_ask.SavingKeySet)
+    keys.Choose(kind:, request:) ->
+      asks_store(state:, request:, kind: character_ask.SavingKeySetKind(kind:))
+  }
+}
+
+/// The log lines and the frames of the key bindings rule's effects, in that order.
+fn keys_told(
+  state state: State,
+  effects effects: List(keys.Effect),
+) -> #(State, List(Out)) {
+  let logs =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        keys.Log(level:, text:) -> Ok(Log(level:, text:))
+        keys.Send(..) -> Error(Nil)
+      }
+    })
+  let frames =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        keys.Send(frame:) -> Ok(frame)
+        keys.Log(..) -> Error(Nil)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.append(logs, written))
+}
+
+/// The store's answer to the save of the kind of key set the client chose: a kind saved is the
+/// kind the character holds, any other answer is logged and changes nothing.
+fn key_set_kind_saved(
+  state state: State,
+  kind kind: Int,
+  answer answer: store.KeySetsAnswer,
+) -> #(State, List(Out)) {
+  let held = case answer {
+    store.KeySetSaved ->
+      State(
+        ..state,
+        loaded: store.Character(..state.loaded, input_key_set: kind),
+      )
+    store.KeySetLoaded(..) | store.KeySetNotHeld | store.KeySetRefused(..) ->
+      state
+  }
+  keys_told(state: held, effects: keys.saved(answer:))
+}
+
 /// The store's answer to the find of a name. The ask ends here: a refusal is told, and a character
 /// found is written, which is the one more ask the request makes (no path asks a third time).
 fn friendship_found(
@@ -1794,6 +1928,7 @@ fn read_map(
     | character_ask.Selling(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
+    | character_ask.PayingFare(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
@@ -1805,6 +1940,7 @@ fn read_map(
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
+    | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
     | character_ask.SavingShownTitle(..)
     | character_ask.Binding(..)
@@ -1816,6 +1952,10 @@ fn read_map(
     | character_ask.ListingMail(..)
     | character_ask.OpeningMail
     | character_ask.DeletingMail(..)
+    | character_ask.SavingReport
+    | character_ask.LoadingKeySet(..)
+    | character_ask.SavingKeySet
+    | character_ask.SavingKeySetKind(..)
     | character_ask.Accepting(..)
     | character_ask.Settling
     | character_ask.Loading ->
@@ -2326,6 +2466,10 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.Mail(..) ->
       panic as "the mail request is the character's own and is not forwarded by the unit"
+    intent_character.Report(..) ->
+      panic as "the report request is the character's own and is not forwarded by the unit"
+    intent_character.Keys(..) ->
+      panic as "the key bindings request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
     intent_character.TitleShowRequest(..) ->
@@ -2338,6 +2482,10 @@ fn forwarded(
       panic as "the salvage request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
       panic as "the rotation request is the character's own and is not forwarded by the unit"
+    intent_character.FlightPurchase(..) ->
+      panic as "the flight purchase request is the character's own and is not forwarded by the unit"
+    intent_character.Roll(..) ->
+      panic as "the random roll request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
@@ -3140,14 +3288,20 @@ fn told(
 
 // ---- the client's talk, quest messages and turn-in ----
 
+/// The player's faction: a character's is Exile or Dominion.
+fn faction_of(state state: State) -> player_faction.PlayerFaction {
+  let assert Ok(faction) =
+    player_faction.faction_of(faction_id: state.loaded.faction_id)
+    as "a character's faction is Exile or Dominion (start_place)"
+  faction
+}
+
 /// The player's own standing for the rules that talk to units.
 fn standing_of(
   state state: State,
   place place: start_place.Place,
 ) -> interaction_player.Player {
-  let assert Ok(faction) =
-    player_faction.faction_of(faction_id: state.loaded.faction_id)
-    as "a character's faction is Exile or Dominion (start_place)"
+  let faction = faction_of(state:)
   interaction_player.Player(
     race_id: state.loaded.race_id,
     faction:,
@@ -3200,25 +3354,28 @@ fn talked(
       },
       talk_targets: objective.talk_targets(log: state.quests, tables:),
       tradeskills: state.tradeskills,
+      taxi_nodes: state.taxi_nodes,
       logged: state.logged,
     )
   let window = interaction.after(window: taken.window, held: state.window)
   let state = State(..state, logged: taken.logged, window:)
-  let #(state, logs, frames, told) =
-    list.fold(taken.effects, #(state, [], [], quiet), fn(so_far, effect) {
-      let #(state, logs, frames, told) = so_far
+  let #(state, logs, frames, told, unlock) =
+    list.fold(taken.effects, #(state, [], [], quiet, None), fn(so_far, effect) {
+      let #(state, logs, frames, told, unlock) = so_far
       case effect {
         interaction.Log(level:, text:) -> #(
           state,
           list.append(logs, [Log(level:, text:)]),
           frames,
           told,
+          unlock,
         )
         interaction.OpenDialog(unit_id:) -> #(
           state,
           logs,
           list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
           told,
+          unlock,
         )
         interaction.TalkedTo(target:, checklist_index:) -> {
           let #(state, counted) =
@@ -3234,6 +3391,7 @@ fn talked(
             logs,
             list.append(frames, counted.frames),
             then_told(first: told, second: Told(..counted, frames: [])),
+            unlock,
           )
         }
         interaction.OpenVendor(unit_id:, vendor:) -> #(
@@ -3244,6 +3402,7 @@ fn talked(
             character_frame.buyback_list_frame(entries: state.buyback.entries),
           ]),
           told,
+          unlock,
         )
         interaction.RefuseVendor(unit_id:, code:) -> #(
           state,
@@ -3253,10 +3412,32 @@ fn talked(
             character_frame.vendor_refused_frame(unit_id:),
           ]),
           told,
+          unlock,
+        )
+        interaction.UnlockTaxiNode(node_id:) -> #(
+          state,
+          logs,
+          frames,
+          told,
+          Some(node_id),
         )
       }
     })
-  intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+  case unlock {
+    Some(node_id) ->
+      asks_store(
+        state:,
+        request: store.TaxiNodes(store.SaveTaxiNode(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          taxi_node_id: node_id,
+        )),
+        kind: character_ask.SavingTaxiNode(node_id:, seq:),
+      )
+    None ->
+      intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+  }
 }
 
 /// One of the six quest messages: the log it leaves, the 0x35C that tells the client, and then
@@ -4030,6 +4211,27 @@ fn cash_taken_answered(
         )
       #(state, list.append(written, moves))
     }
+    store.ItemsNotSaved as answer
+    | store.SaveRefused(..) as answer
+    | store.ItemsSaved as answer
+    | store.ItemMade(..) as answer
+    | store.Bought(..) as answer
+    | store.Sold(..) as answer
+    | store.TurnedIn(..) as answer
+    | store.DailyLoginClaimed(..) as answer
+    | store.DailyLoginAlreadyClaimed(..) as answer ->
+      currency_set_missed(state:, what:, answer:)
+  }
+}
+
+/// The answer of a currency set that did not set it: the failure logged once and the state
+/// kept. The caller handles `CurrencySet`; any other answer is one the set did not ask for.
+fn currency_set_missed(
+  state state: State,
+  what what: String,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
     store.ItemsNotSaved -> #(
       state,
       trade_effects(effects: [
@@ -4045,7 +4247,8 @@ fn cash_taken_answered(
         ),
       ]).0,
     )
-    store.ItemsSaved
+    store.CurrencySet(..)
+    | store.ItemsSaved
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
@@ -4261,6 +4464,144 @@ fn drawn(
         drops:,
         entropy:,
       )
+    Some(character.Rolling(waiting: character.WaitingRoll(realm:, range:), ..)) ->
+      roll_drawn(state: State(..state, rolling: None), realm:, range:, entropy:)
+  }
+}
+
+/// The player's flight purchase or shuttle request: a request the client would not send is
+/// logged at the warning level and dropped, a player who cannot pay at the information level, and
+/// an accepted one asks the store to set the credits to what is left after the fare.
+fn flight_purchased(
+  state state: State,
+  rules rules: Rules,
+  request request: FlightPurchaseRequest,
+) -> #(State, List(Out)) {
+  let faction = faction_of(state:)
+  let credits = currency.credits(currencies: state.currencies)
+  case
+    flight_purchase.decide(
+      tables: rules.tables,
+      route_ids: request.route_ids,
+      faction:,
+      level: state.loaded.level,
+      held: state.taxi_nodes,
+      credits:,
+    )
+  {
+    Error(flight_purchase.CannotPay(..) as refusal) -> #(state, [
+      Log(level: LogInfo, text: flight_purchase.describe(refusal:)),
+    ])
+    Error(refusal) -> #(state, [
+      Log(level: LogWarning, text: flight_purchase.describe(refusal:)),
+    ])
+    Ok(flight_purchase.Ride(route_ids:, fare:)) ->
+      asks_store(
+        state:,
+        request: store.Items(store.SetCurrency(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          currency_type_id: currency.credits_type,
+          held: credits,
+          after: credits - fare,
+        )),
+        kind: character_ask.PayingFare(route_ids:, fare:),
+      )
+  }
+}
+
+/// The store answered the set of the credits for a fare: the total the answer holds, written to
+/// the client, and the gap of the ride logged; or the failure logged once and the credits kept.
+fn fare_paid_answered(
+  state state: State,
+  route_ids route_ids: List(Int),
+  fare fare: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let what =
+    "the payment of the flight fare of "
+    <> int.to_string(fare)
+    <> " for the routes "
+    <> string.join(list.map(route_ids, int.to_string), ", ")
+  case answer {
+    store.CurrencySet(amount:) -> {
+      let state =
+        State(
+          ..state,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: currency.credits_type,
+            total: amount,
+          ),
+        )
+      let #(state, written) =
+        writing(state:, frames: [
+          currency.changed_frame(
+            currency_type_id: currency.credits_type,
+            total: amount,
+          ),
+        ])
+      #(
+        state,
+        list.append(written, [
+          Log(level: LogInfo, text: flight_purchase.ride_gap),
+        ]),
+      )
+    }
+    store.ItemsNotSaved as answer
+    | store.SaveRefused(..) as answer
+    | store.ItemsSaved as answer
+    | store.ItemMade(..) as answer
+    | store.Bought(..) as answer
+    | store.Sold(..) as answer
+    | store.TurnedIn(..) as answer
+    | store.DailyLoginClaimed(..) as answer
+    | store.DailyLoginAlreadyClaimed(..) as answer ->
+      currency_set_missed(state:, what:, answer:)
+  }
+}
+
+/// The player's random roll: a request the client would not send is logged and dropped, and any
+/// other asks the host for one word of its stream, which `roll_drawn` turns into the number.
+fn roll_requested(
+  state state: State,
+  request request: RandomRollRequest,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  case roll.range(request:) {
+    Error(refusal) -> #(state, [
+      Log(level: LogWarning, text: roll.describe(refusal:)),
+    ])
+    Ok(range) ->
+      draws_or(
+        state:,
+        count: random.word_bytes,
+        waiting: character.WaitingRoll(realm: own_realm, range:),
+        otherwise: fn(state) { #(state, []) },
+      )
+  }
+}
+
+/// The host drew the word of a random roll: the roller's own result is written, under the
+/// character's own realm and id whatever identity the request held.
+fn roll_drawn(
+  state state: State,
+  realm realm: Int,
+  range range: roll.Range,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  case random.words(bytes: entropy) {
+    [word, ..] ->
+      writing(state, [
+        roll.frame(
+          realm:,
+          character_id: store.character_id_number(id: state.character_id),
+          range:,
+          result: roll.result(range:, word:),
+        ),
+      ])
+    [] -> panic as "the host draws the word a roll asks for"
   }
 }
 
@@ -5187,6 +5528,56 @@ fn tradeskill_answered(
     store.TradeskillsNotHeld ->
       nothing_told(not_held_log(named:, holder: "a later login"))
     store.TradeskillsRefused(constraint:) ->
+      nothing_told(refused_log(named:, constraint:, undone: "saved"))
+  }
+}
+
+/// What a saved flight path node does: the node joins the character's set and the client is
+/// told in one 0x0186, which rides in the settled intent. A node another save already stored
+/// does the same, as the client was not told. A character another login holds, or a node the
+/// database refused, changes nothing and tells nothing, and play goes on.
+fn taxi_node_answered(
+  state state: State,
+  node_id node_id: Int,
+  seq seq: Int,
+  answer answer: store.TaxiNodesAnswer,
+) -> #(State, List(Out)) {
+  let named = "the unlock of the flight path node " <> int.to_string(node_id)
+  let told = fn(logs) {
+    intent_settled(
+      state: State(
+        ..state,
+        taxi_nodes: taxi_unlock.added(nodes: state.taxi_nodes, node_id:),
+      ),
+      seq:,
+      before: logs,
+      frames: [taxi_unlock.unlocked_frame(node_id:)],
+      told: quiet,
+      copied: [],
+    )
+  }
+  let nothing_told = fn(log) {
+    intent_settled(
+      state:,
+      seq:,
+      before: [log],
+      frames: [],
+      told: quiet,
+      copied: [],
+    )
+  }
+  case answer {
+    store.TaxiNodeSaved -> told([])
+    store.TaxiNodeAlreadyStored ->
+      told([
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
+        ),
+      ])
+    store.TaxiNodeNotHeld ->
+      nothing_told(not_held_log(named:, holder: "a later login"))
+    store.TaxiNodeRefused(constraint:) ->
       nothing_told(refused_log(named:, constraint:, undone: "saved"))
   }
 }

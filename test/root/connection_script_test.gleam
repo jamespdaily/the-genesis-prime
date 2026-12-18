@@ -484,6 +484,8 @@ fn start_signalling(
         | step.CharacterNamed(..)
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
+        | step.WhoIndex
+        | step.WhoTable
         | step.Connection(..) -> Error(Nil)
       }
     },

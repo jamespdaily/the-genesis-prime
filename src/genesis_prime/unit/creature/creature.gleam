@@ -1952,6 +1952,7 @@ fn creature_facts(
       race_id: 0,
       class_id: prerequisite.creature_class_id,
       level: spawn.level,
+      true_level: spawn.level,
       path: 0,
       gender: 0,
       world_id: start_place.world_id(spawn.place),
@@ -1980,6 +1981,8 @@ fn creature_facts(
       now_ms:,
     )),
     caster:,
+    dead: creature_life.is_dead(life: state.life),
+    cc_states: creature_control.state_numbers(state: state.control),
   )
 }
 

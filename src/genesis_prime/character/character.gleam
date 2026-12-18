@@ -32,6 +32,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/roll/roll
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -129,6 +130,11 @@ pub type State {
     /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
     /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
     generic_unlocks: List(Int),
+    /// The TaxiNode ids the character has unlocked, in id order, as the store held them at login
+    /// and as a click on a flight path creature saved them since; a play's 0x188 is built from
+    /// them and the kind of a click on a flight path creature reads them
+    /// (genesis_prime/character/taxi_unlock).
+    taxi_nodes: List(Int),
     /// Whether the player was told the daily login window's state in this stay; a day timer
     /// that fires before the entry sends nothing.
     daily_login_told: Bool,
@@ -295,7 +301,7 @@ pub type Rolling {
 }
 
 /// The decision that waits for entropy: a turn-in, a purchase whose made stacks roll their
-/// random stats, or the pick of a drop. `seq` is the client's intent that asked it, none for one
+/// random stats, the pick of a drop, or the number of a random roll. `seq` is the client's intent that asked it, none for one
 /// the server made (a completed quest, a development command's gift).
 pub type Waiting {
   WaitingLoot(drops: DropList, corpse: Corpse, facts: unit_facts.Facts)
@@ -311,6 +317,9 @@ pub type Waiting {
   )
   /// The pick of the item a loot bag the character opens gives, among `drops`.
   WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
+  /// The number of a random roll the player asked for, drawn in `range`, to be written with the
+  /// `realm` the connection serves.
+  WaitingRoll(realm: Int, range: roll.Range)
 }
 
 /// Whether the end of an input has something to complete for the character: a quest the server

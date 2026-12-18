@@ -299,6 +299,7 @@ pub type CharactersOfAccountsNamedRow {
     unlocked_paths: Int,
     path_changed_at: Option(Int),
     shown_title_id: Int,
+    input_key_set: Int,
     last_saved_at_unix_ms: Int,
   )
 }
@@ -362,7 +363,8 @@ pub fn characters_of_accounts_named(
     use unlocked_paths <- decode.field(31, decode.int)
     use path_changed_at <- decode.field(32, decode.optional(decode.int))
     use shown_title_id <- decode.field(33, decode.int)
-    use last_saved_at_unix_ms <- decode.field(34, decode.int)
+    use input_key_set <- decode.field(34, decode.int)
+    use last_saved_at_unix_ms <- decode.field(35, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -398,6 +400,7 @@ pub fn characters_of_accounts_named(
       unlocked_paths:,
       path_changed_at:,
       shown_title_id:,
+      input_key_set:,
       last_saved_at_unix_ms:,
     ))
   }
@@ -453,6 +456,7 @@ select
   unlocked_paths,
   path_changed_at,
   shown_title_id,
+  input_key_set,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character

@@ -132,6 +132,7 @@ import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
+import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
@@ -182,6 +183,7 @@ import genesis_prime/data/message/quest_objective_progress.{
 import genesis_prime/data/message/quest_periodic_reset.{type QuestPeriodicReset}
 import genesis_prime/data/message/quest_spell_shortcut.{type QuestSpellShortcut}
 import genesis_prime/data/message/quest_state.{type QuestState}
+import genesis_prime/data/message/random_roll_result.{type RandomRollResult}
 import genesis_prime/data/message/realm_handoff.{type RealmHandoff}
 import genesis_prime/data/message/realm_list.{type RealmList}
 import genesis_prime/data/message/rename_character_result.{
@@ -224,6 +226,8 @@ import genesis_prime/data/message/spell_update.{type SpellUpdate}
 import genesis_prime/data/message/supply_satchel_update.{
   type SupplySatchelUpdate,
 }
+import genesis_prime/data/message/taxi_node_unlocked.{type TaxiNodeUnlocked}
+import genesis_prime/data/message/taxi_nodes_unlocked.{type TaxiNodesUnlocked}
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult,
 }
@@ -380,6 +384,7 @@ pub type ServerMessage {
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
+  InputKeySet(message: InputKeySet)
   UnitDialogOpen(message: UnitDialogOpen)
   VendorItems(message: VendorItems)
   BuybackList(message: BuybackList)
@@ -433,6 +438,8 @@ pub type ServerMessage {
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
+  TaxiNodeUnlocked(message: TaxiNodeUnlocked)
+  TaxiNodesUnlocked(message: TaxiNodesUnlocked)
   GroupInvited(message: GroupInvited)
   GroupInviteResult(message: GroupInviteResult)
   GroupJoinRequest(message: GroupJoinRequest)
@@ -459,6 +466,7 @@ pub type ServerMessage {
   MailInbox(message: MailInbox)
   MailDeleted(message: MailDeleted)
   MailResult(message: MailResult)
+  RandomRollResult(message: RandomRollResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -768,6 +776,7 @@ pub fn decode(
     0x01B3 ->
       decoded(body, message_id, resurrection_window.decode, ResurrectionWindow)
     0x0247 -> decoded(body, message_id, combat_log.decode, CombatLog)
+    0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
     0x0357 -> decoded(body, message_id, unit_dialog_open.decode, UnitDialogOpen)
     0x090B -> decoded(body, message_id, vendor_items.decode, VendorItems)
     0x00BC -> decoded(body, message_id, buyback_list.decode, BuybackList)
@@ -907,6 +916,10 @@ pub fn decode(
         generic_unlock_result.decode,
         GenericUnlockResult,
       )
+    0x0186 ->
+      decoded(body, message_id, taxi_node_unlocked.decode, TaxiNodeUnlocked)
+    0x0188 ->
+      decoded(body, message_id, taxi_nodes_unlocked.decode, TaxiNodesUnlocked)
     0x041F -> decoded(body, message_id, group_invited.decode, GroupInvited)
     0x041D ->
       decoded(body, message_id, group_invite_result.decode, GroupInviteResult)
@@ -969,6 +982,8 @@ pub fn decode(
     0x05A3 -> decoded(body, message_id, mail_inbox.decode, MailInbox)
     0x05A7 -> decoded(body, message_id, mail_deleted.decode, MailDeleted)
     0x05A2 -> decoded(body, message_id, mail_result.decode, MailResult)
+    0x071C ->
+      decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1082,6 +1097,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
+    InputKeySet(..) -> "input_key_set"
     UnitDialogOpen(..) -> "unit_dialog_open"
     VendorItems(..) -> "vendor_items"
     BuybackList(..) -> "buyback_list"
@@ -1135,6 +1151,8 @@ pub fn name(message: ServerMessage) -> String {
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"
+    TaxiNodeUnlocked(..) -> "taxi_node_unlocked"
+    TaxiNodesUnlocked(..) -> "taxi_nodes_unlocked"
     GroupInvited(..) -> "group_invited"
     GroupInviteResult(..) -> "group_invite_result"
     GroupJoinRequest(..) -> "group_join_request"
@@ -1161,6 +1179,7 @@ pub fn name(message: ServerMessage) -> String {
     MailInbox(..) -> "mail_inbox"
     MailDeleted(..) -> "mail_deleted"
     MailResult(..) -> "mail_result"
+    RandomRollResult(..) -> "random_roll_result"
   }
 }
 

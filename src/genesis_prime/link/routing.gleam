@@ -5,11 +5,9 @@
 ////
 //// ```
 //// whole frame in the client's wrapper 0x0244 ─▶ route(stage, OnItsOwn, id)
-////                                                 ─▶ Hello, CharacterSelect, WorldEntry or WorldMessage
+////                                                 ─▶ the row's feature: the connection's own part, character select, world entry or the 0x038C wrapper
 //// the frame inside 0x038C                    ─▶ route(stage, InsideWorldMessage, id)
-////                                                 ─▶ Movement, Camp, Chat, Cast,
-////                                                    Activation, Binding, Recall, Craft, Shortcut, UnitActivation, Targeting, ItemUse, Life, Innate, LevelUp, Dash, DashPress, Sprint, Weapons, LimitedActionSet, Interaction, Quest,
-////                                                    QuestTurnIn, Inventory, VendorPurchase, VendorBuyback, VendorSale, VendorSellJunk, LootTake, LootVacuum, TradeskillLearn, Info, Friendship, Mail, DailyLogin, TitleShow, GenericUnlock, Challenge, ItemSalvage, PathUnlock, PathChange, RewardRotation or Dropped
+////                                                 ─▶ the row's feature: one `Feature` variant for each group of messages
 //// a message with no row, or one not taken at the stage ─▶ Error(Nil): the rule logs it as unhandled
 //// ```
 ////
@@ -38,6 +36,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/action_set_save
+import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
 import genesis_prime/data/message/camp_request
 import genesis_prime/data/message/cancel_buff
@@ -66,6 +65,7 @@ import genesis_prime/data/message/dash_press
 import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/dialog_responses_shown
 import genesis_prime/data/message/fell_below_floor
+import genesis_prime/data/message/flight_purchase_request
 import genesis_prime/data/message/frame_time_report
 import genesis_prime/data/message/friendship_add_by_identity
 import genesis_prime/data/message/friendship_add_request
@@ -86,7 +86,9 @@ import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
+import genesis_prime/data/message/input_key_set
 import genesis_prime/data/message/input_key_set_request
+import genesis_prime/data/message/input_key_set_select
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move
@@ -113,6 +115,7 @@ import genesis_prime/data/message/quest_mention
 import genesis_prime/data/message/quest_retry
 import genesis_prime/data/message/quest_track
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/message/random_roll_request
 import genesis_prime/data/message/rename_character
 import genesis_prime/data/message/replay_level_up
 import genesis_prime/data/message/reward_rotation_request
@@ -122,6 +125,7 @@ import genesis_prime/data/message/send_whisper
 import genesis_prime/data/message/sprint
 import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
+import genesis_prime/data/message/suggestion
 import genesis_prime/data/message/supply_satchel_move_in
 import genesis_prime/data/message/supply_satchel_move_out
 import genesis_prime/data/message/take_loot
@@ -242,6 +246,12 @@ pub type Feature {
   /// The client's send of a plain mail, 0x0168, its open, 0x0122, and its delete, 0x011E
   /// (genesis_prime/character/mail/mail).
   Mail
+  /// The client's bug report, 0x0830, and its suggestion, 0x0833
+  /// (genesis_prime/character/support/report).
+  Report
+  /// The client's request for a key set, 0x0570, its save of one, 0x056F, and its choice of the
+  /// set in use, 0x0571 (genesis_prime/character/keys/keys).
+  Keys
   /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
   DailyLogin
   /// The client's choice of the title to show, 0x078E (genesis_prime/character/title_grant).
@@ -262,6 +272,11 @@ pub type Feature {
   /// The client's request for the reward rotation of one content type, 0x07CC
   /// (genesis_prime/character/reward/reward_rotation).
   RewardRotation
+  /// The client's request for a random roll, 0x071B (genesis_prime/character/roll/roll).
+  Roll
+  /// The client's flight purchase or shuttle request, 0x00FF
+  /// (genesis_prime/character/flight_purchase).
+  FlightPurchase
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -839,6 +854,22 @@ const table = [
     [AtWorld],
   ),
   Row(
+    random_roll_request.message_id,
+    InsideWorldMessage,
+    Roll,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    flight_purchase_request.message_id,
+    InsideWorldMessage,
+    FlightPurchase,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
     friendship_add_request.message_id,
     InsideWorldMessage,
     Friendship,
@@ -900,6 +931,22 @@ const table = [
     mail_delete.message_id,
     InsideWorldMessage,
     Mail,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    bug_report.message_id,
+    InsideWorldMessage,
+    Report,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    suggestion.message_id,
+    InsideWorldMessage,
+    Report,
     Character,
     [],
     [AtWorld],
@@ -990,8 +1037,24 @@ const table = [
   Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Keys,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    input_key_set.message_id,
+    InsideWorldMessage,
+    Keys,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    input_key_set_select.message_id,
+    InsideWorldMessage,
+    Keys,
+    Character,
     [],
     [AtWorld],
   ),
