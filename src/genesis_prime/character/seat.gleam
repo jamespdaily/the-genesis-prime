@@ -29,6 +29,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/interaction_player.{type Player}
 import genesis_prime/shared/unit/unit_facts.{type Facts}
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -105,13 +106,12 @@ pub fn take_sit(
   tables tables: table_store.Tables,
 ) -> Result(Seat, Refusal) {
   let unit_id = request.chair_unit_id
-  use <- refuse_when(True, FlagNotZero(value: 0))
-  use <- refuse_when(facts.life.dead, PlayerDead)
-  use <- refuse_when(!facts.control.client_moves, NotClientControlled)
+  use <- bool.guard(facts.life.dead, Error(PlayerDead))
+  use <- bool.guard(!facts.control.client_moves, Error(NotClientControlled))
   use _ <- result.try(not_held(held: facts.control.held_states, tables:))
-  use <- refuse_when(
+  use <- bool.guard(
     request.always_zero != 0,
-    FlagNotZero(value: request.always_zero),
+    Error(FlagNotZero(value: request.always_zero)),
   )
   use _ <- result.try(case seated {
     Some(Seat(chair_unit_id:, ..)) -> Error(AlreadySeated(chair_unit_id:))
@@ -136,7 +136,7 @@ pub fn take_sit(
     )
     |> result.map_error(refusal_of(refused: _, unit_id:)),
   )
-  use <- refuse_when(
+  use <- bool.guard(
     !interaction.within(
       player:,
       tables:,
@@ -144,20 +144,9 @@ pub fn take_sit(
       unit_radius: talkable.hit_radius,
       range: sit_range,
     ),
-    TooFar(unit_id:),
+    Error(TooFar(unit_id:)),
   )
   Ok(Seat(unit_id: facts.own_unit_id, chair_unit_id: unit_id))
-}
-
-fn refuse_when(
-  refused refused: Bool,
-  with refusal: Refusal,
-  next next: fn() -> Result(a, Refusal),
-) -> Result(a, Refusal) {
-  case refused {
-    True -> Error(refusal)
-    False -> next()
-  }
 }
 
 /// Whether none of the crowd control states held has the flag that stops a sit, by the flags
@@ -213,7 +202,6 @@ pub fn emoted(
     && request.has_target == 0
     && request.silent == 1
   case seated {
-    _ if all_zero || !all_zero -> Refused(refusal: PlayerDead)
     Some(seat) if all_zero -> Stands(frame: stand_frame(seat:))
     None if sit_emote -> Refused(refusal: SitEmoteWithoutSeat)
     Some(_) | None -> Unanswered

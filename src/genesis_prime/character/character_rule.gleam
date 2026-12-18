@@ -3143,7 +3143,11 @@ fn event_taken(
         )
       #(state, list.append(challenged, outs))
     }
-    character_message.Died -> #(state, [])
+    character_message.Died ->
+      case seat.stood_by_death(seated: state.seat) {
+        Some(frame) -> writing(State(..state, seat: None), [frame])
+        None -> #(state, [])
+      }
     character_message.TerrainReady(world_zone_id:) -> {
       let #(chat, effects) =
         chat.terrain_ready(

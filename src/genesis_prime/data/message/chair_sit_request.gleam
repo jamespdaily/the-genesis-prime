@@ -26,7 +26,7 @@ pub type ChairSitRequest {
 pub fn encode(message: ChairSitRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("chair_unit_id", message.chair_unit_id, 32)
-  |> bit_stream.write_unsigned("always_zero", message.always_zero, 9)
+  |> bit_stream.write_unsigned("always_zero", message.always_zero, 1)
   |> bit_stream.finish
 }
 
@@ -37,7 +37,7 @@ pub fn decode(body: BitArray) -> Result(ChairSitRequest, DecodeError) {
     reader,
     32,
   ))
-  use #(always_zero, reader) <- result.try(bit_stream.read_unsigned(reader, 9))
+  use #(always_zero, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(ChairSitRequest(chair_unit_id:, always_zero:))
 }

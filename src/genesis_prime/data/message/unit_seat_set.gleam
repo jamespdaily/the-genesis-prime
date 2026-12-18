@@ -26,7 +26,7 @@ pub fn encode(message: UnitSeatSet) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
   |> bit_stream.write_unsigned("chair_unit_id", message.chair_unit_id, 32)
-  |> bit_stream.write_unsigned("wait_for_unit", message.wait_for_unit, 9)
+  |> bit_stream.write_unsigned("wait_for_unit", message.wait_for_unit, 1)
   |> bit_stream.finish
 }
 
@@ -38,7 +38,7 @@ pub fn decode(body: BitArray) -> Result(UnitSeatSet, DecodeError) {
     reader,
     32,
   ))
-  use #(wait_for_unit, reader) <- result.try(bit_stream.read_unsigned(reader, 9))
+  use #(wait_for_unit, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(UnitSeatSet(unit_id:, chair_unit_id:, wait_for_unit:))
 }

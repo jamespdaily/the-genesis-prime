@@ -32,7 +32,9 @@ import pog
 import support/character_support
 import support/character_tables
 import support/driven_time
-import support/game_wire_support.{await_settled, read_settled, send_play}
+import support/game_wire_support.{
+  await_settled, only_object_unit, read_settled, send_play,
+}
 import support/login_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -119,23 +121,6 @@ fn run(
   Nil
 }
 
-/// The unit id of the static object the entry's 0x262 create: the one station of the spawn.
-fn station_unit(frames frames: List(Frame)) -> Int {
-  let assert [unit_id] =
-    list.filter_map(frames, fn(frame) {
-      case frame.message_id == 0x0262 {
-        False -> Error(Nil)
-        True ->
-          case game_client.created_unit(body: frame.body) {
-            Ok(game_client.ObjectCreated(unit_id:, ..)) -> Ok(unit_id)
-            _ -> Error(Nil)
-          }
-      }
-    })
-    as "opcode.0x262: the entry creates the one station unit for the player beside it"
-  unit_id
-}
-
 // Whole server: a click on a Crafting Station and the client's 0x0852 are answered with a 0x07FD and then, after the 2500 ms cast, a 0x0853 last, with the bags and the satchel as the store saved them, over one real connection, which no layer below holds
 pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -201,7 +186,7 @@ pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_t
       game_client.entry_ended(frames)
     })
   let #(settled, have) = read_settled(time:, game:, have:)
-  let station = station_unit(frames: list.append(entry, settled))
+  let station = only_object_unit(frames: list.append(entry, settled))
   let held_before = bags(pool:, character:)
   assert held_before == [#(metal_item, 4), #(cloth_item, 2)]
     as "the bags hold the seeded metal and cloth only"

@@ -31,6 +31,7 @@ import genesis_prime/unit/out
 import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
 import genesis_prime/unit/state as unit_state
 import gleam/dict
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 import root/unit_take_support
@@ -300,5 +301,32 @@ pub fn the_players_own_revive_clears_the_target_test() -> Nil {
   assert carried(False) == None as "the own revive clears the target"
   assert carried(True) == Some(a_creature)
     as "the own death keeps it: the client clears none at it"
+  Nil
+}
+
+pub fn a_death_the_map_is_told_is_told_to_the_character_once_and_a_waking_is_not_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let died_told = fn(alive) {
+    let #(_, outs, _) =
+      connection_life.carried(
+        entered: unit_take_support.entered(),
+        unit_settings: unit_take_support.the_unit_settings(),
+        now: world_entry_support.now(),
+        effects: [player_life.TellMap(alive:)],
+      )
+    list.filter(outs, fn(out) {
+      case out {
+        out.ToCharacter(message: character_message.Event(
+          event: character_message.Died,
+          ..,
+        )) -> True
+        _ -> False
+      }
+    })
+    |> list.length
+  }
+  assert died_told(False) == 1
+    as "the death is told to the character once, which stands a seated player"
+  assert died_told(True) == 0 as "the coming back is not a death"
   Nil
 }

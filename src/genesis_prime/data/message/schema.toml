@@ -5961,7 +5961,7 @@ evidence = "opcode.0x14e"
 summary = "the client asks to sit in a chair it clicked: the chair's unit id and a bit that is always 0 (the writer sends the word != 0, and its one sender always has the word 0), so the server answers with message 0x08CF"
 fields = [
   { name = "chair_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007aea0", named_by = "opcode.0x14e" },
-  { name = "always_zero", kind = "unsigned", bits = 9, evidence = "0x14007aea0", named_by = "opcode.0x14e" },
+  { name = "always_zero", kind = "unsigned", bits = 1, evidence = "0x14007aea0", named_by = "opcode.0x14e" },
 ]
 
 [[message]]
@@ -5973,7 +5973,7 @@ summary = "a unit sits in a chair or stands up: the unit's id, the chair's unit 
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ea30", named_by = "opcode.0x8cf" },
   { name = "chair_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ea30", named_by = "opcode.0x8cf" },
-  { name = "wait_for_unit", kind = "unsigned", bits = 9, evidence = "0x14007ea30", named_by = "opcode.0x8cf" },
+  { name = "wait_for_unit", kind = "unsigned", bits = 1, evidence = "0x14007ea30", named_by = "opcode.0x8cf" },
 ]
 
 [[message]]
@@ -5987,5 +5987,5 @@ fields = [
   { name = "seed", kind = "unsigned", bits = 32, evidence = "0x140087270", named_by = "opcode.0x37e" },
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "0x140087270", named_by = "opcode.0x37e" },
   { name = "has_target", kind = "unsigned", bits = 1, evidence = "0x140087270", named_by = "opcode.0x37e" },
-  { name = "silent", kind = "unsigned", bits = 9, evidence = "0x140087270", named_by = "opcode.0x37e" },
+  { name = "silent", kind = "unsigned", bits = 1, evidence = "0x140087270", named_by = "opcode.0x37e" },
 ]

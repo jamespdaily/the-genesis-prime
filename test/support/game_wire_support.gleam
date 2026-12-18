@@ -872,6 +872,24 @@ pub fn players_placed(
   })
 }
 
+/// The unit id of the one static object the 0x262s among the frames create (the one station or
+/// chair of the planted spawn beside the player).
+pub fn only_object_unit(frames frames: List(Frame)) -> Int {
+  let assert [unit_id] =
+    list.filter_map(frames, fn(frame) {
+      case frame.message_id == 0x0262 {
+        False -> Error(Nil)
+        True ->
+          case game_client.created_unit(body: frame.body) {
+            Ok(game_client.ObjectCreated(unit_id:, ..)) -> Ok(unit_id)
+            _ -> Error(Nil)
+          }
+      }
+    })
+    as "opcode.0x262: the entry creates the one object unit for the player beside it"
+  unit_id
+}
+
 pub fn is_near(
   left left: #(Float, Float, Float),
   right right: #(Float, Float, Float),

@@ -14,8 +14,8 @@
 ////   the 0x07EA path), the stand on death, the refusal of a second sit and that a move does
 ////   not stand the player.
 //// - The rows (the fixture): Creature2 57200 and 57201 (activationFlags 0x200000 and more,
-////   faction 219, Friendly to both player factions) are chairs; 19938 (Crafting Trainer
-////   Thorpe, activationFlags 0) is not. The CCStates rows whose flags hold bit 2 are 0, 1, 2,
+////   faction 219, Friendly to both player factions) are chairs; 56722 (Weapons Crafting
+////   Station, faction 219, activationFlags 0) is not. The CCStates rows whose flags hold bit 2 are 0, 1, 2,
 ////   7, 8, 12, 16, 17, 18, 19 and 26; the other 17 of the 28 rows do not.
 
 import genesis_prime/character/character.{type State}
@@ -45,8 +45,8 @@ const chair = 57_200
 /// Creature2 57201: a second chair.
 const another_chair = 57_201
 
-/// Creature2 19938, Crafting Trainer Thorpe: activationFlags 0.
-const no_chair = 19_938
+/// Creature2 56722, a Weapons Crafting Station of faction 219: activationFlags 0.
+const no_chair = 56_722
 
 /// The unit the chair is in a picture (`trainers.unit`).
 const chair_unit = 40

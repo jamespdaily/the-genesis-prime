@@ -35,7 +35,7 @@ pub fn encode(message: EmoteRequest) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned("seed", message.seed, 32)
   |> bit_stream.write_unsigned("target_unit_id", message.target_unit_id, 32)
   |> bit_stream.write_unsigned("has_target", message.has_target, 1)
-  |> bit_stream.write_unsigned("silent", message.silent, 9)
+  |> bit_stream.write_unsigned("silent", message.silent, 1)
   |> bit_stream.finish
 }
 
@@ -49,7 +49,7 @@ pub fn decode(body: BitArray) -> Result(EmoteRequest, DecodeError) {
     32,
   ))
   use #(has_target, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(silent, reader) <- result.try(bit_stream.read_unsigned(reader, 9))
+  use #(silent, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(EmoteRequest(emote_id:, seed:, target_unit_id:, has_target:, silent:))
 }

@@ -266,13 +266,17 @@ pub fn carried(
         player_life.GoToHolocrypt -> #(entered, written, True)
         player_life.TellMap(alive:) -> #(
           entered,
-          list.append(written, [
-            out.TellMap(
-              request: connection_exchange.AskGame(exchange.TellLifeChanged(
-                unit: entered.address,
-                alive:,
-              )),
-            ),
+          list.flatten([
+            written,
+            [
+              out.TellMap(
+                request: connection_exchange.AskGame(exchange.TellLifeChanged(
+                  unit: entered.address,
+                  alive:,
+                )),
+              ),
+            ],
+            died_told(entered:, unit_settings:, now:, alive:),
           ]),
           to_the_holocrypt,
         )
@@ -312,6 +316,30 @@ pub fn carried(
     list.flatten([written, resource_written, sprint_written, fired]),
     to_the_holocrypt,
   )
+}
+
+/// The character is told the unit died when the life change is a death, so it can end what only a
+/// living player holds (the seat).
+fn died_told(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  alive alive: Bool,
+) -> List(Out) {
+  case alive {
+    True -> []
+    False -> [
+      out.ToCharacter(message: character_message.Event(
+        from: entered.address,
+        facts: unit_state.event_facts_of(
+          entered:,
+          tables: unit_settings.tables,
+          now:,
+        ),
+        event: character_message.Died,
+      )),
+    ]
+  }
 }
 
 /// A blow of a creature on the player, as the cast rule's `blow_taken` carries it: the

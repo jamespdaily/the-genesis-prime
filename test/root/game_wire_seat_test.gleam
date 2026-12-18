@@ -16,6 +16,7 @@ import bots/bot_frames
 import bots/game_client
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/emote_request.{EmoteRequest}
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_seat_set.{UnitSeatSet}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
@@ -23,7 +24,9 @@ import pog
 import support/character_support
 import support/character_tables
 import support/driven_time
-import support/game_wire_support.{await_settled, read_settled, send_play}
+import support/game_wire_support.{
+  await_settled, only_object_unit, read_settled, send_play,
+}
 import support/login_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -51,23 +54,6 @@ fn own_unit(frames frames: List(Frame)) -> Int {
       }
     })
     as "opcode.0x262: the entry creates the player's own unit once"
-  unit_id
-}
-
-/// The unit id of the static object the entry's 0x262 create: the one chair of the spawn.
-fn chair_unit(frames frames: List(Frame)) -> Int {
-  let assert [unit_id] =
-    list.filter_map(frames, fn(frame) {
-      case frame.message_id == 0x0262 {
-        False -> Error(Nil)
-        True ->
-          case game_client.created_unit(body: frame.body) {
-            Ok(game_client.ObjectCreated(unit_id:, ..)) -> Ok(unit_id)
-            _ -> Error(Nil)
-          }
-      }
-    })
-    as "opcode.0x262: the entry creates the one chair unit for the player beside it"
   unit_id
 }
 
@@ -106,7 +92,17 @@ pub fn seat_whole_server_sit_and_stand_test() -> Nil {
   let #(settled, have) = read_settled(time:, game:, have:)
   let seen = list.append(entry, settled)
   let player = own_unit(frames: seen)
-  let chair = chair_unit(frames: seen)
+  let chair = only_object_unit(frames: seen)
+  // The client's terrain is loaded (the stay's first 0xF2): only then does the unit count as moved
+  // by the client, which the sit needs (`unit.0xd50`).
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1001))
+    as "the 0x00F2 encodes"
+  game_client.send_world(
+    game:,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
   let assert Ok(sit) =
     chair_sit_request.encode(ChairSitRequest(
       chair_unit_id: chair,
