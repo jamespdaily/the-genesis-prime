@@ -137,7 +137,6 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/spell4
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/address/unit_address
@@ -1063,10 +1062,11 @@ pub fn caster_of(
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
-    charges_of: fn(spell4_id) {
-      spell4.get(tables:, id: spell4_id)
-      |> option.from_result
-      |> option.then(ability_charges.of_row)
+    charges_of: fn(base) {
+      let tier =
+        list.key_find(entered.copies.bars.held_tiers, base)
+        |> result.unwrap(1)
+      ability_charges.at_tier(tables:, base:, tier:)
     },
   )
 }

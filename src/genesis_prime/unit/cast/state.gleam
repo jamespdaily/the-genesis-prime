@@ -152,10 +152,11 @@ pub type Caster {
     /// Whether the player holds a bind point: the Recall frame shows its button, and the
     /// client sends a press of the Recall Ability item, only then (`lua.RecallFrame`).
     bind_held: Bool,
-    /// The charge data of a Spell4 row of an ability, which the row's Spell4 columns
-    /// abilityChargeCount, abilityRechargeTime and abilityRechargeCount give (none for a
-    /// row with none, an id with no row): the tier the player plays decides it.
-    charges_of: fn(Spell4Id) -> Option(ability_charges.Charges),
+    /// The charge data of the Spell4 row an ability base is held at, which the row's
+    /// columns abilityChargeCount, abilityRechargeTime and abilityRechargeCount give (none
+    /// for a row with none and a base with no row): the tier the player holds decides it, as
+    /// it does for the client (`ability_charges.at_tier`).
+    charges_of: fn(Spell4BaseId) -> Option(ability_charges.Charges),
   )
 }
 

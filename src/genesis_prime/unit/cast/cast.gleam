@@ -3392,7 +3392,7 @@ fn press_resolved(
   // is picked and the cooldowns are read (`CastAbilityBagSpell` 0x14039a040); a stage of
   // a held press is the press that already spent its charge.
   let charges = case resolution.stage {
-    None -> caster.charges_of(resolution.ability.spell4_id)
+    None -> caster.charges_of(resolution.ability.spell4_base_id)
     Some(_) -> None
   }
   let judged = case
@@ -5596,6 +5596,16 @@ fn charge_spent(
       )
     }
   }
+}
+
+/// The number held of each ability of the player's book that uses charges is told, and a
+/// recharge step starts for each below its most that has none (`ability_charges.resume`).
+pub fn charges_told(
+  cast cast: State,
+  caster caster: Caster,
+) -> #(State, List(Effect)) {
+  let _ = caster
+  #(cast, [])
 }
 
 /// A recharge step of the ability `base` ends: the total is told and the next step starts

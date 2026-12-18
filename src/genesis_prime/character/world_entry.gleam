@@ -229,6 +229,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type Character, type CharacterId,
 }
 import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/combat/ability_charges.{type Book}
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/item_frame
@@ -458,6 +459,9 @@ pub type Origin {
     report_seq: Int,
     unrelayed_logged: Set(Int),
     sprint_setting: Int,
+    /// The charges the connection's last unit left (`unit_carried`), which a join from inside
+    /// the world takes on.
+    charges: Book,
     /// The base seed of the unit's random stream: the connection's own, from which the unit
     /// derives its stream for its stay (`unit/state` `stream_label`).
     seed: BitArray,
@@ -636,6 +640,10 @@ fn unit_start_of(
     report_seq: origin.report_seq,
     unrelayed_logged: origin.unrelayed_logged,
     sprint_setting: origin.sprint_setting,
+    charges: case arrival_of(entry:) {
+      ArrivesFromWorld -> origin.charges
+      ArrivesFromPlay -> ability_charges.new()
+    },
     seed: origin.seed,
     stay: origin.stay,
   )

@@ -21,7 +21,6 @@ import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/combat/ability_charges.{
   type Book, type Charges, Charges, StartStep, Tell,
 }
-import genesis_prime/unit/cast/state as cast_state
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -224,14 +223,90 @@ pub fn a_recharge_count_of_zero_never_recharges_test() -> Nil {
     as "the ten charges, once spent, stay spent"
 }
 
-pub fn held_charges_are_not_saved_across_a_relog_test() -> Nil {
+/// A map change carries the numbers held and runs the recharge again: the next stay's
+/// timers start empty, so the book that is left has no step running and `resume` starts
+/// one for each ability below its most.
+pub fn a_settled_book_keeps_the_numbers_and_resume_starts_the_step_again_test() -> Nil {
   use <- owned_test.run(5000)
   let charges = two_of_one()
-  let none = spent(book: ability_charges.new(), times: 2, charges:)
-  assert ability_charges.held(book: none, base:, charges:) == 0
-  // A relog builds the connection's cast state again (`cast_state.new`), which the
-  // character's save does not touch: nothing of the charges is kept.
-  let relogged = cast_state.new()
-  assert ability_charges.held(book: relogged.charges, base:, charges:) == 2
-    as "a player who enters holds the most of each ability, as the client's book fill gives it"
+  let #(running, _) =
+    ability_charges.spend(book: ability_charges.new(), base:, charges:)
+  let #(running, _) = ability_charges.spend(book: running, base:, charges:)
+  assert ability_charges.held(book: running, base:, charges:) == 0
+  let carried = ability_charges.settled(book: running)
+  assert ability_charges.held(book: carried, base:, charges:) == 0
+    as "the number held crosses the map change"
+  let #(carried, effects) =
+    ability_charges.resume(book: carried, base:, charges:)
+  assert effects == [Tell(base:, held: 0), StartStep(base:, after_ms: 10_000)]
+    as "the client is told none and a step of the row's time starts, since none runs in the new stay"
+  let #(_, ended) = ability_charges.step_ended(book: carried, base:, charges:)
+  assert ended == [Tell(base:, held: 1), StartStep(base:, after_ms: 10_000)]
+    as "the step the resume started gives one back and the next starts"
+}
+
+/// A base the book does not hold yet is at its most (`AddAbilityBookEntry` 0x1403ba550), and
+/// the client is told so: its own count at an entry or after a tier change can differ.
+pub fn a_resume_of_an_ability_at_its_most_tells_the_most_and_starts_no_step_test() -> Nil {
+  use <- owned_test.run(5000)
+  let charges = three_of_one()
+  let #(book, effects) =
+    ability_charges.resume(book: ability_charges.new(), base:, charges:)
+  assert effects == [Tell(base:, held: 3)]
+  assert ability_charges.held(book:, base:, charges:) == 3
+}
+
+pub fn a_resume_while_a_step_runs_tells_the_number_and_starts_no_second_step_test() -> Nil {
+  use <- owned_test.run(5000)
+  let charges = two_of_one()
+  let #(book, _) =
+    ability_charges.spend(book: ability_charges.new(), base:, charges:)
+  let #(book, effects) = ability_charges.resume(book:, base:, charges:)
+  assert effects == [Tell(base:, held: 1)]
+    as "the step the spend started runs on: one more would give charges twice"
+  let #(_, ended) = ability_charges.step_ended(book:, base:, charges:)
+  assert ended == [Tell(base:, held: 2)] as "and it ends once, at the most"
+}
+
+/// A tier change that lowers the most: the number told and kept is the capped one, so a
+/// later tier with a higher most does not give back charges the client never held.
+pub fn a_resume_under_a_lower_most_tells_and_keeps_the_capped_number_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(book, _) =
+    ability_charges.resume(
+      book: ability_charges.new(),
+      base:,
+      charges: three_of_one(),
+    )
+  let #(book, effects) =
+    ability_charges.resume(book:, base:, charges: two_of_one())
+  assert effects == [Tell(base:, held: 2)]
+  let #(book, effects) =
+    ability_charges.resume(book:, base:, charges: three_of_one())
+  assert effects == [Tell(base:, held: 2), StartStep(base:, after_ms: 8000)]
+    as "the capped number is what is held, so the higher tier starts below its most with a step"
+  assert ability_charges.held(book:, base:, charges: three_of_one()) == 2
+}
+
+pub fn a_resume_of_a_row_that_cannot_recharge_starts_no_step_test() -> Nil {
+  use <- owned_test.run(5000)
+  let charges = Charges(most: 10, recharge_ms: 0, recharge_count: 0)
+  let #(book, _) =
+    ability_charges.spend(book: ability_charges.new(), base:, charges:)
+  let #(_, effects) = ability_charges.resume(book:, base:, charges:)
+  assert effects == [Tell(base:, held: 9)]
+}
+
+/// The row of the tier the step ends at has no charge data: no step runs on, and a later
+/// resume starts one again.
+pub fn a_dropped_step_runs_no_more_and_a_later_resume_starts_one_test() -> Nil {
+  use <- owned_test.run(5000)
+  let charges = two_of_one()
+  let #(book, _) =
+    ability_charges.spend(book: ability_charges.new(), base:, charges:)
+  let book = ability_charges.step_dropped(book:, base:)
+  let #(_, ended) = ability_charges.step_ended(book:, base:, charges:)
+  assert ended == [] as "no step runs, so none ends"
+  let #(_, effects) = ability_charges.resume(book:, base:, charges:)
+  assert effects == [Tell(base:, held: 1), StartStep(base:, after_ms: 10_000)]
 }

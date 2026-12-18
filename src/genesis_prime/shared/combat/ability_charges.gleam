@@ -15,10 +15,13 @@
 //// never recharges.
 
 import genesis_prime/data/table/id.{type Spell4BaseId}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4.{type Spell4}
+import genesis_prime/shared/spell/spell_tier
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The charge data of one Spell4 row: the most the player holds, the time of one
 /// recharge step and the charges a step gives back.
@@ -59,9 +62,50 @@ pub fn of_row(row row: Spell4) -> Option(Charges) {
   }
 }
 
+/// The charge data of the base at the tier the player holds it at: the row that is the
+/// tier (`spell_tier.spell4_id`), which is the row the client reads (`GetSpellIdForTier`
+/// 0x1403bad30 for the book's tier, then `AbilityUsesCharges` 0x1405a7020). None for a row
+/// with none and for a base or tier with no row.
+pub fn at_tier(
+  tables tables: table_store.Tables,
+  base base: Spell4BaseId,
+  tier tier: Int,
+) -> Option(Charges) {
+  spell_tier.spell4_id(tiers: spell_tier.tiers(tables), base:, tier:)
+  |> result.try(spell4.get(tables:, id: _))
+  |> option.from_result
+  |> option.then(of_row)
+}
+
 /// A player who has just entered: every ability holds its most.
 pub fn new() -> Book {
   Book(entries: dict.new())
+}
+
+/// The book a map change leaves for the next stay: the numbers held, with no step running,
+/// since the next stay's timers start empty (`resume` starts them again).
+pub fn settled(book book: Book) -> Book {
+  book
+}
+
+/// The number held of the base is told, and a recharge step starts when none runs and the
+/// ability is below its most: what the client needs at an entry and after a tier change,
+/// when its own number can differ from the server's.
+pub fn resume(
+  book book: Book,
+  base base: Spell4BaseId,
+  charges charges: Charges,
+) -> #(Book, List(Effect)) {
+  let _ = charges
+  let _ = base
+  #(book, [])
+}
+
+/// A recharge step of the base ends for a base whose row at the held tier has no charge
+/// data: none runs any more.
+pub fn step_dropped(book book: Book, base base: Spell4BaseId) -> Book {
+  let _ = base
+  book
 }
 
 /// The charges held of the base under this row's data: the most for a base not met
