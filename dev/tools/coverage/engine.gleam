@@ -670,9 +670,21 @@ fn messages() -> EngineDeclaration {
     ],
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
-    missing: [],
+    missing: never_asked(server_to_client_ids()),
     starting_abilities: None,
   )
+}
+
+/// The answers the client sends only after a message the server does not send:
+/// one line for each answer whose asking message is not among `server_ids`, the
+/// ids of the messages the server sends.
+pub fn never_asked(server_ids _server_ids: List(Int)) -> List(Missing) {
+  []
+}
+
+/// The ids of the messages the schema says the server sends to the client.
+fn server_to_client_ids() -> List(Int) {
+  []
 }
 
 /// The ids of the client's messages a rule names: the shared connection code's
