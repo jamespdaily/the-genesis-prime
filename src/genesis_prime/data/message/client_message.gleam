@@ -62,6 +62,9 @@ import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
+}
 import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
 import genesis_prime/data/message/friendship_add_by_identity.{
   type FriendshipAddByIdentity,
@@ -297,6 +300,7 @@ pub type ClientMessage {
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
   RandomRollRequest(message: RandomRollRequest)
+  FlightPurchaseRequest(message: FlightPurchaseRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -615,6 +619,13 @@ pub fn decode(
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
     0x071B ->
       decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
+    0x00FF ->
+      decoded(
+        body,
+        message_id,
+        flight_purchase_request.decode,
+        FlightPurchaseRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -748,6 +759,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
     RandomRollRequest(message:) -> random_roll_request.encode(message)
+    FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
   }
 }
 
@@ -872,6 +884,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
     RandomRollRequest(..) -> random_roll_request.message_id
+    FlightPurchaseRequest(..) -> flight_purchase_request.message_id
   }
 }
 
@@ -996,6 +1009,7 @@ pub fn name(message: ClientMessage) -> String {
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"
     RandomRollRequest(..) -> "random_roll_request"
+    FlightPurchaseRequest(..) -> "flight_purchase_request"
   }
 }
 

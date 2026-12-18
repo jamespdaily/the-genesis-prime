@@ -24,6 +24,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/daily_login
+import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
@@ -135,6 +136,7 @@ pub fn registry() -> List(Entry) {
     rotation_essence_reward.gaps(),
     reward_rotation.gaps(),
     currency.gaps(),
+    flight_purchase.gaps(),
     communicator.gaps(),
     objective.gaps(),
     prerequisite.gaps(),

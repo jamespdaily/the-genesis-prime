@@ -303,6 +303,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ))
     client_message.RandomRollRequest(message: request) ->
       ByCharacter(character.Roll(request:))
+    client_message.FlightPurchaseRequest(message: request) ->
+      ByCharacter(character.FlightPurchase(request:))
     client_message.FriendshipAddRequest(message:) ->
       ByCharacter(character.Friendship(asked: friendship.AddByName(message:)))
     client_message.FriendshipRemoveByIdentity(message:) ->

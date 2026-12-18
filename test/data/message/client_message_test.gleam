@@ -50,6 +50,7 @@ import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
+import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
 import genesis_prime/data/message/frame_time_report.{FrameTimeReport}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
@@ -465,6 +466,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
     #(
       0x078E,
       client_message.TitleShowRequest(message: TitleShowRequest(title_id: 12)),
+    ),
+    #(
+      0x00FF,
+      client_message.FlightPurchaseRequest(
+        message: FlightPurchaseRequest(route_ids: [3, 4]),
+      ),
     ),
     #(
       0x07CC,

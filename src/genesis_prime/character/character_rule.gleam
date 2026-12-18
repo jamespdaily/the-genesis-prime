@@ -183,6 +183,9 @@ import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
+}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -529,6 +532,7 @@ fn sent_by(
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
     | character_message.RollRequested(..)
+    | character_message.FlightPurchased(..)
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
@@ -736,6 +740,8 @@ fn taken(
       rotation_asked(state:, rules:, now:, content_type:)
     character_message.RollRequested(request:, own_realm:) ->
       roll_requested(state:, request:, own_realm:)
+    character_message.FlightPurchased(request:) ->
+      flight_purchased(state:, rules:, request:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->
@@ -2348,6 +2354,8 @@ fn forwarded(
       panic as "the salvage request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
       panic as "the rotation request is the character's own and is not forwarded by the unit"
+    intent_character.FlightPurchase(..) ->
+      panic as "the flight purchase request is the character's own and is not forwarded by the unit"
     intent_character.Roll(..) ->
       panic as "the random roll request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->
@@ -4303,6 +4311,15 @@ fn drawn(
     Some(character.Rolling(waiting: character.WaitingRoll(realm:, range:), ..)) ->
       roll_drawn(state: State(..state, rolling: None), realm:, range:, entropy:)
   }
+}
+
+/// The player's flight purchase or shuttle request.
+fn flight_purchased(
+  state state: State,
+  rules _rules: Rules,
+  request _request: FlightPurchaseRequest,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// The player's random roll: a request the client would not send is logged and dropped, and any
