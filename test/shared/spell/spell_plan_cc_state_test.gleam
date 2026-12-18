@@ -20,12 +20,12 @@
 ////   them too, and the caster's own come from the casts it holds (`Caster.restrictions`), so
 ////   each producer of a gate holds the table the client's evaluator reads.
 
-import genesis_prime/shared/quest/prerequisite.{Fails, Passes, Subject}
+import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
 import genesis_prime/shared/spell/spell_plan.{
   Always, GatedOnCaster, GatedOnTarget,
 }
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import gleam/result
 import shared/quest/prerequisite_support as support
 import support/client_tables
@@ -166,9 +166,9 @@ pub fn a_caster_cc_state_gate_is_accepted_test() -> Nil {
   let assert GatedOnCaster(gates: [gate]) = control.condition
     as "Spell4Effects.99347 is behind one caster apply prerequisite only"
   let caster_with = fn(states) {
-    Subject(
-      ..support.holding(held: [], second_unit: None),
-      cc_states: Some(states),
+    prerequisite.with_cc_states(
+      subject: support.holding(held: [], second_unit: None),
+      cc_states: states,
     )
   }
   assert prerequisite.check(prerequisite: gate, subject: caster_with([2]))

@@ -240,7 +240,7 @@ pub fn a_cooldown_of_the_spell_refuses_the_next_combat_sprint_press_test() -> Ni
     as "and lets the press through when it is over"
 }
 
-pub fn the_press_checks_its_caster_gates_but_the_verdict_of_1316_is_not_built_which_the_sprint_gap_states_test() -> Nil {
+pub fn the_verdict_of_1316_is_decided_with_its_target_gate_test() -> Nil {
   use <- owned_test.run(60_000)
   let caster = holding(class_id: 1, energy: full)
   assert case
@@ -254,12 +254,12 @@ pub fn the_press_checks_its_caster_gates_but_the_verdict_of_1316_is_not_built_wh
       level_refusal: None,
     )
   {
-    cast_state.NotBuilt(..) -> True
+    cast_state.Accept(..) -> True
     _ -> False
   }
-    as "a normal press of 1316 is not built: its TargetCast prerequisite 35864 is type 56, which cast_tick.cast_conditions does not read (the gap `cast_cost.gaps` lists for the combat sprint)"
+    as "a press of 1316 is decided: its TargetCast prerequisite 35864 is type 56, which cast_tick.cast_conditions reads on the caster's own unit, and a player that holds no state passes it"
   assert result.is_ok(pressed(state: cast_state.new(), caster:, at: 1000))
-    as "so the key frame's press runs the verdict without that column, and starts the cast"
+    as "so the key frame's press starts the cast"
 }
 
 pub fn a_combat_sprint_is_refused_while_the_player_holds_disable_test() -> Nil {

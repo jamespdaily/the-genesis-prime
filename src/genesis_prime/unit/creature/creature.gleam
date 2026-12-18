@@ -1982,7 +1982,7 @@ fn creature_facts(
     )),
     caster:,
     dead: creature_life.is_dead(life: state.life),
-    cc_states: [],
+    cc_states: creature_control.state_numbers(state: state.control),
   )
 }
 

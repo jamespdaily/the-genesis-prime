@@ -17,6 +17,7 @@
 ////   tick (`FindProxyTickUnits`), `Spell4Effects.effectType.26.periodic`.
 
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
 }
@@ -55,6 +56,7 @@ import genesis_prime/unit/cast/state.{
   StartHeld, Starts, State, StateEnd, StrikeWithBlow, TargetModifierStart,
   TellHeal, Tick, TickAsked, TickStrike, TickingOn, UnitSide, WindowEnd,
 } as cast_state
+import genesis_prime/unit/sight/held_state
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -1734,7 +1736,10 @@ pub fn subject_of(
     difficulty: None,
     stealthed: Some(cast_state.stealthed(cast:)),
     dead: Some(caster.dead),
-    cc_states: None,
+    cc_states: Some(
+      dict.values(cast.restrictions)
+      |> list.map(fn(held) { crowd_control_state.to_value(held.state) }),
+    ),
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([
@@ -1824,15 +1829,32 @@ pub fn struck_subject(
         ),
       )
       |> prerequisite.with_death(dead: !player.alive)
+      |> prerequisite.with_cc_states(cc_states: held_state.numbers(
+        held: player.held,
+      ))
     Error(Nil) ->
       case dict.get(caster.creatures_dead, primary_target) {
         Ok(dead) -> prerequisite.with_death(subject: struck, dead:)
         Error(Nil) -> struck
       }
+      |> with_creature_states(caster:, unit_id: primary_target)
   }
   case dict.get(indexes, primary_target) {
     Ok(index) -> prerequisite.counting(subject: struck, checklist_index: index)
     Error(Nil) -> struck
+  }
+}
+
+/// The subject with the crowd-control states the caster's picture holds of the creature, when
+/// it holds the creature.
+fn with_creature_states(
+  subject subject: prerequisite.Subject,
+  caster caster: Caster,
+  unit_id unit_id: Int,
+) -> prerequisite.Subject {
+  case dict.get(caster.creatures_held, unit_id) {
+    Ok(cc_states) -> prerequisite.with_cc_states(subject:, cc_states:)
+    Error(Nil) -> subject
   }
 }
 

@@ -798,6 +798,10 @@ pub const creature_class_id = 23
 /// (`opcode.0x262.absent_stats`).
 const breath_maximum = 100.0
 
+/// The entries of a unit's crowd-control table (`Unit.CodeEnumCCState` has 28 values); a value
+/// of this or more reads as an entry that is not set (`0x1404a2100` case 56).
+const crowd_control_state_count = 28
+
 /// The subject of a creature that checks a gate of a strike it was told: the creature first,
 /// with `facts`, and the caster second. The creature's vitals are its health (1) and Interrupt
 /// Armor (20) from `facts`, a shield (3) of 0 and a breath (2) at the breath maximum, which
@@ -1480,6 +1484,8 @@ fn condition_of(
     1 -> UnitLevel(relation: relation_of(code: comparison), value:)
     177 -> TrueLevel(relation: relation_of(code: comparison), value:)
     12 -> DeathState(comparison: comparison_of(comparison), value:)
+    56 -> CcStateSet(comparison: comparison_of(comparison), value:)
+    77 -> AnyCcState(comparison: comparison_of(comparison))
     2 -> PlayerRace(comparison: comparison_of(comparison), value:)
     3 -> UnitClass(comparison: comparison_of(comparison), value:)
     26 -> InZone(comparison: comparison_of(comparison), value:)
@@ -1974,7 +1980,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    56 | 61 | 67 | 77 | 117 -> column_reading.Reads
+    61 | 67 | 117 -> column_reading.Reads
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
     24 -> open("What the bit set holds")
@@ -2478,8 +2484,14 @@ fn condition_decided(
       rolls,
       death_state_verdict(comparison:, value:, subject:),
     )
-    CcStateSet(..) -> #(rolls, NotRead(prerequisite_type: 56))
-    AnyCcState(..) -> #(rolls, NotRead(prerequisite_type: 77))
+    CcStateSet(comparison:, value:) -> #(
+      rolls,
+      cc_state_verdict(comparison:, value: Some(value), subject:),
+    )
+    AnyCcState(comparison:) -> #(
+      rolls,
+      cc_state_verdict(comparison:, value: None, subject:),
+    )
     PlayerRace(comparison:, value:) -> #(rolls, case subject.player {
       Some(player) ->
         equality_verdict(
@@ -3002,6 +3014,29 @@ fn death_state_verdict(
   }
 }
 
+/// The verdict of a crowd-control state condition: type 56 (`value` is `Some`) asks whether
+/// entry `value` of the subject's 28-entry table is set, type 77 (`value` is `None`) whether
+/// any entry is; comparison 1 passes when it is set, 2 when it is not, any other fails, and
+/// a value of 28 or more is an entry that is not set (`Prerequisite.prerequisiteTypeId.56`,
+/// `Prerequisite.prerequisiteTypeId.77`, `0x14045d440.count`). A subject that holds no table
+/// is `NotRead`.
+fn cc_state_verdict(
+  comparison comparison: Comparison,
+  value value: Option(Int),
+  subject subject: Subject,
+) -> Verdict {
+  case subject.cc_states, value {
+    None, Some(_) -> NotRead(prerequisite_type: 56)
+    None, None -> NotRead(prerequisite_type: 77)
+    Some(states), Some(value) ->
+      equality_verdict(
+        comparison:,
+        equal: value < crowd_control_state_count && list.contains(states, value),
+      )
+    Some(states), None -> equality_verdict(comparison:, equal: states != [])
+  }
+}
+
 /// Type 116's verdict: comparison 1 passes for a stealthed subject and 2 for one that is
 /// not, any other fails, and a subject that holds no stealth is `NotRead(116)`
 /// (`Prerequisite.prerequisiteTypeId.116`).
@@ -3253,6 +3288,18 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "a unit of type 23 (a ghost) that is not a dead player's own, which the client's check of type 12 counts as dead: the server holds one dead flag for each player and each creature, and reads none for another unit",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the crowd-control states a player's own unit holds (types 56 and 77): the unit holds only the states its own casts put on it (a CCStateSet row aimed at the caster); the server has no source for a state a creature or another player puts on a player's own unit, so a gate on the caster reads those states alone",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "when a crowd-control state is counted (types 56 and 77): the server reads a state as held from the moment its rule applies it, while the client counts it after message 0x87f and the CCStateSet effect have both arrived, and never counts a state whose effect has a delay above 0; a gate checked between the two moments reads the server's",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the crowd-control states of a unit the caster's picture does not hold (types 56 and 77): there is no table to read, so a gate on such a unit is not read",
     ),
   ]
 }

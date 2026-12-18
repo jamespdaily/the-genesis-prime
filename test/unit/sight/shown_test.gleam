@@ -647,7 +647,7 @@ pub fn an_entry_stays_set_until_every_hold_of_the_state_ends_test() -> Nil {
   use <- owned_test.run(5000)
   // Entry `value` of the client's table counts the effects that hold the state and is set while
   // above 0 (`0x14045d440.count`); a 0x880 lowers it by one (`0x14045d9c0`). The picture keeps
-  // one `held` row per 0x87f, so two holds of Stun (state 6, instance ids 1 and 2) end one at a
+  // one `held` row per 0x87f, so two holds of Stun (state 0, instance ids 1 and 2) end one at a
   // time.
   let twice = fn(picture, unit_id) {
     picture
@@ -662,10 +662,10 @@ pub fn an_entry_stays_set_until_every_hold_of_the_state_ends_test() -> Nil {
       instance_id: 2,
     )
   }
-  let stunned = fn(numbers) { gate_on(numbers:, condition: #(56, 1, 0, 6)) }
+  let stunned = fn(numbers) { gate_on(numbers:, condition: #(56, 1, 0, 0)) }
   // The creature at unit 1.
   let both = twice(picture(), 1)
-  assert dict.get(shown.held_creatures_of(picture: both), 1) == Ok([6, 6])
+  assert dict.get(shown.held_creatures_of(picture: both), 1) == Ok([0, 0])
     as "a creature held twice by Stun holds the state under two entries of its list"
   let one = shown.with_held_ended(picture: both, unit_id: 1, instance_id: 1)
   let assert Ok(left) = dict.get(shown.held_creatures_of(picture: one), 1)
@@ -677,7 +677,7 @@ pub fn an_entry_stays_set_until_every_hold_of_the_state_ends_test() -> Nil {
     as "the second 0x880 leaves the state not set"
   // The player at unit 3.
   let assert Ok(ShownPlayer(state: player)) = dict.get(twice(picture(), 3), 3)
-  assert held_state.numbers(held: player.held) == [6, 6]
+  assert held_state.numbers(held: player.held) == [0, 0]
     as "a player held twice by Stun holds the state under two entries"
   let assert Ok(ShownPlayer(state: player)) =
     dict.get(

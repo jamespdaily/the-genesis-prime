@@ -1185,7 +1185,7 @@ pub fn the_casters_subject_carries_the_states_its_own_casts_hold_test() -> Nil {
   assert prerequisite.check(prerequisite: not_snared, subject:)
     == prerequisite.Passes
     as "and the second"
-  let assert [#(row_end, 2500)] =
+  let assert [#(row_end, 2500), ..] =
     list.filter(support.started_timers(effects: pressed), fn(started) {
       started.1 == 2500
     })

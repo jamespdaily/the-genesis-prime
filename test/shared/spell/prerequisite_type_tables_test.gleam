@@ -930,9 +930,9 @@ fn decided_by_the_states(
   held held: List(Int),
 ) -> Nil {
   let subject =
-    prerequisite.Subject(
-      ..prerequisite_support.holding(held: [], second_unit: None),
-      cc_states: Some(held),
+    prerequisite.with_cc_states(
+      subject: prerequisite_support.holding(held: [], second_unit: None),
+      cc_states: held,
     )
   let set = case type_number {
     56 -> list.contains(held, value)
