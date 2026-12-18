@@ -25,6 +25,7 @@ import genesis_prime/character/interaction
 import genesis_prime/data/message/taxi_node_unlocked
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/player_faction.{
   type PlayerFaction, Dominion, Exile,
@@ -32,6 +33,7 @@ import genesis_prime/shared/unit/player_faction.{
 import gleam/int
 import gleam/list
 import gleam/set
+import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/fixture_tables
@@ -203,7 +205,9 @@ pub fn taxi_click_on_held_node_writes_nothing_test() -> Nil {
   assert written(outs:) == [] as "and writes nothing"
   assert driver.warnings(outs:) == [] as "and is not a warning"
   assert after.taxi_nodes == [1] as "the set is as it was"
-  // Kind 47 is what the client marks for a node it does not hold: a held node never gets it.
+  // The client may keep kind 47 on a unit already in view after the node is unlocked
+  // (`0x140479560.taxi_kinds` leaves open whether the unit is rebuilt), so a kind 47 click on a
+  // held node is taken as a no-op and logged at debug level, not as a client fault.
   let #(after, outs) =
     trainers.clicked(
       state: holding,
@@ -215,8 +219,11 @@ pub fn taxi_click_on_held_node_writes_nothing_test() -> Nil {
   assert path_support.asked(outs:) == []
     as "a kind 47 click on a held node asks nothing"
   assert written(outs:) == [] as "and writes nothing"
-  assert list.length(driver.warnings(outs:)) == 1
-    as "it is refused with one warning"
+  assert driver.warnings(outs:) == [] as "and is not a warning"
+  assert list.any(driver.logs(outs:), fn(line) {
+    line.0 == LogDebug && string.contains(line.1, "kind 47")
+  })
+    as "it is one debug line that names the kind"
   assert after.taxi_nodes == [1] as "the set is as it was"
 }
 
@@ -295,6 +302,41 @@ pub fn taxi_unlock_refuses_node_of_other_faction_test() -> Nil {
           })
       }
     },
+  )
+}
+
+pub fn taxi_click_of_kind_47_on_a_held_node_is_taken_as_a_debug_no_op_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Node 1 is held, so the client would mark kind 48, but may keep kind 47 on a unit in view.
+  let taken =
+    click(
+      tables: shared(),
+      creature_id: 23_382,
+      kind: new_node,
+      faction: Exile,
+      level: 1,
+      held: [1],
+      gap: 1.0,
+    )
+  let assert [interaction.Log(level: LogDebug, text:)] = taken.effects
+    as "the click is one debug line and no unlock"
+  assert string.contains(text, "kind 47") && string.contains(text, "node 1")
+    as "the line names the kind and the node"
+  assert taken.window == interaction.Closes as "nothing is held"
+  // A node the player does not hold that is open by its flag is not excused: the client marks 48
+  // for it from the start, so kind 47 stays a refusal.
+  assert_declined(
+    taken: click(
+      tables: shared(),
+      creature_id: 27_337,
+      kind: new_node,
+      faction: Exile,
+      level: 1,
+      held: [],
+      gap: 1.0,
+    ),
+    words: ["kind 47", "kind 48"],
+    why: "kind 47 on an open node the player does not hold",
   )
 }
 

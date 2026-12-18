@@ -44,6 +44,7 @@ pub fn taxi_unlock_writes_the_saved_set_as_one_list_at_entry_test() -> Nil {
       character: support.character(class: 4, faction: 166, level: 3),
       taxi_nodes: [],
     )
-  assert support.taxi_node_lists(frames: support.frames_of(effects: none)) == []
-    as "a character with no node is sent no 0x188: the client's set is empty at a play"
+  assert support.taxi_node_lists(frames: support.frames_of(effects: none))
+    == [TaxiNodesUnlocked(taxi_node_ids: [])]
+    as "a character with no node is sent one 0x188 with count 0: the client keeps its set for the whole run, so the last character's nodes would stay"
 }
