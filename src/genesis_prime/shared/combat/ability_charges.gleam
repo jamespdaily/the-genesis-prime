@@ -22,6 +22,7 @@ import genesis_prime/data/table/id.{type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4.{type Spell4}
 import genesis_prime/shared/spell/spell_tier
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -163,14 +164,28 @@ pub fn spend(
   }
 }
 
-/// A ModifyAbilityCharges give adds `count` charges to the base, up to the most.
+/// A ModifyAbilityCharges give adds `count` charges to the base, up to the most, and the
+/// number held is told. A rise cancels the running recharge step and starts a full new one
+/// while the ability is below its most, as the client's only writer of the count does
+/// (`SetAbilityCharges` 0x1405a6c90). A give that adds nothing (at the most, or a count
+/// below 1) changes and tells nothing, a guess: the client has no rule for a give that
+/// changes no number.
 pub fn give(
   book book: Book,
-  base _base: Spell4BaseId,
-  charges _charges: Charges,
-  count _count: Int,
+  base base: Spell4BaseId,
+  charges charges: Charges,
+  count count: Int,
 ) -> #(Book, List(Effect)) {
-  #(book, [])
+  let now = held(book:, base:, charges:)
+  let total = int.min(now + count, charges.most)
+  use <- bool.guard(when: total <= now, return: #(book, []))
+  let entry = entry_of(book:, base:, charges:)
+  let #(book, effects) =
+    told(book:, base:, charges:, held: total, running: False)
+  case entry.running {
+    True -> #(book, [CancelStep(base:), ..effects])
+    False -> #(book, effects)
+  }
 }
 
 /// A recharge step of the base ends: it gives the row's recharge count back, up to the

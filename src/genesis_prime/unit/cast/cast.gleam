@@ -59,7 +59,8 @@ import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
-  type Item2Id, type Spell4BaseId, type Spell4Id, Spell4EffectsId,
+  type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
+  Spell4EffectsId,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/platform/step/step.{
@@ -2354,6 +2355,7 @@ fn press_started(
       role:,
       spent: paid.spent,
       reserved:,
+      spending: None,
     )
   let #(cast, dropped) = dropping(cast)
   #(cast, list.flatten([taken, dropped, started]))
@@ -2869,6 +2871,7 @@ fn child_started(
         ),
         spent: None,
         reserved: [],
+        spending: None,
       )
   }
 }
@@ -3440,6 +3443,10 @@ fn press_resolved(
             cast_id: cast_state.next_cast_id(cast:, caster:),
           )
       }
+      let spending =
+        option.map(charges, fn(charges) {
+          #(resolution.ability.spell4_base_id, charges)
+        })
       let #(taken, reserved) = case cast_cost.pays_at_accept(spell:) {
         True -> #(cast_cost.paying(payments:), [])
         False -> #([], payments)
@@ -3464,6 +3471,7 @@ fn press_resolved(
             ),
             spent: paid.spent,
             reserved:,
+            spending:,
           )
         Some(index) ->
           start(
@@ -3478,16 +3486,10 @@ fn press_resolved(
             role: Stage(ability: resolution.ability, index:),
             spent: paid.spent,
             reserved:,
+            spending:,
           )
       }
-      let #(cast, charged) =
-        charge_spent(
-          cast:,
-          caster:,
-          base: resolution.ability.spell4_base_id,
-          charges:,
-        )
-      #(cast, list.flatten([taken, started, charged]))
+      #(cast, list.append(taken, started))
     }
     Refuse(result:) ->
       refused_press(
@@ -4894,6 +4896,7 @@ pub fn standing_changed(
         role: Passive(from:),
         spent: None,
         reserved: [],
+        spending: None,
       )
     #(cast, list.append(effects, started))
   })
@@ -5057,6 +5060,7 @@ fn own_cast_started(
     ),
     spent: None,
     reserved:,
+    spending: None,
   )
 }
 
@@ -5203,6 +5207,7 @@ fn start(
   role role: Role,
   spent spent: Option(Int),
   reserved reserved: List(Payment),
+  spending spending: Option(#(Spell4BaseId, Charges)),
 ) -> #(State, List(Effect)) {
   let id = cast_state.next_cast_id(cast:, caster:)
   let go_times = spell_plan.go_times_ms(spell:)
@@ -5310,7 +5315,7 @@ fn start(
         Child(counted_with:, ..) -> counted_with
         Base(..) | Stage(..) | Passive(..) -> WithNothing
       },
-      advance_rows_applied: set.new(),
+      rows_applied_once: set.new(),
       finish_due: False,
       goes_asked: 0,
       lands_spell: cast_proc.role_lands_spell(role:),
@@ -5398,6 +5403,8 @@ fn start(
       threshold_effects,
       timer_effects,
     ])
+  let #(cast, charged) = charge_spent(cast:, caster:, spending:)
+  let opening = list.append(opening, charged)
   case go_times {
     [0, ..] -> {
       let #(cast, going) = asked(cast:, caster:, now_ms:, cast_id: id, phase: 0)
@@ -5576,17 +5583,18 @@ fn window_ended(
   }
 }
 
-/// A cast of the ability `base` spends one of its charges, when it uses them: the number
-/// held is told and the recharge step starts (`ability_charges.spend`).
+/// A cast of an ability that uses charges spends one of them: the number held is told and
+/// the recharge step starts (`ability_charges.spend`). The cast's start tells it before its
+/// first go is asked, so a go that gives charges to the same ability meets the spent count
+/// and the client's last number is the one the server holds.
 fn charge_spent(
   cast cast: State,
   caster caster: Caster,
-  base base: Spell4BaseId,
-  charges charges: Option(Charges),
+  spending spending: Option(#(Spell4BaseId, Charges)),
 ) -> #(State, List(Effect)) {
-  case charges {
+  case spending {
     None -> #(cast, [])
-    Some(charges) -> {
+    Some(#(base, charges)) -> {
       let #(book, effects) =
         ability_charges.spend(book: cast.charges, base:, charges:)
       charge_effects(cast: State(..cast, charges: book), caster:, effects:)
@@ -5664,7 +5672,13 @@ fn charge_effects(
           cast_state.armed(cast:, due: ChargeStep(base:), after_ms:)
         #(cast, list.append(written, [start]))
       }
-      ability_charges.CancelStep(..) -> #(cast, written)
+      ability_charges.CancelStep(base: stopped) -> {
+        let #(cast, cancels) =
+          cast_state.cancel_timers(cast:, matching: fn(due) {
+            due == ChargeStep(base: stopped)
+          })
+        #(cast, list.append(written, cancels))
+      }
     }
   })
 }
@@ -6144,6 +6158,8 @@ fn go(
       }
       let #(cast, quest_advances) =
         quest_advances_armed(cast:, cast_id:, caster:, aimed:, live:)
+      let #(cast, charge_gives) =
+        charges_given(cast:, cast_id:, caster:, aimed:, live:)
       #(
         cast,
         list.flatten([
@@ -6175,6 +6191,7 @@ fn go(
           recalled,
           counted,
           quest_advances,
+          charge_gives,
           armed,
         ]),
       )
@@ -7029,9 +7046,8 @@ fn activation_counted_with(activating activating: Activating) -> AdvanceWith {
 /// of no delay in one `QuestAdvanced` for all of them, and the rows of one delay on a timer of
 /// that delay (`QuestAdvanceDue`), in the order the rows were reached. A row lands on the
 /// caster by its aim (`spell_plan.quest_advance_lands_on_the_caster`); any other advances nothing, since
-/// only the player's own quests advance. A row applies once per cast, at the first go that
-/// reaches it, so a row listed by every phase of a multi-go cast counts once
-/// (`Live.advance_rows_applied`). Nothing cancels a timer once the go has applied the rows: the
+/// only the player's own quests advance. A row applies once per cast (`applied_once`).
+/// Nothing cancels a timer once the go has applied the rows: the
 /// cast's end, the caster's death and a removal leave it, and it is lost with the connection.
 fn quest_advances_armed(
   cast cast: State,
@@ -7041,37 +7057,21 @@ fn quest_advances_armed(
   live live: Live,
 ) -> #(State, List(Effect)) {
   let with = live.counted_with
-  let rows =
+  let #(cast, rows) =
     cast_state.rows_reached(
       reached: aimed.reached,
       as_kind: spell_plan.as_quest_advance,
     )
     |> list.map(fn(found) { found.1 })
     |> list.filter(fn(row) {
-      !set.contains(live.advance_rows_applied, row.effect_id)
-      && spell_plan.quest_advance_lands_on_the_caster(
+      spell_plan.quest_advance_lands_on_the_caster(
         aim: row.aim,
         primary_target_is_caster: live.primary_target == caster.unit_id,
       )
     })
-  let cast = case dict.get(cast.casts, cast_id) {
-    Ok(held) ->
-      State(
-        ..cast,
-        casts: dict.insert(
-          cast.casts,
-          cast_id,
-          Live(
-            ..held,
-            advance_rows_applied: set.union(
-              held.advance_rows_applied,
-              set.from_list(list.map(rows, fn(row) { row.effect_id })),
-            ),
-          ),
-        ),
-      )
-    Error(Nil) -> cast
-  }
+    |> applied_once(cast:, cast_id:, live:, effect_id_of: fn(row) {
+      row.effect_id
+    })
   let delays =
     list.map(rows, fn(row) { row.delay_ms })
     |> list.unique
@@ -7098,6 +7098,91 @@ fn quest_advances_armed(
           )
         #(cast, list.append(effects, [start]))
       }
+    }
+  })
+}
+
+/// The rows of a go that the cast has not applied at an earlier go, recorded as applied: a
+/// QuestAdvanceObjective or ModifyAbilityCharges row listed by every phase of a multi-go
+/// cast applies once (`Live.rows_applied_once`). The mark is written to the cast's current
+/// `Live`, which an earlier step of the same go can have changed.
+fn applied_once(
+  rows rows: List(row),
+  cast cast: State,
+  cast_id cast_id: Int,
+  live live: Live,
+  effect_id_of effect_id_of: fn(row) -> Spell4EffectsId,
+) -> #(State, List(row)) {
+  let fresh =
+    list.filter(rows, fn(row) {
+      !set.contains(live.rows_applied_once, effect_id_of(row))
+    })
+  let cast = case dict.get(cast.casts, cast_id) {
+    Ok(held) ->
+      State(
+        ..cast,
+        casts: dict.insert(
+          cast.casts,
+          cast_id,
+          Live(
+            ..held,
+            rows_applied_once: set.union(
+              held.rows_applied_once,
+              set.from_list(list.map(fresh, effect_id_of)),
+            ),
+          ),
+        ),
+      )
+    Error(Nil) -> cast
+  }
+  #(cast, fresh)
+}
+
+/// The ModifyAbilityCharges rows a go applies to the caster: each gives its count to the
+/// ability of its base, and the number held is told (`ability_charges.give`). A row applies
+/// once per cast (`applied_once`), only for a base the caster's book holds and has charge
+/// data at its tier, and never in a creature's own activate cast, whose caster is the
+/// creature and which the client's apply (`0x1405da480`) gives no player's count to.
+fn charges_given(
+  cast cast: State,
+  cast_id cast_id: Int,
+  caster caster: Caster,
+  aimed aimed: Aimed,
+  live live: Live,
+) -> #(State, List(Effect)) {
+  use <- bool.guard(
+    when: case live.activation {
+      Some(Activating(by_item: False, ..)) -> True
+      Some(Activating(by_item: True, ..)) | None -> False
+    },
+    return: #(cast, []),
+  )
+  let #(cast, rows) =
+    cast_state.rows_reached(
+      reached: aimed.reached,
+      as_kind: spell_plan.as_charge_give,
+    )
+    |> list.map(fn(found) { found.1 })
+    |> list.filter(fn(row) { list.contains(caster.book, row.base) })
+    |> applied_once(cast:, cast_id:, live:, effect_id_of: fn(row) {
+      row.effect_id
+    })
+  list.fold(rows, #(cast, []), fn(so_far, row) {
+    let #(cast, written) = so_far
+    case caster.charges_of(row.base) {
+      Some(charges) if charges.most > 0 -> {
+        let #(book, effects) =
+          ability_charges.give(
+            book: cast.charges,
+            base: row.base,
+            charges:,
+            count: row.count,
+          )
+        let #(cast, more) =
+          charge_effects(cast: State(..cast, charges: book), caster:, effects:)
+        #(cast, list.append(written, more))
+      }
+      Some(_) | None -> #(cast, written)
     }
   })
 }

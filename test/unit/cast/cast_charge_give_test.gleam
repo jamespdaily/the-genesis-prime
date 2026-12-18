@@ -198,7 +198,12 @@ pub fn a_give_of_a_base_outside_the_book_changes_nothing_test() -> Nil {
   let rows = [give(effect_id: 1, base: assassinate, count: 3)]
   let state = spent_all(base: assassinate, charges: three())
   let outside =
-    cast_state.Caster(..support.caster(), charges_of: fn(_) { Some(three()) })
+    cast_state.Caster(..support.caster(), charges_of: fn(base) {
+      case base == assassinate {
+        True -> Some(three())
+        False -> None
+      }
+    })
   let #(after, effects) = pressed(spell: giving(rows:), caster: outside, state:)
   assert told(effects:) == []
     as "the client drops a 0x914 of a base its book does not hold, so none is written"
@@ -229,7 +234,12 @@ pub fn a_give_at_a_tier_with_no_charge_data_changes_nothing_test() -> Nil {
     cast_state.Caster(
       ..support.caster(),
       book: [base, ..support.caster().book],
-      charges_of: fn(_) { charges },
+      charges_of: fn(held) {
+        case held == base {
+          True -> charges
+          False -> None
+        }
+      },
     )
   }
   let rows = fn(base) { [give(effect_id: 1, base:, count: 1)] }
@@ -278,7 +288,13 @@ pub fn a_give_by_a_creature_caster_does_nothing_test() -> Nil {
   // the player.
   let caster =
     cast_state.Caster(
-      ..items.standing(level: 50, quests: quest_support.view_of(rows: [])),
+      ..items.standing(
+        level: 50,
+        quests: quest_support.view_of(rows: [
+          // The grenade's use needs its quest 4743 accepted.
+          quest_support.accepted(quest_id: 4743, progress: [0, 0, 0, 0]),
+        ]),
+      ),
       book: [assassinate, ..support.caster().book],
       charges_of: fn(_) { Some(three()) },
     )
@@ -365,15 +381,21 @@ pub fn a_give_applies_once_per_cast_test() -> Nil {
       from_ms: 1000,
       struck_of: fn(_) { [] },
     )
+  // The recharge steps that follow (10 000 ms apart) tell their own numbers; only the tells
+  // before the first of them belong to the gos.
+  let before_the_first_step =
+    list.filter(fired, fn(step) { step.0 < 10_000 + 1000 })
   assert list.flat_map(
-      [effects, ..list.map(fired, fn(step) { step.1 })],
+      [effects, ..list.map(before_the_first_step, fn(step) { step.1 })],
       fn(step) { told(effects: step) },
     )
     == [#(23_274, 1)]
     as "a give listed by both gos is given once, so 1 charge is held and told once"
+  assert list.length(before_the_first_step) >= 1
+    as "the second go ran inside that window"
   assert rule.held(book: state.charges, base: assassinate, charges: three())
-    == 1
-    as "not 2"
+    == 3
+    as "the steps that follow bring it back to the most"
 }
 
 pub fn a_caster_prerequisite_gates_a_give_test() -> Nil {

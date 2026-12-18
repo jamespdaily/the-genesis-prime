@@ -480,6 +480,11 @@ fn spell_effects() -> EngineDeclaration {
         fact_key: "Spell4Effects.effectType.84",
       ),
       Missing(
+        type_number: 90,
+        reason: "a row with dataBits02 not 0 raises the most only when it is listed in the caster's own go, and the client lowers it when the effect ends; the server lists none and keeps no bonus, since both such rows (147810, 147837) name a base with no charge data at any tier, where the client's readers ignore a bonus",
+        fact_key: "Spell4Effects.effectType.90",
+      ),
+      Missing(
         type_number: 95,
         reason: "rows aimed only at another unit or at the area (targetFlags 2 and 4), which the client draws no full-screen effect for: it draws one for the player's own unit alone",
         fact_key: "Spell4Effects.effectType.95",
@@ -505,13 +510,7 @@ fn spell_effects() -> EngineDeclaration {
         fact_key: "Spell4Effects.effectType.145",
       ),
     ],
-    missing: [
-      Missing(
-        type_number: 90,
-        reason: "needs an ability's charges changed by the effect: the server keeps the number held and sends it (0x0914), but no effect gives or takes charges",
-        fact_key: "Spell4Effects.effectType.90",
-      ),
-    ],
+    missing: [],
     starting_abilities: Some(starting_ability.effect_types),
   )
 }

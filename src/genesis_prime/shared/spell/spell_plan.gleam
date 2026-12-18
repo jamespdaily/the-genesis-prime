@@ -6283,12 +6283,48 @@ fn kind_reading(
       use <- when_reached(reaches:)
       quest_advance_reading(tables:, effect:)
     }
+    effect_kind.ChargeChange -> {
+      use <- when_reached(reaches:)
+      charge_change_reading(tables:, effect:)
+    }
     effect_kind.Immunity
     | effect_kind.SummonPet
     | effect_kind.GiveSchematic
-    | effect_kind.ChargeChange
     | effect_kind.Unread(..) -> Ok(LeftOut(why: TypeNotRead))
   }
+}
+
+/// A ModifyAbilityCharges row (`Spell4Effects.effectType.90`) as a `ChargeGive` on the caster,
+/// with the row's apply prerequisites read as a heal's are (`applied_condition_of`): left out
+/// with `ChargeBonusNotKept` when dataBits02 is not 0 (a lasting bonus to the most), `Held` when it
+/// has a delayTime (`held_while_delayed`). The base and the count are not looked up: a base with
+/// no charge data at the caster's tier changes nothing at run time.
+fn charge_change_reading(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  use <- bool.guard(
+    when: effect.data_bits02 != 0,
+    return: Ok(LeftOut(why: ChargeBonusNotKept)),
+  )
+  use condition <- result.map(applied_condition_of(
+    tables:,
+    effect:,
+    reach: OnlyTheCaster,
+  ))
+  Applied(
+    read_as(
+      ChargeGiveEffect(charge_give: ChargeGive(
+        effect_id: Spell4EffectsId(effect.id),
+        phase_flags: effect.phase_flags,
+        condition:,
+        tag: tag_of(effect:),
+        base: Spell4BaseId(effect.data_bits00),
+        count: effect.data_bits01,
+      )),
+    ),
+  )
+  |> held_while_delayed(effect:)
 }
 
 /// An NpcExecutionDelay row (`Spell4Effects.effectType.35`) as a `Delay` when it is aimed at

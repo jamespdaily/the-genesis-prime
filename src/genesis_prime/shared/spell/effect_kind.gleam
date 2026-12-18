@@ -190,6 +190,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     15 -> UnitState
     35 -> NpcExecutionDelay
     42 -> QuestAdvance
+    90 -> ChargeChange
     38 -> GiveSchematic
     65 -> Teleport
     other -> Unread(effect_type: other)
@@ -244,7 +245,7 @@ pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
 
 /// Whether a row of the effect type with these `targetFlags` is read: every row of a
 /// type `is_read` for, except that a PropertyConversion, CooldownModifier,
-/// Stealth, RemoveStealth, DisguiseOutfit or FullScreenEffect row is read only when its flags
+/// Stealth, RemoveStealth, DisguiseOutfit, FullScreenEffect or ChargeChange row is read only when its flags
 /// include the caster (bit 1, `Spell4Effects.targetFlags`), a Proc row only when they are the
 /// caster, the primary target or the area alone (1, 2 or 4: the units a Proc row is held by,
 /// `spell_plan.ProcHolder`), a PropertyModifier or
