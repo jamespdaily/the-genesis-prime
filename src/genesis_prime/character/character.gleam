@@ -130,6 +130,11 @@ pub type State {
     /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
     /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
     generic_unlocks: List(Int),
+    /// The TaxiNode ids the character has unlocked, in id order, as the store held them at login
+    /// and as a click on a flight path creature saved them since; a play's 0x188 is built from
+    /// them and the kind of a click on a flight path creature reads them
+    /// (genesis_prime/character/taxi_unlock).
+    taxi_nodes: List(Int),
     /// Whether the player was told the daily login window's state in this stay; a day timer
     /// that fires before the entry sends nothing.
     daily_login_told: Bool,

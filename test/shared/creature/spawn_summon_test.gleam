@@ -268,15 +268,20 @@ pub fn a_creature_of_a_creation_type_the_client_refuses_is_not_summoned_test() -
 pub fn a_creature_with_only_a_service_link_would_not_start_as_a_spawn_and_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   // `0x14045a950.faction_zero`: a unit with no faction is Neutral and a stored row of
-  // it starts, so it summons; a creature with only a taxi link waits for its own
-  // system, and one that gives a quest stands as a stored spawn of it does.
+  // it starts, so it summons; a creature with only an instance portal link waits for its own
+  // system, one with a taxi node starts so a player can click it, and one that gives a quest
+  // stands as a stored spawn of it does.
   let assert Ok(factionless) =
     summoned_beast_changed(changes: [#("factionId", Integer(0))])
     as "a creature with no faction starts as a spawn, so it summons"
   assert factionless.creature_id == Creature2Id(beast)
     && factionless.faction_id == 0
     && factionless.base_faction_id == 0
-  assert summoned_beast_changed(changes: [#("taxiNodeId", Integer(1))])
+  let assert Ok(flight_master) =
+    summoned_beast_changed(changes: [#("taxiNodeId", Integer(1))])
+    as "a creature with a taxi node starts as a spawn, so it summons"
+  assert flight_master.creature_id == Creature2Id(beast)
+  assert summoned_beast_changed(changes: [#("instancePortalId", Integer(1))])
     == Error(spawn.WouldNotStart(
       creature_id: Creature2Id(beast),
       reason: spawn.ServiceLink,

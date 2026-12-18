@@ -1220,6 +1220,9 @@ pub fn placement_ids_are_at_or_above_the_first_placed_id_whatever_the_stored_ids
 /// When the fixture took the TargetGroup rows that type 0 Challenge rows name in `target` (and their
 /// creatures), 12 more kill ranks came before marker 40836's triple, and every rank moved up by 12 (563 to
 /// 575, 603 to 615, 644 to 656); those numbers are the server's output for that fixture.
+/// When the fixture took the Creature2 rows of the flight path creatures, one more kill rank came
+/// before the ranks below, and every rank moved up by 1 (615 to 616, 656 to 657); those numbers are
+/// the server's output for that fixture.
 fn ranked(ranks ranks: List(Int)) -> List(Int) {
   list.map(ranks, fn(rank) { first_placed_id + rank })
 }
@@ -1234,26 +1237,26 @@ pub fn a_placed_id_is_the_first_placed_id_plus_the_rank_of_its_kind_marker_creat
       factions: creature_faction.none(),
     )
   // Objective 21286 counts 5 of Creature2 73464 at marker 51739: the triple (kill, 51739,
-  // 73464) starts at rank 615 and holds five.
+  // 73464) starts at rank 616 and holds five.
   assert numbers_of(of_creatures(placed:, creatures: [73_464]))
-    == ranked(ranks: [615, 616, 617, 618, 619])
+    == ranked(ranks: [616, 617, 618, 619, 620])
     as "the five rows of the boss take the five ranks of its triple, nth 0 to 4"
   // Objective 21290 counts 3 of TargetGroup 14356 (73492, 73567) at marker 51740: the two
-  // triples hold three each, from 620 and 623, and the cycle stands 73492, 73567, 73492.
+  // triples hold three each, from 621 and 624, and the cycle stands 73492, 73567, 73492.
   assert numbers_of(of_creatures(placed:, creatures: [73_492, 73_567]))
-    == ranked(ranks: [620, 623, 621])
+    == ranked(ranks: [621, 624, 622])
     as "a creature of the group stood twice takes nth 0 and 1 of its own triple"
   assert numbers_of(of_creatures(placed:, creatures: [boss]))
-    == ranked(ranks: [626])
+    == ranked(ranks: [627])
     as "objectives 21296 and 21310 name the boss at marker 51744 and place it once"
   assert numbers_of(of_creatures(placed:, creatures: [turret]))
-    == ranked(ranks: [633, 634])
+    == ranked(ranks: [634, 635])
     as "one turret at each of markers 52902 and 52903, a triple of their own each"
   let mines = click_of(placed:, creatures: [mine, mine_medium, mine_hard])
   assert list.map(mines, fn(row: Row) { row.creature_id })
     == [mine, mine_medium, mine_hard, mine, mine_medium, mine_hard]
     as "the click rows are the mines at the Exile markers 51662 to 51664, then the Dominion markers 52899 to 52901"
-  assert numbers_of(mines) == ranked(ranks: [656, 657, 658, 659, 660, 661])
+  assert numbers_of(mines) == ranked(ranks: [657, 658, 659, 660, 661, 662])
     as "the click triples come after every kill triple"
 }
 
@@ -1280,14 +1283,14 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
   // the boss 73464 (objective 21286) and of the group 14356's 73492 and 73567 (objective 21290),
   // the ranks of `a_placed_id_is_the_first_placed_id_plus_the_rank_...`.
   let whole = [
-    #(73_464, 615),
     #(73_464, 616),
     #(73_464, 617),
     #(73_464, 618),
     #(73_464, 619),
-    #(73_492, 620),
+    #(73_464, 620),
     #(73_492, 621),
-    #(73_567, 623),
+    #(73_492, 622),
+    #(73_567, 624),
   ]
   let one_row = #(1, filler, world)
   let cases = [
@@ -1309,20 +1312,20 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
     Kept(
       why: "a stored row of the boss: its five placed rows go, the group's stay",
       stored: [one_row, #(5, 73_464, world)],
-      placed: [#(73_492, 620), #(73_492, 621), #(73_567, 623)],
+      placed: [#(73_492, 621), #(73_492, 622), #(73_567, 624)],
     ),
     Kept(
       why: "a stored row of 73567: the group stands 73492 three times, its first two ids unchanged and the third the next of its triple, and 73567's id goes",
       stored: [one_row, #(5, 73_567, world)],
       placed: [
-        #(73_464, 615),
         #(73_464, 616),
         #(73_464, 617),
         #(73_464, 618),
         #(73_464, 619),
-        #(73_492, 620),
+        #(73_464, 620),
         #(73_492, 621),
         #(73_492, 622),
+        #(73_492, 623),
       ],
     ),
   ]

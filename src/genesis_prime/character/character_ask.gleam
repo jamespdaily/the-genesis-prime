@@ -38,6 +38,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
+//// SavingTaxiNode an answer of the taxi nodes ─▶ ReadSavingTaxiNode   (TaxiNodeSaved, TaxiNodeAlreadyStored,
+////                                        TaxiNodeNotHeld, TaxiNodeRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the node set
+////                                                stays; the next login loads what the table holds)
 //// SavingTitle an answer of the titles ─▶ ReadSavingTitle   (TitleSaved, TitleAlreadyStored,
 ////                                        TitleNotHeld, TitleRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -290,6 +296,11 @@ pub type Kind {
   /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
   /// the store's answer.
   SavingAchievements(changes: List(store.HeldAchievement))
+  /// The flight path node `node_id` (a TaxiNode id) the store is asked to save as unlocked, for
+  /// the client's intent `seq` (a click on the node's creature): the character's set and the one
+  /// 0x0186 wait for the store's answer, and so does the intent, so a second click is judged
+  /// against the set this answer leaves.
+  SavingTaxiNode(node_id: Int, seq: Int)
   /// The CharacterTitle `title_id` the store is asked to save, as received at `received_unix_seconds`
   /// (a grant of `!title`, or the title of an achievement earned): the held list and the one 0x18A
   /// wait for the store's answer. `source` says which, and for an achievement the titles that wait
@@ -474,6 +485,8 @@ pub type Reading {
     changes: List(store.HeldAchievement),
     answer: store.AchievementsAnswer,
   )
+  /// The answer of a saved taxi node.
+  ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
   /// The answer of a saved title.
   ReadSavingTitle(
     title_id: Int,
@@ -563,6 +576,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
@@ -607,6 +621,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
@@ -650,6 +665,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
@@ -700,6 +716,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForTradeskills(answer:), ExpectsTradeskills(read:) ->
           ReadStore(reading: read(answer))
+        store.ForTaxiNodes(answer:), ExpectsTaxiNodes(read:) ->
+          ReadStore(reading: read(answer))
         store.ForBind(answer:), ExpectsBind(read:) ->
           ReadStore(reading: read(answer))
         store.ForInfo(answer:), ExpectsInfo(read:) ->
@@ -720,6 +738,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForMove(..), _
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
+        | store.ForTaxiNodes(..), _
         | store.ForBind(..), _
         | store.ForFriendships(..), _
         | store.ForInfo(..), _
@@ -763,6 +782,7 @@ type Expects {
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
   ExpectsSchematics(read: fn(store.SchematicsAnswer) -> Reading)
   ExpectsTradeskills(read: fn(store.TradeskillsAnswer) -> Reading)
+  ExpectsTaxiNodes(read: fn(store.TaxiNodesAnswer) -> Reading)
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
@@ -852,6 +872,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
       })
+    SavingTaxiNode(node_id:, seq:) ->
+      ExpectsTaxiNodes(fn(answer) {
+        ReadSavingTaxiNode(node_id:, seq:, answer:)
+      })
     SavingTitle(title_id:, received_unix_seconds:, source:) ->
       ExpectsTitles(fn(answer) {
         ReadSavingTitle(title_id:, received_unix_seconds:, source:, answer:)
@@ -938,6 +962,8 @@ fn what(kind kind: Kind) -> String {
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
+    SavingTaxiNode(node_id:, ..) ->
+      "the save of the taxi node " <> int.to_string(node_id)
     SavingTitle(title_id:, ..) ->
       "the save of the title " <> int.to_string(title_id)
     RevokingTitle(title_id:) ->
@@ -1028,6 +1054,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Crafting(..) -> asked_for(kind:, asked: "a craft")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
+    SavingTaxiNode(..) -> asked_for(kind:, asked: "a taxi node save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")
     SavingShownTitle(..) -> asked_for(kind:, asked: "a shown title save")

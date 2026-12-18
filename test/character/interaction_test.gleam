@@ -154,6 +154,7 @@ fn window_after(
       offers: fn(_) { interaction.Offered },
       talk_targets: fn(_, _) { False },
       tradeskills: [],
+      taxi_nodes: [],
       logged: set.new(),
     )
   taken.window
@@ -671,6 +672,7 @@ fn clicked_by_kind(kind kind: Int, setup setup: Setup) -> interaction.Taken {
     offers: fn(_) { interaction.Offered },
     talk_targets: fn(_, _) { setup.quest },
     tradeskills: [],
+    taxi_nodes: [],
     logged: set.new(),
   )
 }

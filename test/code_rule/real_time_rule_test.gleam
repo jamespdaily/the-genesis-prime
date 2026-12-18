@@ -1892,7 +1892,7 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         True,
       ),
       #(
-        "the_coverage_run_states_25_service_link_leave_outs_naming_taxi_and_portal_test",
+        "the_coverage_run_states_no_service_link_leave_outs_and_names_the_portal_test",
         "world-data",
         True,
       ),

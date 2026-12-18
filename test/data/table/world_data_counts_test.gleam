@@ -11,6 +11,9 @@
 ////   and health 0 215. That script counted the eight trainer rows as a service link
 ////   (33 then); a server choice (approved 2026-12-06) starts them, so each count of
 ////   a started spawn below it names holds them: 5, 2 and 1 more in worlds 22, 51 and 1061.
+////   The 30 stored rows of taxi creatures (a flight master has a node and no quest) start too,
+////   so a player can click them, a server choice that is the rule of `spawn.left_out_of`: no
+////   stored row is left out as a service link, and the 5 of them Friendly to both start.
 //// - The rows of faction 0 start (`0x14045a950.faction_zero`: Neutral to both player
 ////   factions). A scratch Python script apart from the server's code, over
 ////   `spawn.tsv` (faction1, entity type, stat 0) and the client's Creature2 rows
@@ -431,7 +434,10 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       fn(world_id) { dict.size(content_spawn.world(key:, world_id:).by_id) },
     )
     == [
+      // The 12, 13 and 5 stored rows of taxi creatures in worlds 22, 51 and 1061 start besides the
+      // stored spawns the header counts.
       11_852
+        + 12
         + 214
         + placed_started_in(22)
         + stands_started_in(22)
@@ -439,6 +445,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + 1
         + class_started_in(22),
       13_756
+        + 13
         + 180
         + placed_started_in(51)
         + stands_started_in(51)
@@ -449,7 +456,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       407 + 20 + placed_started_in(426) + stands_started_in(426) + 3 + 1,
       702 + placed_started_in(870) + stands_started_in(870),
       799 + placed_started_in(990) + stands_started_in(990),
-      13_508 + 38 + placed_started_in(1061) + stands_started_in(1061) + 39,
+      13_508 + 5 + 38 + placed_started_in(1061) + stands_started_in(1061) + 39,
       851 + placed_started_in(1387) + stands_started_in(1387),
       66 + 27 + 2 + placed_started_in(3460) + stands_started_in(3460),
       0,
@@ -586,8 +593,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5482, 25, 215]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight), a service link (the 30 taxi rows less the 5 Friendly to both), health 0"
+    == [5477, 0, 215]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight and the 5 taxi rows), no service link, health 0"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -650,7 +657,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   Nil
 }
 
-pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Nil {
+pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -659,10 +666,12 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
     world_content_support.spawn_file_sha256()
     == world_content_support.pinned_spawn_sha256,
   )
-  // Of the 38 stored NonPlayer rows whose creature has a service link and no quest, 30 have
-  // a taxi node and 8 a trainer link (a scratch Python script over `spawn.tsv` and the
-  // client's Creature2 rows); 5 of the 30 are Friendly to both player factions. A server
-  // choice (approved 2026-12-06): the 8 trainer rows start, so a service link leaves out 25.
+  // Of the 38 stored NonPlayer rows whose creature has a taxi node or a trainer link and no
+  // quest (a scratch Python script over `spawn.tsv` and the client's Creature2 rows), 30 have a
+  // taxi node and 8 a trainer link; 5 of the 30 are Friendly to both player factions. A server
+  // choice (approved 2026-12-06) starts the 8 trainer rows, and a flight master starts so a
+  // player can click it, so a stored row is left out as a service link only for a portal, and
+  // none has one.
   let tables = client_tables.with_content_tables()
   let rows = world_content_support.stored_rows()
   let selection = world_content_support.selection()
@@ -670,8 +679,8 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5482, 25, 215]
-    as "the rows left out in all worlds: a service link 25, the 30 taxi rows less the 5 Friendly to both"
+    == [5477, 0, 215]
+    as "the rows left out in all worlds: no service link, and the 5 taxi rows Friendly to both start"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })
@@ -679,42 +688,24 @@ pub fn the_eight_trainers_start_and_the_taxi_stations_stay_left_out_test() -> Ni
     list.contains(started, trainer)
   })
     as "each of the 8 trainer creatures starts in its world"
-  // The rows no rule starts that a player faction may attack, with no quest and health above
-  // 0, are the ones left out as a service link; each one's creature has a taxi node.
-  let levels = faction_level.build(tables:)
+  // Each stored NonPlayer row of a taxi creature with health above 0 starts.
   let started_numbers = set.from_list(list.map(started_all, fn(one) { one.1 }))
-  let left_out_as_a_link =
+  let taxi_rows =
     list.filter(rows, fn(row) {
       let assert Ok(creature) =
         creature2.get(tables, Creature2Id(row.creature_id))
         as "a stored row's creature is in the client's table"
-      let SpawnId(number) = row.id
       row.entity_type == 0
-      && !set.contains(started_numbers, number)
       && row.health != Some(0.0)
-      && list.all(creature_quest.quest_ids(creature), fn(id) { id == 0 })
-      && !{
-        faction_level.friendly_to(
-          levels:,
-          player: faction_level.exile_faction,
-          unit: row.faction_id,
-        )
-        && faction_level.friendly_to(
-          levels:,
-          player: faction_level.dominion_faction,
-          unit: row.faction_id,
-        )
-      }
+      && creature.taxi_node_id != 0
     })
-  assert list.length(left_out_as_a_link) == 25
-    as "25 rows are left out with no quest, a player faction that may attack them and health above 0"
-  assert list.all(left_out_as_a_link, fn(row) {
-    let assert Ok(creature) =
-      creature2.get(tables, Creature2Id(row.creature_id))
-      as "a stored row's creature is in the client's table"
-    creature.taxi_node_id != 0
+  assert list.length(taxi_rows) == 30
+    as "30 stored rows of taxi creatures have health above 0"
+  assert list.all(taxi_rows, fn(row) {
+    let SpawnId(number) = row.id
+    set.contains(started_numbers, number)
   })
-    as "every one of them is a taxi creature: a portal creature has no such row, and a trainer starts"
+    as "every one of them starts"
 }
 
 pub fn no_started_trainer_fights_on_sight_test() -> Nil {
