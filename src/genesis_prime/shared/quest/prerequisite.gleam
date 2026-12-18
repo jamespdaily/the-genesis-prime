@@ -3085,9 +3085,11 @@ fn world_distance(
       ),
       right: squared(from.2, location.position2),
     )
-  let assert Ok(root) = float.square_root(sum)
-    as "a sum of squares is never negative, so it has a square root"
-  float32.rounded(root)
+  case float.square_root(sum) {
+    Ok(root) -> float32.rounded(root)
+    Error(Nil) ->
+      panic as "a sum of squares is never negative, so it has a square root"
+  }
 }
 
 /// pi, 2 pi and 1/180 as the client holds them, 32-bit floats: 0x40490fdb at 0x140b79fac
