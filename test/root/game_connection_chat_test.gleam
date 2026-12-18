@@ -489,6 +489,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
+            taxi_nodes: [],
             generic_unlocks: [],
             friendships: [],
             residence: None,

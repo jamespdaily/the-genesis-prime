@@ -38,6 +38,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
+//// SavingTaxiNode an answer of the taxi nodes ─▶ ReadSavingTaxiNode   (TaxiNodeSaved, TaxiNodeAlreadyStored,
+////                                        TaxiNodeNotHeld, TaxiNodeRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the node set
+////                                                stays; the next login loads what the table holds)
 //// SavingTitle an answer of the titles ─▶ ReadSavingTitle   (TitleSaved, TitleAlreadyStored,
 ////                                        TitleNotHeld, TitleRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -118,6 +124,11 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a send may have committed, so no frame is sent and the
 ////                                                credits held are the ones the next login loads)
+//// SavingReport an answer of the support reports ─▶ ReadReportSaved
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the row may have committed; the client expects no
+////                                                answer, so no frame is sent)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -290,6 +301,11 @@ pub type Kind {
   /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
   /// the store's answer.
   SavingAchievements(changes: List(store.HeldAchievement))
+  /// The flight path node `node_id` (a TaxiNode id) the store is asked to save as unlocked, for
+  /// the client's intent `seq` (a click on the node's creature): the character's set and the one
+  /// 0x0186 wait for the store's answer, and so does the intent, so a second click is judged
+  /// against the set this answer leaves.
+  SavingTaxiNode(node_id: Int, seq: Int)
   /// The CharacterTitle `title_id` the store is asked to save, as received at `received_unix_seconds`
   /// (a grant of `!title`, or the title of an achievement earned): the held list and the one 0x18A
   /// wait for the store's answer. `source` says which, and for an achievement the titles that wait
@@ -342,6 +358,9 @@ pub type Kind {
   OpeningMail
   /// The store is asked to remove the mails with these ids, which the client deleted.
   DeletingMail(mail_ids: List(Int))
+  /// The store is asked to save the bug report or suggestion the client sent, which the rule
+  /// checked.
+  SavingReport
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
@@ -474,6 +493,8 @@ pub type Reading {
     changes: List(store.HeldAchievement),
     answer: store.AchievementsAnswer,
   )
+  /// The answer of a saved taxi node.
+  ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
   /// The answer of a saved title.
   ReadSavingTitle(
     title_id: Int,
@@ -503,6 +524,8 @@ pub type Reading {
   ReadMailOpened(answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), answer: store.MailAnswer)
+  /// The answer of the save of a bug report or a suggestion.
+  ReadReportSaved(answer: store.SupportAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
@@ -563,6 +586,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
@@ -578,6 +602,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | SavingReport
     | Accepting(..)
     | Settling -> None
   }
@@ -607,6 +632,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
@@ -618,6 +644,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | SavingReport
     | Accepting(..)
     | Settling
     | Summoning(..) -> True
@@ -650,6 +677,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Changing(..)
     | SavingAchievements(..)
     | SavingTitle(..)
+    | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
     | Binding(..)
@@ -661,6 +689,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | SavingReport
     | Accepting(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
@@ -700,6 +729,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForTradeskills(answer:), ExpectsTradeskills(read:) ->
           ReadStore(reading: read(answer))
+        store.ForTaxiNodes(answer:), ExpectsTaxiNodes(read:) ->
+          ReadStore(reading: read(answer))
         store.ForBind(answer:), ExpectsBind(read:) ->
           ReadStore(reading: read(answer))
         store.ForInfo(answer:), ExpectsInfo(read:) ->
@@ -714,12 +745,16 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForMail(answer:), ExpectsMail(read:) ->
           ReadStore(reading: read(answer))
+        store.ForSupport(answer:), ExpectsSupport(read:) ->
+          ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMail(..), _
+        | store.ForSupport(..), _
         | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
+        | store.ForTaxiNodes(..), _
         | store.ForBind(..), _
         | store.ForFriendships(..), _
         | store.ForInfo(..), _
@@ -763,6 +798,7 @@ type Expects {
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
   ExpectsSchematics(read: fn(store.SchematicsAnswer) -> Reading)
   ExpectsTradeskills(read: fn(store.TradeskillsAnswer) -> Reading)
+  ExpectsTaxiNodes(read: fn(store.TaxiNodesAnswer) -> Reading)
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
@@ -770,6 +806,7 @@ type Expects {
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
+  ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -845,12 +882,17 @@ fn expects(kind kind: Kind) -> Expects {
     OpeningMail -> ExpectsMail(fn(answer) { ReadMailOpened(answer:) })
     DeletingMail(mail_ids:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, answer:) })
+    SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
+      })
+    SavingTaxiNode(node_id:, seq:) ->
+      ExpectsTaxiNodes(fn(answer) {
+        ReadSavingTaxiNode(node_id:, seq:, answer:)
       })
     SavingTitle(title_id:, received_unix_seconds:, source:) ->
       ExpectsTitles(fn(answer) {
@@ -938,6 +980,8 @@ fn what(kind kind: Kind) -> String {
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
+    SavingTaxiNode(node_id:, ..) ->
+      "the save of the taxi node " <> int.to_string(node_id)
     SavingTitle(title_id:, ..) ->
       "the save of the title " <> int.to_string(title_id)
     RevokingTitle(title_id:) ->
@@ -968,6 +1012,7 @@ fn what(kind kind: Kind) -> String {
     ListingMail(..) -> "the list of the mails due"
     OpeningMail -> "the mark of mails read"
     DeletingMail(..) -> "the removal of mails"
+    SavingReport -> "the save of a bug report or a suggestion"
     Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
   }
@@ -1028,6 +1073,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Crafting(..) -> asked_for(kind:, asked: "a craft")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
+    SavingTaxiNode(..) -> asked_for(kind:, asked: "a taxi node save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")
     SavingShownTitle(..) -> asked_for(kind:, asked: "a shown title save")
@@ -1041,6 +1087,7 @@ fn not_asked(kind kind: Kind) -> Next {
     ListingMail(..) -> asked_for(kind:, asked: "a list of the mails due")
     OpeningMail -> asked_for(kind:, asked: "a mark of mails read")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
+    SavingReport -> asked_for(kind:, asked: "a save of a report")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")

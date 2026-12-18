@@ -375,6 +375,25 @@ pub fn send_world(
   send(game:, message_id: 0x038C, body: world_message_body(message_id:, body:))
 }
 
+/// The bytes of a message the bot built whole. A message that does not encode is the bot's own
+/// fault, which stops it.
+pub fn encoded_body(encoded: Result(BitArray, error)) -> BitArray {
+  case encoded {
+    Ok(body) -> body
+    Error(error) ->
+      panic as { "the bot's message encodes: " <> string.inspect(error) }
+  }
+}
+
+/// Sends the encoded message as a world message, and reads nothing.
+pub fn send_encoded(
+  game game: Game,
+  message_id message_id: Int,
+  encoded encoded: Result(BitArray, error),
+) -> Nil {
+  send_world(game:, message_id:, body: encoded_body(encoded))
+}
+
 /// Sends a click on a unit as the client does (0x07EA): `kind` is the interaction the client
 /// marks the unit with.
 pub fn click(game game: Game, unit_id unit_id: Int, kind kind: Int) -> Nil {
@@ -1757,7 +1776,10 @@ pub fn standing(
 /// where the server sends them (the client does not prove the place,
 /// `world_entry`); the ability points (0x169) right after them, before 0x25E, whose
 /// handler raises the event the interface menu's Abilities button reads them at
-/// (`lua.Abilities.UpdateInterfaceMenuAlerts`); 0x19B before the character's own state (0x25E,
+/// (`lua.Abilities.UpdateInterfaceMenuAlerts`); the character's flight path nodes (0x188,
+/// opcode.0x188: the server's place, after 0x19B, which sets the faction its filter reads, and sent
+/// also with none, so an earlier character's set is replaced); 0x19B before the character's own
+/// state (0x25E,
 /// opcode.0x25e.entry_order), the achievements list (0xAE, opcode.0xae: the server's place right
 /// after the character's own state, which seeds the entries it overwrites), the friends list and the
 /// player's own status (0x3BE and 0x3A6,
@@ -1781,6 +1803,7 @@ pub const world_entry_ids = [
   0x019B,
   0x092C,
   0x0169,
+  0x0188,
   0x025E,
   0x00AE,
   0x03BE,
@@ -1851,13 +1874,14 @@ fn after_entered(items: List(a), id_of: fn(a) -> Int) -> List(a) {
 /// The ids of the messages of the Holocrypt's join: the entry's, but with no
 /// 0x25E, since the join is a 0xAD in the world on the client's same game object
 /// (0x1403b6de0), where a second copy would add its items and pets again
-/// (opcode.0x25e.entry_order), no 0xAE, 0x3BE or 0x3A6, whose lists the object keeps, and no 0x35F, since the client's quest log
+/// (opcode.0x25e.entry_order), no 0x188, 0xAE, 0x3BE or 0x3A6, whose lists the object keeps, and no 0x35F, since the client's quest log
 /// belongs to that same object and the quests are unchanged by the join, and no 0x7D3 or 0x252
 /// either, which the server sends only at a play (the Holocrypt's own 0x252 is a question for a
 /// live sitting).
 pub fn holocrypt_entry_ids() -> List(Int) {
   list.filter(world_entry_ids, fn(id) {
     id != 0x025E
+    && id != 0x0188
     && id != 0x00AE
     && id != 0x03BE
     && id != 0x03A6

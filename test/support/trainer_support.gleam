@@ -21,6 +21,7 @@ import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
@@ -212,15 +213,39 @@ pub fn taken_holding(
   held held: List(store.HeldTradeskill),
   logged logged: Set(String),
 ) -> interaction.Taken {
+  taken_over(
+    tables: character_tables.shared(),
+    player:,
+    picture:,
+    unit_id:,
+    kind:,
+    held:,
+    taxi_nodes: [],
+    logged:,
+  )
+}
+
+/// `taken` over these tables for a player who holds these flight path nodes.
+pub fn taken_over(
+  tables tables: table_store.Tables,
+  player player: interaction_player.Player,
+  picture picture: shown.Picture,
+  unit_id unit_id: Int,
+  kind kind: Int,
+  held held: List(store.HeldTradeskill),
+  taxi_nodes taxi_nodes: List(Int),
+  logged logged: Set(String),
+) -> interaction.Taken {
   interaction.take(
     asked: interaction.RequestAsked(InteractionRequest(unit_id:, kind:)),
     player:,
     facts: facts_support.at(picture:, now_ms: 0),
-    tables: character_tables.shared(),
+    tables:,
     vendors: vendor_support.stocking(creature_ids: [74_812]),
     offers: fn(_) { interaction.NothingToOffer },
     talk_targets: fn(_, _) { False },
     tradeskills: held,
+    taxi_nodes:,
     logged:,
   )
 }

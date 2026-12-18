@@ -86,6 +86,7 @@ pub fn the_entry_sends_the_innate_after_the_abilities_and_0x19f_after_0x19d_for_
         0x019B,
         0x092C,
         0x0169,
+        0x0188,
         0x025E,
         0x00AE,
         0x03BE,

@@ -408,6 +408,17 @@ pub fn link_frames(outs outs: List(Out)) -> List(Frame) {
   })
 }
 
+/// The frames the outs hand the link with an intent's settling, in order: what a settled client
+/// intent writes after the unit's burst.
+pub fn settled_frames(outs outs: List(Out)) -> List(Frame) {
+  list.flat_map(outs, fn(out) {
+    case out {
+      ToLink(link_message.Settled(frames:, ..)) -> frames
+      _ -> []
+    }
+  })
+}
+
 /// The ids of the frames the outs write to the link, in order.
 pub fn written_ids(outs outs: List(Out)) -> List(Int) {
   cast_support.ids(frames: link_frames(outs:))

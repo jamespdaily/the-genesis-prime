@@ -238,6 +238,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
+            taxi_nodes: [],
             generic_unlocks: [],
             friendships: [],
             residence: None,

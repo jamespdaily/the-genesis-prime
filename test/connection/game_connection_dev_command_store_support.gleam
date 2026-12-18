@@ -64,6 +64,17 @@ pub fn through_the_store(
         ),
       )
     }
+    store.TaxiNodes(store.SaveTaxiNode(..) as save) -> {
+      let session_epoch = login_epoch(stored:)
+      store.TaxiNodes(
+        store.SaveTaxiNode(
+          ..save,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
     store.Bind(store.SaveBindPoint(..) as bind) -> {
       let session_epoch = login_epoch(stored:)
       store.Bind(
@@ -224,6 +235,10 @@ pub fn through_the_store(
         ),
       )
     }
+    store.Support(store.SaveReport(..) as report) ->
+      store.Support(
+        store.SaveReport(..report, character_id: stored.character_id),
+      )
     store.Friendships(store.AcceptFriendship(..))
     | store.Chat(..)
     | store.Login(..)

@@ -2,6 +2,7 @@ table
 AccountCurrencyType
 ActionSlotPrereq
 BindPoint
+BugSubcategory
 CCStateAdditionalData
 CCStates
 Challenge
@@ -71,6 +72,7 @@ Spell4Thresholds
 Spell4TierRequirements
 Spell4ValidTargets
 SpellCoolDown
+TaxiNode
 Tradeskill
 TradeskillMaterial
 TradeskillTier

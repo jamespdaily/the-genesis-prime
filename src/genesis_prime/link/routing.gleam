@@ -36,6 +36,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/action_set_save
+import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
 import genesis_prime/data/message/camp_request
 import genesis_prime/data/message/cancel_buff
@@ -121,6 +122,7 @@ import genesis_prime/data/message/send_whisper
 import genesis_prime/data/message/sprint
 import genesis_prime/data/message/statistic_event
 import genesis_prime/data/message/stuck_recall
+import genesis_prime/data/message/suggestion
 import genesis_prime/data/message/supply_satchel_move_in
 import genesis_prime/data/message/supply_satchel_move_out
 import genesis_prime/data/message/take_loot
@@ -241,6 +243,9 @@ pub type Feature {
   /// The client's send of a plain mail, 0x0168, its open, 0x0122, and its delete, 0x011E
   /// (genesis_prime/character/mail/mail).
   Mail
+  /// The client's bug report, 0x0830, and its suggestion, 0x0833
+  /// (genesis_prime/character/support/report).
+  Report
   /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
   DailyLogin
   /// The client's choice of the title to show, 0x078E (genesis_prime/character/title_grant).
@@ -909,6 +914,22 @@ const table = [
     mail_delete.message_id,
     InsideWorldMessage,
     Mail,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    bug_report.message_id,
+    InsideWorldMessage,
+    Report,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    suggestion.message_id,
+    InsideWorldMessage,
+    Report,
     Character,
     [],
     [AtWorld],
