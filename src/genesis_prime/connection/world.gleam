@@ -155,6 +155,7 @@ fn outside_the_world(
         | option.Some(character_ask.Selling(..))
         | option.Some(character_ask.Granting(..))
         | option.Some(character_ask.TakingCash(..))
+        | option.Some(character_ask.PayingFare(..))
         | option.Some(character_ask.Spending(..))
         | option.Some(character_ask.Learning(..))
         | option.Some(character_ask.Tradeskilling(..))
