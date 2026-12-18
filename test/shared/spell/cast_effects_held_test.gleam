@@ -15,13 +15,10 @@
 import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/shared/spell/lasting.{LastingRow, LifeOnly, Listed}
 import genesis_prime/shared/spell/lasts
-import genesis_prime/shared/spell/spell_plan.{
-  type Plans, type Spell, Always, Lasting,
-}
+import genesis_prime/shared/spell/spell_plan.{type Spell, Always, Lasting}
 import genesis_prime/shared/spell/spend
 import genesis_prime/unit/cast/state.{type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -62,47 +59,6 @@ fn held_by(state state: State) -> option.Option(List(Int)) {
   |> option.map(list.sort(_, int.compare))
 }
 
-/// The state with each cast, live or lingering, holding one node on the unit 7, with these
-/// effects.
-fn holding_only_a_node(
-  state state: State,
-  effects effects: List(lasting.NodeEffect),
-) -> State {
-  let nodes =
-    dict.from_list([
-      #(
-        7,
-        lasting.Node(
-          unit_id: 7,
-          count: 1,
-          life: lasting.EndsAt(ms: 4000),
-          effects:,
-          armed_ms: 1000,
-          held_until_ms: Some(4000),
-          struck: None,
-        ),
-      ),
-    ])
-  cast_state.State(
-    ..state,
-    casts: dict.map_values(state.casts, fn(_, cast) {
-      cast_state.Live(..cast, nodes:)
-    }),
-    lingering: dict.map_values(state.lingering, fn(_, cast) {
-      cast_state.Lingering(..cast, nodes:)
-    }),
-  )
-}
-
-fn pressed(
-  plans plans: Plans,
-  state state: State,
-  bag bag: Int,
-  at ms: Int,
-) -> #(State, List(cast_state.Effect)) {
-  support.press(plans:, state:, bag:, at: ms)
-}
-
 pub fn the_caster_holds_the_effects_its_own_nodes_list_test() -> Nil {
   use <- owned_test.run(5000)
   assert held_by(state: cast_state.new()) == Some([])
@@ -115,7 +71,7 @@ pub fn the_caster_holds_the_effects_its_own_nodes_list_test() -> Nil {
       ]),
     ])
   let #(state, _) =
-    pressed(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 1000)
+    support.press(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 1000)
   assert held_by(state:) == Some([200_468, 200_469])
     as "the Spell4Effects ids of the effects its go listed on the caster"
 }
@@ -130,7 +86,7 @@ pub fn a_heal_applied_at_once_and_a_restriction_are_not_held_test() -> Nil {
       ]),
     ])
   let #(state, _) =
-    pressed(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 1000)
+    support.press(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 1000)
   list.each(
     [
       #(
@@ -152,7 +108,8 @@ pub fn a_heal_applied_at_once_and_a_restriction_are_not_held_test() -> Nil {
     ],
     fn(entry) {
       let #(why, effects, expected) = entry
-      assert held_by(state: holding_only_a_node(state:, effects:)) == expected
+      assert held_by(state: support.casts_holding_only_a_node(state:, effects:))
+        == expected
         as why
     },
   )
@@ -167,7 +124,7 @@ pub fn an_effect_whose_node_ended_is_not_held_test() -> Nil {
       ]),
     ])
   let #(state, effects) =
-    pressed(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 1000)
+    support.press(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 1000)
   assert held_by(state:) == Some([200_468]) as "held from its go"
   let assert [#(timer, 8000)] = support.started_timers(effects:)
   let #(early, _) = support.fired(state:, timer:, at: 8999)
@@ -190,8 +147,8 @@ pub fn the_effects_of_every_cast_the_caster_holds_on_itself_are_held_test() -> N
       ]),
     ])
   let #(state, _) =
-    pressed(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 1000)
-  let #(state, _) = pressed(plans:, state:, bag: bag_of_base_1, at: 3000)
+    support.press(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 1000)
+  let #(state, _) = support.press(plans:, state:, bag: bag_of_base_1, at: 3000)
   assert held_by(state:) == Some([200_468, 200_470])
     as "each of the two casts' effects, whichever cast lists it"
 }
@@ -248,7 +205,7 @@ pub fn a_press_reads_the_casters_effects_held_test() -> Nil {
   assert press_gated(cast_state.new(), 1000) == refused
     as "the caster holds no such effect: the caster's cast prerequisite refuses with 151"
   let #(held, effects) =
-    pressed(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 2000)
+    support.press(plans:, state: cast_state.new(), bag: bag_of_base_3, at: 2000)
   assert press_gated(held, 5000) == []
     as "the caster holds the effect from its go: the press passes the gate"
   let assert [#(timer, 8000)] = support.started_timers(effects:)

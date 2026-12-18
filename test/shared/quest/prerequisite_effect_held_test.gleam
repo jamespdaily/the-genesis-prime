@@ -14,7 +14,7 @@
 ////   the rows it plans.
 
 import genesis_prime/shared/quest/prerequisite.{
-  type Subject, type Verdict, Fails, NotRead, Passes, Subject,
+  type Subject, Fails, NotRead, Passes, Subject,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -33,27 +33,6 @@ fn effect(
   value value: Int,
 ) -> #(Int, Int, Int, Int) {
   #(102, comparison, object_id, value)
-}
-
-/// The verdict each comparison gives for an effect that is held or not: 1 passes a held
-/// effect, 2 an effect not held, and every other comparison fails.
-fn by_comparison(held held: Bool) -> List(#(Int, Verdict)) {
-  [
-    #(0, Fails),
-    #(1, case held {
-      True -> Passes
-      False -> Fails
-    }),
-    #(2, case held {
-      True -> Fails
-      False -> Passes
-    }),
-    #(3, Fails),
-    #(4, Fails),
-    #(5, Fails),
-    #(6, Fails),
-    #(7, Fails),
-  ]
 }
 
 pub fn a_gate_on_102_decodes_the_object_id_as_the_effect_id_test() -> Nil {
@@ -126,7 +105,7 @@ pub fn any_other_comparison_fails_whether_held_or_not_test() -> Nil {
   [#([98_472], True), #([], False), #([5], False)]
   |> list.each(fn(row) {
     let #(held, is_held) = row
-    list.each(by_comparison(held: is_held), fn(expected) {
+    list.each(support.verdicts_by_comparison(satisfied: is_held), fn(expected) {
       let #(comparison, verdict) = expected
       case comparison {
         1 | 2 -> Nil

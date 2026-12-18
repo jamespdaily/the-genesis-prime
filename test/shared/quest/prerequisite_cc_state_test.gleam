@@ -52,26 +52,6 @@ fn any_entry(
   #(77, comparison, object_id, value)
 }
 
-/// The verdict a table of states gives for each comparison, given whether the entry
-/// (or, for type 77, any entry) is set: 1 passes a set entry, 2 passes an unset one, and
-/// every other comparison fails.
-fn by_comparison(set set: Bool) -> List(#(Int, prerequisite.Verdict)) {
-  [
-    #(0, Fails),
-    #(1, case set {
-      True -> Passes
-      False -> Fails
-    }),
-    #(2, case set {
-      True -> Fails
-      False -> Passes
-    }),
-    #(3, Fails),
-    #(4, Fails),
-    #(7, Fails),
-  ]
-}
-
 pub fn cc_state_compares_the_entry_by_each_comparison_test() -> Nil {
   use <- owned_test.run(5000)
   // #(held states, value, whether entry `value` is set)
@@ -91,7 +71,7 @@ pub fn cc_state_compares_the_entry_by_each_comparison_test() -> Nil {
   ]
   |> list.each(fn(row) {
     let #(held, value, set) = row
-    list.each(by_comparison(set:), fn(expected) {
+    list.each(support.verdicts_by_comparison(satisfied: set), fn(expected) {
       let #(comparison, verdict) = expected
       assert support.verdict(
           condition: entry(comparison:, object_id: 0, value:),
@@ -170,7 +150,7 @@ pub fn any_cc_state_is_set_by_any_held_entry_test() -> Nil {
   [#([], False), #([0], True), #([27], True), #([2, 21], True)]
   |> list.each(fn(row) {
     let #(held, any_set) = row
-    list.each(by_comparison(set: any_set), fn(expected) {
+    list.each(support.verdicts_by_comparison(satisfied: any_set), fn(expected) {
       let #(comparison, verdict) = expected
       // The value and the objectId are not read: the table's own values are 0, 2 and 9, and
       // its objectIds 0 and 15159.
