@@ -199,6 +199,7 @@ import genesis_prime/character/reward/contract_track.{
 }
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -329,6 +330,9 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
+    /// character keeps them and a play's 0x188 is built from them.
+    taxi_nodes: List(Int),
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
     /// The BindPoint id the store holds, as it held it: the join judges it once
@@ -402,6 +406,9 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
+    /// character keeps them and a play's 0x188 is built from them.
+    taxi_nodes: List(Int),
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
@@ -791,6 +798,7 @@ pub fn loaded(
         friendships:,
         daily_login:,
         generic_unlocks:,
+        taxi_nodes:,
         residence:,
         rest_experience: saved_rest_experience,
         path_experience:,
@@ -860,6 +868,7 @@ pub fn loaded(
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
+                    taxi_nodes:,
                     residence:,
                     bind_point_id:,
                     connection:,
@@ -899,6 +908,7 @@ pub fn loaded(
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
+                    taxi_nodes:,
                     residence:,
                     bind_point_id:,
                     tables:,
@@ -932,6 +942,7 @@ pub fn loaded(
       friendships:,
       daily_login:,
       generic_unlocks:,
+      taxi_nodes:,
       residence:,
       bind_point_id:,
       ..,
@@ -967,6 +978,7 @@ pub fn loaded(
             friendships:,
             daily_login:,
             generic_unlocks:,
+            taxi_nodes:,
             residence:,
             bind_point_id:,
             connection:,
@@ -1062,6 +1074,7 @@ fn charges_asked(
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
@@ -1107,6 +1120,7 @@ fn charges_asked(
           friendships:,
           daily_login:,
           generic_unlocks:,
+          taxi_nodes:,
           residence:,
           bind_point_id:,
         ),
@@ -1192,6 +1206,7 @@ fn joining_a_play(
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
@@ -1295,6 +1310,7 @@ fn joining_a_play(
               invites: friend_invite.starting(numbers: invite_numbers),
               daily_login:,
               generic_unlocks:,
+              taxi_nodes:,
               residence:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
@@ -1404,6 +1420,7 @@ pub fn joined(
       invites:,
       daily_login:,
       generic_unlocks:,
+      taxi_nodes:,
       residence:,
       bind_point_id:,
       buyback:,
@@ -1530,8 +1547,9 @@ pub fn joined(
               world_zone_id: start_place.world_zone_id(place),
             )
           // The block the client is sent between the unit's 0x19B and its 0x636, built at this
-          // answer's time: 0x92C, the points, the AMP lists, 0x25E at a play, the friendship lists
-          // and 0x856 at a play, the quest log, the items, the loadout and the path.
+          // answer's time: 0x92C, the points, the AMP lists, the flight path nodes at a play, 0x25E
+          // at a play, the friendship lists and 0x856 at a play, the quest log, the items, the
+          // loadout and the path.
           let block =
             list.flatten([
               [
@@ -1555,6 +1573,9 @@ pub fn joined(
               // the event the power counter reads (`opcode.0x1a3`), and a set with none needs
               // no message, since the client's lists start empty (`0x140034330`).
               amp_lists_sent(action_sets:),
+              // The flight path nodes at a play. The place is the server's: the client needs only
+              // 0x19B before it, which sets the faction the list is filtered by (`0x1404accf0`).
+              taxi_nodes_sent(entry:, node_ids: taxi_nodes),
               character_state_sent(entry:),
               achievements_sent(entry:, achievements:, tables:),
               titles_sent(
@@ -1632,6 +1653,7 @@ pub fn joined(
               invites:,
               daily_login:,
               generic_unlocks:,
+              taxi_nodes:,
               daily_login_told: False,
               residence:,
               bind_point_id:,
@@ -2171,6 +2193,20 @@ fn generic_unlocks_sent(
   }
 }
 
+/// 0x0188 for a play, the whole set of flight path nodes the character has unlocked
+/// (`opcode.0x188`): the client replaces its own set with it, and the client's code does not show
+/// that anything else clears it between two characters of one client run, so it is sent also when
+/// empty (count 0), which clears the nodes of the character played before. Unlike
+/// `generic_unlocks_sent`, whose empty list changes nothing. A join from inside the world sends
+/// none.
+fn taxi_nodes_sent(
+  entry entry: Entry,
+  node_ids node_ids: List(Int),
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  [Send(taxi_unlock.list_frame(node_ids:))]
+}
+
 /// One warning for each title a play leaves out of its 0x18B, with the reason, and none at a
 /// join from inside the world, which sends no list.
 fn titles_left_out_warned(
@@ -2257,6 +2293,7 @@ pub fn rejoining(
     invites: character.invites,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
+    taxi_nodes: character.taxi_nodes,
     residence: character.residence,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
@@ -2304,6 +2341,7 @@ fn joining(
   invites invites: Invites,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
@@ -2352,6 +2390,7 @@ fn joining(
       invites:,
       daily_login:,
       generic_unlocks:,
+      taxi_nodes:,
       residence:,
       bind_point_id:,
       buyback:,

@@ -602,6 +602,25 @@ pub fn recipes_of(
   returned.rows
 }
 
+/// The taxi nodes the character's rows hold, in id order, read straight from the database.
+pub fn taxi_nodes_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(Int) {
+  let assert Ok(returned) =
+    pog.query(
+      "select taxi_node_id from character_taxi_node where character_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use id <- decode.field(0, decode.int)
+      decode.success(id)
+    })
+    |> pog.execute(pool)
+    as "the taxi node rows were read"
+  returned.rows
+}
+
 /// The tradeskill rows the character holds, in tradeskill id order, read straight from the
 /// database.
 pub fn tradeskills_of(

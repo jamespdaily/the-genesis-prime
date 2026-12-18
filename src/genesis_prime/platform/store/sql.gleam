@@ -3694,6 +3694,44 @@ order by material_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_taxi_nodes` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_taxi_nodes.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterTaxiNodesRow {
+  LoadCharacterTaxiNodesRow(taxi_node_id: Int)
+}
+
+/// The flight path nodes a character has unlocked, in id order, as the load hands them to world
+/// entry.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_taxi_nodes(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterTaxiNodesRow), pog.QueryError) {
+  let decoder = {
+    use taxi_node_id <- decode.field(0, decode.int)
+    decode.success(LoadCharacterTaxiNodesRow(taxi_node_id:))
+  }
+
+  "-- The flight path nodes a character has unlocked, in id order, as the load hands them to world
+-- entry.
+select taxi_node_id
+from character_taxi_node
+where character_id = $1
+order by taxi_node_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_titles` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_titles.sql`.
 ///
@@ -5727,6 +5765,82 @@ select
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_character_taxi_node` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_character_taxi_node.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveCharacterTaxiNodeRow {
+  SaveCharacterTaxiNodeRow(held: Int, added: Int)
+}
+
+/// A flight path node unlocked, in one statement: the character `$1` of the account `$2`
+/// unlocks the node `$4` (a TaxiNode id). It changes only while the character is still held by
+/// the login that asks, that is while its `session_epoch` ($3) is still the one that login was
+/// told (load_character.sql); a node the character holds already changes nothing. The
+/// account's id is in the statement, as for a load.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1) and how
+/// many rows it stored (`added`, 0 or 1): held 0 is a character another login holds, held 1 and
+/// added 0 a node already stored.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_character_taxi_node(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(SaveCharacterTaxiNodeRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use added <- decode.field(1, decode.int)
+    decode.success(SaveCharacterTaxiNodeRow(held:, added:))
+  }
+
+  "-- A flight path node unlocked, in one statement: the character `$1` of the account `$2`
+-- unlocks the node `$4` (a TaxiNode id). It changes only while the character is still held by
+-- the login that asks, that is while its `session_epoch` ($3) is still the one that login was
+-- told (load_character.sql); a node the character holds already changes nothing. The
+-- account's id is in the statement, as for a load.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1) and how
+-- many rows it stored (`added`, 0 or 1): held 0 is a character another login holds, held 1 and
+-- added 0 a node already stored.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+added as (
+  insert into character_taxi_node (character_id, taxi_node_id)
+  select allowed.character_id, $4
+  from allowed
+  on conflict do nothing
+  returning 1
+)
+select
+  (select count(*) from allowed)::int as held,
+  (select count(*) from added)::int as added;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

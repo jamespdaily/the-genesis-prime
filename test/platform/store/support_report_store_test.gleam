@@ -1,7 +1,7 @@
 //// The save of a bug report and of a suggestion on the real store, against a migrated database
 //// of the test's own (`test/support/database_support.gleam`). Expected values come from these
 //// places.
-//// - `priv/migrations/0093_support_report.sql`: one row for each report, its character cleared
+//// - `priv/migrations/0094_support_report.sql`: one row for each report, its character cleared
 ////   when the character is deleted, a bug report holding a subcategory and a suggestion holding
 ////   none, and a text of 1 to 500 characters, each check named below.
 //// - The store's contract in the doc comments of `SupportRequest` and `SupportAnswer`

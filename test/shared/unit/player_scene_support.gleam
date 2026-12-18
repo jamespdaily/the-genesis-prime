@@ -998,6 +998,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.World(..)
     | store.Items(..)
     | store.Schematics(..)
+    | store.TaxiNodes(..)
     | store.Tradeskills(..)
     | store.Achievements(..)
     | store.Titles(..)

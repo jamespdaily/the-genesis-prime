@@ -1,7 +1,7 @@
 //// What the tests of the saved bug reports and suggestions on the real store share
 //// (`support_report_store_test`, `game_wire_report_test`): the rows of `"character".support_report`
 //// read straight from the database, and the request that saves one. The columns are those of
-//// `priv/migrations/0093_support_report.sql`.
+//// `priv/migrations/0094_support_report.sql`.
 
 import genesis_prime/platform/store/store.{type SupportAnswer}
 import gleam/dynamic/decode

@@ -43,6 +43,7 @@ const table_schemas = [
   #("character_reward_track", "character"),
   #("character_schematic", "character"),
   #("character_supply_satchel", "character"),
+  #("character_taxi_node", "character"),
   #("character_title", "character"),
   #("character_tradeskill", "character"),
   #("residence", "character"),

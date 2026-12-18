@@ -163,6 +163,7 @@ fn taken_in(
     offers: fn(_) { offer },
     talk_targets: objective.talk_targets(log:, tables:),
     tradeskills: [],
+    taxi_nodes: [],
     logged: set.new(),
   )
 }

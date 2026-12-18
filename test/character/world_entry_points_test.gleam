@@ -111,17 +111,17 @@ pub fn entry_sends_one_0x0169_between_0x092c_and_0x025e_holding_the_levels_point
     assert support.points_in(frames:) == [case_.points] as case_.why
     let ids = cast_support.ids(frames:)
     assert limited.amp_lists_in(frames:) == case_.amp_lists as case_.why
-    assert list.window(ids, 4 + list.length(case_.amp_lists))
+    assert list.window(ids, 5 + list.length(case_.amp_lists))
       |> list.contains(
         list.flatten([
           [0x019B, 0x092C, 0x0169],
           list.map(case_.amp_lists, fn(_) { 0x01A3 }),
-          [0x025E],
+          [0x0188, 0x025E],
         ]),
       )
       as {
         case_.why
-        <> ": 0x0169 follows 0x092C, the 0x01A3 of each set that holds AMPs follow it, and 0x025E comes last"
+        <> ": 0x0169 follows 0x092C, the 0x01A3 of each set that holds AMPs follow it, then the play's 0x0188, and 0x025E comes last"
       }
     assert list.take_while(ids, fn(id) { id != 0x01A0 })
       |> list.contains(0x0169)

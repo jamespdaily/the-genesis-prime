@@ -613,6 +613,7 @@ fn talked_to_walker_as(
     offers: fn(creature) { quest.offers(tables:, asker: held, creature:) },
     talk_targets: fn(_, _) { False },
     tradeskills: [],
+    taxi_nodes: [],
     logged: logged,
   )
 }

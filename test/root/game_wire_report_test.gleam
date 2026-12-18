@@ -3,7 +3,7 @@
 //// from these places.
 //// - `opcode.0x830`, `opcode.0x833`: the client sends a bug report with a subcategory, a unit id,
 ////   a quest id and a text, and a suggestion with a text, and expects no answer to either.
-//// - `priv/migrations/0093_support_report.sql`: the rows the table holds.
+//// - `priv/migrations/0094_support_report.sql`: the rows the table holds.
 //// - The server's choices (`genesis_prime/character/support/report`): a number the client sent
 ////   as 0 is stored absent, and a text over 500 UTF-16 units is refused and stored as nothing.
 

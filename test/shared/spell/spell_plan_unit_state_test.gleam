@@ -25,9 +25,11 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{Always}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/unit_state
+import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/string
+import shared/quest/prerequisite_support as support
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 import support/spell_tables
@@ -313,13 +315,14 @@ pub fn a_gated_unit_state_row_yields_a_struck_gate_test() -> Nil {
 
 pub fn a_unit_state_behind_an_unread_prerequisite_refuses_its_spell_naming_what_it_does_not_read_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Prerequisite 681 is of type 12 (`Prerequisite.prerequisiteTypeId.12`), which the server
-  // has not decoded; planted here as a one-condition prerequisite. A refused row fails its
+  // A prerequisite of a type the server has not decoded (`prerequisite_support.unread_type`),
+  // planted here as a one-condition prerequisite. A refused row fails its
   // spell's load, as it does for every read type.
-  assert !prerequisite.is_read(type_id: 12)
+  let unread = support.unread_type()
+  assert !prerequisite.is_read(type_id: unread)
   let assert Error(error) =
     spell_tables.planned_strike(rows: gated_rows(
-      condition_type: 12,
+      condition_type: unread,
       target_flags: 2,
     ))
     as "a unit state behind an undecoded target prerequisite is refused at load"
@@ -327,10 +330,10 @@ pub fn a_unit_state_behind_an_unread_prerequisite_refuses_its_spell_naming_what_
     == spell_plan.ApplyPrerequisiteNotRead(
       spell4_id: strike,
       effect_id: 99_103,
-      prerequisite_type: 12,
+      prerequisite_type: unread,
     )
   let text = spell_plan.describe(error:)
-  assert string.contains(text, "12")
+  assert string.contains(text, int.to_string(unread))
     && string.ends_with(text, "which is not decoded")
     as "the refusal names the type and says it is not decoded, with no issue"
 }
