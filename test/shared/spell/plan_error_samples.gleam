@@ -41,7 +41,7 @@ pub fn modifier_question(marker marker: String) -> Basis {
 }
 
 /// The prerequisite type of a record the fact file holds that the server has not decoded.
-pub const undecoded_prerequisite_with_a_record = 102
+pub const undecoded_prerequisite_with_a_record = 95
 
 /// A prerequisite type no record explains: above the highest type the client's check has a
 /// case for (295, `0x1404a2100`), so the client fails it and the plan reads it as failing.
@@ -74,11 +74,12 @@ pub fn samples() -> List(Sample) {
       ),
       True,
       OpenQuestion(Question(
-        fact: "Prerequisite.prerequisiteTypeId.102",
-        marker: "Which id the slot at 0x30 of a list entry returns",
+        fact: "Prerequisite.prerequisiteTypeId.95",
+        marker: "How the squared distance is truncated to the unsigned 32-bit number compared",
       )),
     ),
     Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 56), True, Unbuilt),
+    Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 102), True, Unbuilt),
     Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 61), True, Unbuilt),
     Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 37), True, Unbuilt),
     Sample(

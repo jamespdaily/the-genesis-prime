@@ -10,6 +10,7 @@
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
+import genesis_prime/data/message/bug_report.{type BugReport}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
 import genesis_prime/data/message/camp_request.{type CampRequest}
 import genesis_prime/data/message/cancel_buff.{type CancelBuff}
@@ -156,6 +157,7 @@ import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/suggestion.{type Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{
   type SupplySatchelMoveIn,
 }
@@ -299,6 +301,8 @@ pub type ClientMessage {
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
+  BugReport(message: BugReport)
+  Suggestion(message: Suggestion)
   RandomRollRequest(message: RandomRollRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
 }
@@ -617,6 +621,8 @@ pub fn decode(
     0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
     0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
+    0x0830 -> decoded(body, message_id, bug_report.decode, BugReport)
+    0x0833 -> decoded(body, message_id, suggestion.decode, Suggestion)
     0x071B ->
       decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
     0x00FF ->
@@ -758,6 +764,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
+    BugReport(message:) -> bug_report.encode(message)
+    Suggestion(message:) -> suggestion.encode(message)
     RandomRollRequest(message:) -> random_roll_request.encode(message)
     FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
   }
@@ -883,6 +891,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
+    BugReport(..) -> bug_report.message_id
+    Suggestion(..) -> suggestion.message_id
     RandomRollRequest(..) -> random_roll_request.message_id
     FlightPurchaseRequest(..) -> flight_purchase_request.message_id
   }
@@ -1008,6 +1018,8 @@ pub fn name(message: ClientMessage) -> String {
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"
+    BugReport(..) -> "bug_report"
+    Suggestion(..) -> "suggestion"
     RandomRollRequest(..) -> "random_roll_request"
     FlightPurchaseRequest(..) -> "flight_purchase_request"
   }

@@ -10,6 +10,7 @@ import genesis_prime/data/message/ability_hold.{AbilityHold}
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/camp_finished.{CampFinished}
 import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/cancel_buff.{CancelBuff}
@@ -138,6 +139,7 @@ import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/statistic_event.{StatisticEvent}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
+import genesis_prime/data/message/suggestion.{Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
 import genesis_prime/data/message/take_loot.{TakeLoot}
@@ -373,6 +375,16 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       ),
     ),
     #(0x0122, client_message.MailOpen(message: MailOpen(mail_ids: [7, 9]))),
+    #(
+      0x0830,
+      client_message.BugReport(message: BugReport(
+        subcategory_id: 7,
+        unit_id: 0,
+        quest_id: 88,
+        description: "The door",
+      )),
+    ),
+    #(0x0833, client_message.Suggestion(message: Suggestion(text: "Benches"))),
     #(0x011E, client_message.MailDelete(message: MailDelete(mail_ids: [7]))),
     #(
       0x03C2,

@@ -1005,6 +1005,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Bind(..)
     | store.Friendships(..)
     | store.Mail(..)
+    | store.Support(..)
     | store.Chat(..)
     | store.Residence(..)
     | store.Info(..) ->

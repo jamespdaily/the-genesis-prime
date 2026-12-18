@@ -22,6 +22,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
+import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/client_message.{type ClientMessage}
 import genesis_prime/data/message/create_character_carrier.{
@@ -333,6 +334,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Mail(asked: mail.Opens(message:)))
     client_message.MailDelete(message:) ->
       ByCharacter(character.Mail(asked: mail.Deletes(message:)))
+    client_message.BugReport(message:) ->
+      ByCharacter(character.Report(asked: report.ReportsBug(message:)))
+    client_message.Suggestion(message:) ->
+      ByCharacter(character.Report(asked: report.Suggests(message:)))
     client_message.DailyLoginRewardsRequest(..) ->
       ByCharacter(character.DailyLogin)
     client_message.TitleShowRequest(message:) ->

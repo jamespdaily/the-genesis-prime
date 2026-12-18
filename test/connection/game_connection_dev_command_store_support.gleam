@@ -235,6 +235,10 @@ pub fn through_the_store(
         ),
       )
     }
+    store.Support(store.SaveReport(..) as report) ->
+      store.Support(
+        store.SaveReport(..report, character_id: stored.character_id),
+      )
     store.Friendships(store.AcceptFriendship(..))
     | store.Chat(..)
     | store.Login(..)
