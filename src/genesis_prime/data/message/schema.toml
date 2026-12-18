@@ -5847,5 +5847,5 @@ direction = "client_to_server"
 evidence = "opcode.0xff"
 summary = "the client buys a taxi flight or takes a shuttle: the ids of the TaxiRoute rows of the route chain from the vendor's node to the destination in flying order, in the order the client's own cheapest-path search found them; it carries no price and no node id, so the server checks the chain and charges its own price"
 fields = [
-  { name = "route_ids", kind = "array", count_bits = 16, element = "unsigned", element_bits = 32, evidence = "0x140089490", named_by = "opcode.0xff" },
+  { name = "route_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x140089490", named_by = "opcode.0xff" },
 ]
