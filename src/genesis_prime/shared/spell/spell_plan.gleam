@@ -8245,6 +8245,10 @@ fn prerequisite_in(
         NoRow(table: "QuestObjective", id: missing)
       prerequisite.NoTradeskillTierRow(id: missing) ->
         NoRow(table: "TradeskillTier", id: missing)
+      prerequisite.NoDyeColorRampRow(id: missing) ->
+        NoRow(table: "DyeColorRamp", id: missing)
+      prerequisite.NoDyeUnlockEntry(ramp_id: missing) ->
+        NoRow(table: "GenericUnlockEntry", id: missing)
     }
   })
 }

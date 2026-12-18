@@ -49,6 +49,8 @@ import genesis_prime/data/gap
 import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/dye_color_ramp
+import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/id.{
   type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
   type Spell4Id, Creature2Id, Faction2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
@@ -377,6 +379,17 @@ type Condition {
   /// that row's tier (`Prerequisite.prerequisiteTypeId.19`, `0x14049f0f0`); `row` is none for
   /// the objectId 0 that names no row, which the client reads as false.
   HeldTradeskillTier(relation: Relation, row: Option(TierRow))
+  /// Type 245: whether the account has unlocked the dye of a DyeColorRamp row
+  /// (`Prerequisite.prerequisiteTypeId.245`, `0x1404a1790`, `0x1403c16e0`). `entry` is the
+  /// GenericUnlockEntry id of type 1 whose unlockObject is the ramp. `ramp_prerequisite` is the
+  /// row the ramp names in `prerequisiteId`, which a held dye must also pass; none for a ramp that
+  /// names none. The comparison 1 passes when the dye is held, 2 when it is not, any other
+  /// fails; the value is not read.
+  DyeUnlocked(
+    comparison: Comparison,
+    entry: Int,
+    ramp_prerequisite: Option(Prerequisite),
+  )
   /// Type 16: the straight distance from the first unit's position (x, height, z) to the point of a
   /// WorldLocation2 row, in the world the checker is in, against the value as a signed 32-bit
   /// number made a float (`Prerequisite.prerequisiteTypeId.16`, `0x14049e490`); the row's radius
@@ -1070,6 +1083,13 @@ pub type LoadError {
   /// objectId with no row as false (`0x14049f0f0`); no row of the game names one but 0, so
   /// the load refuses it.
   NoTradeskillTierRow(id: Int)
+  /// A type 245 condition names a DyeColorRamp row the table lacks. The client reads a ramp with
+  /// no row as not held (`0x1403c16e0`); no row of the game names one, so the load refuses it.
+  NoDyeColorRampRow(id: Int)
+  /// A type 245 condition names a ramp that no GenericUnlockEntry of type 1 unlocks. The client
+  /// reads a ramp with no unlock record as not held (`0x1403c16e0`); every ramp the game's rows
+  /// name has one, so the load refuses it.
+  NoDyeUnlockEntry(ramp_id: Int)
 }
 
 /// A sentence that says which row the load could not read, for the log.
@@ -1089,6 +1109,11 @@ pub fn describe_load_error(error error: LoadError) -> String {
       "the table QuestObjective has no row " <> int.to_string(objective_id)
     NoTradeskillTierRow(id:) ->
       "the table TradeskillTier has no row " <> int.to_string(id)
+    NoDyeColorRampRow(id:) ->
+      "the table DyeColorRamp has no row " <> int.to_string(id)
+    NoDyeUnlockEntry(ramp_id:) ->
+      "the table GenericUnlockEntry has no entry of type 1 for the DyeColorRamp "
+      <> int.to_string(ramp_id)
   }
 }
 
@@ -1122,6 +1147,42 @@ fn table_tiers(
   fn(tier_id) { tradeskill_tier.get(tables:, id: id.TradeskillTierId(tier_id)) }
 }
 
+/// The DyeColorRamp rows of the loaded tables by id, for `load`.
+fn table_ramps(
+  tables tables: table_store.Tables,
+) -> fn(Int) -> Result(dye_color_ramp.DyeColorRamp, Nil) {
+  fn(ramp_id) { dye_color_ramp.get(tables:, id: id.DyeColorRampId(ramp_id)) }
+}
+
+/// The id of the GenericUnlockEntry of type 1 whose unlockObject is the DyeColorRamp id, from the
+/// loaded tables, for `load`.
+fn table_dye_entries(
+  tables tables: table_store.Tables,
+) -> fn(Int) -> Result(Int, Nil) {
+  fn(ramp_id) {
+    generic_unlock_entry.all(tables)
+    |> list.find(fn(entry) {
+      unlock_kind_of(type_enum: entry.generic_unlock_type_enum) == DyeUnlock
+      && entry.unlock_object == ramp_id
+    })
+    |> result.map(fn(entry) { entry.id })
+  }
+}
+
+/// What a GenericUnlockEntry unlocks: a dye when its type is 1 (`0x1403c16e0` asks for the unlock
+/// record of type 1).
+type UnlockKind {
+  DyeUnlock
+  OtherUnlock
+}
+
+fn unlock_kind_of(type_enum type_enum: Int) -> UnlockKind {
+  case type_enum {
+    1 -> DyeUnlock
+    _ -> OtherUnlock
+  }
+}
+
 /// The WorldLocation2 rows of the loaded tables by id, for `load`.
 fn table_locations(
   tables tables: table_store.Tables,
@@ -1134,7 +1195,8 @@ fn table_locations(
 /// The tables `load` reads, as lookups by id: the Prerequisite rows a condition nests, the
 /// PositionalRequirement row of a type 108 condition, the quest of a quest condition, the
 /// TradeskillTier row of a type 19 condition, the TargetGroup row of a type 44 condition and
-/// the WorldLocation2 row of a type 16 condition.
+/// the WorldLocation2 row of a type 16 condition, and the DyeColorRamp row and the unlock entry
+/// of a type 245 condition.
 pub type Lookups {
   Lookups(
     rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
@@ -1143,6 +1205,8 @@ pub type Lookups {
     tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
     groups: fn(Int) -> Result(target_group_table.TargetGroup, Nil),
     locations: fn(Int) -> Result(WorldLocation2, Nil),
+    ramps: fn(Int) -> Result(dye_color_ramp.DyeColorRamp, Nil),
+    dye_entries: fn(Int) -> Result(Int, Nil),
   )
 }
 
@@ -1155,6 +1219,8 @@ pub fn lookups_of(tables tables: table_store.Tables) -> Lookups {
     tiers: table_tiers(tables:),
     groups: target_group.rows_of(tables:),
     locations: table_locations(tables:),
+    ramps: table_ramps(tables:),
+    dye_entries: table_dye_entries(tables:),
   )
 }
 
@@ -1317,6 +1383,7 @@ pub fn live_cast_of(
     | InArc(..)
     | WorldDistance(..)
     | HeldTradeskillTier(..)
+    | DyeUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | Unread(..)
@@ -1778,6 +1845,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | InArc(..)
     | WorldDistance(..)
     | HeldTradeskillTier(..)
+    | DyeUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | NoCase -> True
@@ -1801,6 +1869,8 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
     case condition {
       Roll(..) -> 1
       Nested(row: Some(nested), ..) -> rolls_needed(prerequisite: nested)
+      DyeUnlocked(ramp_prerequisite: Some(ramp), ..) ->
+        rolls_needed(prerequisite: ramp)
       Nested(row: None, ..)
       | TargetOfLiveCast(..)
       | UnderCastBy(..)
@@ -1858,6 +1928,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | InArc(..)
       | WorldDistance(..)
       | HeldTradeskillTier(..)
+      | DyeUnlocked(ramp_prerequisite: None, ..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
       | NoCase
@@ -1936,6 +2007,7 @@ pub fn objective_links(
       | InArc(..)
       | WorldDistance(..)
       | HeldTradeskillTier(..)
+      | DyeUnlocked(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
       | ChallengeFlag(..)
@@ -1966,6 +2038,8 @@ pub fn press_unread_types(
       StackCountByCaster(..) -> [60]
       InArc(..) -> [108]
       CarriesCasterGroup(..) -> [130]
+      DyeUnlocked(ramp_prerequisite: Some(ramp), ..) ->
+        press_unread_types(prerequisite: ramp)
       Nested(row: None, ..)
       | TargetOfLiveCast(..)
       | StackCount(..)
@@ -2018,6 +2092,7 @@ pub fn press_unread_types(
       | PlaneShared(..)
       | MountAllowedHere(..)
       | HeldTradeskillTier(..)
+      | DyeUnlocked(ramp_prerequisite: None, ..)
       | WorldDistance(..)
       | NoCase -> []
     }
@@ -2080,6 +2155,8 @@ fn unread_by(
       AchievementCompleted(..) if !reading_achievements -> [7]
       AchievementBitSet(..) if !reading_achievements -> [201]
       WorldDistance(..) if !reading_height -> [16]
+      DyeUnlocked(ramp_prerequisite: Some(ramp), ..) ->
+        unread_by(prerequisite: ramp, reading_achievements:, reading_height:)
       Nested(row: None, ..)
       | TargetOfLiveCast(..)
       | UnderCastBy(..)
@@ -2135,6 +2212,7 @@ fn unread_by(
       | InArc(..)
       | WorldDistance(..)
       | HeldTradeskillTier(..)
+      | DyeUnlocked(ramp_prerequisite: None, ..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
       | ChallengeFlag(..)
@@ -2343,6 +2421,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | InArc(..)
     | WorldDistance(..)
     | HeldTradeskillTier(..)
+    | DyeUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | ChallengeFlag(..)
@@ -2534,6 +2613,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | InArc(..)
     | WorldDistance(..)
     | HeldTradeskillTier(..)
+    | DyeUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
     | NoCase
@@ -3042,6 +3122,7 @@ fn condition_decided(
           value: row.tier,
         ))
     })
+    DyeUnlocked(..) -> #(rolls, NotRead(prerequisite_type: 245))
     // Both achievement types read the achievement entries of the client's own manager whatever
     // the first unit is (`0x14049f770`, `0x14049f810`): an Achievement id not in them measures 0,
     // and a checker that holds no entries (a unit's side) leaves them not read.

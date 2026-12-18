@@ -20,7 +20,7 @@
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/generic_unlock_added
@@ -38,7 +38,10 @@ import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store.{
   type HeldItem, DeleteItem, ForItems, ItemsSaved, SpendItem,
 }
+import genesis_prime/shared/unit/copy
+import genesis_prime/unit/message as unit_message
 import gleam/list
+import gleam/set
 import shared/item/item_charge_support
 import support/character_rule_driver_support
 import support/fixture_tables
@@ -228,6 +231,33 @@ pub fn dye_use_sends_entry_then_granted_result_test() -> Nil {
   assert ids == [opcode_unlock_added, opcode_unlock_result]
     as "the entry is sent before the result"
   assert done.generic_unlocks == [101] as "the account holds the entry"
+}
+
+pub fn dye_use_sends_the_unit_the_account_entries_in_the_items_copy_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The unit decides a dye-gated spell by its copy of the account's entries, so the copy the
+  // store's answer sends carries the entry the grant gave, with the entries held before it.
+  let #(state, rules) =
+    player_holding(
+      items: [dye(guid: 9001, item2: single_dye, count: 1, bag_index: 40)],
+      held: [7],
+    )
+  let #(asked, _) = requesting(state:, rules:, location: in_bags, bag_index: 40)
+  let #(done, outs) = saved(state: asked, rules:)
+  assert done.generic_unlocks == [101, 7] || done.generic_unlocks == [7, 101]
+    as "the account holds the entry it had and the new one"
+  let copies =
+    list.filter_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Copy(
+          change: copy.ItemsChanged(generic_unlocks:, ..),
+          ..,
+        )) -> Ok(generic_unlocks)
+        _ -> Error(Nil)
+      }
+    })
+  assert copies == [set.from_list([7, 101])]
+    as "one items copy, carrying both entries"
 }
 
 pub fn dye_use_when_account_already_has_it_sends_already_acquired_test() -> Nil {

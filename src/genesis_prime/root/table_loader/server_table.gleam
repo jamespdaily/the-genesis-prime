@@ -38,6 +38,7 @@ import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/customization_parameter
 import genesis_prime/data/table/customization_parameter_map
 import genesis_prime/data/table/daily_login_reward
+import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/eldan_augmentation_category
 import genesis_prime/data/table/episode
@@ -236,6 +237,9 @@ import genesis_prime/root/table_loader/requirement
 ///   it (genesis_prime/character/daily_login).
 /// - GenericUnlockSet and GenericUnlockEntry, with Item2: the entries an item's set gives the
 ///   account when the item is used (genesis_prime/character/generic_unlock).
+/// - DyeColorRamp, with GenericUnlockEntry and Prerequisite: the unlock entry of each dye and the
+///   prerequisite a ramp names, which a type 245 prerequisite condition reads
+///   (genesis_prime/shared/quest/prerequisite).
 /// - RewardRotationContent: the contents of type 2 the rotation lists an essence under
 ///   (genesis_prime/character/reward/reward_rotation).
 /// - RewardRotationEssence: the account currencies a quest reward of rotation essence may give and
@@ -293,6 +297,7 @@ pub fn entries() -> List(store.Entry) {
     customization_parameter.entry(),
     customization_parameter_map.entry(),
     daily_login_reward.entry(),
+    dye_color_ramp.entry(),
     eldan_augmentation.entry(),
     eldan_augmentation_category.entry(),
     episode.entry(),
