@@ -220,7 +220,12 @@ pub fn cast_result_330_in_all_four_copies_test() -> Nil {
         owner <> "." <> field_name <> " names 330 as rapid_transport_invalid"
       }
     assert !list.any(named.values, fn(value) { value.value == 331 })
-      as { owner <> "." <> field_name <> " names no 331: the client has none" }
+      as {
+        owner
+        <> "."
+        <> field_name
+        <> " does not name 331: no rapid transport check gives it"
+      }
   })
   let assert Ok(statement) =
     fact_file.statement(record: "Spell.CodeEnumCastResult.330")

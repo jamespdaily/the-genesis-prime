@@ -124,6 +124,8 @@ pub type CastResult {
   TargetMustBePvpFlagged
   /// The value 323, the fact file's `opcode.0x9d.target_checks`.
   CasterMustBePvpFlagged
+  /// The value 330, the fact file's `Spell.CodeEnumCastResult.330`.
+  RapidTransportInvalid
   /// A value the schema does not name.
   Other(Int)
 }
@@ -190,6 +192,7 @@ pub fn to_value(value: CastResult) -> Int {
     Queued -> 317
     TargetMustBePvpFlagged -> 322
     CasterMustBePvpFlagged -> 323
+    RapidTransportInvalid -> 330
     Other(number) -> number
   }
 }
@@ -256,6 +259,7 @@ pub fn from_value(number: Int) -> CastResult {
     317 -> Queued
     322 -> TargetMustBePvpFlagged
     323 -> CasterMustBePvpFlagged
+    330 -> RapidTransportInvalid
     other -> Other(other)
   }
 }

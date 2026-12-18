@@ -25,7 +25,7 @@ pub type RapidTransportRequest {
 /// written.
 pub fn encode(message: RapidTransportRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("taxi_node_id", message.taxi_node_id, 16)
+  |> bit_stream.write_unsigned("taxi_node_id", message.taxi_node_id, 14)
   |> bit_stream.write_unsigned("client_cast_id", message.client_cast_id, 32)
   |> bit_stream.finish
 }
@@ -33,7 +33,7 @@ pub fn encode(message: RapidTransportRequest) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(RapidTransportRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(taxi_node_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(taxi_node_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(client_cast_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     32,
