@@ -14,9 +14,10 @@ import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
   AskPresence, Change, Event, SentByChat, SentByFriend, Strike, TellBroadcast,
-  TellChat, TellCreature, TellFriend, TellLanding, TellLifeChanged, TellMove,
-  TellMoved, TellReady, TellReleased, TellSay, TellSnapshot, TellStealthChanged,
-  TellUnit, TellVisibilityChanged,
+  TellChat, TellClaimChair, TellCreature, TellFriend, TellLanding,
+  TellLifeChanged, TellMove, TellMoved, TellReady, TellReleaseChair,
+  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
+  TellVisibilityChanged,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -50,6 +51,8 @@ pub fn kind_of(request request: Request) -> RequestKind {
     | AskGame(TellLifeChanged(..))
     | AskGame(TellVisibilityChanged(..))
     | AskGame(TellReleased(..))
+    | AskGame(TellClaimChair(..))
+    | AskGame(TellReleaseChair(..))
     | AskGame(TellCreature(..))
     | AskGame(TellBroadcast(..))
     | AskGame(TellSnapshot(..))

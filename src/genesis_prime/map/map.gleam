@@ -789,6 +789,12 @@
 //// | a released static object also has a visibility prerequisite the player fails | the return decides with the player's `hidden`: it stays hidden (`a_released_static_object_hidden_from_a_viewer_by_its_visibility_prerequisite_stays_hidden_at_the_return_test`) |
 //// | a released object has a creature or a static object at its x and z | the creature takes 856's path (`Retire`, `Gone`, a restart after the wait); the static object is released with it, on its own timer (`a_released_creature_takes_the_creature_at_its_x_and_z_with_it_test`, `a_creature_keyed_release_also_unsees_a_static_captive_at_its_x_and_z_test`) |
 //// | a creature captive of a released object is not live at the release (dormant, waiting for a restart or failed) | it is not held out: a captive that is waiting or dormant may start during the release time, a failed one stays failed; the player who used the object stands in sight of it, so its captive is normally live (`a_captive_creature_that_is_waiting_failed_or_dormant_when_its_object_is_released_is_left_as_it_is_test`, `a_creature_captive_of_a_released_static_object_is_released_with_it_test`) |
+//// | the holder of a chair leaves, camps or its connection ends | its claims end with it: each chair it held is free, and each connection that still shows the chair is told `ChairInUse` False, in ascending unit id (`camp_frees_held_chairs_and_notifies_test`, `ended_watch_frees_held_chairs_and_notifies_test`) |
+//// | a chair leaves the map by a use (`released_objects`) | the claim of a static chair ends with it, silently: the chair is shown again at the return with its bit 0 (`chair_released_from_the_map_frees_its_claim_test`) |
+//// | the holder's own `ReleaseChair`, or one from a player that is not the holder, or for a chair nobody holds | the holder's frees the chair and tells each viewer; the others change nothing and send nothing (`release_by_holder_frees_and_notifies_each_viewer_test`, `release_carries_the_sender_and_a_non_holder_release_changes_nothing_test`) |
+//// | a `ClaimChair` for a chair the map holds, or one the claimer does not show, or one from a unit not in the map | `ChairRefused` to the claimer only, with an error line for the unit not in the map (`claim_taken_chair_tells_taken_and_keeps_holder_test`, `claim_by_the_holder_is_taken_test`, `claim_of_a_chair_not_shown_to_the_claimer_is_taken_test`, `claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test`) |
+//// | a player comes into sight of a claimed static chair | its `ObjectsSeen` names the claimed spawn and the unit writes the 0x262 then the 0x755 (`late_viewer_of_a_claimed_chair_is_told_in_use_test`) |
+//// | the map crashes and restarts while a chair is claimed | the claims are held in the map's state and never saved, so a restarted map starts with none; every connection of the run ended with it, and a player enters again with its seat cleared (`map_lost_rejoin_clears_seat_and_claiming_test`) |
 
 import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
@@ -798,12 +804,13 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type Inbound, type Landing, type Message, type NotJoined, type Notice,
   type Outgoing, type Payload, type SpawnLookState, Approached, Broadcast,
-  CasterGone, CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined,
-  Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
-  NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
-  PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen, Ready,
-  Relay, Relayed, Released, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed,
-  SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
+  CasterGone, ChairClaimed, ChairInUse, ChairRefused, ClaimChair,
+  CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined, Leave, Left,
+  LifeChanged, Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined,
+  NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied,
+  PlayerLook, PlayerSnapshot, PlayerUnseen, Ready, Relay, Relayed, ReleaseChair,
+  Released, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
+  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
   SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon, Summoned,
   TellCreature, TellLanding, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
   UnseenBy, VisibilityChanged, Withdrew,
@@ -907,6 +914,7 @@ pub opaque type State {
     unit_of_spawn: Dict(SpawnId, Int),
     captives: Dict(SpawnId, List(SpawnId)),
     released_objects: Set(SpawnId),
+    chairs: Dict(Chair, Claim),
     run_spawns: Dict(SpawnId, Spawn),
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
@@ -917,6 +925,19 @@ pub opaque type State {
     next_generation: Generation,
     started_ms: Int,
   )
+}
+
+/// A chair a player holds: a static object by its spawn, which keeps its unit id for the run, or
+/// a creature by its unit id, which a next life of the spawn does not keep.
+type Chair {
+  ObjectChair(spawn: SpawnId)
+  CreatureChair(unit_id: Int)
+}
+
+/// The hold of a player on a chair: the player's unit and the chair's unit id for this run, kept
+/// so that a static chair, which is keyed by its spawn, needs no lookup to be named.
+type Claim {
+  Claim(holder: UnitAddress, chair_unit_id: Int)
 }
 
 /// What a spawn that is not dormant has: a creature running, a creature told to
@@ -1091,6 +1112,16 @@ pub fn unit_id_of(
   dict.get(state.unit_of_spawn, spawn)
 }
 
+/// The unit address of the player that holds the chair that is the unit `chair_unit_id`, or
+/// `Error(Nil)` when nobody holds it, for a test.
+pub fn chair_holder(
+  state state: State,
+  chair_unit_id chair_unit_id: Int,
+) -> Result(UnitAddress, Nil) {
+  dict.get(state.chairs, chair_of(state:, unit_id: chair_unit_id))
+  |> result.map(fn(claim) { claim.holder })
+}
+
 /// The map's rule, as its service shell runs it.
 pub fn rule(
   map map: MapId,
@@ -1135,6 +1166,7 @@ pub fn new(settings: Settings) -> State {
     unit_of_spawn: dict.new(),
     captives: spawn.captives(world: settings.spawns, tables: settings.tables),
     released_objects: set.new(),
+    chairs: dict.new(),
     run_spawns: dict.new(),
     summoning: dict.new(),
     starting: dict.new(),
@@ -1218,6 +1250,10 @@ pub fn step(
       visibility_changed(state:, unit:, hidden:, now_ms: input.now.monotonic_ms)
     OwnEvent(Told(message: Released(unit_id:))) ->
       released(state:, unit_id:, now_ms: input.now.monotonic_ms)
+    OwnEvent(Told(message: ClaimChair(unit:, chair_unit_id:))) ->
+      chair_claimed(state:, unit:, chair_unit_id:)
+    OwnEvent(Told(message: ReleaseChair(unit:, chair_unit_id:))) ->
+      chair_released(state:, unit:, chair_unit_id:)
     OwnEvent(Asked(caller:, message: Summon(unit:, creature_id:, level:))) ->
       summoned(state:, caller:, unit:, creature_id:, level:)
     OwnEvent(Told(message: Snapshot(unit_id:, life:, by:, generation:, burst:))) ->
@@ -1254,11 +1290,13 @@ pub fn step(
     | OwnEvent(Asked(message: LifeChanged(..), ..))
     | OwnEvent(Asked(message: VisibilityChanged(..), ..))
     | OwnEvent(Asked(message: Released(..), ..))
+    | OwnEvent(Asked(message: ClaimChair(..), ..))
+    | OwnEvent(Asked(message: ReleaseChair(..), ..))
     | OwnEvent(Told(message: Join(..)))
     | OwnEvent(Told(message: Leave(..)))
     | OwnEvent(Told(message: Summon(..)))
     | OwnEvent(Told(message: Look)) ->
-      panic as "a map is asked Join, Leave, Summon and Look and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
+      panic as "a map is asked Join, Leave, Summon and Look and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, ClaimChair, ReleaseChair, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
     WatchEnded(watch:, ..) ->
       case dict.get(state.creature_watches, watch) {
         Ok(spawn) -> creature_ended(state:, spawn:, watch:)
@@ -2494,6 +2532,9 @@ fn released(
             state.released_objects,
             set.insert,
           ),
+          chairs: list.fold(objects, state.chairs, fn(chairs, spawn) {
+            dict.delete(chairs, ObjectChair(spawn:))
+          }),
         )
       let #(state, unseen) = case objects {
         [] -> #(state, [])
@@ -2524,6 +2565,165 @@ fn released(
     }
     Error(Nil) -> #(state, Effects([]))
   }
+}
+
+/// The player of `unit` asks to sit in the chair that is the unit `chair_unit_id` (`ClaimChair`).
+/// The claim is recorded and the unit is sent `ChairClaimed`, then each player that shows the
+/// chair, the holder included, `ChairInUse(chair_unit_id, True)` in the order of their addresses.
+/// The unit is sent `ChairRefused` and nothing else when the chair is not shown to it (a use that
+/// released a static chair took it from every player's sight) or has a holder, the unit itself
+/// too; a unit that is not a player of the map is sent it as well, and an error line is logged.
+/// The claim is for a static chair by its spawn and for a creature chair by its unit id.
+fn chair_claimed(
+  state state: State,
+  unit unit: UnitAddress,
+  chair_unit_id chair_unit_id: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let taken = notice_to(address: unit, notice: ChairRefused(chair_unit_id:))
+  case dict.get(state.players, unit) {
+    Error(Nil) -> #(
+      state,
+      Effects([
+        log_error(
+          state:,
+          about: about_unit(state:, address: unit),
+          text: "a unit claimed a chair, but it is not in the map",
+        ),
+        taken,
+      ]),
+    )
+    Ok(player) -> {
+      let chair = chair_of(state:, unit_id: chair_unit_id)
+      use <- bool.guard(
+        when: !shows_chair(state:, player:, chair:)
+          || dict.has_key(state.chairs, chair),
+        return: #(state, Effects([taken])),
+      )
+      let state =
+        State(
+          ..state,
+          chairs: dict.insert(
+            state.chairs,
+            chair,
+            Claim(holder: unit, chair_unit_id:),
+          ),
+        )
+      #(
+        state,
+        Effects([
+          notice_to(address: unit, notice: ChairClaimed(chair_unit_id:)),
+          ..chair_in_use_to_viewers(
+            state:,
+            chair:,
+            chair_unit_id:,
+            in_use: True,
+          )
+        ]),
+      )
+    }
+  }
+}
+
+/// The player of `unit` leaves the chair `chair_unit_id` (`ReleaseChair`): the claim is freed
+/// and each player that shows the chair, the leaver included, is sent
+/// `ChairInUse(chair_unit_id, False)`. A unit that does not hold the claim, or a chair nobody
+/// holds, changes nothing and logs nothing: the map frees a claim by itself (a camp, an end, a
+/// use that releases the chair), so a stand that comes after finds it freed.
+fn chair_released(
+  state state: State,
+  unit unit: UnitAddress,
+  chair_unit_id chair_unit_id: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let chair = chair_of(state:, unit_id: chair_unit_id)
+  case dict.get(state.chairs, chair) {
+    Ok(Claim(holder:, ..)) if holder == unit -> #(
+      State(..state, chairs: dict.delete(state.chairs, chair)),
+      Effects(chair_in_use_to_viewers(
+        state:,
+        chair:,
+        chair_unit_id:,
+        in_use: False,
+      )),
+    )
+    Ok(_) | Error(Nil) -> #(state, Effects([]))
+  }
+}
+
+/// The claim key of the chair that is the unit `unit_id`: a static object's chair is held by its
+/// spawn, any other unit's by its unit id.
+fn chair_of(state state: State, unit_id unit_id: Int) -> Chair {
+  case spawn_of_unit(state:, unit_id:) {
+    Ok(spawn) ->
+      case dict.has_key(state.settings.spawns.objects, spawn) {
+        True -> ObjectChair(spawn:)
+        False -> CreatureChair(unit_id:)
+      }
+    Error(Nil) -> CreatureChair(unit_id:)
+  }
+}
+
+/// Whether the player's client shows the chair: a static chair when it is among the player's
+/// objects, a creature chair when its spawn is among the spawns the player sees.
+fn shows_chair(
+  state state: State,
+  player player: Player,
+  chair chair: Chair,
+) -> Bool {
+  case chair {
+    ObjectChair(spawn:) -> set.contains(player.objects, spawn)
+    CreatureChair(unit_id:) ->
+      case spawn_of_unit(state:, unit_id:) {
+        Ok(spawn) -> set.contains(player.seen, spawn)
+        Error(Nil) -> False
+      }
+  }
+}
+
+/// `ChairInUse` to each player that shows the chair, in the order of their addresses.
+fn chair_in_use_to_viewers(
+  state state: State,
+  chair chair: Chair,
+  chair_unit_id chair_unit_id: Int,
+  in_use in_use: Bool,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  list.filter_map(players_in_order(state), fn(entry) {
+    case shows_chair(state:, player: entry.1, chair:) {
+      True -> Ok(notify(to: entry, notice: ChairInUse(chair_unit_id:, in_use:)))
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// The chairs the unit `address` holds are freed: each is sent to the players of `state`, which
+/// no longer holds the unit's own player, as `ChairInUse(chair, False)`, in the order of the
+/// chairs' unit ids.
+fn chairs_freed_of(
+  state state: State,
+  address address: UnitAddress,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let held =
+    dict.to_list(state.chairs)
+    |> list.filter(fn(entry) { { entry.1 }.holder == address })
+    |> list.map(fn(entry) { #(entry.0, { entry.1 }.chair_unit_id) })
+    |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
+  let state =
+    State(
+      ..state,
+      chairs: list.fold(held, state.chairs, fn(chairs, entry) {
+        dict.delete(chairs, entry.0)
+      }),
+    )
+  #(
+    state,
+    list.flat_map(held, fn(entry) {
+      chair_in_use_to_viewers(
+        state:,
+        chair: entry.0,
+        chair_unit_id: entry.1,
+        in_use: False,
+      )
+    }),
+  )
 }
 
 /// Whether `spawn` is a static object of the map's world that a use has not
@@ -2942,7 +3142,9 @@ fn objects_decided(
     list.flatten([
       case entered {
         [] -> []
-        units -> [notify(to: player, notice: ObjectsSeen(units:))]
+        units -> [
+          notify(to: player, notice: ObjectsSeen(units:)),
+        ]
       },
       case left {
         [] -> []
@@ -4188,6 +4390,8 @@ fn without(
     })
   let #(state, spawn_effects) =
     spawns_decided(state:, address:, was: player.seen, now: set.new(), now_ms:)
+  let state = State(..state, players:)
+  let #(state, chair_effects) = chairs_freed_of(state:, address:)
   // What each player that saw the unit's player is told of the end: the owner's
   // notice that the unit no longer sees it, and the viewer's that the unit is unseen.
   let sights_ended = fn(other: #(UnitAddress, Player)) {
@@ -4200,7 +4404,7 @@ fn without(
     }
   }
   #(
-    State(..state, players:, watches: dict.delete(state.watches, player.watch)),
+    State(..state, watches: dict.delete(state.watches, player.watch)),
     list.append(
       case why {
         Camped -> [
@@ -4222,10 +4426,11 @@ fn without(
               ])
             })
         },
-        list.append(
+        list.flatten([
           spawn_effects,
           caster_gone_sends(state:, address: player.address),
-        ),
+          chair_effects,
+        ]),
       ),
     ),
   )
@@ -4264,7 +4469,15 @@ fn notify(
   to player: #(UnitAddress, Player),
   notice notice: Notice,
 ) -> Effect(ServiceEffect(Outgoing)) {
-  OwnEffect(Send(to: Unit(player.0), message: Noticed(notice:)))
+  notice_to(address: player.0, notice:)
+}
+
+/// A send of the notice to the unit at `address`, a player of the map or not.
+fn notice_to(
+  address address: UnitAddress,
+  notice notice: Notice,
+) -> Effect(ServiceEffect(Outgoing)) {
+  OwnEffect(Send(to: Unit(address), message: Noticed(notice:)))
 }
 
 /// An error line about the map, and what `about` adds.

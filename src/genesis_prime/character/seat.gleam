@@ -5,9 +5,11 @@
 ////   itself, and the chair is a living, non-hostile creature or object whose Creature2
 ////   activationFlags hold bit 0x200000 (`opcode.0x14e`: RequestSit 0x1403a0f80, ChairClick
 ////   0x14039d8b0, the check 0x14045e630). Its one flag bit is always 0.
-//// - The server answers with 0x08CF `{player, chair, 0}`; the client's handler (0x1403dc1e0)
-////   seats the unit and plays the sit emote (SetUnitSeat 0x14047fc40), which it echoes in a
-////   0x037E (`opcode.0x8cf`, `opcode.0x37e`).
+//// - The map holds one claim per chair. The server asks it for the chair, and only when the
+////   map answers that the chair is the player's does it write 0x08CF `{player, chair, 0}`; the
+////   client's handler (0x1403dc1e0) seats the unit and plays the sit emote (SetUnitSeat
+////   0x14047fc40), which it echoes in a 0x037E (`opcode.0x8cf`, `opcode.0x37e`). A taken chair
+////   is answered with nothing.
 //// - A 0x037E with every field 0 is what the client sends to end an emote: it leaves its seat
 ////   word set, so the server answers a seated player with 0x08CF `{player, 0}` (EndPlayerEmote
 ////   0x1403a2550). From a player who is not seated it is the same message a move, a cast or a
@@ -83,6 +85,9 @@ pub type Refusal {
   /// The player sits already. Marked guess: the client does not click a chair while it sits,
   /// and the server keeps the first seat; bezgelor swaps chairs, a lead only.
   AlreadySeated(chair_unit_id: Int)
+  /// The map's answer for an earlier sit is out. Marked guess: the client does not click a chair
+  /// while it waits for the answer to its click, so a second request is one it would not send.
+  AlreadyClaiming(chair_unit_id: Int)
   /// The sit emote of a player who is not seated.
   SitEmoteWithoutSeat
 }
@@ -101,6 +106,7 @@ pub type Emoted {
 pub fn take_sit(
   request request: ChairSitRequest,
   seated seated: Option(Seat),
+  claiming claiming: Option(Int),
   player player: Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
@@ -115,6 +121,10 @@ pub fn take_sit(
   )
   use _ <- result.try(case seated {
     Some(Seat(chair_unit_id:, ..)) -> Error(AlreadySeated(chair_unit_id:))
+    None -> Ok(Nil)
+  })
+  use _ <- result.try(case claiming {
+    Some(chair_unit_id) -> Error(AlreadyClaiming(chair_unit_id:))
     None -> Ok(Nil)
   })
   use #(talkable, _) <- result.try(
@@ -278,6 +288,10 @@ pub fn describe(refusal refusal: Refusal) -> String {
     AlreadySeated(chair_unit_id:) ->
       "the sit is dropped: the player sits in the chair of unit "
       <> int.to_string(chair_unit_id)
+    AlreadyClaiming(chair_unit_id:) ->
+      "the sit is dropped: the map's answer for the chair of unit "
+      <> int.to_string(chair_unit_id)
+      <> " is out"
     SitEmoteWithoutSeat -> "the sit emote is dropped: the player is not seated"
   }
 }
@@ -287,7 +301,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Chair",
-      missing: "that two players cannot sit in one chair: the map's claim of a chair is another step, and the server lets two players sit in the same one",
+      missing: "that a player who comes into sight of a claimed creature chair is told it is in use: the map tells a late viewer of a static chair only, so that client may click the chair and the map answers it taken",
     ),
     gap.Entry(
       area: "Chair",

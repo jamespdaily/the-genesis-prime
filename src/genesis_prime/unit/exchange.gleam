@@ -96,6 +96,13 @@ pub type GameAsk {
   /// until the release time has passed. Told once per such use, after the
   /// use's own frames; never asked.
   TellReleased(unit_id: Int)
+  /// What a `Tell` effect sends the run of a map: the player of `unit` asks to sit in the chair
+  /// `chair_unit_id` (genesis_prime/map/map `ClaimChair`). The map answers the unit with a
+  /// `ChairClaimed` or a `ChairRefused` notice. Never asked.
+  TellClaimChair(unit: UnitAddress, chair_unit_id: Int)
+  /// What a `Tell` effect sends the run of a map: the player of `unit` leaves the chair
+  /// `chair_unit_id` (genesis_prime/map/map `ReleaseChair`). Never asked.
+  TellReleaseChair(unit: UnitAddress, chair_unit_id: Int)
   /// What a `Tell` effect sends the connection of a player who sees this one
   /// (genesis_prime/platform/step/step `Unit`, the viewer's address): a chunk of this player's move,
   /// stamped with the generation of the relation, which the mover's copy of

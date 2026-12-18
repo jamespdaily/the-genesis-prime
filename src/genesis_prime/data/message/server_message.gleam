@@ -253,6 +253,7 @@ import genesis_prime/data/message/unit_float_stat_changed.{
   type UnitFloatStatChanged,
 }
 import genesis_prime/data/message/unit_health.{type UnitHealth}
+import genesis_prime/data/message/unit_in_use_set.{type UnitInUseSet}
 import genesis_prime/data/message/unit_is_player.{type UnitIsPlayer}
 import genesis_prime/data/message/unit_item_visuals_changed.{
   type UnitItemVisualsChanged,
@@ -469,6 +470,7 @@ pub type ServerMessage {
   MailResult(message: MailResult)
   RandomRollResult(message: RandomRollResult)
   UnitSeatSet(message: UnitSeatSet)
+  UnitInUseSet(message: UnitInUseSet)
 }
 
 /// Why a body is not a message the server sends.
@@ -987,6 +989,7 @@ pub fn decode(
     0x071C ->
       decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     0x08CF -> decoded(body, message_id, unit_seat_set.decode, UnitSeatSet)
+    0x0755 -> decoded(body, message_id, unit_in_use_set.decode, UnitInUseSet)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1184,6 +1187,7 @@ pub fn name(message: ServerMessage) -> String {
     MailResult(..) -> "mail_result"
     RandomRollResult(..) -> "random_roll_result"
     UnitSeatSet(..) -> "unit_seat_set"
+    UnitInUseSet(..) -> "unit_in_use_set"
   }
 }
 

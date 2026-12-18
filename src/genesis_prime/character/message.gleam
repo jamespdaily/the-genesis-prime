@@ -355,6 +355,10 @@ pub type Event {
   /// The player died: a seated player stands. Marked guess: the client's own behaviour for a
   /// dead sitter is not checked, and the server stands the player up on death.
   Died
+  /// The map recorded the player's claim of the chair `chair_unit_id`: the player is seated.
+  ChairClaimed(chair_unit_id: Int)
+  /// The map refused the player's claim of the chair `chair_unit_id`: nothing is written.
+  ChairRefused(chair_unit_id: Int)
 }
 
 /// The timers the character owns.
