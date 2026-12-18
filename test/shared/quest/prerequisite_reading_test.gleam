@@ -51,7 +51,8 @@ pub fn a_decoded_type_reads_test() -> Nil {
   // 56 and 77 the crowd-control states the unit holds (`0x1404a2100` cases 56 and 77),
   // 102 the effects listed on the unit (`0x1404a2100` case 102, `0x1404a4fe0`),
   // 27, 30, 76, 142, 167, 193 and 203 the stub slot `0x140001ba0` that fails, 295 a constant answer,
-  // 16 the first unit's distance to a WorldLocation2 row (`0x14049e490`).
+  // 16 the first unit's distance to a WorldLocation2 row (`0x14049e490`),
+  // 117 whether a public event is active (`0x1404a0540`), none ever is.
   [
     1,
     12,
@@ -66,6 +67,7 @@ pub fn a_decoded_type_reads_test() -> Nil {
     76,
     77,
     102,
+    117,
     129,
     142,
     167,
@@ -158,10 +160,10 @@ pub fn prerequisite_86_and_87_are_read_test() -> Nil {
 
 pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> Nil {
   use <- owned_test.run(5000)
-  // 61, 67 and 117: the client's read of the player's path mission count, path mission
-  // completion and public event (2026-12-05) settled each; the server holds none.
+  // 61 and 67: the client's read of the player's path mission count and path mission
+  // completion (2026-12-05) settled each; the server holds none.
   // 103: the client's read of the caster of a spell effect held on a unit (2026-12-18).
-  [61, 67, 103, 117]
+  [61, 67, 103]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)
