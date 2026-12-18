@@ -33,6 +33,7 @@ import genesis_prime/data/message/daily_login_rewards_request.{
   DailyLoginRewardsRequest,
 }
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
@@ -185,7 +186,15 @@ fn rows() -> List(Row) {
   let rotation = RewardRotationRequest(content_type: 2)
   let roll =
     RandomRollRequest(realm: 0, character_id: 0, min: 1, max: 100, result: 0)
+  let flight = FlightPurchaseRequest(route_ids: [3, 4])
   [
+    Row(
+      0x00FF,
+      bit_stream.must(flight, flight_purchase_request.encode),
+      character.FlightPurchase(request: flight),
+      Refused,
+      "0x00FF, the flight purchase of routes 3 and 4 as the client's writer packs them",
+    ),
     Row(
       0x014F,
       bit_stream.must(take, take_loot.encode),
@@ -756,6 +765,27 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
     as "the message decodes"
   assert intent.owner_of(message: character_message) == reader.Character
     as "the take is the character's"
+}
+
+pub fn flight_purchase_malformed_request_ends_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The body the client sends for the routes 3 and 4 (`opcode.0xff`: a 32-bit count, then 32 bits each).
+  let body = message_support.packed([#(32, 2), #(32, 3), #(32, 4)])
+  assert result.is_ok(intent.for_character(message_id: 0x00FF, body:))
+    as "the whole body is taken"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(
+      message_id: 0x00FF,
+      body: intent_support.cut_short(body),
+    ),
+    message_id: 0x00FF,
+  )
+    as "0x00FF cut one byte short ends inside a field, so it is refused under its own id"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(message_id: 0x00FF, body: <<>>),
+    message_id: 0x00FF,
+  )
+    as "0x00FF with no body is refused under its own id"
 }
 
 pub fn roll_malformed_request_ends_connection_test() -> Nil {

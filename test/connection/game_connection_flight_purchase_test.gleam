@@ -43,7 +43,9 @@ pub fn flight_purchase_truncated_body_ends_connection_test() -> Nil {
       state: support.in_world(),
       bytes: support.keyed_world_message(message_id:, body: whole),
     )
-  assert rule_support.unhandled_ids(taken) == []
+  // Routes 7 and 9 do not join, so the character rule refuses the request with a warning that names
+  // no message; only a line naming a message is the connection's unhandled-frame line.
+  assert list.filter(rule_support.unhandled_ids(taken), option.is_some) == []
     as "the whole body is a message the connection takes"
   assert rule_support.asked(taken) == None
     && rule_support.writes(taken) == []
