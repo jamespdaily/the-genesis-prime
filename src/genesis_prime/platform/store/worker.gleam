@@ -55,6 +55,9 @@
 //// - **A learned recipe is one statement** (learn_character_schematic.sql) after the character's
 ////   row lock, fenced by the epoch; the load reads the character's recipes
 ////   (load_character_schematics.sql) in its own transaction.
+//// - **An unlocked flight path node is one statement** (save_character_taxi_node.sql) after the
+////   character's row lock, fenced by the epoch; the load reads the character's nodes
+////   (load_character_taxi_nodes.sql) with the character.
 //// - **A bind is one statement** (save_bind_point.sql) after the character's row lock, fenced by
 ////   the epoch and the sequence as a save is; the load reads the bind point with the character
 ////   (load_character.sql).
@@ -244,6 +247,10 @@ const action_set_checks = [
 /// which a learn refused answers `SchematicRefused` with.
 const character_schematic_id_is_positive = "character_schematic_id_is_positive"
 
+/// The check of the character_taxi_node table (migration 0093) that a node's id fits the 14 bits
+/// the client reads, which a save refused answers `TaxiNodeRefused` with.
+const character_taxi_node_id_fits_14_bits = "character_taxi_node_id_fits_14_bits"
+
 /// The checks of the character_tradeskill table (migration 0065): a tradeskill's id is above 0
 /// and its experience is one 32-bit word. A save that a check refuses answers
 /// `TradeskillsRefused` with the check's name.
@@ -338,6 +345,7 @@ pub fn mapped_constraints() -> List(String) {
     character_scientist_experience_is_in_range,
     character_explorer_experience_is_in_range,
     character_schematic_id_is_positive,
+    character_taxi_node_id_fits_14_bits,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
     character_achievement_id_is_positive,
@@ -657,12 +665,45 @@ fn schematics(
   )
 }
 
-/// Runs the player's flight path node save.
+/// Runs the player's flight path node save: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_character_taxi_node.sql, which names the account,
+/// the character and the epoch. A node stored is `TaxiNodeSaved`, one already stored
+/// `TaxiNodeAlreadyStored`, a character another login holds `TaxiNodeNotHeld`, and a refusal of
+/// the id check `TaxiNodeRefused`; `Error(Nil)` when the database is away.
 fn taxi_nodes(
-  _pool: Pool,
-  _request: store.TaxiNodesRequest,
+  pool: Pool,
+  request: store.TaxiNodesRequest,
 ) -> Result(store.TaxiNodesAnswer, Nil) {
-  Ok(store.TaxiNodeRefused(constraint: "the save is not built"))
+  let store.SaveTaxiNode(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    taxi_node_id:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_character_taxi_node(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        taxi_node_id,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterTaxiNodeRow(held: 0, ..) -> store.TaxiNodeNotHeld
+        sql.SaveCharacterTaxiNodeRow(held: _, added: 0) ->
+          store.TaxiNodeAlreadyStored
+        sql.SaveCharacterTaxiNodeRow(held: _, added: _) -> store.TaxiNodeSaved
+      }
+    },
+    refused: store.TaxiNodeRefused,
+  )
 }
 
 /// Runs the player's tradeskill save: one transaction, the character's row lock
@@ -3738,6 +3779,11 @@ fn load_character(
           sql.load_character_schematics(connection, character_id)
         }),
       )
+      use taxi_node_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_taxi_nodes(connection, character_id)
+        }),
+      )
       use reward_track_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_reward_tracks(connection, character_id)
@@ -3801,6 +3847,7 @@ fn load_character(
             ability_tiers: ability_tier_rows.rows,
             action_amps: action_amp_rows.rows,
             schematics: schematic_rows.rows,
+            taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
@@ -3829,6 +3876,7 @@ fn load_character(
         ability_tiers: ability_tier_rows,
         action_amps: action_amp_rows,
         schematics: schematic_rows,
+        taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
@@ -3907,7 +3955,7 @@ fn load_character(
         schematics: list.map(schematic_rows, fn(row) {
           row.tradeskill_schematic2_id
         }),
-        taxi_nodes: [],
+        taxi_nodes: list.map(taxi_node_rows, fn(row) { row.taxi_node_id }),
         reward_tracks: list.map(reward_track_rows, fn(row) {
           store.HeldRewardTrack(
             reward_track_id: row.reward_track_id,
@@ -3993,6 +4041,7 @@ type LoadRow {
     ability_tiers: List(sql.LoadCharacterAbilityTiersRow),
     action_amps: List(sql.LoadCharacterActionAmpsRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
+    taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
