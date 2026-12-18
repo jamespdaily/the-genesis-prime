@@ -594,6 +594,53 @@ pub fn a_press_of_a_spell_whose_cast_gate_reads_a_state_is_decided_test() -> Nil
     as "a creature that holds a state fails it: refused 281"
 }
 
+pub fn the_press_refuses_a_target_gate_on_jump_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 34448's CasterCast, Prerequisite 11700, and Spell4 77268's TargetCast, Prerequisite
+  // 36053, each take a gate of type 86 (bit 0x40 of the first unit's state flags word,
+  // `unit.state_flags`). The caster's word is the one its client sent last, 0 when it has sent none;
+  // a pressed creature's bit is clear, because the server keeps no jump flag for a creature.
+  let gate = fn(comparison) {
+    [
+      #("flags", Integer(0)),
+      #("prerequisiteTypeId0", Integer(86)),
+      #("prerequisiteTypeId1", Integer(0)),
+      #("prerequisiteComparisonId0", Integer(comparison)),
+      #("prerequisiteComparisonId1", Integer(0)),
+      #("value0", Integer(0)),
+      #("value1", Integer(0)),
+      #("objectId0", Integer(0)),
+    ]
+  }
+  let refusals = fn(comparison: Int, spell4_id: Int, target: Int) {
+    use tables <- fixture_tables.changes(edits: [
+      #("Prerequisite", 11_700, gate(comparison)),
+      #("Prerequisite", 36_053, gate(comparison)),
+    ])
+    let effects =
+      press_at_with(
+        shortcuts: shortcut_spell.shortcuts(tables:),
+        scene: Scene(..nothing_shown(), units: [
+          unit(id: 910, of: 30_233, at: 3.0),
+        ]),
+        state: cast_state.new(),
+        spell4_id:,
+        target:,
+        at: 1000,
+      ).1
+    #(support.refusal_results(effects:), support.warning_lines(effects:))
+  }
+  assert refusals(1, 77_268, 910) == #([code(cast_result.PrereqTargetCast)], [])
+    as "a pressed creature whose jump bit is clear fails a gate asking for it set: refused 281, with the condition read"
+  assert refusals(2, 77_268, 910) == #([], [])
+    as "and meets a gate asking for it clear: the cast starts"
+  assert refusals(1, the_prerequisite_spell, 0)
+    == #([code(cast_result.PrereqCasterCast)], [])
+    as "a caster whose word is 0 fails a gate asking for the jump bit set: refused 151"
+  assert refusals(2, the_prerequisite_spell, 0) == #([], [])
+    as "and meets a gate asking for it clear"
+}
+
 pub fn a_client_side_interaction_shortcut_cast_counts_after_its_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, pressed) =

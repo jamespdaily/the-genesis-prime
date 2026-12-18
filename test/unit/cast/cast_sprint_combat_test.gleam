@@ -45,6 +45,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/result
 import support/fixture_tables
+import support/planted_table
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/cast/class_resource_support
@@ -378,6 +379,53 @@ pub fn a_drain_that_leaves_slot_0_under_25_ends_the_cast_by_persistence_38044_an
     support.source_of(cast_id: start.cast_id, effect_id: 1921),
   )
     as "and the property change of effect 1921 ends"
+}
+
+pub fn the_persistence_columns_stay_unread_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The kept edit makes Prerequisite 38044, the caster persistence of Spell4 1316, the shape of
+  // Prerequisite 30737 (the caster and target persistence of Spell4 83898, a 3,000 ms cast): not
+  // moving (type 87, comparison 2) and not jumping (type 86, comparison 2). No effect row of
+  // the 59 under type 86 or the 28 under type 87 names a persistence column, so the spell
+  // column is the only persistence that reads the word, and it reads the caster's, the first
+  // unit of a caster persistence.
+  use tables <- fixture_tables.changed(table: "Prerequisite", id: 38_044, with: [
+    #("prerequisiteTypeId0", planted_table.Integer(87)),
+    #("prerequisiteTypeId1", planted_table.Integer(86)),
+    #("prerequisiteComparisonId0", planted_table.Integer(2)),
+    #("prerequisiteComparisonId1", planted_table.Integer(2)),
+    #("objectId0", planted_table.Integer(0)),
+    #("objectId1", planted_table.Integer(0)),
+    #("value0", planted_table.Integer(0)),
+    #("value1", planted_table.Integer(0)),
+  ])
+  let still = holding(class_id: 1, energy: full)
+  let #(state, effects) =
+    support.sprint_started(
+      state: cast_state.new(),
+      caster: still,
+      spell: sprint_spell.combat_spell(tables:),
+      at: 1000,
+    )
+  let assert [start] = support.started_in(effects:)
+  assert cast.persisted(cast: state, caster: still, now: support.at(ms: 1500))
+    == #(state, [])
+    as "a caster whose word is 0 neither moves nor jumps: the cast stays"
+  let ended_by = fn(flags: Int) {
+    let #(_, effects) =
+      cast.persisted(
+        cast: state,
+        caster: cast_state.Caster(..still, state_flags: flags),
+        now: support.at(ms: 1500),
+      )
+    support.failed(effects:)
+  }
+  assert ended_by(0x2) == [#(start.cast_id, 282, caster_unit, 0)]
+    as "the move bit set: 0x7f9 with 282, the caster persistence"
+  assert ended_by(0x40) == [#(start.cast_id, 282, caster_unit, 0)]
+    as "the jump bit set: the same"
+  assert ended_by(0x3ffbd) == []
+    as "every other bit set, and those two clear: the cast stays"
 }
 
 pub fn the_persistence_subject_holds_vital_5_as_the_value_of_slot_0_for_every_class_test() -> Nil {

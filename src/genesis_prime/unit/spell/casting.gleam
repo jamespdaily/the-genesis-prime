@@ -1064,6 +1064,7 @@ pub fn caster_of(
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
+    state_flags: movement.state_flags(state: entered.movement),
     charges_of: fn(base) {
       let tier =
         list.key_find(entered.copies.bars.held_tiers, base)

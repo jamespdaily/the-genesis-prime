@@ -96,9 +96,10 @@ pub fn footing(unit_id unit_id: Int) -> Result(Footing, Nil) {
 
 /// Where the player stands and how it is held: the last place the client's
 /// commands put it, in the world's own frame, the frame the client's later
-/// commands are in and whether its last state flags said it was moving.
+/// commands are in and the word of state flags the client last sent (bit 0x2 of it says it is
+/// moving, bit 0x40 that it jumps).
 pub opaque type State {
-  State(place: Place, footing: Footing, moving: Bool)
+  State(place: Place, footing: Footing, state_flags: Int)
 }
 
 /// One command of a 0x637 the rule acts on. The floats are the 32 bits the
@@ -177,19 +178,32 @@ pub type Refusal {
 /// The movement of a player that enters the world at `place`: in the world's own
 /// frame.
 pub fn entered(place place: Place) -> State {
-  State(place:, footing: OnTheWorld, moving: False)
+  State(place:, footing: OnTheWorld, state_flags: 0)
 }
 
 /// The movement of a player that enters the world at `place` from a stay that ended `moving`
-/// (a join from inside the world keeps it), in the world's own frame.
+/// (a join from inside the world keeps it), in the world's own frame. A join carries the moving
+/// bit alone, so the word holds that bit and no other.
 pub fn entered_moving(place place: Place, moving moving: Bool) -> State {
-  State(place:, footing: OnTheWorld, moving:)
+  State(place:, footing: OnTheWorld, state_flags: case moving {
+    True -> moving_bit
+    False -> 0
+  })
 }
 
 /// Whether the player is moving (the client's state flags carry the moving bit).
 pub fn is_moving(state state: State) -> Bool {
-  state.moving
+  int.bitwise_and(state.state_flags, moving_bit) != 0
 }
+
+/// The word of state flags the player's client last sent, whole: the word of the last kind 24
+/// it sent, which types 86 and 87 read bits of.
+pub fn state_flags(state state: State) -> Int {
+  state.state_flags
+}
+
+/// The moving bit of the state flags word.
+const moving_bit = 0x2
 
 /// The movement of a player placed at `place` by the server, in the world's own
 /// frame (the Holocrypt).
@@ -201,7 +215,7 @@ pub fn placed(state state: State, place place: Place) -> State {
 /// flags say it is moving while bit 0x2 is set, a move asked for with the velocity not near
 /// zero (`movement_command.kind_24`).
 pub fn started_moving(from from: State, to to: State) -> Bool {
-  !from.moving && to.moving
+  !is_moving(state: from) && is_moving(state: to)
 }
 
 /// The movement with its place in the zone the client reported; the footing
@@ -502,8 +516,7 @@ fn apply(state: State, command: Command) -> Result(State, Refusal) {
       }
     }
     StateFlags(flags:) if flags > 0x3ffff -> Error(UnknownStateFlags(flags:))
-    StateFlags(flags:) ->
-      Ok(State(..state, moving: int.bitwise_and(flags, 0x2) != 0))
+    StateFlags(flags:) -> Ok(State(..state, state_flags: flags))
     Mode(mode: 0) | Mode(mode: 1) | Mode(mode: 3) -> Ok(state)
     Mode(mode:) -> Error(UnknownMode(mode:))
     Kind3(path_type:, time_offset:, blends:) -> {
