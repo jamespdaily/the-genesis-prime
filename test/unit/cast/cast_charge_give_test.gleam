@@ -10,9 +10,10 @@
 ////   at the held tier has none holds no count a give could change (Tremor, base 21806, has
 ////   none at tier 4 and 2 charges from tier 5; Jolt 35468 and Bum Rush 38445 have none at any
 ////   tier).
-//// - `0x1405da480` (the client's apply of a type 90 row): the unit that casts is the unit the
-////   row names, so a creature that casts a spell with such a row gives the player nothing:
-////   the creature's own activate cast is a creature's, an item's cast is the player's.
+//// - A marked guess: a give row is aimed at the caster, so a creature that casts a spell with
+////   such a row is the unit it reaches, and the creature holds no ability charges: the creature's
+////   own activate cast gives the player nothing, an item's cast has the player as caster. The
+////   client's code for a give row is not read for a creature caster.
 //// - Spell4Effects 145891 (Spell4 54652, base 23274, 3 charges) and the planted spell of
 ////   Spell4 1, base 1, bag index 8 (`cast_support.abilities`), which holds the rows the test
 ////   names; the slow spell (Spell4 3, base 3, bag index 11) spends a charge of base 3.
@@ -354,7 +355,7 @@ pub fn a_give_by_a_creature_caster_does_nothing_test() -> Nil {
   assert told(effects: thrown) == [#(23_274, 3)]
     as "the player's item cast with the row gives and tells the number held"
   assert told(effects: clicked) == []
-    as "a creature that casts the row gives the player nothing (0x1405da480)"
+    as "a creature that casts the row gives the player nothing (a guess: the row reaches the creature)"
 }
 
 pub fn a_give_applies_once_per_cast_test() -> Nil {

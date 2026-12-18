@@ -7104,8 +7104,10 @@ fn quest_advances_armed(
 
 /// The rows of a go that the cast has not applied at an earlier go, recorded as applied: a
 /// QuestAdvanceObjective or ModifyAbilityCharges row listed by every phase of a multi-go
-/// cast applies once (`Live.rows_applied_once`). The mark is written to the cast's current
-/// `Live`, which an earlier step of the same go can have changed.
+/// cast applies once (`Live.rows_applied_once`). The cast's current `Live` is read here, since
+/// an earlier step of the same go can have changed it; a go that ended the cast has no `Live`
+/// left, so the marks come from the one the go started with and nothing is written. No row
+/// left writes nothing.
 fn applied_once(
   rows rows: List(row),
   cast cast: State,
@@ -7113,12 +7115,16 @@ fn applied_once(
   live live: Live,
   effect_id_of effect_id_of: fn(row) -> Spell4EffectsId,
 ) -> #(State, List(row)) {
+  let held = dict.get(cast.casts, cast_id)
+  let marked = case held {
+    Ok(held) -> held.rows_applied_once
+    Error(Nil) -> live.rows_applied_once
+  }
   let fresh =
-    list.filter(rows, fn(row) {
-      !set.contains(live.rows_applied_once, effect_id_of(row))
-    })
-  let cast = case dict.get(cast.casts, cast_id) {
-    Ok(held) ->
+    list.filter(rows, fn(row) { !set.contains(marked, effect_id_of(row)) })
+  case fresh, held {
+    [], _ | _, Error(Nil) -> #(cast, fresh)
+    _, Ok(held) -> #(
       State(
         ..cast,
         casts: dict.insert(
@@ -7127,22 +7133,23 @@ fn applied_once(
           Live(
             ..held,
             rows_applied_once: set.union(
-              held.rows_applied_once,
+              marked,
               set.from_list(list.map(fresh, effect_id_of)),
             ),
           ),
         ),
-      )
-    Error(Nil) -> cast
+      ),
+      fresh,
+    )
   }
-  #(cast, fresh)
 }
 
 /// The ModifyAbilityCharges rows a go applies to the caster: each gives its count to the
 /// ability of its base, and the number held is told (`ability_charges.give`). A row applies
 /// once per cast (`applied_once`), only for a base the caster's book holds and has charge
-/// data at its tier, and never in a creature's own activate cast, whose caster is the
-/// creature and which the client's apply (`0x1405da480`) gives no player's count to.
+/// data at its tier, and never in a creature's own activate cast: the row is aimed at the
+/// caster, which there is the creature, so it gives no player's count (a guess: the client's
+/// code for a give row is not read for a creature caster).
 fn charges_given(
   cast cast: State,
   cast_id cast_id: Int,
