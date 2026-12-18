@@ -815,6 +815,7 @@ fn select_answered(
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
     | step.Answer(FromStore(store.ForMail(..)))
+    | step.Answer(FromStore(store.ForSupport(..)))
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..))) ->
