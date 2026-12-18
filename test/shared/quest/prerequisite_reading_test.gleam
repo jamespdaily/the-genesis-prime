@@ -82,14 +82,16 @@ pub fn a_decoded_type_reads_test() -> Nil {
 pub fn death_state_is_an_own_state_reading_test() -> Nil {
   use <- owned_test.run(5000)
   // Type 12 reads a flag of the unit itself (`0x14049c800`: its words 0x250 and 0x254 and its
-  // unit type), so a gate on it is held by a creature and a struck player's check, and the
-  // record leaves no question open for it.
+  // unit type), so a gate on it is held by a creature and by the caster's picture of a player or
+  // a creature, and the record leaves no question open for it.
   assert prerequisite.is_read(type_id: 12) as "the server decodes type 12"
   assert prerequisite.prerequisite_type_reading(prerequisite_type: 12) == Reads
     as "type 12 is decoded, so its reading is not an open question"
   let gate = prerequisite_support.single(id: 1, condition: #(12, 1, 0, 0))
-  assert prerequisite.unread_on_a_struck_unit(prerequisite: gate) == [12]
-    as "a gate of type 12 reads the unit's own state, which the caster's place-only picture does not hold"
+  assert prerequisite.unread_on_a_struck_unit(prerequisite: gate) == []
+    as "a gate of type 12 reads a flag the caster's picture of a player or a creature holds, so nothing of it is left unread"
+  assert prerequisite.unread_on_a_player(prerequisite: gate) == []
+    as "a gate of type 12 is read for a player the caster heals"
   assert prerequisite.checked_by_creature(prerequisite: gate)
     as "a creature checks a gate of type 12 from its own state"
 }
