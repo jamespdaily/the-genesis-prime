@@ -52,7 +52,7 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{
   type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
   type Spell4Id, Creature2Id, Faction2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
-  UnitRaceId,
+  UnitRaceId, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -60,6 +60,7 @@ import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
+import genesis_prime/data/table/world_zone
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
@@ -354,6 +355,16 @@ type Condition {
   /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The server holds no public
   /// event, so none is active; the objectId and the value are not read.
   PublicEventActive(comparison: Comparison)
+  /// Type 232: whether the planes the player is in share a bit with the value, which is the
+  /// mask (`Prerequisite.prerequisiteTypeId.232`, `0x14049e610`). The objectId is not read and
+  /// any first unit counts. Comparison 1 passes when a bit is shared, 2 when none is, any other
+  /// fails.
+  PlaneShared(comparison: Comparison, value: Int)
+  /// Type 194 or 195, which the client decides alike: whether a mount may be called where the
+  /// player stands (`Prerequisite.prerequisiteTypeId.194`, `.195`, `0x14049ced0`). The objectId
+  /// and the value are not read. `prerequisite_type` names which of the two it is, for the
+  /// answer `NotRead` gives when the unit is not known.
+  MountAllowedHere(comparison: Comparison, prerequisite_type: Int)
   /// Type 130: whether the first unit carries a cast by the second unit whose spell is
   /// in the spell group (`Prerequisite.prerequisiteTypeId.130`, `0x140469a70`).
   CarriesCasterGroup(comparison: Comparison, group: Int)
@@ -464,6 +475,12 @@ pub type Player {
     /// The WorldZone ids the player is in: its current zone first, then each
     /// parent zone above it.
     zones: List(Int),
+    /// The plane mask: the bits of the planes the player is in, which a type 232
+    /// condition tests against its own mask.
+    planes: Int,
+    /// The `flags` of each WorldZone row in `zones`, in the same order; a zone with
+    /// no row holds 0.
+    zone_flags: List(Int),
   )
 }
 
@@ -483,6 +500,7 @@ pub fn player_of(
   level level: Int,
   true_level true_level: Int,
 ) -> Player {
+  let zones = top_zone.chain_or_zone(tables:, world_zone_id: zone)
   Player(
     race_id: race_id.value,
     class_id: class_id.value,
@@ -491,9 +509,28 @@ pub fn player_of(
     path:,
     gender:,
     world_id:,
-    zones: top_zone.chain_or_zone(tables:, world_zone_id: zone),
+    zones:,
+    planes: starting_planes,
+    zone_flags: list.map(zones, fn(id) {
+      // A zone with no row holds no flags: a guess, the client's reading of such a zone is
+      // not read.
+      case world_zone.get(tables:, id: WorldZoneId(id)) {
+        Ok(row) -> row.flags
+        Error(Nil) -> 0
+      }
+    }),
   )
 }
+
+/// The planes a player holds: plane 1 only. A guess from Spell4Effects 208264 (spell 79237,
+/// effect type 133, dataBits00 1 and dataBits01 1), the one ChangePlane effect that sets plane 1
+/// (14 others set plane 4 and 1 sets plane 5); the client's own start mask is not read, and the
+/// server sends no plane message (0x172).
+pub const starting_planes = 1
+
+/// The WorldZone flag that forbids a mount where a player stands, in the zone or any zone above
+/// it (`WorldZone.flags`, `Prerequisite.prerequisiteTypeId.194`, `0x14049ced0`).
+const no_mount_zone_flag = 0x10
 
 /// The world difficulty the server tells every player (0xF1) and a type 143 condition reads: 0,
 /// Normal. The server holds one world difficulty for all.
@@ -1270,6 +1307,8 @@ pub fn live_cast_of(
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
     | PublicEventActive(..)
+    | PlaneShared(..)
+    | MountAllowedHere(..)
     | CarriesCasterGroup(..)
     | InArc(..)
     | WorldDistance(..)
@@ -1627,6 +1666,12 @@ fn condition_of(
     269 ->
       HealthyGamingState(relation: relation_of(code: comparison), object_id:)
     117 -> PublicEventActive(comparison: comparison_of(comparison))
+    232 -> PlaneShared(comparison: comparison_of(comparison), value:)
+    194 | 195 ->
+      MountAllowedHere(
+        comparison: comparison_of(comparison),
+        prerequisite_type: type_id,
+      )
     118 ->
       ObjectiveStatus(
         comparison: comparison_of(comparison),
@@ -1723,6 +1768,8 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
     | PublicEventActive(..)
+    | PlaneShared(..)
+    | MountAllowedHere(..)
     | CarriesCasterGroup(..)
     | InArc(..)
     | WorldDistance(..)
@@ -1801,6 +1848,8 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | PublicEventActive(..)
+      | PlaneShared(..)
+      | MountAllowedHere(..)
       | CarriesCasterGroup(..)
       | InArc(..)
       | WorldDistance(..)
@@ -1877,6 +1926,8 @@ pub fn objective_links(
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | PublicEventActive(..)
+      | PlaneShared(..)
+      | MountAllowedHere(..)
       | CarriesCasterGroup(..)
       | InArc(..)
       | WorldDistance(..)
@@ -1960,6 +2011,8 @@ pub fn press_unread_types(
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | PublicEventActive(..)
+      | PlaneShared(..)
+      | MountAllowedHere(..)
       | HeldTradeskillTier(..)
       | WorldDistance(..)
       | NoCase -> []
@@ -2072,6 +2125,8 @@ fn unread_by(
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | PublicEventActive(..)
+      | PlaneShared(..)
+      | MountAllowedHere(..)
       | CarriesCasterGroup(..)
       | InArc(..)
       | WorldDistance(..)
@@ -2144,8 +2199,6 @@ pub fn prerequisite_type_reading(
     170 -> open("")
     188 -> open("What the global list and the permission word hold")
     191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
-    194 -> open("What the scene state returned by 0x14038d0b0 means")
-    195 -> open("the scene state read through 0x14038d0b0")
     196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
     197 -> open("the scene state")
     198 -> open("the scene state")
@@ -2156,7 +2209,6 @@ pub fn prerequisite_type_reading(
     216 -> open("That slot 0x70 returns the shield in each unit class")
     227 -> open("What the player sees of such an AMP's own spell4IdAugment")
     231 -> open("whether a subclass overrides slot 0x1a0")
-    232 -> open("which plane mask values 1 and 2 name")
     235 -> open("which message stores 0x6de4 alone")
     237 -> open("the level term of 0x1403cdbf0's total is not read")
     245 -> open("whether a subclass overrides slot 0x698")
@@ -2281,6 +2333,8 @@ fn reading_of(condition condition: Condition) -> Reading {
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
     | PublicEventActive(..)
+    | PlaneShared(..)
+    | MountAllowedHere(..)
     | CarriesCasterGroup(..)
     | InArc(..)
     | WorldDistance(..)
@@ -2470,6 +2524,8 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
     | PublicEventActive(..)
+    | PlaneShared(..)
+    | MountAllowedHere(..)
     | CarriesCasterGroup(..)
     | InArc(..)
     | WorldDistance(..)
@@ -2918,6 +2974,32 @@ fn condition_decided(
     PublicEventActive(comparison:) -> #(
       rolls,
       equality_verdict(comparison:, equal: False),
+    )
+    // The mask is the value; the objectId is not read, and any first unit is asked
+    // (`0x14049e610`). Without a player the plane mask is not held.
+    PlaneShared(comparison:, value:) -> #(rolls, case subject.player {
+      Some(player) ->
+        asked(comparison:, holds: int.bitwise_and(player.planes, value) != 0)
+      None -> NotRead(prerequisite_type: 232)
+    })
+    // The client asks the first unit if it is its own player; no other unit may call a mount
+    // (`0x14049ced0`), so comparison 1 fails and 2 passes for it. For the player the mount is
+    // allowed where no zone it is in holds flag 0x10; the scene state that flag 0x100 may
+    // allow it under is read as not set (a guess, see `gaps`).
+    MountAllowedHere(comparison:, prerequisite_type:) -> #(
+      rolls,
+      case subject.first_unit, subject.player {
+        UnknownUnit, _ -> NotRead(prerequisite_type:)
+        NonPlayer(..), _ | OtherPlayer, _ -> asked(comparison:, holds: False)
+        TheChecker, None -> NotRead(prerequisite_type:)
+        TheChecker, Some(player) ->
+          asked(
+            comparison:,
+            holds: !list.any(player.zone_flags, fn(flags) {
+              int.bitwise_and(flags, no_mount_zone_flag) != 0
+            }),
+          )
+      },
     )
     CarriesCasterGroup(comparison:, group:) -> #(
       rolls,
@@ -3521,6 +3603,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "whether a public event is active (type 117): the server holds no public event, so none is ever active, comparison 1 fails and comparison 2 passes",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the plane and the mount ground a player stands on (types 232, 194 and 195): the server sends no plane message (0x172) and applies no ChangePlane effect, so every player holds plane 1 and none is in the Void (a guess from Spell4Effects 208264, the client's start mask is not read); the server holds no scene state (word 0x398), so it reads it as not set and refuses a mount only where a zone of the chain holds flag 0x10 (586 of 3,436 zones), while the client also refuses one when the scene state is set and no zone of the chain holds flag 0x10 or 0x100 (2,838 zones)",
     ),
     gap.Entry(
       area: "Prerequisites",

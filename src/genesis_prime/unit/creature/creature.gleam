@@ -1957,6 +1957,10 @@ fn creature_facts(
       gender: 0,
       world_id: start_place.world_id(spawn.place),
       zones: [start_place.world_zone_id(spawn.place)],
+      planes: prerequisite.starting_planes,
+      // A creature holds no zone flags: a gate on the mount ground is left to the caster's check
+      // (`prerequisite.checked_by_creature`).
+      zone_flags: [],
     ),
     factions: prerequisite.Factions(
       current: spawn.faction_id,
