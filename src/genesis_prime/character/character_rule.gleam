@@ -166,8 +166,8 @@ import genesis_prime/character/reward/contract_track.{
 }
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
-import genesis_prime/character/support/report
 import genesis_prime/character/roll/roll
+import genesis_prime/character/support/report
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
@@ -742,7 +742,8 @@ fn taken(
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->
       mail_asked(state:, rules:, asked:, own_realm:)
-    character_message.ReportAsked(asked:) -> report_asked(state:, rules:, asked:)
+    character_message.ReportAsked(asked:, own_realm:) ->
+      report_asked(state:, rules:, asked:, own_realm:)
     character_message.MailEntered(own_realm:) ->
       asks_store(
         state:,
@@ -1223,6 +1224,8 @@ fn read_store(
       )
     character_ask.ReadReportSaved(answer:) ->
       report_told(state:, effects: report.saved(answer:))
+    character_ask.ReadPlayerReportSaved(ignore: _, own_realm: _, answer:) ->
+      report_told(state:, effects: report.saved(answer:))
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
@@ -1554,9 +1557,26 @@ fn report_asked(
   state state: State,
   rules rules: Rules,
   asked asked: report.Asked,
+  own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
-  case report.plan(asked:, tables: rules.tables) {
+  case
+    report.plan(
+      asked:,
+      own: state.character_id,
+      own_realm:,
+      tables: rules.tables,
+    )
+  {
     report.Settled(effects:) -> report_told(state:, effects:)
+    report.SavePlayer(draft:) ->
+      asks_store(
+        state:,
+        request: report.save_player_request(
+          draft:,
+          character_id: state.character_id,
+        ),
+        kind: character_ask.SavingPlayerReport(ignore: None, own_realm:),
+      )
     report.Save(draft:) ->
       asks_store(
         state:,
@@ -1864,6 +1884,7 @@ fn read_map(
     | character_ask.OpeningMail
     | character_ask.DeletingMail(..)
     | character_ask.SavingReport
+    | character_ask.SavingPlayerReport(..)
     | character_ask.Accepting(..)
     | character_ask.Settling
     | character_ask.Loading ->

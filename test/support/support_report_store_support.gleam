@@ -52,6 +52,56 @@ pub fn rows(pool pool: pog.Connection) -> List(Row) {
   returned.rows
 }
 
+/// A row of kind player as the tests read it: who reported whom, why, from where, on which unit,
+/// the days from now of the report's time, whether the player asked to ignore the other and the
+/// text.
+pub type PlayerRow {
+  PlayerRow(
+    report_id: Int,
+    character_id: Option(Int),
+    reported_character_id: Option(Int),
+    reason: Int,
+    source: Int,
+    unit_id: Option(Int),
+    days_from_now: Float,
+    ignore_permanently: Bool,
+    text: String,
+  )
+}
+
+/// Every row of kind player, by id.
+pub fn player_rows(pool pool: pog.Connection) -> List(PlayerRow) {
+  let assert Ok(returned) =
+    pog.query(
+      "select report_id, character_id, reported_character_id, reason, source, unit_id, days_from_now, ignore_permanently, text from \"character\".support_report where kind = 'player' order by report_id",
+    )
+    |> pog.returning({
+      use report_id <- decode.field(0, decode.int)
+      use character_id <- decode.field(1, decode.optional(decode.int))
+      use reported_character_id <- decode.field(2, decode.optional(decode.int))
+      use reason <- decode.field(3, decode.int)
+      use source <- decode.field(4, decode.int)
+      use unit_id <- decode.field(5, decode.optional(decode.int))
+      use days_from_now <- decode.field(6, decode.float)
+      use ignore_permanently <- decode.field(7, decode.bool)
+      use text <- decode.field(8, decode.string)
+      decode.success(PlayerRow(
+        report_id:,
+        character_id:,
+        reported_character_id:,
+        reason:,
+        source:,
+        unit_id:,
+        days_from_now:,
+        ignore_permanently:,
+        text:,
+      ))
+    })
+    |> pog.execute(pool)
+    as "the player report rows were read"
+  returned.rows
+}
+
 /// The store's answer to saving `request`.
 pub fn save(
   store store: Store,

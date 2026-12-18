@@ -4,6 +4,7 @@
 
 import bots/game_client.{type Game}
 import genesis_prime/data/message/bug_report.{BugReport}
+import genesis_prime/data/message/player_report.{type PlayerReport}
 import genesis_prime/data/message/suggestion.{Suggestion}
 import genesis_prime/platform/socket/frame.{type Frame}
 
@@ -53,4 +54,18 @@ fn asked(
 ) -> #(List(Frame), BitArray) {
   game_client.send_encoded(game:, message_id:, encoded:)
   game_client.read_until_pong(game:, have:, number: 1)
+}
+
+/// Sends the player report (0x06C5) and reads what the server wrote up to its pong.
+pub fn report_player(
+  game game: Game,
+  have have: BitArray,
+  report report: PlayerReport,
+) -> #(List(Frame), BitArray) {
+  asked(
+    game:,
+    have:,
+    message_id: player_report.message_id,
+    encoded: player_report.encode(report),
+  )
 }

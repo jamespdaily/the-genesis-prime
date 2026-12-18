@@ -179,6 +179,7 @@ fn outside_the_world(
         | option.Some(character_ask.OpeningMail)
         | option.Some(character_ask.DeletingMail(..))
         | option.Some(character_ask.SavingReport)
+        | option.Some(character_ask.SavingPlayerReport(..))
         | option.Some(character_ask.Accepting(..))
         | option.Some(character_ask.Settling)
         | option.Some(character_ask.Summoning(..))

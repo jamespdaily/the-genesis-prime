@@ -762,7 +762,10 @@ fn character_intent(
       connection_character.taken(
         session:,
         now:,
-        message: character_message.ReportAsked(asked:),
+        message: character_message.ReportAsked(
+          asked:,
+          own_realm: session.settings.realm_id,
+        ),
       )
   }
 }

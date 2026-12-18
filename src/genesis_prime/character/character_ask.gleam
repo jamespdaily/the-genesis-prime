@@ -125,6 +125,7 @@
 ////                                                (a send may have committed, so no frame is sent and the
 ////                                                credits held are the ones the next login loads)
 //// SavingReport an answer of the support reports ─▶ ReadReportSaved
+//// SavingPlayerReport an answer of the support reports ─▶ ReadPlayerReportSaved   (saved: then the ignore entry the report asked for, when it asked)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the row may have committed; the client expects no
@@ -361,6 +362,11 @@ pub type Kind {
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
+  /// The store is asked to save the report about another player the client sent, which the rule
+  /// checked: `ignore` is the add of an ignore entry the report's bit asks for once the report is
+  /// saved, which the friendship rule decides as it does for the client's own add, and
+  /// `own_realm` is the realm this server serves.
+  SavingPlayerReport(ignore: Option(friendship.Asked), own_realm: Int)
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
@@ -526,6 +532,13 @@ pub type Reading {
   ReadMailDeleted(mail_ids: List(Int), answer: store.MailAnswer)
   /// The answer of the save of a bug report or a suggestion.
   ReadReportSaved(answer: store.SupportAnswer)
+  /// The answer of the save of a report about another player, with what the report asked to
+  /// follow.
+  ReadPlayerReportSaved(
+    ignore: Option(friendship.Asked),
+    own_realm: Int,
+    answer: store.SupportAnswer,
+  )
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
@@ -603,6 +616,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | SavingPlayerReport(..)
     | Accepting(..)
     | Settling -> None
   }
@@ -645,6 +659,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | SavingPlayerReport(..)
     | Accepting(..)
     | Settling
     | Summoning(..) -> True
@@ -690,6 +705,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | SavingPlayerReport(..)
     | Accepting(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
@@ -883,6 +899,10 @@ fn expects(kind kind: Kind) -> Expects {
     DeletingMail(mail_ids:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, answer:) })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
+    SavingPlayerReport(ignore:, own_realm:) ->
+      ExpectsSupport(fn(answer) {
+        ReadPlayerReportSaved(ignore:, own_realm:, answer:)
+      })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
@@ -1013,6 +1033,7 @@ fn what(kind kind: Kind) -> String {
     OpeningMail -> "the mark of mails read"
     DeletingMail(..) -> "the removal of mails"
     SavingReport -> "the save of a bug report or a suggestion"
+    SavingPlayerReport(..) -> "the save of a report about a player"
     Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
   }
@@ -1088,6 +1109,8 @@ fn not_asked(kind kind: Kind) -> Next {
     OpeningMail -> asked_for(kind:, asked: "a mark of mails read")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
+    SavingPlayerReport(..) ->
+      asked_for(kind:, asked: "a save of a report about a player")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")

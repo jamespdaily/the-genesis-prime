@@ -336,6 +336,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Report(asked: report.ReportsBug(message:)))
     client_message.Suggestion(message:) ->
       ByCharacter(character.Report(asked: report.Suggests(message:)))
+    client_message.PlayerReport(message:) ->
+      ByCharacter(character.Report(asked: report.ReportsPlayer(message:)))
     client_message.DailyLoginRewardsRequest(..) ->
       ByCharacter(character.DailyLogin)
     client_message.TitleShowRequest(message:) ->

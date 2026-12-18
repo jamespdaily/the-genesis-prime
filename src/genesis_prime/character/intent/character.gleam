@@ -71,7 +71,7 @@ pub type Intent {
   Friendship(asked: friendship.Asked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
-  /// 0x0830, the bug report, and 0x0833, the suggestion.
+  /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.
   Report(asked: report.Asked)
   /// 0x078F, the claim of the daily login rewards (its body is empty).
   DailyLogin

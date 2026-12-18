@@ -64,6 +64,7 @@ import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
+import genesis_prime/data/message/player_report.{PlayerReport}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/quest_ignore.{QuestIgnore}
@@ -149,6 +150,17 @@ fn rows() -> List(Row) {
       description: "The door",
     )
   let suggestion = Suggestion(text: "Benches")
+  let player_report =
+    PlayerReport(
+      realm_id: 1,
+      character_id: 4242,
+      reason: 1,
+      source: 4,
+      text: "Selling gold",
+      context_id: 0,
+      days_from_now: 0.0,
+      ignore_permanently: 1,
+    )
   let send =
     MailSend(
       recipient_name: "zed qu",
@@ -501,6 +513,13 @@ fn rows() -> List(Row) {
       character.Report(asked: report.Suggests(message: suggestion)),
       Refused,
       "0x0833, a suggestion",
+    ),
+    Row(
+      0x06C5,
+      bit_stream.must(player_report, player_report.encode),
+      character.Report(asked: report.ReportsPlayer(message: player_report)),
+      Refused,
+      "0x06C5, a report of a character for the reason 1 from the source 4",
     ),
     Row(
       0x03B4,

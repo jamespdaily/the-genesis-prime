@@ -297,8 +297,9 @@ pub type Message {
   /// client's inbox (0x05A3) is sent. `own_realm` is the realm this server serves.
   MailEntered(own_realm: Int)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
-  /// has the store save it; the client expects no answer.
-  ReportAsked(asked: report.Asked)
+  /// has the store save it; the client expects no answer. `own_realm` is the realm this server
+  /// serves, which a report about a player must name.
+  ReportAsked(asked: report.Asked, own_realm: Int)
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)

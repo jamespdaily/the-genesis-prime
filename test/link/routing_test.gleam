@@ -368,8 +368,8 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
   // Each row: the messages (opcode.0x3b4 and the rest of the friendship's; opcode.0x168,
-  // opcode.0x122, opcode.0x11e for a plain mail; opcode.0x830 and opcode.0x833 for the bug
-  // report and the suggestion), the row that takes them and its name.
+  // opcode.0x122, opcode.0x11e for a plain mail; opcode.0x830, opcode.0x833 and opcode.0x6c5 for the bug
+  // report, the suggestion and the report about a player), the row that takes them and its name.
   list.each(
     [
       #(
@@ -378,7 +378,7 @@ pub fn routing_table_test() -> Nil {
         "friendship",
       ),
       #([0x0168, 0x0122, 0x011E], routing.Mail, "mail"),
-      #([0x0830, 0x0833], routing.Report, "report"),
+      #([0x0830, 0x0833, 0x06C5], routing.Report, "report"),
     ],
     fn(row) {
       let #(message_ids, taken_by, name) = row
@@ -638,6 +638,7 @@ const owners = [
   // The bug report and the suggestion, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x0830, Character, []),
   #(InsideWorldMessage, 0x0833, Character, []),
+  #(InsideWorldMessage, 0x06C5, Character, []),
   // The salvage of a held item, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x015E, Character, []),
   #(InsideWorldMessage, 0x0416, Link, []),

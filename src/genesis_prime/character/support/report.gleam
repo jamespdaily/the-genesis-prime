@@ -11,6 +11,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{type BugReport}
+import genesis_prime/data/message/player_report.{type PlayerReport}
 import genesis_prime/data/message/suggestion.{type Suggestion}
 import genesis_prime/data/table/bug_subcategory
 import genesis_prime/data/table/id
@@ -54,6 +55,8 @@ pub type Asked {
   ReportsBug(message: BugReport)
   /// The client's 0x0833: a suggestion.
   Suggests(message: Suggestion)
+  /// The client's 0x06C5: a report about another player.
+  ReportsPlayer(message: PlayerReport)
 }
 
 /// A report the rule checked and the store is asked to save.
@@ -63,6 +66,19 @@ pub type Draft {
     subcategory_id: Option(Int),
     unit_id: Option(Int),
     quest_id: Option(Int),
+    text: String,
+  )
+}
+
+/// A report about another player the rule checked and the store is asked to save.
+pub type PlayerDraft {
+  PlayerDraft(
+    reported_character_id: store.CharacterId,
+    reason: Int,
+    source: Int,
+    unit_id: Option(Int),
+    days_from_now: Float,
+    ignore_permanently: Bool,
     text: String,
   )
 }
@@ -78,6 +94,8 @@ pub type Plan {
   Settled(effects: List(Effect))
   /// The store is asked to save the draft.
   Save(draft: Draft)
+  /// The store is asked to save the report about a player.
+  SavePlayer(draft: PlayerDraft)
 }
 
 /// What the rule does with the client's request. A bug report's subcategory must be a row of the
@@ -85,8 +103,14 @@ pub type Plan {
 /// value 0 is no row); the text of either kind must be 1 to `text_units` UTF-16 units and hold no
 /// unit 0. A refusal asks nothing, a request that passes is a draft for the store, where the
 /// client's 0 for a unit or a quest means none.
-pub fn plan(asked asked: Asked, tables tables: table_store.Tables) -> Plan {
+pub fn plan(
+  asked asked: Asked,
+  own _own: store.CharacterId,
+  own_realm _own_realm: Int,
+  tables tables: table_store.Tables,
+) -> Plan {
   case asked {
+    ReportsPlayer(..) -> Settled(effects: [])
     ReportsBug(message:) ->
       case
         bug_subcategory.get(
@@ -170,6 +194,23 @@ pub fn save_request(
     subcategory_id: draft.subcategory_id,
     unit_id: draft.unit_id,
     quest_id: draft.quest_id,
+    text: draft.text,
+  ))
+}
+
+/// The store's ask for the draft of a report about a player from the character `character_id`.
+pub fn save_player_request(
+  draft draft: PlayerDraft,
+  character_id character_id: store.CharacterId,
+) -> store.Request {
+  store.Support(request: store.SavePlayerReport(
+    character_id:,
+    reported_character_id: draft.reported_character_id,
+    reason: draft.reason,
+    source: draft.source,
+    unit_id: draft.unit_id,
+    days_from_now: draft.days_from_now,
+    ignore_permanently: draft.ignore_permanently,
     text: draft.text,
   ))
 }

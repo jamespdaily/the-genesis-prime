@@ -104,6 +104,7 @@ import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
 import genesis_prime/data/message/player_movement
+import genesis_prime/data/message/player_report
 import genesis_prime/data/message/pre_game_activity
 import genesis_prime/data/message/quest_abandon
 import genesis_prime/data/message/quest_accept
@@ -243,7 +244,7 @@ pub type Feature {
   /// The client's send of a plain mail, 0x0168, its open, 0x0122, and its delete, 0x011E
   /// (genesis_prime/character/mail/mail).
   Mail
-  /// The client's bug report, 0x0830, and its suggestion, 0x0833
+  /// The client's bug report, 0x0830, its suggestion, 0x0833, and its report of a player, 0x06C5
   /// (genesis_prime/character/support/report).
   Report
   /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
@@ -928,6 +929,14 @@ const table = [
   ),
   Row(
     suggestion.message_id,
+    InsideWorldMessage,
+    Report,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    player_report.message_id,
     InsideWorldMessage,
     Report,
     Character,
