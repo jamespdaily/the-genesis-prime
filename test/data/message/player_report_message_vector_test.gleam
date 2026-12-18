@@ -47,7 +47,7 @@ pub fn player_report_codec_test() -> Nil {
   // edges: the largest identity and context, and the largest reason and source the fields hold.
   list.each(
     [
-      #("a report by name", 5, 1_000_001, 0, 0, "Zed Qu", 0, 0x0, 0.0, 0),
+      #("a report by name", 5, 1_000_001, 0, 0, "Zed Qu", 0, 0x0, 0),
       #(
         "a report of a chat line",
         5,
@@ -57,7 +57,6 @@ pub fn player_report_codec_test() -> Nil {
         "Buy gold",
         0,
         0xBF000000,
-        -0.5,
         0,
       ),
       #(
@@ -69,7 +68,6 @@ pub fn player_report_codec_test() -> Nil {
         "",
         4_000_001,
         0xBFC00000,
-        -1.5,
         1,
       ),
       #(
@@ -81,7 +79,6 @@ pub fn player_report_codec_test() -> Nil {
         "Edge",
         largest_64_bit_value,
         0x0,
-        0.0,
         1,
       ),
     ],
@@ -95,7 +92,6 @@ pub fn player_report_codec_test() -> Nil {
         text,
         context_id,
         float_bits,
-        days_from_now,
         ignore_permanently,
       ) = row
       message_support.assert_codec(
@@ -117,7 +113,7 @@ pub fn player_report_codec_test() -> Nil {
           source:,
           text:,
           context_id:,
-          days_from_now:,
+          days_from_now: float_bits,
           ignore_permanently:,
         ),
         encode: player_report.encode,

@@ -158,7 +158,7 @@ fn rows() -> List(Row) {
       source: 4,
       text: "Selling gold",
       context_id: 0,
-      days_from_now: 0.0,
+      days_from_now: 0,
       ignore_permanently: 1,
     )
   let send =

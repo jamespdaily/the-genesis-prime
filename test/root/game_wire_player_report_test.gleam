@@ -12,6 +12,7 @@
 import bots/friend_bot
 import bots/game_client
 import bots/report_bot
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/player_report.{PlayerReport}
 import gleam/list
 import gleam/option.{Some}
@@ -65,7 +66,7 @@ pub fn player_report_whole_server_test() -> Nil {
         source: 0,
         text: "Nobody Here",
         context_id: 0,
-        days_from_now: 0.0,
+        days_from_now: 0,
         ignore_permanently: 0,
       ),
     )
@@ -82,7 +83,7 @@ pub fn player_report_whole_server_test() -> Nil {
         source: 4,
         text: "",
         context_id: 77,
-        days_from_now: -0.5,
+        days_from_now: float32.to_bits(-0.5),
         ignore_permanently: 1,
       ),
     )

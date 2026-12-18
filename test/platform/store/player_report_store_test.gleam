@@ -213,7 +213,7 @@ fn reported(
         source: 4,
         text: "",
         context_id: 0,
-        days_from_now: 0.0,
+        days_from_now: 0,
         ignore_permanently: ignore,
       )),
       own_realm: friendship_support.realm(),

@@ -20,6 +20,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, Ask, Log}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/support/report
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/player_report.{type PlayerReport, PlayerReport}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
@@ -56,7 +57,7 @@ fn report_of(
     source:,
     text: "",
     context_id: 0,
-    days_from_now: 0.0,
+    days_from_now: 0,
     ignore_permanently: 0,
   )
 }
@@ -122,7 +123,7 @@ pub fn player_report_unknown_character_refused_test() -> Nil {
         ),
         text: "",
         context_id: 77,
-        days_from_now: -0.5,
+        days_from_now: float32.to_bits(-0.5),
       ),
     )
   assert saves(
