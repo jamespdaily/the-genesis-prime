@@ -30,6 +30,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
@@ -158,6 +159,7 @@ pub fn registry() -> List(Entry) {
     friendship.gaps(),
     mail.gaps(),
     report.gaps(),
+    keys.gaps(),
     routing.gaps(),
     hello_reply.gaps(),
     dropped.gaps(),

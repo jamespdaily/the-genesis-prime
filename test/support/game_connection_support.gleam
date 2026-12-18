@@ -630,6 +630,7 @@ pub fn character(
     bones: [],
     naming: NameStands,
     shown_title_id: 0,
+    input_key_set: 3,
   )
 }
 
@@ -714,6 +715,7 @@ pub fn world_character() -> store.Character {
     bones: character_support.bones(48),
     naming: NameStands,
     shown_title_id: 0,
+    input_key_set: 3,
   )
 }
 

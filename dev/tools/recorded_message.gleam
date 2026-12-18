@@ -742,6 +742,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.GroupPromote(..)
     | client_message.GroupRequestAnswer(..)
     | client_message.InputKeySetRequest(..)
+    | client_message.InputKeySet(..)
+    | client_message.InputKeySetSelect(..)
     | client_message.InteractionRequest(..)
     | client_message.DialogResponsesShown(..)
     | client_message.QuestAccept(..)

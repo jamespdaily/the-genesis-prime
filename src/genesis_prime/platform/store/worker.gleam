@@ -615,6 +615,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Support(request:) ->
       support(pool, request)
       |> result.map(store.ForSupport)
+    store.KeySets(request:) ->
+      key_sets(request)
+      |> result.map(store.ForKeySets)
     store.Chat(request:) ->
       chat(pool, request)
       |> result.map(store.ForChat)
@@ -1383,6 +1386,13 @@ fn support(
     },
     refused: store.ReportRefused,
   )
+}
+
+/// Runs one of the player's key binding requests.
+fn key_sets(
+  _request: store.KeySetsRequest,
+) -> Result(store.KeySetsAnswer, Nil) {
+  Ok(store.KeySetRefused(constraint: "key bindings are not stored"))
 }
 
 /// Runs a custom chat channels request: a write is one transaction of its locks and then its
@@ -3958,6 +3968,7 @@ fn load_character(
           bones: row.bones,
           naming: naming(row.needs_rename),
           shown_title_id: row.shown_title_id,
+          input_key_set: 3,
         ),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
@@ -4480,6 +4491,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     bones: row.bones,
     naming: naming(row.needs_rename),
     shown_title_id: row.shown_title_id,
+    input_key_set: 3,
   )
 }
 

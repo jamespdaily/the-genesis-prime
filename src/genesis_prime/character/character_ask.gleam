@@ -129,6 +129,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the row may have committed; the client expects no
 ////                                                answer, so no frame is sent)
+//// LoadingKeySet, SavingKeySet, SavingKeySetKind
+////             an answer of the key bindings ─▶ ReadKeySetLoaded, ReadKeySetSaved, ReadKeySetKindSaved
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (a save may have committed; the client sends a set
+////                                                only to the server and asks for it again at entry)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -361,6 +367,13 @@ pub type Kind {
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
+  /// The store is asked for the key set with this id (0 the account's, else the character's),
+  /// which the client asked for and is sent.
+  LoadingKeySet(set_id: Int)
+  /// The store is asked to replace the key set the client sent.
+  SavingKeySet
+  /// The store is asked to keep the kind of key set the client chose (3 or 4).
+  SavingKeySetKind(kind: Int)
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
@@ -526,6 +539,12 @@ pub type Reading {
   ReadMailDeleted(mail_ids: List(Int), answer: store.MailAnswer)
   /// The answer of the save of a bug report or a suggestion.
   ReadReportSaved(answer: store.SupportAnswer)
+  /// The answer of the load of a key set the client asked for.
+  ReadKeySetLoaded(set_id: Int, answer: store.KeySetsAnswer)
+  /// The answer of the replacement of a key set.
+  ReadKeySetSaved(answer: store.KeySetsAnswer)
+  /// The answer of the save of the kind of key set the client chose.
+  ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
@@ -603,6 +622,9 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | LoadingKeySet(..)
+    | SavingKeySet
+    | SavingKeySetKind(..)
     | Accepting(..)
     | Settling -> None
   }
@@ -645,6 +667,9 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | LoadingKeySet(..)
+    | SavingKeySet
+    | SavingKeySetKind(..)
     | Accepting(..)
     | Settling
     | Summoning(..) -> True
@@ -690,6 +715,9 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | LoadingKeySet(..)
+    | SavingKeySet
+    | SavingKeySetKind(..)
     | Accepting(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
@@ -747,9 +775,12 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForSupport(answer:), ExpectsSupport(read:) ->
           ReadStore(reading: read(answer))
+        store.ForKeySets(answer:), ExpectsKeySets(read:) ->
+          ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMail(..), _
         | store.ForSupport(..), _
+        | store.ForKeySets(..), _
         | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
@@ -807,6 +838,7 @@ type Expects {
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
+  ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -883,6 +915,11 @@ fn expects(kind kind: Kind) -> Expects {
     DeletingMail(mail_ids:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, answer:) })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
+    LoadingKeySet(set_id:) ->
+      ExpectsKeySets(fn(answer) { ReadKeySetLoaded(set_id:, answer:) })
+    SavingKeySet -> ExpectsKeySets(fn(answer) { ReadKeySetSaved(answer:) })
+    SavingKeySetKind(kind:) ->
+      ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
@@ -1013,6 +1050,9 @@ fn what(kind kind: Kind) -> String {
     OpeningMail -> "the mark of mails read"
     DeletingMail(..) -> "the removal of mails"
     SavingReport -> "the save of a bug report or a suggestion"
+    LoadingKeySet(..) -> "the load of a key set"
+    SavingKeySet -> "the save of a key set"
+    SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
   }
@@ -1088,6 +1128,9 @@ fn not_asked(kind kind: Kind) -> Next {
     OpeningMail -> asked_for(kind:, asked: "a mark of mails read")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
+    LoadingKeySet(..) -> asked_for(kind:, asked: "a load of a key set")
+    SavingKeySet -> asked_for(kind:, asked: "a save of a key set")
+    SavingKeySetKind(..) -> asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")

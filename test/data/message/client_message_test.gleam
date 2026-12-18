@@ -86,7 +86,10 @@ import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
+import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
+import genesis_prime/data/message/key_binding.{KeyBinding}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -989,6 +992,33 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.InputKeySetRequest(message: InputKeySetRequest(
         key_set_id: 0x0123_4567_89AB,
       )),
+    ),
+    #(
+      0x056F,
+      client_message.InputKeySet(message: InputKeySet(
+        bindings: [
+          KeyBinding(
+            action_id: 12,
+            device_1: 1,
+            device_2: 2,
+            device_3: 0,
+            code_1: 0x41,
+            code_2: 0x0100_0005,
+            code_3: 0,
+            modifier_1: 4,
+            modifier_2: 0,
+            modifier_3: 0,
+            unread_10: 0,
+            unread_11: 0,
+            unread_12: 0,
+          ),
+        ],
+        key_set_id: 0,
+      )),
+    ),
+    #(
+      0x0571,
+      client_message.InputKeySetSelect(message: InputKeySetSelect(kind: 4)),
     ),
     #(
       0x07EA,

@@ -764,6 +764,12 @@ fn character_intent(
         now:,
         message: character_message.ReportAsked(asked:),
       )
+    intent_character.Keys(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.KeysAsked(asked:),
+      )
   }
 }
 

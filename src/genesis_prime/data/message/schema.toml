@@ -3814,6 +3814,47 @@ fields = [
   { name = "key_set_id", kind = "unsigned", bits = 64, evidence = "opcode.0x570", named_by = "opcode.0x570" },
 ]
 
+[[record]]
+name = "key_binding"
+evidence = "opcode.0x56f"
+summary = "one input action's binding in a key set: the InputAction id, then twelve 32-bit values, the device, the key code and the modifier of each of the action's three inputs, and three values the client writes as 0 and never reads"
+fields = [
+  { name = "action_id", kind = "unsigned", bits = 14, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_1", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_2", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_3", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_1", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_2", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_3", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_1", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_2", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_3", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_10", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_11", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_12", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+]
+
+[[message]]
+id = 0x056F
+name = "input_key_set"
+direction = "both"
+evidence = "opcode.0x56f"
+summary = "an input key set, the player's key bindings: the server sends it as the answer to message 0x570, and the client sends it to save its bindings; the bindings, then the key set id, 0 for the account's set and the character's id for the character's set"
+fields = [
+  { name = "bindings", kind = "array", count_bits = 32, element = "key_binding", evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "key_set_id", kind = "unsigned", bits = 64, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+]
+
+[[message]]
+id = 0x0571
+name = "input_key_set_select"
+direction = "client_to_server"
+evidence = "opcode.0x571"
+summary = "the client selects which input key set it uses: 3 for the account's set and 4 for the character's (GameLib.CodeEnumInputSets); the client sends whatever number its Lua passes, and its stock window passes only those two"
+fields = [
+  { name = "kind", kind = "unsigned", bits = 32, evidence = "opcode.0x571", named_by = "opcode.0x571" },
+]
+
 [[message]]
 id = 0x07EA
 name = "interaction_request"

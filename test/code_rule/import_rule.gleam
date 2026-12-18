@@ -564,6 +564,7 @@ pub const unit_fact_features = [
   ]),
   #("character/mail/mail", [0x0168, 0x0122, 0x011E]),
   #("character/support/report", [0x0830, 0x0833]),
+  #("character/keys/keys", [0x0570, 0x056F, 0x0571]),
   #("character/path_window", [0x06BD, 0x06B2]),
   #("character/daily_login", [0x078F]),
   #("character/title_grant", [0x078E]),

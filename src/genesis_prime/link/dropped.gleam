@@ -48,7 +48,6 @@ import genesis_prime/data/message/group_leave
 import genesis_prime/data/message/group_promote
 import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
-import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
 import genesis_prime/data/message/own_commodity_orders_request
@@ -88,7 +87,6 @@ pub type Report {
   )
   CreddExchange(request: credd_exchange_request.CreddExchangeRequest)
   Trade(cancel: trade_cancel.TradeCancel)
-  InputKeySet(request: input_key_set_request.InputKeySetRequest)
   Group(request: GroupRequest)
 }
 
@@ -147,7 +145,6 @@ pub fn take(
     | OwnCommodityOrders(..)
     | CreddExchange(..)
     | Trade(..)
-    | InputKeySet(..)
     | Group(..) -> Ok(Nil)
   }
 }
