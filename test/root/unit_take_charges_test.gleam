@@ -13,7 +13,7 @@
 import character/world_entry_support
 import genesis_prime/data/message/ability_charges
 import genesis_prime/data/table/id.{Spell4BaseId}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/input as unit_input
@@ -25,7 +25,9 @@ import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/list
 import root/unit_take_support
+import support/ability_charges_support
 import support/client_tables
+import support/game_wire_support
 import tools/owned_test
 import unitest
 
@@ -83,27 +85,6 @@ fn begun(
   )
 }
 
-fn told(outs outs: List(Out)) -> List(#(Int, Int)) {
-  out.frames(outs:)
-  |> list.filter(fn(frame) { frame.message_id == ability_charges.message_id })
-  |> list.map(fn(frame: Frame) {
-    let assert Ok(ability_charges.AbilityCharges(spell4_base_id:, charges:)) =
-      ability_charges.decode(frame.body)
-    #(spell4_base_id, charges)
-  })
-}
-
-fn ids(outs outs: List(Out)) -> List(Int) {
-  list.map(out.frames(outs:), fn(frame) { frame.message_id })
-}
-
-fn position_of(ids ids: List(Int), id id: Int) -> Int {
-  case list.key_find(list.index_map(ids, fn(found, at) { #(found, at) }), id) {
-    Ok(at) -> at
-    Error(Nil) -> -1
-  }
-}
-
 fn started_steps(outs outs: List(Out)) -> List(Int) {
   list.filter_map(outs, fn(each) {
     case each {
@@ -120,11 +101,15 @@ pub fn an_entry_tells_triage_at_its_most_after_the_books_0x1a0_test() -> Nil {
       state: entering_holding(tiers: []),
       settings: unit_take_support.the_unit_settings(),
     )
-  assert told(outs:) == [#(triage, 2)]
+  assert ability_charges_support.told(frames: out.frames(outs:))
+    == [#(triage, 2)]
     as "opcode.0x914: a Medic of level 9 at tier 1 of Triage holds the 2 of its row"
-  let ids = ids(outs:)
-  assert position_of(ids:, id: ability_charges.message_id)
-    > position_of(ids:, id: tier_frame)
+  let frames = out.frames(outs:)
+  assert game_wire_support.position_of(
+      frames:,
+      message_id: ability_charges.message_id,
+    )
+    > game_wire_support.position_of(frames:, message_id: tier_frame)
     as "the number follows the character's 0x1A0 of the entry"
   assert started_steps(outs:) == [] as "an ability at its most runs no step"
 }
@@ -137,7 +122,8 @@ pub fn an_entry_holding_tier_5_of_triage_tells_the_most_of_that_tier_test() -> N
       state: entering_holding(tiers: [#(triage, 5)]),
       settings: real_settings(),
     )
-  assert told(outs:) == [#(triage, 3)]
+  assert ability_charges_support.told(frames: out.frames(outs:))
+    == [#(triage, 3)]
     as "the client reads the row of the tier held (0x1403bad30): 3, not the 2 of tier 1"
 }
 
@@ -163,13 +149,17 @@ pub fn a_tier_save_that_raises_triage_tells_the_number_held_after_the_0x1a0_test
         ),
       ),
     )
-  assert told(outs:) == [#(triage, 2)]
+  assert ability_charges_support.told(frames: out.frames(outs:))
+    == [#(triage, 2)]
     as "the client's 2 stays and is told: the tier does not refill, and the new most is 3"
   assert started_steps(outs:) == [20_000]
     as "2 is below the new most of 3, so a step of the row's 20 000 ms starts"
-  let ids = ids(outs:)
-  assert position_of(ids:, id: ability_charges.message_id)
-    > position_of(ids:, id: tier_frame)
+  let frames = out.frames(outs:)
+  assert game_wire_support.position_of(
+      frames:,
+      message_id: ability_charges.message_id,
+    )
+    > game_wire_support.position_of(frames:, message_id: tier_frame)
     as "the number follows the 0x1A0 of the save"
 }
 
@@ -192,5 +182,6 @@ pub fn a_bars_copy_that_changes_no_tier_tells_nothing_test() -> Nil {
         ),
       ),
     )
-  assert told(outs:) == [] as "no held tier changed, so no count can differ"
+  assert ability_charges_support.told(frames: out.frames(outs:)) == []
+    as "no held tier changed, so no count can differ"
 }

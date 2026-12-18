@@ -23,6 +23,7 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import gleam/list
 import gleam/option.{None, Some}
+import support/ability_charges_support
 import tools/owned_test
 import unit/cast/cast_support as support
 
@@ -114,16 +115,6 @@ pub fn a_refused_press_sends_the_cast_result_and_no_0x914_test() -> Nil {
   assert after.cooldowns == state.cooldowns as "no cooldown starts"
 }
 
-/// The 0x914 frames among the effects, as (base, held) in order.
-fn told(effects effects: List(cast_state.Effect)) -> List(#(Int, Int)) {
-  support.frames_of(message_id: ability_charges.message_id, effects:)
-  |> list.map(fn(frame) {
-    let assert Ok(ability_charges.AbilityCharges(spell4_base_id:, charges:)) =
-      ability_charges.decode(frame.body)
-    #(spell4_base_id, charges)
-  })
-}
-
 fn is_a_charge_step(due: cast_state.Due) -> Bool {
   case due {
     cast_state.ChargeStep(..) -> True
@@ -135,7 +126,11 @@ pub fn an_entry_tells_the_number_held_of_each_charged_ability_of_the_book_test()
   use <- owned_test.run(5000)
   let #(state, effects) =
     cast.charges_told(cast: cast_state.new(), caster: holding(most: 2))
-  assert told(effects:) == [#(3, 2)]
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects:,
+    ))
+    == [#(3, 2)]
     as "opcode.0x914: a player who enters holds the most, and the client is told it (its own count can differ)"
   assert support.started_timers(effects:) == []
     as "an ability at its most runs no step"
@@ -158,7 +153,11 @@ pub fn a_book_carried_across_a_map_change_is_told_and_its_recharge_starts_again_
   let carried =
     cast_state.State(..cast_state.new(), charges: rule.settled(book: spent))
   let #(state, effects) = cast.charges_told(cast: carried, caster:)
-  assert told(effects:) == [#(3, 0)]
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects:,
+    ))
+    == [#(3, 0)]
     as "the client is told none: its own count may have been refilled by the leave"
   assert list.map(support.started_timers(effects:), fn(started) { started.1 })
     == [10_000]
@@ -166,7 +165,12 @@ pub fn a_book_carried_across_a_map_change_is_told_and_its_recharge_starts_again_
   let assert [timer] =
     support.timers_matching(state:, matching: is_a_charge_step)
   let #(_, fired) = support.fired_raw_as(caster:, state:, timer:, at: 10_000)
-  assert told(effects: fired) == [#(3, 1)] as "and it gives one back"
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects: fired,
+    ))
+    == [#(3, 1)]
+    as "and it gives one back"
 }
 
 pub fn a_tell_while_a_step_runs_starts_no_second_step_test() -> Nil {
@@ -181,7 +185,11 @@ pub fn a_tell_while_a_step_runs_starts_no_second_step_test() -> Nil {
       at: 0,
     )
   let #(state, effects) = cast.charges_told(cast: state, caster:)
-  assert told(effects:) == [#(3, 1)]
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects:,
+    ))
+    == [#(3, 1)]
   assert support.started_timers(effects:) == []
   assert list.length(support.timers_matching(state:, matching: is_a_charge_step))
     == 1
@@ -192,7 +200,11 @@ pub fn a_base_the_caster_gives_no_charges_is_not_told_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, effects) =
     cast.charges_told(cast: cast_state.new(), caster: support.caster())
-  assert told(effects:) == []
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects:,
+    ))
+    == []
     as "a book whose rows hold no charge data has nothing to tell"
 }
 
@@ -214,7 +226,11 @@ pub fn a_recharge_step_runs_on_through_a_death_test() -> Nil {
     support.timers_matching(state:, matching: is_a_charge_step)
     as "the death leaves the step running"
   let #(_, fired) = support.fired_raw_as(caster:, state:, timer:, at: 10_000)
-  assert told(effects: fired) == [#(3, 2)]
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects: fired,
+    ))
+    == [#(3, 2)]
     as "the step ends after the death and gives the charge back"
 }
 
@@ -243,7 +259,11 @@ pub fn a_step_ends_under_the_row_of_the_tier_held_at_its_end_test() -> Nil {
     })
   let #(_, fired) =
     support.fired_raw_as(caster: raised, state:, timer:, at: 10_000)
-  assert told(effects: fired) == [#(3, 2)]
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects: fired,
+    ))
+    == [#(3, 2)]
   assert list.map(support.started_timers(effects: fired), fn(started) {
       started.1
     })
@@ -268,11 +288,19 @@ pub fn a_step_whose_row_has_no_charge_data_is_dropped_test() -> Nil {
     support.timers_matching(state:, matching: is_a_charge_step)
   let #(state, fired) =
     support.fired_raw_as(caster: support.caster(), state:, timer:, at: 10_000)
-  assert told(effects: fired) == []
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects: fired,
+    ))
+    == []
     as "a tier whose row holds no charge data gives nothing back and tells nothing"
   assert support.started_timers(effects: fired) == []
   let #(_, again) = cast.charges_told(cast: state, caster:)
-  assert told(effects: again) == [#(3, 1)]
+  assert ability_charges_support.told(frames: support.frames_of(
+      message_id: ability_charges.message_id,
+      effects: again,
+    ))
+    == [#(3, 1)]
   assert list.map(support.started_timers(effects: again), fn(started) {
       started.1
     })
