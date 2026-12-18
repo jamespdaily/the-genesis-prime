@@ -117,6 +117,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Rapid transport",
+      missing: "that a transport the player cannot pay at its last go leaves the one-hour wait unstarted: the server starts the wait at the go, before the credits are checked, and keeps it",
+    ),
+    gap.Entry(
+      area: "Rapid transport",
       missing: "the transport spell that costs a service token instead of credits: the server refuses it as unbuilt",
     ),
   ]

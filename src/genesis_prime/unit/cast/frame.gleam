@@ -23,7 +23,6 @@ import genesis_prime/data/message/crowd_control_result
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/miss_reason
 import genesis_prime/data/message/spell_cast_confirmed.{SpellCastConfirmed}
-import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_effect_tick.{type SpellEffectTick}
@@ -49,6 +48,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/cast_refusal
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_info
 import genesis_prime/shared/spell/telegraph_entries.{type Opening}
@@ -441,28 +441,13 @@ pub fn refused_unknown(
   refused(client_cast_id:, spell4_id:, result: cast_result.SpellUnknown)
 }
 
-/// The refusal of a cast as an effect that writes it: `refused_frame`.
+/// The refusal of a cast as an effect that writes it: `cast_refusal.frame`.
 pub fn refused(
   client_cast_id client_cast_id: Int,
   spell4_id spell4_id: Int,
   result result: cast_result.CastResult,
 ) -> Effect {
-  Send(frame: refused_frame(client_cast_id:, spell4_id:, result:))
-}
-
-/// The 0x07FC that refuses the cast the client numbered `client_cast_id` of the spell with
-/// `result`.
-fn refused_frame(
-  client_cast_id client_cast_id: Int,
-  spell4_id spell4_id: Int,
-  result result: cast_result.CastResult,
-) -> Frame {
-  let body =
-    bit_stream.must(
-      SpellCastRefused(client_cast_id:, spell4_id:, result:),
-      spell_cast_refused.encode,
-    )
-  Frame(message_id: spell_cast_refused.message_id, body:)
+  Send(frame: cast_refusal.frame(client_cast_id:, spell4_id:, result:))
 }
 
 /// 0x0914, the charges the player holds of the ability `base`, as the client keeps them

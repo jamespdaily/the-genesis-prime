@@ -219,8 +219,6 @@ pub type TitleSource {
   ByAchievement(then: List(Int))
 }
 
-/// An ask the character has out. It is held in the state while it is out, and the next message
-/// of the character is its answer.
 /// What a paid fare is for: the flight or shuttle over the routes `route_ids`, or the rapid
 /// transport that ends at the place `place`, which the player is moved to with the `health` its
 /// unit had at the go.
@@ -229,6 +227,8 @@ pub type FareFor {
   RapidTransport(place: Place, health: Int)
 }
 
+/// An ask the character has out. It is held in the state while it is out, and the next message
+/// of the character is its answer.
 pub type Kind {
   /// A turn-in the store is asked to save, made against `facts` (the place and life the ask
   /// carries, and what its answer counts), for the client's intent `seq` when a 0x035D asked it

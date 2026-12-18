@@ -349,12 +349,13 @@ pub type Effect {
   /// own. The connection asks the character rule to save it, which tells the client
   /// (`opcode.0x16d`).
   Bound(bind_point_id: Int)
-  /// The last go of a cast a press started that the character carries out (`cast.completed`):
-  /// a recall (`opcode.0x831`, the Recall frame's button), whose time out moves the player where
-  /// its action says; or a craft (`opcode.0x852`), whose time out takes the materials and
-  /// gives the item. A craft that ends before its last go raises none and tells the client
-  /// the result 0x853 with pass 0 itself. The connection turns `from` into the character's
-  /// message (`spell/casting`).
+  /// The last go of a cast a press started that the character carries out
+  /// (`spell/casting.completed`): a recall (`opcode.0x831`, the Recall frame's button), whose
+  /// time out moves the player where its action says; a craft (`opcode.0x852`), whose time out
+  /// takes the materials and gives the item; or a rapid transport (`opcode.0x141`), whose time
+  /// out takes the fare and moves the player to the node. A craft that ends before its last go
+  /// raises none and tells the client the result 0x853 with pass 0 itself. The connection turns
+  /// `from` into the character's message (`spell/casting`).
   Completed(from: PressedFrom)
   /// The first go of a cast of a quest button's spell (`cast.shortcut`), by its Spell4 id, and
   /// the unit the press aimed it at: none for a spell that takes the caster.

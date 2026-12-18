@@ -28,6 +28,7 @@ import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
+import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/spell_failed
 import genesis_prime/data/message/sprint.{Sprint}
@@ -690,6 +691,37 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   let results = list.map(rows, fn(row) { row.3 })
   assert list.length(list.unique(results)) > list.length(rows) / 2
     as "the rows' results are not all alike"
+}
+
+/// A 0x141 that names a node the tables do not hold is bytes the client never makes
+/// (`rapid_transport.decide` gives `UnknownNode`): `casting.rapid_transport_message` ends the
+/// connection with the cast rule's words for the node, and the taker carries that end out.
+pub fn a_rapid_transport_press_of_an_unknown_node_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let unit = unit_take_support.entered()
+  let unit_settings = unit_take_support.the_unit_settings()
+  let now = world_entry_support.now()
+  let press = RapidTransportRequest(taxi_node_id: 99_999, client_cast_id: 5)
+  let leaf =
+    connection_casting.rapid_transport_message(
+      entered: unit,
+      unit_settings:,
+      now:,
+      press:,
+    )
+  assert list.any(leaf.1, fn(each) {
+    case each {
+      out.End(text:, ..) -> string.contains(text, "99999")
+      _ -> False
+    }
+  })
+    as "the message ends the connection and names the node"
+  assert unit_take_support.take(
+      state: unit,
+      input: unit_input.Intended(intent: intent_unit.RapidTransporting(press:)),
+    )
+    == as_the_unit_ends(leaf:)
+    as "the taker carries that end out"
 }
 
 // ---- the camp and the innate ----

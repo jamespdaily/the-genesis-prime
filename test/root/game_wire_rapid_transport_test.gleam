@@ -5,7 +5,8 @@
 ////   waits for the server's 0x07FD under that id.
 //// - Spell4 82922 (GameFormula 1307's dataint0): castTime 5000 ms. Nothing is charged and nothing
 ////   moves before the cast has run, and its end is the go (a marked server guess for the
-////   charge's time: the client's code reads no credits).
+////   charge's time: the client checks the credits at the press alone, `0x1403b1f40` case 0x8b with
+////   `0x1404adf20`, and nothing re-checks them at the go).
 //// - TaxiNode 195: type 2, `autoUnlockLevel` 39, faction 0, content tier 7, WorldLocation2 27040
 ////   (World 1061, WorldZone 1843, at 1650.125, -952.2043, 3746.749). A player of level 40 who
 ////   holds no node has it open (`0x1404ada70`: the rule asks the level and ignores the held set).

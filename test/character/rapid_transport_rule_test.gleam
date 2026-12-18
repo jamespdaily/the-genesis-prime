@@ -4,13 +4,15 @@
 //// - `0x1404af1e0` (the fare) and `0x1404adfe0` (CanRapidTransport): the client prices the ride
 ////   and checks the distance, and reads no credit total in either; the unit has decided the node
 ////   and priced the ride at the press, so the character only pays what the `Ride` holds.
-//// - The TaxiMap window (`TaxiMap.lua`, the confirm button) is the only place the client checks
-////   the player's credits against a fare, so a player short of the fare at the go is a marked
-////   server guess: it is logged at the information level, as a flight purchase is, and nothing
-////   is charged or moved.
+//// - The client's own cast check (`0x1403b1f40`, case 0x8b, with `CanAffordRapidTransport`
+////   `0x1404adf20`) gives result 331 for a fare the player cannot pay, at the press and nowhere
+////   after it, so a player short of the fare at the go is told 331 under the cast's client id and
+////   Spell4 id, charged nothing and moved nowhere, with one line logged at the information level,
+////   as a flight purchase logs. The refusal at the go is the server's choice (a marked guess), as
+////   is the cooldown the unit has already started.
 //// - The charge is the flight fare's (`character_ask.PayingFare`): the store is asked to set the
 ////   credits to the total after the fare, fenced by the credits held, and the answer writes the
-////   new total with the currency frame (0x00B3 `currency_changed`).
+////   new total with the currency frame (0x0919 `currency_changed`).
 //// - The server's choices, each a marked guess: the fare is charged at the cast's last go, not at
 ////   its press; a dead rider is refused (the cast starts for the living, and the client's
 ////   tables give no rule for the dead); the move is an ordered one to the node's place with the

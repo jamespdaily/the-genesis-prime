@@ -336,8 +336,6 @@ pub fn craft_message(
   })
 }
 
-/// A press of a unit the cast rule `decide`s from the player's picture: its effects are
-/// carried out on the unit, and a refusal of the frame ends the connection.
 /// The player's faction, Exile or Dominion, from its unit's faction id.
 fn faction_of(
   entered entered: unit_state.State,
@@ -348,6 +346,8 @@ fn faction_of(
   faction
 }
 
+/// A press of a unit the cast rule `decide`s from the player's picture: its effects are
+/// carried out on the unit, and a refusal of the frame ends the connection.
 fn pressed(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -1370,8 +1370,9 @@ fn counted_target(
 }
 
 /// What the character is told when a cast a press started reaches its last go: the recall's
-/// action with the unit's life, the rapid transport's ride with the unit's life, or the craft's station, recipe and count with the unit's
-/// facts. A press that raises no completion tells nothing.
+/// action with the unit's life, the rapid transport's ride and cast with the unit's life, or the
+/// craft's station, recipe and count with the unit's facts. A press that raises no completion
+/// tells nothing.
 fn completed(
   entered entered: unit_state.State,
   now now: Now,

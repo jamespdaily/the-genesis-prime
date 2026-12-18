@@ -182,6 +182,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
@@ -254,6 +255,7 @@ import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/cast_refusal
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_plan
@@ -601,10 +603,26 @@ fn taken(
         False -> dropped(state:, what: "a recall")
         True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
       }
-    character_message.RapidTransport(from:, ride:, health:, alive:, ..) ->
+    character_message.RapidTransport(
+      from:,
+      ride:,
+      client_cast_id:,
+      spell4_id:,
+      health:,
+      alive:,
+    ) ->
       case from == state.unit {
         False -> dropped(state:, what: "a rapid transport")
-        True -> rapid_transport_taken(state:, rules:, ride:, health:, alive:)
+        True ->
+          rapid_transport_taken(
+            state:,
+            rules:,
+            ride:,
+            client_cast_id:,
+            spell4_id:,
+            health:,
+            alive:,
+          )
       }
     character_message.Craft(from:, station:, schematic:, count:, facts:) ->
       case from == state.unit {
@@ -4624,14 +4642,21 @@ fn flight_purchased(
 /// The unit ran a rapid transport cast to its last go. The ride (the node's place and the fare)
 /// was decided at the press, so the character only checks that the rider lives and holds the
 /// fare, then asks the store to set the credits to what is left, fenced by the credits held; the
-/// move follows the store's answer (`fare_paid_answered`). A rider who is dead or short of the
-/// fare is moved nobody and charged nothing, with one line: the client's own checks of the
-/// rapid transport read no credit total and none of a dead rider, so both refusals are marked
-/// server guesses.
+/// move follows the store's answer (`fare_paid_answered`). A rider who is dead is moved nobody
+/// and charged nothing, with one line: the client's checks read nothing of a dead rider, so that
+/// refusal is a marked server guess. A rider short of the fare is moved nobody and charged
+/// nothing either, and told the result 331 (`ServiceTokens_InsufficentFunds`) of the cast the
+/// client numbered `client_cast_id`, the result the client's own press check gives for a fare
+/// it counts unaffordable (`0x1403b1f40` case 0x8b, `CanAffordRapidTransport` `0x1404adf20`),
+/// with one line. The client checks the credits at the press alone, so credits spent during the
+/// cast are caught only at the go. That the unit has already started the transport's one-hour
+/// cooldown by then, and keeps it, is a marked server guess.
 fn rapid_transport_taken(
   state state: State,
   rules rules: Rules,
   ride ride: rapid_transport.Ride,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
   health health: Int,
   alive alive: Bool,
 ) -> #(State, List(Out)) {
@@ -4646,17 +4671,30 @@ fn rapid_transport_taken(
           <> " moved nobody: the player is dead",
       ),
     ])
-    True, False -> #(state, [
-      Log(
-        level: LogInfo,
-        text: "a rapid transport to the node "
-          <> node
-          <> " moved nobody: the player holds "
-          <> int.to_string(credits)
-          <> " credits, short of the fare of "
-          <> int.to_string(ride.fare),
-      ),
-    ])
+    True, False -> {
+      let #(state, told) =
+        writing(state:, frames: [
+          cast_refusal.frame(
+            client_cast_id:,
+            spell4_id:,
+            result: cast_result.ServiceTokensInsufficientFunds,
+          ),
+        ])
+      #(
+        state,
+        list.append(told, [
+          Log(
+            level: LogInfo,
+            text: "a rapid transport to the node "
+              <> node
+              <> " moved nobody: the player holds "
+              <> int.to_string(credits)
+              <> " credits, short of the fare of "
+              <> int.to_string(ride.fare),
+          ),
+        ]),
+      )
+    }
     True, True ->
       asks_store(
         state:,
