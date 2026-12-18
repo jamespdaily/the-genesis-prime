@@ -1,10 +1,11 @@
 //// The frames of a unit that more than one writer builds the same way: 0x262 for a unit, 0x636
-//// for the control of one and 0x355 for its removal.
+//// for the control of one, 0x355 for its removal and 0x755 for its in-use bit.
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_in_use_set.{UnitInUseSet}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 
 /// 0x262 for a unit, as the map built it: the entry burst's own player and
@@ -35,4 +36,19 @@ pub fn unit_removed_frame(unit_id unit_id: Int) -> Frame {
       unit_destroyed.encode,
     )
   Frame(message_id: unit_destroyed.message_id, body:)
+}
+
+/// 0x755 for the unit `unit_id`: the in-use bit 1 when a player holds it and 0 when it is free
+/// again (opcode.0x755). The client offers no interaction with a unit while the bit is set, and a
+/// unit it creates starts at 0 (unit.0x1e4.construct).
+pub fn unit_in_use_frame(unit_id unit_id: Int, in_use in_use: Bool) -> Frame {
+  let body =
+    bit_stream.must(
+      UnitInUseSet(unit_id:, in_use: case in_use {
+        True -> 1
+        False -> 0
+      }),
+      unit_in_use_set.encode,
+    )
+  Frame(message_id: unit_in_use_set.message_id, body:)
 }

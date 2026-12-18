@@ -5977,6 +5977,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0755
+name = "unit_in_use_set"
+direction = "server_to_client"
+evidence = "opcode.0x755"
+summary = "a unit is in use or free again: the unit's id and the in-use bit; the client does nothing for an unknown unit or an unchanged value, and while the bit is set the unit offers no interaction, so a chair marked in use cannot be clicked"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007c340", named_by = "opcode.0x755" },
+  { name = "in_use", kind = "unsigned", bits = 1, evidence = "0x14007c340", named_by = "opcode.0x755" },
+]
+
+[[message]]
 id = 0x037E
 name = "emote_request"
 direction = "client_to_server"

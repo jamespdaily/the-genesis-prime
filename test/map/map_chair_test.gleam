@@ -28,6 +28,7 @@ import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
+import support/map_player_support as player_support
 import support/map_spawn_support as spawns
 import support/place_support
 import tools/owned_test
@@ -76,10 +77,9 @@ fn objects_shown(taken: QuietServiceStep(map_message.Outgoing)) -> List(Int) {
 fn claimed_in(
   taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, List(SpawnId))) {
-  list.filter_map(support.sends(taken), fn(sent) {
+  list.filter_map(player_support.notices(taken:), fn(sent) {
     case sent.1 {
-      map_message.Noticed(notice: map_message.ObjectsSeen(claimed:, ..)) ->
-        Ok(#(sent.0, claimed))
+      map_message.ObjectsSeen(claimed:, ..) -> Ok(#(sent.0, claimed))
       _ -> Error(Nil)
     }
   })

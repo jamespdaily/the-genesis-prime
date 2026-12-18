@@ -182,6 +182,7 @@
 ////   sent one: a send to a process that has ended is dropped, and one for a unit
 ////   the viewer does not show is dropped by it.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32
@@ -255,6 +256,24 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set
+
+/// The map's answer to the claim of a chair, handed to the character.
+fn chair_answered(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  event event: character_message.Event,
+) -> Out {
+  out.ToCharacter(message: character_message.Event(
+    from: entered.address,
+    facts: unit_state.event_facts_of(
+      entered:,
+      tables: unit_settings.tables,
+      now:,
+    ),
+    event:,
+  ))
+}
 
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
 /// (`SeenBy`, `UnseenBy`), a unit whose owner ended (`Gone`), and the static
@@ -379,7 +398,7 @@ pub fn map_sent(
         ]),
       )
     }
-    map_message.ObjectsSeen(units:, ..) -> {
+    map_message.ObjectsSeen(units:, claimed:) -> {
       let #(refused, named) =
         units
         |> list.map(fn(seen) { #(static_object.unit_id(created: seen.1), seen) })
@@ -407,15 +426,50 @@ pub fn map_sent(
         }),
         list.append(
           list.map(refused, fn(unit) { refusal_logged(unit_id: unit.0) }),
-          list.map(fresh, fn(unit) {
-            out.Write(connection_frames.object_created_frame(unit: unit.1.1))
+          list.flat_map(fresh, fn(unit) {
+            let #(unit_id, #(spawn_id, created)) = unit
+            [
+              out.Write(connection_frames.object_created_frame(unit: created)),
+              ..case list.contains(claimed, spawn_id) {
+                True -> [
+                  out.Write(unit_frame.unit_in_use_frame(unit_id:, in_use: True)),
+                ]
+                False -> []
+              }
+            ]
           }),
         ),
       )
     }
-    map_message.ChairClaimed(..)
-    | map_message.ChairTaken(..)
-    | map_message.ChairInUse(..) -> #(entered, [])
+    map_message.ChairClaimed(chair_unit_id:) -> #(entered, [
+      chair_answered(
+        entered:,
+        unit_settings:,
+        now:,
+        event: character_message.ChairClaimed(chair_unit_id:),
+      ),
+    ])
+    map_message.ChairTaken(chair_unit_id:) -> #(entered, [
+      chair_answered(
+        entered:,
+        unit_settings:,
+        now:,
+        event: character_message.ChairTaken(chair_unit_id:),
+      ),
+    ])
+    // The client does nothing for a unit it does not hold (opcode.0x755).
+    map_message.ChairInUse(chair_unit_id:, in_use:) -> #(
+      entered,
+      case dict.has_key(entered.shown, chair_unit_id) {
+        True -> [
+          out.Write(unit_frame.unit_in_use_frame(
+            unit_id: chair_unit_id,
+            in_use:,
+          )),
+        ]
+        False -> []
+      },
+    )
     map_message.ObjectsUnseen(unit_ids:) -> {
       let #(refused, named) =
         list.partition(unit_ids, fn(unit_id) {

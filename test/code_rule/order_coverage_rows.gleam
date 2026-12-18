@@ -341,6 +341,22 @@ fn notice_rows() -> List(Row) {
       variants: ["ObjectsSeen", "ObjectsUnseen"],
       cover: Independent(only_the_map),
     ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["ChairClaimed", "ChairTaken"],
+      cover: Owner(
+        "character/seat_rule_test.claimed_notice_writes_sit_frame_and_sets_seat_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["ChairInUse"],
+      cover: Owner(
+        "root/game_connection_viewers_test.chair_in_use_notice_writes_0x755_for_a_shown_unit_test",
+      ),
+    ),
   ]
 }
 
@@ -574,6 +590,14 @@ fn map_message_rows() -> List(Row) {
       variants: ["Relay"],
       cover: Owner(
         "shared/creature/legal_order_test.a_strike_and_the_senders_move_out_of_sight_are_taken_in_the_order_the_sender_told_them_and_each_order_has_its_own_result_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Message",
+      variants: ["ClaimChair", "ReleaseChair"],
+      cover: Owner(
+        "map/map_chair_test.release_by_holder_frees_and_notifies_each_viewer_test",
       ),
     ),
     Row(
