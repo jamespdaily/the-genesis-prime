@@ -128,6 +128,7 @@ pub fn dead_facts() -> unit_facts.Facts {
   shown.facts(
     picture: dict.new(),
     life: player_life_support.dead(),
+    control: facts_support.free(),
     place: game_connection_support.entry_place(),
     own_unit_id: facts_support.own_unit_id,
     now_ms: 0,

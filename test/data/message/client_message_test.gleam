@@ -131,6 +131,8 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
+import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
@@ -517,6 +519,23 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         min: 1,
         max: 100,
         result: 0,
+      )),
+    ),
+    #(
+      0x014E,
+      client_message.ChairSitRequest(message: ChairSitRequest(
+        chair_unit_id: 7,
+        always_zero: 0,
+      )),
+    ),
+    #(
+      0x037E,
+      client_message.EmoteRequest(message: EmoteRequest(
+        emote_id: 366,
+        seed: 5,
+        target_unit_id: 0,
+        has_target: 0,
+        silent: 1,
       )),
     ),
     #(

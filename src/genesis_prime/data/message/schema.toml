@@ -5952,3 +5952,40 @@ fields = [
   { name = "taxi_node_id", kind = "unsigned", bits = 14, evidence = "0x14007ab80", named_by = "opcode.0x141" },
   { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "0x14007ab80", named_by = "opcode.0x141" },
 ]
+
+[[message]]
+id = 0x014E
+name = "chair_sit_request"
+direction = "client_to_server"
+evidence = "opcode.0x14e"
+summary = "the client asks to sit in a chair it clicked: the chair's unit id and a bit that is always 0 (the writer sends the word != 0, and its one sender always has the word 0), so the server answers with message 0x08CF"
+fields = [
+  { name = "chair_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007aea0", named_by = "opcode.0x14e" },
+  { name = "always_zero", kind = "unsigned", bits = 9, evidence = "0x14007aea0", named_by = "opcode.0x14e" },
+]
+
+[[message]]
+id = 0x08CF
+name = "unit_seat_set"
+direction = "server_to_client"
+evidence = "opcode.0x8cf"
+summary = "a unit sits in a chair or stands up: the unit's id, the chair's unit id (0 stands the unit up) and the bit that keeps the order until an unknown unit appears; the client does nothing for unit 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ea30", named_by = "opcode.0x8cf" },
+  { name = "chair_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007ea30", named_by = "opcode.0x8cf" },
+  { name = "wait_for_unit", kind = "unsigned", bits = 9, evidence = "0x14007ea30", named_by = "opcode.0x8cf" },
+]
+
+[[message]]
+id = 0x037E
+name = "emote_request"
+direction = "client_to_server"
+evidence = "opcode.0x37e"
+summary = "the player plays or ends an emote: the Emotes row (0 ends it), the random seed, the target unit, whether it has a target and whether it is silent; the client sends every field 0 to end an emote it started, and sends a sit emote 366 to 370 after it sits"
+fields = [
+  { name = "emote_id", kind = "unsigned", bits = 14, evidence = "0x140087270", named_by = "opcode.0x37e" },
+  { name = "seed", kind = "unsigned", bits = 32, evidence = "0x140087270", named_by = "opcode.0x37e" },
+  { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "0x140087270", named_by = "opcode.0x37e" },
+  { name = "has_target", kind = "unsigned", bits = 1, evidence = "0x140087270", named_by = "opcode.0x37e" },
+  { name = "silent", kind = "unsigned", bits = 9, evidence = "0x140087270", named_by = "opcode.0x37e" },
+]

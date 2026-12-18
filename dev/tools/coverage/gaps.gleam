@@ -47,6 +47,7 @@ import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/seat
 import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
@@ -142,6 +143,7 @@ pub fn registry() -> List(Entry) {
     currency.gaps(),
     flight_purchase.gaps(),
     rapid_transport.gaps(),
+    seat.gaps(),
     communicator.gaps(),
     objective.gaps(),
     prerequisite.gaps(),

@@ -1848,6 +1848,7 @@ fn moved_to_x(
         facts: shown.facts(
           picture: dict.new(),
           life: player_life_support.alive(),
+          control: facts_support.free(),
           place: place_support.at(
             world_id: 3460,
             world_zone_id: 6009,

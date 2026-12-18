@@ -1,0 +1,8 @@
+test/fixture/world_data_chair/spawn.tsv holds the header and row 17423 of spawn.tsv of the
+wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
+world-data/spawn.tsv), copied as it is, under that repository's licence, the GNU Affero General
+Public License, version 3 (the same as this project's). The tests import it as the world database's
+own row: a chair (Creature2 57200, Generic Box - Sitting Active Prop, faction 219, entity type 10) in World 51,
+area 1001.
+
+test/fixture/world_data_chair/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: the chair walks no route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

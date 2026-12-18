@@ -305,6 +305,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ))
     client_message.RandomRollRequest(message: request) ->
       ByCharacter(character.Roll(request:))
+    client_message.ChairSitRequest(message: request) ->
+      ByCharacter(character.ChairSit(request:))
+    client_message.EmoteRequest(message: request) ->
+      ByCharacter(character.Emote(request:))
     client_message.FlightPurchaseRequest(message: request) ->
       ByCharacter(character.FlightPurchase(request:))
     client_message.FriendshipAddRequest(message:) ->

@@ -1,0 +1,2 @@
+id	entity_type	creature_id	world_id	area_id	x	y	z	rotation_x	rotation_y	rotation_z	display_info	outfit_info	faction1	faction2	quest_checklist_index	active_prop_id	world_socket_id	stat_ids	stat_values
+17423	10	57200	51	1001	4740.529	-856.678	-2312.313	-3.1047	-0.1363212	-0.1891638	27323	0	219	219	9	978883	0	{}	{}

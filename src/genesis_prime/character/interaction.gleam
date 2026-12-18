@@ -616,6 +616,8 @@ pub type Click {
   TrainerClick
   StationClick
   TaxiClick
+  /// A chair, which the client lets a player sit in: a living, non-hostile creature or object.
+  ChairClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -634,7 +636,7 @@ pub type ClickRefused(own) {
 /// the order of the rest and in whether a static object may be clicked:
 /// - the vendor's order is the client's CheckInteractionTarget (`opcode.0x7ea`): a creature
 ///   only, then the row (`own`), alive, the reach, not Hostile;
-/// - the quest, trainer and station kinds, which the client sends only for a unit that passes each
+/// - the quest, trainer, station and chair kinds, which the client sends only for a unit that passes each
 ///   check (`0x1403e85d0.interaction_check`), are checked alive, not Hostile, the row, the
 ///   reach, for a creature or a static object.
 /// `reach` says whether the distance is checked: a trade with a range of its own skips it.
@@ -656,6 +658,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), TrainerClick
     | unit_facts.Object(talkable:), StationClick
     | unit_facts.Object(talkable:), TaxiClick
+    | unit_facts.Object(talkable:), ChairClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer, _ ->
       Error(ClickNotACreature)
@@ -696,7 +699,7 @@ pub fn click_check(
       use _ <- result.try(not_hostile())
       Ok(#(talkable, found))
     }
-    TalkClick | TrainerClick | StationClick | TaxiClick -> {
+    TalkClick | TrainerClick | StationClick | TaxiClick | ChairClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())

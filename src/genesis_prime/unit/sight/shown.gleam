@@ -74,7 +74,8 @@ import genesis_prime/shared/unit/player_faction.{
   type PlayerFaction, Dominion, Exile,
 }
 import genesis_prime/shared/unit/unit_facts.{
-  type Fact, type Facts, AnotherPlayer, Creature, Facts, Object, Talkable,
+  type Fact, type Facts, type OwnControl, AnotherPlayer, Creature, Facts, Object,
+  Talkable,
 }
 import genesis_prime/unit/life/player_life.{type Life}
 import genesis_prime/unit/sight/held_state.{type HeldState}
@@ -278,10 +279,11 @@ fn fact_of(shown shown: Shown, now_ms now_ms: Int) -> Fact {
 }
 
 /// The facts of every unit of the picture at monotonic time `now_ms`, with the player's own
-/// `life`, `place` and `own_unit_id`.
+/// `life`, `control`, `place` and `own_unit_id`.
 pub fn facts(
   picture picture: Picture,
   life life: Life,
+  control control: OwnControl,
   place place: Place,
   own_unit_id own_unit_id: Int,
   now_ms now_ms: Int,
@@ -289,6 +291,7 @@ pub fn facts(
   Facts(
     units: dict.map_values(picture, fn(_, shown) { fact_of(shown:, now_ms:) }),
     life: player_life.own(life:),
+    control:,
     place:,
     own_unit_id:,
   )

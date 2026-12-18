@@ -19,9 +19,11 @@ import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -103,4 +105,10 @@ pub type Intent {
   /// 0x00FF, the purchase of a taxi flight or a shuttle ride: the ids of the TaxiRoute rows of the
   /// chain the client found.
   FlightPurchase(request: FlightPurchaseRequest)
+  /// 0x014E, the request to sit in the chair a click named: the rule reads the unit's picture,
+  /// its life and what the client controls.
+  ChairSit(request: ChairSitRequest)
+  /// 0x037E, the emote the player plays or ends (the sit emote and the stand-up are the ones the
+  /// rule answers).
+  Emote(request: EmoteRequest)
 }

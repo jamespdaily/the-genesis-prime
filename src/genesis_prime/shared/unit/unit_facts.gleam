@@ -47,10 +47,30 @@ pub type OwnLife {
   OwnLife(dead: Bool, in_combat: Bool, saved_health: Int)
 }
 
+/// What the rules of the character read of what controls the player's own unit: whether the
+/// client moves it itself, and the crowd control states the unit holds, each as its
+/// CCState value.
+pub type OwnControl {
+  OwnControl(
+    /// The server's reading of the client's `unit.0xd50`: true once the client has finished
+    /// loading the world, which is when it controls the unit (`opcode.0x14e`). Open: the client's
+    /// word is set by the control message of the unit, whose rule is not read.
+    client_moves: Bool,
+    /// The CCState value of each crowd control state the unit is held in.
+    held_states: List(Int),
+  )
+}
+
 /// What the rules of the character read of the unit, as it stands at one time: the
 /// units of its picture by unit id, and the player's own life and place (which holds the
-/// way it faces, `start_place.facing`) and the player's own unit id, which the client names as
-/// the looter of an item it took.
+/// way it faces, `start_place.facing`), what controls it, and the player's own unit id, which
+/// the client names as the looter of an item it took.
 pub type Facts {
-  Facts(units: Dict(Int, Fact), life: OwnLife, place: Place, own_unit_id: Int)
+  Facts(
+    units: Dict(Int, Fact),
+    life: OwnLife,
+    control: OwnControl,
+    place: Place,
+    own_unit_id: Int,
+  )
 }

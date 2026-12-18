@@ -2134,8 +2134,8 @@ Creature2	53575	a creature with a spawn row in the landing worlds 426 and 1387, 
 Creature2	53580	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	53581	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	53602	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
-Creature2	57200	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
-Creature2	57201	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
+Creature2	57200	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads; a chair, activationFlags 2100224 (bit 0x200000), faction 219	game_wire_quest_test, seat_rule_test, game_wire_seat_test
+Creature2	57201	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads; a chair, activationFlags 2100224 (bit 0x200000), faction 219	game_wire_quest_test, seat_rule_test
 Creature2	62476	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	70172	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	70174	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
@@ -2552,7 +2552,7 @@ Creature2	26100	the creature of pane 3958 of objective 8966, in its cast group 2
 Creature2	26073	the creature of pane 4121 of objective 8920, in its cast group 2797 too	content_load_test
 Creature2	35917	the first creature of pane 5720 of objective 13777, in its cast group 4496 too	content_load_test
 Quest2	5044	the quest Prerequisite 6692 of quest 5041 asks completed (type 6)	game_connection_objective_cast_test
-Creature2	19938	Crafting Trainer Thorpe, a tradeskill trainer of faction 171 (Friendly to an Exile, Hostile to a Dominion player) whose trainer column is -1	interaction_trainer_test, tradeskill_trainer_gate_test, tradeskill_trainer_whole_server_test
+Creature2	19938	Crafting Trainer Thorpe, a tradeskill trainer of faction 171 (Friendly to an Exile, Hostile to a Dominion player) whose trainer column is -1	interaction_trainer_test, tradeskill_trainer_gate_test, tradeskill_trainer_whole_server_test, seat_rule_test
 Creature2	36167	Adjutant Trixion, a tradeskill trainer of faction 170 whose trainer column is -1	interaction_trainer_test
 Creature2	36465	Adjutant Posca, a tradeskill trainer of faction 170 (Hostile to an Exile) whose trainer column is -1	tradeskill_trainer_whole_server_test
 Creature2	36168	Crafting Trainer Posca, one of the eight spawned tradeskill trainers of the sitting list, of faction 170 with trainer column -1	trainer_checks_test

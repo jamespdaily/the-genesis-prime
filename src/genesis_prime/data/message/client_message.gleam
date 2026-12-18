@@ -21,6 +21,7 @@ import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
 }
+import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/challenge_choice.{type ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -62,6 +63,7 @@ import genesis_prime/data/message/delete_character.{type DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
+import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
@@ -315,6 +317,8 @@ pub type ClientMessage {
   RandomRollRequest(message: RandomRollRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
   RapidTransportRequest(message: RapidTransportRequest)
+  ChairSitRequest(message: ChairSitRequest)
+  EmoteRequest(message: EmoteRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -653,6 +657,9 @@ pub fn decode(
         rapid_transport_request.decode,
         RapidTransportRequest,
       )
+    0x014E ->
+      decoded(body, message_id, chair_sit_request.decode, ChairSitRequest)
+    0x037E -> decoded(body, message_id, emote_request.decode, EmoteRequest)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -793,6 +800,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     RandomRollRequest(message:) -> random_roll_request.encode(message)
     FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
     RapidTransportRequest(message:) -> rapid_transport_request.encode(message)
+    ChairSitRequest(message:) -> chair_sit_request.encode(message)
+    EmoteRequest(message:) -> emote_request.encode(message)
   }
 }
 
@@ -924,6 +933,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     RandomRollRequest(..) -> random_roll_request.message_id
     FlightPurchaseRequest(..) -> flight_purchase_request.message_id
     RapidTransportRequest(..) -> rapid_transport_request.message_id
+    ChairSitRequest(..) -> chair_sit_request.message_id
+    EmoteRequest(..) -> emote_request.message_id
   }
 }
 
@@ -1055,6 +1066,8 @@ pub fn name(message: ClientMessage) -> String {
     RandomRollRequest(..) -> "random_roll_request"
     FlightPurchaseRequest(..) -> "flight_purchase_request"
     RapidTransportRequest(..) -> "rapid_transport_request"
+    ChairSitRequest(..) -> "chair_sit_request"
+    EmoteRequest(..) -> "emote_request"
   }
 }
 

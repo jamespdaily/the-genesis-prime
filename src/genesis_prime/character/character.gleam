@@ -33,6 +33,7 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/roll/roll
+import genesis_prime/character/seat
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -80,6 +81,9 @@ pub type State {
     /// The window the character holds open, a vendor's, a trainer's or a crafting station's:
     /// the client has one interaction at a time, so one result sets it.
     window: Option(interaction.OpenWindow),
+    /// The chair the player sits in, set by its 0x014E and cleared by the stand-up that the
+    /// client's 0x037E asks for or by the player's death (genesis_prime/character/seat).
+    seat: Option(seat.Seat),
     buyback: Buyback,
     experience: Int,
     /// The rested experience pool the character holds: the accrual at entry, less what kills took
