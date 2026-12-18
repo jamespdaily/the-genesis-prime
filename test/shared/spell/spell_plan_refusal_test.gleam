@@ -54,7 +54,7 @@ pub fn every_plan_error_has_the_outcome_it_had_and_a_basis_whose_question_is_in_
   assert !prerequisite.is_read(
     type_id: plan_error_samples.undecoded_prerequisite_with_a_record,
   )
-    as "type 102 is undecoded, so a gate on it is refused"
+    as "type 95 is undecoded, so a gate on it is refused"
   assert !prerequisite.is_read(type_id: 56)
     as "type 56 is undecoded, so a gate on it is refused"
   let assert Ok(sample_source) =
