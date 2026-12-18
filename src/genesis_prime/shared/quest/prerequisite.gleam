@@ -33,6 +33,7 @@
 //// - Types 13, 14 and 246: the checker holds the Item2 (`Prerequisite.prerequisiteTypeId.13`).
 //// - Type 143: the checker's world difficulty (`Prerequisite.prerequisiteTypeId.143`).
 //// - Type 118: an event objective's status, always 0 (`Prerequisite.prerequisiteTypeId.118`).
+//// - Type 117: a public event being active, never (`Prerequisite.prerequisiteTypeId.117`).
 //// - Types 125, 69 and 74: a challenge flag, always clear (`Prerequisite.prerequisiteTypeId.125`).
 //// - Type 288: in the owned-title set, which the checker is given empty (`Prerequisite.prerequisiteTypeId.288`).
 //// - Type 94: the checklist objective counts the creature (`Prerequisite.prerequisiteTypeId.94`).
@@ -349,6 +350,10 @@ type Condition {
   /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The objective is kept for
   /// the day the server holds public events.
   ObjectiveStatus(comparison: Comparison, objective: Int, value: Int)
+  /// Type 117: whether the public event in the objectId is active
+  /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The server holds no public
+  /// event, so none is active; the objectId and the value are not read.
+  PublicEventActive(comparison: Comparison)
   /// Type 130: whether the first unit carries a cast by the second unit whose spell is
   /// in the spell group (`Prerequisite.prerequisiteTypeId.130`, `0x140469a70`).
   CarriesCasterGroup(comparison: Comparison, group: Int)
@@ -1264,6 +1269,7 @@ pub fn live_cast_of(
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | PublicEventActive(..)
     | CarriesCasterGroup(..)
     | InArc(..)
     | WorldDistance(..)
@@ -1620,6 +1626,7 @@ fn condition_of(
       )
     269 ->
       HealthyGamingState(relation: relation_of(code: comparison), object_id:)
+    117 -> PublicEventActive(comparison: comparison_of(comparison))
     118 ->
       ObjectiveStatus(
         comparison: comparison_of(comparison),
@@ -1715,6 +1722,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | PublicEventActive(..)
     | CarriesCasterGroup(..)
     | InArc(..)
     | WorldDistance(..)
@@ -1792,6 +1800,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | PublicEventActive(..)
       | CarriesCasterGroup(..)
       | InArc(..)
       | WorldDistance(..)
@@ -1867,6 +1876,7 @@ pub fn objective_links(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | PublicEventActive(..)
       | CarriesCasterGroup(..)
       | InArc(..)
       | WorldDistance(..)
@@ -1949,6 +1959,7 @@ pub fn press_unread_types(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | PublicEventActive(..)
       | HeldTradeskillTier(..)
       | WorldDistance(..)
       | NoCase -> []
@@ -2060,6 +2071,7 @@ fn unread_by(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | PublicEventActive(..)
       | CarriesCasterGroup(..)
       | InArc(..)
       | WorldDistance(..)
@@ -2105,7 +2117,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    61 | 67 | 103 | 117 -> column_reading.Reads
+    61 | 67 | 103 -> column_reading.Reads
     24 -> open("What the bit set holds")
     31 ->
       open(
@@ -2124,6 +2136,7 @@ pub fn prerequisite_type_reading(
       )
     107 -> open("The path mission's counted mask")
     113 -> open("What the map at word 0x38 of the object at the global holds")
+    123 -> open("the public event messages that fill the manager")
     128 -> open("Which faction the unit's word 0x118 object names")
     149 -> open("What the check returns for a missing unit")
     155 -> open("slot 0xd0's meaning is not read")
@@ -2131,7 +2144,11 @@ pub fn prerequisite_type_reading(
     170 -> open("")
     188 -> open("What the global list and the permission word hold")
     191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
+    194 -> open("What the scene state returned by 0x14038d0b0 means")
+    195 -> open("the scene state read through 0x14038d0b0")
     196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
+    197 -> open("the scene state")
+    198 -> open("the scene state")
     215 ->
       open(
         "That slots 0x70 and 0x78 return the shield and its largest value in each unit class",
@@ -2139,8 +2156,10 @@ pub fn prerequisite_type_reading(
     216 -> open("That slot 0x70 returns the shield in each unit class")
     227 -> open("What the player sees of such an AMP's own spell4IdAugment")
     231 -> open("whether a subclass overrides slot 0x1a0")
+    232 -> open("which plane mask values 1 and 2 name")
     235 -> open("which message stores 0x6de4 alone")
     237 -> open("the level term of 0x1403cdbf0's total is not read")
+    245 -> open("whether a subclass overrides slot 0x698")
     268 -> open("What the setting is and what sets it")
     270 -> open("The message that sets the loyalty value")
     _ -> column_reading.Unexplained
@@ -2261,6 +2280,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | PublicEventActive(..)
     | CarriesCasterGroup(..)
     | InArc(..)
     | WorldDistance(..)
@@ -2449,6 +2469,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | PublicEventActive(..)
     | CarriesCasterGroup(..)
     | InArc(..)
     | WorldDistance(..)
@@ -2891,6 +2912,12 @@ fn condition_decided(
     ObjectiveStatus(comparison:, value:, ..) -> #(
       rolls,
       equality_verdict(comparison:, equal: value == 0),
+    )
+    // The server holds no public event, so none is active: comparison 1 fails and
+    // comparison 2 passes, whoever the unit is (`Prerequisite.prerequisiteTypeId.117`).
+    PublicEventActive(comparison:) -> #(
+      rolls,
+      equality_verdict(comparison:, equal: False),
     )
     CarriesCasterGroup(comparison:, group:) -> #(
       rolls,
@@ -3490,6 +3517,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "the status of a public event objective (type 118): the server holds no public event, so every objective reads inactive",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "whether a public event is active (type 117): the server holds no public event, so none is ever active, comparison 1 fails and comparison 2 passes",
     ),
     gap.Entry(
       area: "Prerequisites",

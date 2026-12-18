@@ -16,25 +16,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import shared/quest/prerequisite_support
-import support/quest_support
 import tools/owned_test
-
-/// A pressed creature of this Creature2 row, whose checker holds this book.
-fn pressed(creature_id creature_id: Int, book book: List(Int)) -> Subject {
-  let origin = prerequisite_support.pose(x: 0.0, z: 0.0, yaw: 0.0)
-  prerequisite.of_target(
-    under: [],
-    caster_unit: 7,
-    in_combat: False,
-    target: origin,
-    caster: origin,
-    quests: quest_support.view_of(rows: []),
-    creature_id:,
-    dead: False,
-    cc_states: [],
-    checker: prerequisite_support.checker(items: [], book:, world_difficulty: 0),
-  )
-}
 
 /// A subject whose first unit is this one and whose checker holds this book.
 fn unit_of(unit unit: prerequisite.FirstUnit, book book: List(Int)) -> Subject {
@@ -45,7 +27,8 @@ fn unit_of(unit unit: prerequisite.FirstUnit, book book: List(Int)) -> Subject {
 
 pub fn an_is_creature_condition_compares_the_first_units_creature_test() -> Nil {
   use <- owned_test.run(5000)
-  let subject = pressed(creature_id: 15_727, book: [])
+  let subject =
+    prerequisite_support.pressed_creature(creature_id: 15_727, book: [])
   // Each case: comparison, value, and whether it passes against Creature2 15727.
   let cases = [
     #(1, 15_727, Passes),
@@ -137,7 +120,10 @@ pub fn a_spell_condition_fails_for_a_creature_test() -> Nil {
     list.each([[8740], []], fn(book) {
       assert prerequisite_support.verdict(
           condition: #(214, comparison, 8740, 0),
-          subject: pressed(creature_id: 15_727, book:),
+          subject: prerequisite_support.pressed_creature(
+            creature_id: 15_727,
+            book:,
+          ),
         )
         == Fails
         as "a first unit that is no player fails 214 whatever the book holds"

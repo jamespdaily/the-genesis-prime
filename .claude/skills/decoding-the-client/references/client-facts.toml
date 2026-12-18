@@ -9132,6 +9132,69 @@ proof = "Listing: cases by comparison on edx; 0x1404a20af cmp r8d, r9d; sete al 
 grade = "sure"
 name = "ComparePrerequisiteValue"
 
+["0x14049ced0"]
+statement = "Prerequisite types 194 and 195: whether a ground mount or hoverboard may be used where the player's controlled unit stands, by WorldZone flags 0x10 and 0x100 on its zone chain and the unit's scene state. The record Prerequisite.prerequisiteTypeId.194 holds the rule."
+proof = "Bytes at 0x140b67838 and 0x140b67840 (prerequisite class slots 0xf8 and 0x100) both give 0x14049ced0; saved C 8eb22adb6de47956; instructions 0x14049cf0b to 0x14049cf86 test dl 0x10 and bt edx 8 on WorldZone.flags."
+grade = "fairly sure"
+gap = "The scene state read through 0x14038d0b0 is not read."
+name = "PrerequisiteGroundMountAllowedHere"
+
+["0x14049cfb0"]
+statement = "Prerequisite type 197: whether a glider may be used where the player's controlled unit stands, by WorldZone flags 0x40 and 0x200. The record Prerequisite.prerequisiteTypeId.197 holds the rule."
+proof = "Prerequisite class slot 0x108, reached by case 0xc5 of 0x1404a2100; saved C 8eb22adb6de47956."
+grade = "fairly sure"
+gap = "As for 0x14049ced0: the scene state is not read."
+name = "PrerequisiteGliderAllowedHere"
+
+["0x14049d090"]
+statement = "Prerequisite type 198: whether a spaceship may be used where the player's controlled unit stands, by WorldZone flags 0x80 and 0x400. The record Prerequisite.prerequisiteTypeId.198 holds the rule."
+proof = "Prerequisite class slot 0x110, reached by case 0xc6 of 0x1404a2100; saved C 8eb22adb6de47956."
+grade = "fairly sure"
+gap = "As for 0x14049ced0: the scene state is not read."
+name = "PrerequisiteSpaceshipAllowedHere"
+
+["0x14049e610"]
+statement = "Prerequisite type 232: whether the plane mask the server sent in message 0x172 shares a bit with the condition's value. The record Prerequisite.prerequisiteTypeId.232 holds the rule."
+proof = "Bytes at 0x140b679c8 (prerequisite class slot 0x288) give 0x14049e610; saved C 8eb22adb6de47956: (game 0x6758 & value) != 0."
+grade = "fairly sure"
+gap = "Which plane each mask value names is read only from row texts."
+name = "PrerequisitePlaneVisible"
+
+["0x1404a1790"]
+statement = "Prerequisite type 245: whether the dye objectId is unlocked for a player or ghost unit. The record Prerequisite.prerequisiteTypeId.245 holds the rule."
+proof = "Bytes at 0x140b67dd8 (prerequisite class slot 0x698) give 0x1404a1790; saved C 8eb22adb6de47956: unit type 0x14 or 0x17, then 0x1403c16e0."
+grade = "fairly sure"
+gap = "Whether a subclass overrides slot 0x698 is not read."
+name = "PrerequisiteDyeUnlocked"
+
+["0x1403c16e0"]
+statement = "Whether a dye (DyeColorRamp id) is unlocked: its generic unlock of type 1 is held on the account or the character, and the ramp's prerequisiteId, when not 0, passes for the player."
+proof = "Saved C 8eb22adb6de47956: 0x1401fcf20 finds the DyeColorRamp row; 0x1404530f0(global 0x140c65910, 1, id) finds the unlock record, account flag word 4 or character flag word 8; prerequisiteId at row offset 24, else the evaluator 0x140c659a0 slot 0x18 (0x14049bf10) for game 0x78."
+grade = "fairly sure"
+gap = "The unlock flags' roles rest on the record of 0x1404528b0, not on a recording."
+name = "IsDyeUnlocked"
+
+["0x1404a09d0"]
+statement = "Prerequisite type 123: a public event objective's count while its event is active, else 0, compared with the condition's value. The record Prerequisite.prerequisiteTypeId.123 holds the rule."
+proof = "Bytes at 0x140b67ca8 (prerequisite class slot 0x568) give 0x1404a09d0; saved C 6ba38d868f75acff; 0x1404a0a6b jmp to ComparePrerequisiteValue 0x1404a2090."
+grade = "fairly sure"
+gap = "The meaning of the event's slot 0x68 is not read."
+name = "PrerequisitePublicEventObjectiveCount"
+
+["0x14043ed60"]
+statement = "Finds the client's WorldZone tree node for a WorldZone id; each node holds its row and its parent zone's node."
+proof = "Saved C 8eb22adb6de47956: a lookup in the map at game 0x7158 (head at game 0x7160), which 0x1403fc4a0 fills; called by 0x14049ced0 with the controlled unit's zone word 0x17e8."
+grade = "fairly sure"
+gap = "What a missing id returns is read from the decompile only."
+name = "FindWorldZoneNode"
+
+["0x1403fc4a0"]
+statement = "Builds the client's WorldZone tree from the WorldZone table, linking each zone's node to its parentZoneId's node."
+proof = "Saved C 8eb22adb6de47956: reads the table named by 0x140a6e3e8 ('WorldZone'), fills the map at game 0x7158; called from 0x1403e5de0."
+grade = "fairly sure"
+gap = "When 0x1403e5de0 runs (start or map load) is not read."
+name = "BuildWorldZoneTree"
+
 ["0x1404a4f60"]
 statement = "Prerequisite type 59: the sum of instance counts of a Spell4's live casts on a unit, compared with a value. See Prerequisite.prerequisiteTypeId.59."
 proof = "As Prerequisite.prerequisiteTypeId.59: 0x1404a4f87 mov rbx, [rdx+0x15c8]; 0x1404a4fae add edi, [rbx+0x50]; 0x1404a4fd8 jmp 0x1404a2090."
@@ -11192,6 +11255,48 @@ statement = "Prerequisite type 231: the check's first unit is the player and the
 proof = "Bytes at 0x1404a4848 (the jump table of the prerequisite switch 0x1404a2100, entry 231 - 1) give 0x1404a2ead; 0x1404a2ebe call qword ptr [rax+0x1a0] on the prerequisite class 0x140b67740 (slot data pointer 0x140b678e0, refs_to of 0x14049d7b0). 0x14049d7b0 (saved C 8eb22adb6de47956): unit must equal game 0x78; searches the 16-bit list at game 0x6df4 for the objectId up to the count at 0x6df0; comparison 1 returns found, 2 not found, else 0. Rows: `gleam run -m tools/table_rows -- Prerequisite prerequisiteTypeId0=231` (241 rows, objectId0 13 to 936, comparison 2); texts by `client_files.py text 552270 578162 552258` ('AMP already unlocked')."
 grade = "fairly sure"
 gap = "The evaluator's body is read from the decompile; whether a subclass overrides slot 0x1a0 is not read, nor what reads prerequisiteTypeId1 and 2 (no row uses 231 there)."
+
+["Prerequisite.prerequisiteTypeId.194"]
+statement = "Prerequisite type 194 ('Ground mounts cannot be used in this area', text 419625): whether a ground mount may be used where the player's controlled unit stands. The check's first unit must be the player; for any other unit comparison 1 fails and 2 passes. For the player, mounting is refused when the WorldZone the controlled unit stands in, or any zone above it by parentZoneId, has WorldZone flag 0x10. It is also refused when the controlled unit's scene state (read through scene slot 0x78, meaning not read) is set and no zone in that chain has flag 0x100. Comparison 1 passes when allowed, 2 when refused, any other comparison fails. objectId and value are not read. Flag 0x10 is on 281 of 3,436 WorldZone rows; flag 0x100 is on 6: 263 Subzone Alpha, 2879 Traverse Tunnels, 4235 Pilgrim's Promenade, 4467 and 4468 the red and blue warplots, 4616 Protostar's SuperMall-In-The-Sky. Rows: 4 conditions in 4 Prerequisite rows (35184, 35364, 36099, 37820), all in slot 0 with comparison 1, objectId 0 and value 0, each paired with type 195 in slot 1. Through type 11 links (rows 16018, 35363, 36098 and 37819, which also hold types 129 and 232) they reach prerequisiteIdCasterCast of 437 Spell4 rows."
+proof = "The prerequisite switch 0x1404a2100 (saved C b94a1e3e5c2b3902), jump table 0x1404a4848 entry 194 - 1, reaches case 0xc2, which calls slot 0xf8 of the prerequisite class 0x140b67740 with the unit and comparison; bytes at 0x140b67838 give 0x14049ced0. 0x14049ced0 (saved C 8eb22adb6de47956): the unit is compared with game 0x78; the controlled unit is game 0x6490. Instructions 0x14049cf0b to 0x14049cf86: load the unit's scene object (word 0x16f0) and call its slot 0x78 (0x14038d0b0, which calls 0x14038c650 and 0x14038bd40 and returns its word 0x398); pass the unit's zone word 0x17e8 to 0x14043ed60, which finds the node in the map at game 0x7158 that 0x1403fc4a0 fills from the WorldZone table (called from 0x1403e5de0); walk node parents testing flag 0x10 (test dl) and flag 0x100 (bt edx 8) on WorldZone.flags, offset 28 by `gleam run -m tools/table_rows -- WorldZone --columns`. Texts: `gleam run -m tools/table_rows -- PrerequisiteType 123 194 195 197 198 231 232 245`. Counts: `gleam run -m tools/table_rows -- Prerequisite`, `-- WorldZone` and the Spell4 dump, counted by a scratch script that follows type 11 links; zone names by `-- WorldZone 263 2879 4235 4467 4468 4616`."
+grade = "fairly sure"
+gap = "What the scene state returned by 0x14038d0b0 means is not read (a lead: indoors or under a roof), nor what changes the controlled unit's zone word. Whether a subclass overrides slot 0xf8 is not read. Reading the scene function and the writers of word 0x398 would settle it."
+
+["Prerequisite.prerequisiteTypeId.195"]
+statement = "Prerequisite type 195 ('Hoverboard mounts cannot be used in this area', text 419626): the same test as type 194, by the same function, so a hoverboard is allowed exactly where a ground mount is; WorldZone flags 0x10 and 0x100 serve both. Comparison 1 passes when allowed, 2 when refused, any other comparison fails; objectId and value are not read. Rows: the same 4 Prerequisite rows as type 194 (35184, 35364, 36099, 37820), in slot 1, comparison 1, objectId 0, value 0, reaching prerequisiteIdCasterCast of the same 437 Spell4 rows."
+proof = "Case 0xc3 of the prerequisite switch 0x1404a2100 (jump table 0x1404a4848 entry 195 - 1) calls slot 0x100 of the prerequisite class 0x140b67740 with the unit and comparison; bytes at 0x140b67840 give 0x14049ced0, the function that slot 0xf8 gives for type 194. Rows and texts as for type 194."
+grade = "fairly sure"
+gap = "As for type 194: the scene state read through 0x14038d0b0 is not read. Whether a subclass overrides slot 0x100 with a different function is not read."
+
+["Prerequisite.prerequisiteTypeId.197"]
+statement = "Prerequisite type 197 ('Gliders cannot be used in this area', text 425040): the same shape as type 194 for gliders. WorldZone flag 0x40 on the zone or a zone above it refuses; flag 0x200 lifts the scene-state refusal. No Prerequisite row uses the type. Flag 0x40 is on 250 WorldZone rows; flag 0x200 is on none."
+proof = "Case 0xc5 of the prerequisite switch 0x1404a2100 calls slot 0x108 of the prerequisite class 0x140b67740, which gives 0x14049cfb0 (saved C 8eb22adb6de47956): the body of 0x14049ced0 with flags 0x40 and 0x200. Texts: `gleam run -m tools/table_rows -- PrerequisiteType 197 198`; counts: `gleam run -m tools/table_rows -- Prerequisite` and `-- WorldZone`."
+grade = "fairly sure"
+gap = "As for type 194: the scene state is not read."
+
+["Prerequisite.prerequisiteTypeId.198"]
+statement = "Prerequisite type 198 ('Spaceships cannot be used in this area', text 425041): the same shape as type 194 for spaceships. WorldZone flag 0x80 on the zone or a zone above it refuses; flag 0x400 lifts the scene-state refusal. No Prerequisite row uses the type. Flag 0x80 is on 238 WorldZone rows; flag 0x400 is on none."
+proof = "Case 0xc6 of the prerequisite switch 0x1404a2100 calls slot 0x110 of the prerequisite class 0x140b67740, which gives 0x14049d090 (saved C 8eb22adb6de47956): the body of 0x14049ced0 with flags 0x80 and 0x400. Texts and counts as for type 197."
+grade = "fairly sure"
+gap = "As for type 194: the scene state is not read."
+
+["Prerequisite.prerequisiteTypeId.232"]
+statement = "Prerequisite type 232 ('Plane requirement not met', text 550426): the plane mask the server last sent as the second field of message 0x172, tested against the condition's value. Comparison 1 passes when the mask shares any bit with value, 2 when it shares none, any other comparison fails. Units and objectId are not read. Rows: 10 conditions in 10 Prerequisite rows; comparison 2 on 7, comparison 1 on 3; value 4 on 8, 1 on 1 (row 34027), 2 on 1 (row 34083). Value 4 rows carry 'You cannot be in the Void.' (row 29468) and 'Cannot be Stealthed or in Void' (row 38853), so mask value 4 is the Spellslinger's Void. Other rows: 10672, 16018 ('You can't use a mount now'), 28187, 35363, 36098, 37819. Through type 11 links they reach prerequisiteIdCasterCast of 439 Spell4 rows."
+proof = "Case 0xe8 of the prerequisite switch 0x1404a2100 (jump table 0x1404a4848 entry 232 - 1) calls slot 0x288 of the prerequisite class 0x140b67740 with the unit, comparison and value; bytes at 0x140b679c8 give 0x14049e610 (saved C 8eb22adb6de47956): (game 0x6758 & value) != 0, comparison 1 returns it, 2 its negation, else 0. Game 0x6758 is stored only by HandleWorldMessage's case for message 0x172 at 0x1403ef0e3 (jump table 0x1403f1344 entry 370 - 97): the body's first field to game 0x6754, its second to 0x6758. Its reader 0x14008e670, registered in RegisterMessages 0x14006c290, reads two 8-bit fields into an 8-byte record. Message 0x171's case 0x1403ef129 stores game 0x674c and 0x6750 the same way. A grep of the saved C for 0x6758 finds no other use. Texts: `gleam run -m tools/table_rows -- PrerequisiteType 232` and the rows' own texts; counts: `gleam run -m tools/table_rows -- Prerequisite` and the Spell4 dump."
+grade = "fairly sure"
+gap = "The test is read from the decompile and the store from the handler; which plane mask values 1 and 2 name is not read, nor what the first field (game 0x6754) means, nor the mask's value before any 0x172 arrives. A recording of a Spellslinger entering the Void would settle the bits."
+
+["Prerequisite.prerequisiteTypeId.245"]
+statement = "Prerequisite type 245: whether the dye whose DyeColorRamp id is the condition's objectId is unlocked for the player. The check's first unit must be a player (unit type 20) or a ghost (23), else it fails. The dye counts as unlocked when the generic unlock of type 1 (dye) for objectId is held on the account or on the character, and, when the ramp's prerequisiteId is not 0, that prerequisite passes for the player. Comparison 1 passes when unlocked, 2 when not, any other comparison fails; value is not read. The type has no error text. Rows: 249 conditions in 249 Prerequisite rows, slot 0 on 244 and slot 2 on 5, all comparison 2 with value 0; 219 distinct objectIds from 2 to 504, all DyeColorRamp ids, 2 of whose ramps carry a prerequisiteId (39251, 39265). Row texts read 'Dye already acquired!' (597033, 596979). They reach prerequisiteIdCasterCast of 220 Spell4 rows."
+proof = "Case 0xf5 of the prerequisite switch 0x1404a2100 (jump table 0x1404a4848 entry 245 - 1) calls slot 0x698 of the prerequisite class 0x140b67740 with the unit, comparison and objectId; bytes at 0x140b67dd8 give 0x1404a1790 (saved C 8eb22adb6de47956): unit type word 0x14 or 0x17, then 0x1403c16e0(objectId). 0x1403c16e0 (saved C 8eb22adb6de47956): 0x1401fcf20 finds the DyeColorRamp row; 0x1404530f0(global 0x140c65910, 1, objectId) finds the generic unlock record of type 1, whose account flag (word 4) or character flag (word 8) must be nonzero, roles as in the record of 0x1404528b0; then a DyeColorRamp.prerequisiteId (offset 24 by `gleam run -m tools/table_rows -- DyeColorRamp --columns`) of 0 returns 1, else the evaluator 0x140c659a0 slot 0x18 (0x14049bf10) runs for game 0x78. Counts: `gleam run -m tools/table_rows -- Prerequisite` and `-- DyeColorRamp`, joined by a scratch script; the Spell4 dump for users."
+grade = "fairly sure"
+gap = "The body is read from the decompile; whether a subclass overrides slot 0x698 is not read, and the unlock flags' roles rest on the generic unlock message's record, not on a recording."
+
+["Prerequisite.prerequisiteTypeId.123"]
+statement = "Prerequisite type 123 ('Public event objective requirement not met', text 175872): the count of public event objective objectId (a PublicEventObjective id) compared with value: 1 equal, 2 not equal, 3 greater than, 4 at least, 5 less than, 6 at most, unsigned. The count is the objective's raw count while its event is active; an objective the client does not hold, or whose event is not active, counts 0. With no public event manager the check fails. The units are not read. Rows: 184 conditions in 130 Prerequisite rows; slot 0 on 127, slot 1 on 32, slot 2 on 25; comparison 1 on 86, 4 on 86, 5 on 7, 3 on 3, 6 on 2; 55 distinct objectIds, all PublicEventObjective ids (2620, 2621 and 2622 on 25 each; 1851 and 5125 on 8 each); 37 distinct values (1 on 42, 2 on 33, 0 on 30). 13 conditions sit in OR rows. Row texts include 'No Bug Bombs available' (508312) and 'No Medical Grenades available' (508310). Through type 11 links they reach 35 Spell4 rows: prerequisiteIdCasterCast on 29, prerequisiteIdRunner00 on 6."
+proof = "Case 0x7b of the prerequisite switch 0x1404a2100 (jump table 0x1404a4848 entry 123 - 1) calls slot 0x568 of the prerequisite class 0x140b67740 with the comparison, value and objectId; bytes at 0x140b67ca8 give 0x1404a09d0 (saved C 6ba38d868f75acff): no manager at 0x140c65980 returns 0; 0x1404a0a15 call qword ptr [rax+0x40] (0x140498bd0: the objective, then its event); the event's slot 0x68 must be nonzero; 0x1404a0a47 call qword ptr [rax+0x98] gives the objective's count, else 0; 0x1404a0a6b jmp to ComparePrerequisiteValue 0x1404a2090. The objective lookup is 0x140498af0, as in type 118's 0x1404a0590. Lua PublicEventObjective:GetCount 0x14068e110 (name from table 0x140c5cc80) returns the same count slot for plain objectives. Counts: `gleam run -m tools/table_rows -- Prerequisite`, `-- PublicEventObjective` and the Spell4 dump, joined by a scratch script."
+grade = "fairly sure"
+gap = "As for type 118: the public event messages that fill the manager and the meaning of the event's slot 0x68 are not read. Lua scales the count of objectives with flag 0x4000 and of some objective types; this check reads the raw count, and whether that matters for any row is not read."
 
 ["Prerequisite.prerequisiteTypeId.235"]
 statement = "Prerequisite type 235: the player's bonus ability tier points (message 0x25e's 32-bit value after the bonus AMP power) compared with the condition's value. The check's first unit must be a player (unit type 20) or a ghost (23), else it fails. Its 2 rows use comparison 5 (less than) with value 7: 'Maximum Ability Tier points reached'."
