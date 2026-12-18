@@ -183,6 +183,7 @@ fn unjudgeable_rows(tables tables: Tables) -> List(Int) {
       quests: quest_log.view(log: log),
       creature_id: 0,
       dead: False,
+      cc_states: [],
       checker: prerequisite_support.empty_checker(),
     )
   cast_rows(tables:)

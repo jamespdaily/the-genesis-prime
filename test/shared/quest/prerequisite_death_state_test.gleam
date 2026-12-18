@@ -236,6 +236,7 @@ pub fn a_pressed_units_subject_carries_the_units_dead_flag_test() -> Nil {
       creature_id: 15_727,
       in_combat: False,
       dead:,
+      cc_states: [],
       place: caster.place,
     )
   }
