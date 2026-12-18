@@ -394,6 +394,7 @@ pub fn holding(
     stealthed: None,
     dead: None,
     cc_states: None,
+    effects_held: None,
     resource_slots: None,
     positions: prerequisite.NotPlaced,
     factions: None,
@@ -663,4 +664,28 @@ pub fn unread_types() -> List(Int) {
 /// A row with a condition of a type the server does not read.
 pub fn unread_row() -> Prerequisite {
   single(id: 41_834, condition: #(unread_type(), 1, 10_518, 1))
+}
+
+/// The verdict each comparison gives for a condition whose subject is `satisfied` (a set
+/// state, a held effect): 1 passes a satisfied one, 2 an unsatisfied one, and every other
+/// comparison fails.
+pub fn verdicts_by_comparison(
+  satisfied satisfied: Bool,
+) -> List(#(Int, prerequisite.Verdict)) {
+  [
+    #(0, prerequisite.Fails),
+    #(1, case satisfied {
+      True -> prerequisite.Passes
+      False -> prerequisite.Fails
+    }),
+    #(2, case satisfied {
+      True -> prerequisite.Fails
+      False -> prerequisite.Passes
+    }),
+    #(3, prerequisite.Fails),
+    #(4, prerequisite.Fails),
+    #(5, prerequisite.Fails),
+    #(6, prerequisite.Fails),
+    #(7, prerequisite.Fails),
+  ]
 }

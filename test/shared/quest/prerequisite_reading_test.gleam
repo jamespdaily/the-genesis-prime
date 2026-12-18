@@ -49,6 +49,7 @@ pub fn a_decoded_type_reads_test() -> Nil {
   // 19 the tier the player holds in a tradeskill (`0x14049f0f0`), 44 the first unit's
   // membership in a TargetGroup (`0x14049ee40`).
   // 56 and 77 the crowd-control states the unit holds (`0x1404a2100` cases 56 and 77),
+  // 102 the effects listed on the unit (`0x1404a2100` case 102, `0x1404a4fe0`),
   // 27, 30, 76, 142, 167, 193 and 203 the stub slot `0x140001ba0` that fails, 295 a constant answer.
   [
     1,
@@ -62,6 +63,7 @@ pub fn a_decoded_type_reads_test() -> Nil {
     59,
     76,
     77,
+    102,
     129,
     142,
     167,
@@ -129,9 +131,9 @@ pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> 
   use <- owned_test.run(5000)
   // 61, 67 and 117: the client's read of the player's path mission count, path mission
   // completion and public event (2026-12-05) settled each; the server holds none. 86
-  // and 87: the client's read of the jump and move bits of the unit's movement state flags. 102
-  // and 103: the client's read of the spell effects held on a unit and their caster (2026-12-18).
-  [61, 67, 86, 87, 102, 103, 117]
+  // and 87: the client's read of the jump and move bits of the unit's movement state flags.
+  // 103: the client's read of the caster of a spell effect held on a unit (2026-12-18).
+  [61, 67, 86, 87, 103, 117]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)
