@@ -1,6 +1,7 @@
 //// The character rule's checks of a bug report (0x0830) and a suggestion (0x0833): a request
-//// the client's own window can send is saved, and one it cannot is refused with a warning, no ask
-//// and no end of the connection. Expected values come from these places.
+//// the client's own window can send is saved, and one it cannot is refused, no ask and no end
+//// of the connection: a warning for a value the stock client cannot send, a debug line for the
+//// empty text the stock `/suggest` sends. Expected values come from these places.
 //// - `opcode.0x830`: the subcategory is a row of the client's BugSubcategory table (38 rows, ids
 ////   1 to 38), and a report holds that, a unit id, a quest id and a text. The stock window keeps
 ////   its send button off above 500 characters and checks nothing else.
@@ -8,6 +9,9 @@
 //// - The server's choices, marked as such in `genesis_prime/character/support/report`: a text
 ////   over 500 UTF-16 units is refused, and so is an empty text of either kind; a number the
 ////   client sent as 0 (no unit, no quest) is saved as absent.
+//// - `0x14018f2d0` (the client's conversion of the report window's text to wide units) stops at
+////   the first 0 unit, so the stock client never sends one: a text holding a 0 unit is refused,
+////   since Postgres cannot store it.
 
 import character/world_entry_support
 import genesis_prime/character/character_ask
@@ -54,10 +58,10 @@ fn bug(subcategory subcategory: Int, text text: String) -> report.Asked {
   ))
 }
 
-/// Whether the outs are one warning and no ask: the refusal.
-fn refused(outs outs: List(Out)) -> Bool {
+/// Whether the outs are one log line of this level and no ask: the refusal.
+fn refused(outs outs: List(Out), level level: step.LogLevel) -> Bool {
   case outs {
-    [Log(level: step.LogWarning, ..)] -> True
+    [Log(level: logged, ..)] -> logged == level
     _ -> False
   }
 }
@@ -101,7 +105,7 @@ pub fn bug_report_unknown_subcategory_refused_test() -> Nil {
   // top of the field's 16 bits.
   list.each([0, 39, 65_535], fn(id) {
     let #(_, outs) = taken(asked: bug(subcategory: id, text: "It breaks"))
-    assert refused(outs:)
+    assert refused(outs:, level: step.LogWarning)
       as {
         "subcategory "
         <> int.to_string(id)
@@ -124,11 +128,25 @@ pub fn bug_report_text_over_500_units_refused_as_a_server_choice_test() -> Nil {
     ],
     fn(row) {
       let #(what, text, saved) = row
-      let #(_, outs) = taken(asked: bug(subcategory: 1, text:))
-      assert saved == { !refused(outs:) && !list.is_empty(outs) }
-        as {
-          what <> " is saved when it fits and refused with a warning when not"
-        }
+      let #(who, outs) = taken(asked: bug(subcategory: 1, text:))
+      // A text that fits is saved as sent; one that does not is refused with a warning.
+      let as_expected = case saved {
+        True ->
+          saves(
+            outs:,
+            request: store.SaveReport(
+              character_id: who,
+              kind: store.BugKind,
+              subcategory_id: Some(1),
+              unit_id: None,
+              quest_id: None,
+              text:,
+            ),
+          )
+        False -> refused(outs:, level: step.LogWarning)
+      }
+      assert as_expected
+        as { what <> " is saved as sent when it fits and refused with a warning when not" }
     },
   )
   // The same bound holds for a suggestion.
@@ -138,15 +156,18 @@ pub fn bug_report_text_over_500_units_refused_as_a_server_choice_test() -> Nil {
         message: Suggestion(text: string.repeat("a", most_units + 1)),
       ),
     )
-  assert refused(outs:) as "a suggestion over 500 units is refused"
+  assert refused(outs:, level: step.LogWarning)
+    as "a suggestion over 500 units is refused with a warning"
 }
 
 pub fn suggestion_empty_text_refused_as_a_server_choice_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(_, outs) = taken(asked: report.Suggests(message: Suggestion(text: "")))
-  assert refused(outs:) as "an empty suggestion is refused with a warning"
+  assert refused(outs:, level: step.LogDebug)
+    as "an empty suggestion, which the stock /suggest sends, is refused at debug level"
   let #(_, outs) = taken(asked: bug(subcategory: 1, text: ""))
-  assert refused(outs:) as "an empty bug report is refused with a warning"
+  assert refused(outs:, level: step.LogDebug)
+    as "an empty bug report is refused at debug level"
   let #(who, outs) =
     taken(asked: report.Suggests(message: Suggestion(text: "More benches")))
   assert saves(
@@ -161,6 +182,29 @@ pub fn suggestion_empty_text_refused_as_a_server_choice_test() -> Nil {
     ),
   )
     as "a suggestion with a text is saved, with no category"
+}
+
+pub fn a_text_with_a_nul_unit_is_refused_and_nothing_is_saved_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The unit 0 sits first, in the middle and last: the stock client sends none of them.
+  list.each(
+    [
+      #("first", [0x0000, 0x61, 0x62]),
+      #("in the middle", [0x61, 0x0000, 0x62]),
+      #("last", [0x61, 0x62, 0x0000]),
+    ],
+    fn(row) {
+      let #(place, units) = row
+      let text = units_of(units:)
+      let #(_, outs) = taken(asked: bug(subcategory: 1, text:))
+      assert refused(outs:, level: step.LogWarning)
+        as { "a bug report with a 0 unit " <> place <> " is refused, nothing saved" }
+      let #(_, outs) =
+        taken(asked: report.Suggests(message: Suggestion(text:)))
+      assert refused(outs:, level: step.LogWarning)
+        as { "a suggestion with a 0 unit " <> place <> " is refused, nothing saved" }
+    },
+  )
 }
 
 /// The text of these UTF-16 units.

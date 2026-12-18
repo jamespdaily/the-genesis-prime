@@ -10,7 +10,7 @@
 //// - `opcode.0x830` and `opcode.0x833` in `client-facts.toml`: the numbers a bug report holds
 ////   (a subcategory, a unit, a quest) and that a suggestion holds the text alone.
 
-import genesis_prime/platform/store/store
+import genesis_prime/platform/store/store.{Select}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -163,5 +163,53 @@ pub fn suggestion_stored_test() -> Nil {
     )
     == store.ReportRefused(constraint: text_fits)
     as "an empty text is refused by the table"
+  account_store_support.stop(store)
+}
+
+pub fn report_outlives_its_deleted_character_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: 1)
+  let assert store.ReportSaved(report_id:) =
+    db.save(
+      store:,
+      request: store.SaveReport(
+        character_id: store.character_id(theirs),
+        kind: store.SuggestionKind,
+        subcategory_id: None,
+        unit_id: None,
+        quest_id: None,
+        text: "Written before the delete",
+      ),
+    )
+    as "a suggestion of the character is saved"
+  let assert store.ReportSaved(_) =
+    db.save(
+      store:,
+      request: store.SaveReport(
+        character_id: store.character_id(mine),
+        kind: store.SuggestionKind,
+        subcategory_id: None,
+        unit_id: None,
+        quest_id: None,
+        text: "Written by the one that stays",
+      ),
+    )
+    as "a suggestion of the other character is saved"
+  let assert store.ForSelect(store.Deleted(store.CharacterDeleted)) =
+    account_store_support.ask(
+      store:,
+      request: Select(store.DeleteCharacter(account, store.character_id(theirs))),
+    )
+    as "the account's character is deleted"
+  let assert [deleted, kept] = db.rows(pool: store.pool)
+    as "both rows stay after the delete"
+  assert deleted.report_id == report_id && deleted.character_id == None
+    as "the deleted character's report stays with its character cleared"
+  assert deleted.text == "Written before the delete"
+    as "the report keeps its text"
+  assert kept.character_id == Some(mine)
+    as "the other character's report keeps its character"
   account_store_support.stop(store)
 }

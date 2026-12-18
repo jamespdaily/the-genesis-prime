@@ -154,8 +154,9 @@ pub fn the_fact_records_name_each_report_message_test() -> Nil {
       message.id == 0x0830 || message.id == 0x0833
     })
     |> list.flat_map(fn(message) { message.fields })
-  assert list.length(fields) == 5
-    as "the two messages hold 5 fields: 4 in the bug report and 1 in the suggestion"
+  assert list.map(fields, fn(field) { field.name })
+    == ["subcategory_id", "unit_id", "quest_id", "description", "text"]
+    as "the bug report holds a subcategory, a unit, a quest and a description, and the suggestion holds a text"
   list.each(fields, fn(field) {
     let keys =
       list.filter_map([field.evidence, field.named_by, field.safe_by], fn(key) {
