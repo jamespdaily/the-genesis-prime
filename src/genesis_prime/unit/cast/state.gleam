@@ -102,6 +102,11 @@ pub type Caster {
     /// What a press judges of each of those players, by unit id, as the player's client
     /// was told of it (genesis_prime/unit/sight/player_state).
     other_players: Dict(Int, PlayerState),
+    /// Whether each creature the caster's picture holds is dead, by unit id
+    /// (genesis_prime/unit/sight/shown `dead_creatures_of`): the flag a gate of type 12
+    /// reads of a creature a press or a strike reaches. A unit the picture holds no
+    /// creature for has no entry.
+    creatures_dead: Dict(Int, Bool),
     /// The player's hit radius, the Race row's (`hit_radius.of_playing`), which the range
     /// to another unit is measured from the edge of.
     hit_radius: Float,

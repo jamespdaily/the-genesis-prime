@@ -6,7 +6,9 @@
 ////     and dataBits01 23183, phaseFlags -1, target apply 13148 = one condition of type 130
 ////     (comparison 1, object 464, value 38803).
 ////   - Row 105266 (Spell4 45273): effectType 81, targetFlags 4, target apply 18863 = a
-////     condition of type 47 (comparison 1, value 15408) and one of type 12 (comparison 1).
+////     condition of type 47 (comparison 1, value 15408) and one of type 12 (comparison 1);
+////     the tests of an unread type make its type 12 a type the server has not decoded
+////     (`prerequisite_support.unread_type`).
 ////   - Row 182739 (Spell4 71280): effectType 81, targetFlags 6, target apply 20868 = type 15,
 ////     comparison 1, value 49303.
 ////   - Row 55576 (Spell4 30458): effectType 81, targetFlags 1, target apply 15912 = type 15,
@@ -29,8 +31,10 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan.{
   type Condition, type Spell, GatedOnCasterAndTarget, GatedOnTarget,
 }
+import gleam/int
 import gleam/list
 import gleam/string
+import shared/quest/prerequisite_support as support
 import support/fixture_tables
 import support/planted_table
 import support/spell_tables
@@ -80,18 +84,30 @@ pub fn remove_behind_target_gate_reads_with_its_gate_test() -> Nil {
 
 pub fn target_gate_with_undecoded_type_is_refused_naming_what_it_does_not_read_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert !prerequisite.is_read(type_id: 12)
-    as "Prerequisite 18863 holds types 47 and 12, and the server has not decoded 12"
-  let assert Error(error) = plan_of(spell4_id: 45_273)
+  let unread = support.unread_type()
+  assert !prerequisite.is_read(type_id: unread)
+    as "the type the kept edit gives Prerequisite 18863 is one the server has not decoded"
+  // Kept edit: Prerequisite 18863, the target gate of row 105266 (Spell4 45273), holds type
+  // 47 and type 12; its type 12 is made the unread type.
+  let result =
+    fixture_tables.changed(
+      table: "Prerequisite",
+      id: 18_863,
+      with: [#("prerequisiteTypeId1", planted_table.Integer(unread))],
+      body: fn(tables) {
+        spell_tables.planned_alone(tables:, spell4_id: 45_273)
+      },
+    )
+  let assert Error(error) = result
     as "a lasting row behind an undecoded target prerequisite is refused at load"
   assert error
     == spell_plan.ApplyPrerequisiteNotRead(
       spell4_id: 45_273,
       effect_id: 105_266,
-      prerequisite_type: 12,
+      prerequisite_type: unread,
     )
   let text = spell_plan.describe(error:)
-  assert string.contains(text, "12")
+  assert string.contains(text, int.to_string(unread))
     && string.ends_with(text, "which is not decoded")
     as "the refusal names the type and says it is not decoded, with no issue"
 }
@@ -176,32 +192,29 @@ pub fn row_with_caster_and_target_gates_keeps_both_test() -> Nil {
     as "Spell4Effects.111129: prerequisiteIdTargetApply 20271"
 }
 
-const caster_gated_row = 99_914
-
 pub fn caster_gate_with_undecoded_type_is_refused_on_a_lasting_row_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Kept edit: row 55576 (Spell4 30458, lasting, aimed at the caster, plans) with its target
-  // apply 15912 cleared and its caster apply set to 18863, whose type 12 the server has not
-  // decoded (`table_rows -- Prerequisite 18863`).
-  use tables <- fixture_tables.added(
-    table: "Spell4Effects",
-    copy_of: 55_576,
-    id: caster_gated_row,
-    with: [
+  let unread = support.unread_type()
+  // Kept edits: row 55576 (Spell4 30458, lasting, aimed at the caster, plans) with its target
+  // apply 15912 cleared and its caster apply set to 18863, whose type 12 is made the unread
+  // type (`table_rows -- Prerequisite 18863`).
+  use tables <- fixture_tables.changes(edits: [
+    #("Prerequisite", 18_863, [
+      #("prerequisiteTypeId1", planted_table.Integer(unread)),
+    ]),
+    #("Spell4Effects", 55_576, [
       #("prerequisiteIdTargetApply", planted_table.Integer(0)),
       #("prerequisiteIdCasterApply", planted_table.Integer(18_863)),
-    ],
-  )
-  assert !prerequisite.is_read(type_id: 12)
-    as "Prerequisite 18863 holds types 47 and 12, and the server has not decoded 12"
+    ]),
+  ])
   let assert Error(error) =
     spell_tables.planned_alone(tables:, spell4_id: 30_458)
     as "a lasting row behind an undecoded caster apply prerequisite is refused at load: no go can check it, and a go that cannot tell applies nothing"
   assert error
     == spell_plan.ApplyPrerequisiteNotRead(
       spell4_id: 30_458,
-      effect_id: caster_gated_row,
-      prerequisite_type: 12,
+      effect_id: 55_576,
+      prerequisite_type: unread,
     )
 }
 

@@ -26,11 +26,17 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spend
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/string
+import simplifile
 import tools/coverage/effect_row
 import tools/coverage/sent_message
 import tools/coverage/starting_ability
+import tools/message_generator
+import tools/message_schema
 
 /// Where the types an engine must handle are found in the client.
 pub type Source {
@@ -670,9 +676,59 @@ fn messages() -> EngineDeclaration {
     ],
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
-    missing: [],
+    missing: never_asked(server_to_client_ids()),
     starting_abilities: None,
   )
+}
+
+/// The answers the client sends only after a message of the server, and the
+/// message each waits for: 0x33f after the survey offer 0x33e, 0x7b6 after the
+/// add-on list request 0x78c (the facts `opcode.0x33f` and `opcode.0x7b6`).
+const asked_answers = [
+  #(0x033F, 0x033E, "a survey offer", "opcode.0x33f"),
+  #(0x07B6, 0x078C, "an add-on list request", "opcode.0x7b6"),
+]
+
+/// The answers the client sends only after a message the server does not send:
+/// one line for each answer whose asking message is not among `server_ids`, the
+/// ids of the messages the server sends.
+pub fn never_asked(server_ids server_ids: List(Int)) -> List(Missing) {
+  list.filter_map(asked_answers, fn(answer) {
+    let #(answer_id, asking_id, asking, fact_key) = answer
+    case list.contains(server_ids, asking_id) {
+      True -> Error(Nil)
+      False ->
+        Ok(Missing(
+          type_number: answer_id,
+          reason: "the client sends it only after message 0x"
+            <> string.lowercase(int.to_base16(asking_id))
+            <> ", "
+            <> asking
+            <> ", which the server never sends",
+          fact_key:,
+        ))
+    }
+  })
+}
+
+/// The ids of the messages the schema says the server sends to the client.
+pub fn server_to_client_ids() -> List(Int) {
+  let schema = case
+    simplifile.read(message_generator.schema_path)
+    |> result.replace_error(Nil)
+    |> result.try(fn(text) {
+      message_schema.parse(text) |> result.replace_error(Nil)
+    })
+  {
+    Ok(schema) -> schema
+    Error(Nil) -> panic as "the schema file is read and parses"
+  }
+  list.filter_map(schema.messages, fn(message) {
+    case message.direction {
+      message_schema.ClientToServer -> Error(Nil)
+      message_schema.ServerToClient | message_schema.Both -> Ok(message.id)
+    }
+  })
 }
 
 /// The ids of the client's messages a rule names: the shared connection code's
