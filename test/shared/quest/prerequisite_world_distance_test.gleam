@@ -6,7 +6,7 @@
 ////   distance from the first unit's position (x, height, z) to the row's position0 to 2,
 ////   the row's radius and the second unit are not read; the value is a signed 32-bit number
 ////   turned to a float.
-//// - `0x1404a2090`: comparison 1 is equal, 2 different, 3 above, 4 at least, 5 below, 6 at
+//// - `0x1404a2010`: comparison 1 is equal, 2 different, 3 above, 4 at least, 5 below, 6 at
 ////   most, any other code fails.
 
 import genesis_prime/data/table/world_location2
@@ -156,6 +156,13 @@ pub fn type_16_other_world_than_the_players_is_false_test() -> Nil {
       == Fails
       as "a row of another world than the player's fails for every code, whatever the distance"
   })
+  assert decided(
+      condition: #(1, 7001, 0),
+      locations: [elsewhere],
+      subject: Subject(..standing(at: #(100.0, 20.0, 200.0)), height: None),
+    )
+    == Fails
+    as "the world is compared before the height: a row of another world is false for a player whose height is unknown"
   assert decided(
       condition: #(1, 7001, 0),
       locations: [here()],

@@ -19,7 +19,6 @@
 //// ```
 
 import genesis_prime/platform/socket/exchange as connection_exchange
-import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/visibility
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/exchange
@@ -29,7 +28,6 @@ import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/dict
-import gleam/option.{None}
 import gleam/result
 
 /// The unit with the new hidden set kept and the tell of it to the map, when the set the
@@ -46,16 +44,12 @@ pub fn checked(
   let hidden =
     visibility.hidden(
       prerequisites:,
-      subject: prerequisite.Subject(
-        ..cast_tick.subject_of(
-          cast: entered.cast,
-          caster: connection_casting.caster_of(
-            tables: unit_settings.tables,
-            entered:,
-          ),
+      subject: cast_tick.subject_of(
+        cast: entered.cast,
+        caster: connection_casting.caster_of(
+          tables: unit_settings.tables,
+          entered:,
         ),
-        // The client tests type 16 in a cast's gates only, so a visibility gate holds no height.
-        height: None,
       ),
     )
   use <- bool.guard(when: hidden == entered.hidden, return: #(entered, []))

@@ -622,8 +622,10 @@ pub type Subject {
     /// holds: `None` when the check has no creature, as type 94 reads it
     /// (`Prerequisite.prerequisiteTypeId.94`).
     creature_index: Option(Int),
-    /// The height of the check's first unit, the y of its position, which only a player's own cast
-    /// rule holds: `None` for every other first unit, so type 16 is not read for it.
+    /// The height of the check's first unit, the y the player sent in its last move, which only a
+    /// player's own cast rule holds: `None` for every other first unit, so type 16 is not read for
+    /// it. The client's own height (`0x11e4`) is also clamped into the world's box and carries a
+    /// pivot tilt on a slope; this value has neither.
     height: Option(Float),
     /// What the check knows of the subject.
     seen: Seen,
@@ -3033,19 +3035,21 @@ fn arc_verdict(
 /// Type 16's verdict (`0x14049e490`). An objectId with no row is false before any unit is read; a
 /// row of another world than the player's is false; else the 32-bit distance from the first unit's
 /// (x, height, z) to the row's point is compared with the value (`0x1404a2010`). A subject that
-/// holds no height, player or first place leaves it `NotRead(16)`.
+/// holds no player leaves it `NotRead(16)`, and so does one of the player's world that holds no
+/// height or first place.
 fn world_distance_verdict(
   relation relation: Relation,
   location location: Option(WorldLocation2),
   value value: Int,
   subject subject: Subject,
 ) -> Verdict {
-  case location, subject.player, subject.height, subject.positions {
-    None, _, _, _ -> Fails
-    Some(location), Some(player), Some(height), Placed(first:, ..) ->
-      case location.world_id == player.world_id {
-        False -> Fails
-        True ->
+  case location, subject.player {
+    None, _ -> Fails
+    Some(_), None -> NotRead(prerequisite_type: 16)
+    Some(location), Some(player) if location.world_id != player.world_id -> Fails
+    Some(location), Some(_) ->
+      case subject.height, subject.positions {
+        Some(height), Placed(first:, ..) ->
           verdict_of(floats_compare(
             relation:,
             measured: world_distance(
@@ -3054,8 +3058,8 @@ fn world_distance_verdict(
             ),
             value: float32.rounded(int.to_float(signed(value))),
           ))
+        _, _ -> NotRead(prerequisite_type: 16)
       }
-    Some(_), _, _, _ -> NotRead(prerequisite_type: 16)
   }
 }
 
@@ -3081,7 +3085,9 @@ fn world_distance(
       ),
       right: squared(from.2, location.position2),
     )
-  float32.rounded(result.unwrap(float.square_root(sum), 0.0))
+  let assert Ok(root) = float.square_root(sum)
+    as "a sum of squares is never negative, so it has a square root"
+  float32.rounded(root)
 }
 
 /// pi, 2 pi and 1/180 as the client holds them, 32-bit floats: 0x40490fdb at 0x140b79fac
@@ -3508,7 +3514,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "Type 16 is decided for a player's own caster only: the client reads another unit's height with a ground lift (0x1324) that the server does not hold for a server-placed creature, and the persistence check and a creature's check have no client reading, so these gates are refused as not read",
+      missing: "Type 16 is decided for a player's own caster only: the client reads another unit's height with a ground lift (0x1324) that the server does not hold for a server-placed creature, and the persistence check and a creature's check have no client reading, so these gates are refused as not read. For the player's own caster the height is the y it sent, where the client clamps it into the world's box and adds a pivot tilt on a slope, so a distance at the edge of a comparison can differ",
     ),
     gap.Entry(
       area: "Prerequisites",
