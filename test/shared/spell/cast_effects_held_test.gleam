@@ -21,6 +21,7 @@ import genesis_prime/shared/spell/spell_plan.{
 import genesis_prime/shared/spell/spend
 import genesis_prime/unit/cast/state.{type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -59,6 +60,38 @@ fn buff(
 fn held_by(state state: State) -> option.Option(List(Int)) {
   cast_tick.subject_of(cast: state, caster: support.caster()).effects_held
   |> option.map(list.sort(_, int.compare))
+}
+
+/// The state with each cast, live or lingering, holding one node on the unit 7, with these
+/// effects.
+fn holding_only_a_node(
+  state state: State,
+  effects effects: List(lasting.NodeEffect),
+) -> State {
+  let nodes =
+    dict.from_list([
+      #(
+        7,
+        lasting.Node(
+          unit_id: 7,
+          count: 1,
+          life: lasting.EndsAt(ms: 4000),
+          effects:,
+          armed_ms: 1000,
+          held_until_ms: Some(4000),
+          struck: None,
+        ),
+      ),
+    ])
+  cast_state.State(
+    ..state,
+    casts: dict.map_values(state.casts, fn(_, cast) {
+      cast_state.Live(..cast, nodes:)
+    }),
+    lingering: dict.map_values(state.lingering, fn(_, cast) {
+      cast_state.Lingering(..cast, nodes:)
+    }),
+  )
 }
 
 fn pressed(
@@ -119,11 +152,7 @@ pub fn a_heal_applied_at_once_and_a_restriction_are_not_held_test() -> Nil {
     ],
     fn(entry) {
       let #(why, effects, expected) = entry
-      assert held_by(state: support.live_casts_holding_only_a_node(
-          state:,
-          effects:,
-        ))
-        == expected
+      assert held_by(state: holding_only_a_node(state:, effects:)) == expected
         as why
     },
   )

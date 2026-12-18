@@ -228,6 +228,11 @@ type Condition {
   /// (`Prerequisite.prerequisiteTypeId.77`, `0x1404a2100` case 77): comparison 1 passes when
   /// one is, 2 when none is, and any other fails; the objectId and the value are not read.
   AnyCcState(comparison: Comparison)
+  /// Type 102: whether the first unit holds the effect with Spell4Effects id `effect_id`
+  /// (`Prerequisite.prerequisiteTypeId.102`, `0x1404a2100` case 102, `0x1404a4fe0`): the
+  /// objectId is matched against the id of each effect in the unit's list, comparison 1
+  /// passes when one matches, 2 when none does, and any other fails; the value is not read.
+  EffectHeld(comparison: Comparison, effect_id: Int)
   /// Type 2: whether the player's race equals the value
   /// (`Prerequisite.prerequisiteTypeId.2`, `0x14049c4e0`).
   PlayerRace(comparison: Comparison, value: Int)
@@ -1163,6 +1168,7 @@ pub fn live_cast_of(
     | DeathState(..)
     | CcStateSet(..)
     | AnyCcState(..)
+    | EffectHeld(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1494,6 +1500,8 @@ fn condition_of(
     12 -> DeathState(comparison: comparison_of(comparison), value:)
     56 -> CcStateSet(comparison: comparison_of(comparison), value:)
     77 -> AnyCcState(comparison: comparison_of(comparison))
+    102 ->
+      EffectHeld(comparison: comparison_of(comparison), effect_id: object_id)
     2 -> PlayerRace(comparison: comparison_of(comparison), value:)
     3 -> UnitClass(comparison: comparison_of(comparison), value:)
     26 -> InZone(comparison: comparison_of(comparison), value:)
@@ -1600,6 +1608,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | DeathState(..)
     | CcStateSet(..)
     | AnyCcState(..)
+    | EffectHeld(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1673,6 +1682,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | DeathState(..)
       | CcStateSet(..)
       | AnyCcState(..)
+      | EffectHeld(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1748,6 +1758,7 @@ pub fn objective_links(
       | DeathState(..)
       | CcStateSet(..)
       | AnyCcState(..)
+      | EffectHeld(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1822,6 +1833,7 @@ pub fn press_unread_types(
       | DeathState(..)
       | CcStateSet(..)
       | AnyCcState(..)
+      | EffectHeld(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1858,8 +1870,8 @@ pub fn press_unread_types(
 
 /// The PrerequisiteTypes, in the prerequisite and the rows it nests, that a unit the
 /// caster struck cannot be checked against, each once: 15, 59 and 129, which read every
-/// caster's casts on the unit, so only the unit's owner can hold them (the creature holds
-/// none, since the casts are not moved into it). Every other type is one of the
+/// caster's casts on the unit, and 102, which reads the effects listed on it, so only the
+/// unit's owner can hold them (the creature holds none, since the casts are not moved into it). Every other type is one of the
 /// creature's own facts (`of_creature`) or the caster's, and is read.
 pub fn struck_unread_types(
   prerequisite prerequisite: Prerequisite,
@@ -1870,8 +1882,9 @@ pub fn struck_unread_types(
   ))
 }
 
-/// The PrerequisiteTypes that read every caster's casts on a unit: 15, 59 and 129.
-pub const casts_held_types = [15, 59, 129]
+/// The PrerequisiteTypes that read the casts held on a unit: 15, 59 and 129 read every
+/// caster's, 102 the effects listed on it.
+pub const casts_held_types = [15, 59, 102, 129]
 
 /// The PrerequisiteTypes of the conditions the client decides and the server does
 /// not decode, in the prerequisite and the rows it nests, each once.
@@ -1920,6 +1933,7 @@ fn unread_by(
       | DeathState(..)
       | CcStateSet(..)
       | AnyCcState(..)
+      | EffectHeld(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1988,7 +2002,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    61 | 67 | 86 | 87 | 102 | 103 | 117 -> column_reading.Reads
+    61 | 67 | 86 | 87 | 103 | 117 -> column_reading.Reads
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
     24 -> open("What the bit set holds")
@@ -2080,7 +2094,7 @@ type Reading {
   /// The health of a player the caster's picture holds (40): a creature holds none of its own
   /// to check against.
   PlayerHealth(prerequisite_type: Int)
-  /// The casts held on the unit (15, 59 and 129).
+  /// The casts held on the unit (15, 59 and 129) and the effects listed on it (102).
   CastsHeld(prerequisite_type: Int)
   /// Whether the unit is a player (39) or which Creature2 row it is (38): known from its place
   /// alone, and held by a creature.
@@ -2110,6 +2124,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     TargetOfLiveCast(..) -> CastsHeld(prerequisite_type: 15)
     StackCount(..) -> CastsHeld(prerequisite_type: 59)
     UnderGroup(..) -> CastsHeld(prerequisite_type: 129)
+    EffectHeld(..) -> CastsHeld(prerequisite_type: 102)
     IsCreature(..) | IsPlayer(..) -> WhoItIs
     InTargetGroup(tree:, ..) ->
       case list.any(target_group.kinds_read(tree:), reads_faction) {
@@ -2291,6 +2306,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     DeathState(..)
     | CcStateSet(..)
     | AnyCcState(..)
+    | EffectHeld(..)
     | Nested(..)
     | UnderCastBy(..)
     | StackCountByCaster(..)
@@ -2492,6 +2508,10 @@ fn condition_decided(
     AnyCcState(comparison:) -> #(
       rolls,
       cc_state_verdict(comparison:, value: None, subject:),
+    )
+    EffectHeld(comparison:, effect_id:) -> #(
+      rolls,
+      effect_held_verdict(comparison:, effect_id:, subject:),
     )
     PlayerRace(comparison:, value:) -> #(rolls, case subject.player {
       Some(player) ->
@@ -3038,6 +3058,21 @@ fn cc_state_verdict(
   }
 }
 
+/// The verdict of a type 102 condition: comparison 1 passes when the subject's effect list
+/// holds `effect_id`, 2 when it does not, and any other fails; a subject that holds no list
+/// is `NotRead` (`Prerequisite.prerequisiteTypeId.102`, `0x1404a4fe0`).
+fn effect_held_verdict(
+  comparison comparison: Comparison,
+  effect_id effect_id: Int,
+  subject subject: Subject,
+) -> Verdict {
+  case subject.effects_held {
+    None -> NotRead(prerequisite_type: 102)
+    Some(held) ->
+      equality_verdict(comparison:, equal: list.contains(held, effect_id))
+  }
+}
+
 /// Type 116's verdict: comparison 1 passes for a stealthed subject and 2 for one that is
 /// not, any other fails, and a subject that holds no stealth is `NotRead(116)`
 /// (`Prerequisite.prerequisiteTypeId.116`).
@@ -3301,6 +3336,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "the crowd-control states of a unit the caster's picture does not hold (types 56 and 77): there is no table to read, so a gate on such a unit is not read",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the effects a unit holds (type 102): the server reads them on the caster's own unit alone, as the Spell4Effects ids its own casts list from their go until their node ends, a choice and not a client rule; an instant heal and a restriction are not counted as held, and the effects another caster lists on the unit are not read; a gate on a struck unit is refused as reading a list the server does not hold",
     ),
   ]
 }
