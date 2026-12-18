@@ -39,6 +39,7 @@ import genesis_prime/data/message/generic_unlock_request.{
 }
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -279,6 +280,9 @@ pub type Message {
   /// The client's request for the reward rotation of one content type (0x07CC), read: the
   /// character answers with the rotation it tells (0x07CA) or with nothing.
   RotationAsked(content_type: Int)
+  /// The client's random roll request (0x071B), read: the character answers with a number it
+  /// draws in the range the request asks, in 0x071C. `own_realm` is the realm this server serves.
+  RollRequested(request: RandomRollRequest, own_realm: Int)
   /// The client's request to add (0x03B4) or remove (0x03C1, 0x03C2) an entry about another
   /// character, read: the character checks it, looks the character up in the store when the
   /// request names one and writes the change. `own_realm` is the realm this server serves, which

@@ -65,6 +65,18 @@ pub fn words_are_the_big_endian_32_bit_numbers_of_the_bytes_and_leftover_bytes_a
   assert random.words(bytes: <<>>) == [] as "no bytes, no number"
 }
 
+pub fn a_word_is_scaled_over_a_count_by_its_share_of_2_to_the_32_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert random.word_bytes == 4 as "a word is 4 bytes"
+  assert random.scaled(word: 0, count: 100) == 0
+    as "the lowest word gives the first number"
+  assert random.scaled(word: 0xFFFFFFFF, count: 100) == 99
+    as "the highest word gives the last number, count - 1"
+  assert random.scaled(word: 0x80000000, count: 100) == 50
+    as "the middle word gives the middle number"
+  assert random.scaled(word: 0xFFFFFFFF, count: 0) == 0 as "no numbers gives 0"
+}
+
 /// The unit's stream starts from a seed made of the connection's seed and a label: the HMAC of
 /// the seed under a key longer than a block's counter, so it is a pure function of the recorded
 /// seed, and the connection's own stream goes on at the block it was at.

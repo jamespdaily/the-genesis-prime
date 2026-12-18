@@ -731,6 +731,15 @@ fn character_intent(
         now:,
         message: character_message.RotationAsked(content_type:),
       )
+    intent_character.Roll(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.RollRequested(
+          request:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
     intent_character.Friendship(asked:) ->
       connection_character.taken(
         session:,

@@ -27,6 +27,7 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
@@ -86,4 +87,7 @@ pub type Intent {
   PathChange(request: PathChangeRequest)
   /// 0x07CC, the request for the reward rotation of one content type (0 to 6).
   RewardRotationAsked(content_type: Int)
+  /// 0x071B, the random roll the slash commands random and roll ask for (the bounds are the
+  /// message's, and the identity and result it carries are not taken).
+  Roll(request: RandomRollRequest)
 }

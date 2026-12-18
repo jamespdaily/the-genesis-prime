@@ -125,6 +125,7 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
 import genesis_prime/data/message/recall_action.{RecallDeath}
 import genesis_prime/data/message/rename_character.{RenameCharacter}
@@ -469,6 +470,16 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       0x07CC,
       client_message.RewardRotationRequest(message: RewardRotationRequest(
         content_type: 2,
+      )),
+    ),
+    #(
+      0x071B,
+      client_message.RandomRollRequest(message: RandomRollRequest(
+        realm: 0,
+        character_id: 0,
+        min: 1,
+        max: 100,
+        result: 0,
       )),
     ),
     #(

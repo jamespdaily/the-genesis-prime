@@ -567,6 +567,7 @@ pub const unit_fact_features = [
   #("character/daily_login", [0x078F]),
   #("character/title_grant", [0x078E]),
   #("character/reward/reward_rotation", [0x07CC]),
+  #("character/roll/roll", [0x071B]),
   #("character/generic_unlock", [0x0400]),
   #("character/loot_bag", [0x015E]),
   #("character/challenge/challenge", [0x00C5]),
