@@ -566,6 +566,9 @@ pub type Subject {
     /// subject that holds no table, so they are not read for it. A state is in the list while
     /// any hold of it lasts.
     cc_states: Option(List(Int)),
+    /// The Spell4Effects ids of the effects the subject holds in its effect list, which type 102
+    /// reads (`0x1404a4fe0`): `None` for a subject that holds no list, so it is not read for it.
+    effects_held: Option(List(Int)),
     /// The caster's resource slots by slot number, which only a player's cast rule
     /// holds: `None` for a creature's side, so type 64 is not read for it. A slot
     /// the class does not hold is left out and reads 0.0.
@@ -689,6 +692,7 @@ pub fn of_struck(
     stealthed: None,
     dead: None,
     cc_states: None,
+    effects_held: None,
     resource_slots: None,
     rolls: [],
     positions: case first {
@@ -734,6 +738,7 @@ pub fn of_target(
     stealthed: None,
     dead: Some(dead),
     cc_states: Some(cc_states),
+    effects_held: None,
     resource_slots: None,
     rolls: [],
     positions: Placed(first: target, second: caster),
@@ -825,6 +830,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     stealthed: None,
     dead: Some(facts.dead),
     cc_states: Some(facts.cc_states),
+    effects_held: None,
     resource_slots: None,
     rolls: [],
     positions: case facts.caster {
@@ -856,6 +862,7 @@ pub fn bare_subject() -> Subject {
     stealthed: None,
     dead: None,
     cc_states: None,
+    effects_held: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
@@ -894,6 +901,7 @@ pub fn of_wearer(
     stealthed: None,
     dead: None,
     cc_states: None,
+    effects_held: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
@@ -3337,6 +3345,7 @@ pub fn entering_subject(
     stealthed: Some(False),
     dead: None,
     cc_states: None,
+    effects_held: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,

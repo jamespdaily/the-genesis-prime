@@ -1740,6 +1740,7 @@ pub fn subject_of(
       dict.values(cast.restrictions)
       |> list.map(fn(held) { crowd_control_state.to_value(held.state) }),
     ),
+    effects_held: None,
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([
