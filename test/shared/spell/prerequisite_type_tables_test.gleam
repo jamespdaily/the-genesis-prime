@@ -43,6 +43,7 @@ import support/client_tables
 import support/database_support
 import support/fact_file
 import support/spell_tables
+import support/whole_data
 import tools/coverage/fact_record
 import tools/coverage/measurement.{Handled, Measured}
 import tools/coverage_support
@@ -773,6 +774,101 @@ pub fn every_true_level_condition_in_the_table_is_read_test() -> Nil {
     as "type 177 is in use"
   assert line.status == Handled
     as "the coverage measure counts type 177 handled, with no unread row"
+}
+
+/// The type 12 conditions the client's Prerequisite table holds: the unit's death state
+/// (`Prerequisite.prerequisiteTypeId.12`, `0x1404a2100` case 12, `0x14049c800`).
+pub fn every_death_state_condition_in_the_table_is_read_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let tables = client_tables.every_table()
+  let rows = prerequisite_table.all(tables)
+  let holders =
+    list.filter(rows, fn(row) {
+      list.contains(prerequisite.condition_types(row:), 12)
+    })
+  let conditions =
+    list.flat_map(holders, fn(row) {
+      list.filter(prerequisite.kept_conditions(row:), fn(condition) {
+        condition.0 == 12
+      })
+    })
+  assert list.length(conditions) == 168
+    as "the client's Prerequisite table holds 168 conditions of type 12"
+  assert list.length(holders) == 168
+    as "in 168 rows, one condition of type 12 in each"
+  let single_condition_rows =
+    list.map(holders, fn(row) {
+      let label = "Prerequisite " <> int.to_string(row.id)
+      let assert Ok(gate) =
+        prerequisite_support.from_tables(tables:, row: row.id)
+        as { label <> " loads" }
+      assert !list.contains(prerequisite.unread_types(prerequisite: gate), 12)
+        as { label <> ": no condition of type 12 is left undecoded" }
+      assert !list.contains(
+        prerequisite.press_unread_types(prerequisite: gate),
+        12,
+      )
+        as { label <> ": a press can check every condition of type 12" }
+      // A row of that one condition alone is decided by the death state the unit holds.
+      case row.flags, prerequisite.kept_conditions(row:) {
+        0, [#(12, comparison, _, value)] -> {
+          list.each([False, True], fn(dead) {
+            decided_by_the_flag(gate:, label:, comparison:, value:, dead:)
+          })
+          True
+        }
+        _, _ -> False
+      }
+    })
+  assert list.count(single_condition_rows, fn(checked) { checked }) > 0
+    as "some rows hold one condition of type 12 alone with flags 0, each decided by the flag"
+  let assert Measured(types:, ..) = coverage_support.measured("Prerequisites")
+    as "the Prerequisites engine's source is a table"
+  let assert Ok(line) = list.find(types, fn(line) { line.type_number == 12 })
+    as "type 12 is in use"
+  assert line.status == Handled
+    as "the coverage measure counts type 12 handled, with no unread row"
+}
+
+/// The verdict of a gate of one type 12 condition for a unit that is `dead` or alive: the
+/// flag against the value by comparison 1 (equal) or 2 (differs), any other failing.
+fn decided_by_the_flag(
+  gate gate: prerequisite.Prerequisite,
+  label label: String,
+  comparison comparison: Int,
+  value value: Int,
+  dead dead: Bool,
+) -> Nil {
+  let subject =
+    prerequisite.Subject(
+      ..prerequisite_support.holding(held: [], second_unit: None),
+      dead: Some(dead),
+    )
+  let flag = case dead {
+    True -> 1
+    False -> 0
+  }
+  let expected = case comparison {
+    1 -> flag == value
+    2 -> flag != value
+    _ -> False
+  }
+  assert prerequisite.check(prerequisite: gate, subject:)
+    == case expected {
+      True -> prerequisite.Passes
+      False -> prerequisite.Fails
+    }
+    as {
+      label
+      <> " for a flag of "
+      <> int.to_string(flag)
+      <> ": comparison "
+      <> int.to_string(comparison)
+      <> " against "
+      <> int.to_string(value)
+    }
 }
 
 fn describe(basis basis: spell_plan.Basis) -> String {

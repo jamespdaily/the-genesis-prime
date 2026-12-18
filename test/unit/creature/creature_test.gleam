@@ -2118,6 +2118,26 @@ pub fn strike_row_passing_its_gate_lands_as_before_test() -> Nil {
     as "the health news is the ungated strike's"
 }
 
+pub fn a_creature_subject_carries_its_death_state_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Prerequisite.prerequisiteTypeId.12 (`0x14049c800`): the flag is 1 for a dead unit and 0 for
+  // a living one; relation 1 passes when it equals the value. A strike reaches a creature
+  // only while it lives (`creature_life.is_dead` refuses a corpse first), so the Beast the
+  // gate is tested on is alive, and its flag is 0.
+  let #(_, taken) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: gated(strike: strike_of(damage: 10, cast_id: 1), gates: [
+        gate(effect_id: 1, condition: #(12, 1, 0, 0)),
+        gate(effect_id: 2, condition: #(12, 1, 0, 1)),
+        gate(effect_id: 3, condition: #(12, 2, 0, 1)),
+      ]),
+    )
+  assert passed(answer_of(taken)) == [1, 3]
+    as "a living creature passes a gate of value 0 (relation 1) and of value 1 with relation 2, and fails the gate that needs a dead unit"
+}
+
 pub fn gate_reads_the_creature_when_the_strike_arrives_test() -> Nil {
   use <- owned_test.run(5000)
   // At most 39 health: the Beast has 52 now and 39 after a strike of 13.

@@ -392,6 +392,7 @@ pub fn holding(
     rolls: [],
     difficulty: None,
     stealthed: None,
+    dead: None,
     resource_slots: None,
     positions: prerequisite.NotPlaced,
     factions: None,
@@ -638,6 +639,7 @@ pub fn creature_facts() -> CreatureFacts {
     caster_unit: 1,
     creature: pose(x: 0.0, z: 0.0, yaw: 0.0),
     caster: None,
+    dead: False,
   )
 }
 

@@ -74,6 +74,7 @@ pub fn target_subject_of(
   unit_id unit_id: Int,
   creature_id creature_id: Int,
   in_combat in_combat: Bool,
+  dead dead: Bool,
   place place: Place,
 ) -> prerequisite.Subject {
   prerequisite.of_target(
@@ -84,6 +85,7 @@ pub fn target_subject_of(
     caster: area.pose_of(place: caster.place),
     quests: caster.quests,
     creature_id:,
+    dead:,
     checker: caster.checker,
   )
 }
@@ -1729,6 +1731,7 @@ pub fn subject_of(
     ),
     difficulty: None,
     stealthed: Some(cast_state.stealthed(cast:)),
+    dead: Some(caster.dead),
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([
@@ -1784,7 +1787,8 @@ fn nodes_held(cast cast: State, caster caster: Caster) -> List(lasting.Held) {
 /// with the checklist index its 0x262 carried when the picture holds one, what the unit is
 /// (a unit the picture does not hold is unknown to a type 38 or 214 condition), what
 /// the caster's own casts hold on it (a type 130 condition's group) and, for a player in the
-/// caster's sight, the health the picture holds of it (a type 40 condition).
+/// caster's sight, the health the picture holds of it (a type 40 condition), and, for a
+/// player or a creature the picture shows, its dead flag (a type 12 condition).
 pub fn struck_subject(
   cast cast: State,
   caster caster: Caster,
@@ -1816,7 +1820,12 @@ pub fn struck_subject(
           maximum: int.to_float(player.maximum_health),
         ),
       )
-    Error(Nil) -> struck
+      |> prerequisite.with_death(dead: !player.alive)
+    Error(Nil) ->
+      case dict.get(caster.creatures_dead, primary_target) {
+        Ok(dead) -> prerequisite.with_death(subject: struck, dead:)
+        Error(Nil) -> struck
+      }
   }
   case dict.get(indexes, primary_target) {
     Ok(index) -> prerequisite.counting(subject: struck, checklist_index: index)
