@@ -71,22 +71,8 @@ pub fn chosen(
 ) -> Result(#(Int, Int), Refusal) {
   let node_id = creature2.taxi_node_id(row).value
   use <- guard_not(node_id == 0, NotAFlightPath)
-  use node <- result.try(
-    taxi_node.get(tables:, id: TaxiNodeId(node_id))
-    |> result.replace_error(NoNodeRow(node_id:)),
-  )
-  use _ <- result.try(
-    world_location2.get(tables:, id: taxi_node.world_location2_id(node))
-    |> result.replace_error(NoNodeLocation(node_id:)),
-  )
-  use <- guard_not(
-    node.taxi_node_type_enum == type_without_graph,
-    NodeOutOfGraph(node_id:),
-  )
-  case
-    node.flight_path_type_enum == shuttle_type,
-    has_flag(node, settler_flag)
-  {
+  use #(node, _world) <- result.try(graph_node(tables:, node_id:))
+  case node.flight_path_type_enum == shuttle_type, is_settler(node:) {
     True, _ -> Ok(#(node_id, shuttle_kind))
     False, True -> Ok(#(node_id, settler_kind))
     False, False ->
@@ -105,6 +91,27 @@ pub fn chosen(
   }
 }
 
+/// The node's row and the world of its place, when the client's taxi graph holds the node: it has
+/// a TaxiNode row, a WorldLocation2 row, and is not of type 2 (`0x1404ae270`).
+pub fn graph_node(
+  tables tables: table_store.Tables,
+  node_id node_id: Int,
+) -> Result(#(TaxiNode, Int), Refusal) {
+  use node <- result.try(
+    taxi_node.get(tables:, id: TaxiNodeId(node_id))
+    |> result.replace_error(NoNodeRow(node_id:)),
+  )
+  use location <- result.try(
+    world_location2.get(tables:, id: taxi_node.world_location2_id(node))
+    |> result.replace_error(NoNodeLocation(node_id:)),
+  )
+  use <- guard_not(
+    node.taxi_node_type_enum == type_without_graph,
+    NodeOutOfGraph(node_id:),
+  )
+  Ok(#(node, world_location2.world_id(location).value))
+}
+
 fn guard_not(
   refused refused: Bool,
   with refusal: Refusal,
@@ -120,9 +127,18 @@ fn has_flag(node node: TaxiNode, bit bit: Int) -> Bool {
   int.bitwise_and(node.flags, bit) != 0
 }
 
+/// Whether the node is a settler node (`flags` bit 4), which a flight may start from without it
+/// being open (`0x1404acfa0`).
+pub fn is_settler(node node: TaxiNode) -> Bool {
+  has_flag(node, settler_flag)
+}
+
 /// Whether the node's faction value fits the player: 0 fits all, 1 fits an Exile, 2 a Dominion
 /// (`0x1404adb70`).
-fn faction_fits(node node: TaxiNode, faction faction: PlayerFaction) -> Bool {
+pub fn faction_fits(
+  node node: TaxiNode,
+  faction faction: PlayerFaction,
+) -> Bool {
   case node.taxi_node_faction_enum {
     0 -> True
     1 -> faction == player_faction.Exile
@@ -133,7 +149,7 @@ fn faction_fits(node node: TaxiNode, faction faction: PlayerFaction) -> Bool {
 
 /// Whether the client counts the node open for the player (`0x1404ad9b0`): held, or of type 0 or 1
 /// with the open flag, or of type 0 or 1 with an unlock level the player has reached.
-fn is_open(
+pub fn is_open(
   node node: TaxiNode,
   level level: Int,
   held held: List(Int),

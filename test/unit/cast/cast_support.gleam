@@ -618,6 +618,7 @@ pub fn caster() -> Caster {
     players_in_sight: dict.new(),
     other_players: dict.new(),
     creatures_dead: dict.new(),
+    creatures_held: dict.new(),
     hit_radius: place_support.player_hit_radius,
     pvp_flagged: False,
     group_id: 0,
@@ -1317,10 +1318,7 @@ pub fn target_the_client_sends(
         kind: spell.targeting.kind,
         caster: caster.unit_id,
         selected: case
-          spell_effect.has_flag(
-            flags: spell.targeting.mechanics_flags,
-            bit: 2,
-          )
+          spell_effect.has_flag(flags: spell.targeting.mechanics_flags, bit: 2)
         {
           True -> caster.unit_id
           False -> creature_in_sight_unit_id

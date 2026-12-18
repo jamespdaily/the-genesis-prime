@@ -63,6 +63,9 @@ import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
+}
 import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
 import genesis_prime/data/message/friendship_add_by_identity.{
   type FriendshipAddByIdentity,
@@ -305,6 +308,7 @@ pub type ClientMessage {
   BugReport(message: BugReport)
   Suggestion(message: Suggestion)
   RandomRollRequest(message: RandomRollRequest)
+  FlightPurchaseRequest(message: FlightPurchaseRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -628,6 +632,13 @@ pub fn decode(
     0x0833 -> decoded(body, message_id, suggestion.decode, Suggestion)
     0x071B ->
       decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
+    0x00FF ->
+      decoded(
+        body,
+        message_id,
+        flight_purchase_request.decode,
+        FlightPurchaseRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -765,6 +776,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     BugReport(message:) -> bug_report.encode(message)
     Suggestion(message:) -> suggestion.encode(message)
     RandomRollRequest(message:) -> random_roll_request.encode(message)
+    FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
   }
 }
 
@@ -893,6 +905,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     BugReport(..) -> bug_report.message_id
     Suggestion(..) -> suggestion.message_id
     RandomRollRequest(..) -> random_roll_request.message_id
+    FlightPurchaseRequest(..) -> flight_purchase_request.message_id
   }
 }
 
@@ -1021,6 +1034,7 @@ pub fn name(message: ClientMessage) -> String {
     BugReport(..) -> "bug_report"
     Suggestion(..) -> "suggestion"
     RandomRollRequest(..) -> "random_roll_request"
+    FlightPurchaseRequest(..) -> "flight_purchase_request"
   }
 }
 

@@ -65,6 +65,7 @@ import genesis_prime/data/message/dash_press
 import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/dialog_responses_shown
 import genesis_prime/data/message/fell_below_floor
+import genesis_prime/data/message/flight_purchase_request
 import genesis_prime/data/message/frame_time_report
 import genesis_prime/data/message/friendship_add_by_identity
 import genesis_prime/data/message/friendship_add_request
@@ -273,6 +274,9 @@ pub type Feature {
   RewardRotation
   /// The client's request for a random roll, 0x071B (genesis_prime/character/roll/roll).
   Roll
+  /// The client's flight purchase or shuttle request, 0x00FF
+  /// (genesis_prime/character/flight_purchase).
+  FlightPurchase
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -853,6 +857,14 @@ const table = [
     random_roll_request.message_id,
     InsideWorldMessage,
     Roll,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    flight_purchase_request.message_id,
+    InsideWorldMessage,
+    FlightPurchase,
     Character,
     [],
     [AtWorld],

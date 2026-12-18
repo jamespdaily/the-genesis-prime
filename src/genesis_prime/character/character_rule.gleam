@@ -130,6 +130,7 @@ import genesis_prime/character/daily_login
 import genesis_prime/character/experience.{
   type Credited, Credited, GainSent, LevelRose, Progress,
 }
+import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
@@ -184,6 +185,9 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
+}
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
 }
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
@@ -531,6 +535,7 @@ fn sent_by(
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
     | character_message.RollRequested(..)
+    | character_message.FlightPurchased(..)
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
@@ -740,6 +745,8 @@ fn taken(
       rotation_asked(state:, rules:, now:, content_type:)
     character_message.RollRequested(request:, own_realm:) ->
       roll_requested(state:, request:, own_realm:)
+    character_message.FlightPurchased(request:) ->
+      flight_purchased(state:, rules:, request:)
     character_message.Friended(asked:, own_realm:) ->
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->
@@ -1145,6 +1152,8 @@ fn read_store(
         looter_unit_id:,
         answer:,
       )
+    character_ask.ReadPayingFare(route_ids:, fare:, answer:) ->
+      fare_paid_answered(state:, route_ids:, fare:, answer:)
     character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:) ->
       spend_answered(
         state:,
@@ -1919,6 +1928,7 @@ fn read_map(
     | character_ask.Selling(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
+    | character_ask.PayingFare(..)
     | character_ask.Spending(..)
     | character_ask.Learning(..)
     | character_ask.Tradeskilling(..)
@@ -2472,6 +2482,8 @@ fn forwarded(
       panic as "the salvage request is the character's own and is not forwarded by the unit"
     intent_character.RewardRotationAsked(..) ->
       panic as "the rotation request is the character's own and is not forwarded by the unit"
+    intent_character.FlightPurchase(..) ->
+      panic as "the flight purchase request is the character's own and is not forwarded by the unit"
     intent_character.Roll(..) ->
       panic as "the random roll request is the character's own and is not forwarded by the unit"
     intent_character.PathUnlock(request:) ->
@@ -3276,14 +3288,20 @@ fn told(
 
 // ---- the client's talk, quest messages and turn-in ----
 
+/// The player's faction: a character's is Exile or Dominion.
+fn faction_of(state state: State) -> player_faction.PlayerFaction {
+  let assert Ok(faction) =
+    player_faction.faction_of(faction_id: state.loaded.faction_id)
+    as "a character's faction is Exile or Dominion (start_place)"
+  faction
+}
+
 /// The player's own standing for the rules that talk to units.
 fn standing_of(
   state state: State,
   place place: start_place.Place,
 ) -> interaction_player.Player {
-  let assert Ok(faction) =
-    player_faction.faction_of(faction_id: state.loaded.faction_id)
-    as "a character's faction is Exile or Dominion (start_place)"
+  let faction = faction_of(state:)
   interaction_player.Player(
     race_id: state.loaded.race_id,
     faction:,
@@ -4193,6 +4211,27 @@ fn cash_taken_answered(
         )
       #(state, list.append(written, moves))
     }
+    store.ItemsNotSaved as answer
+    | store.SaveRefused(..) as answer
+    | store.ItemsSaved as answer
+    | store.ItemMade(..) as answer
+    | store.Bought(..) as answer
+    | store.Sold(..) as answer
+    | store.TurnedIn(..) as answer
+    | store.DailyLoginClaimed(..) as answer
+    | store.DailyLoginAlreadyClaimed(..) as answer ->
+      currency_set_missed(state:, what:, answer:)
+  }
+}
+
+/// The answer of a currency set that did not set it: the failure logged once and the state
+/// kept. The caller handles `CurrencySet`; any other answer is one the set did not ask for.
+fn currency_set_missed(
+  state state: State,
+  what what: String,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
     store.ItemsNotSaved -> #(
       state,
       trade_effects(effects: [
@@ -4208,7 +4247,8 @@ fn cash_taken_answered(
         ),
       ]).0,
     )
-    store.ItemsSaved
+    store.CurrencySet(..)
+    | store.ItemsSaved
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
@@ -4426,6 +4466,99 @@ fn drawn(
       )
     Some(character.Rolling(waiting: character.WaitingRoll(realm:, range:), ..)) ->
       roll_drawn(state: State(..state, rolling: None), realm:, range:, entropy:)
+  }
+}
+
+/// The player's flight purchase or shuttle request: a request the client would not send is
+/// logged at the warning level and dropped, a player who cannot pay at the information level, and
+/// an accepted one asks the store to set the credits to what is left after the fare.
+fn flight_purchased(
+  state state: State,
+  rules rules: Rules,
+  request request: FlightPurchaseRequest,
+) -> #(State, List(Out)) {
+  let faction = faction_of(state:)
+  let credits = currency.credits(currencies: state.currencies)
+  case
+    flight_purchase.decide(
+      tables: rules.tables,
+      route_ids: request.route_ids,
+      faction:,
+      level: state.loaded.level,
+      held: state.taxi_nodes,
+      credits:,
+    )
+  {
+    Error(flight_purchase.CannotPay(..) as refusal) -> #(state, [
+      Log(level: LogInfo, text: flight_purchase.describe(refusal:)),
+    ])
+    Error(refusal) -> #(state, [
+      Log(level: LogWarning, text: flight_purchase.describe(refusal:)),
+    ])
+    Ok(flight_purchase.Ride(route_ids:, fare:)) ->
+      asks_store(
+        state:,
+        request: store.Items(store.SetCurrency(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          currency_type_id: currency.credits_type,
+          held: credits,
+          after: credits - fare,
+        )),
+        kind: character_ask.PayingFare(route_ids:, fare:),
+      )
+  }
+}
+
+/// The store answered the set of the credits for a fare: the total the answer holds, written to
+/// the client, and the gap of the ride logged; or the failure logged once and the credits kept.
+fn fare_paid_answered(
+  state state: State,
+  route_ids route_ids: List(Int),
+  fare fare: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let what =
+    "the payment of the flight fare of "
+    <> int.to_string(fare)
+    <> " for the routes "
+    <> string.join(list.map(route_ids, int.to_string), ", ")
+  case answer {
+    store.CurrencySet(amount:) -> {
+      let state =
+        State(
+          ..state,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: currency.credits_type,
+            total: amount,
+          ),
+        )
+      let #(state, written) =
+        writing(state:, frames: [
+          currency.changed_frame(
+            currency_type_id: currency.credits_type,
+            total: amount,
+          ),
+        ])
+      #(
+        state,
+        list.append(written, [
+          Log(level: LogInfo, text: flight_purchase.ride_gap),
+        ]),
+      )
+    }
+    store.ItemsNotSaved as answer
+    | store.SaveRefused(..) as answer
+    | store.ItemsSaved as answer
+    | store.ItemMade(..) as answer
+    | store.Bought(..) as answer
+    | store.Sold(..) as answer
+    | store.TurnedIn(..) as answer
+    | store.DailyLoginClaimed(..) as answer
+    | store.DailyLoginAlreadyClaimed(..) as answer ->
+      currency_set_missed(state:, what:, answer:)
   }
 }
 
