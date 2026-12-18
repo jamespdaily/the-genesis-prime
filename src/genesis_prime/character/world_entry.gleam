@@ -516,6 +516,7 @@ fn start_or_fault(
       quests:,
       action_sets:,
       schematics:,
+      generic_unlocks:,
       residence:,
       bind_point_id:,
       entry:,
@@ -565,7 +566,7 @@ fn start_or_fault(
         quests: character.quests_copy(quests:, buttons: set.new()),
         items:,
         schematics:,
-        generic_unlocks: set.new(),
+        generic_unlocks: set.from_list(generic_unlocks),
         worn: gear.of_items(tables:, items:, level: character.level),
         origin:,
       ))
@@ -1534,7 +1535,7 @@ pub fn joined(
               quests: loaded_quests,
               items:,
               schematics:,
-              generic_unlocks: set.new(),
+              generic_unlocks: set.from_list(generic_unlocks),
               worn:,
               origin:,
             )

@@ -105,7 +105,7 @@ pub fn entering(
   quests quests: Quests,
   items items: List(HeldItem),
   schematics schematics: Set(Int),
-  generic_unlocks _generic_unlocks: Set(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   gear gear: Gear,
   path path: Int,
   answered answered: Int,
@@ -116,7 +116,7 @@ pub fn entering(
     quests:,
     items:,
     schematics:,
-    generic_unlocks: set.new(),
+    generic_unlocks:,
     gear:,
     path:,
     revisions:,
@@ -186,9 +186,9 @@ pub fn take(
             ),
             change:,
           )
-        ItemsChanged(items:, answered:, schematics:, generic_unlocks: _) ->
+        ItemsChanged(items:, answered:, schematics:, generic_unlocks:) ->
           items_taken(
-            copies: Copies(..copies, schematics:, revisions:),
+            copies: Copies(..copies, schematics:, generic_unlocks:, revisions:),
             items:,
             answered:,
           )

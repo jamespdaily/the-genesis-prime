@@ -7238,7 +7238,7 @@ fn items_copied(
         items:,
         answered: state.spend_answered,
         schematics: state.schematics,
-        generic_unlocks: set.new(),
+        generic_unlocks: set.from_list(state.generic_unlocks),
       ),
       before:,
     )
