@@ -11643,10 +11643,10 @@ grade = "sure"
 name = "GetUnlockedBankBagSlots"
 
 ["0x1403a68e0"]
-statement = "Whether a held item is offered in the open trade (a guess at the list's meaning); delete sends nothing and a move is refused with PlayerBusy while it is."
-proof = "Saved C of 0x1403a68e0: returns 1 when the item's guid is in a list held by the game object, which 0x1403aecd0 also tests."
-grade = "guess"
-gap = "The list's writer is not read; the trade messages' handlers would settle it."
+statement = "Whether a held item is offered in the open trade: true when its guid matches an entry of the trade's item list (either side's entries, as message 0x18e added them). Delete sends nothing and a move is refused with PlayerBusy while it is."
+proof = "Saved C 0x1403a68e0 (e9b6b6af37d00314): with game object 0x6718 set, walks the list at record 0x18 (count at record 0x20) in steps of 0x50 bytes comparing entry 0x10 with the guid. The list's writer: HandleWorldMessage case 0x1403eca70 for message 0x18e appends there through 0x140718bd0; entry 0x10 is the item guid (record opcode.0x18e). 0x1403aecd0 also tests it."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the entry owner is not tested, so a partner's item with the same guid would also match (guids are unique per item, so this is not expected)."
 name = "IsItemInTrade"
 
 ["0x1403a6770"]
@@ -15298,10 +15298,10 @@ grade = "fairly sure"
 gap = "Read from the decompile only; the u32 at +8 is not named."
 
 ["opcode.0x18e"]
-statement = "Message 0x18e, world server to client: one trade window item, a 0x50-byte record: u32, u32, 18-bit item id, u64, u32, random-stat word (u64), rune slots (u32), the 4+3x10 value (u64), 18-bit category-143 id and five 32-bit float multipliers. The record is appended to the trade object and the Lua trade builder (itemTrading, bIsMine, nItemId, nQuantity) builds properties with a FIXED count of 5 multipliers and no list B, so they must be 1.0f."
-proof = "Registered in 0x1400a8190 (cc54e920d5411539, line 18), record 0x50, reader 0x1400aa2b0 (8eb22adb6de47956). Dispatch case 0x1403eca70 appends via 0x140718bd0 to (game+0x6718)+0x18. 0x14074b1d0 (49fd5a78aaad3411, param_2 an int pointer): param_2[10] rune slots, *(u64*)(param_2+0xc) = byte 0x30 split as 4+3x10, *(u64*)(param_2+8) = byte 0x20 the word (0 gives version 1, or 0 for Item2Family 1/2), count 5 with floats at +0x3c, then BuildItemProperties. Record offsets: u32 +0, u32 +4, item id +8, u64 +0x10, u32 +0x18, word +0x20, rune slots +0x28, value +0x30, category id +0x38, multipliers +0x3c."
+statement = "Message 0x18e (398), world server to client: one item added to the trade, a 0x50-byte record: entry id (u32, the nId the client passes back to RemoveItem; the server picks it), owner unit id (u32, the side that offers it; bIsMine when it is the player's), 18-bit item id, item guid (u64, the value the add check, IsItemInTrade and messages 0x194 and 0x195 compare), quantity (u32, nQuantity), random-stat word (u64), rune slots (u32), the 4+3x10 value (u64), 18-bit category-143 id and five 32-bit float multipliers. While a trade is open, accepted, and not both sides have committed, the client clears both commit flags, appends the record and raises P2PTradeChange; otherwise it drops it. The Lua trade builder builds properties with a FIXED count of 5 multipliers and no list B, so they must be 1.0f."
+proof = "Registered in 0x1400a8190 (cc54e920d5411539, line 18), record 0x50, reader 0x1400aa2b0 (8eb22adb6de47956). Dispatch case 0x1403eca70 appends via 0x140718bd0 to (game+0x6718)+0x18. 0x14074b1d0 (49fd5a78aaad3411, param_2 an int pointer): param_2[10] rune slots, *(u64*)(param_2+0xc) = byte 0x30 split as 4+3x10, *(u64*)(param_2+8) = byte 0x20 the word (0 gives version 1, or 0 for Item2Family 1/2), count 5 with floats at +0x3c, then BuildItemProperties. Record offsets: u32 +0, u32 +4, item id +8, u64 +0x10, u32 +0x18, word +0x20, rune slots +0x28, value +0x30, category id +0x38, multipliers +0x3c. Field names: 0x14074b1d0 names +0 'nId' (bytes at 0x1409f9544), compares +4 with the player's unit id for 'bIsMine', and names +0x18 'nQuantity'; the add check 0x1403adc30 compares entry +4 with the side and entry +0x10 with the item guid; RemoveItem's sender 0x1403a6c50 finds the entry by +0 and sends +0x10 in 0x194; the 0x195 case 0x1403a6f10 removes by +0x10. The case's tests (game+0x6718, its +0x10 accepted word, the +4 and +0xc commit words) are read from HandleWorldMessage's saved C."
 grade = "fairly sure"
-gap = "The fields at +0, +4, +0x10 and +0x18 are not named (probably side, slot, guid, count). No client sender of 0x18e was found."
+gap = "Read from Ghidra's decompile. That +0x10 holds the same guid the client sent in 0x18d is read from the client comparing them, not from a recording. The server chooses the entry id; the client only needs it unique among the trade's entries."
 
 ["0x140099c90"]
 statement = "Reads one auction item record: seven u64, the 18-bit item id, a u32, the 18-bit category-143 id, a 3-bit multiplier count and that many 32-bit floats, the random-stat word (u64), rune slots (u32), the 4+3x10 value (u64) and a u32. Used by the readers of 0x565, 0x64d, 0x560, 0x6dd and 0x563. The Lua ItemAuction builder 0x1406a1530 builds properties from the word, the counted multipliers, the 18-bit id, the rune slots and the 4+3x10 value."
@@ -22460,11 +22460,11 @@ gap = "Which role bits a script can set was not traced; the stock window passes 
 name = "WriteGroupInviteResponse"
 
 ["0x140082c10"]
-statement = "Writes message 0x42b: a 64-bit group id and one bit."
-proof = "Saved C: WriteUint64, WriteBits width 1. Registered in 0x14006c290 (saved C line 230). GroupLib.DisbandGroup 0x140742af0 writes bit 1 and GroupLib.LeaveGroup 0x140743070 writes bit 0."
+statement = "Writes a 64-bit value, then one bit (1 when the record's second word is not 0). Four messages share it as their writer: 0x42b (a group id and the disband bit), 0xb6 (an item guid and the to-bank bit, record opcode.0xb6), 0x3a1 and 0x265."
+proof = "Saved C 0x140082c10.c (8eb22adb6de47956): 64 bits through WriteBitsSlow or the fast path, then (int)param_2[1] != 0 in one bit. Registered in 0x14006c290 (saved C) line 230 (0x42b), line 323 (0xb6), line 846 (0x3a1) and line 933 (0x265), each with record size 0x10 and LAB_140082c00. GroupLib.DisbandGroup 0x140742af0 writes bit 1 and GroupLib.LeaveGroup 0x140743070 writes bit 0."
 grade = "fairly sure"
-gap = "The Lua functions are read as the senders from their names in GroupLib's table."
-name = "WriteGroupLeave"
+gap = "The Lua functions are read as the senders of 0x42b from their names in GroupLib's table. The senders of 0x3a1 and 0x265 are not read here."
+name = "WriteU64AndBit"
 
 ["0x140083320"]
 statement = "Writes messages 0x428 and 0x446: a 64-bit group id, a 14-bit realm id and a 64-bit character id."
@@ -22968,6 +22968,620 @@ statement = "Text rule 13 is GameLib.CodeEnumUserText.ChatCustomChannelPassword:
 proof = "InitTextRules 0x1403e0b60: 0x1403e0f93 mov dword ptr [0x140c89868], 0x80; 0x1403e0f9d mov qword ptr [0x140c89870], rbx (0: 0x1403e0cce xor ebx, ebx, and no later write to rbx before the store); 0x1403e0fa4 mov qword ptr [0x140c89878], 0x15. No saved-C CheckTextRule call passes 13; grep of ~/.genesis-prime/client-files/UI for ChatCustomChannelPassword finds none."
 grade = "sure"
 
+["RewardPropertyPremiumModifier.Trading"]
+statement = "The client's own rows for the Trading reward property (14, data 0, an integer property): under the Hybrid premium system one row gives 1 from tier 0 up (row 60); under the VIP system one row gives 1 from tier 1 up (row 63). No row gives Trading at VIP tier 0, so by the client's own rows a VIP tier 0 player has no Trading value and P2PTrading.CanInitiateTrade answers MissingEntitlement (19) for that player."
+proof = "gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=14: row 60 (premiumSystemEnum 1, tier 0, rewardPropertyData 0, modifierValueInt 1, flags 1) and row 63 (premiumSystemEnum 2, tier 1, rewardPropertyData 0, modifierValueInt 1, flags 1); no other row names 14. gleam run -m tools/table_rows -- RewardProperty 14: rewardModifierValueTypeEnum 1. How rows become values (flags bit 1 counts for each higher tier, the system kept by gmode): record RewardPropertyPremiumModifier.rewardPropertyId. The reader of the value: HasTradingRewardProperty 0x1403a6930."
+grade = "fairly sure"
+gap = "The rows are read and the tier rule comes from the record named; that the server's own 0x92c is the only source of the client's map is from record 0x1403a6930. Whether retail sent Trading to VIP tier 0 players regardless of the rows is not in the client."
+
+["RewardPropertyPremiumModifier.MoneyTradeLimit"]
+statement = "The client's own rows for the MoneyTradeLimit reward property (20, data 0, an integer property): under the VIP premium system tier 0 has 10,000,000 (row 66, that tier only) and tier 1 and up have 15,000,000 (row 123); the Hybrid system has no row. The property's presence only switches the client's money offer check on: the cap the check compares against is the money trade limit of messages 0x25e and 0x919, not this value (record 0x1403b5040)."
+proof = "gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=20: row 66 (premiumSystemEnum 2, tier 0, rewardPropertyData 0, modifierValueInt 10000000, flags 0) and row 123 (premiumSystemEnum 2, tier 1, rewardPropertyData 0, modifierValueInt 15000000, flags 1); no row with premiumSystemEnum 1. gleam run -m tools/table_rows -- RewardProperty 20: rewardModifierValueTypeEnum 1. Tier rule: record RewardPropertyPremiumModifier.rewardPropertyId. The money offer check: SetMoney's sender 0x1403a6ce0 and 0x1403b5040."
+grade = "fairly sure"
+gap = "The rows are read; the tier rule comes from the record named. The units of the values (copper) are taken from GetMoneyTradeLimit returning a Money object of type credits; no reader compares the property's own value to an amount."
+
+["0x1403b5040"]
+statement = "Says whether the player has the MoneyTradeLimit reward property: true only when the reward property map holds MoneyTradeLimit (20, data 0) as an integer with a value other than 0. It mirrors HasTradingRewardProperty. The value itself is never read here: callers then compare against the money trade limit set by message 0x25e or 0x919."
+proof = "Saved C 0x1403b5040 (8eb22adb6de47956): a search of the tree at game object 0x1c00 for key 0x14 (20) with data word 0, then the node's type word == 1 and value word != 0; the same shape as 0x1403a6930. Callers read: SetMoney's sender 0x1403a6ce0 and GetMoneyTradeLimit 0x1406f7d60."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile, not instruction by instruction; the full caller list was not taken (call_paths.py and client_trace.py need ~/.genesis-prime/env.sh, which this decode may not read)."
+name = "HasMoneyTradeLimitRewardProperty"
+
+["0x1406f7d60"]
+statement = "The Lua function GameLib.GetMoneyTradeLimit(): nil when the player lacks the MoneyTradeLimit reward property; otherwise a Money object of credits holding the money trade limit last set by message 0x25e (on world entry) or 0x919 (kind 0x1e). trading.lua's OnMoneyTradeLimitChanged sets the cash field's cap to it and does nothing on nil."
+proof = "Saved C 0x1406f7d60 (8eb22adb6de47956): 0x1403b5040 == 0 pushes nil (type 0); else the u64 at game object 0x1670 with type word 1, as 'Game.Money'. Named by the pair at bytes at 0x140b72990: name 0x140b42788 'GetMoneyTradeLimit', function 0x1406f7d60 (a scratch read of the exe's bytes). Writers of game object 0x1670: HandleMessage025E 0x1403b5f80 (the body's money trade limit, record opcode.0x25e) and 0x1403c70e0 (0x919 kind 0x1e, raises MoneyTradeLimitChanged, record opcode.0x919). trading.lua lines 499 to 509."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the library the pair belongs to is taken from trading.lua's call GameLib.GetMoneyTradeLimit, not from the registration."
+name = "GetMoneyTradeLimit"
+
+["0x1403a6ce0"]
+statement = "Sends message 0x197 (the player's money offer in the open trade) after the client's own checks: a trade must be open; an amount equal to the current offer succeeds and sends nothing; the amount must be at most the player's credits; when the player has the MoneyTradeLimit reward property the amount must also be at most the money trade limit from message 0x25e or 0x919; the partner unit must be found, and both the player and the partner must be players with the same realm value. Any failure returns an error and sends nothing. The amount is taken as 32 bits and sent as a 64-bit value. So a server that sends MoneyTradeLimit while its 0x25e money trade limit is 0 makes the client refuse every money offer without a message."
+proof = "Saved C 0x1403a6ce0 (8eb22adb6de47956): game object 0x6718 == 0 -> 0x80004005; the current offer is record 0x28 (initiator) or 0x30 (target) by the player's unit id; equal -> 0; amount <= u64 at game object 0x15f8 (credits); 0x1403b5040 != 0 -> amount <= u64 at game object 0x1670; FindUnit on the partner id; unit type 0x14 or 0x17 for each, then the words at unit 0x1a0 must be equal; SendWorldMessage(0x197, amount). Objdump: 0x1403a6d3d mov ebp, edx (the amount argument zero-extended from 32 bits). Caller: Lua SetMoney 0x14074b0c0 (pushes a boolean of success). The message: 0x197 registered in 0x14006c290 (73a2c399c3faf4ef, line 376), size 8, WriteUint64Body."
+grade = "fairly sure"
+gap = "The word at unit 0x1a0 is read as the realm from P2PTradeError 16 DifferentRealms; its writer is not read. The Lua SetMoney's conversion of its Money argument to the 32-bit amount (0x1400f26a0) is not read."
+name = "SendTradeMoney"
+
+["opcode.0x197"]
+statement = "Message 0x197 (407), client to world server: set the player's money offer in the open trade. Body: one u64 amount in copper (the client sends at most a 32-bit value). Sent only by SetMoney's sender after its own checks (record 0x1403a6ce0); trading.lua also clamps the amount to the player's credits and, on un-commit, sets it to 0 first."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 376): id 0x197, size 8, WriteUint64Body. Sender: 0x1403a6ce0 (8eb22adb6de47956), SendWorldMessage(0x197, &amount). trading.lua OnCashAmountChanged (lines 465 to 480) and OnCommitCancel (lines 452 to 461)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. Not seen in any recorded sitting (the investigator's search of 83 sittings found only 0x18f among the trade messages)."
+
+["opcode.0x198"]
+statement = "Message 0x198 (408), world server to client: a trade money offer changed. Body: u32 unit id of the side that offers, then a u64 amount. When a trade is open, accepted, and not both sides have committed, the client clears both commit flags, stores the amount as the initiator's offer when the unit id is the initiator's or as the target's when it is the target's, and raises P2PTradeChange. Otherwise it does nothing."
+proof = "Registration in 0x1400a8190 (cc54e920d5411539, line 19): id 0x198, record 0x10, writer 0x1400aa3e0, reader 0x140098280. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403ecad4 checks game object 0x6718, its accepted word, the two commit words, then sets record 0x28 or 0x30 by unit id and raises P2PTradeChange."
+grade = "fairly sure"
+gap = "The case was read from the saved C of HandleWorldMessage, not instruction by instruction. A unit id that is neither side is dropped after both commits are cleared."
+
+["0x140098280"]
+statement = "Reads message 0x198's body: a 32-bit unit id, then a u64 amount."
+proof = "Saved C 0x140098280 (8eb22adb6de47956). Objdump: 0x1400982a5 mov r8d, 0x20; 0x1400982ae call 0x14006c090 (ReadBits32, 32 bits into record 0); 0x1400982b7 lea rdx, [rbx + 0x8]; 0x1400982be call 0x14006c120 (u64 into record 8)."
+grade = "fairly sure"
+gap = "0x14006c120 is taken as the u64 reader by its use for 8-byte fields in other readers; it has no record of its own."
+name = "ReadMessage0198Body"
+
+["opcode.0x192"]
+statement = "Message 0x192 (402), client to world server: invite a player to trade. Body: one u32, the partner's unit id. The client sends it only when the partner is a player unit, the player has the Trading reward property, and P2PTrading's trade checks pass (no trade open, not riding, within 6 m, neither in combat nor dead). It then holds its own trade record with itself as initiator."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 371): id 0x192, size 4, WriteUint32Body. Sender: 0x1403a6a40 (73a2c399c3faf4ef), called by Lua InitiateTrade 0x14074ada0 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting. Read from Ghidra's decompile and the instructions named in record 0x1403a6a40."
+
+["0x1403a6a40"]
+statement = "Begins a trade with a unit: returns P2PTradeError NoTarget (3) when the unit is missing or not a player, MissingEntitlement (19) without the Trading reward property, the trade checks' error (2, 3, 4, 7, 8, 10 or 11), or Params (1) when either unit id is 0. Otherwise it makes the trade record (the player as initiator, the partner as target, nothing accepted) and sends message 0x192 with the partner's unit id, then returns Ok (0)."
+proof = "Saved C 0x1403a6a40 (73a2c399c3faf4ef). Objdump: FindUnit 0x1403d90d0 called with the partner id; 0x1403a6a6c cmp dword ptr [rax + 0x80], 0x14 (player type) -> 3; HasTradingRewardProperty 0x1403a6930 == 0 -> 0x13; 0x1403ad990 (8eb22adb6de47956) for 2, 3, 4 and then 0x1403ada10 for 7, 8, 10, 11 (record 0x14074acc0); a 0x40-byte record at game object 0x6718 with 0 = own unit id, 8 = partner id; 0x1405598d0 on game object 0x70b0; SendWorldMessage(0x192, partner id). Caller: Lua InitiateTrade 0x14074ada0 (8eb22adb6de47956), which passes the unit's id and returns 3 when it finds no unit."
+grade = "fairly sure"
+gap = "What 0x1405598d0 does on game object 0x70b0 is not read (it is also called by AcceptInvite)."
+name = "BeginTrade"
+
+["0x14074ada0"]
+statement = "The Lua function P2PTrading.InitiateTrade(unit): returns a P2PTradeError number; NoTarget (3) when the unit is not found, otherwise the result of beginning the trade (record 0x1403a6a40), which sends message 0x192 on Ok."
+proof = "Saved C 0x14074ada0 (8eb22adb6de47956): FindUnit on the argument, then 0x1403a6a40 with the unit's id. Named by the pair in P2PTrading's function table at 0x140b753a0 (scratch luatab.py)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "P2PTrading.InitiateTrade"
+
+["opcode.0x193"]
+statement = "Message 0x193 (403), world server to client: a trade invite. Body: one u32, the inviter's unit id. The client makes a fresh trade record with the inviter as initiator and itself as target, replacing any record it held, and raises the Lua event P2PTradeInvite with the inviter's id; a 0 inviter id or no player unit is refused."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 509): id 0x193, record 4, reader ReadMessage0591Body 0x14007ab50 (one 32-bit value). HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403eca5e calls 0x1403a6e60."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. Not seen in any recorded sitting."
+
+["0x1403a6e60"]
+statement = "Handles a trade invite (message 0x193): makes a fresh trade record with the inviter as initiator and the player as target, nothing accepted or committed, and stores it as the open trade without freeing or checking an earlier one; fails when the inviter id or the player's unit id is 0; otherwise raises P2PTradeInvite with the inviter's id. So a server must not send 0x193 to a player who is already in a trade or invited."
+proof = "Saved C 0x1403a6e60 (2580df99bb1ce2aa): AllocMemory(0x40), fields zeroed, stored at game object 0x6718 before any test; player unit id at game object 0x78 then 8; body word 0; either 0 -> 0x80004005; record 8 = own id, record 0 = inviter; RaiseUiEvent(.., 'P2PTradeInvite', .., inviter id)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. The earlier record, if any, is overwritten without a free (read from the absence of a free in this function)."
+name = "HandleTradeInvite"
+
+["opcode.0x18c"]
+statement = "Message 0x18c (396), client to world server: accept the trade invite. Body: empty. Sent by P2PTrading.AcceptInvite when the player holds an invite (a trade record whose initiator is not the player) and has the Trading reward property. The client does not mark the trade accepted itself; result code 3 from the server does."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 373): id 0x18c, size 1, SizeEmptyBody and WriteEmptyBody. Sender: Lua AcceptInvite 0x14074ae30 (73a2c399c3faf4ef)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting."
+
+["0x14074ae30"]
+statement = "The Lua function P2PTrading.AcceptInvite(): when the player holds an invite and has the Trading reward property, sends message 0x18c (empty); otherwise sends nothing."
+proof = "Saved C 0x14074ae30 (73a2c399c3faf4ef): game object 0x6718 != 0 and record 0 != the player's unit id, HasTradingRewardProperty 0x1403a6930 != 0, 0x1405598d0 on game object 0x70b0, SendWorldMessage(0x18c). Named by the pair in P2PTrading's function table at 0x140b753a0 (scratch luatab.py)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "P2PTrading.AcceptInvite"
+
+["opcode.0x191"]
+statement = "Message 0x191 (401), client to world server: decline the trade invite. Body: empty. Sent by P2PTrading.DeclineInvite when the player holds an invite (a trade record whose initiator is not the player)."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 374): id 0x191, size 1, SizeEmptyBody and WriteEmptyBody. Sender: Lua DeclineInvite 0x14074aed0 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting. trading.lua also calls DeclineInvite right after CancelTrade when the crafting window closes (line 496), so a 0x191 with no invite held is not sent but a 0x18f may come first."
+
+["0x14074aed0"]
+statement = "The Lua function P2PTrading.DeclineInvite(): when the player holds an invite, sends message 0x191 (empty)."
+proof = "Saved C 0x14074aed0 (8eb22adb6de47956): game object 0x6718 != 0 and record 0 != the player's unit id, SendWorldMessage(0x191). Named by the pair in P2PTrading's function table at 0x140b753a0 (scratch luatab.py)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "P2PTrading.DeclineInvite"
+
+["opcode.0x196"]
+statement = "Message 0x196 (406), world server to client: a trade result. Body: a 5-bit result code (P2PTrading.P2PTradeResultCode, 0 to 18), then a 1-bit end flag. The codes name sides absolutely (initiator or target), not the receiver, so both clients can get the same code. A set end flag ends the client's trade (P2PCancelTrade). The client's handling per code is record 0x1403a6fa0."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 511): id 0x196, record 8, reader 0x14008e730. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403ecb16 calls 0x1403a6fa0 with the code and the flag. Code names: P2PTrading's registration 0x14074be90."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile and the instructions in the records named. Not seen in any recorded sitting."
+
+["0x14008e730"]
+statement = "Reads message 0x196's body: a 5-bit result code, then a 1-bit end flag."
+proof = "Saved C 0x14008e730 (8eb22adb6de47956). Objdump: 0x14008e755 mov r8d, 0x5; 0x14008e75e call 0x14006c090 (ReadBits32 into record 0); 0x14008e767 lea rdx, [rbx + 0x4]; 0x14008e76b mov r8d, 0x1; 0x14008e774 call 0x14006c090 (into record 4)."
+grade = "sure"
+name = "ReadMessage0196Body"
+
+["0x1403a6fa0"]
+statement = "Handles a trade result (message 0x196). Codes above 18 skip to the event. Code 3 (PlayerAcceptedInvite) marks the trade accepted; 6 and 7 set and clear the initiator's commit, 8 and 9 the target's (each only while a trade is open). Code 11 (FinishedSuccess) adds the partner to the suggested friends and shows a success text. Codes 0, 1, 2, 4, 5, 10 and 12 to 17 show one error text; code 18 shows none. Every code then raises P2PTradeResult with the code. When the end flag is set it also raises P2PCancelTrade with the code and frees the trade. trading.lua answers 3 by opening the window (the initiator then adds its pending items), 4 with the decline notice, 6 and 8 with the commit indicator; P2PCancelTrade with 0 shows the error notice and with 17 'Trading_DisabledForThatPlayer'."
+proof = "Saved C 0x1403a6fa0 (73a2c399c3faf4ef). Objdump: 0x1403a6fba cmp eax, 0x12; 0x1403a6fbd ja 0x1403a710f (codes 0 to 18 through the 19-entry table at 0x1403a71a0). Code 3: record 0x10 = 1; 6/7: record 4 = 1/0; 8/9: record 0xc = 1/0; 11: FindUnit on the partner, 0x1405e2530 (game object 0x6838, the partner's unit 0x1a0 word and name), text 0x54ecb; the rest: GetLocalizedText 0x14034bdd0 of 0x54ed5 shown through 0x140003890 (DAT_140c658a0, 2). RaiseUiEvent 'P2PTradeResult' (0x140afb178); end flag: 'P2PCancelTrade' (0x140afb1a8), the item list and record freed, game object 0x6718 = 0. trading.lua OnP2PTradeResult and OnP2PCancelTrade (lines 290 to 326)."
+grade = "fairly sure"
+gap = "The texts 0x54ecb and 0x54ed5 were not read (client_files.py text needs the shell environment from ~/.genesis-prime/env.sh, which this decode may not read). That 0x1405e2530 adds a suggested friend is from its record name, not read here. Which code each side should get is not in the client: each client reads the codes the same way."
+name = "HandleTradeResult"
+
+["P2PTrading.P2PTradeResultCode"]
+statement = "The Lua enum of trade results, the codes of message 0x196: 0 ErrorInitiating, 1 PlayerLogOut, 2 PlayerCanceled, 3 PlayerAcceptedInvite, 4 PlayerDeclinedInvite, 5 MissingPlayer, 6 InitiatorCommitted, 7 InitiatorUnCommitted, 8 TargetCommitted, 9 TargetUnCommitted, 10 NothingToTrade, 11 FinishedSuccess, 12 DbFailedToInit, 13 DbFailed, 14 ErrorAddingItem, 15 ErrorRemovingItem, 16 TargetBusy, 17 TargetNotAllowedToTrade, 18 InviteFailedNoTrading (each name prefixed P2PTradeResultCode_)."
+proof = "Saved C 0x14074be90 (8eb22adb6de47956, P2PTrading's registration): each name ('P2PTradeResultCode_ErrorInitiating' at line 17 onward) is set after its number is pushed as a double; read by a scratch parse of that file pairing each pushed double with the following name."
+grade = "fairly sure"
+gap = "Read from the saved C only; not run."
+
+["0x14074be90"]
+statement = "Registers the Lua library P2PTrading: its functions, the enums P2PTradeResultCode (0 to 18) and P2PTradeError (0 to 21), and the constant kMaxTradeItems = 8, the most items one side may offer."
+proof = "Saved C 0x14074be90 (8eb22adb6de47956): line 11 FUN_140057020(.., 'P2PTrading', 0x140b753a0); the enum names follow from line 17; line 382 pushes the double 0x4020000000000000 (8.0) and line 386 names it 'kMaxTradeItems'. The check that enforces 8 is 0x1403adc30; trading.lua line 19 sets knMaxTradeItems = 8."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile only."
+name = "RegisterP2PTradingLib"
+
+["opcode.0x18d"]
+statement = "Message 0x18d (397), client to world server: offer an item in the open trade. Body: one u64, the item's guid. The client sends it only when its own check passes (record 0x1403adc30): the item is in the player's inventory, may be traded to that partner, is not already offered, and the player's side holds fewer than 8 items."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 375): id 0x18d, size 8, WriteUint64Body. Sender: 0x1403a6b50 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting."
+
+["0x1403a6b50"]
+statement = "Offers an item in the open trade: finds the item in the player's inventory and the partner unit, runs the add check (record 0x1403adc30), and on success sends message 0x18d with the item's guid; otherwise returns an error and sends nothing. Called by the bag window's button handler and the Lua P2PTrading.AddItem."
+proof = "Saved C 0x1403a6b50 (8eb22adb6de47956): 0x1403ac780 on game object 0xa0 finds the item; FindUnit on the partner; 0x1403adc30(record, own unit id, item guid from the item's function at slot 0x30, item, partner's unit 0x1a0 word); 0 -> SendWorldMessage(0x18d, guid), else 0x80004005. Callers: BagWindowOnButtonUp 0x1406d34c0 (73a2c399c3faf4ef, line 297) and Lua AddItem 0x14074af50 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. That the slot 0x30 function returns the guid is read from the value the add check compares to record entry 0x10, which RemoveItem sends as the guid."
+name = "OfferTradeItem"
+
+["0x1403adc30"]
+statement = "The client's check before it offers an item in a trade: no item gives ItemNotFoundInInventory (15); an item that may not go to that partner gives BindUnique (17); an item the player's side already offers gives ItemAlreadyInTradeSession (13); a side that already offers 8 items gives TooManyItems (21); otherwise 0. Only the player's own side's items count toward the limit."
+proof = "Saved C 0x1403adc30 (8eb22adb6de47956). Objdump: 0x1403adc47 test r9, r9 then 0x1403adc4c lea eax, [r9 + 0xf] (15); 0x1403adc6e call qword ptr [rax + 0x68] (the item's own test with the partner's unit 0x1a0 word) then 0x1403adc75 mov eax, 0x11 (17); the loop over 0x50-byte entries from record 0x18 (count at record 0x20): 0x1403adca0 cmp dword ptr [rax - 0xc], edi (entry 4, the owner, against this side), 0x1403adca5 cmp qword ptr [rax], rbx (entry 0x10, the guid) -> 0x1403adcd2 mov eax, 0xd (13), else 0x1403adcaa inc edx; 0x1403adcb8 cmp edx, 0x8; 0x1403adcbb jb; 0x1403adcbd mov eax, 0x15 (21). Error names: P2PTrading.P2PTradeError. Only caller: 0x1403a6b50."
+grade = "fairly sure"
+gap = "What the item's own test (the function at slot 0x68) checks is not read; the name BindUnique for 17 is the enum's. 'Only caller' is from the saved C search, not call_paths.py, which needs ~/.genesis-prime/env.sh."
+name = "CheckTradeItemOffer"
+
+["opcode.0x194"]
+statement = "Message 0x194 (404), client to world server: withdraw an item from the open trade. Body: one u64, the item's guid. The client sends it only for an item its own side offers; Lua names the item by the entry id the server gave it in message 0x18e."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 377): id 0x194, size 8, WriteUint64Body. Sender: 0x1403a6c50 (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Not seen in any recorded sitting."
+
+["0x1403a6c50"]
+statement = "Withdraws an item from the open trade: finds the trade entry whose id (the nId the server gave in message 0x18e) equals the argument and whose owner is the player, then sends message 0x194 with that entry's item guid; otherwise returns an error and sends nothing. Called by Lua P2PTrading.RemoveItem(tItem.nId)."
+proof = "Saved C 0x1403a6c50 (8eb22adb6de47956): walks the 0x50-byte entries from record 0x18; entry 0 == argument and entry 4 == the player's unit id; SendWorldMessage(0x194, entry 0x10). Caller: Lua RemoveItem 0x14074b020 (8eb22adb6de47956); trading.lua line 259 P2PTrading.RemoveItem(tItem.nId)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "WithdrawTradeItem"
+
+["opcode.0x195"]
+statement = "Message 0x195 (405), world server to client: an item left the trade. Body: one u64, the item's guid. When a trade is open, accepted, and not both sides have committed, the client clears both commit flags, removes the entry with that guid, and raises P2PTradeChange; otherwise it does nothing."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 510): id 0x195, record 8, reader 0x1400806f0 (ReadUint64). HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403ecac2 calls 0x1403a6f10 (2580df99bb1ce2aa), which tests game object 0x6718, record 0x10 and the two commit words, finds the entry whose 0x10 guid matches, clears record 4 and 0xc, removes it (0x14079ad50) and raises P2PTradeChange."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. A guid with no entry still clears both commits."
+
+["0x1403a6f10"]
+statement = "Handles message 0x195: while the trade is accepted and not both committed, clears both commits, removes the trade entry with the given item guid, and raises P2PTradeChange."
+proof = "Saved C 0x1403a6f10 (2580df99bb1ce2aa); called from HandleWorldMessage case 0x1403ecac2."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "HandleTradeItemRemoved"
+
+["opcode.0x190"]
+statement = "Message 0x190 (400), client to world server: commit or un-commit the player's side of the trade. Body: empty. Commit (the CommitTrade confirm button) and P2PTrading.UnCommit send the same empty message, so the server reads it by the sender's commit state: a toggle. trading.lua's un-commit first sets the money offer to 0, then un-commits, then cancels the trade."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 378, by decimal 400): size 1, SizeEmptyBody and WriteEmptyBody. Senders: 0x1403a6e00 (2580df99bb1ce2aa; also through the thunk 0x140516c10), reached from the confirm-button handler 0x1406cb2b0 (8eb22adb6de47956) for state 2, which trading.lua line 246 sets as GameLib.CodeEnumConfirmButtonType.CommitTrade; and Lua UnCommit 0x14074b160 (8eb22adb6de47956). trading.lua OnCommitCancel lines 452 to 461 ('TODO TEMP!!!!!! Until uncommit is fixed')."
+grade = "fairly sure"
+gap = "That state 2 is CommitTrade is read from the handler's call and trading.lua, not from the enum's registration. Not seen in any recorded sitting."
+
+["0x1403a6e00"]
+statement = "Commits the player's side of the open trade: sends message 0x190 (empty) and raises P2PTradeCommit locally; fails without a trade. The commit flag itself is set only by the server's result codes 6 or 8."
+proof = "Saved C 0x1403a6e00 (2580df99bb1ce2aa): game object 0x6718 == 0 -> 0x80004005; SendWorldMessage(400, a zero byte); RaiseUiEvent(.., 'P2PTradeCommit', ''). Callers: the confirm-button handler 0x1406cb2b0 and the thunk 0x140516c10."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "CommitTrade"
+
+["0x14074b160"]
+statement = "The Lua function P2PTrading.UnCommit(): with a trade open, sends message 0x190 (empty), the same message as a commit."
+proof = "Saved C 0x14074b160 (8eb22adb6de47956): game object 0x6718 test, SendWorldMessage(400). Named by the pair in P2PTrading's function table at 0x140b753a0 (scratch luatab.py)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "P2PTrading.UnCommit"
+
+["0x14074b1d0"]
+statement = "Builds the Lua table of one trade item for P2PTrading.GetTradeItems: nId (the entry id the server gave), bIsMine (the owner unit id is the player's), bIsMoney false, nQuantity, nItemId and itemTrading (the item built from the rest of the 0x18e record)."
+proof = "Saved C 0x14074b1d0 (49fd5a78aaad3411): record word 0 as the field named by bytes at 0x1409f9544 ('nId'); word 1 == the player's unit id (game object 0x78 then 8) as 'bIsMine'; 'bIsMoney' 0; word 6 as 'nQuantity'; word 2 as 'nItemId'; 'itemTrading'. Called per entry by Lua GetTradeItems 0x14074b8d0 (8eb22adb6de47956) over record 0x18 with count record 0x20."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "BuildTradeItemTable"
+
+
+["opcode.0x26a"]
+statement = "Message 0x26a (618), world server to client: the CREDD exchange info (Lua event CREDDExchangeInfoResults). Body in wire order: nBuyOrderCount (u32); three buy prices (u64 copper each, for the top 1, 10 and 50 orders); nSellOrderCount (u32); three sell prices (u64 each, the same three depths); a u32 count, then that many CREDD orders of the player (each: u64, u64, 1 bit, u64, u64; record 0x14009ff00). The client builds arBuyOrderPrices and arSellOrderPrices with exactly three entries each ({monPrice, nCount} with nCount 1, 10, 50) whatever the counts say, so an empty book is both counts 0, six prices 0 and an order count 0; MarketplaceCREDD.lua reads entry 1 of each list unguarded. The client handles the message only when it was started under the Hybrid premium system (gmode 0); under VIP (gmode 1) the message is dropped and no event is raised."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 935): id 0x26a, record 0x50, reader 0x14009ff80. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403f109a calls 0x14042b9a0 (2580df99bb1ce2aa). In 0x14042b9a0: line 49 tests DAT_140c635f0 0x1708 == 0 (the gmode word: StartClient 0x14000b690 (73a2c399c3faf4ef) line 1098 stores GetNumberArgument 'gmode' there; record AccountItemLib.CodeEnumPremiumSystem); objdump 0x14042ba4b mov r10d, dword ptr [rsi] with 0x14042ba65 lea r8, [0x140b00fd0] ('nBuyOrderCount', UTF-16) and 0x14042ba9c mov r11d, dword ptr [rsi + 0x20] with 0x14042baa7 lea r8, [0x140b00f60] ('nSellOrderCount'); two loops of three over record 8 and record 0x28 as 'Game.Money' 'monPrice' with 'nCount' from bytes at 0x140afc8c0 (1, 10, 50); 'arBuyOrderPrices', 'arSellOrderPrices'; record 0x40 entries of 0x28 bytes from record 0x48 through 0x1404341e0 ('Game.CREDDExchangeOrder'); RaiseUiEvent 'CREDDExchangeInfoResults' (stats table, order list). MarketplaceCREDD.lua lines 236 to 262; MarketplaceListings.lua lines 305 to 320."
+grade = "fairly sure"
+gap = "The CREDD order entry's five fields are not named (0x1404341e0 wraps the entry as a Game.CREDDExchangeOrder object; its accessors were not read). The text the CREDD window shows for a 0 price was not seen live."
+
+["0x14009ff80"]
+statement = "Reads message 0x26a's body: a u32 (buy order count); 24 raw bytes (three u64 buy prices); a u32 (sell order count); 24 raw bytes (three u64 sell prices); a u32 count, then that many 0x28-byte CREDD order entries (record 0x14009ff00). There is no cap on the count other than message space."
+proof = "Saved C 0x14009ff80 (8eb22adb6de47956). Objdump: 0x14009ffc7 call 0x14006c090 (ReadBits32, 0x20 bits, record 0); 0x14009ffda mov r8d, 0x18 then 0x14009ffe3 call 0x140337160 (ReadBytesAsBits, 0x18 bytes into record 8); 0x14009fff6 mov r8d, 0x20 then 0x14009ffff call 0x14006c090 (record 0x20); 0x1400a0012 mov r8d, 0x18 then 0x1400a001b call 0x140337160 (record 0x28); 0x1400a002a mov r8d, 0x20 then 0x1400a0033 call 0x14006c090 (record 0x40, the count); 0x1400a004c call 0x1403374e0 (count x 0x28 bytes); 0x1400a007f call 0x14009ff00 per entry. ReadBytesAsBits counts bytes (its record; other readers pass count x 4 for u32 arrays)."
+grade = "sure"
+name = "ReadMessage026ABody"
+
+["0x14009ff00"]
+statement = "Reads one CREDD exchange order of message 0x26a: u64, u64, a 1-bit flag, u64, u64."
+proof = "Saved C 0x14009ff00 (8eb22adb6de47956): ReadUint64 into 0, ReadUint64 into 8, ReadBits32 of 1 bit into 0x10, ReadUint64 into 0x18, ReadUint64 into 0x20."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the fields are not named (the 1 bit is likely buy or sell, the u64s likely an order id, a price and times; unread)."
+name = "ReadCREDDExchangeOrder"
+
+["0x14042b9a0"]
+statement = "Handles the CREDD exchange info (message 0x26a): under the Hybrid premium system only, builds the stats table (nBuyOrderCount, nSellOrderCount, arBuyOrderPrices and arSellOrderPrices of three {monPrice, nCount} entries each with nCount 1, 10 and 50) and the list of the player's CREDD orders, and raises CREDDExchangeInfoResults(stats, orders). Under VIP it does nothing."
+proof = "Saved C 0x14042b9a0 (2580df99bb1ce2aa); the instructions and bytes are named in record opcode.0x26a."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile apart from the instructions named in opcode.0x26a."
+name = "HandleCREDDExchangeInfo"
+
+["opcode.0x64c"]
+statement = "Message 0x64c (1612), world server to client: the player's own commodity orders (Lua event OwnedCommodityOrders, an array of CommodityOrder objects). Body: a u32 count, then that many 0x38-byte orders (record 0x140099bb0). An empty list is count 0, and the event then carries an empty table."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 816): id 0x64c, record 0x10, reader 0x14009acf0. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403f0c09 calls 0x14042b610 (2580df99bb1ce2aa): a new table, then per entry 0x140433640 ('Game.CommodityOrder'), RaiseUiEvent 'OwnedCommodityOrders'. Requested by MarketplaceLib.RequestOwnedCommodityOrders (MarketplaceCommodity.lua line 343, MarketplaceListings.lua line 217)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile. The order fields are not named."
+
+["0x14009acf0"]
+statement = "Reads message 0x64c's body: a u32 count, then that many 0x38-byte commodity orders (record 0x140099bb0)."
+proof = "Saved C 0x14009acf0 (8eb22adb6de47956). Objdump: 0x14009ad22 mov r8d, 0x20; 0x14009ad30 call 0x14006c090 (ReadBits32, the count); 0x14009ad40 imul rdx, rdx, 0x38; 0x14009ad44 call 0x1403374e0; 0x14009ad66 imul r8, r8, 0x38; 0x14009ad6a add r8, qword ptr [rdi + 0x8]; 0x14009ad6e call 0x140099bb0 per entry."
+grade = "sure"
+name = "ReadMessage064CBody"
+
+["0x140099bb0"]
+statement = "Reads one commodity order: u64, an 18-bit item id, a u32, u64, u64, a 1-bit flag, a 1-bit flag, u64, u64."
+proof = "Saved C 0x140099bb0 (8eb22adb6de47956): ReadUint64 into 0; ReadBits32 0x12 bits into 8; ReadBits32 0x20 into 0xc; ReadUint64 into 0x10 and 0x18; ReadBits32 1 into 0x20 and 1 into 0x24; ReadUint64 into 0x28 and 0x30."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; that the 18-bit field is the item id is from its width (the item id width elsewhere), and no field is named: 0x140433640 wraps the entry as a Game.CommodityOrder object whose accessors were not read."
+name = "ReadCommodityOrder"
+
+["opcode.0x64d"]
+statement = "Message 0x64d (1613), world server to client: the player's own item auctions (Lua event OwnedItemAuctions, an array of ItemAuction objects). Body: a u32 count, then that many 0x70-byte auction item records (record 0x140099c90). An empty list is count 0."
+proof = "Registration in 0x14006c290 (73a2c399c3faf4ef, line 820): id 0x64d, record 0x10, reader 0x14009af30. HandleWorldMessage 0x1403ec6a0 jump table at 0x1403f1344 (scratch jt.py): case 0x1403f0c8d calls 0x14042b770 (2580df99bb1ce2aa): a new table, then per entry 0x140433750 ('Game.ItemAuction'), RaiseUiEvent 'OwnedItemAuctions'. Requested by MarketplaceLib.RequestOwnedItemAuctions (MarketplaceAuction.lua line 1460, MarketplaceListings.lua line 218)."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the record's own gaps are in 0x140099c90."
+
+["0x14009af30"]
+statement = "Reads message 0x64d's body: a u32 count, then that many 0x70-byte auction item records (record 0x140099c90)."
+proof = "Saved C 0x14009af30 (45db9ea8bc8ed260): ReadBits32 0x20 bits (the count), AllocateMessageSpace(count x 0x70), then ReadAuctionItemRecord 0x140099c90 per entry at entry x 0x70."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "ReadMessage064DBody"
+
+["0x14042b610"]
+statement = "Handles message 0x64c: builds a Lua array of the player's commodity orders and raises OwnedCommodityOrders with it."
+proof = "Saved C 0x14042b610 (2580df99bb1ce2aa): a new table; for each of the count entries (0x38 bytes apart) 0x140433640 pushes a Game.CommodityOrder; RaiseUiEvent 'OwnedCommodityOrders'."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "HandleOwnedCommodityOrders"
+
+["0x14042b770"]
+statement = "Handles message 0x64d: builds a Lua array of the player's item auctions and raises OwnedItemAuctions with it."
+proof = "Saved C 0x14042b770 (2580df99bb1ce2aa): a new table; for each of the count entries (0x70 bytes apart) 0x140433750 pushes a Game.ItemAuction; RaiseUiEvent 'OwnedItemAuctions'."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile."
+name = "HandleOwnedItemAuctions"
+
+["opcode.0xb6"]
+statement = "Message 0xb6 (182, BagItemToBank), client to world server: move a held item between the bag and a bank by right-click. Body: the item's guid (64 bits), then one bit. The bit is 1 for a right-click on a bag window slot (location 1) while the player's interaction kind is 66 (bank) or 67 (realm bank): the item goes into the open bank, and the body does not say which bank or which slot, so the server takes the bank from the open interaction kind and picks the slot. The bit is 0 for a right-click on a bank window slot (location 2) or a realm bank window slot (location 10): the item goes back to the bag. The client makes no interaction test on the bit 0 path, so the server must refuse it when no bank of that item's location is open. Nothing is sent when the clicked slot holds no item. The sender runs no move check and keeps no waiting state for this message."
+proof = "Registration in 0x14006c290 (saved C line 323): (0xb6, 0x10, LAB_140082c00, FUN_140082c10), the writer of a 64-bit value and one bit (record 0x140082c10). Sender BagWindowOnButtonUp 0x1406d34c0 (saved C, 73a2c399c3faf4ef, lines 198-208 and 302-311). Bit 1 path: 0x1406d398b call qword ptr [rax + 0x238] (window location 1); 0x1406d399c mov eax, dword ptr [rcx + 0x6644]; 0x1406d39a2 sub eax, 0x42; 0x1406d39a5 cmp eax, r13d; 0x1406d39a8 ja (kinds 0x42 and 0x43 only); 0x1406d39be call 0x1403ac780 (the held item at the slot, record 0x1403ac780); 0x1406d39dc call qword ptr [rdx + 0x30] (the item's guid); 0x1406d39df mov dword ptr [rbp - 0x21], r13d, with r13d set by 0x1406d3801 xor esi, esi and 0x1406d3806 lea r13d, [rsi + 0x1]; 0x1406d39ee mov edx, 0xb6. Bit 0 path: 0x1406d3cc9 call qword ptr [rax + 0x240] (location 2) and 0x1406d3cdd call qword ptr [rax + 0x248] (location 10), each jne 0x1406d4325; 0x1406d4340 call 0x1403ac780; 0x1406d435e call qword ptr [rdx + 0x30]; 0x1406d4361 mov dword ptr [rbp - 0x21], esi; 0x1406d4364 jmp 0x1406d39e3 (the same send). No 0x6644 test lies between 0x1406d3cc9 and the send."
+grade = "fairly sure"
+gap = "esi is read as 0 at 0x1406d4361 from its set at 0x1406d3801 and from the decompile (local_80 low word cleared); the paths between were not all walked by hand. The server's answer (the item moved message 0x569 or another) is not read here. The interaction kinds 0x42 and 0x43 are named bank and realm bank from SetInteraction's ShowBank and ShowRealmBank (record 0x1403a71f0). Not sent live: no recording holds 0xb6 (the investigator's search of 83 sittings)."
+
+["0x1406d34c0.right_click_branches"]
+statement = "The order in which the bag window's right-click handler picks what a right-click on a held item does, after the ItemClick event: a vendor sale in a bag window at a vendor; message 0xb6 with bit 1 in a bag window while the bank or realm bank interaction is open; a mail attachment (UI event MailAddAttachment) in a bag window at a mailbox, only when the player has the Trading property; kinds 72 and 73; a trade offer (OfferTradeItem, record 0x1403a6b50) in a bag window while a trade record exists and its second flag word is set; message 0xb6 with bit 0 in a bank or realm bank window; and further kinds after. So a right-click on a bag item during a trade offers it, which is a second way into message 0x18d beside the drag."
+proof = "Saved C 0x1406d34c0.c (73a2c399c3faf4ef): lines 157-160 the vendor test (game 0x6644 minus 0x28 masked with 0xfffffff6, and not 0x30); lines 198-208 kinds 0x42 and 0x43 and the 0xb6 send; lines 211-246 kind 0x44, HasTradingRewardProperty then RaiseUiEvent 'MailAddAttachment'; lines 247-279 kinds 0x48 and 0x49; lines 280-300 the trade record at game 0x6718 not 0, slot kind 2, 5 or 6, record word 0x10 not 0, FUN_14053bc30 false, the item found, then FUN_1403a6b50(game, slot) at 0x1406d34c0 line 297; lines 302-311 window location 2 or 10 and the 0xb6 send with bit 0 (record opcode.0xb6); line 313 kinds 0x56 and 0x45."
+grade = "fairly sure"
+gap = "Read from the decompile only. The trade record's word 0x10 is not named here (record 0x1403a6e60 names the record's fields), FUN_14053bc30 and FUN_140569a20 are not read, and kinds 0x48, 0x49, 0x56 and 0x45 are not followed."
+
+["0x1406d5a40"]
+statement = "The factory of a bag window (the BagWindow form element). It reads the element's attributes IsBank and IsSharedRealmBank as decimal numbers and fixes the window's location for its life: 10 (realm bank) when IsSharedRealmBank is not 0, else 2 (bank) when IsBank is not 0, else 1 (bag). In the stock UI only BankViewer.xml sets IsBank=\"1\" and only RealmBankViewer.xml sets IsSharedRealmBank=\"1\"."
+proof = "0x1406d5a91 lea rdx, [rip + 0x466728] (0x140b3c1c0, 'IsBank' in UTF-16); 0x1406d5ac2 call 0x1407df428 (swscanf '%d', 0x1409e4114); 0x1406d5ac7 lea rdx, [rip + 0x46670a] (0x140b3c1d8, 'IsSharedRealmBank'); 0x1406d5b00 mov eax, 0xa; 0x1406d5b0a cmp dword ptr [rsp + 0x44], ebx; 0x1406d5b0e setne bl; 0x1406d5b11 inc ebx; 0x1406d5b13 cmp dword ptr [rsp + 0x54], r15d; 0x1406d5b18 cmovne ebx, eax; 0x1406d5b45 call 0x1406d0410 (the constructor, which stores the location at window 0x44c, record 0x1406d34c0). Stock UI: grep of ~/.genesis-prime/client-files/UI for IsBank=\"[0-9]\" and IsSharedRealmBank=\"[0-9]\" finds one each, in BankViewer/BankViewer.xml and RealmBankViewer/RealmBankViewer.xml."
+grade = "sure"
+name = "CreateBagWindow"
+
+["0x140426890"]
+statement = "Closes the bank window when the bank interaction ends: raises the UI event HideBank, then, when the player's interaction kind is still 66 (bank), ends it by SetInteraction with unit 0 and kind 0x65 (101), which sends message 0x7ea {0, 101}. SetInteraction calls it as the close step of a previous interaction of kind 66. The realm bank twin 0x1404268d0 raises HideRealmBank and ends kind 67 the same way."
+proof = "Saved C 0x140426890.c (cc54e920d5411539): RaiseUiEvent 'HideBank'; game 0x6644 == 0x42 then SetInteraction(game, 0, 0x65, 1). Saved C 0x1404268d0.c: 'HideRealmBank' and 0x43. Callers: SetInteraction 0x1403a71f0 saved C line 160 (case 0x42) and line 163 (case 0x43, 0x1404268d0); a grep of all saved C for FUN_140426890 finds only these two files. SetInteraction sends 0x7ea {unit, kind} when its fourth argument is set (line 234-236, record opcode.0x7ea)."
+grade = "fairly sure"
+gap = "Read from the decompile only. The stock BankViewer.lua answers HideBank by closing its form; whether any server message also raises HideBank was not searched."
+name = "HideBankWindow"
+
+["0x14042f110"]
+statement = "The Lua functions Event_CancelBanking (0x14042f110) and Event_CancelRealmBanking (0x14042f140): when the player's interaction kind is 66 (bank), respectively 67 (realm bank), they end it with SetInteraction(unit 0, kind 0x65, send), so the client sends message 0x7ea {0, 101}. The stock BankViewer.lua and RealmBankViewer.lua call them when the player closes the window. Event_CloseBankWindow (0x14042e540) and Event_CloseRealmBankWindow (0x14042e590) do the same and first raise HideBank, respectively HideRealmBank; the stock UI does not call them. Closing the bank therefore reaches the server as the interaction end it already treats as the client's own end."
+proof = "0x14042f11b cmp dword ptr [rcx + 0x6644], 0x42; 0x14042f124 xor edx, edx; 0x14042f126 lea r9d, [rdx + 0x1]; 0x14042f12a lea r8d, [rdx + 0x65]; 0x14042f12e call 0x1403a71f0. 0x14042f14b cmp dword ptr [rcx + 0x6644], 0x43, then the same call at 0x14042f15e. Name and function pairs in the client's global Lua table: 0x140c591f0 (Event_CloseBankWindow, 0x14042e540), 0x140c59200 (Event_CloseRealmBankWindow, 0x14042e590), 0x140c59210 (Event_CancelBanking, 0x14042f110), 0x140c59220 (Event_CancelRealmBanking, 0x14042f140), read from the exe's bytes. Saved C 0x14042e540.c and 0x14042e590.c (cc54e920d5411539). Stock UI: BankViewer/BankViewer.lua line 303 and RealmBankViewer/RealmBankViewer.lua line 279 (OnWindowClosed). Server: character/interaction.gleam treats 0x7ea {0, 0x65} as the client's own end."
+grade = "sure"
+name = "Lua_Event_CancelBanking"
+
+["Creature2.activationFlags.bank"]
+statement = "Two Creature2 activationFlags bits make a bank creature. Bit 0x1 offers interaction kind 66 (bank): 18 of the 56,369 Creature2 rows have it (18838, 26373, 32536, 34606, 34607, 35693, 40530, 42328, 45021, 45057, 59243, 59244, 59311, 59446, 59454, 59471, 71324, 71447). Bit 0x10000000 offers kind 67 (realm bank): one row, 75889. The chooser sets both with no game mode or other test."
+proof = "UpdateUnitActivationStates 0x140479560: 0x140479e7c test byte ptr [rbx + 0x2c], 0x1; 0x140479e82 mov byte ptr [rbx + 0x2ba4], 0x1 (0x1914 + 66 x 0x48); 0x140479e89 test dword ptr [rbx + 0x2c], 0x10000000; 0x140479e92 mov byte ptr [rbx + 0x2bec], 0x1 (0x1914 + 67 x 0x48); the second 0x10000000 test at 0x140479f8b. Unit word 0x2c is activationFlags (record 0x140479560). Rows: `gleam run -m tools/table_rows -- Creature2` (2026-12-17), every row's activationFlags masked with 0x1 and with 0x10000000."
+grade = "sure"
+
+["GameFormula.237"]
+statement = "GameFormula row 237 is the mailbox range: dataint0 20 and datafloat0 20.0, and the client reads its datafloat0 only in its three mailbox functions (the nearest-mailbox tracker, AtMailbox and the mail-with-attachments check). It is not a bank reach in the client. The client's own reach for a bank, like every creature window, is the interaction kind table's range, 6.0 for kinds 49, 66, 67, 68, 75, 76 and 82, plus 3.0, tested before it sends 0x7ea (record opcode.0x7ea)."
+proof = "Row: `gleam run -m tools/table_rows -- GameFormula 237` (dataint0 = 20, datafloat0 = 20.0). Readers: a grep of all saved C in ~/.genesis-prime/decompiled for FindGameFormulaRow(0xed) finds 0x14062a160 (TrackNearestMailbox), 0x14062a5f0 (SendMailWithAttachments) and 0x1406b4cf0 (IsAtMailbox), each reading row offset 0x18 (datafloat0). Range table: bytes at 0x140c493f0 (kind 66), 0x140c49438 (67), 0x140c49678 (75), 0x140c496c0 (76), 0x140c49870 (82) and 0x140c48f28 (49) each read 0x40c00000 (6.0), the table SetInteraction indexes at 0x140c48160 + kind x 0x48."
+grade = "fairly sure"
+gap = "The reader search is a grep of the saved C (27,248 files), which covers only the functions saved; an objdump search of the text section for mov ecx, 0xed directly before call 0x140200220 found one site, so a reader that loads 0xed another way may be missed. The range table bytes are read from the file image; a runtime writer of the table was not searched."
+
+["Creature2.activationFlags.market"]
+statement = "Two Creature2 activationFlags bits make an exchange creature. Bit 0x20000 offers interaction kind 75 (commodity exchange), but only while bit 1 of the market-disabled word (message 0x640) is clear; 14 rows of 56,369 have it: 25209, 35104, 35219, 35220, 45060, 45062, 45338, 58576, 58577, 58578, 59285, 59287, 59451, 71193. Bit 0x40000 offers kind 76 (auction house), but only while bit 0 of that word is clear; 14 rows have it: 40537, 41799, 41800, 41801, 41802, 45058, 45059, 48538, 48539, 58580, 59288, 59290, 59452, 71191."
+proof = "UpdateUnitActivationStates 0x140479560: 0x140479f0a test dword ptr [rbx + 0x2c], 0x20000; 0x140479f1a mov eax, dword ptr [rcx + 0x7f68]; 0x140479f20 shr eax; 0x140479f22 not eax; 0x140479f24 test al, 0x1; 0x140479f28 mov byte ptr [rbx + 0x2e2c], 0x1 (0x1914 + 75 x 0x48); 0x140479f2f test dword ptr [rbx + 0x2c], 0x40000; 0x140479f38 mov eax, dword ptr [rcx + 0x7f68]; 0x140479f3e not eax; 0x140479f40 test al, 0x1; 0x140479f44 mov byte ptr [rbx + 0x2e74], 0x1 (0x1914 + 76 x 0x48). Unit word 0x2c is activationFlags (record 0x140479560); game word 0x7f68 is set by 0x1403cd760. Rows: `gleam run -m tools/table_rows -- Creature2` (2026-12-17), each row's activationFlags masked with 0x20000 and with 0x40000."
+grade = "sure"
+
+["opcode.0x640"]
+statement = "Message 0x640, world server to client: the market-disabled word, 4 bytes. Bit 0 set disables the auction house (raises ItemAuctionsDisabled, closes an open auction window, and the chooser stops offering kind 76); bit 1 set disables the commodity exchange (raises CommodityAuctionsDisabled; the chooser stops offering kind 75). The client starts at 0, both enabled, so a server that never sends it leaves both open."
+proof = "Registration in 0x14006c290: reader ReadMessage0591Body, 4 bytes. HandleWorldMessage case 0x1403f0d74 mov rdx, rdi; 0x1403f0d7a call 0x1403cd760. Handler record 0x1403cd760. Chooser tests: record Creature2.activationFlags.market."
+grade = "fairly sure"
+gap = "That the word starts at 0 rests on no write other than 0x1403cd760 being seen; the game object's constructor was not read for word 0x7f68."
+
+["0x1403cd760"]
+name = "HandleMarketDisabled"
+statement = "Handles message 0x640: when the new word differs from the kept one it keeps it, raises CommodityAuctionsDisabled with bit 1 when that bit changed (through 0x140619730), and when bit 0 changed raises ItemAuctionsDisabled with bit 0; if bit 0 is now set and the current interaction is kind 76 it ends it with SetInteraction(0, 101, 1), which sends 0x7ea {0, 101}."
+proof = "Saved C 0x1403cd760 (cc54e920d5411539) lines 9 to 20: compares game word 0x7f68 with the message word, stores it, calls 0x140619730, RaiseUiEvent \"ItemAuctionsDisabled\", `SetInteraction(DAT_140c65898,0,0x65,1)` when game word 0x6644 is 0x4c. Saved C 0x140619730 (8eb22adb6de47956) line 8 to 10: when bit 2 of the xor is set, RaiseUiEvent \"CommodityAuctionsDisabled\" with bit 1."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness: decompiled.py check needs ~/.genesis-prime/env.sh, which this run may not read. The rest of 0x140619730 after the event was not read."
+
+["opcode.0x93"]
+statement = "Message 0x93, client to world server: cancel one of the player's commodity orders (CommodityOrderCancel). Body: the order id (u64), the 18-bit item id, then 1 bit, the order's buy flag (1 for a buy order). Sent by the Lua method CommodityOrder:Cancel, which raises the Lua error 'commodity order is not posted' instead when the order id is 0."
+proof = "Registration in 0x14006c290: 0x10-byte record, writer FUN_14009a020 (u64, 18 bits, 1 bit). Sender 0x1406a1270 (Lua pair CommodityOrder Cancel at 0x140c5d468): copies the order's id, item id and the flag at order word 0x20, then SendWorldMessage 0x93. The flag at order word 0x20 is IsBuy: record 0x140099bb0.fields."
+grade = "fairly sure"
+gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked (decompiled.py check needs env.sh). The server's answer is not read: no reader names a cancel result for commodity orders; 0x24b with event type 4 (Cancel) is the likely answer."
+
+["opcode.0x3e6"]
+statement = "Message 0x3e6, client to world server: request the commodity statistics and orders of one item (RequestCommodityInfo). Body: the 18-bit item id. Sent by the Lua function MarketplaceLib.RequestCommodityInfo(nItemId) only when the id is not 0. The answer is message 0x24c."
+proof = "Registration in 0x14006c290: 4-byte record, writer seed_140085420. Sender 0x14075f0d0 (Lua pair RequestCommodityInfo at 0x140b75fb8). Stock UI MarketplaceCommodity.lua lines 340, 403 and 963 call it, with the comment that it leads to OnCommodityInfoResults; the 0x24c handler 0x14042a7b0 raises CommodityInfoResults."
+grade = "fairly sure"
+gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked (decompiled.py check needs env.sh)."
+
+["0x140099bb0.fields"]
+statement = "The meaning of the commodity order record's words, by the Lua CommodityOrder methods that read them: 0 the order id (u64; 0 means not posted); 8 the item id; 0xc the count; 0x10 the price per unit (u64); 0x18 the tax (u64; GetTax returns it only for a buy order); 0x20 the buy flag (IsBuy); 0x24 the force-immediate flag (IsForceImmediate); 0x28 the list time (u64); 0x30 the expiration time (u64). The wire order of the message body is the same."
+proof = "The Lua object holds the record 8 bytes in. GetCount 0x1406a0ad0: 0x1406a0af8 lea rdx, [rcx + 0x8]; 0x1406a0b01 movd xmm0, dword ptr [rdx + 0xc]. GetPricePerUnit 0x1406a0b50: 0x1406a0b84 lea rbx, [rax + 0x8]; 0x1406a0b91 mov rbx, qword ptr [rbx + 0x10]. IsBuy 0x1406a0c50: 0x1406a0c78 lea r8, [rcx + 0x8]; 0x1406a0c8c cmp dword ptr [r8 + 0x20], edx. IsForceImmediate 0x1406a0cd0: 0x1406a0d0c cmp dword ptr [r8 + 0x24], edx. GetListTime 0x1406a0d50: 0x1406a0d7f mov rdx, qword ptr [rdx + 0x30]. GetExpirationTime 0x1406a0dc0: 0x1406a0def mov rdx, qword ptr [rdx + 0x38]. GetTax 0x1406a0e30: 0x1406a0e5f cmp dword ptr [rcx + 0x28], 0x0; 0x1406a0e95 mov rcx, qword ptr [rcx + 0x20]. Method names: the Lua pair table ending at CommodityOrder Cancel 0x140c5d468."
+grade = "fairly sure"
+gap = "Word 0 as the order id rests on GetListTime and GetExpirationTime testing it for 0 and on CommodityOrder:Cancel refusing an id of 0; GetItem 0x1406a0a50 was not traced to word 8. The units of the list and expiration times are not read."
+
+["0x140099940"]
+name = "WriteCommodityOrder"
+statement = "Writes one commodity order, the mirror of the reader 0x140099bb0: u64 order id, 18-bit item id, u32 count, u64 price per unit, u64 tax, 1 bit buy flag, 1 bit force-immediate flag, u64 list time, u64 expiration time. It is the body writer of message 0x6da."
+proof = "Saved C 0x140099940: WriteBitsSlow 0x40, then 0x12 bits of word 8, 0x20 bits of word 0xc, WriteUint64 words 0x10 and 0x18, FUN_1400a7250 1 bit of word 0x20 and of word 0x24, WriteUint64 words 0x28 and 0x30. The 0x6da registration's writer 0x140099e70 is 0x140099e70 nop; 0x140099e72 jmp 0x140099940. Field meanings: record 0x140099bb0.fields."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh)."
+
+["opcode.0x6da"]
+statement = "Message 0x6da, client to world server: post a commodity buy or sell order (CommoditySellOrderSubmit in the coverage list, though it carries both kinds). Body: one whole commodity order record (order id 0, item id, count, price per unit, tax, buy flag, force-immediate flag, list time, expiration time), written by WriteCommodityOrder. The client sends it only when the order may post: not yet posted, a count from 1 to kMaxCommodityOrder (GameFormula 1081 dataint02, 200) and a price per unit above 0. The answer is message 0x6db."
+proof = "Registration in 0x14006c290: 0x38-byte record, sizer 0x140099e60 (0x140099e60 add qword ptr [rdx], 0x174, 372 bits), writer 0x140099e70 jmp 0x140099940. Sender 0x1406a0570 copies the order's seven u64 words after the check 0x1406a04f0 and is called by 0x14051a740, which raises MarketplaceCommoditiesSubmitted. The check: record 0x1406a04f0."
+grade = "fairly sure"
+gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked. Which Lua call or window control reaches 0x14051a740 was not traced. Whether the client fills tax, list time and expiration before posting is not read."
+
+["0x1406a04f0"]
+name = "CanPostCommodityOrder"
+statement = "Whether a commodity order may post: its order id is 0, its count is from 1 to kMaxCommodityOrder (GameFormula 1081 dataint02, 200), and its price per unit is above 0."
+proof = "Saved C 0x1406a04f0 (8eb22adb6de47956) lines 8 to 20: tests object word 8 (order id) for 0; FindGameFormulaRow(0x439) word 0xc; count (object word 0x14) not 0 and at most that value; returns 0 < object word 0x18 (price per unit). GameFormula 1081: dataint0 25, dataint01 25, dataint02 200 (`gleam run -m tools/table_rows -- GameFormula 1081`, 2026-12-17). The setter SetCount 0x1406a0ec0 reads the same word and raises 'count must be between 1 and %d'."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh)."
+
+["opcode.0x6db"]
+statement = "Message 0x6db, world server to client: the result of posting a commodity order (PostCommodityOrderResult). Body: the result (8 bits, a MarketplaceLib.AuctionPostResult value), one commodity order, then the actual cost (u64). The client raises PostCommodityOrderResult(eAuctionPostResult, order, nActualCost)."
+proof = "Registration in 0x14006c290: reader FUN_14009b140, 0x48-byte record (8 bits at 0, the order through 0x140099bb0 at 8, u64 at 0x40). HandleWorldMessage case 0x1403f0c26 calls 0x14042b720. Handler 0x14042b720: RaiseUiEvent \"PostCommodityOrderResult\" with word 0, the order at 8 and the u64 at 0x40. Stock UI MarketplaceCommodity.lua line 929: OnPostCommodityOrderResult(eAuctionPostResult, orderSource, nActualCost)."
+grade = "fairly sure"
+gap = "Read from saved C (8eb22adb6de47956 and 2580df99bb1ce2aa) whose freshness was not checked. The meaning of the cost for a sell order is not read."
+
+["0x14042b720"]
+name = "HandlePostCommodityOrderResult"
+statement = "Handles message 0x6db: raises PostCommodityOrderResult with the result, the order and the actual cost."
+proof = "Saved C 0x14042b720 (2580df99bb1ce2aa) line 13: RaiseUiEvent(param_1,\"PostCommodityOrderResult\",&DAT_1409ec85c,*param_2,param_2 + 2,&local_28), with local_28 the u64 at record 0x40; format string at 0x1409ec85c is 'idm'."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh)."
+
+["opcode.0x24c"]
+statement = "Message 0x24c, world server to client: one item's commodity statistics and orders, the answer to 0x3e6 (CommodityInfoResults). Body: the 18-bit item id; the buy order count (u32); three buy prices (u64 each), for the top 1, 10 and 50 orders; the sell order count (u32); three sell prices (u64 each), for the top 1, 10 and 50; then a u32 count and that many commodity orders. The client raises CommodityInfoResults(nItemId, tStats, tOrders), where tStats holds nBuyOrderCount, arBuyOrderPrices and arSellOrderPrices, each price entry being {monPrice, nCount} with nCount 1, 10 or 50."
+proof = "Registration in 0x14006c290: reader FUN_14009ada0, 0x50-byte record. HandleWorldMessage case 0x1403f0bec calls 0x14042a7b0. Handler 0x14042a7b0 (2580df99bb1ce2aa): L\"nBuyOrderCount\" from record word 4 (line 70); a loop of three (uVar17 to 0xc, line 216) builds {monPrice, nCount} with nCount from the int table at 0x140afc8c0, which holds 1, 10, 50 (bytes at 0x140afc8c0); L\"arBuyOrderPrices\" (line 245); a second loop from record 0x28 (line 313); L\"arSellOrderPrices\" (line 560); the orders from record words 0x40 (count) and 0x48 (line 576); RaiseUiEvent \"CommodityInfoResults\" (line 592). Stock UI MarketplaceCommodity.lua line 846 reads tStats.nSellOrderCount and arSellOrderPrices[Top1]."
+grade = "fairly sure"
+gap = "The Lua key of the sell count (stock UI reads nSellOrderCount) was not found in the handler: a search of saved C 0x14042a7b0 for nSellOrderCount found nothing, so its key and source word are not read. Whether the prices are averages of the top orders (the stock UI's text says average) or single prices is not read."
+
+["0x14042a7b0"]
+name = "HandleCommodityInfoResults"
+statement = "Handles message 0x24c: builds the statistics table (buy count, buy and sell prices for the top 1, 10 and 50 orders) and the order list, then raises CommodityInfoResults with the item id."
+proof = "Saved C 0x14042a7b0 (2580df99bb1ce2aa): lines 70, 151, 182, 245, 560 and 592 (see record opcode.0x24c); the nCount table is bytes at 0x140afc8c0 (1, 10, 50)."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh). The sell count key is not read."
+
+["opcode.0x24b"]
+statement = "Message 0x24b, world server to client, a push: one of the player's commodity orders left the market (CommodityAuctionRemoved). Body: one commodity order, then the event type (u32, a MarketplaceLib.AuctionEventType: 0 Post, 1 Bid, 2 Fill, 3 Expire, 4 Cancel). The client raises CommodityAuctionRemoved(eAuctionEventType, order)."
+proof = "Registration in 0x14006c290: reader FUN_14009aee0, 0x40-byte record (the order through 0x140099bb0, u32 at 0x38). HandleWorldMessage case 0x1403f0c43 mov r9d, dword ptr [rdi + 0x38]; 0x1403f0c47 lea r8 (format 'id' at 0x1409ec83c); 0x1403f0c4e lea rdx (\"CommodityAuctionRemoved\" at 0x140afc740); 0x1403f0c55 mov qword ptr [rsp + 0x20], rdi; 0x1403f0c68 call 0x1400ea3e0. Stock UI MarketplaceCommodity.lua line 994: OnCommodityAuctionRemoved(eAuctionEventType, orderRemoved). Enum: record MarketplaceLib.AuctionEventType."
+grade = "sure"
+
+["opcode.0x24a"]
+statement = "Message 0x24a, world server to client, a push: one of the player's commodity orders was partly filled (CommodityAuctionFilledPartial). Body: one commodity order (with its new count), then a u32. The client raises CommodityAuctionFilledPartial(order, u32); the stock UI uses only the order."
+proof = "Registration in 0x14006c290: reader FUN_14009aee0, 0x40-byte record. HandleWorldMessage case 0x1403f0c74 mov eax, dword ptr [rdi + 0x38]; 0x1403f0c77 mov r9, rdi; 0x1403f0c7a lea r8 (format 'di' at 0x1409ec74c); 0x1403f0c81 lea rdx (\"CommodityAuctionFilledPartial\" at 0x140afc6c8); 0x1403f0c88 jmp 0x1403f09b5; 0x1403f09bc mov dword ptr [rsp + 0x20], eax; 0x1403f09c7 call 0x1400ea3e0. Stock UI MarketplaceListings.lua line 76 registers it to OnCommodityAuctionUpdated(oUpdated) (line 623)."
+grade = "fairly sure"
+gap = "The meaning of the trailing u32 is not read: no stock handler takes it (a lead: the filled quantity)."
+
+["opcode.0x94"]
+statement = "Message 0x94, client to world server: cancel one of the player's item auctions (AuctionCancel). Body: the 18-bit item id, then the auction id (u64). Sent by the Lua method ItemAuction:Cancel, which refuses with 'cannot cancel an order you do not own' when the auction's owner is not the player. The answer is message 0x565."
+proof = "Registration in 0x14006c290: 0x10-byte record, writer FUN_14009ab70 (18 bits, then u64). Sender 0x1406a20c0 (Lua pair ItemAuction Cancel at 0x140c5d538): compares the auction's owner with app word 0x16a0, then SendWorldMessage 0x94. The 0x565 handler raises ItemCancelResult (case 0x1403f0d1f)."
+grade = "fairly sure"
+gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked (decompiled.py check needs env.sh)."
+
+["opcode.0x55e"]
+statement = "Message 0x55e, client to world server: bid on an item auction or buy it out (AuctionBuyOrderSubmit). Body: the 18-bit item id, the auction id (u64), then the bid (u64). The client sends nothing when the auction's owner is the player. After sending, the window raises ItemAuctionBuyOrderSubmitted. The answer is message 0x560."
+proof = "Registration in 0x14006c290: 0x18-byte record, writer FUN_140099e90. Sender 0x1406a0740: returns 0 when auction record word 8 equals app word 0x16a0 (the player's character id); else SendWorldMessage 0x55e with the item id, auction id and its second argument. Caller 0x14051a0e0 raises \"ItemAuctionBuyOrderSubmitted\". The 0x560 handler raises ItemAuctionBidResult (case 0x1403f0d55)."
+grade = "fairly sure"
+gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked. That the third field is the bid amount rests on it being the sender's own argument; the caller's source of it was not traced. Which window control reaches 0x14051a0e0 was not traced."
+
+["opcode.0x6dc"]
+statement = "Message 0x6dc, client to world server: post an item for auction (AuctionSellOrderSubmit). Body: three u64 values copied from the auction being built: its fields at 0x40, 0x10 and 0x28 of the Lua object. After sending, the client raises ItemAuctionSellOrderSubmitted. The answer is message 0x6dd."
+proof = "Registration in 0x14006c290: 0x18-byte record, writer FUN_140088e60 (three u64). Sender 0x140519a00 (13906f95d07bb7f9): calls FindHeldItemByGuid, copies object words 0x40, 0x10 and 0x28, SendWorldMessage 0x6dc, then raises \"ItemAuctionSellOrderSubmitted\". The 0x6dd handler raises PostItemAuctionResult (case 0x1403f0d36)."
+grade = "guess"
+gap = "Which values the three words hold is not read. A lead: the item guid (FindHeldItemByGuid is called on it), the minimum bid and the buyout. Read the object's builder to settle the order before the schema names the fields."
+
+["opcode.0x7dc"]
+statement = "Message 0x7dc, client to world server: search the item auctions (AuctionsByFilterRequest). Body: item family id (14 bits), category id (14 bits), type id (14 bits); a u32 count and that many u32 item ids; a u32 count and that many filters (each a 3-bit MarketplaceLib.ItemAuctionFilterData kind, then a kind-specific body); a u32 of flags (bit 1 reverse sort, bits 2 and 4 from the sixth and seventh Lua arguments); a 3-bit MarketplaceLib.AuctionSort; an 8-bit sort property (used with sort 3, Property); the page (u32). Exactly one of family, category, type or the item list is set, by the Lua functions RequestItemAuctionsByFamily, ByCategory, ByType and ByItems. The answer is message 0x563."
+proof = "Registration in 0x14006c290: 0x38-byte record, sizer FUN_14009a710, writer FUN_14009a7d0. Writer record 0x14009a7d0; sender record 0x14075fd90. The callers: 0x140760340 RequestItemAuctionsByFamily (sets word 0), 0x1407603a0 ByCategory (word 1), 0x140760400 ByType (word 2), 0x140760460 ByItems (the list), names from the Lua pairs found by pointer search of the exe. Stock UI MarketplaceAuction.lua lines 792 to 802: (nSearchId, nPage, eAuctionSort, bReverseSort, arFilters, nil, nil, nPropertySort)."
+grade = "fairly sure"
+gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked. The per-kind filter bodies (the function table at 0x140c1e9e0, 7 entries) are not read. The meaning of flag bits 2 and 4 is not read; the stock UI passes nil for both."
+
+["0x14009a7d0"]
+name = "WriteAuctionSearch"
+statement = "Writes the body of message 0x7dc: three 14-bit ids (family, category, type), a u32 item count and that many u32 item ids, a u32 filter count and the filters (each by 0x14009a620), the u32 flags, the 3-bit sort, the 8-bit sort property and the u32 page."
+proof = "Saved C 0x14009a7d0 (8eb22adb6de47956): WriteBitsSlow 0xe for words 0, 1 and 2 (lines 18, 42, 66); WriteUintBits word 3, 0x20 (line 84); WriteBytesAsBits word 3 x 4 bytes (line 86); WriteUintBits word 6, 0x20 (line 88); FUN_14009a620 per filter, stride 0x18 (line 92); WriteUintBits word 10, 0x20 (line 100); WriteBitsSlow word 11, 3 (line 108); FUN_1400a7480 word 12 (8 bits); WriteUintBits word 13, 0x20. FUN_14009a620: WriteBitsSlow kind, 3 bits, then when the kind is below 7 the writer from the table at 0x140c1e9e0."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh). The seven per-kind filter writers are not read."
+
+["0x14075fd90"]
+name = "SendAuctionSearch"
+statement = "Finishes and sends an auction search for the RequestItemAuctionsBy* Lua functions. It sends nothing when family, category, type and item count are all 0. Lua argument 2 is the page, 3 the sort (above 3 is the Lua error 'invalid sort type'), 4 sets flag 1, 5 is the filter list (more than 6 is the error 'number of filters may not exceed 6'), 6 sets flag 2, 7 sets flag 4, and 8 is the sort property, required when the sort is 3 (Property). Then it sends 0x7dc."
+proof = "Saved C 0x14075fd90 (8eb22adb6de47956): line 38 returns 0 when words 0 to 3 are 0; line 41 word 13 from argument 2; lines 43 to 46 word 11 from argument 3 with 'invalid sort type: %d'; line 59 to 60 word 10 bit 1 from stack slot 0x30; lines 109 to 155 the filter table, 'number of filters may not exceed %d' with 6; lines 176 to 192 bits 2 and 4 from slots 0x50 and 0x60; from line 193 sort 3 requires slot 0x70 ('sort type 'AuctionSort.Property' requires a property to sort by'), word 12 from it; line 216 SendWorldMessage(DAT_140c65898,0x7dc,param_2)."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh). Lua argument numbering is from stack slots (0x10 per argument), not from a named API."
+
+["opcode.0x563"]
+statement = "Message 0x563, world server to client: one page of item auction search results, the answer to 0x7dc (ItemAuctionSearchResults). Body: the total result count (u32), the page (u32), then a u32 count and that many auction records. The client raises ItemAuctionSearchResults(nPage, nTotalResults, tAuctions)."
+proof = "Registration in 0x14006c290: reader FUN_14009aff0, 0x18-byte record (u32 at 0, u32 at 4, count at 8, records through ReadAuctionItemRecord 0x140099c90). HandleWorldMessage case 0x1403f0caa calls 0x14042b880. Handler 0x14042b880 (2580df99bb1ce2aa) line 47: RaiseUiEvent(param_1,\"ItemAuctionSearchResults\",&DAT_1409ec504,param_2[1],*param_2,local_20), format 'iiT'. Stock UI MarketplaceAuction.lua line 810: OnItemAuctionSearchResults(nPage, nTotalResults, tAuctions)."
+grade = "fairly sure"
+gap = "Read from saved C whose freshness was not checked (decompiled.py check needs env.sh)."
+
+["0x14042b880"]
+name = "HandleItemAuctionSearchResults"
+statement = "Handles message 0x563: builds a Lua list of the auction records and raises ItemAuctionSearchResults with the page, the total count and the list."
+proof = "Saved C 0x14042b880 (2580df99bb1ce2aa) lines 32 to 47: a loop over record word 2 (the count), FUN_140433750 per auction, RaiseUiEvent \"ItemAuctionSearchResults\" with record words 1 and 0."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh)."
+
+["opcode.0x6dd"]
+statement = "Message 0x6dd, world server to client: the result of posting an item auction (PostItemAuctionResult). Body: the result (8 bits, a MarketplaceLib.AuctionPostResult value), then one auction record. The client raises PostItemAuctionResult(eAuctionPostResult, auction)."
+proof = "Registration in 0x14006c290: reader FUN_14009b1a0, 0x78-byte record (8 bits at 0, the auction through 0x140099c90 at 8). HandleWorldMessage case 0x1403f0d36 mov r9d, dword ptr [rdi]; 0x1403f0d39 lea rax, [rdi + 0x8]; 0x1403f0d3d lea r8 (format 'iD' at 0x1409ec8d4); 0x1403f0d49 lea rdx (\"PostItemAuctionResult\" at 0x140afc648); 0x1403f0d50 jmp 0x1403f0c5a, which calls 0x1400ea3e0. Stock UI MarketplaceAuction.lua line 1299."
+grade = "sure"
+
+["opcode.0x560"]
+statement = "Message 0x560, world server to client: the result of a bid or buyout (ItemAuctionBidResult). Body: the result (8 bits, a MarketplaceLib.AuctionPostResult value), then one auction record. The client raises ItemAuctionBidResult(eAuctionBidResult, auction)."
+proof = "Registration in 0x14006c290: reader FUN_14009b1a0, as for 0x6dd. HandleWorldMessage case 0x1403f0d55 mov r9d, dword ptr [rdi]; 0x1403f0d58 lea rax, [rdi + 0x8]; 0x1403f0d5c lea r8 (format 'iD' at 0x1409ec8b4); 0x1403f0d68 lea rdx (\"ItemAuctionBidResult\" at 0x140afc668); 0x1403f0d6f jmp 0x1403f0c5a. Stock UI MarketplaceAuction.lua line 1310."
+grade = "sure"
+
+["opcode.0x565"]
+statement = "Message 0x565, world server to client: the result of cancelling an item auction, the answer to 0x94 (ItemCancelResult). Body: one auction record, then the result (8 bits, a MarketplaceLib.AuctionPostResult value). The client raises ItemCancelResult(eAuctionResult, auction)."
+proof = "Registration in 0x14006c290: reader FUN_14009b0f0, 0x78-byte record (the auction at 0, 8 bits at 0x70). HandleWorldMessage case 0x1403f0d1f mov r9d, dword ptr [rdi + 0x70]; 0x1403f0d23 lea r8 (format 'iD' at 0x1409ec91c); 0x1403f0d2a lea rdx (\"ItemCancelResult\" at 0x140afc6a8); 0x1403f0d31 jmp 0x1403f0c55. Stock UI MarketplaceListings.lua line 668: OnItemCancelResult(eAuctionResult, aucRemoved)."
+grade = "sure"
+
+["opcode.0x55f"]
+statement = "Message 0x55f, world server to client, a push: a bid was placed on one of the player's auctions (ItemAuctionBidPosted). Body: one auction record. The client raises ItemAuctionBidPosted(auction). The same one-record body and event path serve 0x561 ItemAuctionExpired, 0x562 ItemAuctionOutbid and 0x564 ItemAuctionWon."
+proof = "Registration in 0x14006c290: 0x55f, 0x561, 0x562 and 0x564 share reader LAB_14009b0e0, 0x70-byte record, a jmp to ReadAuctionItemRecord 0x140099c90. HandleWorldMessage cases (jt.py over the exe, 2026-12-17): 0x55f 0x1403f0d09, 0x561 0x1403f0cf3, 0x562 0x1403f0cc7, 0x564 0x1403f0cdd; each loads its event name (\"ItemAuctionBidPosted\" at 0x140afc688, \"ItemAuctionExpired\" at 0x140afc5e0, \"ItemAuctionOutbid\" at 0x140afc628, \"ItemAuctionWon\" at 0x140afc5c8; format 'D') and reaches 0x1403ecfef mov rcx, qword ptr [rip + 0x8788a2]; 0x1403ecffd call 0x1400ea3e0. Stock UI MarketplaceAuction.lua lines 1353, 1361, 1369 and MarketplaceListings.lua lines 79 to 83."
+grade = "fairly sure"
+gap = "The four case bodies were read only for their name and format loads and the shared tail; each case's own instructions are not quoted here."
+
+["opcode.0x561"]
+statement = "Message 0x561, world server to client, a push: one of the player's auctions expired unsold (ItemAuctionExpired). Body: one auction record. See record opcode.0x55f."
+proof = "As record opcode.0x55f: case 0x1403f0cf3, event name at 0x140afc5e0."
+grade = "fairly sure"
+gap = "As record opcode.0x55f."
+
+["opcode.0x562"]
+statement = "Message 0x562, world server to client, a push: the player was outbid on an auction (ItemAuctionOutbid). Body: one auction record. See record opcode.0x55f."
+proof = "As record opcode.0x55f: case 0x1403f0cc7, event name at 0x140afc628."
+grade = "fairly sure"
+gap = "As record opcode.0x55f."
+
+["opcode.0x564"]
+statement = "Message 0x564, world server to client, a push: the player won an auction (ItemAuctionWon). Body: one auction record. See record opcode.0x55f."
+proof = "As record opcode.0x55f: case 0x1403f0cdd, event name at 0x140afc5c8."
+grade = "fairly sure"
+gap = "As record opcode.0x55f."
+
+["MarketplaceLib.AuctionPostResult"]
+statement = "The Lua enum MarketplaceLib.AuctionPostResult, the result codes of the market replies 0x6db, 0x6dd, 0x560 and 0x565: Ok 0, DbFailure 5, Item_BadId 6, NotEnoughToFillQuantity 19, NotEnoughCash 20, NotReady 89, CannotFillOrder 90, TooManyOrders 94, OrderTooBig 95, NotFound 96, BidTooLow 97, OwnItem 98, BidTooHigh 99, AlreadyHasBid 100, ItemAuctionDisabled 123, CommodityDisabled 124, TooManyBids 146. The values share the client's item result numbering (Item_BadId 6 is also the equip check's code)."
+proof = "Saved C 0x140761170 (73a2c399c3faf4ef), the MarketplaceLib registration: after FUN_140058710(param_1,\"AuctionPostResult\",0x11) each name push is followed by its double: Ok (DAT_1409f97d4) 0, DbFailure 0x4014000000000000, Item_BadId 0x4018..., NotEnoughToFillQuantity 0x4033..., NotEnoughCash 0x4034..., and on to TooManyBids; pairs taken by script over the file, 2026-12-17. Stock UI uses AuctionPostResult.Item, which this table does not define (it is Item_BadId)."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh). Which code the client expects for each refusal (for example a bid at or below the current one) is not read; only the names are."
+
+["MarketplaceLib.AuctionEventType"]
+statement = "The Lua enum MarketplaceLib.AuctionEventType, the event type of message 0x24b: Post 0, Bid 1, Fill 2, Expire 3, Cancel 4."
+proof = "Saved C 0x140761170 (73a2c399c3faf4ef): after FUN_140058710(param_1,\"AuctionEventType\",0x10): 'Post' (DAT_140b4d4d4) 0, 'Bid' (DAT_1409f978c) 0x3ff0000000000000, 'Fill' (DAT_140b4d724) 0x4000000000000000, \"Expire\" 0x4008000000000000, \"Cancel\" 0x4010000000000000; strings read from the exe."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh)."
+
+["MarketplaceLib.AuctionSort"]
+statement = "The Lua enum MarketplaceLib.AuctionSort, the 3-bit sort of message 0x7dc: MinBid 0, Buyout 1, TimeLeft 2, Property 3 (Property needs a sort property). The Lua enum MarketplaceLib.ItemAuctionFilterData, the 3-bit filter kind: ItemAuctionFilterPropertyMin 0, PropertyMax 1, Level 2, Quality 3, RuneSlot 4, BuyoutMax 5, EquippableBy 6."
+proof = "Saved C 0x140761170 (73a2c399c3faf4ef): \"AuctionSort\" then MinBid 0, Buyout 0x3ff0..., TimeLeft 0x4000..., Property 0x4008...; \"ItemAuctionFilterData\" then the seven names with 0 to 0x4018000000000000 (EquippableBy at line 505 to 506). The 0x7dc sender refuses a sort above 3 (record 0x14075fd90); the filter writer has 7 entries (record 0x14009a7d0)."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh)."
+
+["0x140761170"]
+name = "RegisterMarketplaceLib"
+statement = "Registers the Lua table MarketplaceLib and its constants: kMaxCommodityOrder from GameFormula 1081 dataint02 (200); kAuctionSearchMaxIds 10, kAuctionSearchMaxFilters 6 and kAuctionSearchPageSize 30 (literals); kAuctionSearchMaxResults from 1095 dataint0 (50); kItemAuctionRake from 1075 dataint0 (12) and kCommodityAuctionRake from 1075 dataint01 (12); knCommodityBuyOrderTaxMinimum from 1130 dataint0 (500) and kfCommodityBuyOrderTaxMultiplier from 1130 datafloat0 (0.02); kItemAuctionListTimeDays from 1074 datafloat0 (7.0) and kCommodityOrderListTimeDays from 1074 datafloat01 (7.0). Then the enums AuctionEventType, AuctionPostResult, AuctionSort and ItemAuctionFilterData."
+proof = "Saved C 0x140761170 (73a2c399c3faf4ef) lines 20 to 175: each value is pushed before its name. FindGameFormulaRow(0x439) word 0xc (default 200); 0x4024000000000000, 0x4018000000000000, 0x403e000000000000 before the three literal names; FindGameFormulaRow(0x447) word 4 (default 12); 0x433 words 4 and 8; 0x46a word 4 (default 500) and float 0x18; 0x432 floats 0x18 and 0x1c. Rows: `gleam run -m tools/table_rows -- GameFormula 1081 1095 1075 1130 1074` (2026-12-17): 1081 dataint02 200; 1095 dataint0 50; 1075 dataint0 12, dataint01 12; 1130 dataint0 500, datafloat0 0.02; 1074 datafloat0 7.0, datafloat01 7.0."
+grade = "fairly sure"
+gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh). The rake and tax are only shown to the UI here; whether the client computes a charge from them was not searched."
+
+["GameFormula.1056"]
+statement = "GameFormula 1056 gives the auction time-remaining bands: dataint0 300, dataint01 1800, dataint02 7200, dataint03 43200. ItemAuction:GetTimeRemainingEnum returns the first band index (0 to 3) whose value is at least the auction's remaining time (auction record word 0x30), else 4."
+proof = "GetTimeRemainingEnum 0x1406a1e80 (73a2c399c3faf4ef, name from its Lua pair): FindGameFormulaRow(0x420) words 4, 8, 0xc, 0x10 (defaults 300, 0x708, 0x1c20, 0xa8c0) into the table at 0x140c8b000; a loop of 4 compares object word 0x38 (record word 0x30) with each; default 4. Row: `gleam run -m tools/table_rows -- GameFormula 1056` (2026-12-17)."
+grade = "fairly sure"
+gap = "The unit of the remaining time in the auction record is not read; the bands match seconds (5 minutes to 12 hours). The saved C was not checked for freshness."
+
+["GameFormula.1049"]
+statement = "GameFormula 1049 sets the auction listing cost: the client's MarketplaceLib.GetItemAuctionCost(item) is the larger of the item's value times datafloat0 (0.25) and dataint0 (100 copper), times the stack count (at least 1). It answers the Lua error 'item is not auctionable' for an item that cannot be auctioned."
+proof = "0x1403e01c0 (73a2c399c3faf4ef): FindGameFormulaRow(0x419) word 4 (default 100) and float 0x18; returns max((long)(item word 0x58 x float), minimum) x count. Caller 0x140760820, Lua pair GetItemAuctionCost: count from item word 0x78, 1 when 0. Row: `gleam run -m tools/table_rows -- GameFormula 1049` (2026-12-17): dataint0 100, datafloat0 0.25."
+grade = "fairly sure"
+gap = "Which item value word 0x58 holds is not read (a lead: the vendor sell price). Whether the server charges this cost on 0x6dc is not in the client. The saved C was not checked for freshness."
+
+["RewardPropertyPremiumModifier.market_limits"]
+statement = "The client's rows for the market limits: CommodityOrders (15), AuctionBids (16) and AuctionListings (17), each an integer property. Under the Hybrid system: 3 at tier 0 only (rows 41, 46, 50) and 30 at tier 1 (rows 44, 49, 53); entitlement rows add to the 'most' value only (15: Entitlements 25 and 42; 16 and 17: Entitlements 23 and 43; maxCount 150 and 10). Under the VIP system: 15 from tier 0 up (rows 45, 56, 57). MarketplaceLib.GetMaxCommodityOrders, GetMaxBids and GetMaxAuctions return the value, 0 when unset."
+proof = "Rows: `gleam run -m tools/table_rows -- RewardPropertyPremiumModifier` (2026-12-17), rewardPropertyId 15, 16 or 17: 41 (system 1, tier 0, 3, flags 0), 42 (Entitlement 25, flags 1), 43 (Entitlement 42, flags 1), 44 (system 1, tier 1, 30, flags 0), 45 (system 2, tier 0, 15, flags 1); 46 to 49 and 56 for 16; 50 to 53 and 57 for 17. Entitlement 23 and 25 maxCount 150, 42 and 43 maxCount 10. Names: record AccountItemLib.CodeEnumRewardProperty.names. Readers (Lua pairs found by pointer search): GetMaxCommodityOrders 0x140760ff0 (property 0xf), GetMaxBids 0x140760e70 (0x10), GetMaxAuctions 0x140760cf0 (0x11); each walks game word 0x1c00 and returns word 0x34 when word 0x30 is 1, else 0. Tier rule: record RewardPropertyPremiumModifier.rewardPropertyId."
+grade = "fairly sure"
+gap = "That the server must refuse a post above the limit is not in the client: these functions only show the value. Read from saved C (8eb22adb6de47956) whose freshness was not checked."
+
+["opcode.0x265"]
+statement = "Message 0x265 (613), client to world server: a CREDD buy order. Body: the amount in copper (u64), then one bit, the stock UI's bNow (set: trade now at the market's price; clear: list an order). Written by WriteU64AndBit, the same writer as 0xb6, 0x42b and 0x3a1. The client sends it only under the Hybrid premium system (gmode 0), from the confirm button of type 18 (CREDDExchangeSubmit) when its buy value is set; message 0x26b is the sell order. After sending, the client raises CREDDExchangeOrderSubmitted and waits for no particular answer."
+proof = "Registration in 0x14006c290 (saved C line 933): (0x265, record 0x10, LAB_140082c00, FUN_140082c10). Sender SubmitCREDDOrder 0x1405194b0: 0x1405194c0 cmp dword ptr [rax + 0x1708], 0x0 (gmode; nonzero returns); 0x1405194d9 cmp dword ptr [rcx + 0x10], eax (the buy value); 0x1405194de mov rax, qword ptr [rcx + 0x18] and 0x1405194ec mov qword ptr [rsp + 0x20], rax (the amount as the record's first u64); 0x1405194f1 mov eax, dword ptr [rcx + 0x14] (bNow into the record's second word); 0x1405194e7 mov edx, 0x265; 0x140519525 call 0x1403f4900 (SendWorldMessage). Type 18: 0x14070c03a lea r8, [0x140b44550] ('CREDDExchangeSubmit') with 0x14070c041 mov r9d, 0x12; case 0x12 of 0x140526610 (saved C line 210-220) builds the object with method table 0x140b6b390, whose slot 1 is 0x1405194b0. MarketplaceCREDD.lua line 431: SetActionData(GameLib.CodeEnumConfirmButtonType.CREDDExchangeSubmit, bBuy, monCurrAmount, bNow)."
+grade = "fairly sure"
+gap = "The meaning of the bit (trade now against list an order) and whether the amount is the price of one CREDD are taken from the stock Lua's names bNow and monCurrAmount; no client code reads them further. The server's answer (the stock UI waits for AccountOperationResults) is not read here. The saved C's freshness was not checked: decompiled.py needs env.sh, which this task may not read."
+
+["opcode.0x26b"]
+statement = "Message 0x26b (619), client to world server: a CREDD sell order. Body: an empty character identity (14 bits, then a u64, both 0), the amount in copper (u64), then one bit, the stock UI's bNow. Sent by SubmitCREDDOrder under the Hybrid premium system only, when the confirm button's buy value is clear. A server must accept the zero identity: the client never fills it."
+proof = "Registration in 0x14006c290 (saved C line 931): (0x26b, record 0x20, LAB_14009fb40, FUN_14009fb50). Writer 0x14009fb50: WriteCharacterIdentity (record 0x140085170: 14 bits, then 64 bits), then the record's u64 at word 0x10 in 64 bits, then word 0x18 != 0 in one bit. Sender 0x1405194b0: 0x1405194cf mov qword ptr [rsp + 0x20], rax and 0x1405194d4 mov qword ptr [rsp + 0x28], rax (rax 0: the identity); 0x140519504 mov rax, qword ptr [rcx + 0x18] and 0x140519508 mov qword ptr [rsp + 0x30], rax (the amount); 0x14051950d mov eax, dword ptr [rcx + 0x14] (bNow, stored at the record's 0x18); 0x140519519 mov edx, 0x26b; 0x140519525 call 0x1403f4900 (SendWorldMessage)."
+grade = "fairly sure"
+gap = "As for opcode.0x265: the bit's meaning and the amount's unit come from the stock Lua's names, and the answer is not read. The saved C's freshness was not checked (decompiled.py needs env.sh)."
+
+["opcode.0x267"]
+statement = "Message 0x267 (615), client to world server: cancel one of the player's CREDD orders. Body: an empty character identity (14 bits, then a u64, both 0), then the order's id (u64). Sent by CREDDExchangeLib.CancelOrder only under the Hybrid premium system (gmode 0) and only when the client's CREDD rate limiter allows; a refused call sends nothing and tells the player nothing. The writer is shared with message 0x4a8."
+proof = "Registration in 0x14006c290 (saved C lines 932 and 594): (0x267, record 0x18, LAB_140083310, FUN_1400919b0) and (0x4a8, the same). Writer 0x1400919b0: WriteCharacterIdentity, then the u64 at word 0x10. CancelOrder 0x140712400 (its pointer at 0x140b73988 follows the name pointer for 'CancelOrder'): 0x14071240b cmp dword ptr [rax + 0x1708], 0x0; 0x140712420 call 0x140056ab0 (argument 1 as 'Game.CREDDExchangeOrder'); 0x14071242a mov r10, qword ptr [rax + 0x8] (the order object); 0x140712441 add rcx, 0x16c and 0x140712448 call 0x1400a7fd0 (AllowByRateLimit on app 0x15d0 plus 0x16c); 0x14071246e mov rax, qword ptr [r10 + 0x8] (the order's id); 0x140712472 mov edx, 0x267; 0x14071247c call 0x1403f4900 (SendWorldMessage). MarketplaceListings.lua line 587: CREDDExchangeLib.CancelOrder(aucCurrent)."
+grade = "fairly sure"
+gap = "Which field of the 0x26a order record fills the order object's id word is not read (the 0x26a order record 0x14009ff00 holds u64, u64, 1 bit, u64, u64). The limiter's window, burst and step for app 0x15d0 plus 0x16c are not read. The saved C's freshness was not checked (decompiled.py needs env.sh)."
+
+["opcode.0x3e7"]
+statement = "Message 0x3e7 (999), client to game server: ask for the player's CREDD history. Body: empty (one zero byte in the record, SizeEmptyBody and WriteEmptyBody). It goes on the game connection inside message 0x38c with the value 0x13 (SendGameMessageKind13). Sent by CREDDExchangeLib.GetCREDDHistory only under the Hybrid premium system (gmode 0) and only when the CREDD rate limiter allows; it shares the limiter with CancelOrder (message 0x267), so a history request can use up a cancel's turn. The stock CREDD window sends it when it opens."
+proof = "Registration in 0x14006c290 (saved C line 947): (999, record 1, SizeEmptyBody, WriteEmptyBody). GetCREDDHistory 0x140712490 (its pointer at 0x140b73998 follows the name pointer for 'GetCREDDHistory'): 0x14071249b cmp dword ptr [r9 + 0x1708], 0x0; 0x1407124b2 add rcx, 0x16c (the same limiter, its AllowByRateLimit test inlined: saved C lines 15-29); 0x1407124f6 mov edx, 0x3e7; 0x140712502 call 0x1400161d0 (SendGameMessageKind13, whose record lists 0x3e7). MarketplaceCREDD.lua line 222 calls it."
+grade = "fairly sure"
+gap = "The answer to 0x3e7 is not read: the stock comment at MarketplaceCREDD.lua line 222 names OnCREDDExchangeInfoResults, but a comment settles nothing, and no handler was traced. The saved C's freshness was not checked (decompiled.py needs env.sh)."
+
+["0x1405194b0"]
+statement = "SubmitCREDDOrder: what the CREDDExchangeSubmit confirm button (type 18) does when the player presses it. Under the VIP premium system (gmode 1) it does nothing. Otherwise it sends a buy order (message 0x265) when the button's buy value is set and a sell order (message 0x26b) when it is clear, each with the amount and the bNow bit, then raises CREDDExchangeOrderSubmitted. The button itself is built only under Hybrid."
+proof = "Saved C 0x1405194b0.c (8eb22adb6de47956) and its listing: 0x1405194c0 cmp dword ptr [rax + 0x1708], 0x0; 0x1405194d9 cmp dword ptr [rcx + 0x10], eax; 0x1405194e7 mov edx, 0x265; 0x140519519 mov edx, 0x26b; 0x140519525 call 0x1403f4900; then FUN_1400d4040 raises 'CREDDExchangeOrderSubmitted'. It is slot 1 of the method table 0x140b6b390 (bytes at 0x140b6b398), built by case 0x12 of 0x140526610 (saved C line 211: returns early when gmode is not 0)."
+grade = "sure"
+name = "SubmitCREDDOrder"
+
+["0x140519840"]
+statement = "SetCREDDOrderActionData: SetActionData for the CREDDExchangeSubmit confirm button (type 18). The Lua call is SetActionData(type, bBuy, monAmount, bNow): bBuy becomes the buy value, monAmount the amount, bNow the bit. It raises a Lua error when the amount is not in credits (currency type 1, 'must be in credits') or is below 1 ('must be greater than zero'). For a buy it also refuses when the player's credits are below the amount plus 5 percent ('not enough credits'), but it tests the amount the button held before this call, not the new one, so on a new button the test always passes. The server must check the player's credits itself."
+proof = "Saved C 0x140519840.c (8eb22adb6de47956) lines 36-82 and its listing: 0x1405198f8 mov dword ptr [rsi + 0x10], eax (bBuy as a truth value); 0x1405198fb call 0x140056ab0 ('Game.Money', the argument after bBuy); 0x14051990c cmp dword ptr [rax + 0x8], ebp (currency type 1, else 'must be in credits' at 0x140519920); 0x14051992d cmp r9, rbp ('must be greater than zero' at 0x140519941); 0x14051994b mov r10, qword ptr [rsi + 0x18] (the old amount); 0x14051994f cmp dword ptr [rsi + 0x10], ebx (only for a buy); 0x140519958 movabs rax, 0x47ae147ae147ae15 (division by 100 of the amount times 5); 0x14051997c cmp rcx, qword ptr [rax + 0x15f8] (game 0x15f8, currency 1, credits); 0x140519994 call 0x140056570 ('not enough credits'); 0x14051999b mov qword ptr [rsi + 0x18], r9 (the new amount, stored after the test); then the argument after the money into word 0x14 (saved C line 79). Slot 3 of the method table 0x140b6b390. MarketplaceCREDD.lua line 431 gives the argument order (bBuy, monCurrAmount, bNow)."
+grade = "sure"
+name = "SetCREDDOrderActionData"
+
+["0x14009fb50"]
+statement = "WriteIdentityU64AndBit: writes a character identity (14 bits, then a u64), then a u64, then one bit. Used only by message 0x26b (the CREDD sell order)."
+proof = "Saved C 0x14009fb50.c (73a2c399c3faf4ef): WriteCharacterIdentity, then the u64 at record word 0x10 in 64 bits (WriteBitsSlow with 0x40 on the slow path), then (record word 0x18 != 0) in one bit. 0x14006c290 saved C registers FUN_14009fb50 only at line 931 (0x26b), by grep of the file."
+grade = "sure"
+name = "WriteIdentityU64AndBit"
+
+["0x1400919b0"]
+statement = "WriteIdentityAndU64: writes a character identity (14 bits, then a u64), then a u64. Used by messages 0x267 (cancel a CREDD order) and 0x4a8."
+proof = "Saved C 0x1400919b0.c (73a2c399c3faf4ef): WriteCharacterIdentity, then the u64 at record word 0x10 in 64 bits (WriteBitsSlow with 0x40 on the slow path). 0x14006c290 saved C registers FUN_1400919b0 at line 594 (0x4a8) and line 932 (0x267), by grep of the file."
+grade = "sure"
+name = "WriteIdentityAndU64"
+
+["CREDDExchangeLib.CodeEnumAccountOperationResult"]
+statement = "CREDDExchangeLib.CodeEnumAccountOperationResult, the result codes of an account operation such as a CREDD order: Ok 0, GenericFail 1, DBError 2, MTXError 3, InvalidOffer 4, InvalidPrice 5, NotEnoughCurrency 6, NeedTransaction 7, InvalidAccountItem 8, InvalidPendingItem 9, InvalidInventoryItem 10, NoConnection 11, NoCharacter 12, AlreadyClaimed 13, MaxEntitlementCount 14, NoRegift 15, NoGifting 16, InvalidFriend 17, InvalidCoupon 18, CannotReturn 19, Prereq 20, CREDDExchangeNotLoaded 21, NoCREDD 22, NoMatchingOrder 23, InvalidCREDDOrder 24, Cooldown 25, MissingEntitlement 26, AlreadyClaimedMultiRedeem 27, PremiumOnly 28."
+proof = "Built by 0x1404e7f60: 0x1404e8013 lea rdx, [0x140b0bd50] ('CodeEnumAccountOperationResult'); 0x1404e8050 mov esi, 0x1d (29 entries); 0x1404e805d lea rbx, [0x140c37900]; the loop 0x1404e8070-0x1404e8086 passes each 16-byte entry (a UTF-16 name pointer, then a 32-bit value) to 0x1400f06f0. The names and values were read from the bytes at 0x140c37900 by the scratch reader over the executable."
+grade = "sure"
+
+["CREDDExchangeLib.CodeEnumAccountOperation"]
+statement = "CREDDExchangeLib.CodeEnumAccountOperation, the kind of account operation an AccountOperationResults event reports: MTXPurchase 0, ClaimPending 1, ReturnPending 2, TakeItem 3, GiftItem 4, RedeemCoupon 5, GetCREDDExchangeInfo 6, SellCREDD 7, BuyCREDD 8, CancelCREDDOrder 9, ExpireCREDDOrder 10, SellCREDDComplete 11, BuyCREDDComplete 12, CREDDRedeem 15, RequestDailyLoginRewards 16, RequestPremiumLockboxKey 17. No entry has 13 or 14."
+proof = "Built by 0x1404e7f60: 0x1404e80b3 lea rdx, [0x140b0bc88] ('CodeEnumAccountOperation'); 0x1404e80f0 mov esi, 0x10 (16 entries); 0x1404e80fd lea rbx, [0x140c37ad0]; the loop 0x1404e8110-0x1404e8126 passes each 16-byte entry (a UTF-16 name pointer, then a 32-bit value) to 0x1400f06f0. The names and values were read from the bytes at 0x140c37ad0 by the scratch reader over the executable."
+grade = "sure"
 ["opcode.0x186"]
 statement = "Message 0x186 (390), world server to client: unlocks one taxi node. Body: the TaxiNode id (14 bits). The client adds the node to its set of unlocked nodes when the node is in its taxi graph and its faction fits the player (UnlockTaxiNode); a node 0, a node outside the graph (every type 2 row) or one of the other faction is dropped. Whatever the unlock answers, the client then raises the UI event FlightPathUpdate with an empty text, which makes the taxi map redraw its nodes."
 proof = "Registered in 0x14006c290 (saved C line 522, made under 73a2c399c3faf4ef): id 0x186, record 4, reader 0x14007a530 (ReadBits14Body). HandleWorldMessage 0x1403ec6a0 case: 0x1403edfba mov edx, dword ptr [rdi] (the node id); 0x1403edfbc call 0x1404aceb0; 0x1403edfc1 lea r8, [0x1409d0e02] (the empty text); 0x1403edfc8 lea rdx, [0x140afea78] ('FlightPathUpdate'); 0x1403edfdd call 0x1400ea3e0 (RaiseUiEvent); 0x1403edfeb mov dword ptr [rax+0x6f98], 0x1. The answer of 0x1404aceb0 is not tested between the call and the event. Oracle: `client_oracle.py check 0x186 0500` gives ACCEPTED whole (14 bits read, 2 padding bits); `05` alone is REFUSED. TaxiMap.lua line 60 registers OnFlightPathUpdate for FlightPathUpdate (UI folder of ClientData.archive)."

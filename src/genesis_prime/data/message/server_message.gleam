@@ -181,6 +181,7 @@ import genesis_prime/data/message/quest_objective_progress.{
 import genesis_prime/data/message/quest_periodic_reset.{type QuestPeriodicReset}
 import genesis_prime/data/message/quest_spell_shortcut.{type QuestSpellShortcut}
 import genesis_prime/data/message/quest_state.{type QuestState}
+import genesis_prime/data/message/random_roll_result.{type RandomRollResult}
 import genesis_prime/data/message/realm_handoff.{type RealmHandoff}
 import genesis_prime/data/message/realm_list.{type RealmList}
 import genesis_prime/data/message/rename_character_result.{
@@ -461,6 +462,7 @@ pub type ServerMessage {
   MailInbox(message: MailInbox)
   MailDeleted(message: MailDeleted)
   MailResult(message: MailResult)
+  RandomRollResult(message: RandomRollResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -974,6 +976,8 @@ pub fn decode(
     0x05A3 -> decoded(body, message_id, mail_inbox.decode, MailInbox)
     0x05A7 -> decoded(body, message_id, mail_deleted.decode, MailDeleted)
     0x05A2 -> decoded(body, message_id, mail_result.decode, MailResult)
+    0x071C ->
+      decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1167,6 +1171,7 @@ pub fn name(message: ServerMessage) -> String {
     MailInbox(..) -> "mail_inbox"
     MailDeleted(..) -> "mail_deleted"
     MailResult(..) -> "mail_result"
+    RandomRollResult(..) -> "random_roll_result"
   }
 }
 
