@@ -132,6 +132,7 @@ import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
+import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
 import genesis_prime/data/message/recall_action.{RecallDeath}
 import genesis_prime/data/message/rename_character.{RenameCharacter}
@@ -701,6 +702,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.StuckRecall(message: StuckRecall(
         action: RecallDeath,
         client_cast_id: 0x80002807,
+      )),
+    ),
+    #(
+      0x0141,
+      client_message.RapidTransportRequest(message: RapidTransportRequest(
+        taxi_node_id: 195,
+        client_cast_id: 0x80002809,
       )),
     ),
     #(

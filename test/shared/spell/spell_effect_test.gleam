@@ -180,7 +180,9 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.RemoveStealth -> ["RemoveStealthEffect"]
     effect_kind.Heal(..) -> ["HealEffect"]
     effect_kind.Proc -> ["ReadProc"]
-    effect_kind.Activate | effect_kind.Teleport -> ["ReadByActivation"]
+    effect_kind.Activate | effect_kind.Teleport | effect_kind.RapidTransport -> [
+      "ReadByActivation",
+    ]
     effect_kind.Despawn -> ["DespawnEffect"]
     effect_kind.NpcExecutionDelay -> ["DelayEffect"]
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]

@@ -54,6 +54,9 @@ import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/message/rapid_transport_request.{
+  type RapidTransportRequest,
+}
 import genesis_prime/data/message/recall_action
 import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/tradeskill_craft
@@ -76,6 +79,7 @@ import genesis_prime/shared/spell/class_resource.{type Payment}
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
@@ -110,8 +114,8 @@ import genesis_prime/unit/cast/state.{
   NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
   NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer, Passive, Plain,
   PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt, ProcDue,
-  QuestAdvanceDue, QuestAdvanced, QuestButton, Reached, Recall, Refuse,
-  RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
+  QuestAdvanceDue, QuestAdvanced, QuestButton, RapidTransport, Reached, Recall,
+  Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
   ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
   StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
   TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
@@ -287,6 +291,20 @@ pub fn craft(
   let now_ms = now.monotonic_ms
   craft_pressed(cast:, press:, caster:, activations:, verdict:, now_ms:)
   |> press_settled(cast:, caster:, now_ms:)
+}
+
+/// The caster's 0x141, a press of a rapid transport to a taxi node, decided from the server's
+/// `verdict` on the node (`rapid_transport.decide`).
+pub fn rapid_transport(
+  cast cast: State,
+  press press: RapidTransportRequest,
+  verdict verdict: Result(rapid_transport.Ride, rapid_transport.Refusal),
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let _ = #(press, verdict, caster, activations, now)
+  Ok(#(cast, []))
 }
 
 fn craft_pressed(
@@ -5251,7 +5269,11 @@ fn start(
       },
       caster_item_level: case pressed {
         Some(Item(item_level:, ..)) -> item_level
-        Some(QuestButton) | Some(Recall(..)) | Some(Craft(..)) | None -> 0
+        Some(QuestButton)
+        | Some(Recall(..))
+        | Some(Craft(..))
+        | Some(RapidTransport(..))
+        | None -> 0
       },
     )
   let #(named_player, named_creature) = case role {
@@ -5306,7 +5328,8 @@ fn start(
           WithCast(spell4_id: spell.spell4_id.value, target: aimed)
         Shortcut(from: Item(..), ..)
         | Shortcut(from: Recall(..), ..)
-        | Shortcut(from: Craft(..), ..) -> WithNothing
+        | Shortcut(from: Craft(..), ..)
+        | Shortcut(from: RapidTransport(..), ..) -> WithNothing
         Child(counted_with:, ..) -> counted_with
         Base(..) | Stage(..) | Passive(..) -> WithNothing
       },
@@ -6127,14 +6150,16 @@ fn go(
         ]
         False -> []
       }
-      // A recall's or a craft's last go raises its completion, as the activation is applied:
-      // a cast stopped before it moves nobody and makes nothing.
+      // A recall's, a craft's or a rapid transport's last go raises its completion, as the
+      // activation is applied: a cast stopped before it moves nobody and makes nothing.
       let recalled = case live.pressed, live.gone == go_count {
-        Some(Recall(..) as from), True | Some(Craft(..) as from), True -> [
-          Completed(from:),
-        ]
+        Some(Recall(..) as from), True
+        | Some(Craft(..) as from), True
+        | Some(RapidTransport(..) as from), True
+        -> [Completed(from:)]
         Some(Recall(..)), False
         | Some(Craft(..)), False
+        | Some(RapidTransport(..)), False
         | Some(QuestButton), _
         | Some(Item(..)), _
         | None, _
@@ -7592,6 +7617,7 @@ fn finish_steps(
     Some(Craft(..)), True
     | Some(QuestButton), _
     | Some(Recall(..)), _
+    | Some(RapidTransport(..)), _
     | Some(Item(..)), _
     | None, _
     -> []

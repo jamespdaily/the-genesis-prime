@@ -5941,3 +5941,14 @@ summary = "the client buys a taxi flight or takes a shuttle: the ids of the Taxi
 fields = [
   { name = "route_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x140089490", named_by = "opcode.0xff" },
 ]
+
+[[message]]
+id = 0x0141
+name = "rapid_transport_request"
+direction = "client_to_server"
+evidence = "opcode.0x141"
+summary = "the client asks for a rapid transport to a taxi node: the TaxiNode id and its own id for the cast of the transport spell; it carries no fare and no place, so the server checks the node and charges its own fare"
+fields = [
+  { name = "taxi_node_id", kind = "unsigned", bits = 16, evidence = "0x14007ab80", named_by = "opcode.0x141" },
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "0x14007ab80", named_by = "opcode.0x141" },
+]

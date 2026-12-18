@@ -85,6 +85,7 @@ import genesis_prime/shared/spell/equip_spell
 import genesis_prime/shared/spell/innate
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect.{
   type PlannedEffect, PlannedEffect,
@@ -4910,6 +4911,7 @@ pub fn modifier_of(
     | effect_kind.NpcExecutionDelay
     | effect_kind.QuestAdvance
     | effect_kind.Teleport
+    | effect_kind.RapidTransport
     | effect_kind.Unread(..) ->
       change_of(tables:, spell4_id:, effect:)
       |> result.map(PropertyChange)
@@ -6196,6 +6198,11 @@ fn kind_reading(
     effect_kind.Activate -> Ok(ReadByActivation)
     effect_kind.Teleport ->
       case recall_spells.plays_teleport(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.RapidTransport ->
+      case rapid_transport.plays(tables:, spell4_id:) {
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
       }

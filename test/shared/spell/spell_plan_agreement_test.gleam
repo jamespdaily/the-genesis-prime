@@ -428,6 +428,7 @@ fn children_of(
           | effect_kind.NpcExecutionDelay
           | effect_kind.QuestAdvance
           | effect_kind.Teleport
+          | effect_kind.RapidTransport
           | effect_kind.Unread(..) -> Error(Nil)
         }
       })

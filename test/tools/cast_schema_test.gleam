@@ -185,3 +185,57 @@ pub fn the_invulnerability_cast_results_are_named_with_their_evidence_test() -> 
     )
     == [306, 307, 308]
 }
+
+/// The four copies of the cast result list, by the message or record that holds each, the field's
+/// name and the client's name for the copy: the result of 0x7fc, of 0x7f9, the reason of 0x801 and
+/// the result of the interrupted combat log entry of 0x247.
+const cast_result_copies = [
+  #("spell_cast_refused", "result"),
+  #("spell_failed", "result"),
+  #("cancel_cast", "reason"),
+  #("combat_log_interrupted", "cast_result"),
+]
+
+pub fn cast_result_330_in_all_four_copies_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `Spell.CodeEnumCastResult.330` and the client's check `0x140520710`: the result 330 is
+  // RapidTransport_Invalid, the result of a refused rapid transport.
+  list.each(cast_result_copies, fn(place) {
+    let #(owner, field_name) = place
+    let assert Ok(fields) =
+      message_schema.fields_of(schema: the_schema(), owner:)
+      as { "the schema holds the message or record " <> owner }
+    let assert Ok(message_schema.Field(
+      kind: message_schema.Unsigned(values: Some(named), ..),
+      ..,
+    )) = list.find(fields, fn(field) { field.name == field_name })
+      as { owner <> "." <> field_name <> " is a named list" }
+    assert list.find(named.values, fn(value) { value.value == 330 })
+      == Ok(message_schema.Value(
+        330,
+        "rapid_transport_invalid",
+        Some("Spell.CodeEnumCastResult.330"),
+      ))
+      as {
+        owner <> "." <> field_name <> " names 330 as rapid_transport_invalid"
+      }
+    assert !list.any(named.values, fn(value) { value.value == 331 })
+      as { owner <> "." <> field_name <> " names no 331: the client has none" }
+  })
+  let assert Ok(statement) =
+    fact_file.statement(record: "Spell.CodeEnumCastResult.330")
+    as "the evidence key is a record of the fact file"
+  assert string.contains(statement, "330 RapidTransport_Invalid")
+    as "the record names the result the schema names"
+  assert cast_result.from_value(330) != cast_result.Other(330)
+    as "the generated codec reads 330 as a name, not as a number it does not know"
+  assert cast_result.to_value(cast_result.from_value(330)) == 330
+    as "and writes the name back as 330"
+}
+
+fn the_schema() -> message_schema.Schema {
+  let assert Ok(text) = simplifile.read(schema_path)
+    as "the schema file is read from the project folder"
+  let assert Ok(schema) = message_schema.parse(text) as "the real schema parses"
+  schema
+}

@@ -43,6 +43,9 @@ import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/sprint.{type Sprint}
+import genesis_prime/data/message/rapid_transport_request.{
+  type RapidTransportRequest,
+}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
@@ -70,6 +73,9 @@ pub type Intent {
   /// 0x0831, the press of a recall button of the Stuck window, the client's cast of the
   /// recall spell.
   Recalling(press: StuckRecall)
+  /// 0x0141, the press of a rapid transport to a taxi node, the client's cast of the
+  /// transport spell.
+  RapidTransporting(press: RapidTransportRequest)
   /// 0x0852, the press of Craft for a plain recipe at a station, the client's cast of the craft
   /// spell.
   Crafting(press: TradeskillCraft)

@@ -44,6 +44,7 @@ import genesis_prime/shared/spell/class_resource.{type Payment, type Resources}
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
@@ -620,6 +621,9 @@ pub type Refusal {
   /// A 0x943 whose second item is not the one the client sends for the item's spell
   /// (StartItemUseCast `0x140398cc0`).
   NotSentByClient
+  /// A 0x141 whose node has no TaxiNode row or no WorldLocation2 row, which the client's
+  /// node list never holds (`opcode.0x141`).
+  UnknownTransportNode(node_id: Int)
 }
 
 /// What a timer of the rule is for, which `State` keeps by the timer's id.
@@ -1014,6 +1018,9 @@ pub type PressedFrom {
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
   /// before its last go tells the client the result 0x853 with pass 0.
   Craft(station_unit_id: Int, schematic_id: Int, count: Int)
+  /// A press of a rapid transport to a taxi node (`opcode.0x141`): its last go raises
+  /// `Completed` with the ride, and the cast counts no objective.
+  RapidTransport(ride: rapid_transport.Ride)
 }
 
 /// The passed-in value the cast's heals and absorbs read in place of the caster's own: an
@@ -1021,7 +1028,11 @@ pub type PressedFrom {
 pub fn passed_in_of(live live: Live) -> Option(Float) {
   case live.pressed {
     Some(Item(passed_in:, ..)) -> Some(passed_in)
-    Some(QuestButton) | Some(Recall(..)) | Some(Craft(..)) | None -> None
+    Some(QuestButton)
+    | Some(Recall(..))
+    | Some(Craft(..))
+    | Some(RapidTransport(..))
+    | None -> None
   }
 }
 
@@ -1041,7 +1052,11 @@ pub fn named_unit(
 pub fn handed_down(live live: Live) -> Option(PressedFrom) {
   case live.pressed {
     Some(Item(..) as from) -> Some(from)
-    Some(QuestButton) | Some(Recall(..)) | Some(Craft(..)) | None -> None
+    Some(QuestButton)
+    | Some(Recall(..))
+    | Some(Craft(..))
+    | Some(RapidTransport(..))
+    | None -> None
   }
 }
 

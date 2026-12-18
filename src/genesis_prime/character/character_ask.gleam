@@ -221,6 +221,14 @@ pub type TitleSource {
 
 /// An ask the character has out. It is held in the state while it is out, and the next message
 /// of the character is its answer.
+/// What a paid fare is for: the flight or shuttle over the routes `route_ids`, or the rapid
+/// transport that ends at the place `place`, which the player is moved to with the `health` its
+/// unit had at the go.
+pub type FareFor {
+  Flight(route_ids: List(Int))
+  RapidTransport(place: Place, health: Int)
+}
+
 pub type Kind {
   /// A turn-in the store is asked to save, made against `facts` (the place and life the ask
   /// carries, and what its answer counts), for the client's intent `seq` when a 0x035D asked it
@@ -259,9 +267,10 @@ pub type Kind {
     held: Int,
     looter_unit_id: Int,
   )
-  /// The payment of the fare `fare` of the flight or shuttle over the routes `route_ids`: the
-  /// store is asked to set the credits to the total after it, and the answer writes the total.
-  PayingFare(route_ids: List(Int), fare: Int)
+  /// The payment of the fare `fare` of the flight or shuttle over the routes, or of the rapid
+  /// transport to a place, as `for` says: the store is asked to set the credits to the total
+  /// after it, and the answer writes the total.
+  PayingFare(fare: Int, for: FareFor)
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
   /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
   /// against `facts`, together with the recipes `teaches` its spell teaches, which the same
@@ -466,7 +475,7 @@ pub type Reading {
     answer: store.ItemsAnswer,
   )
   /// The answer of the items to the payment of a fare.
-  ReadPayingFare(route_ids: List(Int), fare: Int, answer: store.ItemsAnswer)
+  ReadPayingFare(fare: Int, for: FareFor, answer: store.ItemsAnswer)
   /// The answer of the items to a spend, which the same request made with its recipes.
   ReadSpending(
     ref: Int,
@@ -910,8 +919,8 @@ fn expects(kind kind: Kind) -> Expects {
           answer:,
         )
       })
-    PayingFare(route_ids:, fare:) ->
-      ExpectsItems(fn(answer) { ReadPayingFare(route_ids:, fare:, answer:) })
+    PayingFare(fare:, for:) ->
+      ExpectsItems(fn(answer) { ReadPayingFare(fare:, for:, answer:) })
     Spending(ref:, item:, spend:, facts:, teaches:) ->
       ExpectsItems(fn(answer) {
         ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
@@ -1059,8 +1068,10 @@ fn what(kind kind: Kind) -> String {
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
-    PayingFare(fare:, ..) ->
+    PayingFare(fare:, for: Flight(..)) ->
       "the payment of the flight fare of " <> int.to_string(fare)
+    PayingFare(fare:, for: RapidTransport(..)) ->
+      "the payment of the rapid transport fare of " <> int.to_string(fare)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
     Learning(message:) ->
@@ -1156,7 +1167,10 @@ fn not_asked(kind kind: Kind) -> Next {
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
-    PayingFare(..) -> asked_for(kind:, asked: "a flight fare payment")
+    PayingFare(for: Flight(..), ..) ->
+      asked_for(kind:, asked: "a flight fare payment")
+    PayingFare(for: RapidTransport(..), ..) ->
+      asked_for(kind:, asked: "a rapid transport fare payment")
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")

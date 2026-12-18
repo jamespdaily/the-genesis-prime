@@ -23918,6 +23918,13 @@ statement = "Message 0x141 (321), client to world server: start a rapid transpor
 proof = "Registered in 0x14006c290 (saved C line 351, made under 73a2c399c3faf4ef): `(puVar1, 0x141, 8, &LAB_14007ab70, FUN_14007ab80, 0, 0)`, record 8, writer 0x14007ab80 (14 bits then 32 bits, as record opcode.0x7ce). Sender CastRapidTransport 0x1403993c0 (saved C, made under 49fd5a78aaad3411) lines 23-35: the node from its record's first word, StartLocalCast, then on 0 or 0x13d `param_3[1] = *(cast + 0x60)` and `SendWorldMessage(lVar1, 0x141, param_3)`. Its caller ConfirmRapidTransport fills the record at 0x140520740 mov eax, dword ptr [rsi+0x10] and 0x140520743 mov dword ptr [rsp+0x40], eax, and calls at 0x140520859 with r8 = rsp+0x40."
 grade = "sure"
 
+["0x14007ab80"]
+statement = "The writer of message 0x141 (a rapid transport): the destination TaxiNode id as 14 bits, then the client's cast id as 32 bits."
+proof = "Saved C 0x14007ab80.c (hash 8eb22adb6de47956): the record's first word through a 14-bit write (WriteBitsSlow with 0xe, or the same write done in place under the mask 0x3fff), then its second word through a 32-bit write (WriteBitsSlow with 0x20). Registered with message 0x141 in 0x14006c290 (saved C line 351)."
+grade = "fairly sure"
+gap = "Read from the decompile; not run against a recording of a 0x141."
+name = "WriteMessage0141"
+
 ["0x1403993c0"]
 statement = "CastRapidTransport(spell, node record): ends the player's emote first when one plays and the player is not seated, stores the destination node as the pending rapid transport node, starts the cast locally, and when the start answers 0 or 0x13d sends message 0x141 with the node and the client's cast id. Returns the start's result."
 proof = "Saved C 0x1403993c0.c (made under 49fd5a78aaad3411): lines 18-19 controlled unit (game 0x6490) emote word 0x1cc != 0 and seat word 0x37a0 == 0 -> EndPlayerEmote 0x1403a2550; line 23 `*(DAT_140c659d0 + 0x188) = *param_3`; StartLocalCast; lines 31-35 the 0 or 0x13d test, `param_3[1] = *(cast + 0x60)`, SendWorldMessage(0x141)."

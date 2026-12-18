@@ -57,7 +57,8 @@ import genesis_prime/unit/cast/state.{
   type Aimed, type Caster, type CreatureEffect, type Effect, type Listed,
   type Refusal, type State, type Struck, Deflected, Hit, Immune, NoClientCastId,
   NoInteractionWaits, NoItemSpell, NotSentByClient, Send, SendLogged, StateEnd,
-  UnknownAnswer, UnknownCancel, UnknownRecallAction, WrongAnswerSpell,
+  UnknownAnswer, UnknownCancel, UnknownRecallAction, UnknownTransportNode,
+  WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/combat_log_options
 import gleam/int
@@ -763,6 +764,10 @@ pub fn describe(refusal refusal: Refusal) -> String {
       "0x0943 names an item that has no spell, which the client answers itself"
     NotSentByClient ->
       "0x0943 names a second item the client does not send for the item's spell"
+    UnknownTransportNode(node_id:) ->
+      "0x0141 names the taxi node "
+      <> int.to_string(node_id)
+      <> ", which the client's node list does not hold"
   }
 }
 

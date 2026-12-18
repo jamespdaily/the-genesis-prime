@@ -491,6 +491,7 @@ fn sent_by(
     | character_message.Learn(from:, ..)
     | character_message.Bind(from:, ..)
     | character_message.Recall(from:, ..)
+    | character_message.RapidTransport(from:, ..)
     | character_message.Craft(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
@@ -598,6 +599,14 @@ fn taken(
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
         True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
+      }
+    character_message.RapidTransport(from:, ride:, health:, alive:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a rapid transport")
+        True -> {
+          let _ = #(ride, health, alive)
+          #(state, [])
+        }
       }
     character_message.Craft(from:, station:, schematic:, count:, facts:) ->
       case from == state.unit {
@@ -1155,8 +1164,8 @@ fn read_store(
         looter_unit_id:,
         answer:,
       )
-    character_ask.ReadPayingFare(route_ids:, fare:, answer:) ->
-      fare_paid_answered(state:, route_ids:, fare:, answer:)
+    character_ask.ReadPayingFare(fare:, for:, answer:) ->
+      fare_paid_answered(state:, fare:, for:, answer:)
     character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:) ->
       spend_answered(
         state:,
@@ -4606,7 +4615,10 @@ fn flight_purchased(
           held: credits,
           after: credits - fare,
         )),
-        kind: character_ask.PayingFare(route_ids:, fare:),
+        kind: character_ask.PayingFare(
+          fare:,
+          for: character_ask.Flight(route_ids:),
+        ),
       )
   }
 }
@@ -4615,15 +4627,19 @@ fn flight_purchased(
 /// the client, and the gap of the ride logged; or the failure logged once and the credits kept.
 fn fare_paid_answered(
   state state: State,
-  route_ids route_ids: List(Int),
   fare fare: Int,
+  for for: character_ask.FareFor,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let what =
-    "the payment of the flight fare of "
-    <> int.to_string(fare)
-    <> " for the routes "
-    <> string.join(list.map(route_ids, int.to_string), ", ")
+  let what = case for {
+    character_ask.Flight(route_ids:) ->
+      "the payment of the flight fare of "
+      <> int.to_string(fare)
+      <> " for the routes "
+      <> string.join(list.map(route_ids, int.to_string), ", ")
+    character_ask.RapidTransport(..) ->
+      "the payment of the rapid transport fare of " <> int.to_string(fare)
+  }
   case answer {
     store.CurrencySet(amount:) -> {
       let state =

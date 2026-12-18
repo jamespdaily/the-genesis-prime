@@ -94,6 +94,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/innate
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/creature_view
@@ -127,6 +128,9 @@ import genesis_prime/data/message/cast_objective_ability.{
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/message/rapid_transport_request.{
+  type RapidTransportRequest,
+}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/unit_health.{UnitHealth}
@@ -271,6 +275,28 @@ pub fn recall_message(
     cast.recall(
       cast: entered.cast,
       press:,
+      caster: world_cast.caster,
+      activations: unit_settings.activations(unit_settings:),
+      now:,
+    )
+  })
+}
+
+/// The player's press of a rapid transport to a taxi node, its 0x141, from inside 0x038C in
+/// the world: the unit decides the node with `rapid_transport.decide`, and the cast rule
+/// decides the press as it decides a press of the player's own spell (`cast.rapid_transport`).
+/// Its last go raises the ride, which `effect_carried` sends to the character.
+pub fn rapid_transport_message(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: RapidTransportRequest,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
+    cast.rapid_transport(
+      cast: entered.cast,
+      press:,
+      verdict: Error(rapid_transport.UnknownNode),
       caster: world_cast.caster,
       activations: unit_settings.activations(unit_settings:),
       now:,
@@ -1328,7 +1354,7 @@ fn counted_target(
 }
 
 /// What the character is told when a cast a press started reaches its last go: the recall's
-/// action with the unit's life, or the craft's station, recipe and count with the unit's
+/// action with the unit's life, the rapid transport's ride with the unit's life, or the craft's station, recipe and count with the unit's
 /// facts. A press that raises no completion tells nothing.
 fn completed(
   entered entered: unit_state.State,
@@ -1352,6 +1378,14 @@ fn completed(
         schematic: schematic_id,
         count:,
         facts: unit_state.facts_of(entered:, now:),
+      )),
+    ]
+    cast_state.RapidTransport(ride:) -> [
+      out.ToCharacter(message: character_message.RapidTransport(
+        from: entered.address,
+        ride:,
+        health: player_life.health(life: entered.life),
+        alive: player_life.state(life: entered.life) == player_life.Alive,
       )),
     ]
     cast_state.QuestButton | cast_state.Item(..) -> []

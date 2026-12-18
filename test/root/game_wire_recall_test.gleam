@@ -48,7 +48,7 @@ import root/game_wire_bind_support.{terminal, terminal_yaw}
 import support/character_support
 import support/character_tables
 import support/driven_time
-import support/game_wire_support.{await_settled, read_settled}
+import support/game_wire_support.{await_settled, players_placed, read_settled}
 import support/login_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -74,21 +74,6 @@ type Wire {
   KeyDownThenUp
   /// 0x009A: one press with a cast id of the client's own (hold-to-continue off).
   OnePress
-}
-
-/// The places the 0x262s among the frames create a player at.
-fn players_placed(frames frames: List(Frame)) -> List(#(Float, Float, Float)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == 0x0262 {
-      False -> Error(Nil)
-      True ->
-        case game_client.created_unit(body: frame.body) {
-          Ok(game_client.PlayerCreated(unit:)) ->
-            Ok(game_client.placed_at(unit:))
-          _ -> Error(Nil)
-        }
-    }
-  })
 }
 
 /// Whether two places are within a centimetre of each other on each axis.

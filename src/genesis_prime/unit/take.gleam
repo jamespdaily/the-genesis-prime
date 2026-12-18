@@ -501,6 +501,13 @@ fn intended(
         now:,
         press:,
       )
+    intent_unit.RapidTransporting(press:) ->
+      connection_casting.rapid_transport_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        press:,
+      )
     intent_unit.Crafting(press:) ->
       connection_casting.craft_message(
         entered: state,

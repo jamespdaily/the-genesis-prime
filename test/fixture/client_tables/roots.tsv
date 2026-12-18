@@ -2864,3 +2864,7 @@ Creature2	23531	Cross-World Test Taxi NPC, a creature of node 9 (a shuttle node)
 Creature2	14156	Crowe Outpost Speeder Vendor, a creature of node 12 (a settler node)	taxi_unlock_rule_test
 Creature2	27337	Neighborhood Shuttle Master, a creature of node 39 (a node open by flag bit one)	taxi_unlock_rule_test
 Creature2	35913	Robocab Flight Master, a creature of node 106 (a node opened by level 39)	taxi_unlock_rule_test
+Spell4	82922	Rapid Transport, the spell GameFormula 1307 names (castTime 5000)	cast_rapid_transport_test, spell_plan_rapid_transport_test
+Spell4	82956	Rapid Transport with Service Tokens, the spell GameFormula 1307 names for a player whose 82922 is on cooldown	cast_rapid_transport_test, spell_plan_rapid_transport_test
+Spell4Effects	218293	the one effect row of Spell4 82922 (effect type 139)	spell_plan_rapid_transport_test
+Spell4Effects	218429	the one effect row of Spell4 82956 (effect type 139)	spell_plan_rapid_transport_test
