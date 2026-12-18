@@ -457,7 +457,7 @@ pub fn type_11_is_read_for_the_rows_aimed_at_the_caster_or_struck_units_test() -
     as "a row aimed at nobody is not read"
   assert effect_kind.is_row_read(effect_type: 17, target_flags: 2)
     as "every other type read is read for any aim"
-  assert !effect_kind.is_row_read(effect_type: 90, target_flags: 1)
+  assert !effect_kind.is_row_read(effect_type: 43, target_flags: 1)
     as "an unread type stays unread"
 }
 
