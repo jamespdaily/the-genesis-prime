@@ -35,7 +35,7 @@ pub fn plane_and_mount_gap_is_listed_by_the_coverage_measure_test() -> Nil {
     as "one entry names types 232, 194 and 195"
   assert area == "Prerequisites"
   assert missing
-    == "the plane and the mount ground a player stands on (types 232, 194 and 195): the server sends no plane message (0x172) and applies no ChangePlane effect, so every player holds plane 1 and none is in the Void (a guess from Spell4Effects 208264, the client's start mask is not read); the client also refuses a mount when its scene state (word 0x398) is set and no zone the player is in has flag 0x100, and the server holds no scene state, so it reads it as not set and refuses only under a zone with flag 0x10 (281 zones), which differs from the client in the 12 zones with flag 0x100 and no flag 0x10; a first unit that is not the player reads as 194 and 195 test it, and the plane check uses the checker's own mask for any first unit"
+    == "the plane and the mount ground a player stands on (types 232, 194 and 195): the server sends no plane message (0x172) and applies no ChangePlane effect, so every player holds plane 1 and none is in the Void (a guess from Spell4Effects 208264, the client's start mask is not read); the server holds no scene state (word 0x398), so it reads it as not set and refuses a mount only where a zone of the chain holds flag 0x10 (586 of 3,436 zones), while the client also refuses one when the scene state is set and no zone of the chain holds flag 0x10 or 0x100 (2,838 zones)"
   list.each(["now", "yet", "no longer", "used to", "so far", "still"], fn(word) {
     assert !list.contains(string.split(string.lowercase(missing), " "), word)
       as "the sentence states the gap with no word of time"

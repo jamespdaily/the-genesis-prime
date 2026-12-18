@@ -523,8 +523,9 @@ pub fn player_of(
 }
 
 /// The planes a player holds: plane 1 only. A guess from Spell4Effects 208264 (spell 79237,
-/// effect type 133, dataBits00 1 and dataBits01 1), the one effect that sets a plane; the
-/// client's own start mask is not read, and the server sends no plane message (0x172).
+/// effect type 133, dataBits00 1 and dataBits01 1), the one ChangePlane effect that sets plane 1
+/// (14 others set plane 4 and 1 sets plane 5); the client's own start mask is not read, and the
+/// server sends no plane message (0x172).
 pub const starting_planes = 1
 
 /// The WorldZone flag that forbids a mount where a player stands, in the zone or any zone above
@@ -2989,11 +2990,7 @@ fn condition_decided(
       rolls,
       case subject.first_unit, subject.player {
         UnknownUnit, _ -> NotRead(prerequisite_type:)
-        NonPlayer(..), _ | OtherPlayer, _ ->
-          case comparison {
-            NotFound -> Passes
-            Found | OtherComparison(..) -> Fails
-          }
+        NonPlayer(..), _ | OtherPlayer, _ -> asked(comparison:, holds: False)
         TheChecker, None -> NotRead(prerequisite_type:)
         TheChecker, Some(player) ->
           asked(
@@ -3609,7 +3606,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the plane and the mount ground a player stands on (types 232, 194 and 195): the server sends no plane message (0x172) and applies no ChangePlane effect, so every player holds plane 1 and none is in the Void (a guess from Spell4Effects 208264, the client's start mask is not read); the client also refuses a mount when its scene state (word 0x398) is set and no zone the player is in has flag 0x100, and the server holds no scene state, so it reads it as not set and refuses only under a zone with flag 0x10 (281 zones), which differs from the client in the 12 zones with flag 0x100 and no flag 0x10; a first unit that is not the player reads as 194 and 195 test it, and the plane check uses the checker's own mask for any first unit",
+      missing: "the plane and the mount ground a player stands on (types 232, 194 and 195): the server sends no plane message (0x172) and applies no ChangePlane effect, so every player holds plane 1 and none is in the Void (a guess from Spell4Effects 208264, the client's start mask is not read); the server holds no scene state (word 0x398), so it reads it as not set and refuses a mount only where a zone of the chain holds flag 0x10 (586 of 3,436 zones), while the client also refuses one when the scene state is set and no zone of the chain holds flag 0x10 or 0x100 (2,838 zones)",
     ),
     gap.Entry(
       area: "Prerequisites",
