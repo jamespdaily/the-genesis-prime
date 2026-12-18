@@ -50,11 +50,13 @@ pub fn a_decoded_type_reads_test() -> Nil {
   // membership in a TargetGroup (`0x14049ee40`).
   // 56 and 77 the crowd-control states the unit holds (`0x1404a2100` cases 56 and 77),
   // 102 the effects listed on the unit (`0x1404a2100` case 102, `0x1404a4fe0`),
-  // 27, 30, 76, 142, 167, 193 and 203 the stub slot `0x140001ba0` that fails, 295 a constant answer.
+  // 27, 30, 76, 142, 167, 193 and 203 the stub slot `0x140001ba0` that fails, 295 a constant answer,
+  // 16 the first unit's distance to a WorldLocation2 row (`0x14049e490`).
   [
     1,
     12,
     15,
+    16,
     19,
     27,
     30,

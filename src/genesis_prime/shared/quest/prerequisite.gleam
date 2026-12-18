@@ -360,6 +360,16 @@ type Condition {
   /// that row's tier (`Prerequisite.prerequisiteTypeId.19`, `0x14049f0f0`); `row` is none for
   /// the objectId 0 that names no row, which the client reads as false.
   HeldTradeskillTier(relation: Relation, row: Option(TierRow))
+  /// Type 16: the straight distance from the first unit's position (x, height, z) to the point of a
+  /// WorldLocation2 row, in the world the checker is in, against the value as a signed 32-bit
+  /// number made a float (`Prerequisite.prerequisiteTypeId.16`, `0x14049e490`); the row's radius
+  /// and the second unit are not read. `location` is none for an objectId with no row, which the
+  /// client reads as false.
+  WorldDistance(
+    relation: Relation,
+    location: Option(WorldLocation2),
+    value: Int,
+  )
   /// Type 7: whether the client's own entry of the Achievement is complete, 1 or 0, against
   /// the value (`Prerequisite.prerequisiteTypeId.7`, `0x14049f770`, case 7 of `0x1404a2100`).
   /// An entry is complete when its 64-bit completion time is not 0.
@@ -1254,6 +1264,7 @@ pub fn live_cast_of(
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
+    | WorldDistance(..)
     | HeldTradeskillTier(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
@@ -1333,6 +1344,12 @@ fn condition_read(
       })
     44 ->
       Ok(target_group_condition(comparison:, value:, groups: lookups.groups))
+    16 ->
+      Ok(WorldDistance(
+        relation: relation_of(code: comparison),
+        location: option.from_result(lookups.locations(object_id)),
+        value:,
+      ))
     6 | 68 | 43 | 94 | 22 | 23 | 33 | 34 | 35 | 36 ->
       quest_named(object_id:, quests: lookups.quests)
       |> result.map(fn(quest) {
@@ -1698,6 +1715,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
+    | WorldDistance(..)
     | HeldTradeskillTier(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
@@ -1708,7 +1726,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
 /// The types whose decode needs a row of a table they name, so `condition_of` alone gives
 /// them no variant and `condition_read` decodes them: 108 (its PositionalRequirement row),
 /// 19 (its TradeskillTier row), 44 (its TargetGroup row).
-pub const row_named_types = [108, 19, 44]
+pub const row_named_types = [108, 19, 44, 16]
 
 /// The prerequisite's Prerequisite id.
 pub fn id(prerequisite prerequisite: Prerequisite) -> PrerequisiteId {
@@ -1774,6 +1792,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
+      | WorldDistance(..)
       | HeldTradeskillTier(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
@@ -1848,6 +1867,7 @@ pub fn objective_links(
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
+      | WorldDistance(..)
       | HeldTradeskillTier(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
@@ -1928,6 +1948,7 @@ pub fn press_unread_types(
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
       | HeldTradeskillTier(..)
+      | WorldDistance(..)
       | NoCase -> []
     }
   })
@@ -1955,7 +1976,7 @@ pub const casts_held_types = [15, 59, 102, 129]
 /// The PrerequisiteTypes of the conditions the client decides and the server does
 /// not decode, in the prerequisite and the rows it nests, each once.
 pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
-  unread_by(prerequisite:, reading_achievements: True)
+  unread_by(prerequisite:, reading_achievements: True, reading_height: True)
 }
 
 /// The PrerequisiteTypes a check on the unit side cannot decide, each once: those of
@@ -1964,20 +1985,31 @@ pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
 /// (`prerequisite_player.checker_of`). A gate on the unit side that names one answers
 /// `NotRead`, so the spell plan treats it as one the server has not decoded.
 pub fn unit_unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
-  unread_by(prerequisite:, reading_achievements: False)
+  unread_by(prerequisite:, reading_achievements: False, reading_height: True)
+}
+
+/// The PrerequisiteTypes a target apply gate holds that the cast rule cannot decide, each once:
+/// those of `unit_unread_types` and type 16, whose height only a player's own cast rule holds and
+/// which the client tests in no target apply column (`Prerequisite.prerequisiteTypeId.16.subject`).
+pub fn target_unread_types(
+  prerequisite prerequisite: Prerequisite,
+) -> List(Int) {
+  unread_by(prerequisite:, reading_achievements: False, reading_height: False)
 }
 
 fn unread_by(
   prerequisite prerequisite: Prerequisite,
   reading_achievements reading_achievements: Bool,
+  reading_height reading_height: Bool,
 ) -> List(Int) {
   list.flat_map(prerequisite.conditions, fn(condition) {
     case condition {
       Unread(prerequisite_type:) -> [prerequisite_type]
       Nested(row: Some(nested), ..) ->
-        unread_by(prerequisite: nested, reading_achievements:)
+        unread_by(prerequisite: nested, reading_achievements:, reading_height:)
       AchievementCompleted(..) if !reading_achievements -> [7]
       AchievementBitSet(..) if !reading_achievements -> [201]
+      WorldDistance(..) if !reading_height -> [16]
       Nested(row: None, ..)
       | TargetOfLiveCast(..)
       | UnderCastBy(..)
@@ -2028,6 +2060,7 @@ fn unread_by(
       | ObjectiveStatus(..)
       | CarriesCasterGroup(..)
       | InArc(..)
+      | WorldDistance(..)
       | HeldTradeskillTier(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
@@ -2071,8 +2104,6 @@ pub fn prerequisite_type_reading(
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
     61 | 67 | 103 | 117 -> column_reading.Reads
-    16 ->
-      open("That slot 8 of the game's world object is the current world's id")
     24 -> open("What the bit set holds")
     31 ->
       open(
@@ -2230,6 +2261,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
+    | WorldDistance(..)
     | HeldTradeskillTier(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
@@ -2417,6 +2449,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | ObjectiveStatus(..)
     | CarriesCasterGroup(..)
     | InArc(..)
+    | WorldDistance(..)
     | HeldTradeskillTier(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
@@ -2875,6 +2908,10 @@ fn condition_decided(
       rolls,
       arc_verdict(comparison:, arc:, positions: subject.positions),
     )
+    WorldDistance(relation:, location:, value:) -> #(
+      rolls,
+      world_distance_verdict(relation:, location:, value:, subject:),
+    )
     // The tier is the player's own whatever the first unit is (`0x14049f0f0` reads neither
     // unit); an objectId with no row is false before any entry is read.
     HeldTradeskillTier(relation:, row:) -> #(rolls, case row, subject.checker {
@@ -2991,6 +3028,60 @@ fn arc_verdict(
         OtherComparison(..) -> Fails
       }
   }
+}
+
+/// Type 16's verdict (`0x14049e490`). An objectId with no row is false before any unit is read; a
+/// row of another world than the player's is false; else the 32-bit distance from the first unit's
+/// (x, height, z) to the row's point is compared with the value (`0x1404a2010`). A subject that
+/// holds no height, player or first place leaves it `NotRead(16)`.
+fn world_distance_verdict(
+  relation relation: Relation,
+  location location: Option(WorldLocation2),
+  value value: Int,
+  subject subject: Subject,
+) -> Verdict {
+  case location, subject.player, subject.height, subject.positions {
+    None, _, _, _ -> Fails
+    Some(location), Some(player), Some(height), Placed(first:, ..) ->
+      case location.world_id == player.world_id {
+        False -> Fails
+        True ->
+          verdict_of(floats_compare(
+            relation:,
+            measured: world_distance(
+              from: #(first.at.x, height, first.at.z),
+              to: location,
+            ),
+            value: float32.rounded(int.to_float(signed(value))),
+          ))
+      }
+    Some(_), _, _, _ -> NotRead(prerequisite_type: 16)
+  }
+}
+
+/// The distance 0x14049e490 measures, in 32-bit floats: the square root of the sum of the
+/// squared differences (`subps`, `mulps`, two `addss`, `sqrtss`).
+fn world_distance(
+  from from: #(Float, Float, Float),
+  to location: WorldLocation2,
+) -> Float {
+  let squared = fn(unit: Float, point: Float) {
+    let apart =
+      float32.difference(
+        left: float32.rounded(unit),
+        right: float32.rounded(point),
+      )
+    float32.product(left: apart, right: apart)
+  }
+  let sum =
+    float32.sum(
+      left: float32.sum(
+        left: squared(from.0, location.position0),
+        right: squared(from.1, location.position1),
+      ),
+      right: squared(from.2, location.position2),
+    )
+  float32.rounded(result.unwrap(float.square_root(sum), 0.0))
 }
 
 /// pi, 2 pi and 1/180 as the client holds them, 32-bit floats: 0x40490fdb at 0x140b79fac
@@ -3414,6 +3505,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "the membership of a unit in a TargetGroup that tests a creature set (type 9), a UnitRace (types 12 and 13), a race (types 5 and 6) or a class (types 7 and 8), under a type 44 condition: the server holds none of those values of the unit a gate is tested on, so the condition stays undecoded and the gate behind it is not decided",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "Type 16 is decided for a player's own caster only: the client reads another unit's height with a ground lift (0x1324) that the server does not hold for a server-placed creature, and the persistence check and a creature's check have no client reading, so these gates are refused as not read",
     ),
     gap.Entry(
       area: "Prerequisites",

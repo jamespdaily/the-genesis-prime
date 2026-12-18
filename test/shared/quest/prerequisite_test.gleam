@@ -691,8 +691,8 @@ pub fn the_types_the_server_decides_are_those_is_read_names_test() -> Nil {
 
 pub fn is_read_is_true_for_a_type_exactly_when_condition_of_decodes_it_or_it_needs_a_named_row_test() -> Nil {
   use <- owned_test.run(10_000)
-  assert prerequisite.row_named_types == [108, 19, 44]
-    as "the types whose decode needs a row of a table they name: 108 (PositionalRequirement), 19 (TradeskillTier) and 44 (TargetGroup)"
+  assert prerequisite.row_named_types == [108, 19, 44, 16]
+    as "the types whose decode needs a row of a table they name: 108 (PositionalRequirement), 19 (TradeskillTier), 44 (TargetGroup) and 16 (WorldLocation2)"
   let unread_when_loaded = fn(type_id) {
     let row =
       prerequisite_support.row(id: 1, flags: 0, conditions: [

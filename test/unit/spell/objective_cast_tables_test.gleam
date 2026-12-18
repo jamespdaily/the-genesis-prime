@@ -221,14 +221,12 @@ fn target_cast_unread(
   }
 }
 
-pub fn every_targeted_rows_cast_conditions_are_read_but_the_known_eleven_test() -> Nil {
+pub fn every_targeted_rows_cast_conditions_are_read_but_the_known_six_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   assert unjudgeable_rows(tables:)
-    == [
-      8389, 9399, 9401, 9768, 9770, 9771, 14_966, 15_332, 15_363, 17_880, 17_933,
-    ]
-    as "the targeted type 11 rows whose spell has a CasterCast of a PrerequisiteType the server does not read (16, 102) or a TargetCast of type 4, 71 or 102, which the connection cannot judge on a creature (measured over the client's table); rows 14966 and 15332 name Spell4 42891, whose TargetCast is Prerequisite 16955, of type 102"
+    == [8389, 14_966, 15_332, 15_363, 17_880, 17_933]
+    as "the targeted type 11 rows whose spell has a CasterCast of a PrerequisiteType the server does not read (102) or a TargetCast of type 4, 71 or 102, which the connection cannot judge on a creature (measured over the client's table); rows 14966 and 15332 name Spell4 42891, whose TargetCast is Prerequisite 16955, of type 102"
 }
