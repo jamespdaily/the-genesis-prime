@@ -481,7 +481,7 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 90,
-        reason: "a row with dataBits02 not 0 raises the most only when it is listed in the caster's own go, and the client lowers it when the effect ends; the server lists none and keeps no bonus, since both such rows (147810, 147837) name a base with no charge data at any tier, where the client's readers ignore a bonus",
+        reason: "a row with dataBits02 not 0 raises the most only when it is listed in the caster's own go, and the client lowers it when the effect ends; the server lists none and keeps no bonus, since both such rows (147810, 147837) name a base with no charge data at any tier, where the client's readers ignore a bonus; a row with a delayTime (151687) gives nothing, since the client applies an effect from the go only when its delay is 0 and its own handling of the delay for this type is not read",
         fact_key: "Spell4Effects.effectType.90",
       ),
       Missing(

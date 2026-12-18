@@ -313,7 +313,8 @@ pub fn a_lasting_type_90_row_is_listed_as_a_gap_test() -> Nil {
   assert string.contains(gap.reason, "dataBits02")
     && string.contains(gap.reason, "147810")
     && string.contains(gap.reason, "147837")
-    as "the gap names the column and the two rows of the client that hold a bonus"
+    && string.contains(gap.reason, "151687")
+    as "the gap names the column, the two rows of the client that hold a bonus and the delayed row"
   assert coverage_support.has_record(facts:, key: gap.fact_key)
   use <- unitest.guard(client_tables.present())
   let line = coverage_support.partial_line("Spell effects", type_number: 90)
