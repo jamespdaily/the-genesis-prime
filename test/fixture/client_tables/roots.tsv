@@ -2857,3 +2857,10 @@ TradeskillSchematic2	2940	a plain tradeskill 16 recipe of tier 2 (flags 8): 2 of
 TradeskillSchematic2	2941	a plain tradeskill 16 recipe of tier 3 (flags 8): 2 of Item2 14961 from 2 of 14783 and 2 of 14991	character_craft_rule_test
 TradeskillSchematic2	2987	a plain tradeskill 16 recipe of tier 2 (flags 8) whose output Item2 14775 is a satchel material and one of its own materials	character_craft_rule_test
 TradeskillSchematic2	1836	a plain tradeskill 2 recipe of tier 1 (flags 8): 1 of Item2 29521 from 1 of 18489 (no satchel material) and 2 of 14284 (a satchel material)	character_craft_rule_test, game_wire_craft_test
+Creature2	3107	Flight Master Markus, a flight path creature of node 5 (an Exile node opened by level 3) of faction 171	taxi_unlock_rule_test, game_wire_taxi_test
+Creature2	23382	Flight Master Nathan, a creature of node 1 (a type 0 node, no automatic unlock)	taxi_unlock_rule_test
+Creature2	10892	Flight Master Zark, a creature of node 68 (a Dominion node opened by level 3) of faction 170	taxi_unlock_rule_test
+Creature2	23531	Cross-World Test Taxi NPC, a creature of node 9 (a shuttle node)	taxi_unlock_rule_test
+Creature2	14156	Crowe Outpost Speeder Vendor, a creature of node 12 (a settler node)	taxi_unlock_rule_test
+Creature2	27337	Neighborhood Shuttle Master, a creature of node 39 (a node open by flag bit one)	taxi_unlock_rule_test
+Creature2	35913	Robocab Flight Master, a creature of node 106 (a node opened by level 39)	taxi_unlock_rule_test

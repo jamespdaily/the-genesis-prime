@@ -65,6 +65,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Friended(..)
     | message.Mailed(..)
     | message.MailEntered(..)
+    | message.ReportAsked(..)
     | message.Presence(..) -> Error(Nil)
   }
 }
@@ -128,6 +129,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Friended(..)
     | message.Mailed(..)
     | message.MailEntered(..)
+    | message.ReportAsked(..)
     | message.Presence(..) -> Error(Nil)
   }
 }

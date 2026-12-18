@@ -11,6 +11,7 @@ import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/bind_point
+import genesis_prime/data/table/bug_subcategory
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/cc_states
 import genesis_prime/data/table/challenge
@@ -110,6 +111,7 @@ import genesis_prime/data/table/spell_phase
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/target_group
+import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_material
@@ -249,6 +251,8 @@ import genesis_prime/root/table_loader/requirement
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
+/// - TaxiNode: which flight path node a creature opens, whether the node is open to a player
+///   and whether its faction fits (genesis_prime/character/taxi_unlock).
 /// - WorldLocation2: the start places (genesis_prime/data/world/start_place).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
 pub fn entries() -> List(store.Entry) {
@@ -259,6 +263,7 @@ pub fn entries() -> List(store.Entry) {
     achievement_checklist.entry(),
     action_slot_prereq.entry(),
     bind_point.entry(),
+    bug_subcategory.entry(),
     cc_state_additional_data.entry(),
     cc_states.entry(),
     challenge.entry(),
@@ -354,6 +359,7 @@ pub fn entries() -> List(store.Entry) {
     spell_level.entry(),
     spell_phase.entry(),
     target_group.entry(),
+    taxi_node.entry(),
     telegraph_damage.entry(),
     tradeskill.entry(),
     tradeskill_material.entry(),

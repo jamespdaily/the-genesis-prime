@@ -30,6 +30,7 @@ import genesis_prime/character/experience.{type Credited}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/mail/mail
+import genesis_prime/character/support/report
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
@@ -295,6 +296,9 @@ pub type Message {
   /// The player entered the world: the character asks the store for the mails due and the
   /// client's inbox (0x05A3) is sent. `own_realm` is the realm this server serves.
   MailEntered(own_realm: Int)
+  /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
+  /// has the store save it; the client expects no answer.
+  ReportAsked(asked: report.Asked)
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)

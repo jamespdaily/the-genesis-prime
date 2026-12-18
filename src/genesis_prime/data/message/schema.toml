@@ -5015,6 +5015,26 @@ fields = [
   { name = "result", kind = "unsigned", bits = 3, evidence = "0x14007fdc0", named_by = "opcode.0x985" },
 ]
 
+[[message]]
+id = 0x0186
+name = "taxi_node_unlocked"
+direction = "server_to_client"
+evidence = "opcode.0x186"
+summary = "one taxi node the player unlocks: the TaxiNode id, 14 bits; the client adds it to its unlocked set when the node is in its taxi graph and its faction fits the player, drops node 0, a type 2 node and a node of the other faction, then raises FlightPathUpdate"
+fields = [
+  { name = "taxi_node_id", kind = "unsigned", bits = 14, evidence = "0x14007a530", named_by = "opcode.0x186" },
+]
+
+[[message]]
+id = 0x0188
+name = "taxi_nodes_unlocked"
+direction = "server_to_client"
+evidence = "opcode.0x188"
+summary = "the whole set of taxi nodes the player has unlocked: the client empties its set, adds each id that is not 0, is in its taxi graph and fits the player's faction, then raises FlightPathUpdate"
+fields = [
+  { name = "taxi_node_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14008eaa0", named_by = "opcode.0x188" },
+]
+
 [[record]]
 name = "group_stat"
 evidence = "0x1400823c0"
@@ -5790,6 +5810,29 @@ fields = [
   { name = "action", kind = "unsigned", bits = 32, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+]
+
+[[message]]
+id = 0x0830
+name = "bug_report"
+direction = "client_to_server"
+evidence = "opcode.0x830"
+summary = "the player's bug report: the BugSubcategory row the player chose (0 when the caller gave none), the selected unit's id (0 for none), the quest's id (0 for none) and the description; the client expects no answer, and its code caps the description at nothing (the stock bug window disables its button above 500 characters)"
+fields = [
+  { name = "subcategory_id", kind = "unsigned", bits = 16, evidence = "opcode.0x830", named_by = "0x140700340" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x830", named_by = "0x140700340" },
+  { name = "quest_id", kind = "unsigned", bits = 32, evidence = "opcode.0x830", named_by = "0x140700340" },
+  { name = "description", kind = "wide_text", evidence = "opcode.0x830", named_by = "0x140700340" },
+]
+
+[[message]]
+id = 0x0833
+name = "suggestion"
+direction = "client_to_server"
+evidence = "opcode.0x833"
+summary = "the player's suggestion from the slash command: the text as typed, empty when no argument was typed; the client expects no answer and checks neither the text's length nor that it is not empty"
+fields = [
+  { name = "text", kind = "wide_text", evidence = "opcode.0x833", named_by = "opcode.0x833" },
 ]
 
 [[message]]

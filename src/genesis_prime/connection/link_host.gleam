@@ -218,6 +218,7 @@ fn to_character(
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
+    | character_message.ReportAsked(..)
     | character_message.Presence(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"
   }

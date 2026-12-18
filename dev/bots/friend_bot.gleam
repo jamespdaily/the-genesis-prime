@@ -30,7 +30,6 @@ import genesis_prime/data/message/friendship_result.{type FriendshipResult}
 import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/result
-import gleam/string
 
 /// What the server wrote in answer to an action, each message kind decoded in the order it came,
 /// and every frame as it came.
@@ -118,7 +117,7 @@ pub fn add_message(
 ) -> #(Int, BitArray) {
   #(
     friendship_add_request.message_id,
-    body_of(
+    game_client.encoded_body(
       friendship_add_request.encode(FriendshipAddRequest(
         target_name: name,
         realm_name:,
@@ -164,7 +163,7 @@ pub fn accept(
   have have: BitArray,
   invite_id invite_id: Int,
 ) -> #(Answer, BitArray) {
-  sent(
+  game_client.send_encoded(
     game:,
     message_id: friendship_invite_response.message_id,
     encoded: friendship_invite_response.encode(FriendshipInviteResponse(
@@ -184,7 +183,7 @@ pub fn set_note(
   character_id character_id: Int,
   note note: String,
 ) -> #(Answer, BitArray) {
-  sent(
+  game_client.send_encoded(
     game:,
     message_id: friendship_set_note.message_id,
     encoded: friendship_set_note.encode(FriendshipSetNote(
@@ -205,7 +204,7 @@ pub fn remove_by_identity(
   character_id character_id: Int,
   friendship_type friendship_type: Int,
 ) -> #(Answer, BitArray) {
-  sent(
+  game_client.send_encoded(
     game:,
     message_id: friendship_remove_by_identity.message_id,
     encoded: friendship_remove_by_identity.encode(FriendshipRemoveByIdentity(
@@ -227,7 +226,7 @@ pub fn remove_by_name_message(
 ) -> #(Int, BitArray) {
   #(
     friendship_remove_by_name.message_id,
-    body_of(
+    game_client.encoded_body(
       friendship_remove_by_name.encode(FriendshipRemoveByName(
         name:,
         realm_name:,
@@ -260,22 +259,4 @@ pub fn read_answer(
 ) -> #(Answer, BitArray) {
   let #(frames, have) = game_client.read_until_pong(game:, have:, number: 1)
   #(answer_in(frames:), have)
-}
-
-/// Sends the encoded message as a world message.
-fn sent(
-  game game: Game,
-  message_id message_id: Int,
-  encoded encoded: Result(BitArray, error),
-) -> Nil {
-  game_client.send_world(game:, message_id:, body: body_of(encoded))
-}
-
-/// The bytes of an encoded message. An encode that fails is the bot's own fault, which stops it.
-fn body_of(encoded: Result(BitArray, error)) -> BitArray {
-  case encoded {
-    Ok(body) -> body
-    Error(error) ->
-      panic as { "a friendship message encodes: " <> string.inspect(error) }
-  }
 }

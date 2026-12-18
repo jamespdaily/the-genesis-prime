@@ -260,7 +260,7 @@ pub fn delete(
 /// Sends the deletion of the item at the place (0x149) and reads nothing, for a client that goes
 /// on reading its socket while the server answers.
 pub fn send_delete(game game: Game, place place: ItemPlace) -> Nil {
-  sent(
+  game_client.send_encoded(
     game:,
     message_id: item_delete.message_id,
     encoded: item_delete.encode(ItemDelete(place:)),
@@ -270,21 +270,11 @@ pub fn send_delete(game game: Game, place place: ItemPlace) -> Nil {
 /// Sends the use of an item (0x943) and reads nothing, for a client that goes on reading its
 /// socket while the server answers.
 pub fn use_item(game game: Game, message message: ItemUse) -> Nil {
-  sent(
+  game_client.send_encoded(
     game:,
     message_id: item_use.message_id,
     encoded: item_use.encode(message),
   )
-}
-
-/// Sends a message the bot built whole, which always encodes.
-fn sent(
-  game game: Game,
-  message_id message_id: Int,
-  encoded encoded: Result(BitArray, error),
-) -> Nil {
-  let assert Ok(body) = encoded as "the bot's message encodes"
-  game_client.send_world(game:, message_id:, body:)
 }
 
 fn acted(
