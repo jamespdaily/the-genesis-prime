@@ -952,7 +952,7 @@ pub fn no_periodic_proxy_aimed_at_the_primary_target_holds_a_target_apply_prereq
   })
 }
 
-pub fn a_periodic_proxys_persistence_the_server_does_not_read_is_of_types_56_77_and_95_in_6_rows_test() -> Nil {
+pub fn a_periodic_proxys_persistence_the_server_does_not_read_is_of_type_95_in_2_rows_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -981,14 +981,13 @@ pub fn a_periodic_proxys_persistence_the_server_does_not_read_is_of_types_56_77_
   assert list.count(held, fn(found) { found.2 }) == 37
     as "37 of them last until removed and 10 are timed"
   let unread = list.filter(held, fn(found) { found.1 != [] })
-  assert list.map(unread, fn(found) { found.0 })
-    == [70_009, 70_293, 102_265, 119_557, 167_327, 231_058]
-    as "6 of them hold a type the server does not read"
+  assert list.map(unread, fn(found) { found.0 }) == [167_327, 231_058]
+    as "2 of them hold a type the server does not read"
   assert list.flat_map(unread, fn(found) { found.1 })
     |> list.unique
     |> list.sort(by: int.compare)
-    == [56, 77, 95]
-    as "the types are 56, 77 and 95"
+    == [95]
+    as "the type is 95"
   assert list.any(held, fn(found) { found.0 == 192_138 && found.1 == [] })
     as "Spell4Effects 192138, a persistence of type 40, is decided"
 }
