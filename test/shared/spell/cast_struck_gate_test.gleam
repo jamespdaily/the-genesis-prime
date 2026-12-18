@@ -18,6 +18,7 @@
 ////   bytes of each unit and nothing more.
 
 import genesis_prime/shared/combat/strike_tell.{Answered, Landed, Refused}
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{
@@ -38,6 +39,8 @@ import gleam/dict
 import gleam/list
 import gleam/option.{None}
 import shared/combat/rating_support
+import shared/quest/prerequisite_support
+import support/planted_table
 import tools/owned_test
 import unit/spell/strike_support
 
@@ -400,6 +403,81 @@ pub fn struck_move_failing_its_gate_is_not_thrown_test() -> Nil {
     )
   assert thrown_units == [20]
     as "Spell4Effects.prerequisiteIdTargetApply: unit 20 passed the gate and is thrown; unit 21 failed it and stays"
+}
+
+pub fn a_target_gate_on_jump_applies_to_the_right_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 29856's ForcedMove row 53184 (targetFlags 4, the area) has target apply 6802. The
+  // edit makes it one condition of type 86 (the unit's jump bit); the creature the strike reaches
+  // checks it from the word the server holds for a creature, whose jump bit is clear.
+  let thrown_when = fn(comparison: Int) {
+    use tables <- fixture_tables.changed(table: "Prerequisite", id: 6802, with: [
+      #("prerequisiteTypeId0", planted_table.Integer(86)),
+      #("prerequisiteComparisonId0", planted_table.Integer(comparison)),
+      #("objectId0", planted_table.Integer(0)),
+      #("value0", planted_table.Integer(0)),
+    ])
+    let assert Ok(planned) =
+      spell_plan.spell_alone(
+        tables:,
+        sources: spell_plan.sources_of(tables:),
+        spell4_id: 29_856,
+        chain: [],
+      )
+      as "a ForcedMove row behind a gate on the jump bit plans"
+    let assert [gate] = planned.struck_gates
+      as "the strike tells the creature the move's gate"
+    assert gate.effect_id == Spell4EffectsId(53_184)
+      as "Spell4Effects.53184 is the gated row"
+    let passes =
+      prerequisite.check(
+        prerequisite: gate.prerequisite,
+        subject: prerequisite.of_creature(prerequisite_support.creature_facts()),
+      )
+      == prerequisite.Passes
+    let spell =
+      support.with_effects(
+        spell: spell_plan.Spell(
+          ..support.child(spell4_id: 101, base: 3),
+          struck_gates: planned.struck_gates,
+        ),
+        kinds: list.map(
+          spell_plan.payloads(
+            spell: planned,
+            as_kind: spell_plan.as_struck_move,
+          ),
+          spell_plan.StruckMoveEffect,
+        ),
+      )
+    let #(cast, asked) = cast_struck_support.pressed(spell:, target: 20)
+    let #(state, _) =
+      cast_struck_support.begun(
+        selection: cast_struck_support.selection_of(spell:, asked:, units: [20]),
+      )
+    let #(_, last) =
+      answer(
+        state:,
+        asked:,
+        unit_id: 20,
+        outcome: passed(ids: case passes {
+          True -> [53_184]
+          False -> []
+        }),
+      )
+    let assert Ok(round) = closed(effects: last)
+    list.map(
+      support.throws(effects: went_effects(state: cast, asked:, round:)),
+      fn(effect) {
+        let assert cast_state.ForcedMoveStarts(unit_id:, ..) = effect
+          as "throws lists only throws"
+        unit_id
+      },
+    )
+  }
+  assert thrown_when(2) == [20]
+    as "a gate asking the jump bit clear is passed by the creature: it is thrown"
+  assert thrown_when(1) == []
+    as "a gate asking it set is failed by the creature: it stays"
 }
 
 // ---- a gated row aimed at the primary target ----
