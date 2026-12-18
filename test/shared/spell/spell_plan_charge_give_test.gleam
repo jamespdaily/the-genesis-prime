@@ -25,7 +25,7 @@ import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{
-  Always, Applied, ChargeGive, ChargeGiveEffect, GatedOnCaster, Held, LeftOut,
+  Always, Applied, ChargeGive, ChargeGiveEffect, GatedOnCaster, LeftOut,
 }
 import genesis_prime/shared/spell/spend
 import gleam/int
@@ -133,15 +133,14 @@ pub fn a_delayed_give_row_applies_nothing_test() -> Nil {
     row_of(tables: spell4_effects.all(fixture_tables.shared()), id: 151_687)
   assert delayed.delay_time == 100
     as "the client's row 151687 has a delay of 100 ms"
-  let assert Ok(Held(spell_plan.ReadEffects(effects: [planned]))) =
-    spell_tables.read_pressed(effect: delayed)
-    as "the go lists the row with its delay and applies nothing"
-  let assert ChargeGiveEffect(..) = planned.kind
+  assert spell_tables.read_pressed(effect: delayed)
+    == Ok(LeftOut(why: spell_plan.ChargeGiveDelayed))
+    as "a row with a delay is left out as delayed, so no go lists it and nothing is given"
   let assert Ok(Applied(..)) =
     spell_tables.read_pressed(
       effect: spell4_effects.Spell4Effects(..delayed, delay_time: 0),
     )
-    as "the same row with no delay is applied"
+    as "the same row with no delay is applied, so the delay alone leaves it out"
   Nil
 }
 
@@ -187,9 +186,8 @@ pub fn every_type_90_row_is_read_by_the_plan_test() -> Nil {
           as { why <> " gives the base and count its columns name" }
       }
       0, _ -> {
-        let assert Ok(Held(..)) = reading
-          as { why <> " is delayed, so it applies nothing" }
-        Nil
+        assert reading == Ok(LeftOut(why: spell_plan.ChargeGiveDelayed))
+          as { why <> " is delayed, so it is left out and applies nothing" }
       }
       _, _ -> {
         assert reading == Ok(LeftOut(why: spell_plan.ChargeBonusNotKept))
@@ -197,14 +195,14 @@ pub fn every_type_90_row_is_read_by_the_plan_test() -> Nil {
       }
     }
   })
-  let held_back =
+  let delayed =
     list.filter_map(rows, fn(read) {
       case read.1 {
-        Ok(Held(..)) -> Ok(read.0.id)
+        Ok(LeftOut(why: spell_plan.ChargeGiveDelayed)) -> Ok(read.0.id)
         _ -> Error(Nil)
       }
     })
-  assert held_back == [151_687] as "one row has a delay"
+  assert delayed == [151_687] as "one row has a delay"
 }
 
 pub fn every_lasting_type_90_row_names_a_base_without_charge_data_test() -> Nil {

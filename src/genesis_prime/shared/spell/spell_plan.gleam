@@ -2280,6 +2280,10 @@ pub type LeftOutReason {
   /// A ModifyAbilityCharges row (`Spell4Effects.effectType.90`) whose dataBits02 is not 0: it
   /// raises the most while its spell lasts, which no rule keeps.
   ChargeBonusNotKept
+  /// A ModifyAbilityCharges row with a delayTime: the client applies an effect from the go only
+  /// when its delay is 0 (`0x1405d6880.delayed_apply`) and its own handling of the delay for this
+  /// type is not read, so the row gives nothing (a guess).
+  ChargeGiveDelayed
 }
 
 /// A row as its spell holds it. A Proxy's child and a Proc's spell are planned from the
@@ -6296,8 +6300,8 @@ fn kind_reading(
 
 /// A ModifyAbilityCharges row (`Spell4Effects.effectType.90`) as a `ChargeGive` on the caster,
 /// with the row's apply prerequisites read as a heal's are (`applied_condition_of`): left out
-/// with `ChargeBonusNotKept` when dataBits02 is not 0 (a lasting bonus to the most), `Held` when it
-/// has a delayTime (`held_while_delayed`). The base and the count are not looked up: a base with
+/// with `ChargeBonusNotKept` when dataBits02 is not 0 (a lasting bonus to the most) and with
+/// `ChargeGiveDelayed` when it has a delayTime. The base and the count are not looked up: a base with
 /// no charge data at the caster's tier changes nothing at run time.
 fn charge_change_reading(
   tables tables: table_store.Tables,
@@ -6306,6 +6310,10 @@ fn charge_change_reading(
   use <- bool.guard(
     when: effect.data_bits02 != 0,
     return: Ok(LeftOut(why: ChargeBonusNotKept)),
+  )
+  use <- bool.guard(
+    when: effect.delay_time > 0,
+    return: Ok(LeftOut(why: ChargeGiveDelayed)),
   )
   use condition <- result.map(applied_condition_of(
     tables:,
@@ -6324,7 +6332,6 @@ fn charge_change_reading(
       )),
     ),
   )
-  |> held_while_delayed(effect:)
 }
 
 /// An NpcExecutionDelay row (`Spell4Effects.effectType.35`) as a `Delay` when it is aimed at

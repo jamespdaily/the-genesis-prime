@@ -456,7 +456,8 @@ fn describe_proc_left_out(why why: spell_plan.LeftOutReason) -> String {
     | spell_plan.DelayHasNoDuration
     | spell_plan.QuestAdvanceColumnNotRead(..)
     | spell_plan.QuestAdvanceAddsNothing
-    | spell_plan.ChargeBonusNotKept -> "a reason no Proc row has"
+    | spell_plan.ChargeBonusNotKept
+    | spell_plan.ChargeGiveDelayed -> "a reason no Proc row has"
   }
 }
 
