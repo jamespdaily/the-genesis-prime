@@ -13138,7 +13138,7 @@ grade = "sure"
 statement = "Prerequisite type 149 ('State requirement not met', text 218077): 1 when either of two state words of the first unit is nonzero, else 0, compared with the value: comparison 1 equal, 2 different. The objectId is not read. Start content: 2 condition(s) in 2 row(s); (comparison, value): (1, 0) 1, (1, 1) 1; objectIds: 0."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 149 dispatches to 0x14049c840, slot 0x88 of the prerequisite class 0x140b67740 (bytes at 0x140b677c8). Saved C 0x14049c840.c (hash 8eb22adb6de47956): 0x14049c840: unit word 0x1e4 or word 0x2ac nonzero -> 1. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 149`."
 grade = "guess"
-gap = "The first word is the in-use flag of message 0x755 (record unit.0x1e4) and the second the in-combat flag of message 0x89a; the decompile has no check for a missing unit."
+gap = "The first word is the in-use flag of message 0x755 (record unit.0x1e4) and the second the in-combat flag of message 0x89a. What the check returns for a missing unit is not read; the decompile has no check for it."
 
 ["0x14049c840"]
 statement = "Prerequisite type 149's test. See Prerequisite.prerequisiteTypeId.149."
