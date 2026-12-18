@@ -597,8 +597,9 @@ pub fn with_health(subject subject: Subject, health health: Vital) -> Subject {
   )
 }
 
-/// The subject with the death state of a unit the caster holds a picture of, as a struck
-/// player's alive flag (`LuaUnitIsDead` `0x1406535f0` reads the same word for any unit).
+/// The subject with the death state of a unit the caster holds a picture of: a struck
+/// player's or creature's alive flag (`LuaUnitIsDead` `0x1406535f0` reads the same word for
+/// any unit). Type 12 is decided for any subject that holds the flag, whatever it `seen`.
 pub fn with_death(subject subject: Subject, dead dead: Bool) -> Subject {
   Subject(..subject, dead: Some(dead))
 }
@@ -629,8 +630,8 @@ pub type Seen {
   /// Only the place of the subject holds.
   PlaceOnly
   /// The place of the subject and its health, which a player's copy in the caster's picture
-  /// holds: type 40 is decided, and every other condition that reads the unit's own state is
-  /// not read, as for `PlaceOnly`.
+  /// holds: type 40 is decided, and every other condition that reads the unit's own state,
+  /// the death state apart (`dead`, set on its own), is not read, as for `PlaceOnly`.
   PlaceAndHealth
 }
 
@@ -682,11 +683,11 @@ pub fn of_struck(
 /// The subject of a creature a player's press named as the target of its spell, for the
 /// spell's TargetCast: the creature first, with what the player's own casts hold on it
 /// (`under`), whether the caster's picture shows it in combat, and the pose its place and
-/// facing give, and the caster second, with its quest log. The connection holds no life,
-/// vital, faction or flag of a creature, so the subject holds none of them either: a
-/// condition that reads what else it holds is `NotRead`. Another player's casts on the
-/// creature are not in `under`. `creature_id` is the Creature2 row of the pressed creature, which type 38
-/// reads, and `checker` is what the caster holds of its own.
+/// facing give, and the caster second, with its quest log. The connection holds the dead flag
+/// of the creature (`dead`, from the caster's picture) but no life, vital or faction of it, so
+/// the subject holds none of those: a condition that reads what else it holds is `NotRead`.
+/// Another player's casts on the creature are not in `under`. `creature_id` is the Creature2
+/// row of the pressed creature, which type 38 reads, and `checker` is what the caster holds of its own.
 pub fn of_target(
   under under: List(lasting.Held),
   caster_unit caster_unit: Int,
@@ -695,7 +696,7 @@ pub fn of_target(
   caster caster: Pose,
   quests quests: QuestView,
   creature_id creature_id: Int,
-  dead _dead: Bool,
+  dead dead: Bool,
   checker checker: Checker,
 ) -> Subject {
   Subject(
@@ -705,7 +706,7 @@ pub fn of_target(
     vitals: dict.new(),
     difficulty: None,
     stealthed: None,
-    dead: None,
+    dead: Some(dead),
     resource_slots: None,
     rolls: [],
     positions: Placed(first: target, second: caster),
@@ -751,7 +752,8 @@ pub type CreatureFacts {
     creature: Pose,
     caster: Option(Pose),
     /// Whether it is dead: word 0x250 is set when a creature is created with no health
-    /// (`InitUnitFromCreate` `0x140457bce`) and by `SetUnitDead` (`0x14045ec90`).
+    /// (`InitUnitFromCreate` `0x140457bc5`, stored at `0x140457bce`) and by `SetUnitDead`
+    /// (`0x14045ec90`).
     dead: Bool,
   )
 }
@@ -1996,7 +1998,7 @@ pub fn unread_on_a_struck_unit(
         prerequisite_type,
       ]
       NestedRow(row:) -> unread_on_a_struck_unit(prerequisite: row)
-      WhoItIs | ReadElsewhere -> []
+      UnitDeath | WhoItIs | ReadElsewhere -> []
     }
   })
   |> list.unique
@@ -2004,14 +2006,13 @@ pub fn unread_on_a_struck_unit(
 
 /// The PrerequisiteTypes, in the prerequisite and the rows it nests, that the caster's own
 /// check cannot read of a player in its sight it heals, each once: those of
-/// `unread_on_a_struck_unit` but the health percentage (type 40) and the death state
-/// (type 12), which the caster's picture of the player holds (`of_struck`, `with_health`,
-/// `with_death`).
+/// `unread_on_a_struck_unit` but the health percentage (type 40), which the caster's picture
+/// of the player holds (`of_struck`, `with_health`).
 pub fn unread_on_a_player(
   prerequisite prerequisite: Prerequisite,
 ) -> List(Int) {
   list.filter(unread_on_a_struck_unit(prerequisite:), fn(prerequisite_type) {
-    prerequisite_type != 40 && prerequisite_type != 12
+    prerequisite_type != 40
   })
 }
 
@@ -2021,6 +2022,9 @@ type Reading {
   /// The unit's level (1), class (3), factions (4 and 250), fight state (28), vitals (71 and
   /// 73) or difficulty (179).
   OwnState(prerequisite_type: Int)
+  /// Whether the unit is dead (12): the caster's picture of a player or a creature holds the
+  /// flag, and a creature holds its own.
+  UnitDeath
   /// The health of a player the caster's picture holds (40): a creature holds none of its own
   /// to check against.
   PlayerHealth(prerequisite_type: Int)
@@ -2048,7 +2052,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     VitalCurrent(..) -> OwnState(prerequisite_type: 73)
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
     TrueLevel(..) -> OwnState(prerequisite_type: 177)
-    DeathState(..) -> OwnState(prerequisite_type: 12)
+    DeathState(..) -> UnitDeath
     UnitClass(..) -> OwnState(prerequisite_type: 3)
     TargetOfLiveCast(..) -> CastsHeld(prerequisite_type: 15)
     StackCount(..) -> CastsHeld(prerequisite_type: 59)
@@ -2113,7 +2117,7 @@ pub fn checked_by_creature(prerequisite prerequisite: Prerequisite) -> Bool {
 
 fn held_by_the_unit(reading reading: Reading) -> Bool {
   case reading {
-    OwnState(..) | WhoItIs -> True
+    OwnState(..) | UnitDeath | WhoItIs -> True
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
     PlayerHealth(..) | CastsHeld(..) | ReadElsewhere -> False
   }
@@ -2199,7 +2203,7 @@ fn condition_check(
 ) -> #(List(Int), Verdict) {
   case subject.seen, reads_held_state(condition:) {
     PlaceOnly, Some(prerequisite_type) -> #(rolls, NotRead(prerequisite_type:))
-    PlaceAndHealth, Some(40) | PlaceAndHealth, Some(12) ->
+    PlaceAndHealth, Some(40) ->
       condition_decided(condition:, subject:, rolls:, purpose:)
     PlaceAndHealth, Some(prerequisite_type) -> #(
       rolls,
@@ -2230,9 +2234,9 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     UnderGroup(..) -> Some(129)
     UnitLevel(..) -> Some(1)
     TrueLevel(..) -> Some(177)
-    DeathState(..) -> Some(12)
     UnitClass(..) -> Some(3)
-    Nested(..)
+    DeathState(..)
+    | Nested(..)
     | UnderCastBy(..)
     | StackCountByCaster(..)
     | Roll(..)
@@ -3194,11 +3198,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a creature's gate on type 12 that needs a dead unit (value 1) is met by no creature: the server reads a creature's gate only for a living creature, and refuses a strike on a corpse as dead before any gate",
+      missing: "a creature's gate on type 12 that needs a dead unit (comparison 1 with value 1, or comparison 2 with value 0) is met by no creature: the server reads a creature's gate only for a living creature, and refuses a strike on a corpse as dead before any gate",
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a unit of type 23 (a ghost) that is not a dead player's own, which the client's check of type 12 counts as dead: the server holds one dead flag for each player and none for another unit",
+      missing: "a unit of type 23 (a ghost) that is not a dead player's own, which the client's check of type 12 counts as dead: the server holds one dead flag for each player and each creature, and reads none for another unit",
     ),
   ]
 }

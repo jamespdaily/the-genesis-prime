@@ -7,9 +7,10 @@
 ////   differs, any other fails; the objectId (word 8) is not read; no test of a missing unit.
 //// - `SetUnitDead` `0x14045ec90` writes both words, and `Unit:IsDead` (`LuaUnitIsDead`
 ////   `0x1406535f0`) returns the word 0x250: so a dead unit's flag is 1 and a living one's 0.
-////   `InitUnitFromCreate` `0x140457bce` sets word 0x250 when a unit is created with no health.
+////   `InitUnitFromCreate` `0x140457bc5` (stored at `0x140457bce`) sets word 0x250 when a unit
+////   is created with no health.
 //// - Spell4.spell4ConditionsIdCaster: the client's own dead-caster check reads the same word
-////   0x250 (record `0x140457bc5`).
+////   0x250 (`CheckCastCaster` `0x1403afb10`, `cmp [rsi+0x250]`).
 //// - A subject that holds no death state is `NotRead`, which is a guess of the server's: the
 ////   client fails on a missing unit by reading null, and the server has no such case in the
 ////   rows it plans.

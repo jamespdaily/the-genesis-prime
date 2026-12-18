@@ -9,13 +9,14 @@
 ////   (Spell4 45273, effectType 81, targetFlags 4): a condition of type 47 (comparison 1,
 ////   value 15408) and one of type 12 (comparison 1); Prerequisite 3286 is the caster apply of
 ////   CCStateSet row 99347 (Spell4 43131), kept in the fixture.
-//// - The whole table, in the nightly sweep: of the rows refused under type 12 before the
-////   server read it, those that hold no other unread type load, and the rows that also hold
-////   type 47 stay refused, as a target gate the caster's check cannot read for a struck
-////   unit (`TargetPrerequisiteReadsStruckUnit` under 12): the creature does not check a gate
-////   that holds type 47.
+//// - The whole table, in the nightly sweep: every row refused under type 12 before the
+////   server read it plans, the 4 that hold type 47 beside it among them (105266, 131524,
+////   173896, 204593: the plan holds them as a gate on the target that no unit passes, as for
+////   any type 47 gate). A creature the caster's picture shows holds its dead flag
+////   (`Caster.creatures_dead`), a player its alive flag (`PlayerState.alive`), and a press
+////   at a creature holds it too (`of_target`), so type 12 is read on each producer of a gate.
 //// - `LuaUnitIsDead` `0x1406535f0` reads the same word for any unit, so a struck player's
-////   gate is decided from the player's own alive flag (`PlayerState.alive`).
+////   gate is decided from the player's own alive flag.
 
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes, Subject}
