@@ -5,7 +5,7 @@
 ////   text, a context and the ignore bit, and expects no answer; it adds no ignore entry itself, so
 ////   the entry the bit asks for is the server's part, told as an ignore added by identity is
 ////   (`opcode.0x3b5`: a 0x03B5 with the other character's id and the type 1, Ignore).
-//// - `priv/migrations/0095_support_report_player.sql`: the rows the table holds.
+//// - `priv/migrations/0096_support_report_player.sql`: the rows the table holds.
 //// - The server's choices (`genesis_prime/character/support/report`): a report of a character
 ////   that does not exist is refused and stored as nothing, and a context of 0 is stored absent.
 

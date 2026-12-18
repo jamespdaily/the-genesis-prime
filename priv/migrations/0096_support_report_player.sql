@@ -8,8 +8,9 @@
 -- reported chat line or the typed name, and empty for a report made on a unit.
 --
 -- The reported character is cleared when that character is deleted, as the reporter's is: the
--- report outlives both. The 500 limit of the text is a backstop this project chose, as it is for
--- the other kinds; the client states none.
+-- report outlives both. The limit of the text, 500 for a bug report and a suggestion and 501 for a
+-- report about a player (the chat line's most, since a chat report carries the line), is a backstop
+-- this project chose; the client states none.
 alter table "character".support_report
   drop constraint support_report_kind_known,
   drop constraint support_report_text_fits,
@@ -36,7 +37,12 @@ alter table "character".support_report
       end
     ),
   add constraint support_report_text_fits
-    check (char_length(text) <= 500 and (kind = 'player' or char_length(text) > 0));
+    check (
+      case
+        when kind = 'player' then char_length(text) <= 501
+        else char_length(text) between 1 and 500
+      end
+    );
 comment on table "character".support_report is 'A bug report, a suggestion or a report about another player that a player sent, kept as sent.';
 comment on column "character".support_report.kind is 'What the player sent: bug for a bug report, suggestion for a suggestion, player for a report about another player.';
 comment on column "character".support_report.unit_id is 'The id of the unit the player had selected (a bug report) or reported (a player report), as the client sent it; null when it sent none.';

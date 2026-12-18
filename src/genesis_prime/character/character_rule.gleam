@@ -1227,6 +1227,16 @@ fn read_store(
       )
     character_ask.ReadReportSaved(answer:) ->
       report_told(state:, effects: report.saved(answer:))
+    character_ask.ReadReportedPlayerFound(facts:, own_realm:, answer:) ->
+      case report.found_player(facts:, own: state.character_id, answer:) {
+        Ok(plan) -> report_planned(state:, plan:, own_realm:)
+        Error(Nil) -> #(state, [
+          Ends(
+            level: LogError,
+            text: "the find of the character a report names was answered with none a find has",
+          ),
+        ])
+      }
     character_ask.ReadPlayerReportSaved(ignore:, own_realm:, answer:) ->
       player_report_saved(state:, rules:, ignore:, own_realm:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
@@ -1562,15 +1572,39 @@ fn report_asked(
   asked asked: report.Asked,
   own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
-  case
-    report.plan(
+  report_planned(
+    state:,
+    plan: report.plan(
       asked:,
       own: state.character_id,
       own_realm:,
+      invites: state.invites.held,
       tables: rules.tables,
-    )
-  {
+    ),
+    own_realm:,
+  )
+}
+
+/// What the report rule's plan leads to: a log at once, the find of the character a typed name
+/// names, or the save of the report.
+fn report_planned(
+  state state: State,
+  plan plan: report.Plan,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  case plan {
     report.Settled(effects:) -> report_told(state:, effects:)
+    report.FindPlayer(name:, facts:) ->
+      asks_store(
+        state:,
+        request: friendship.find_request(request: friendship.Request(
+          name:,
+          mark: friendship.Ignore,
+          note: "",
+          own_realm:,
+        )),
+        kind: character_ask.FindingReportedPlayer(facts:, own_realm:),
+      )
     report.SavePlayer(draft:) ->
       asks_store(
         state:,
@@ -1579,7 +1613,7 @@ fn report_asked(
           character_id: state.character_id,
         ),
         kind: character_ask.SavingPlayerReport(
-          ignore: case draft.ignore_permanently {
+          ignore: case draft.facts.ignore_permanently {
             True ->
               Some(
                 friendship.AddsByIdentity(message: FriendshipAddByIdentity(
@@ -1929,6 +1963,7 @@ fn read_map(
     | character_ask.OpeningMail
     | character_ask.DeletingMail(..)
     | character_ask.SavingReport
+    | character_ask.FindingReportedPlayer(..)
     | character_ask.SavingPlayerReport(..)
     | character_ask.Accepting(..)
     | character_ask.Settling

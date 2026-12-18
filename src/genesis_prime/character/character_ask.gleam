@@ -125,6 +125,7 @@
 ////                                                (a send may have committed, so no frame is sent and the
 ////                                                credits held are the ones the next login loads)
 //// SavingReport an answer of the support reports ─▶ ReadReportSaved
+//// FindingReportedPlayer an answer of the friendships (the find) ─▶ ReadReportedPlayerFound   (found: then the save of the report about that character)
 //// SavingPlayerReport an answer of the support reports ─▶ ReadPlayerReportSaved   (saved: then the ignore entry the report asked for, when it asked)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -167,6 +168,7 @@ import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
+import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
@@ -362,6 +364,10 @@ pub type Kind {
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
+  /// The store is asked for the character a report about a player names only by a typed name
+  /// (`facts` holds the rest of the report, which the rule checked); `own_realm` is the realm
+  /// this server serves.
+  FindingReportedPlayer(facts: report.PlayerFacts, own_realm: Int)
   /// The store is asked to save the report about another player the client sent, which the rule
   /// checked: `ignore` is the add of an ignore entry the report's bit asks for once the report is
   /// saved, which the friendship rule decides as it does for the client's own add, and
@@ -530,6 +536,12 @@ pub type Reading {
   ReadMailOpened(answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), answer: store.MailAnswer)
+  /// The answer of the find of the character a report about a player names by a typed name.
+  ReadReportedPlayerFound(
+    facts: report.PlayerFacts,
+    own_realm: Int,
+    answer: store.FriendshipsAnswer,
+  )
   /// The answer of the save of a bug report or a suggestion.
   ReadReportSaved(answer: store.SupportAnswer)
   /// The answer of the save of a report about another player, with what the report asked to
@@ -616,6 +628,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
     | Accepting(..)
     | Settling -> None
@@ -659,6 +672,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
     | Accepting(..)
     | Settling
@@ -705,6 +719,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | OpeningMail
     | DeletingMail(..)
     | SavingReport
+    | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
     | Accepting(..)
     | Settling -> next_of_the_store(kind:, outcome:)
@@ -899,6 +914,10 @@ fn expects(kind kind: Kind) -> Expects {
     DeletingMail(mail_ids:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, answer:) })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
+    FindingReportedPlayer(facts:, own_realm:) ->
+      ExpectsFriendships(fn(answer) {
+        ReadReportedPlayerFound(facts:, own_realm:, answer:)
+      })
     SavingPlayerReport(ignore:, own_realm:) ->
       ExpectsSupport(fn(answer) {
         ReadPlayerReportSaved(ignore:, own_realm:, answer:)
@@ -1033,6 +1052,7 @@ fn what(kind kind: Kind) -> String {
     OpeningMail -> "the mark of mails read"
     DeletingMail(..) -> "the removal of mails"
     SavingReport -> "the save of a bug report or a suggestion"
+    FindingReportedPlayer(..) -> "the find of the character a report names"
     SavingPlayerReport(..) -> "the save of a report about a player"
     Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
@@ -1109,6 +1129,8 @@ fn not_asked(kind kind: Kind) -> Next {
     OpeningMail -> asked_for(kind:, asked: "a mark of mails read")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
+    FindingReportedPlayer(..) ->
+      asked_for(kind:, asked: "a find of the character a report names")
     SavingPlayerReport(..) ->
       asked_for(kind:, asked: "a save of a report about a player")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")

@@ -17,7 +17,7 @@
 ////   the client's window offers for a source, which only fills the reason picker. Sources 0, 4
 ////   and 7 offer the four reasons (Spam 0, Bot 1, Cheat 2, AFK 3); every other source offers
 ////   none or Spam alone, and `ReportPlayer.lua` lines 181 to 220 hide the picker for them and
-////   send the report with the reason it was built with, Spam 0 (`0x14070f5d0`, `0x140737ce0`,
+////   send the report with the reason it was built with, Spam 0 (`0x14070f5d0`,
 ////   `0x140731740`). So a reason above 0 from any source but 0, 4 and 7 is one the window cannot
 ////   send, and reason 0 from any source is one it does.
 //// - The server's choices, marked as such in `genesis_prime/character/support/report`: a report
@@ -566,7 +566,6 @@ pub fn player_report_by_typed_name_of_no_character_or_self_refused_test() -> Nil
     ),
   ))
     as "the reporter's own name is refused as the own character is, with a warning"
-  let _ = rules
   Nil
 }
 

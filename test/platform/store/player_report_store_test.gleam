@@ -1,7 +1,7 @@
 //// The save of a player report (0x06C5) on the real store, against a migrated database of the
 //// test's own (`test/support/database_support.gleam`), and the ignore entry that follows a report
 //// with the ignore bit. Expected values come from these places.
-//// - `priv/migrations/0095_support_report_player.sql`: a report of kind player holds the reported
+//// - `priv/migrations/0096_support_report_player.sql`: a report of kind player holds the reported
 ////   character (its key cleared when that character is deleted), a reason of 0 to 3, a source of
 ////   0 to 11, the days from now of the report's time and the ignore bit, and a text of up to 501
 ////   characters (the longest chat line, which a chat report holds) that may be empty; each check
