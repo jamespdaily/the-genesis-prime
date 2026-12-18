@@ -14,7 +14,6 @@
 ////   to 4).
 
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
-import gleam/int
 import gleam/list
 import gleam/option.{None}
 import shared/quest/prerequisite_support
@@ -24,36 +23,13 @@ fn caster() -> prerequisite.Subject {
   prerequisite_support.holding(held: [], second_unit: None)
 }
 
-fn check_each_subject(
-  condition condition: #(Int, Int, Int, Int),
-  expected expected: prerequisite.Verdict,
-  why why: String,
-) -> Nil {
-  list.each(prerequisite_support.every_subject(), fn(builder) {
-    let #(name, subject) = builder
-    assert prerequisite_support.verdict(condition:, subject:) == expected
-      as {
-        "type 123 on "
-        <> name
-        <> ", comparison "
-        <> int.to_string(condition.1)
-        <> ", objective "
-        <> int.to_string(condition.2)
-        <> ", value "
-        <> int.to_string(condition.3)
-        <> ": "
-        <> why
-      }
-  })
-}
-
 /// Each case: comparison, objectId, value, and whether it passes against a count of 0.
 fn check_cases(
   cases cases: List(#(Int, Int, Int, prerequisite.Verdict)),
 ) -> Nil {
   list.each(cases, fn(case_) {
     let #(comparison, objective, value, expected) = case_
-    check_each_subject(
+    prerequisite_support.check_each_subject(
       condition: #(123, comparison, objective, value),
       expected:,
       why: "the objective counts 0 against the value",
@@ -112,7 +88,7 @@ pub fn type_123_other_comparisons_are_false_test() -> Nil {
   // The comparison function fails every code but 1 to 6 (`0x1404a2090`), whatever the value.
   list.each([0, 7, 8, 255], fn(comparison) {
     list.each([0, 1, 5], fn(value) {
-      check_each_subject(
+      prerequisite_support.check_each_subject(
         condition: #(123, comparison, 2620, value),
         expected: Fails,
         why: "the client's comparison names no relation for this code",
@@ -149,7 +125,7 @@ pub fn type_123_does_not_read_the_units_test() -> Nil {
     let #(value, verdicts) = case_
     list.each(list.zip([1, 2, 3, 4, 5, 6, 7], verdicts), fn(expected) {
       let #(comparison, verdict) = expected
-      check_each_subject(
+      prerequisite_support.check_each_subject(
         condition: #(123, comparison, 2620, value),
         expected: verdict,
         why: "the units are not read, so no subject changes the answer",

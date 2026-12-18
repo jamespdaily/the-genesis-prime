@@ -28,27 +28,12 @@ import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
 import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
-import gleam/option.{None}
 import shared/quest/prerequisite_support
 import support/client_tables
 import support/spell_tables
 import support/whole_data
 import tools/owned_test
 import unitest
-
-fn caster() -> prerequisite.Subject {
-  prerequisite_support.holding(held: [], second_unit: None)
-  |> prerequisite_support.checked_by(items: [], book: [], world_difficulty: 0)
-}
-
-fn gate_of(
-  tables tables: table_store.Tables,
-  id id: Int,
-) -> prerequisite.Prerequisite {
-  let assert Ok(gate) = prerequisite_support.from_tables(tables:, row: id)
-    as "the client's Prerequisite row loads"
-  gate
-}
 
 /// The CasterCast gate the plan builds for a Spell4 row, by the plan's own function.
 fn cast_gate_of(
@@ -90,13 +75,17 @@ pub fn type_123_caster_cast_gates_refuse_by_the_rule_test() -> Nil {
     let #(spell4_id, gate_id) = spell
     let label = "Spell4 " <> int.to_string(spell4_id)
     let gate = cast_gate_of(tables:, spell4_id:)
-    assert gate == gate_of(tables:, id: gate_id)
+    assert gate == prerequisite_support.gate_of(tables:, id: gate_id)
       as { label <> " is gated by Prerequisite " <> int.to_string(gate_id) }
     assert prerequisite.unread_types(prerequisite: gate) == []
       as {
         label <> ": its CasterCast reads whole, a type 123 condition included"
       }
-    assert prerequisite.check(prerequisite: gate, subject: caster()) == Fails
+    assert prerequisite.check(
+        prerequisite: gate,
+        subject: prerequisite_support.empty_handed_caster(),
+      )
+      == Fails
       as {
         label
         <> ": every objective counts 0, so the press is refused by the rule, not as not read"
@@ -110,11 +99,14 @@ pub fn type_123_spells_with_another_unread_type_stay_refused_test() -> Nil {
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let gate = cast_gate_of(tables:, spell4_id: 62_962)
-  assert gate == gate_of(tables:, id: 20_268)
+  assert gate == prerequisite_support.gate_of(tables:, id: 20_268)
     as "Spell4 62962 is gated by Prerequisite 20268"
   assert prerequisite.unread_types(prerequisite: gate) == [188]
     as "its CasterCast stays refused for type 188, the type 123 beside it in its Runner00 gate being read"
-  assert prerequisite.unread_types(prerequisite: gate_of(tables:, id: 26_195))
+  assert prerequisite.unread_types(prerequisite: prerequisite_support.gate_of(
+      tables:,
+      id: 26_195,
+    ))
     == []
     as "its Runner00 gate 26195 (type 123) reads whole"
 }
@@ -147,8 +139,8 @@ pub fn type_123_effect_rows_load_by_the_comparison_test() -> Nil {
       )
       as { label <> " loads: its gate is read" }
     assert prerequisite.check(
-        prerequisite: gate_of(tables:, id: gate_id),
-        subject: caster(),
+        prerequisite: prerequisite_support.gate_of(tables:, id: gate_id),
+        subject: prerequisite_support.empty_handed_caster(),
       )
       == expected
       as {

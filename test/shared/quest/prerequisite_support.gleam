@@ -841,3 +841,43 @@ pub fn every_subject() -> List(#(String, Subject)) {
     ..every_builder()
   ]
 }
+
+/// Asserts the verdict of a one-condition prerequisite on every subject of `every_subject`;
+/// `why` ends the failure message.
+pub fn check_each_subject(
+  condition condition: #(Int, Int, Int, Int),
+  expected expected: prerequisite.Verdict,
+  why why: String,
+) -> Nil {
+  list.each(every_subject(), fn(builder) {
+    let #(name, subject) = builder
+    assert verdict(condition:, subject:) == expected
+      as {
+        "type "
+        <> int.to_string(condition.0)
+        <> " on "
+        <> name
+        <> ", comparison "
+        <> int.to_string(condition.1)
+        <> ", objectId "
+        <> int.to_string(condition.2)
+        <> ", value "
+        <> int.to_string(condition.3)
+        <> ": "
+        <> why
+      }
+  })
+}
+
+/// The Prerequisite row of the client's tables, which must load.
+pub fn gate_of(tables tables: table_store.Tables, id id: Int) -> Prerequisite {
+  let assert Ok(gate) = from_tables(tables:, row: id)
+    as "the client's Prerequisite row loads"
+  gate
+}
+
+/// A subject that holds no effect and is checked by a player holding nothing.
+pub fn empty_handed_caster() -> Subject {
+  holding(held: [], second_unit: option.None)
+  |> checked_by(items: [], book: [], world_difficulty: 0)
+}

@@ -10,35 +10,13 @@
 ////   7127 (comparison 2, object 49) and 39049 (comparison 1, object 822).
 
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
-import gleam/int
 import gleam/list
 import shared/quest/prerequisite_support
 import tools/owned_test
 
-fn check_each_subject(
-  condition condition: #(Int, Int, Int, Int),
-  expected expected: prerequisite.Verdict,
-  why why: String,
-) -> Nil {
-  list.each(prerequisite_support.every_subject(), fn(builder) {
-    let #(name, subject) = builder
-    assert prerequisite_support.verdict(condition:, subject:) == expected
-      as {
-        "type 117 on "
-        <> name
-        <> ", comparison "
-        <> int.to_string(condition.1)
-        <> ", value "
-        <> int.to_string(condition.3)
-        <> ": "
-        <> why
-      }
-  })
-}
-
 pub fn type_117_public_event_active_is_false_for_comparison_1_test() -> Nil {
   use <- owned_test.run(5000)
-  check_each_subject(
+  prerequisite_support.check_each_subject(
     condition: #(117, 1, 822, 0),
     expected: Fails,
     why: "comparison 1 wants the event active and none is",
@@ -47,7 +25,7 @@ pub fn type_117_public_event_active_is_false_for_comparison_1_test() -> Nil {
 
 pub fn type_117_public_event_active_is_true_for_comparison_2_test() -> Nil {
   use <- owned_test.run(5000)
-  check_each_subject(
+  prerequisite_support.check_each_subject(
     condition: #(117, 2, 49, 0),
     expected: Passes,
     why: "comparison 2 wants the event not active and none is",
@@ -57,7 +35,7 @@ pub fn type_117_public_event_active_is_true_for_comparison_2_test() -> Nil {
 pub fn type_117_other_comparisons_are_false_test() -> Nil {
   use <- owned_test.run(5000)
   list.each([0, 3, 4, 5, 6, 7], fn(comparison) {
-    check_each_subject(
+    prerequisite_support.check_each_subject(
       condition: #(117, comparison, 49, 0),
       expected: Fails,
       why: "the client's slot passes only comparisons 1 and 2",
@@ -72,7 +50,7 @@ pub fn type_117_does_not_read_the_value_or_the_units_test() -> Nil {
       prerequisite_support.verdicts_by_comparison(satisfied: False),
       fn(case_) {
         let #(comparison, expected) = case_
-        check_each_subject(
+        prerequisite_support.check_each_subject(
           condition: #(117, comparison, 49, value),
           expected:,
           why: "the value and the units do not change the answer",
