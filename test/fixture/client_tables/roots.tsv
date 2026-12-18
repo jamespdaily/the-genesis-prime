@@ -2868,3 +2868,18 @@ Spell4	82922	Rapid Transport, the spell GameFormula 1307 names (castTime 5000)	c
 Spell4	82956	Rapid Transport with Service Tokens, the spell GameFormula 1307 names for a player whose 82922 is on cooldown	cast_rapid_transport_test, spell_plan_rapid_transport_test
 Spell4Effects	218293	the one effect row of Spell4 82922 (effect type 139)	spell_plan_rapid_transport_test
 Spell4Effects	218429	the one effect row of Spell4 82956 (effect type 139)	spell_plan_rapid_transport_test
+Spell4	54652	a spell with a type 90 give row, Spell4Effects 145891: 3 charges of base 23274	spell_plan_charge_give_test
+Spell4	69319	a spell with a type 90 give row, Spell4Effects 173632: 3 charges of base 23274	spell_plan_charge_give_test
+Spell4	58941	a spell with a type 90 lasting row 147810 and a delayed give row 151687, both of base 24867	spell_plan_charge_give_test
+Spell4	58908	a spell with a type 90 lasting row, Spell4Effects 147837, of base 20712	spell_plan_charge_give_test
+Spell4	58142	a spell with a type 90 give row, Spell4Effects 205168: 1 charge of base 21806, Tremor	spell_plan_charge_give_test
+Spell4	87364	a spell with a type 90 give row, Spell4Effects 228140, behind caster Prerequisite 43589	spell_plan_charge_give_test, cast_charge_give_test
+Spell4	87399	a spell with a type 90 give row, Spell4Effects 228265: 1 charge of base 16336, Triage	spell_plan_charge_give_test
+Spell4	38905	tier 1 of base 23274: 2 charges, a step of 10 000 ms giving 1	ability_charges_give_test
+Spell4	49054	tier 5 of base 23274: 3 charges, a step of 10 000 ms giving 1	ability_charges_give_test
+Spell4	52028	tier 9 of base 28756: 3 charges, a step of 12 000 ms giving 3	ability_charges_give_test
+Spell4	49921	tier 4 of base 21806, Tremor: no charge data	ability_charges_give_test
+Spell4	49922	tier 5 of base 21806, Tremor: 2 charges, a step of 7500 ms giving 1	ability_charges_give_test
+Spell4	40653	a tier of base 24867, named by type 90 rows, with no charge data	ability_charges_give_test
+Spell4	54342	a tier of base 35468, Jolt, with no charge data	ability_charges_give_test
+Spell4	59080	a tier of base 38445, Bum Rush, with no charge data	ability_charges_give_test

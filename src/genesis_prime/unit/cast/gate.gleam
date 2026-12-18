@@ -184,6 +184,7 @@ fn effect_rolls_needed(
       )
     spell_plan.ForcedMoveEffect(..)
     | spell_plan.CooldownEffect(..)
+    | spell_plan.ChargeGiveEffect(..)
     | spell_plan.StealthEffect(..)
     | spell_plan.RemoveStealthEffect(..)
     | spell_plan.ProcEffect(..)
@@ -974,6 +975,8 @@ pub fn gates_checked_on_caster(
     spell_plan.ForcedMoveEffect(forced_move: row) ->
       Ok(only_on_caster_gates(condition: row.condition))
     spell_plan.CooldownEffect(modifier: row) ->
+      Ok(only_on_caster_gates(condition: row.condition))
+    spell_plan.ChargeGiveEffect(charge_give: row) ->
       Ok(only_on_caster_gates(condition: row.condition))
     spell_plan.StealthEffect(stealth: row) ->
       Ok(only_on_caster_gates(condition: row.condition))

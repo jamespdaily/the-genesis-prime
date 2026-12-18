@@ -147,6 +147,10 @@ pub type Kind {
   /// Only the transport spells' rows (`rapid_transport.plays`) are played, by the rapid
   /// transport cast, to the node its press named; a row of any other spell is not read.
   RapidTransport
+  /// A ModifyAbilityCharges effect (90): `dataBits00` names the Spell4Base, `dataBits01` the
+  /// number of charges and `dataBits02` not 0 a lasting bonus; 0 gives the charges once
+  /// (`Spell4Effects.effectType.90`, `opcode.0x914`, client apply `0x1405da480`).
+  ChargeChange
   /// A type no rule reads.
   Unread(effect_type: Int)
 }
@@ -190,6 +194,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     15 -> UnitState
     35 -> NpcExecutionDelay
     42 -> QuestAdvance
+    90 -> ChargeChange
     38 -> GiveSchematic
     65 -> Teleport
     139 -> RapidTransport
@@ -230,6 +235,7 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | UnitState
     | NpcExecutionDelay
     | QuestAdvance
+    | ChargeChange
     | Teleport
     | RapidTransport -> True
     Immunity | SummonPet | GiveSchematic | Unread(..) -> False
@@ -247,7 +253,7 @@ pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
 
 /// Whether a row of the effect type with these `targetFlags` is read: every row of a
 /// type `is_read` for, except that a PropertyConversion, CooldownModifier,
-/// Stealth, RemoveStealth, DisguiseOutfit or FullScreenEffect row is read only when its flags
+/// Stealth, RemoveStealth, DisguiseOutfit, FullScreenEffect or ChargeChange row is read only when its flags
 /// include the caster (bit 1, `Spell4Effects.targetFlags`), a Proc row only when they are the
 /// caster, the primary target or the area alone (1, 2 or 4: the units a Proc row is held by,
 /// `spell_plan.ProcHolder`), a PropertyModifier or
@@ -273,7 +279,8 @@ pub fn is_row_read(
     | Stealth
     | RemoveStealth
     | DisguiseOutfit
-    | FullScreenEffect -> int.bitwise_and(target_flags, 1) == 1
+    | FullScreenEffect
+    | ChargeChange -> int.bitwise_and(target_flags, 1) == 1
     Proc -> target_flags == 1 || target_flags == 2 || target_flags == 4
     Heal(..) | InterruptArmor | Absorption | QuestAdvance ->
       int.bitwise_and(target_flags, 1) == 1 || target_flags == 2

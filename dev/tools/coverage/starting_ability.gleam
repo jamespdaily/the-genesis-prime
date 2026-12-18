@@ -455,7 +455,9 @@ fn describe_proc_left_out(why why: spell_plan.LeftOutReason) -> String {
     | spell_plan.DelayOnAnotherUnit
     | spell_plan.DelayHasNoDuration
     | spell_plan.QuestAdvanceColumnNotRead(..)
-    | spell_plan.QuestAdvanceAddsNothing -> "a reason no Proc row has"
+    | spell_plan.QuestAdvanceAddsNothing
+    | spell_plan.ChargeBonusNotKept
+    | spell_plan.ChargeGiveDelayed -> "a reason no Proc row has"
   }
 }
 
@@ -684,6 +686,7 @@ fn counted_namings(
         | effect_kind.UnitState
         | effect_kind.NpcExecutionDelay
         | effect_kind.QuestAdvance
+        | effect_kind.ChargeChange
         | effect_kind.Teleport
         | effect_kind.RapidTransport
         | effect_kind.Unread(..) -> []

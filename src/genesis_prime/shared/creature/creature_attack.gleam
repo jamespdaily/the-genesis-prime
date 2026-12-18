@@ -435,6 +435,7 @@ fn only_damage_and_delay(
       | effect_kind.Despawn
       | effect_kind.UnitState
       | effect_kind.QuestAdvance
+      | effect_kind.ChargeChange
       | effect_kind.Teleport
       | effect_kind.RapidTransport
       | effect_kind.Unread(..) ->
