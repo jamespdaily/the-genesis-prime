@@ -161,6 +161,9 @@ pub type Caster {
     /// Whether the player holds a bind point: the Recall frame shows its button, and the
     /// client sends a press of the Recall Ability item, only then (`lua.RecallFrame`).
     bind_held: Bool,
+    /// The word of movement state flags the player's client last sent (the last kind 24 of its
+    /// movement frames), which the caster's subject holds for types 86 and 87.
+    state_flags: Int,
   )
 }
 

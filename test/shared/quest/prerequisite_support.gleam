@@ -394,6 +394,7 @@ pub fn holding(
     stealthed: None,
     dead: None,
     cc_states: None,
+    state_flags: None,
     resource_slots: None,
     positions: prerequisite.NotPlaced,
     factions: None,

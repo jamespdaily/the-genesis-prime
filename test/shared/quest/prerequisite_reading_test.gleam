@@ -125,6 +125,33 @@ pub fn cc_state_is_a_unit_state_reading_test() -> Nil {
   })
 }
 
+pub fn prerequisite_86_and_87_are_read_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Types 86 and 87 read bits 0x40 and 0x2 of the first unit's word 0x1070 (`0x1404a2100` cases
+  // 86 and 87), which a creature holds itself, the caster holds for its own unit and the
+  // caster's picture of another unit holds none of: the check is `NotRead` there, and the plan
+  // reads the type.
+  list.each([86, 87], fn(type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
+    assert prerequisite.is_read(type_id:)
+      as { label <> " is decoded by the server" }
+    assert prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
+      == Reads
+      as { label <> " is decoded, so its reading is not an open question" }
+    let gate =
+      prerequisite_support.single(id: 1, condition: #(type_id, 1, 0, 0))
+    assert prerequisite.unread_on_a_struck_unit(prerequisite: gate) == []
+      as {
+        label
+        <> ": a struck unit is checked, so nothing of it is left unread by the plan"
+      }
+    assert prerequisite.unread_on_a_player(prerequisite: gate) == []
+      as { label <> ": it is read for a player the caster heals" }
+    assert prerequisite.checked_by_creature(prerequisite: gate)
+      as { label <> ": a creature checks a gate of it from its own word" }
+  })
+}
+
 pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> Nil {
   use <- owned_test.run(5000)
   // 61, 67 and 117: the client's read of the player's path mission count, path mission

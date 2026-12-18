@@ -566,6 +566,10 @@ pub type Subject {
     /// subject that holds no table, so they are not read for it. A state is in the list while
     /// any hold of it lasts.
     cc_states: Option(List(Int)),
+    /// The word of movement state flags the check's first unit holds (the word at +0x1070 that
+    /// types 86 and 87 read; `unit.state_flags`): `None` for a unit whose word the server
+    /// does not hold, so they are not read for it.
+    state_flags: Option(Int),
     /// The caster's resource slots by slot number, which only a player's cast rule
     /// holds: `None` for a creature's side, so type 64 is not read for it. A slot
     /// the class does not hold is left out and reads 0.0.
@@ -626,6 +630,15 @@ pub fn with_cc_states(
   cc_states cc_states: List(Int),
 ) -> Subject {
   Subject(..subject, cc_states: Some(cc_states))
+}
+
+/// The subject with the movement state flags word of its first unit, which types 86 and 87
+/// read (`unit.state_flags`).
+pub fn with_state_flags(
+  subject subject: Subject,
+  state_flags state_flags: Int,
+) -> Subject {
+  Subject(..subject, state_flags: Some(state_flags))
 }
 
 /// The subject with a creature in the check, whose checklist index (the one its 0x262
@@ -689,6 +702,7 @@ pub fn of_struck(
     stealthed: None,
     dead: None,
     cc_states: None,
+    state_flags: None,
     resource_slots: None,
     rolls: [],
     positions: case first {
@@ -734,6 +748,7 @@ pub fn of_target(
     stealthed: None,
     dead: Some(dead),
     cc_states: Some(cc_states),
+    state_flags: None,
     resource_slots: None,
     rolls: [],
     positions: Placed(first: target, second: caster),
@@ -825,6 +840,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     stealthed: None,
     dead: Some(facts.dead),
     cc_states: Some(facts.cc_states),
+    state_flags: None,
     resource_slots: None,
     rolls: [],
     positions: case facts.caster {
@@ -856,6 +872,7 @@ pub fn bare_subject() -> Subject {
     stealthed: None,
     dead: None,
     cc_states: None,
+    state_flags: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
@@ -894,6 +911,7 @@ pub fn of_wearer(
     stealthed: None,
     dead: None,
     cc_states: None,
+    state_flags: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,
@@ -3337,6 +3355,7 @@ pub fn entering_subject(
     stealthed: Some(False),
     dead: None,
     cc_states: None,
+    state_flags: None,
     resource_slots: None,
     rolls: [],
     positions: NotPlaced,

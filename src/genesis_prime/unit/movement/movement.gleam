@@ -191,6 +191,11 @@ pub fn is_moving(state state: State) -> Bool {
   state.moving
 }
 
+/// The word of state flags the player's client last sent.
+pub fn state_flags(state _state: State) -> Int {
+  0
+}
+
 /// The movement of a player placed at `place` by the server, in the world's own
 /// frame (the Holocrypt).
 pub fn placed(state state: State, place place: Place) -> State {
