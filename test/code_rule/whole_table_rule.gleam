@@ -485,7 +485,7 @@ pub fn named_data_checks() -> List(NamedCheck) {
     NamedCheck(
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
       test_name: "press_past_bag_refused_test",
-      reason: "presses every ability of each class's bag past the bag (155 abilities at level 50)",
+      reason: "presses every ability of each class's bag past the bag (156 abilities at level 50)",
     ),
     NamedCheck(
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
@@ -505,7 +505,7 @@ pub fn named_data_checks() -> List(NamedCheck) {
     NamedCheck(
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
       test_name: "every_planned_ability_casts_with_table_times_test",
-      reason: "casts every planned ability of each class (155 at level 50)",
+      reason: "casts every planned ability of each class (156 at level 50)",
     ),
     NamedCheck(
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
