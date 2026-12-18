@@ -108,16 +108,7 @@ pub fn resume(
 ) -> #(Book, List(Effect)) {
   let now = held(book:, base:, charges:)
   let entry = entry_of(book:, base:, charges:)
-  let starts = !entry.running && steps(charges:) && now < charges.most
-  let entry = Entry(held: now, running: entry.running || starts)
-  let effects = case starts {
-    True -> [
-      Tell(base:, held: now),
-      StartStep(base:, after_ms: charges.recharge_ms),
-    ]
-    False -> [Tell(base:, held: now)]
-  }
-  #(put(book:, base:, entry:), effects)
+  told(book:, base:, charges:, held: now, running: entry.running)
 }
 
 /// A recharge step of the base ends for a base whose row at the held tier has no charge
@@ -164,18 +155,8 @@ pub fn spend(
   case now > 0 {
     False -> #(book, [])
     True -> {
-      let left = now - 1
       let entry = entry_of(book:, base:, charges:)
-      let starts = !entry.running && steps(charges:) && left < charges.most
-      let entry = Entry(held: left, running: entry.running || starts)
-      let effects = case starts {
-        True -> [
-          Tell(base:, held: left),
-          StartStep(base:, after_ms: charges.recharge_ms),
-        ]
-        False -> [Tell(base:, held: left)]
-      }
-      #(put(book:, base:, entry:), effects)
+      told(book:, base:, charges:, held: now - 1, running: entry.running)
     }
   }
 }
@@ -191,18 +172,30 @@ pub fn step_ended(
   case dict.get(book.entries, base.value) {
     Ok(Entry(running: True, ..) as entry) -> {
       let total = int.min(entry.held + charges.recharge_count, charges.most)
-      let again = steps(charges:) && total < charges.most
-      let effects = case again {
-        True -> [
-          Tell(base:, held: total),
-          StartStep(base:, after_ms: charges.recharge_ms),
-        ]
-        False -> [Tell(base:, held: total)]
-      }
-      #(put(book:, base:, entry: Entry(held: total, running: again)), effects)
+      told(book:, base:, charges:, held: total, running: False)
     }
     Ok(Entry(running: False, ..)) | Error(Nil) -> #(book, [])
   }
+}
+
+/// The number held of the base is set and told, and a recharge step starts when none
+/// runs, the row's steps give a charge back and the ability is below its most.
+fn told(
+  book book: Book,
+  base base: Spell4BaseId,
+  charges charges: Charges,
+  held held: Int,
+  running running: Bool,
+) -> #(Book, List(Effect)) {
+  let starts = !running && steps(charges:) && held < charges.most
+  let effects = case starts {
+    True -> [
+      Tell(base:, held:),
+      StartStep(base:, after_ms: charges.recharge_ms),
+    ]
+    False -> [Tell(base:, held:)]
+  }
+  #(put(book:, base:, entry: Entry(held:, running: running || starts)), effects)
 }
 
 /// Whether a step of this row can give a charge back at all.
