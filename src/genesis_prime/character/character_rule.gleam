@@ -166,6 +166,7 @@ import genesis_prime/character/reward/contract_track.{
 }
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/support/report
 import genesis_prime/character/roll/roll
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
@@ -532,6 +533,7 @@ fn sent_by(
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
+    | character_message.ReportAsked(..)
     | character_message.Presence(..) -> None
   }
 }
@@ -740,6 +742,7 @@ fn taken(
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->
       mail_asked(state:, rules:, asked:, own_realm:)
+    character_message.ReportAsked(asked:) -> report_asked(state:, rules:, asked:)
     character_message.MailEntered(own_realm:) ->
       asks_store(
         state:,
@@ -1218,6 +1221,8 @@ fn read_store(
         effects: mail.deleted(mail_ids:, answer:),
         what: "the delete of mail",
       )
+    character_ask.ReadReportSaved(answer:) ->
+      report_told(state:, effects: report.saved(answer:))
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
@@ -1543,6 +1548,38 @@ fn mail_told(
   #(state, list.flatten([logs, written, chats]))
 }
 
+/// The client sent a bug report or a suggestion. The rule logs a refusal at once with no ask; a
+/// report that passes asks the store to save it, and the client expects no answer to either.
+fn report_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: report.Asked,
+) -> #(State, List(Out)) {
+  case report.plan(asked:, tables: rules.tables) {
+    report.Settled(effects:) -> report_told(state:, effects:)
+    report.Save(draft:) ->
+      asks_store(
+        state:,
+        request: report.save_request(draft:, character_id: state.character_id),
+        kind: character_ask.SavingReport,
+      )
+  }
+}
+
+/// The log lines of the report rule's effects, in order.
+fn report_told(
+  state state: State,
+  effects effects: List(report.Effect),
+) -> #(State, List(Out)) {
+  #(
+    state,
+    list.map(effects, fn(effect) {
+      let report.Log(level:, text:) = effect
+      Log(level:, text:)
+    }),
+  )
+}
+
 /// The store's answer to the find of a name. The ask ends here: a refusal is told, and a character
 /// found is written, which is the one more ask the request makes (no path asks a third time).
 fn friendship_found(
@@ -1826,6 +1863,7 @@ fn read_map(
     | character_ask.ListingMail(..)
     | character_ask.OpeningMail
     | character_ask.DeletingMail(..)
+    | character_ask.SavingReport
     | character_ask.Accepting(..)
     | character_ask.Settling
     | character_ask.Loading ->
@@ -2336,6 +2374,8 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.Mail(..) ->
       panic as "the mail request is the character's own and is not forwarded by the unit"
+    intent_character.Report(..) ->
+      panic as "the report request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
     intent_character.TitleShowRequest(..) ->

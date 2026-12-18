@@ -612,6 +612,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Mail(request:) ->
       mail(pool, request)
       |> result.map(store.ForMail)
+    store.Support(request:) ->
+      support(pool, request)
+      |> result.map(store.ForSupport)
     store.Chat(request:) ->
       chat(pool, request)
       |> result.map(store.ForChat)
@@ -1341,6 +1344,45 @@ fn mail(
       )
     }
   }
+}
+
+/// Runs one of the player's report requests: one insert, with no row lock and no epoch, since a
+/// report changes nothing the character holds. A number the client sent as 0 is `None` here and
+/// goes to the statement as 0, which stores it as null. A refusal of a check or of the
+/// character's key is `ReportRefused`, `Error(Nil)` when the database is away.
+fn support(
+  pool: Pool,
+  request: store.SupportRequest,
+) -> Result(store.SupportAnswer, Nil) {
+  let store.SaveReport(
+    character_id:,
+    kind:,
+    subcategory_id:,
+    unit_id:,
+    quest_id:,
+    text:,
+  ) = request
+  attempt(fn() {
+    sql.save_support_report(
+      pool.connection,
+      case kind {
+        store.BugKind -> "bug"
+        store.SuggestionKind -> "suggestion"
+      },
+      store.character_id_number(character_id),
+      option.unwrap(subcategory_id, 0),
+      option.unwrap(unit_id, 0),
+      option.unwrap(quest_id, 0),
+      text,
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      let sql.SaveSupportReportRow(report_id:) = row
+      store.ReportSaved(report_id:)
+    },
+    refused: store.ReportRefused,
+  )
 }
 
 /// Runs a custom chat channels request: a write is one transaction of its locks and then its

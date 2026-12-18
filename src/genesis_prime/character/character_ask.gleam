@@ -124,6 +124,11 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a send may have committed, so no frame is sent and the
 ////                                                credits held are the ones the next login loads)
+//// SavingReport an answer of the support reports ─▶ ReadReportSaved
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the row may have committed; the client expects no
+////                                                answer, so no frame is sent)
 //// Settling    an answer of the residence ─▶ ReadSettling   (ResidenceSettled, ResidenceAlreadySettled,
 ////                                                           ResidenceNotHeld, ResidenceRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -353,6 +358,9 @@ pub type Kind {
   OpeningMail
   /// The store is asked to remove the mails with these ids, which the client deleted.
   DeletingMail(mail_ids: List(Int))
+  /// The store is asked to save the bug report or suggestion the client sent, which the rule
+  /// checked.
+  SavingReport
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
@@ -516,6 +524,8 @@ pub type Reading {
   ReadMailOpened(answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), answer: store.MailAnswer)
+  /// The answer of the save of a bug report or a suggestion.
+  ReadReportSaved(answer: store.SupportAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence.
@@ -592,6 +602,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | SavingReport
     | Accepting(..)
     | Settling -> None
   }
@@ -633,6 +644,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | SavingReport
     | Accepting(..)
     | Settling
     | Summoning(..) -> True
@@ -677,6 +689,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | ListingMail(..)
     | OpeningMail
     | DeletingMail(..)
+    | SavingReport
     | Accepting(..)
     | Settling -> next_of_the_store(kind:, outcome:)
   }
@@ -732,8 +745,11 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForMail(answer:), ExpectsMail(read:) ->
           ReadStore(reading: read(answer))
+        store.ForSupport(answer:), ExpectsSupport(read:) ->
+          ReadStore(reading: read(answer))
         store.ForItems(..), _
         | store.ForMail(..), _
+        | store.ForSupport(..), _
         | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
@@ -790,6 +806,7 @@ type Expects {
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
+  ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -865,6 +882,7 @@ fn expects(kind kind: Kind) -> Expects {
     OpeningMail -> ExpectsMail(fn(answer) { ReadMailOpened(answer:) })
     DeletingMail(mail_ids:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, answer:) })
+    SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
@@ -994,6 +1012,7 @@ fn what(kind kind: Kind) -> String {
     ListingMail(..) -> "the list of the mails due"
     OpeningMail -> "the mark of mails read"
     DeletingMail(..) -> "the removal of mails"
+    SavingReport -> "the save of a bug report or a suggestion"
     Accepting(..) -> "the write of an accepted friend invite"
     Settling -> "dev command !settle"
   }
@@ -1068,6 +1087,7 @@ fn not_asked(kind kind: Kind) -> Next {
     ListingMail(..) -> asked_for(kind:, asked: "a list of the mails due")
     OpeningMail -> asked_for(kind:, asked: "a mark of mails read")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
+    SavingReport -> asked_for(kind:, asked: "a save of a report")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")

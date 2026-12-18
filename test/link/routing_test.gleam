@@ -367,39 +367,37 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
 /// `routing_rows_name_their_owner_test`.
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
+  // Each row: the messages (opcode.0x3b4 and the rest of the friendship's; opcode.0x168,
+  // opcode.0x122, opcode.0x11e for a plain mail; opcode.0x830 and opcode.0x833 for the bug
+  // report and the suggestion), the row that takes them and its name.
   list.each(
-    [0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3],
-    fn(message_id) {
-      let named = "0x" <> int.to_base16(message_id)
-      assert routing.route(AtWorld, InsideWorldMessage, message_id)
-        == Ok(routing.Friendship)
-        as { named <> " is the friendship row in the world" }
-      assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
-        == Error(Nil)
-        as {
-          named
-          <> " is not taken in character select: the connection logs it as unhandled"
-        }
-      assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
-        as { named <> " is not taken outside 0x038C" }
+    [
+      #(
+        [0x03B4, 0x03C1, 0x03C2, 0x03BC, 0x03BD, 0x03C7, 0x03B3],
+        routing.Friendship,
+        "friendship",
+      ),
+      #([0x0168, 0x0122, 0x011E], routing.Mail, "mail"),
+      #([0x0830, 0x0833], routing.Report, "report"),
+    ],
+    fn(row) {
+      let #(message_ids, taken_by, name) = row
+      list.each(message_ids, fn(message_id) {
+        let named = "0x" <> int.to_base16(message_id)
+        assert routing.route(AtWorld, InsideWorldMessage, message_id)
+          == Ok(taken_by)
+          as { named <> " is the " <> name <> " row in the world" }
+        assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
+          == Error(Nil)
+          as {
+            named
+            <> " is not taken in character select: the connection logs it as unhandled"
+          }
+        assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
+          as { named <> " is not taken outside 0x038C" }
+      })
     },
   )
-  // The send, the open and the delete of a plain mail (opcode.0x168, opcode.0x122,
-  // opcode.0x11e): the same, as the mail row.
-  list.each([0x0168, 0x0122, 0x011E], fn(message_id) {
-    let named = "0x" <> int.to_base16(message_id)
-    assert routing.route(AtWorld, InsideWorldMessage, message_id)
-      == Ok(routing.Mail)
-      as { named <> " is the mail row in the world" }
-    assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
-      == Error(Nil)
-      as {
-        named
-        <> " is not taken in character select: the connection logs it as unhandled"
-      }
-    assert routing.route(AtWorld, OnItsOwn, message_id) == Error(Nil)
-      as { named <> " is not taken outside 0x038C" }
-  })
   // The unlock of a path: sent from inside 0x038C like every message of the world
   // (opcode.0x6bd), with the unit's combat fact forwarded with it.
   assert routing.route(AtWorld, InsideWorldMessage, 0x06BD)
@@ -637,6 +635,9 @@ const owners = [
   #(InsideWorldMessage, 0x078E, Character, []),
   #(InsideWorldMessage, 0x078F, Character, []),
   #(InsideWorldMessage, 0x00C5, Character, []),
+  // The bug report and the suggestion, which the character takes with no unit fact.
+  #(InsideWorldMessage, 0x0830, Character, []),
+  #(InsideWorldMessage, 0x0833, Character, []),
   // The salvage of a held item, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x015E, Character, []),
   #(InsideWorldMessage, 0x0416, Link, []),

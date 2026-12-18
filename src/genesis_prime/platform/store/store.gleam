@@ -609,7 +609,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -624,9 +624,33 @@ pub type Request {
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
   Mail(request: MailRequest)
+  Support(request: SupportRequest)
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
+}
+
+/// What the player's bug reports and suggestions ask the store.
+pub type SupportRequest {
+  /// One report saved as one row of `support_report`, for the character that sent it: no
+  /// session fence, since a report is no part of the character's state. `subcategory_id` is
+  /// the bug subcategory of a bug report and `None` for a suggestion, `unit_id` and `quest_id`
+  /// are `None` when the client sent 0. Answered by `ForSupport` with `ReportSaved` or
+  /// `ReportRefused`.
+  SaveReport(
+    character_id: CharacterId,
+    kind: ReportKind,
+    subcategory_id: Option(Int),
+    unit_id: Option(Int),
+    quest_id: Option(Int),
+    text: String,
+  )
+}
+
+/// What a saved report is: the client's bug report (0x0830) or its suggestion (0x0833).
+pub type ReportKind {
+  BugKind
+  SuggestionKind
 }
 
 /// What the player's mail asks the store.
@@ -1553,6 +1577,7 @@ pub type Answer {
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
   ForMail(answer: MailAnswer)
+  ForSupport(answer: SupportAnswer)
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
@@ -1577,6 +1602,14 @@ pub type MailAnswer {
   /// The answer to a delete: the ids the request named that the character held and the
   /// statement deleted.
   MailRemoved(mail_ids: List(Int))
+}
+
+/// What the store answers a `SaveReport`.
+pub type SupportAnswer {
+  /// The report is stored as the row `report_id`.
+  ReportSaved(report_id: Int)
+  /// The database refused the row for the constraint of this name, so nothing was stored.
+  ReportRefused(constraint: String)
 }
 
 /// What the store answers a chat request.
