@@ -7,7 +7,8 @@
 ////   origin is the vendor's node and must be open or a settler node (`flags` bit 4); the
 ////   destination must be open unless the origin is a settler node; the search walks routes
 ////   (source to destination) through nodes that are open and fit the player's faction, and never
-////   visits a node twice. A route is a row of TaxiRoute; a chain is its routes in order.
+////   visits a node twice; the faction is checked on the nodes it passes through, not on the
+////   destination. A route is a row of TaxiRoute; a chain is its routes in order.
 //// - `0x1404ad9b0` (IsTaxiNodeOpen) and `0x1404adb70` (TaxiNodeFactionFits): a node is open when
 ////   the player holds it, when its type is below 2 and `flags` has bit 1, or when
 ////   `autoUnlockLevel` is not 0, its type is 0 or 1 and the player's level reaches it;
@@ -266,10 +267,11 @@ pub fn flight_purchase_rejects_locked_node_test() -> Nil {
   )
 }
 
-pub fn flight_purchase_rejects_node_of_other_faction_test() -> Nil {
+pub fn flight_purchase_rejects_middle_node_of_other_faction_test() -> Nil {
   use <- owned_test.run(20_000)
-  // Route 1 goes from node 1 to node 2; the rows change the faction of node 2 (0 fits all, 1
-  // an Exile, 2 a Dominion) and the player's faction (`0x1404adb70`).
+  // Chain [1, 3] runs node 1, node 2, node 3. The search checks the faction of a node it passes
+  // through, so the rows change the faction of the middle node 2 (0 fits all, 1 an Exile, 2 a
+  // Dominion) and the player's faction (`0x1404ad660`, `0x1404adb70`).
   let rows = [
     #(0, dominion, True),
     #(0, exile, True),
@@ -281,7 +283,7 @@ pub fn flight_purchase_rejects_node_of_other_faction_test() -> Nil {
   list.each(rows, fn(row) {
     let #(node_faction, faction, accepted) = row
     let why =
-      "node 2 of faction "
+      "middle node 2 of faction "
       <> int.to_string(node_faction)
       <> " for the player of faction "
       <> int.to_string(faction)
@@ -293,9 +295,9 @@ pub fn flight_purchase_rejects_node_of_other_faction_test() -> Nil {
         tables:,
         faction:,
         level: 10,
-        held: [1, 2],
+        held: [1, 2, 3],
         credits: plenty,
-        routes: [1],
+        routes: [1, 3],
       )
     case accepted {
       True -> {
@@ -306,6 +308,74 @@ pub fn flight_purchase_rejects_node_of_other_faction_test() -> Nil {
       False -> assert_refused(before:, after:, outs:, words: ["2"], why: why)
     }
   })
+}
+
+pub fn flight_purchase_accepts_destination_of_other_faction_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The search checks no faction on the destination (`0x1404ad310`: the destination itself is
+  // not checked inside the search; `0x1404acfa0` checks it only as open). Route 1 ends at node 2,
+  // and chain [1, 3] at node 3; each takes the other faction's node.
+  let rows = [
+    #(2, [1], dominion, 1),
+    #(2, [1], exile, 2),
+    #(3, [1, 3], dominion, 1),
+    #(3, [1, 3], exile, 2),
+  ]
+  list.each(rows, fn(row) {
+    let #(node, routes, faction, node_faction) = row
+    let why =
+      "destination node "
+      <> int.to_string(node)
+      <> " of faction "
+      <> int.to_string(node_faction)
+      <> " for the player of faction "
+      <> int.to_string(faction)
+    use tables <- fixture_tables.changed(table: "TaxiNode", id: node, with: [
+      #("taxiNodeFactionEnum", Integer(node_faction)),
+    ])
+    let #(_, _, outs) =
+      bought_by(
+        tables:,
+        faction:,
+        level: 10,
+        held: [1, 2, 3],
+        credits: plenty,
+        routes:,
+      )
+    assert list.length(path_support.asked(outs:)) == 1
+      as { why <> ": the request is charged" }
+  })
+}
+
+pub fn flight_purchase_takes_the_clients_rows_into_a_node_of_the_other_faction_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = character_tables.shared()
+  // Route 52 is a shuttle from node 32 (faction 0, held) to node 35 (Exile, world 1229): a
+  // Dominion player sends [52] (`0x1404ad250` checks only the origin).
+  let #(_, _, outs) =
+    bought_by(
+      tables:,
+      faction: dominion,
+      level: 10,
+      held: [32],
+      credits: plenty,
+      routes: [52],
+    )
+  assert list.length(path_support.asked(outs:)) == 1
+    as "a Dominion player takes the shuttle of route 52 into the Exile node 35"
+  // Route 144 flies from node 111 (faction 0) to node 109 (Exile, opens at level 20): a level 20
+  // Dominion player sends [144] (`0x1404ad9b0` opens it, `0x1404acfa0` checks it only as open).
+  let #(_, _, outs) =
+    bought_by(
+      tables:,
+      faction: dominion,
+      level: 20,
+      held: [111],
+      credits: plenty,
+      routes: [144],
+    )
+  assert list.length(path_support.asked(outs:)) == 1
+    as "a level 20 Dominion player flies route 144 into the Exile node 109"
 }
 
 pub fn flight_purchase_charges_the_clients_price_of_the_destination_tier_test() -> Nil {
