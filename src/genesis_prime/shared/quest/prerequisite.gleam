@@ -228,6 +228,14 @@ type Condition {
   /// (`Prerequisite.prerequisiteTypeId.77`, `0x1404a2100` case 77): comparison 1 passes when
   /// one is, 2 when none is, and any other fails; the objectId and the value are not read.
   AnyCcState(comparison: Comparison)
+  /// Type 86: whether bit 0x40 of the first unit's movement state flags word is set
+  /// (`Prerequisite.prerequisiteTypeId.86`, `0x1404a2100` case 86: the word at +0x1070): the
+  /// unit's jump flag. Comparison 1 passes when it is set, 2 when it is clear, and any other
+  /// fails; the objectId and the value are not read.
+  JumpFlag(comparison: Comparison)
+  /// Type 87: whether bit 0x2 of the same word is set (`Prerequisite.prerequisiteTypeId.87`,
+  /// `0x1404a2100` case 87): the unit's moving flag. Compared and read as type 86 is.
+  MovingFlag(comparison: Comparison)
   /// Type 2: whether the player's race equals the value
   /// (`Prerequisite.prerequisiteTypeId.2`, `0x14049c4e0`).
   PlayerRace(comparison: Comparison, value: Int)
@@ -748,7 +756,7 @@ pub fn of_target(
     stealthed: None,
     dead: Some(dead),
     cc_states: Some(cc_states),
-    state_flags: None,
+    state_flags: Some(0),
     resource_slots: None,
     rolls: [],
     positions: Placed(first: target, second: caster),
@@ -813,6 +821,13 @@ pub const creature_class_id = 23
 /// (`opcode.0x262.absent_stats`).
 const breath_maximum = 100.0
 
+/// The jump flag, bit 0x40 of the unit's state flags word, which type 86 reads
+/// (`0x1404a2100` case 86).
+const jump_flag_bit = 0x40
+
+/// The moving flag, bit 0x2 of the same word, which type 87 reads (`0x1404a2100` case 87).
+const moving_flag_bit = 0x2
+
 /// The entries of a unit's crowd-control table (`Unit.CodeEnumCCState` has 28 values); a value
 /// of this or more reads as an entry that is not set (`0x1404a2100` case 56).
 const crowd_control_state_count = 28
@@ -840,7 +855,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     stealthed: None,
     dead: Some(facts.dead),
     cc_states: Some(facts.cc_states),
-    state_flags: None,
+    state_flags: Some(0),
     resource_slots: None,
     rolls: [],
     positions: case facts.caster {
@@ -1173,6 +1188,8 @@ pub fn live_cast_of(
     | DeathState(..)
     | CcStateSet(..)
     | AnyCcState(..)
+    | JumpFlag(..)
+    | MovingFlag(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1504,6 +1521,8 @@ fn condition_of(
     12 -> DeathState(comparison: comparison_of(comparison), value:)
     56 -> CcStateSet(comparison: comparison_of(comparison), value:)
     77 -> AnyCcState(comparison: comparison_of(comparison))
+    86 -> JumpFlag(comparison: comparison_of(comparison))
+    87 -> MovingFlag(comparison: comparison_of(comparison))
     2 -> PlayerRace(comparison: comparison_of(comparison), value:)
     3 -> UnitClass(comparison: comparison_of(comparison), value:)
     26 -> InZone(comparison: comparison_of(comparison), value:)
@@ -1610,6 +1629,8 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | DeathState(..)
     | CcStateSet(..)
     | AnyCcState(..)
+    | JumpFlag(..)
+    | MovingFlag(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1683,6 +1704,8 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | DeathState(..)
       | CcStateSet(..)
       | AnyCcState(..)
+      | JumpFlag(..)
+      | MovingFlag(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1758,6 +1781,8 @@ pub fn objective_links(
       | DeathState(..)
       | CcStateSet(..)
       | AnyCcState(..)
+      | JumpFlag(..)
+      | MovingFlag(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1832,6 +1857,8 @@ pub fn press_unread_types(
       | DeathState(..)
       | CcStateSet(..)
       | AnyCcState(..)
+      | JumpFlag(..)
+      | MovingFlag(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1930,6 +1957,8 @@ fn unread_by(
       | DeathState(..)
       | CcStateSet(..)
       | AnyCcState(..)
+      | JumpFlag(..)
+      | MovingFlag(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1998,7 +2027,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    61 | 67 | 86 | 87 | 102 | 103 | 117 -> column_reading.Reads
+    61 | 67 | 102 | 103 | 117 -> column_reading.Reads
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
     24 -> open("What the bit set holds")
@@ -2058,7 +2087,7 @@ pub fn unread_on_a_struck_unit(
         prerequisite_type,
       ]
       NestedRow(row:) -> unread_on_a_struck_unit(prerequisite: row)
-      UnitDeath | UnitCcStates | WhoItIs | ReadElsewhere -> []
+      UnitDeath | UnitHeldState | WhoItIs | ReadElsewhere -> []
     }
   })
   |> list.unique
@@ -2085,8 +2114,10 @@ type Reading {
   /// Whether the unit is dead (12): the caster's picture of a player or a creature holds the
   /// flag, and a creature holds its own.
   UnitDeath
-  /// The crowd-control states the unit holds, which types 56 and 77 read.
-  UnitCcStates
+  /// The crowd-control states the unit holds (types 56 and 77) or its movement state flags
+  /// (types 86 and 87): a creature holds both for itself, and the caster's picture of a player
+  /// holds the first.
+  UnitHeldState
   /// The health of a player the caster's picture holds (40): a creature holds none of its own
   /// to check against.
   PlayerHealth(prerequisite_type: Int)
@@ -2115,7 +2146,8 @@ fn reading_of(condition condition: Condition) -> Reading {
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
     TrueLevel(..) -> OwnState(prerequisite_type: 177)
     DeathState(..) -> UnitDeath
-    CcStateSet(..) | AnyCcState(..) -> UnitCcStates
+    CcStateSet(..) | AnyCcState(..) | JumpFlag(..) | MovingFlag(..) ->
+      UnitHeldState
     UnitClass(..) -> OwnState(prerequisite_type: 3)
     TargetOfLiveCast(..) -> CastsHeld(prerequisite_type: 15)
     StackCount(..) -> CastsHeld(prerequisite_type: 59)
@@ -2180,7 +2212,7 @@ pub fn checked_by_creature(prerequisite prerequisite: Prerequisite) -> Bool {
 
 fn held_by_the_unit(reading reading: Reading) -> Bool {
   case reading {
-    OwnState(..) | UnitDeath | UnitCcStates | WhoItIs -> True
+    OwnState(..) | UnitDeath | UnitHeldState | WhoItIs -> True
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
     PlayerHealth(..) | CastsHeld(..) | ReadElsewhere -> False
   }
@@ -2301,6 +2333,8 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     DeathState(..)
     | CcStateSet(..)
     | AnyCcState(..)
+    | JumpFlag(..)
+    | MovingFlag(..)
     | Nested(..)
     | UnderCastBy(..)
     | StackCountByCaster(..)
@@ -2502,6 +2536,24 @@ fn condition_decided(
     AnyCcState(comparison:) -> #(
       rolls,
       cc_state_verdict(comparison:, value: None, subject:),
+    )
+    JumpFlag(comparison:) -> #(
+      rolls,
+      state_flag_verdict(
+        comparison:,
+        prerequisite_type: 86,
+        bit: jump_flag_bit,
+        subject:,
+      ),
+    )
+    MovingFlag(comparison:) -> #(
+      rolls,
+      state_flag_verdict(
+        comparison:,
+        prerequisite_type: 87,
+        bit: moving_flag_bit,
+        subject:,
+      ),
     )
     PlayerRace(comparison:, value:) -> #(rolls, case subject.player {
       Some(player) ->
@@ -3048,6 +3100,25 @@ fn cc_state_verdict(
   }
 }
 
+/// The verdict of a movement state flag condition: type 86 reads `bit` 0x40 of the first
+/// unit's word and type 87 bit 0x2; comparison 1 passes when it is set, 2 when it is clear, any
+/// other fails (`Prerequisite.prerequisiteTypeId.86`, `Prerequisite.prerequisiteTypeId.87`).
+/// A subject that holds no word is `NotRead`, and so is type 87 for a creature, whose moving
+/// flag the server does not hold.
+fn state_flag_verdict(
+  comparison comparison: Comparison,
+  prerequisite_type prerequisite_type: Int,
+  bit bit: Int,
+  subject subject: Subject,
+) -> Verdict {
+  case subject.state_flags, subject.first_unit, prerequisite_type {
+    None, _, _ -> NotRead(prerequisite_type:)
+    Some(_), NonPlayer(..), 87 -> NotRead(prerequisite_type:)
+    Some(word), _, _ ->
+      equality_verdict(comparison:, equal: int.bitwise_and(word, bit) != 0)
+  }
+}
+
 /// Type 116's verdict: comparison 1 passes for a stealthed subject and 2 for one that is
 /// not, any other fails, and a subject that holds no stealth is `NotRead(116)`
 /// (`Prerequisite.prerequisiteTypeId.116`).
@@ -3311,6 +3382,18 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "the crowd-control states of a unit the caster's picture does not hold (types 56 and 77): there is no table to read, so a gate on such a unit is not read",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the movement flags of a creature (types 86 and 87): the server sends a creature no jump flag, so its word is read as clear for type 86, and holds no moving flag for it, so type 87 is not read for a creature",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the movement flags of another player (types 86 and 87): the caster's picture of a player holds no state flags word, so a gate on a player other than the caster is not read",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "the caster's state flags word when it joins from inside the world: the join carries only the moving bit, so the other bits of the word, the jump bit among them, read clear until the client's next kind 24 entry",
     ),
   ]
 }

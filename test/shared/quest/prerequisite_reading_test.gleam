@@ -155,10 +155,9 @@ pub fn prerequisite_86_and_87_are_read_test() -> Nil {
 pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> Nil {
   use <- owned_test.run(5000)
   // 61, 67 and 117: the client's read of the player's path mission count, path mission
-  // completion and public event (2026-12-05) settled each; the server holds none. 86
-  // and 87: the client's read of the jump and move bits of the unit's movement state flags. 102
+  // completion and public event (2026-12-05) settled each; the server holds none. 102
   // and 103: the client's read of the spell effects held on a unit and their caster (2026-12-18).
-  [61, 67, 86, 87, 102, 103, 117]
+  [61, 67, 102, 103, 117]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)

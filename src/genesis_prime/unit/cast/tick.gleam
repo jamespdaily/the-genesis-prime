@@ -1740,7 +1740,7 @@ pub fn subject_of(
       dict.values(cast.restrictions)
       |> list.map(fn(held) { crowd_control_state.to_value(held.state) }),
     ),
-    state_flags: None,
+    state_flags: Some(caster.state_flags),
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([
@@ -1797,7 +1797,8 @@ fn nodes_held(cast cast: State, caster caster: Caster) -> List(lasting.Held) {
 /// (a unit the picture does not hold is unknown to a type 38 or 214 condition), what
 /// the caster's own casts hold on it (a type 130 condition's group) and, for a player in the
 /// caster's sight, the health the picture holds of it (a type 40 condition), and, for a
-/// player or a creature the picture shows, its dead flag (a type 12 condition).
+/// player or a creature the picture shows, its dead flag (a type 12 condition), and for a creature
+/// a state flags word of 0, the one a creature's unit holds (types 86 and 87).
 pub fn struck_subject(
   cast cast: State,
   caster caster: Caster,
@@ -1820,6 +1821,11 @@ pub fn struck_subject(
       under: held_by_caster_on(cast:, caster:, unit_id: primary_target),
       checker: caster.checker,
     )
+  let struck = case dict.get(units, primary_target) {
+    Ok(prerequisite.NonPlayer(..)) ->
+      prerequisite.with_state_flags(subject: struck, state_flags: 0)
+    _ -> struck
+  }
   let struck = case dict.get(caster.other_players, primary_target) {
     Ok(player) ->
       prerequisite.with_health(
