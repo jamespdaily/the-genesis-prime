@@ -829,3 +829,15 @@ pub fn every_builder() -> List(#(String, Subject)) {
     ),
   ]
 }
+
+/// Every subject the rule can be asked about: each builder's, and one that holds no unit and
+/// no checker.
+pub fn every_subject() -> List(#(String, Subject)) {
+  [
+    #(
+      "a subject with no unit and no checker",
+      holding(held: [], second_unit: option.None),
+    ),
+    ..every_builder()
+  ]
+}

@@ -12,27 +12,15 @@
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
 import gleam/int
 import gleam/list
-import gleam/option.{None}
 import shared/quest/prerequisite_support
 import tools/owned_test
-
-/// Every subject the rule can be asked about, and one that holds no unit and no checker.
-fn every_subject() -> List(#(String, prerequisite.Subject)) {
-  [
-    #(
-      "a subject with no unit and no checker",
-      prerequisite_support.holding(held: [], second_unit: None),
-    ),
-    ..prerequisite_support.every_builder()
-  ]
-}
 
 fn check_each_subject(
   condition condition: #(Int, Int, Int, Int),
   expected expected: prerequisite.Verdict,
   why why: String,
 ) -> Nil {
-  list.each(every_subject(), fn(builder) {
+  list.each(prerequisite_support.every_subject(), fn(builder) {
     let #(name, subject) = builder
     assert prerequisite_support.verdict(condition:, subject:) == expected
       as {
