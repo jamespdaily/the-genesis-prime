@@ -29,6 +29,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/support/report
 import genesis_prime/data/message/character_info_request.{
@@ -305,6 +306,9 @@ pub type Message {
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
   /// has the store save it; the client expects no answer.
   ReportAsked(asked: report.Asked)
+  /// The client's request for a key set (0x0570), its save of one (0x056F) or its choice of the
+  /// one it uses (0x0571), read: the character checks it and asks the store.
+  KeysAsked(asked: keys.Asked)
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)

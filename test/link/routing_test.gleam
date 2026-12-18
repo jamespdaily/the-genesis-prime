@@ -277,7 +277,7 @@ pub fn interaction_messages_route_to_interaction_test() -> Nil {
 
 const dropped_world_ids = [
   0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x012B, 0x0180, 0x03ED, 0x03EC, 0x0269,
-  0x018F, 0x0570,
+  0x018F,
 ]
 
 pub fn each_report_and_window_request_is_taken_at_its_stages_test() -> Nil {
@@ -379,6 +379,7 @@ pub fn routing_table_test() -> Nil {
       ),
       #([0x0168, 0x0122, 0x011E], routing.Mail, "mail"),
       #([0x0830, 0x0833], routing.Report, "report"),
+      #([0x0570, 0x056F, 0x0571], routing.Keys, "key bindings"),
     ],
     fn(row) {
       let #(message_ids, taken_by, name) = row
@@ -541,7 +542,6 @@ const owners = [
   #(InsideWorldMessage, 0x03EC, Link, []),
   #(InsideWorldMessage, 0x0269, Link, []),
   #(InsideWorldMessage, 0x018F, Link, []),
-  #(InsideWorldMessage, 0x0570, Link, []),
   // The unit: movement, camp, casts, the dash, the way back from death and the innate.
   #(InsideWorldMessage, 0x0637, Unit, []),
   #(InsideWorldMessage, 0x063A, Unit, []),
@@ -589,6 +589,9 @@ const owners = [
   // The request for a character's info reads no unit fact: the character's table and the
   // directory answer it.
   #(InsideWorldMessage, 0x0597, Character, []),
+  #(InsideWorldMessage, 0x0570, Character, []),
+  #(InsideWorldMessage, 0x056F, Character, []),
+  #(InsideWorldMessage, 0x0571, Character, []),
   // The add of an ignore or a rival by name, and its removal by identity and by name.
   #(InsideWorldMessage, 0x03B4, Character, []),
   #(InsideWorldMessage, 0x03C1, Character, []),

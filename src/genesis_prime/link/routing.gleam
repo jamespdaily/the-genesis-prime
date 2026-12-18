@@ -86,7 +86,9 @@ import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
+import genesis_prime/data/message/input_key_set
 import genesis_prime/data/message/input_key_set_request
+import genesis_prime/data/message/input_key_set_select
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move
@@ -247,6 +249,9 @@ pub type Feature {
   /// The client's bug report, 0x0830, and its suggestion, 0x0833
   /// (genesis_prime/character/support/report).
   Report
+  /// The client's request for a key set, 0x0570, its save of one, 0x056F, and its choice of the
+  /// set in use, 0x0571 (genesis_prime/character/keys/keys).
+  Keys
   /// The client's claim of the daily login rewards, 0x078F (genesis_prime/character/daily_login).
   DailyLogin
   /// The client's choice of the title to show, 0x078E (genesis_prime/character/title_grant).
@@ -1032,8 +1037,24 @@ const table = [
   Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Keys,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    input_key_set.message_id,
+    InsideWorldMessage,
+    Keys,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    input_key_set_select.message_id,
+    InsideWorldMessage,
+    Keys,
+    Character,
     [],
     [AtWorld],
   ),

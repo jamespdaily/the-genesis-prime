@@ -49,6 +49,7 @@ select
   unlocked_paths,
   path_changed_at,
   shown_title_id,
+  input_key_set,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character

@@ -274,12 +274,6 @@ fn rows() -> List(Row) {
         _ -> False
       }
     }),
-    recorded(message_id: 0x0570, report: fn(report) {
-      case report {
-        dropped.InputKeySet(..) -> True
-        _ -> False
-      }
-    }),
     group_row(
       0x0416,
       packed_text_pair("Zed Qu", "Aurin"),

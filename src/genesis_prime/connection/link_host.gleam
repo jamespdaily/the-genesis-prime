@@ -220,6 +220,7 @@ fn to_character(
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
     | character_message.ReportAsked(..)
+    | character_message.KeysAsked(..)
     | character_message.Presence(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"
   }

@@ -109,7 +109,9 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
+import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
 import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
@@ -263,6 +265,8 @@ pub type ClientMessage {
   CreddExchangeRequest(message: CreddExchangeRequest)
   TradeCancel(message: TradeCancel)
   InputKeySetRequest(message: InputKeySetRequest)
+  InputKeySet(message: InputKeySet)
+  InputKeySetSelect(message: InputKeySetSelect)
   InteractionRequest(message: InteractionRequest)
   DialogResponsesShown(message: DialogResponsesShown)
   VendorPurchase(message: VendorPurchase)
@@ -484,6 +488,9 @@ pub fn decode(
         input_key_set_request.decode,
         InputKeySetRequest,
       )
+    0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
+    0x0571 ->
+      decoded(body, message_id, input_key_set_select.decode, InputKeySetSelect)
     0x07EA ->
       decoded(body, message_id, interaction_request.decode, InteractionRequest)
     0x0356 ->
@@ -720,6 +727,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
     TradeCancel(message:) -> trade_cancel.encode(message)
     InputKeySetRequest(message:) -> input_key_set_request.encode(message)
+    InputKeySet(message:) -> input_key_set.encode(message)
+    InputKeySetSelect(message:) -> input_key_set_select.encode(message)
     InteractionRequest(message:) -> interaction_request.encode(message)
     DialogResponsesShown(message:) -> dialog_responses_shown.encode(message)
     VendorPurchase(message:) -> vendor_purchase.encode(message)
@@ -853,6 +862,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     CreddExchangeRequest(..) -> credd_exchange_request.message_id
     TradeCancel(..) -> trade_cancel.message_id
     InputKeySetRequest(..) -> input_key_set_request.message_id
+    InputKeySet(..) -> input_key_set.message_id
+    InputKeySetSelect(..) -> input_key_set_select.message_id
     InteractionRequest(..) -> interaction_request.message_id
     DialogResponsesShown(..) -> dialog_responses_shown.message_id
     VendorPurchase(..) -> vendor_purchase.message_id
@@ -980,6 +991,8 @@ pub fn name(message: ClientMessage) -> String {
     CreddExchangeRequest(..) -> "credd_exchange_request"
     TradeCancel(..) -> "trade_cancel"
     InputKeySetRequest(..) -> "input_key_set_request"
+    InputKeySet(..) -> "input_key_set"
+    InputKeySetSelect(..) -> "input_key_set_select"
     InteractionRequest(..) -> "interaction_request"
     DialogResponsesShown(..) -> "dialog_responses_shown"
     VendorPurchase(..) -> "vendor_purchase"
