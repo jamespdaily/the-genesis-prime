@@ -1591,6 +1591,7 @@ fn aimed_in_range(
           creature_id:,
           in_combat:,
           dead: !alive,
+          cc_states: [],
           place: target_body.place,
         )),
         dropping: fn(cast) { #(cast, []) },

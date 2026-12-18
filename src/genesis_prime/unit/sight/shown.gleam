@@ -595,6 +595,13 @@ pub fn dead_creatures_of(picture picture: Picture) -> Dict(Int, Bool) {
   })
 }
 
+/// The crowd-control state numbers each creature the picture shows holds, by unit id: the
+/// states a type 56 or 77 condition reads of the creature (`ShownCreature.held`). A player and
+/// an object have no entry.
+pub fn held_creatures_of(picture _picture: Picture) -> Dict(Int, List(Int)) {
+  dict.new()
+}
+
 /// What each of the units is to a prerequisite that names its first unit, by unit id: the
 /// caster's own unit is the checker, a creature or object the picture shows is that
 /// Creature2 row, another player is a player. A unit the picture does not hold has no

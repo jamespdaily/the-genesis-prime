@@ -75,6 +75,7 @@ pub fn target_subject_of(
   creature_id creature_id: Int,
   in_combat in_combat: Bool,
   dead dead: Bool,
+  cc_states cc_states: List(Int),
   place place: Place,
 ) -> prerequisite.Subject {
   prerequisite.of_target(
@@ -86,6 +87,7 @@ pub fn target_subject_of(
     quests: caster.quests,
     creature_id:,
     dead:,
+    cc_states:,
     checker: caster.checker,
   )
 }
@@ -1732,6 +1734,7 @@ pub fn subject_of(
     difficulty: None,
     stealthed: Some(cast_state.stealthed(cast:)),
     dead: Some(caster.dead),
+    cc_states: None,
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([

@@ -26,7 +26,8 @@
 ////   slot 1).
 
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/table/id.{UnitProperty2Id}
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/table/id.{Spell4EffectsId, UnitProperty2Id}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_resource.{Gain, Payment}
 import genesis_prime/shared/spell/spell_plan.{type Spell, Spell}
@@ -259,6 +260,40 @@ pub fn the_press_checks_its_caster_gates_but_the_verdict_of_1316_is_not_built_wh
     as "a normal press of 1316 is not built: its TargetCast prerequisite 35864 is type 56, which cast_tick.cast_conditions does not read (the gap `cast_cost.gaps` lists for the combat sprint)"
   assert result.is_ok(pressed(state: cast_state.new(), caster:, at: 1000))
     as "so the key frame's press runs the verdict without that column, and starts the cast"
+}
+
+pub fn a_combat_sprint_is_refused_while_the_player_holds_disable_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The client's key frame checks the sprint's TargetCast, Prerequisite 35864 (type 56,
+  // comparison 2, value 12: the unit does not hold Disable), on the player's own unit as both
+  // units (`0x1404a2100` case 56, `0x14045d440.count`); the player holds Disable while a cast
+  // of its own holds it (`Caster.restrictions`).
+  let caster = holding(class_id: 1, energy: full)
+  let holding_state = fn(state) {
+    cast_state.State(
+      ..cast_state.new(),
+      restrictions: dict.insert(
+        dict.new(),
+        unit_properties.Source(cast_id: 5, effect_id: Spell4EffectsId(1)),
+        cast_state.HeldRestriction(state:, instance_id: 1),
+      ),
+    )
+  }
+  assert pressed(
+      state: holding_state(crowd_control_state.Disable),
+      caster:,
+      at: 1000,
+    )
+    == Error(cast_state.PressRefused(result: cast_result.PrereqTargetCast))
+    as "the player held under Disable (state 12) fails the gate that needs it not held: refused 281, and no cast starts"
+  assert result.is_ok(pressed(
+    state: holding_state(crowd_control_state.Stun),
+    caster:,
+    at: 1000,
+  ))
+    as "a player held under another state (Stun) passes the gate: the sprint starts"
+  assert result.is_ok(pressed(state: cast_state.new(), caster:, at: 1000))
+    as "a player that holds no state passes it: the sprint starts"
 }
 
 pub fn the_drain_takes_25_from_slot_0_500_ms_after_the_start_and_again_every_250_ms_until_the_cast_ends_test() -> Nil {

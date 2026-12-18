@@ -38,6 +38,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import gleam/string
 import shared/quest/prerequisite_support
 import support/client_tables
 import support/database_support
@@ -830,6 +831,132 @@ pub fn every_death_state_condition_in_the_table_is_read_test() -> Nil {
     as "type 12 is in use"
   assert line.status == Handled
     as "the coverage measure counts type 12 handled, with no unread row"
+}
+
+/// The type 56 and 77 conditions the client's Prerequisite table holds: whether entry `value`
+/// of the unit's 28-entry crowd-control table is set, and whether any entry is set
+/// (`Prerequisite.prerequisiteTypeId.56` and `.77`, `0x1404a2100` cases 56 and 77).
+pub fn every_cc_state_condition_in_the_table_is_read_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let tables = client_tables.every_table()
+  let rows = prerequisite_table.all(tables)
+  list.each([#(56, 124, 81), #(77, 9, 9)], fn(counted) {
+    let #(type_number, condition_count, row_count) = counted
+    let name = "type " <> int.to_string(type_number)
+    let holders =
+      list.filter(rows, fn(row) {
+        list.contains(prerequisite.condition_types(row:), type_number)
+      })
+    let conditions =
+      list.flat_map(holders, fn(row) {
+        list.filter(prerequisite.kept_conditions(row:), fn(condition) {
+          condition.0 == type_number
+        })
+      })
+    assert list.length(conditions) == condition_count
+      as { "the client's Prerequisite table holds the conditions of " <> name }
+    assert list.length(holders) == row_count
+      as { "the conditions of " <> name <> " sit in this many rows" }
+    let single_condition_rows =
+      list.map(holders, fn(row) {
+        let label = "Prerequisite " <> int.to_string(row.id)
+        let assert Ok(gate) =
+          prerequisite_support.from_tables(tables:, row: row.id)
+          as { label <> " loads" }
+        assert !list.contains(
+          prerequisite.unread_types(prerequisite: gate),
+          type_number,
+        )
+          as { label <> ": no condition of " <> name <> " is left undecoded" }
+        assert !list.contains(
+          prerequisite.press_unread_types(prerequisite: gate),
+          type_number,
+        )
+          as { label <> ": a press can check every condition of " <> name }
+        // A row of that one condition alone is decided by the states the unit holds.
+        case row.flags, prerequisite.kept_conditions(row:) {
+          0, [#(found, comparison, _, value)] if found == type_number -> {
+            case type_number {
+              56 -> {
+                assert value < 28
+                  as { label <> ": a value of 56 in the table is below 28" }
+              }
+              _ -> Nil
+            }
+            list.each([[], [value], [0, 5, 27]], fn(held) {
+              decided_by_the_states(
+                gate:,
+                label:,
+                type_number:,
+                comparison:,
+                value:,
+                held:,
+              )
+            })
+            True
+          }
+          _, _ -> False
+        }
+      })
+    assert list.count(single_condition_rows, fn(checked) { checked }) > 0
+      as {
+        "some rows hold one condition of "
+        <> name
+        <> " alone with flags 0, each decided by the states"
+      }
+    let assert Measured(types:, ..) = coverage_support.measured("Prerequisites")
+      as "the Prerequisites engine's source is a table"
+    let assert Ok(line) =
+      list.find(types, fn(line) { line.type_number == type_number })
+      as { name <> " is in use" }
+    assert line.status == Handled
+      as {
+        "the coverage measure counts " <> name <> " handled, with no unread row"
+      }
+  })
+}
+
+/// The verdict of a gate of one condition of type 56 or 77 for a unit that holds these state
+/// numbers: for type 56 whether entry `value` is held, for type 77 whether any is, by
+/// comparison 1 (set) or 2 (not set), any other failing.
+fn decided_by_the_states(
+  gate gate: prerequisite.Prerequisite,
+  label label: String,
+  type_number type_number: Int,
+  comparison comparison: Int,
+  value value: Int,
+  held held: List(Int),
+) -> Nil {
+  let subject =
+    prerequisite.Subject(
+      ..prerequisite_support.holding(held: [], second_unit: None),
+      cc_states: Some(held),
+    )
+  let set = case type_number {
+    56 -> list.contains(held, value)
+    _ -> held != []
+  }
+  let expected = case comparison {
+    1 -> set
+    2 -> !set
+    _ -> False
+  }
+  assert prerequisite.check(prerequisite: gate, subject:)
+    == case expected {
+      True -> prerequisite.Passes
+      False -> prerequisite.Fails
+    }
+    as {
+      label
+      <> " for the states "
+      <> string.inspect(held)
+      <> ": comparison "
+      <> int.to_string(comparison)
+      <> " against "
+      <> int.to_string(value)
+    }
 }
 
 /// The verdict of a gate of one type 12 condition for a unit that is `dead` or alive: the

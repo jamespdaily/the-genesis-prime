@@ -48,6 +48,7 @@ pub fn a_decoded_type_reads_test() -> Nil {
   // 1 the unit's level, 177 its level without the override (`0x1404a2100` case 0xb1), 15 and 59 and 129 the casts held on a unit, 179 the unit's difficulty,
   // 19 the tier the player holds in a tradeskill (`0x14049f0f0`), 44 the first unit's
   // membership in a TargetGroup (`0x14049ee40`).
+  // 56 and 77 the crowd-control states the unit holds (`0x1404a2100` cases 56 and 77),
   // 27, 30, 76, 142, 167, 193 and 203 the stub slot `0x140001ba0` that fails, 295 a constant answer.
   [
     1,
@@ -57,8 +58,10 @@ pub fn a_decoded_type_reads_test() -> Nil {
     27,
     30,
     44,
+    56,
     59,
     76,
+    77,
     129,
     142,
     167,
@@ -96,12 +99,37 @@ pub fn death_state_is_an_own_state_reading_test() -> Nil {
     as "a creature checks a gate of type 12 from its own state"
 }
 
+pub fn cc_state_is_a_unit_state_reading_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Types 56 and 77 read the unit's own 28-entry crowd-control table (`0x1404a2100` cases 56
+  // and 77, `0x14045d440.count`), so a gate on one is held by a creature and by the caster's
+  // picture of a player or a creature, and the record leaves no question open for it.
+  list.each([56, 77], fn(type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
+    assert prerequisite.is_read(type_id:)
+      as { label <> " is decoded by the server" }
+    assert prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
+      == Reads
+      as { label <> " is decoded, so its reading is not an open question" }
+    let gate =
+      prerequisite_support.single(id: 1, condition: #(type_id, 1, 0, 0))
+    assert prerequisite.unread_on_a_struck_unit(prerequisite: gate) == []
+      as {
+        label
+        <> ": the caster's picture of a player or a creature holds its states, so nothing of it is left unread"
+      }
+    assert prerequisite.unread_on_a_player(prerequisite: gate) == []
+      as { label <> ": it is read for a player the caster heals" }
+    assert prerequisite.checked_by_creature(prerequisite: gate)
+      as { label <> ": a creature checks a gate of it from its own state" }
+  })
+}
+
 pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> Nil {
   use <- owned_test.run(5000)
   // 61, 67 and 117: the client's read of the player's path mission count, path mission
-  // completion and public event (2026-12-05) settled each; the server holds none. 56 and 77:
-  // the client's read of the count of effects holding a crowd-control state (2026-12-18).
-  [56, 61, 67, 77, 117]
+  // completion and public event (2026-12-05) settled each; the server holds none.
+  [61, 67, 117]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)

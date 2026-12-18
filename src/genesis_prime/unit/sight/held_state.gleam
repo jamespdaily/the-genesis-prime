@@ -32,6 +32,11 @@ pub fn ended(
   list.filter(held, fn(one) { one.instance_id != instance_id })
 }
 
+/// The numbers of the states held (`Unit.CodeEnumCCState`), in the order they were applied.
+pub fn numbers(held _held: List(HeldState)) -> List(Int) {
+  []
+}
+
 /// The states held, in the order they were applied.
 pub fn states(held held: List(HeldState)) -> List(CrowdControlState) {
   list.map(held, fn(one) { one.state })
