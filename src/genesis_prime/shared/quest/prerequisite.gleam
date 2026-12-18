@@ -78,6 +78,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
+import gleam/set.{type Set}
 import gleam/string
 import gleam_community/maths
 
@@ -581,6 +582,9 @@ pub type Checker {
     /// 0x00AE and 0x00AF and nothing else (`achievement_book.view`). `None` is a check with no
     /// copy of them, whose conditions on an achievement are not read.
     achievements: Option(Dict(Int, AchievementEntry)),
+    /// The GenericUnlockEntry ids the account holds: what type 245 reads (`0x1404a1790`). `None`
+    /// is a check with no copy of them, whose conditions of type 245 are not read.
+    generic_unlocks: Option(Set(Int)),
   )
 }
 
