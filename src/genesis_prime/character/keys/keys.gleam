@@ -24,7 +24,6 @@ import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
 import gleam/set
-import gleam/string
 
 /// What the rule leaves of the client's rules.
 pub fn gaps() -> List(gap.Entry) {
@@ -120,22 +119,30 @@ fn binding(stored stored: store.KeyBinding) -> Result(KeyBinding, Nil) {
   }
 }
 
-/// Why a save is refused: it names an action no InputAction row holds, or one action twice.
+/// Why a save is refused.
+type Refusal {
+  /// The save names an action no InputAction row holds.
+  UnknownAction(action_id: Int)
+  /// The save names one action twice.
+  NamedTwice
+}
+
+/// Whether a save names an action no InputAction row holds, or one action twice.
 fn refusal(
   bindings bindings: List(KeyBinding),
   tables tables: table_store.Tables,
-) -> Result(Nil, String) {
+) -> Result(Nil, Refusal) {
   let ids = list.map(bindings, fn(binding) { binding.action_id })
   case
     list.find(ids, fn(id) {
       input_action.get(tables:, id: InputActionId(value: id)) == Error(Nil)
     })
   {
-    Ok(id) -> Error("action " <> int.to_string(id) <> " is no InputAction row")
+    Ok(id) -> Error(UnknownAction(action_id: id))
     Error(Nil) ->
       case set.size(set.from_list(ids)) == list.length(ids) {
         True -> Ok(Nil)
-        False -> Error("an action is named twice")
+        False -> Error(NamedTwice)
       }
   }
 }
@@ -177,7 +184,14 @@ pub fn plan(
           )
         Ok(scope) ->
           case refusal(bindings: message.bindings, tables:) {
-            Error(reason) -> refused("a key set is saved, but " <> reason)
+            Error(UnknownAction(action_id:)) ->
+              refused(
+                "a key set is saved with the action "
+                <> int.to_string(action_id)
+                <> ", which is no InputAction row",
+              )
+            Error(NamedTwice) ->
+              refused("a key set is saved that names one action twice")
             Ok(Nil) ->
               Save(
                 request: store.KeySets(request: store.SaveKeySet(
@@ -247,7 +261,9 @@ pub fn loaded(
           ),
         ]
       }
-    other -> [Log(level: LogWarning, text: unexpected(answer: other))]
+    store.KeySetSaved | store.KeySetNotHeld | store.KeySetRefused(..) -> [
+      Log(level: LogWarning, text: unexpected(answer:)),
+    ]
   }
 }
 
@@ -255,7 +271,9 @@ pub fn loaded(
 pub fn saved(answer answer: store.KeySetsAnswer) -> List(Effect) {
   case answer {
     store.KeySetSaved -> [Log(level: LogDebug, text: "a key set was saved")]
-    other -> [Log(level: LogWarning, text: unexpected(answer: other))]
+    store.KeySetLoaded(..) | store.KeySetNotHeld | store.KeySetRefused(..) -> [
+      Log(level: LogWarning, text: unexpected(answer:)),
+    ]
   }
 }
 
@@ -266,6 +284,7 @@ fn unexpected(answer answer: store.KeySetsAnswer) -> String {
       "a key set was not saved: another login holds the character"
     store.KeySetRefused(constraint:) ->
       "a key set was not saved: the database refused it by " <> constraint
-    other -> "an unexpected key set answer: " <> string.inspect(other)
+    store.KeySetLoaded(..) -> "a key set was answered where a save was asked"
+    store.KeySetSaved -> "a key set was saved where a load was asked"
   }
 }
