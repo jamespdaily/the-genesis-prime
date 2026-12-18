@@ -855,6 +855,23 @@ pub fn ring_slot(index index: Int) -> #(Float, Float, Float) {
   )
 }
 
+/// The places the 0x262s among the frames create a player at.
+pub fn players_placed(
+  frames frames: List(Frame),
+) -> List(#(Float, Float, Float)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == 0x0262 {
+      False -> Error(Nil)
+      True ->
+        case game_client.created_unit(body: frame.body) {
+          Ok(game_client.PlayerCreated(unit:)) ->
+            Ok(game_client.placed_at(unit:))
+          _ -> Error(Nil)
+        }
+    }
+  })
+}
+
 pub fn is_near(
   left left: #(Float, Float, Float),
   right right: #(Float, Float, Float),

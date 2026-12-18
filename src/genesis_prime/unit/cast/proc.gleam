@@ -204,17 +204,17 @@ import genesis_prime/unit/cast/state.{
   type Holder, type Live, type ProcHold, type StandingKey, type State,
   type Struck, Activated, Aside, Bound, Broadcast, CancelTimer,
   CasterChangeEnding, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
-  ChargeStep, CooldownEnding, CooldownModifierEnds, CooldownModifierStarts,
-  Crafted, CreatureControlsEnd, CreatureDespawns, CreatureHoldsUnitStates,
-  Deflected, FindProxyTickUnits, Finish, ForcedMoveStart, ForcedMoveStarts, Gain,
-  Go, Heal, HeldChange, HeldProc, Hit, HitCaster, HitCreature, HitOtherPlayer,
-  HitPlayer, Immune, Log, Look, ModifierEnd, ModifierStart, NodesEnd,
-  OtherPlayerCastWent, OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay,
-  PlayerChangeEnd, ProcDue, ProcHold, QuestAdvanceDue, QuestAdvanced, Recalled,
-  RepeatHeld, RestrictionEnd, Send, SendLogged, ShortcutCast, StartChild,
-  StartHeld, StartTimer, State, StateEnd, StealthChanged, Strike,
-  TargetChangeEnds, TargetChangeStarts, TargetModifierStart, Tick, TickStrike,
-  WindowEnd,
+  ChargeStep, Completed, CooldownEnding, CooldownModifierEnds,
+  CooldownModifierStarts, CreatureControlsEnd, CreatureDespawns,
+  CreatureHoldsUnitStates, Deflected, FindProxyTickUnits, Finish,
+  ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal, HeldChange, HeldProc, Hit,
+  HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log, Look,
+  ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
+  OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
+  ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
+  SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
+  StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
+  TargetModifierStart, Tick, TickStrike, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/proc
@@ -294,8 +294,7 @@ pub fn heals_landed(
       | CreatureHoldsUnitStates(..)
       | Activated(..)
       | Bound(..)
-      | Recalled(..)
-      | Crafted(..)
+      | Completed(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> []
@@ -342,8 +341,7 @@ pub fn resources_spent(
       | CreatureHoldsUnitStates(..)
       | Activated(..)
       | Bound(..)
-      | Recalled(..)
-      | Crafted(..)
+      | Completed(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> Error(Nil)

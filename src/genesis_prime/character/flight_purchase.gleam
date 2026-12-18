@@ -26,6 +26,7 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/taxi_node.{type TaxiNode}
 import genesis_prime/data/table/taxi_route.{type TaxiRoute}
+import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import gleam/float
 import gleam/int
@@ -251,7 +252,7 @@ fn allowed(
       list.index_map(ends, fn(node, index) { #(node, index == last_index) })
       |> list.try_each(fn(end) {
         let #(node, is_last) = end
-        case is_last || taxi_unlock.faction_fits(node:, faction:) {
+        case is_last || taxi_access.faction_fits(node:, faction:) {
           False -> Error(NodeOfOtherFaction(node_id: node.id))
           True ->
             case is_last && last_open_unchecked || open(node) {

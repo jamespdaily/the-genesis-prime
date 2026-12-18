@@ -117,6 +117,7 @@ import genesis_prime/data/message/quest_retry
 import genesis_prime/data/message/quest_track
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request
+import genesis_prime/data/message/rapid_transport_request
 import genesis_prime/data/message/rename_character
 import genesis_prime/data/message/replay_level_up
 import genesis_prime/data/message/reward_rotation_request
@@ -179,6 +180,9 @@ pub type Feature {
   /// The press of a recall button of the Stuck window, the client's cast of the recall spell
   /// (genesis_prime/unit/cast/cast `recall`).
   Recall
+  /// The press of a rapid transport to a taxi node, the client's cast of the transport spell
+  /// (genesis_prime/unit/cast/cast `rapid_transport`).
+  RapidTransport
   /// The press of Craft for a plain recipe at a station, the client's cast of the craft spell
   /// (genesis_prime/unit/cast/cast `craft`).
   Craft
@@ -519,6 +523,14 @@ const table = [
     [AtWorld],
   ),
   Row(stuck_recall.message_id, InsideWorldMessage, Recall, Unit, [], [AtWorld]),
+  Row(
+    rapid_transport_request.message_id,
+    InsideWorldMessage,
+    RapidTransport,
+    Unit,
+    [],
+    [AtWorld],
+  ),
   Row(
     tradeskill_craft.message_id,
     InsideWorldMessage,

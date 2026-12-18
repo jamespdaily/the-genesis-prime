@@ -148,6 +148,9 @@ import genesis_prime/data/message/quest_retry.{type QuestRetry}
 import genesis_prime/data/message/quest_track.{type QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
+import genesis_prime/data/message/rapid_transport_request.{
+  type RapidTransportRequest,
+}
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
@@ -311,6 +314,7 @@ pub type ClientMessage {
   PlayerReport(message: PlayerReport)
   RandomRollRequest(message: RandomRollRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
+  RapidTransportRequest(message: RapidTransportRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -642,6 +646,13 @@ pub fn decode(
         flight_purchase_request.decode,
         FlightPurchaseRequest,
       )
+    0x0141 ->
+      decoded(
+        body,
+        message_id,
+        rapid_transport_request.decode,
+        RapidTransportRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -781,6 +792,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     PlayerReport(message:) -> player_report.encode(message)
     RandomRollRequest(message:) -> random_roll_request.encode(message)
     FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
+    RapidTransportRequest(message:) -> rapid_transport_request.encode(message)
   }
 }
 
@@ -911,6 +923,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     PlayerReport(..) -> player_report.message_id
     RandomRollRequest(..) -> random_roll_request.message_id
     FlightPurchaseRequest(..) -> flight_purchase_request.message_id
+    RapidTransportRequest(..) -> rapid_transport_request.message_id
   }
 }
 
@@ -1041,6 +1054,7 @@ pub fn name(message: ClientMessage) -> String {
     PlayerReport(..) -> "player_report"
     RandomRollRequest(..) -> "random_roll_request"
     FlightPurchaseRequest(..) -> "flight_purchase_request"
+    RapidTransportRequest(..) -> "rapid_transport_request"
   }
 }
 

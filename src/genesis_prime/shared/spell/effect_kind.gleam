@@ -143,6 +143,10 @@ pub type Kind {
   /// is read (`is_read`), no row is read by its aim (`is_row_read`), and the plan reads a row
   /// by its spell (genesis_prime/shared/spell/spell_plan `kind_reading`).
   Teleport
+  /// A RapidTransport effect (139): the move to a taxi node (`Spell4Effects.effectType.139`).
+  /// Only the transport spells' rows (`rapid_transport.plays`) are played, by the rapid
+  /// transport cast, to the node its press named; a row of any other spell is not read.
+  RapidTransport
   /// A ModifyAbilityCharges effect (90): `dataBits00` names the Spell4Base, `dataBits01` the
   /// number of charges and `dataBits02` not 0 a lasting bonus; 0 gives the charges once
   /// (`Spell4Effects.effectType.90`, `opcode.0x914`, client apply `0x1405da480`).
@@ -193,6 +197,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     90 -> ChargeChange
     38 -> GiveSchematic
     65 -> Teleport
+    139 -> RapidTransport
     other -> Unread(effect_type: other)
   }
 }
@@ -231,7 +236,8 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | NpcExecutionDelay
     | QuestAdvance
     | ChargeChange
-    | Teleport -> True
+    | Teleport
+    | RapidTransport -> True
     Immunity | SummonPet | GiveSchematic | Unread(..) -> False
   }
 }
@@ -240,7 +246,9 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
 /// Teleport, which only the Stuck window's recall plays (a creature's activate spell or an
 /// item's spell with a Teleport row moves nobody).
 pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
-  is_read(effect_type:) && kind_of(effect_type:) != Teleport
+  is_read(effect_type:)
+  && kind_of(effect_type:) != Teleport
+  && kind_of(effect_type:) != RapidTransport
 }
 
 /// Whether a row of the effect type with these `targetFlags` is read: every row of a
@@ -289,7 +297,12 @@ pub fn is_row_read(
     | ItemVisualSwap
     | RavelSignal
     | Activate -> True
-    Immunity | SummonPet | GiveSchematic | Teleport | Unread(..) -> False
+    Immunity
+    | SummonPet
+    | GiveSchematic
+    | Teleport
+    | RapidTransport
+    | Unread(..) -> False
   }
 }
 

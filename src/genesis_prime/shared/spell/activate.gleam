@@ -64,6 +64,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells.{type Recalls}
 import genesis_prime/shared/spell/spell_plan.{type Limits, type Spell, Limits}
 import gleam/bool
@@ -294,6 +295,9 @@ pub type Activations {
     /// dataint0) and of the Recall Ability item (GameFormula 777's), planned among `spells`
     /// (`recall_spells`).
     recalls: Recalls,
+    /// The Spell4 of the rapid transport (GameFormula 1307's dataint0) and of its token's
+    /// (dataint01), planned among `spells` (`rapid_transport`).
+    transport: rapid_transport.Spells,
   )
 }
 
@@ -317,7 +321,7 @@ pub fn derivation() -> table_store.Derivation {
         NoCraftSpellFormula ->
           "the table GameFormula has no row "
           <> int.to_string(craft_spell_formula)
-        NoRecallFormula(formula:) ->
+        NoRecallFormula(formula:) | NoTransportFormula(formula:) ->
           "the table GameFormula has no row " <> int.to_string(formula)
         PrerequisiteNotLoaded(error:) -> spell_plan.describe(error:)
         LinkOrItemPrerequisiteNotLoaded(error:) ->
@@ -333,6 +337,7 @@ type BuildError {
   NoBindSpellFormula
   NoCraftSpellFormula
   NoRecallFormula(formula: Int)
+  NoTransportFormula(formula: Int)
   PrerequisiteNotLoaded(error: spell_plan.PlanError)
   LinkOrItemPrerequisiteNotLoaded(error: prerequisite.LoadError)
 }
@@ -401,6 +406,10 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     recall_spells.recalls_of(tables:)
     |> result.map_error(fn(formula) { NoRecallFormula(formula:) }),
   )
+  use transport <- result.try(
+    rapid_transport.spells_of(tables:)
+    |> result.map_error(fn(formula) { NoTransportFormula(formula:) }),
+  )
   let columns =
     creature2.all(tables)
     |> list.flat_map(fn(row) { creature_of(row:).columns })
@@ -453,6 +462,7 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
     craft_spell:,
     bind_points: bind_points_of(tables:),
     recalls:,
+    transport:,
   ))
 }
 
@@ -467,7 +477,7 @@ fn bind_points_of(tables tables: table_store.Tables) -> Dict(Int, BindPoint) {
 }
 
 /// The spells an activate cast can name: the default spell, the bind spell and the craft spell (when
-/// the tables hold their GameFormula rows), the recall spells (`recall_spells.spell_ids`), the spells in a creature's activate columns and the spells an item
+/// the tables hold their GameFormula rows), the two rapid transport spells (`rapid_transport`), the recall spells (`recall_spells.spell_ids`), the spells in a creature's activate columns and the spells an item
 /// casts when used that hold an Activate or a QuestAdvanceObjective row. These are the spells `planned_rows` reads
 /// and whose despawn rows the activate cast drops (`drops_despawn`).
 pub fn activated_spell_ids(
@@ -486,11 +496,16 @@ pub fn activated_spell_ids(
     game_formula.get(tables:, id: GameFormulaId(craft_spell_formula))
     |> result.map(fn(row) { row.dataint0 })
     |> result.unwrap(0)
+  let transport =
+    rapid_transport.spells_of(tables:)
+    |> result.map(fn(spells) { [spells.plain, spells.token] })
+    |> result.unwrap([])
   [
     default_spell,
     bind_spell,
     craft_spell,
     ..list.flatten([
+      transport,
       recall_spells.spell_ids(tables:),
       list.flat_map(creature2.all(tables), fn(row) {
         list.map(creature_of(row:).columns, fn(column) { column.spell4_id })

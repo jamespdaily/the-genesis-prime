@@ -182,6 +182,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
@@ -254,7 +255,9 @@ import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/cast_refusal
 import genesis_prime/shared/spell/craft_spell
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy.{
@@ -491,6 +494,7 @@ fn sent_by(
     | character_message.Learn(from:, ..)
     | character_message.Bind(from:, ..)
     | character_message.Recall(from:, ..)
+    | character_message.RapidTransport(from:, ..)
     | character_message.Craft(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
@@ -598,6 +602,27 @@ fn taken(
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
         True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
+      }
+    character_message.RapidTransport(
+      from:,
+      ride:,
+      client_cast_id:,
+      spell4_id:,
+      health:,
+      alive:,
+    ) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a rapid transport")
+        True ->
+          rapid_transport_taken(
+            state:,
+            rules:,
+            ride:,
+            client_cast_id:,
+            spell4_id:,
+            health:,
+            alive:,
+          )
       }
     character_message.Craft(from:, station:, schematic:, count:, facts:) ->
       case from == state.unit {
@@ -1155,8 +1180,8 @@ fn read_store(
         looter_unit_id:,
         answer:,
       )
-    character_ask.ReadPayingFare(route_ids:, fare:, answer:) ->
-      fare_paid_answered(state:, route_ids:, fare:, answer:)
+    character_ask.ReadPayingFare(fare:, for:, answer:) ->
+      fare_paid_answered(state:, fare:, for:, answer:)
     character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:) ->
       spend_answered(
         state:,
@@ -4606,24 +4631,107 @@ fn flight_purchased(
           held: credits,
           after: credits - fare,
         )),
-        kind: character_ask.PayingFare(route_ids:, fare:),
+        kind: character_ask.PayingFare(
+          fare:,
+          for: character_ask.Flight(route_ids:),
+        ),
+      )
+  }
+}
+
+/// The unit ran a rapid transport cast to its last go. The ride (the node's place and the fare)
+/// was decided at the press, so the character only checks that the rider lives and holds the
+/// fare, then asks the store to set the credits to what is left, fenced by the credits held; the
+/// move follows the store's answer (`fare_paid_answered`). A rider who is dead is moved nobody
+/// and charged nothing, with one line: the client's checks read nothing of a dead rider, so that
+/// refusal is a marked server guess. A rider short of the fare is moved nobody and charged
+/// nothing either, and told the result 331 (`ServiceTokens_InsufficentFunds`) of the cast the
+/// client numbered `client_cast_id`, the result the client's own press check gives for a fare
+/// it counts unaffordable (`0x1403b1f40` case 0x8b, `CanAffordRapidTransport` `0x1404adf20`),
+/// with one line. The client checks the credits at the press alone, so credits spent during the
+/// cast are caught only at the go. That the unit has already started the transport's one-hour
+/// cooldown by then, and keeps it, is a marked server guess.
+fn rapid_transport_taken(
+  state state: State,
+  rules rules: Rules,
+  ride ride: rapid_transport.Ride,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  health health: Int,
+  alive alive: Bool,
+) -> #(State, List(Out)) {
+  let credits = currency.credits(currencies: state.currencies)
+  let node = int.to_string(ride.node_id)
+  case alive, credits >= ride.fare {
+    False, _ -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "a rapid transport to the node "
+          <> node
+          <> " moved nobody: the player is dead",
+      ),
+    ])
+    True, False -> {
+      let #(state, told) =
+        writing(state:, frames: [
+          cast_refusal.frame(
+            client_cast_id:,
+            spell4_id:,
+            result: cast_result.ServiceTokensInsufficientFunds,
+          ),
+        ])
+      #(
+        state,
+        list.append(told, [
+          Log(
+            level: LogInfo,
+            text: "a rapid transport to the node "
+              <> node
+              <> " moved nobody: the player holds "
+              <> int.to_string(credits)
+              <> " credits, short of the fare of "
+              <> int.to_string(ride.fare),
+          ),
+        ]),
+      )
+    }
+    True, True ->
+      asks_store(
+        state:,
+        request: store.Items(store.SetCurrency(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          currency_type_id: currency.credits_type,
+          held: credits,
+          after: credits - ride.fare,
+        )),
+        kind: character_ask.PayingFare(
+          fare: ride.fare,
+          for: character_ask.RapidTransport(place: ride.place, health:),
+        ),
       )
   }
 }
 
 /// The store answered the set of the credits for a fare: the total the answer holds, written to
-/// the client, and the gap of the ride logged; or the failure logged once and the credits kept.
+/// the client, then the gap of a flight's ride logged or the player moved to the rapid
+/// transport's place; or the failure logged once, the credits kept and nobody moved.
 fn fare_paid_answered(
   state state: State,
-  route_ids route_ids: List(Int),
   fare fare: Int,
+  for for: character_ask.FareFor,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let what =
-    "the payment of the flight fare of "
-    <> int.to_string(fare)
-    <> " for the routes "
-    <> string.join(list.map(route_ids, int.to_string), ", ")
+  let what = case for {
+    character_ask.Flight(route_ids:) ->
+      "the payment of the flight fare of "
+      <> int.to_string(fare)
+      <> " for the routes "
+      <> string.join(list.map(route_ids, int.to_string), ", ")
+    character_ask.RapidTransport(..) ->
+      "the payment of the rapid transport fare of " <> int.to_string(fare)
+  }
   case answer {
     store.CurrencySet(amount:) -> {
       let state =
@@ -4642,12 +4750,27 @@ fn fare_paid_answered(
             total: amount,
           ),
         ])
-      #(
-        state,
-        list.append(written, [
-          Log(level: LogInfo, text: flight_purchase.ride_gap),
-        ]),
-      )
+      case for {
+        character_ask.Flight(..) -> #(
+          state,
+          list.append(written, [
+            Log(level: LogInfo, text: flight_purchase.ride_gap),
+          ]),
+        )
+        character_ask.RapidTransport(place:, health:) -> {
+          let #(state, moved) =
+            move_taken(
+              state:,
+              move: character_message.Move(
+                place:,
+                health: Some(health),
+                told: None,
+                kind: character_message.Ordered,
+              ),
+            )
+          #(state, list.append(written, moved))
+        }
+      }
     }
     store.ItemsNotSaved as answer
     | store.SaveRefused(..) as answer

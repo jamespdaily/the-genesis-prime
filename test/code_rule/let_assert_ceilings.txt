@@ -103,7 +103,7 @@ genesis_prime/unit/movement/movement 2
 genesis_prime/unit/movement/projector 1
 genesis_prime/unit/sight/held_changes 1
 genesis_prime/unit/sight/viewers 1
-genesis_prime/unit/spell/casting 8
+genesis_prime/unit/spell/casting 7
 genesis_prime/unit/spell/item_spend 3
 genesis_prime/unit/spell/passed_in_value 2
 genesis_prime/unit/spell/strike 1

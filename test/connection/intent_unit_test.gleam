@@ -45,6 +45,7 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/recall_action.{RecallBind}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/sprint.{Sprint}
@@ -134,6 +135,7 @@ fn rows() -> List(Row) {
   let activate = CastActivate(client_cast_id: 4, target_unit_id: 9)
   let bind = CastBindPoint(client_cast_id: 5, target_unit_id: 10)
   let recall = StuckRecall(action: RecallBind, client_cast_id: 6)
+  let transport = RapidTransportRequest(taxi_node_id: 195, client_cast_id: 8)
   let craft =
     TradeskillCraft(
       client_cast_id: 7,
@@ -313,6 +315,12 @@ fn rows() -> List(Row) {
       encoded: stuck_recall.encode(recall),
       expected: unit.Recalling(recall),
       why: "0x0831 is the press of a recall button of the Stuck window",
+    ),
+    row(
+      message_id: 0x0141,
+      encoded: rapid_transport_request.encode(transport),
+      expected: unit.RapidTransporting(transport),
+      why: "0x0141 is the press of a rapid transport node of the taxi map",
     ),
     row(
       message_id: 0x0852,

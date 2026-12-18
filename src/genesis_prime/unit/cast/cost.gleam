@@ -52,13 +52,12 @@ import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/unit/cast/state.{
   type Caster, type CostRefusal, type Effect, type Paid, type State,
   type Verdict, Activated, Bound, Broadcast, CancelTimer, Caster,
-  CasterChangeEnds, CasterChangeStarts, Crafted, CreatureControlsEnd,
+  CasterChangeEnds, CasterChangeStarts, Completed, CreatureControlsEnd,
   CreatureDespawns, CreatureHoldsUnitStates, FindProxyTickUnits,
   ForcedMoveStarts, Gain, Log, NotBuilt, OtherPlayerCastWent,
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Paid, Pay, QuestAdvanced,
-  Recalled, Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged,
-  Strike, TargetChangeEnds, TargetChangeStarts, TickStrike, Unheld, Unpaid,
-  UnreadSpend,
+  Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged, Strike,
+  TargetChangeEnds, TargetChangeStarts, TickStrike, Unheld, Unpaid, UnreadSpend,
 }
 import gleam/bool
 import gleam/dict
@@ -396,8 +395,7 @@ pub fn after_payments(
         | StealthChanged(..)
         | Activated(..)
         | Bound(..)
-        | Recalled(..)
-        | Crafted(..)
+        | Completed(..)
         | ShortcutCast(..)
         | QuestAdvanced(..) -> resources
       }

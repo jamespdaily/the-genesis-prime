@@ -278,6 +278,13 @@ pub fn every_refund_field_of_the_item_record_is_named_and_traced_test() -> Nil {
     as "no gap says the window's length or its price is unread"
 }
 
+pub fn generated_codecs_are_current_and_fact_records_name_the_rapid_transport_request_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x0141, "rapid_transport_request", message_schema.ClientToServer),
+  ])
+}
+
 pub fn generated_codecs_are_current_and_every_path_field_is_named_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_codecs_current_and_facts_named([

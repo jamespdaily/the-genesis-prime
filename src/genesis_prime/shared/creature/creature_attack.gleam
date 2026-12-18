@@ -437,6 +437,7 @@ fn only_damage_and_delay(
       | effect_kind.QuestAdvance
       | effect_kind.ChargeChange
       | effect_kind.Teleport
+      | effect_kind.RapidTransport
       | effect_kind.Unread(..) ->
         Error(OtherEffectType(
           spell4_effects_id: effect.id,
