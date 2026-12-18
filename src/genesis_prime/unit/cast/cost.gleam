@@ -52,12 +52,13 @@ import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/unit/cast/state.{
   type Caster, type CostRefusal, type Effect, type Paid, type State,
   type Verdict, Activated, Bound, Broadcast, CancelTimer, Caster,
-  CasterChangeEnds, CasterChangeStarts, CreatureControlsEnd, CreatureDespawns,
-  CreatureHoldsUnitStates, FindProxyTickUnits, ForcedMoveStarts, Gain, Log,
-  NotBuilt, OtherPlayerCastWent, OtherPlayerChangeEnds, OtherPlayerChangeStarts,
-  Paid, Pay, QuestAdvanced, Recalled, Crafted, Refuse, Send, SendLogged, ShortcutCast,
-  StartTimer, StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
-  TickStrike, Unheld, Unpaid, UnreadSpend,
+  CasterChangeEnds, CasterChangeStarts, Crafted, CreatureControlsEnd,
+  CreatureDespawns, CreatureHoldsUnitStates, FindProxyTickUnits,
+  ForcedMoveStarts, Gain, Log, NotBuilt, OtherPlayerCastWent,
+  OtherPlayerChangeEnds, OtherPlayerChangeStarts, Paid, Pay, QuestAdvanced,
+  Recalled, Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged,
+  Strike, TargetChangeEnds, TargetChangeStarts, TickStrike, Unheld, Unpaid,
+  UnreadSpend,
 }
 import gleam/bool
 import gleam/dict
@@ -515,7 +516,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
-      missing: "The combat sprint (Spell4 1316, which the client's key frame starts in combat) runs the press check without the spell's TargetCast prerequisite 35864, which is of type 56 and not read (a normal press of the spell is refused as not built), and the check reads only the dead bit of its caster conditions row 1 (mask 225), not the bits with the values 32, 64 and 128.",
+      missing: "The combat sprint (Spell4 1316, which the client's key frame starts in combat) runs the press check, which reads only the dead bit of its caster conditions row 1 (mask 225), not the bits with the values 32, 64 and 128.",
     ),
     gap.Entry(
       area: "Focus",

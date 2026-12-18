@@ -123,6 +123,13 @@ pub fn refuses(state state: State, mask mask: Int) -> Bool {
   |> result.is_ok
 }
 
+/// The numbers of the states the creature holds (`Unit.CodeEnumCCState`), one for each control.
+pub fn state_numbers(state state: State) -> List(Int) {
+  list.map(state.controls, fn(control) {
+    crowd_control_state.to_value(control.state)
+  })
+}
+
 /// Whether the creature holds a state that stops it moving: one of the states in
 /// `stopped_by`, the states whose CCStates flags hold the value 2
 /// (genesis_prime/shared/spell/crowd_control `stopping_mask`).

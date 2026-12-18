@@ -52,6 +52,7 @@ import genesis_prime/data/message/unit_cc_state_ended.{
 import genesis_prime/data/message/unit_tether_anchor
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
@@ -63,6 +64,7 @@ import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -1146,6 +1148,56 @@ pub fn the_lowest_held_state_gives_the_result_test() -> Nil {
     )
   assert support.refusal_results(effects: only) == [302]
     as "Ability Restriction alone gives its own result, 302"
+}
+
+pub fn the_casters_subject_carries_the_states_its_own_casts_hold_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A cast that puts Root (2) on its caster for 2000 ms after a delay of 500: the caster holds
+  // the state from the go (`restrictions`), and its row's end ends it (`RestrictionEnd`).
+  // `0x14045d440.count`: a unit is in a state while its count is above 0; `0x14045d9c0`: a 0x880
+  // lowers it.
+  let rooting =
+    restricting_by(row: crowd_control.Row(
+      state: Root,
+      delay_ms: 500,
+      lasts: lasts.For(duration_ms: 2000),
+      armor_removed: 0,
+    ))
+  let plans = support.plans_of([rooting])
+  let #(state, pressed) = restricted(plans:)
+  let subject = cast_tick.subject_of(cast: state, caster: fighting())
+  assert subject.cc_states == Some([2])
+    as "the caster whose cast put Root on itself holds state 2"
+  let rooted = prerequisite_support.single(id: 1, condition: #(56, 1, 0, 2))
+  let snared = prerequisite_support.single(id: 2, condition: #(56, 1, 0, 21))
+  let not_rooted = prerequisite_support.single(id: 3, condition: #(56, 2, 0, 2))
+  let not_snared =
+    prerequisite_support.single(id: 4, condition: #(56, 2, 0, 21))
+  assert prerequisite.check(prerequisite: rooted, subject:)
+    == prerequisite.Passes
+    as "a gate of value 2 passes the rooted caster"
+  assert prerequisite.check(prerequisite: snared, subject:)
+    == prerequisite.Fails
+    as "a gate of value 21 fails it"
+  assert prerequisite.check(prerequisite: not_rooted, subject:)
+    == prerequisite.Fails
+    as "comparison 2 reverses the first"
+  assert prerequisite.check(prerequisite: not_snared, subject:)
+    == prerequisite.Passes
+    as "and the second"
+  let assert [#(row_end, 2500), ..] =
+    list.filter(support.started_timers(effects: pressed), fn(started) {
+      started.1 == 2500
+    })
+    as "the state ends at its delay 500 plus its duration 2000 (0x1405d6880)"
+  let #(ended, _) =
+    support.fired_raw_as(caster: fighting(), state:, timer: row_end, at: 3500)
+  let subject = cast_tick.subject_of(cast: ended, caster: fighting())
+  assert subject.cc_states == Some([])
+    as "after the row's end the caster holds no state"
+  assert prerequisite.check(prerequisite: rooted, subject:)
+    == prerequisite.Fails
+    as "and the entry is not set"
 }
 
 pub fn a_caster_aimed_state_of_any_kind_is_told_and_ends_test() -> Nil {
