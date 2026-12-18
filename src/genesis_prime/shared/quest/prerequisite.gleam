@@ -1930,7 +1930,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    61 | 67 | 117 -> column_reading.Reads
+    56 | 61 | 67 | 77 | 117 -> column_reading.Reads
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
     24 -> open("What the bit set holds")
@@ -1938,7 +1938,6 @@ pub fn prerequisite_type_reading(
       open(
         "What the list at game word 0x6f30 holds and what slot 8 of an entry returns",
       )
-    56 | 77 -> open("What the 28-entry table at the unit's word 0x2d8 holds")
     63 -> open("Which unit a VisualEffect's prerequisite is checked against")
     80 -> open("That slot 0x40 returns the current health in each unit class")
     83 -> open("What words 0xc0 and 0xc8 of the unit hold")
