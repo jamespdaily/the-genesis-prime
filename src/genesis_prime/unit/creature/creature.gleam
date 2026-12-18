@@ -1981,7 +1981,7 @@ fn creature_facts(
       now_ms:,
     )),
     caster:,
-    dead: False,
+    dead: creature_life.is_dead(life: state.life),
   )
 }
 

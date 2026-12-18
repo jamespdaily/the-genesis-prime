@@ -1729,7 +1729,7 @@ pub fn subject_of(
     ),
     difficulty: None,
     stealthed: Some(cast_state.stealthed(cast:)),
-    dead: None,
+    dead: Some(caster.dead),
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([
@@ -1817,6 +1817,7 @@ pub fn struck_subject(
           maximum: int.to_float(player.maximum_health),
         ),
       )
+      |> prerequisite.with_death(dead: !player.alive)
     Error(Nil) -> struck
   }
   case dict.get(indexes, primary_target) {

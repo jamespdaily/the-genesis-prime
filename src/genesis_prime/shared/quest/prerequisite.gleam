@@ -213,6 +213,11 @@ type Condition {
   /// (`Prerequisite.prerequisiteTypeId.177`, `0x1404a2100` case 0xb1, which
   /// reads word 0x38 and never tests word 0x3c as type 1 does).
   TrueLevel(relation: Relation, value: Int)
+  /// Type 12: whether the first unit is dead, against the value
+  /// (`Prerequisite.prerequisiteTypeId.12`, `0x1404a2100` case 12, `0x14049c800`): the
+  /// flag is 1 for a dead unit and 0 for a living one, comparison 1 passes when it equals
+  /// the value, 2 when it differs, and any other fails; the objectId is not read.
+  DeathState(comparison: Comparison, value: Int)
   /// Type 2: whether the player's race equals the value
   /// (`Prerequisite.prerequisiteTypeId.2`, `0x14049c4e0`).
   PlayerRace(comparison: Comparison, value: Int)
@@ -542,7 +547,9 @@ pub type Subject {
     /// for a creature's side, so type 116 is not read for it
     /// (genesis_prime/unit/cast/state `stealthed`).
     stealthed: Option(Bool),
-    /// Whether the subject is dead.
+    /// Whether the subject is dead, the flag type 12 reads (`Prerequisite.prerequisiteTypeId.12`,
+    /// `0x14049c800`): held by the caster, a creature and a player struck in sight; `None` for a
+    /// subject that holds no death state, so type 12 is not read for it.
     dead: Option(Bool),
     /// The caster's resource slots by slot number, which only a player's cast rule
     /// holds: `None` for a creature's side, so type 64 is not read for it. A slot
@@ -588,6 +595,12 @@ pub fn with_health(subject subject: Subject, health health: Vital) -> Subject {
     vitals: dict.insert(subject.vitals, health_vital, health),
     seen: PlaceAndHealth,
   )
+}
+
+/// The subject with the death state of a unit the caster holds a picture of, as a struck
+/// player's alive flag (`LuaUnitIsDead` `0x1406535f0` reads the same word for any unit).
+pub fn with_death(subject subject: Subject, dead dead: Bool) -> Subject {
+  Subject(..subject, dead: Some(dead))
 }
 
 /// The subject with a creature in the check, whose checklist index (the one its 0x262
@@ -736,7 +749,8 @@ pub type CreatureFacts {
     /// is not held.
     creature: Pose,
     caster: Option(Pose),
-    /// Whether it is dead.
+    /// Whether it is dead: word 0x250 is set when a creature is created with no health
+    /// (`InitUnitFromCreate` `0x140457bce`) and by `SetUnitDead` (`0x14045ec90`).
     dead: Bool,
   )
 }
@@ -773,7 +787,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     ]),
     difficulty: Some(facts.difficulty),
     stealthed: None,
-    dead: None,
+    dead: Some(facts.dead),
     resource_slots: None,
     rolls: [],
     positions: case facts.caster {
@@ -1099,6 +1113,7 @@ pub fn live_cast_of(
     | BaseFaction(..)
     | UnitLevel(..)
     | TrueLevel(..)
+    | DeathState(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1427,6 +1442,7 @@ fn condition_of(
     250 -> BaseFaction(comparison: comparison_of(comparison), value:)
     1 -> UnitLevel(relation: relation_of(code: comparison), value:)
     177 -> TrueLevel(relation: relation_of(code: comparison), value:)
+    12 -> DeathState(comparison: comparison_of(comparison), value:)
     2 -> PlayerRace(comparison: comparison_of(comparison), value:)
     3 -> UnitClass(comparison: comparison_of(comparison), value:)
     26 -> InZone(comparison: comparison_of(comparison), value:)
@@ -1530,6 +1546,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | BaseFaction(..)
     | UnitLevel(..)
     | TrueLevel(..)
+    | DeathState(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1600,6 +1617,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | BaseFaction(..)
       | UnitLevel(..)
       | TrueLevel(..)
+      | DeathState(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1672,6 +1690,7 @@ pub fn objective_links(
       | BaseFaction(..)
       | UnitLevel(..)
       | TrueLevel(..)
+      | DeathState(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1743,6 +1762,7 @@ pub fn press_unread_types(
       | BaseFaction(..)
       | UnitLevel(..)
       | TrueLevel(..)
+      | DeathState(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1838,6 +1858,7 @@ fn unread_by(
       | BaseFaction(..)
       | UnitLevel(..)
       | TrueLevel(..)
+      | DeathState(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1907,7 +1928,6 @@ pub fn prerequisite_type_reading(
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
     61 | 67 | 117 -> column_reading.Reads
-    12 -> open("What words 0x250 and 0x254 of the unit hold")
     16 ->
       open("That slot 8 of the game's world object is the current world's id")
     24 -> open("What the bit set holds")
@@ -1983,13 +2003,14 @@ pub fn unread_on_a_struck_unit(
 
 /// The PrerequisiteTypes, in the prerequisite and the rows it nests, that the caster's own
 /// check cannot read of a player in its sight it heals, each once: those of
-/// `unread_on_a_struck_unit` but the health percentage (type 40), which the caster's picture of
-/// the player holds (`of_struck`, `with_health`).
+/// `unread_on_a_struck_unit` but the health percentage (type 40) and the death state
+/// (type 12), which the caster's picture of the player holds (`of_struck`, `with_health`,
+/// `with_death`).
 pub fn unread_on_a_player(
   prerequisite prerequisite: Prerequisite,
 ) -> List(Int) {
   list.filter(unread_on_a_struck_unit(prerequisite:), fn(prerequisite_type) {
-    prerequisite_type != 40
+    prerequisite_type != 40 && prerequisite_type != 12
   })
 }
 
@@ -2026,6 +2047,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     VitalCurrent(..) -> OwnState(prerequisite_type: 73)
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
     TrueLevel(..) -> OwnState(prerequisite_type: 177)
+    DeathState(..) -> OwnState(prerequisite_type: 12)
     UnitClass(..) -> OwnState(prerequisite_type: 3)
     TargetOfLiveCast(..) -> CastsHeld(prerequisite_type: 15)
     StackCount(..) -> CastsHeld(prerequisite_type: 59)
@@ -2176,7 +2198,7 @@ fn condition_check(
 ) -> #(List(Int), Verdict) {
   case subject.seen, reads_held_state(condition:) {
     PlaceOnly, Some(prerequisite_type) -> #(rolls, NotRead(prerequisite_type:))
-    PlaceAndHealth, Some(40) ->
+    PlaceAndHealth, Some(40) | PlaceAndHealth, Some(12) ->
       condition_decided(condition:, subject:, rolls:, purpose:)
     PlaceAndHealth, Some(prerequisite_type) -> #(
       rolls,
@@ -2207,6 +2229,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     UnderGroup(..) -> Some(129)
     UnitLevel(..) -> Some(1)
     TrueLevel(..) -> Some(177)
+    DeathState(..) -> Some(12)
     UnitClass(..) -> Some(3)
     Nested(..)
     | UnderCastBy(..)
@@ -2398,6 +2421,10 @@ fn condition_decided(
         verdict_of(compare(relation:, measured: player.true_level, value:))
       None -> NotRead(prerequisite_type: 177)
     })
+    DeathState(comparison:, value:) -> #(
+      rolls,
+      death_state_verdict(comparison:, value:, subject:),
+    )
     PlayerRace(comparison:, value:) -> #(rolls, case subject.player {
       Some(player) ->
         equality_verdict(
@@ -2900,6 +2927,26 @@ fn is_under_group(subject subject: Subject, group group: Int) -> Bool {
   && list.any(subject.under, fn(held) { list.contains(held.groups, group) })
 }
 
+/// Type 12's verdict: the flag is 1 for a dead subject and 0 for a living one; comparison 1
+/// passes when it equals the value, 2 when it differs, any other fails, and a subject that
+/// holds no death state is `NotRead(12)` (`Prerequisite.prerequisiteTypeId.12`).
+fn death_state_verdict(
+  comparison comparison: Comparison,
+  value value: Int,
+  subject subject: Subject,
+) -> Verdict {
+  case subject.dead {
+    None -> NotRead(prerequisite_type: 12)
+    Some(dead) -> {
+      let flag = case dead {
+        True -> 1
+        False -> 0
+      }
+      equality_verdict(comparison:, equal: flag == value)
+    }
+  }
+}
+
 /// Type 116's verdict: comparison 1 passes for a stealthed subject and 2 for one that is
 /// not, any other fails, and a subject that holds no stealth is `NotRead(116)`
 /// (`Prerequisite.prerequisiteTypeId.116`).
@@ -3143,6 +3190,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "the casts of every other caster on a creature or on a player a bag press named (types 15, 59 and 129): the check of a creature a player struck, and of the player a press named, leaves them unread",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "a creature's gate on type 12 that needs a dead unit (value 1) is met by no creature: the server reads a creature's gate only for a living creature, and refuses a strike on a corpse as dead before any gate",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "a unit of type 23 (a ghost) that is not a dead player's own, which the client's check of type 12 counts as dead: the server holds one dead flag for each player and none for another unit",
     ),
   ]
 }
