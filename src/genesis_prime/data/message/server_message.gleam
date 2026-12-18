@@ -131,6 +131,7 @@ import genesis_prime/data/message/housing_plots.{type HousingPlots}
 import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
+import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
@@ -381,6 +382,7 @@ pub type ServerMessage {
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
+  InputKeySet(message: InputKeySet)
   UnitDialogOpen(message: UnitDialogOpen)
   VendorItems(message: VendorItems)
   BuybackList(message: BuybackList)
@@ -771,6 +773,7 @@ pub fn decode(
     0x01B3 ->
       decoded(body, message_id, resurrection_window.decode, ResurrectionWindow)
     0x0247 -> decoded(body, message_id, combat_log.decode, CombatLog)
+    0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
     0x0357 -> decoded(body, message_id, unit_dialog_open.decode, UnitDialogOpen)
     0x090B -> decoded(body, message_id, vendor_items.decode, VendorItems)
     0x00BC -> decoded(body, message_id, buyback_list.decode, BuybackList)
@@ -1090,6 +1093,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
+    InputKeySet(..) -> "input_key_set"
     UnitDialogOpen(..) -> "unit_dialog_open"
     VendorItems(..) -> "vendor_items"
     BuybackList(..) -> "buyback_list"

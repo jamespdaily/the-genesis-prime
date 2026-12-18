@@ -53,6 +53,7 @@ import genesis_prime/data/table/housing_neighborhood_info
 import genesis_prime/data/table/housing_plot_info
 import genesis_prime/data/table/housing_plug_item
 import genesis_prime/data/table/housing_property_info
+import genesis_prime/data/table/input_action
 import genesis_prime/data/table/instance_portal
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item2_category
@@ -256,6 +257,7 @@ import genesis_prime/root/table_loader/requirement
 ///   and whether its faction fits (genesis_prime/character/taxi_unlock).
 /// - TaxiRoute: the route each id of a flight purchase names (genesis_prime/character/flight_purchase).
 /// - WorldLocation2: the start places (genesis_prime/data/world/start_place).
+/// - InputAction: the actions a key set may bind (genesis_prime/character/keys/keys).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
 pub fn entries() -> List(store.Entry) {
   [
@@ -306,6 +308,7 @@ pub fn entries() -> List(store.Entry) {
     housing_plot_info.entry(),
     housing_plug_item.entry(),
     housing_property_info.entry(),
+    input_action.entry(),
     instance_portal.entry(),
     item2.entry(),
     item2_category.entry(),

@@ -359,12 +359,6 @@ pub fn recorded() -> List(Recorded) {
       seen_in: "2026-11-04-combat",
     ),
     Recorded(
-      message_id: 0x0570,
-      body: <<0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00>>,
-      what: "the key set 0",
-      seen_in: "2026-11-05-main",
-    ),
-    Recorded(
       message_id: 0x03ED,
       body: <<>>,
       what: "an empty body",

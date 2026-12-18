@@ -5,7 +5,7 @@
 ////
 //// ```
 //// 0x23C, 0x240, 0x23F, 0x23E, 0x23D, 0x241 ─▶ take ─▶ Ok(Nil), nothing logged, nothing sent
-//// 0x12B, 0x180, 0x3ED, 0x3EC, 0x269, 0x18F, 0x570 ─▶ take ─▶ Ok(Nil), nothing logged, nothing sent
+//// 0x12B, 0x180, 0x3ED, 0x3EC, 0x269, 0x18F ─▶ take ─▶ Ok(Nil), nothing logged, nothing sent
 //// a body the client's reader refuses, or a value its senders never write ─▶ Error(Refusal)
 //// ```
 ////
@@ -16,7 +16,7 @@
 //// - **0x241** is the client's activity signal on its realm-select and
 ////   character-select connection, which has no reader for an answer
 ////   (`opcode.0x241`).
-//// - **The requests** 0x180, 0x3ED, 0x3EC, 0x269, 0x18F and 0x570 are taken
+//// - **The requests** 0x180, 0x3ED, 0x3EC, 0x269 and 0x18F are taken
 ////   without the reply they ask for: the coverage measure's messages checklist lists
 ////   the reply each waits for.
 //// - **0x23D's event text** is refused when it has more UTF-16 units than GameFormula
@@ -29,8 +29,6 @@
 ////   read and not checked (`gaps`).
 //// - **0x0180's profile** is read and not checked: what a value means is not
 ////   read, and no scanbot is made to compare it with (`opcode.0x180`).
-//// - **0x0570's key set id** is read and not checked: the player's key sets
-////   are not kept, so no id can be compared with one (`opcode.0x570`).
 //// - **0x12B's type** is 0 (the input flags) or 1 (the shared-challenge
 ////   preference): the senders write no other (`opcode.0x12b`).
 //// - **A signed 32-bit field of 0x23C** is read as unsigned 32 bits: the bits
@@ -48,7 +46,6 @@ import genesis_prime/data/message/group_leave
 import genesis_prime/data/message/group_promote
 import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
-import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
 import genesis_prime/data/message/own_commodity_orders_request
@@ -88,7 +85,6 @@ pub type Report {
   )
   CreddExchange(request: credd_exchange_request.CreddExchangeRequest)
   Trade(cancel: trade_cancel.TradeCancel)
-  InputKeySet(request: input_key_set_request.InputKeySetRequest)
   Group(request: GroupRequest)
 }
 
@@ -147,7 +143,6 @@ pub fn take(
     | OwnCommodityOrders(..)
     | CreddExchange(..)
     | Trade(..)
-    | InputKeySet(..)
     | Group(..) -> Ok(Nil)
   }
 }

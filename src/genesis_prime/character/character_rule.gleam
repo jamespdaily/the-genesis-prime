@@ -144,6 +144,7 @@ import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/item/wearer
+import genesis_prime/character/keys/keys
 import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
@@ -167,8 +168,8 @@ import genesis_prime/character/reward/contract_track.{
 }
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
-import genesis_prime/character/support/report
 import genesis_prime/character/roll/roll
+import genesis_prime/character/support/report
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
@@ -539,6 +540,7 @@ fn sent_by(
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
     | character_message.ReportAsked(..)
+    | character_message.KeysAsked(..)
     | character_message.Presence(..) -> None
   }
 }
@@ -749,7 +751,9 @@ fn taken(
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->
       mail_asked(state:, rules:, asked:, own_realm:)
-    character_message.ReportAsked(asked:) -> report_asked(state:, rules:, asked:)
+    character_message.ReportAsked(asked:) ->
+      report_asked(state:, rules:, asked:)
+    character_message.KeysAsked(asked:) -> keys_asked(state:, rules:, asked:)
     character_message.MailEntered(own_realm:) ->
       asks_store(
         state:,
@@ -1232,6 +1236,12 @@ fn read_store(
       )
     character_ask.ReadReportSaved(answer:) ->
       report_told(state:, effects: report.saved(answer:))
+    character_ask.ReadKeySetLoaded(set_id:, answer:) ->
+      keys_told(state:, effects: keys.loaded(set_id:, answer:))
+    character_ask.ReadKeySetSaved(answer:) ->
+      keys_told(state:, effects: keys.saved(answer:))
+    character_ask.ReadKeySetKindSaved(kind:, answer:) ->
+      key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
@@ -1589,6 +1599,75 @@ fn report_told(
   )
 }
 
+/// The client asked for a key set, saved one or chose the set it uses. A refusal is logged at
+/// once with no ask, and the client expects no answer to it; a request that passes asks the store,
+/// and the load's answer is the 0x056F the client is sent.
+fn keys_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: keys.Asked,
+) -> #(State, List(Out)) {
+  case
+    keys.plan(
+      asked:,
+      tables: rules.tables,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+    )
+  {
+    keys.Settled(effects:) -> keys_told(state:, effects:)
+    keys.Load(set_id:, request:) ->
+      asks_store(state:, request:, kind: character_ask.LoadingKeySet(set_id:))
+    keys.Save(request:) ->
+      asks_store(state:, request:, kind: character_ask.SavingKeySet)
+    keys.Choose(kind:, request:) ->
+      asks_store(state:, request:, kind: character_ask.SavingKeySetKind(kind:))
+  }
+}
+
+/// The log lines and the frames of the key bindings rule's effects, in that order.
+fn keys_told(
+  state state: State,
+  effects effects: List(keys.Effect),
+) -> #(State, List(Out)) {
+  let logs =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        keys.Log(level:, text:) -> Ok(Log(level:, text:))
+        keys.Send(..) -> Error(Nil)
+      }
+    })
+  let frames =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        keys.Send(frame:) -> Ok(frame)
+        keys.Log(..) -> Error(Nil)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.append(logs, written))
+}
+
+/// The store's answer to the save of the kind of key set the client chose: a kind saved is the
+/// kind the character holds, any other answer is logged and changes nothing.
+fn key_set_kind_saved(
+  state state: State,
+  kind kind: Int,
+  answer answer: store.KeySetsAnswer,
+) -> #(State, List(Out)) {
+  let held = case answer {
+    store.KeySetSaved ->
+      State(
+        ..state,
+        loaded: store.Character(..state.loaded, input_key_set: kind),
+      )
+    store.KeySetLoaded(..) | store.KeySetNotHeld | store.KeySetRefused(..) ->
+      state
+  }
+  keys_told(state: held, effects: keys.saved(answer:))
+}
+
 /// The store's answer to the find of a name. The ask ends here: a refusal is told, and a character
 /// found is written, which is the one more ask the request makes (no path asks a third time).
 fn friendship_found(
@@ -1874,6 +1953,9 @@ fn read_map(
     | character_ask.OpeningMail
     | character_ask.DeletingMail(..)
     | character_ask.SavingReport
+    | character_ask.LoadingKeySet(..)
+    | character_ask.SavingKeySet
+    | character_ask.SavingKeySetKind(..)
     | character_ask.Accepting(..)
     | character_ask.Settling
     | character_ask.Loading ->
@@ -2386,6 +2468,8 @@ fn forwarded(
       panic as "the mail request is the character's own and is not forwarded by the unit"
     intent_character.Report(..) ->
       panic as "the report request is the character's own and is not forwarded by the unit"
+    intent_character.Keys(..) ->
+      panic as "the key bindings request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
     intent_character.TitleShowRequest(..) ->

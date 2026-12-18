@@ -19,6 +19,7 @@ import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
@@ -53,6 +54,9 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 }
 import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
+import genesis_prime/data/message/input_key_set.{InputKeySet}
+import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
+import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
@@ -510,6 +514,37 @@ fn rows() -> List(Row) {
       character.Report(asked: report.Suggests(message: suggestion)),
       Refused,
       "0x0833, a suggestion",
+    ),
+    Row(
+      0x0570,
+      bit_stream.must(
+        InputKeySetRequest(key_set_id: 0),
+        input_key_set_request.encode,
+      ),
+      character.Keys(
+        asked: keys.Requests(message: InputKeySetRequest(key_set_id: 0)),
+      ),
+      Refused,
+      "0x0570, the request of the account's key set",
+    ),
+    Row(
+      0x056F,
+      bit_stream.must(
+        InputKeySet(bindings: [], key_set_id: 0),
+        input_key_set.encode,
+      ),
+      character.Keys(
+        asked: keys.Saves(message: InputKeySet(bindings: [], key_set_id: 0)),
+      ),
+      Refused,
+      "0x056F, the save of an empty account key set",
+    ),
+    Row(
+      0x0571,
+      bit_stream.must(InputKeySetSelect(kind: 4), input_key_set_select.encode),
+      character.Keys(asked: keys.Selects(message: InputKeySetSelect(kind: 4))),
+      Refused,
+      "0x0571, the choice of the character's key set",
     ),
     Row(
       0x03B4,
