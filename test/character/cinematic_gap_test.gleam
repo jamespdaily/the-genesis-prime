@@ -4,7 +4,9 @@
 //// message map lists them unhandled. While the entry stands, no routing row takes one; a
 //// change that routes one removes the entry in the same step.
 
+import genesis_prime/data/gap
 import genesis_prime/link/routing
+import gleam/int
 import gleam/list
 import gleam/string
 import tools/coverage/gaps
@@ -14,12 +16,12 @@ import unitest
 const cinematic_ids = [0x071D, 0x071E, 0x071F, 0x0720, 0x0721]
 
 /// The registry's entries of the area Cinematics.
-fn cinematic_entries() {
+fn cinematic_entries() -> List(gap.Entry) {
   list.filter(gaps.registry(), fn(entry) { entry.area == "Cinematics" })
 }
 
 /// The one entry, or a failure saying the registry holds none or several.
-fn the_entry() {
+fn the_entry() -> gap.Entry {
   let assert [entry] = cinematic_entries()
     as "the registry holds one entry of the area Cinematics"
   entry
@@ -57,20 +59,22 @@ pub fn cinematic_gap_wording_passes_the_gap_rule_test() -> Nil {
   assert !string.contains(entry.missing, "0x")
     as "the sentence holds no message id"
   list.each(string.to_graphemes(entry.missing), fn(character) {
-    assert !list.contains(string.to_graphemes("0123456789"), character)
+    assert int.parse(character) == Error(Nil)
       as { "the sentence holds the digit " <> character }
   })
   assert !list.contains(
     string.split(string.lowercase(entry.missing), " "),
     "still",
   )
-    as "the sentence holds no word the lead's brief refuses"
+    as "the sentence holds the word still, which the gap wording leaves out"
 }
 
 pub fn cinematic_messages_are_not_routed_while_the_gap_stands_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
-  let _ = the_entry()
+  let entry = the_entry()
+  assert entry.area == "Cinematics"
+    as "the entry stands while the ids are unrouted"
   list.each(cinematic_ids, fn(id) {
     list.each([routing.OnItsOwn, routing.InsideWorldMessage], fn(arrival) {
       assert routing.placed(arrival:, message_id: id) == Error(Nil)
