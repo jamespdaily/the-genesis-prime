@@ -19,12 +19,9 @@
 ////   (Dominion, level 3) of 10892 (faction 170); 9 (a shuttle) of 23531; 12 (a settler, Exile) of
 ////   14156; 39 (flags 1) of 27337; 106 (level 39) of 35913. Creature2 19938 has no node.
 
-import character/world_entry_support
-import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character
+import genesis_prime/character/character_rule.{type Out}
 import genesis_prime/character/interaction
-import genesis_prime/character/message as character_message
 import genesis_prime/data/message/taxi_node_unlocked
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -38,6 +35,8 @@ import gleam/set
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/fixture_tables
+import support/mail_support as mail
+import support/path_unlock_support as path_support
 import support/planted_table.{Integer}
 import support/trainer_support as trainers
 import tools/owned_test
@@ -125,30 +124,6 @@ fn written(outs outs: List(Out)) -> List(Frame) {
   list.append(driver.link_frames(outs:), driver.settled_frames(outs:))
 }
 
-/// The store requests the outs ask for, in order.
-fn asks(outs outs: List(Out)) -> List(store.Request) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request:, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// The character after the store answers its ask with `answer`.
-fn answered(
-  state state: State,
-  rules rules: Rules,
-  answer answer: store.Answer,
-) -> #(State, List(Out)) {
-  character_rule.step(
-    state:,
-    rules:,
-    now: world_entry_support.now(),
-    message: character_message.Answered(Answered(answer:)),
-  )
-}
-
 pub fn taxi_click_on_new_node_unlocks_and_writes_0x186_test() -> Nil {
   use <- owned_test.run(10_000)
   // A Dominion character of level 1 clicks Flight Master Nathan (node 1, faction 219).
@@ -178,7 +153,7 @@ pub fn taxi_click_on_new_node_unlocks_and_writes_0x186_test() -> Nil {
       character_id:,
       ..,
     )),
-  ] = asks(outs:)
+  ] = path_support.asked(outs:)
     as "a click on a new node asks the store to save node 1"
   assert session_epoch == player.character.saves.session_epoch
     as "the save names the character's session"
@@ -188,7 +163,7 @@ pub fn taxi_click_on_new_node_unlocks_and_writes_0x186_test() -> Nil {
   assert asking.taxi_nodes == []
     as "the node is not held before the store answers"
   let #(after, outs) =
-    answered(
+    mail.answered(
       state: asking,
       rules:,
       answer: store.ForTaxiNodes(store.TaxiNodeSaved),
@@ -223,7 +198,8 @@ pub fn taxi_click_on_held_node_writes_nothing_test() -> Nil {
       kind: known_node,
       picture:,
     )
-  assert asks(outs:) == [] as "a click on a held node asks nothing"
+  assert path_support.asked(outs:) == []
+    as "a click on a held node asks nothing"
   assert written(outs:) == [] as "and writes nothing"
   assert driver.warnings(outs:) == [] as "and is not a warning"
   assert after.taxi_nodes == [1] as "the set is as it was"
@@ -236,7 +212,8 @@ pub fn taxi_click_on_held_node_writes_nothing_test() -> Nil {
       kind: new_node,
       picture:,
     )
-  assert asks(outs:) == [] as "a kind 47 click on a held node asks nothing"
+  assert path_support.asked(outs:) == []
+    as "a kind 47 click on a held node asks nothing"
   assert written(outs:) == [] as "and writes nothing"
   assert list.length(driver.warnings(outs:)) == 1
     as "it is refused with one warning"
