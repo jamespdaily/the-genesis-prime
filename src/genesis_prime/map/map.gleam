@@ -792,7 +792,7 @@
 //// | the holder of a chair leaves, camps or its connection ends | its claims end with it: each chair it held is free, and each connection that still shows the chair is told `ChairInUse` False, in ascending unit id (`camp_frees_held_chairs_and_notifies_test`, `ended_watch_frees_held_chairs_and_notifies_test`) |
 //// | a chair leaves the map by a use (`released_objects`) | the claim of a static chair ends with it, silently: the chair is shown again at the return with its bit 0 (`chair_released_from_the_map_frees_its_claim_test`) |
 //// | the holder's own `ReleaseChair`, or one from a player that is not the holder, or for a chair nobody holds | the holder's frees the chair and tells each viewer; the others change nothing and send nothing (`release_by_holder_frees_and_notifies_each_viewer_test`, `release_carries_the_sender_and_a_non_holder_release_changes_nothing_test`) |
-//// | a `ClaimChair` for a chair the map holds, or one the claimer does not show, or one from a unit not in the map | `ChairTaken` to the claimer only, with an error line for the unit not in the map (`claim_taken_chair_tells_taken_and_keeps_holder_test`, `claim_by_the_holder_is_taken_test`, `claim_of_a_chair_not_shown_to_the_claimer_is_taken_test`, `claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test`) |
+//// | a `ClaimChair` for a chair the map holds, or one the claimer does not show, or one from a unit not in the map | `ChairRefused` to the claimer only, with an error line for the unit not in the map (`claim_taken_chair_tells_taken_and_keeps_holder_test`, `claim_by_the_holder_is_taken_test`, `claim_of_a_chair_not_shown_to_the_claimer_is_taken_test`, `claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test`) |
 //// | a player comes into sight of a claimed static chair | its `ObjectsSeen` names the claimed spawn and the unit writes the 0x262 then the 0x755 (`late_viewer_of_a_claimed_chair_is_told_in_use_test`) |
 //// | the map crashes and restarts while a chair is claimed | the claims are held in the map's state and never saved, so a restarted map starts with none; every connection of the run ended with it, and a player enters again with its seat cleared (`map_lost_rejoin_clears_seat_and_claiming_test`) |
 
@@ -804,7 +804,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type Inbound, type Landing, type Message, type NotJoined, type Notice,
   type Outgoing, type Payload, type SpawnLookState, Approached, Broadcast,
-  CasterGone, ChairClaimed, ChairInUse, ChairTaken, ClaimChair,
+  CasterGone, ChairClaimed, ChairInUse, ChairRefused, ClaimChair,
   CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined, Leave, Left,
   LifeChanged, Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined,
   NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied,
@@ -1110,6 +1110,16 @@ pub fn unit_id_of(
   spawn spawn: SpawnId,
 ) -> Result(Int, Nil) {
   dict.get(state.unit_of_spawn, spawn)
+}
+
+/// The unit address of the player that holds the chair that is the unit `chair_unit_id`, or
+/// `Error(Nil)` when nobody holds it, for a test.
+pub fn chair_holder(
+  state state: State,
+  chair_unit_id chair_unit_id: Int,
+) -> Result(UnitAddress, Nil) {
+  dict.get(state.chairs, chair_of(state:, unit_id: chair_unit_id))
+  |> result.map(fn(claim) { claim.holder })
 }
 
 /// The map's rule, as its service shell runs it.
@@ -2560,7 +2570,7 @@ fn released(
 /// The player of `unit` asks to sit in the chair that is the unit `chair_unit_id` (`ClaimChair`).
 /// The claim is recorded and the unit is sent `ChairClaimed`, then each player that shows the
 /// chair, the holder included, `ChairInUse(chair_unit_id, True)` in the order of their addresses.
-/// The unit is sent `ChairTaken` and nothing else when the chair is not shown to it (a use that
+/// The unit is sent `ChairRefused` and nothing else when the chair is not shown to it (a use that
 /// released a static chair took it from every player's sight) or has a holder, the unit itself
 /// too; a unit that is not a player of the map is sent it as well, and an error line is logged.
 /// The claim is for a static chair by its spawn and for a creature chair by its unit id.
@@ -2569,7 +2579,7 @@ fn chair_claimed(
   unit unit: UnitAddress,
   chair_unit_id chair_unit_id: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let taken = notice_to(address: unit, notice: ChairTaken(chair_unit_id:))
+  let taken = notice_to(address: unit, notice: ChairRefused(chair_unit_id:))
   case dict.get(state.players, unit) {
     Error(Nil) -> #(
       state,
@@ -3133,16 +3143,7 @@ fn objects_decided(
       case entered {
         [] -> []
         units -> [
-          notify(
-            to: player,
-            notice: ObjectsSeen(
-              units:,
-              claimed: list.filter(
-                list.map(units, fn(entry) { entry.0 }),
-                fn(spawn) { dict.has_key(state.chairs, ObjectChair(spawn:)) },
-              ),
-            ),
-          ),
+          notify(to: player, notice: ObjectsSeen(units:)),
         ]
       },
       case left {

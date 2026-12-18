@@ -285,7 +285,7 @@ pub type Message {
   Say(from: UnitAddress, said: ChatSaid)
   /// The player of the unit `unit` asks to sit in the chair that is the unit `chair_unit_id`
   /// of its picture. A tell: the map answers the unit with one `Noticed`, `ChairClaimed` when
-  /// it records the claim and `ChairTaken` when it refuses it. Taken only from a connection
+  /// it records the claim and `ChairRefused` when it refuses it. Taken only from a connection
   /// that is in the map. It reaches the map after every `Moved` the same unit told before it.
   ClaimChair(unit: UnitAddress, chair_unit_id: Int)
   /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A tell. A
@@ -470,13 +470,9 @@ pub type Notice {
   /// The player sees these static objects now, each as its 0x262 under the unit
   /// id the map gave its spawn for the run, with the spawn's id, in spawn order:
   /// the connection writes each one its client does not show
-  /// (genesis_prime/shared/creature/static_object). `claimed` names the spawns among them whose
-  /// chair has a holder: the connection writes each one's 0x755 in-use bit right after its 0x262,
-  /// since a chair the client creates starts free.
-  ObjectsSeen(
-    units: List(#(SpawnId, static_object.Created)),
-    claimed: List(SpawnId),
-  )
+  /// (genesis_prime/shared/creature/static_object). A chair among them that has a holder is
+  /// followed by its `ChairInUse` in the same step, since a chair the client creates starts free.
+  ObjectsSeen(units: List(#(SpawnId, static_object.Created)))
   /// The player no longer sees the static objects of these unit ids: the
   /// connection writes a 0x355 for each one its client shows.
   ObjectsUnseen(unit_ids: List(Int))
@@ -486,7 +482,7 @@ pub type Notice {
   /// The map refused the player's claim of the chair `chair_unit_id`: it has a holder, it is
   /// not shown to the player, it is released, or the player is not in the map. Sent to the
   /// claimer only.
-  ChairTaken(chair_unit_id: Int)
+  ChairRefused(chair_unit_id: Int)
   /// The chair `chair_unit_id` is taken (`in_use` True) or free again (`in_use` False): the
   /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
   /// shows the chair, the holder included.

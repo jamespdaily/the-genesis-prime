@@ -126,19 +126,16 @@ fn seeing_a_use_target(
   connection_support.feed(
     state:,
     event: connection_support.sent_by_the_map(
-      ObjectsSeen(
-        units: [
-          spawn_support.seen(
-            object: StaticObject(
-              ..spawn_support.holoring(number: unit, place:),
-              creature_id: Creature2Id(creature_id),
-              display_info_id:,
-            ),
-            unit_id: unit,
+      ObjectsSeen(units: [
+        spawn_support.seen(
+          object: StaticObject(
+            ..spawn_support.holoring(number: unit, place:),
+            creature_id: Creature2Id(creature_id),
+            display_info_id:,
           ),
-        ],
-        claimed: [],
-      ),
+          unit_id: unit,
+        ),
+      ]),
     ),
   ).0
 }
@@ -186,7 +183,6 @@ fn seeing_spawns(
             unit_id: seen.1,
           )
         }),
-        claimed: [],
       ),
     ),
   ).0

@@ -86,7 +86,7 @@ pub type State {
     /// leaves it (marked guess there).
     seat: Option(seat.Seat),
     /// The chair unit id of a sit the unit has told its map and not had answered: the map
-    /// answers with `ChairClaimed` (the seat is set) or `ChairTaken` (nothing is written). A
+    /// answers with `ChairClaimed` (the seat is set) or `ChairRefused` (nothing is written). A
     /// second 0x014E meanwhile is dropped. Never saved: a new join starts with none.
     claiming: Option(Int),
     buyback: Buyback,

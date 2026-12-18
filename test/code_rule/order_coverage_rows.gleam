@@ -344,7 +344,7 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
-      variants: ["ChairClaimed", "ChairTaken"],
+      variants: ["ChairClaimed", "ChairRefused"],
       cover: Owner(
         "character/seat_rule_test.claimed_notice_writes_sit_frame_and_sets_seat_test",
       ),

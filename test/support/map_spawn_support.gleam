@@ -680,7 +680,7 @@ pub fn said(message: map_message.Outgoing) -> String {
       "Watched by " <> int.to_string(unit_address.rank(address: by))
     map_message.Noticed(notice: map_message.Gone(unit_id:)) ->
       "Gone " <> int.to_string(unit_id)
-    map_message.Noticed(notice: map_message.ObjectsSeen(units:, ..)) ->
+    map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
       "Objects seen "
       <> string.join(
         list.map(units, fn(unit) {
@@ -694,8 +694,8 @@ pub fn said(message: map_message.Outgoing) -> String {
       "Unwatched by " <> int.to_string(unit_address.rank(address: by))
     map_message.Noticed(notice: map_message.ChairClaimed(chair_unit_id:)) ->
       "Chair claimed " <> int.to_string(chair_unit_id)
-    map_message.Noticed(notice: map_message.ChairTaken(chair_unit_id:)) ->
-      "Chair taken " <> int.to_string(chair_unit_id)
+    map_message.Noticed(notice: map_message.ChairRefused(chair_unit_id:)) ->
+      "Chair refused " <> int.to_string(chair_unit_id)
     map_message.Noticed(notice: map_message.ChairInUse(chair_unit_id:, in_use:)) ->
       "Chair "
       <> int.to_string(chair_unit_id)

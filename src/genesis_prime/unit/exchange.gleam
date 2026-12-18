@@ -98,7 +98,7 @@ pub type GameAsk {
   TellReleased(unit_id: Int)
   /// What a `Tell` effect sends the run of a map: the player of `unit` asks to sit in the chair
   /// `chair_unit_id` (genesis_prime/map/map `ClaimChair`). The map answers the unit with a
-  /// `ChairClaimed` or a `ChairTaken` notice. Never asked.
+  /// `ChairClaimed` or a `ChairRefused` notice. Never asked.
   TellClaimChair(unit: UnitAddress, chair_unit_id: Int)
   /// What a `Tell` effect sends the run of a map: the player of `unit` leaves the chair
   /// `chair_unit_id` (genesis_prime/map/map `ReleaseChair`). Never asked.

@@ -358,7 +358,7 @@ pub type Event {
   /// The map recorded the player's claim of the chair `chair_unit_id`: the player is seated.
   ChairClaimed(chair_unit_id: Int)
   /// The map refused the player's claim of the chair `chair_unit_id`: nothing is written.
-  ChairTaken(chair_unit_id: Int)
+  ChairRefused(chair_unit_id: Int)
 }
 
 /// The timers the character owns.

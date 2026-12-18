@@ -16,19 +16,19 @@
 //// - The map's own rules: a unit id is never given to two units for the run, and the use release
 ////   returns an object under its unit id after the server's 30 s.
 
-import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, LogError, OwnEvent, ServiceTimerFired, WatchEnded,
+  type QuietServiceStep, LogError, LogInfo, OwnEvent, ServiceTimerFired, Told,
+  WatchEnded,
 }
+import genesis_prime/shared/unit/unit_news.{Health, PeerNews}
 import gleam/int
 import gleam/list
 import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
-import support/map_player_support as player_support
 import support/map_spawn_support as spawns
 import support/place_support
 import tools/owned_test
@@ -73,16 +73,19 @@ fn objects_shown(taken: QuietServiceStep(map_message.Outgoing)) -> List(Int) {
   })
 }
 
-/// The spawns each `ObjectsSeen` of the step names as claimed, to each connection, in order.
-fn claimed_in(
+/// The `ObjectsSeen` and chair notices the step sends, in the order sent for each connection:
+/// the connection's number and what the notice says (`Objects seen 5`, `Chair 5 in use`).
+fn sights_and_chairs(
   taken: QuietServiceStep(map_message.Outgoing),
-) -> List(#(Int, List(SpawnId))) {
-  list.filter_map(player_support.notices(taken:), fn(sent) {
-    case sent.1 {
-      map_message.ObjectsSeen(claimed:, ..) -> Ok(#(sent.0, claimed))
-      _ -> Error(Nil)
-    }
+) -> List(#(Int, String)) {
+  list.filter(spawns.player_sends(taken), fn(sent) {
+    string.starts_with(sent.1, "Objects seen")
+    || string.starts_with(sent.1, "Chair ")
   })
+}
+
+fn objects_seen(chair: Int) -> String {
+  "Objects seen " <> int.to_string(chair)
 }
 
 /// The chair notices the step sends, in the order sent: the connection's number and what the
@@ -102,8 +105,8 @@ fn claimed(chair: Int) -> String {
   "Chair claimed " <> int.to_string(chair)
 }
 
-fn taken(chair: Int) -> String {
-  "Chair taken " <> int.to_string(chair)
+fn refused(chair: Int) -> String {
+  "Chair refused " <> int.to_string(chair)
 }
 
 fn in_use(chair: Int) -> String {
@@ -153,7 +156,7 @@ pub fn claim_taken_chair_tells_taken_and_keeps_holder_test() -> Nil {
     spawns.claim_chair(state:, at_ms: 8000, connection: 1, chair_unit_id: chair)
   let #(state, second) =
     spawns.claim_chair(state:, at_ms: 8100, connection: 2, chair_unit_id: chair)
-  assert spawns.player_sends(second) == [#(2, taken(chair))]
+  assert spawns.player_sends(second) == [#(2, refused(chair))]
     as "the second player is told it is taken, and nobody else is told anything"
   let #(state, by_second) =
     spawns.release_chair(
@@ -182,7 +185,7 @@ pub fn claim_by_the_holder_is_taken_test() -> Nil {
     spawns.claim_chair(state:, at_ms: 8000, connection: 1, chair_unit_id: chair)
   let #(_, again) =
     spawns.claim_chair(state:, at_ms: 8100, connection: 1, chair_unit_id: chair)
-  assert spawns.player_sends(again) == [#(1, taken(chair))]
+  assert spawns.player_sends(again) == [#(1, refused(chair))]
     as "the sitter's own client has the click off (its own 0x755 bit 1), so a second claim from it is refused"
 }
 
@@ -191,7 +194,7 @@ pub fn claim_of_a_chair_not_shown_to_the_claimer_is_taken_test() -> Nil {
   let #(state, chair) = three_players_one_chair()
   let #(state, far) =
     spawns.claim_chair(state:, at_ms: 8000, connection: 3, chair_unit_id: chair)
-  assert spawns.player_sends(far) == [#(3, taken(chair))]
+  assert spawns.player_sends(far) == [#(3, refused(chair))]
     as "a player whose client does not show the chair cannot sit in it"
   let #(_, near) =
     spawns.claim_chair(state:, at_ms: 8100, connection: 1, chair_unit_id: chair)
@@ -204,7 +207,7 @@ pub fn claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test() -> Nil
   let #(state, chair) = three_players_one_chair()
   let #(state, stranger) =
     spawns.claim_chair(state:, at_ms: 8000, connection: 9, chair_unit_id: chair)
-  assert spawns.player_sends(stranger) == [#(9, taken(chair))]
+  assert spawns.player_sends(stranger) == [#(9, refused(chair))]
     as "the unit is told it is refused"
   let assert [line] = support.logs_of(step: stranger, level: LogError)
     as "one error line"
@@ -245,7 +248,7 @@ pub fn claim_of_a_creature_chair_is_recorded_by_unit_id_test() -> Nil {
       connection: 2,
       chair_unit_id: creature,
     )
-  assert spawns.player_sends(second) == [#(2, taken(creature))]
+  assert spawns.player_sends(second) == [#(2, refused(creature))]
     as "held under its unit id"
   let #(_, released) =
     spawns.release_chair(
@@ -328,7 +331,7 @@ pub fn release_carries_the_sender_and_a_non_holder_release_changes_nothing_test(
     as "the release names the sender, and a player that does not hold the chair frees nothing"
   let #(_, claim) =
     spawns.claim_chair(state:, at_ms: 8200, connection: 2, chair_unit_id: chair)
-  assert spawns.player_sends(claim) == [#(2, taken(chair))]
+  assert spawns.player_sends(claim) == [#(2, refused(chair))]
     as "the chair is still held by the first player"
   let #(_, from_a_stranger) =
     spawns.release_chair(
@@ -418,8 +421,9 @@ pub fn chair_released_from_the_map_frees_its_claim_test() -> Nil {
       at_ms: 39_000,
       event: OwnEvent(ServiceTimerFired(timer: step.TimerId(101))),
     )
-  assert claimed_in(back) == [#(1, []), #(2, [])]
-    as "the chair comes back free: the claim ended with the chair's leaving the map"
+  assert sights_and_chairs(back)
+    == [#(1, objects_seen(chair)), #(2, objects_seen(chair))]
+    as "the chair comes back free, with no in-use notice: the claim ended with the chair's leaving the map"
   let #(_, next) =
     spawns.claim_chair(
       state:,
@@ -446,25 +450,27 @@ pub fn sitters_own_unseen_of_the_chair_keeps_the_claim_test() -> Nil {
     as "the chair stays in use for the viewers that still show it"
   let #(state, other) =
     spawns.claim_chair(state:, at_ms: 9100, connection: 2, chair_unit_id: chair)
-  assert spawns.player_sends(other) == [#(2, taken(chair))]
+  assert spawns.player_sends(other) == [#(2, refused(chair))]
     as "the claim is kept"
   let #(_, back) = spawns.move(state:, at_ms: 9200, connection: 1, x: 0.0)
-  assert claimed_in(back) == [#(1, [SpawnId(101)])]
-    as "and it is the sitter's again when it sees the chair again"
+  assert sights_and_chairs(back)
+    == [#(1, objects_seen(chair)), #(1, in_use(chair))]
+    as "and it is the sitter's again when it sees the chair again: told in use right after the chair"
 }
 
-pub fn late_viewer_of_a_claimed_chair_is_told_in_use_test() -> Nil {
+pub fn late_viewer_of_a_claimed_chair_is_told_in_use_after_objects_seen_test() -> Nil {
   use <- owned_test.run(5000)
   let state = started_with_chairs([0.0])
   let #(state, first) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
   let assert [chair] = objects_shown(first) as "the chair is in sight"
-  assert claimed_in(first) == [#(1, [])]
-    as "a chair with no holder is shown with no flag"
+  assert sights_and_chairs(first) == [#(1, objects_seen(chair))]
+    as "a chair with no holder is shown with no in-use notice"
   let #(state, _) =
     spawns.claim_chair(state:, at_ms: 8000, connection: 1, chair_unit_id: chair)
   let #(state, late) = spawns.join(state:, at_ms: 8500, connection: 2, x: 10.0)
-  assert claimed_in(late) == [#(2, [SpawnId(101)])]
-    as "a player that comes into sight of a held chair gets it with its flag, for its 0x755 after the 0x262"
+  assert sights_and_chairs(late)
+    == [#(2, objects_seen(chair)), #(2, in_use(chair))]
+    as "a player that comes into sight of a held chair is told in use right after the chair, in the same step, to it alone (`opcode.0x755`: the client's chair starts free)"
   let #(state, _) =
     spawns.release_chair(
       state:,
@@ -473,6 +479,137 @@ pub fn late_viewer_of_a_claimed_chair_is_told_in_use_test() -> Nil {
       chair_unit_id: chair,
     )
   let #(_, after) = spawns.join(state:, at_ms: 9500, connection: 3, x: 20.0)
-  assert claimed_in(after) == [#(3, [])]
-    as "a chair freed is shown with no flag"
+  assert sights_and_chairs(after) == [#(3, objects_seen(chair))]
+    as "a chair freed is shown with no in-use notice"
+}
+
+pub fn late_viewer_of_a_held_creature_chair_is_told_in_use_after_the_burst_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) = spawns.started(at: [0.0])
+  let #(state, first) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let assert [_] = spawns.starts(first) as "the creature starts for the player"
+  let #(creature, life) = spawns.creature_of(state:, spawn: 1)
+  let #(state, _) =
+    spawns.claim_chair(
+      state:,
+      at_ms: 8000,
+      connection: 1,
+      chair_unit_id: creature,
+    )
+  let #(state, late) = spawns.join(state:, at_ms: 8500, connection: 2, x: 10.0)
+  assert chair_notices(late) == []
+    as "the creature's own picture comes with its snapshot, so nothing is told before it"
+  let #(_, snapshot) =
+    spawns.feed(
+      state:,
+      at_ms: 8600,
+      event: OwnEvent(
+        Told(
+          message: map_message.Snapshot(
+            unit_id: creature,
+            life:,
+            by: map_support.unit(state:, connection: 2),
+            generation: spawns.generation_of(state:, spawn: 1, connection: 2),
+            burst: [
+              PeerNews(unit_id: creature, news: Health(health: 52, dead: False)),
+            ],
+          ),
+        ),
+      ),
+    )
+  assert spawns.player_sends(snapshot)
+    == [#(2, "Relayed"), #(2, in_use(creature))]
+    as "the burst is relayed to the late viewer, then it is told the chair is in use, to it alone"
+}
+
+pub fn claim_arriving_after_camp_or_unseen_is_refused_at_info_level_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A claim the unit sent before it left, or before its sight of the chair ended, reaches the map
+  // after: the map refuses it and logs one line at info, the level of events the server
+  // expects.
+  let #(state, chair) = three_players_one_chair()
+  let #(state, gone) = spawns.leave(state:, at_ms: 7000, connection: 3)
+  assert support.logs_of(step: gone, level: LogError) == []
+  let #(state, after_camp) =
+    spawns.claim_chair(state:, at_ms: 7100, connection: 3, chair_unit_id: chair)
+  assert spawns.player_sends(after_camp) == [#(3, refused(chair))]
+    as "a unit that camped is refused"
+  assert support.logs_of(step: after_camp, level: LogError) == []
+    && support.logs_of(step: after_camp, level: step.LogWarning) == []
+    as "no error or warning: a camp races its own claim"
+  let assert [line] = support.logs_of(step: after_camp, level: LogInfo)
+    as "one info line"
+  assert support.says(line:, words: "not in the map")
+  let #(state, away) =
+    spawns.move(state:, at_ms: 8000, connection: 2, x: spawns.far)
+  assert list.contains(spawns.player_sends(away), #(
+    2,
+    "Objects unseen " <> int.to_string(chair),
+  ))
+    as "the second player's sight of the chair ends"
+  let #(_, after_unseen) =
+    spawns.claim_chair(state:, at_ms: 8100, connection: 2, chair_unit_id: chair)
+  assert spawns.player_sends(after_unseen) == [#(2, refused(chair))]
+    as "a claim that comes after the unseen is refused"
+  assert support.logs_of(step: after_unseen, level: LogError) == []
+    && support.logs_of(step: after_unseen, level: step.LogWarning) == []
+    as "no error or warning"
+  let assert [line] = support.logs_of(step: after_unseen, level: LogInfo)
+    as "one info line"
+  assert support.says(line:, words: "not shown")
+}
+
+pub fn creature_ending_frees_its_claim_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) = spawns.started(at: [0.0])
+  let #(state, first) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let assert [start] = spawns.starts(first)
+    as "the creature starts for the player"
+  let #(state, _) = spawns.join(state:, at_ms: 6100, connection: 2, x: 10.0)
+  let #(creature, _) = spawns.creature_of(state:, spawn: 1)
+  let #(state, _) =
+    spawns.claim_chair(
+      state:,
+      at_ms: 8000,
+      connection: 1,
+      chair_unit_id: creature,
+    )
+  assert map.chair_holder(state:, chair_unit_id: creature)
+    == Ok(map_support.unit(state:, connection: 1))
+    as "the claim is held"
+  // Its corpse timer ends it: the unit is gone from every player and its claim with it.
+  let #(ended, gone) =
+    spawns.creature_ended(state:, at_ms: 9000, watch: start.0)
+  assert list.contains(spawns.player_sends(gone), #(
+    1,
+    "Gone " <> int.to_string(creature),
+  ))
+  assert map.chair_holder(state: ended, chair_unit_id: creature) == Error(Nil)
+    as "a creature that ends frees its claim, so a claim that is in flight finds none"
+  let #(_, late) =
+    spawns.claim_chair(
+      state: ended,
+      at_ms: 9100,
+      connection: 2,
+      chair_unit_id: creature,
+    )
+  assert spawns.player_sends(late) == [#(2, refused(creature))]
+    as "a claim for the ended creature that was in flight is refused"
+  assert support.logs_of(step: late, level: LogError) == []
+  // A creature that expires and starts again under the same unit id is a new chair.
+  let #(state, _) = spawns.started(at: [0.0])
+  let #(state, _) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
+  let #(state, _) = spawns.join(state:, at_ms: 6100, connection: 2, x: 10.0)
+  let #(creature, life) = spawns.creature_of(state:, spawn: 1)
+  let #(state, _) =
+    spawns.claim_chair(
+      state:,
+      at_ms: 8000,
+      connection: 1,
+      chair_unit_id: creature,
+    )
+  let #(state, _) =
+    spawns.expired(state:, at_ms: 9000, unit_id: creature, life:)
+  assert map.chair_holder(state:, chair_unit_id: creature) == Error(Nil)
+    as "a creature that expires frees its claim: it removed its unit from every viewer"
 }

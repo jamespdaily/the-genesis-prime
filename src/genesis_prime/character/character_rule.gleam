@@ -3196,7 +3196,7 @@ fn event_taken(
       }
     character_message.ChairClaimed(chair_unit_id:) ->
       chair_claimed(state:, facts:, chair_unit_id:)
-    character_message.ChairTaken(chair_unit_id: _) -> #(
+    character_message.ChairRefused(chair_unit_id: _) -> #(
       State(..state, claiming: None),
       [],
     )

@@ -113,7 +113,7 @@ pub fn seeing(
   connection_support.feed(
     state:,
     event: connection_support.sent_by_the_map(
-      ObjectsSeen(units: [terminal(creature_id:)], claimed: []),
+      ObjectsSeen(units: [terminal(creature_id:)]),
     ),
   ).0
 }

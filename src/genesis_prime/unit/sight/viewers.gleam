@@ -398,7 +398,7 @@ pub fn map_sent(
         ]),
       )
     }
-    map_message.ObjectsSeen(units:, claimed:) -> {
+    map_message.ObjectsSeen(units:) -> {
       let #(refused, named) =
         units
         |> list.map(fn(seen) { #(static_object.unit_id(created: seen.1), seen) })
@@ -426,17 +426,9 @@ pub fn map_sent(
         }),
         list.append(
           list.map(refused, fn(unit) { refusal_logged(unit_id: unit.0) }),
-          list.flat_map(fresh, fn(unit) {
-            let #(unit_id, #(spawn_id, created)) = unit
-            [
-              out.Write(connection_frames.object_created_frame(unit: created)),
-              ..case list.contains(claimed, spawn_id) {
-                True -> [
-                  out.Write(unit_frame.unit_in_use_frame(unit_id:, in_use: True)),
-                ]
-                False -> []
-              }
-            ]
+          list.map(fresh, fn(unit) {
+            let #(_, #(_, created)) = unit
+            out.Write(connection_frames.object_created_frame(unit: created))
           }),
         ),
       )
@@ -449,12 +441,12 @@ pub fn map_sent(
         event: character_message.ChairClaimed(chair_unit_id:),
       ),
     ])
-    map_message.ChairTaken(chair_unit_id:) -> #(entered, [
+    map_message.ChairRefused(chair_unit_id:) -> #(entered, [
       chair_answered(
         entered:,
         unit_settings:,
         now:,
-        event: character_message.ChairTaken(chair_unit_id:),
+        event: character_message.ChairRefused(chair_unit_id:),
       ),
     ])
     // The client does nothing for a unit it does not hold (opcode.0x755).

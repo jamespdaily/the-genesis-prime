@@ -62,7 +62,7 @@ pub type CharacterMessage {
   Release(from: CharacterAddress, unit_id: Int)
   /// The player sits in the chair `chair_unit_id` (the character's `claiming`): the unit tells
   /// its map `ClaimChair`, after the tells it made before. The map's answer comes back as a
-  /// notice, which the unit hands the character as `ChairClaimed` or `ChairTaken`.
+  /// notice, which the unit hands the character as `ChairClaimed` or `ChairRefused`.
   ClaimChair(from: CharacterAddress, chair_unit_id: Int)
   /// The player stands up, or died, or the claim is not wanted: the unit tells its map
   /// `ReleaseChair` for `chair_unit_id`.

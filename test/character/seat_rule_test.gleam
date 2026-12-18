@@ -12,7 +12,7 @@
 ////   (`opcode.0x37e.sit`) and, to end an emote, a 0x037E with every field 0 (`0x1403a2550`).
 //// - The map holds one claim per chair (`genesis_prime/map/map`): a sit is asked of the map
 ////   (`ClaimChair`) and the player sits, and is written the 0x08CF, only when the map answers
-////   `ChairClaimed`; `ChairTaken` writes nothing. A stand or a death tells the map `ReleaseChair`.
+////   `ChairClaimed`; `ChairRefused` writes nothing. A stand or a death tells the map `ReleaseChair`.
 ////   The claim is never saved: a rejoin builds the player's state from the entry, with no seat and
 ////   no claim. The client drops its own chair click while the chair's in-use word is set
 ////   (`unit.0x1e4.seated_chair`, `0x14047a060.chair_click`), so it sends no second 0x014E for a
@@ -38,7 +38,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/socket/frame.{Frame}
-import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/step/step.{ConnectionId, LogInfo}
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
@@ -183,14 +183,14 @@ fn claimed_notice(
 }
 
 /// The map's answer that the chair of unit `chair_unit_id` has a holder.
-fn taken_notice(
+fn refused_notice(
   entered entered: driver.Player,
   chair_unit_id chair_unit_id: Int,
 ) -> character_message.Message {
   character_message.Event(
     from: entered.unit.address,
     facts: facts_with_the_chair(gap: 1.0),
-    event: character_message.ChairTaken(chair_unit_id:),
+    event: character_message.ChairRefused(chair_unit_id:),
   )
 }
 
@@ -814,9 +814,14 @@ pub fn claimed_notice_writes_sit_frame_and_sets_seat_test() -> Nil {
   assert state.claiming == None as "the claim is done"
   assert unit_messages(outs:) == [] as "the map is asked nothing more"
   assert driver.warnings(outs:) == [] as "nothing is logged"
-  // The player died while the map's answer was out: the death dropped the claim, so the chair the
-  // map holds for it is given back and nothing is written.
-  let #(dead, _) =
+}
+
+pub fn died_clears_claiming_and_a_late_claimed_notice_sends_release_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let #(claiming, _) =
+    step(state: entered.character, rules:, message: sit_in_range())
+  let #(dead, outs) =
     step(
       state: claiming,
       rules:,
@@ -826,6 +831,12 @@ pub fn claimed_notice_writes_sit_frame_and_sets_seat_test() -> Nil {
         event: character_message.Died,
       ),
     )
+  assert dead.claiming == None && dead.seat == None
+    as "a death while the claim is out drops the claim"
+  assert unit_messages(outs:) == []
+    as "the map has not answered, so it is told nothing yet"
+  // The answer that was out comes after the death: the claim it answers is not the player's, so
+  // the chair the map holds for it is given back, with one info line, and nothing is written.
   let #(state, outs) =
     step(
       state: dead,
@@ -835,6 +846,7 @@ pub fn claimed_notice_writes_sit_frame_and_sets_seat_test() -> Nil {
   assert driver.link_frames(outs:) == []
     && driver.settled_frames(outs:) == []
     && state.seat == None
+    && state.claiming == None
     as "a player that is no longer asking is not seated"
   assert unit_messages(outs:)
     == [
@@ -844,6 +856,8 @@ pub fn claimed_notice_writes_sit_frame_and_sets_seat_test() -> Nil {
       ),
     ]
     as "and the chair the map holds for it is freed"
+  assert list.map(driver.logs(outs:), fn(line) { line.0 }) == [LogInfo]
+    as "the late answer is no fault of the map or the player: one info line, no warning or error"
 }
 
 pub fn taken_notice_writes_nothing_and_clears_claiming_test() -> Nil {
@@ -855,7 +869,7 @@ pub fn taken_notice_writes_nothing_and_clears_claiming_test() -> Nil {
     step(
       state: claiming,
       rules:,
-      message: taken_notice(entered:, chair_unit_id: chair_unit),
+      message: refused_notice(entered:, chair_unit_id: chair_unit),
     )
   assert outs == []
     as "the refusal writes nothing, logs nothing and asks nothing"
