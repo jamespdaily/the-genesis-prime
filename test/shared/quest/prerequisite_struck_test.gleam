@@ -66,7 +66,7 @@ pub fn is_player_reads_the_first_unit_test() -> Nil {
 
 pub fn struck_unread_types_are_casts_only_test() -> Nil {
   use <- owned_test.run(5000)
-  let listed = [15, 59, 129]
+  let listed = [15, 59, 102, 129]
   list.each(listed, fn(type_id) {
     let direct =
       support.single(id: 1, condition: #(type_id, 1, 1, 1))

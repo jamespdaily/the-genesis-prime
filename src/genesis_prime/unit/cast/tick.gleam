@@ -1741,6 +1741,7 @@ pub fn subject_of(
       |> list.map(fn(held) { crowd_control_state.to_value(held.state) }),
     ),
     state_flags: Some(caster.state_flags),
+    effects_held: Some(effects_held(cast:, caster:)),
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([
@@ -1790,6 +1791,21 @@ fn nodes_held(cast cast: State, caster caster: Caster) -> List(lasting.Held) {
       groups: hold.groups,
     )
   })
+}
+
+/// The Spell4Effects ids the caster's own unit lists: each effect its casts' nodes on it tell
+/// a viewer about (`Listed`), from the cast's go until the node ends. An instant heal or a
+/// restriction a node holds for its life (`LifeOnly`) is not listed.
+fn effects_held(cast cast: State, caster caster: Caster) -> List(Int) {
+  list.flat_map(cast_state.holds_on(cast:, unit_id: caster.unit_id), fn(hold) {
+    list.filter_map(hold.node.effects, fn(effect) {
+      case effect {
+        lasting.Listed(effect_id:, ..) -> Ok(effect_id.value)
+        lasting.LifeOnly(..) -> Error(Nil)
+      }
+    })
+  })
+  |> list.unique
 }
 
 /// The subject of a Proxy's target gate on a struck unit: as the caster's picture shows it,
