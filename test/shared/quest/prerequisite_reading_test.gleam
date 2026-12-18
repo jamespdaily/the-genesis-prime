@@ -100,8 +100,9 @@ pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> 
   use <- owned_test.run(5000)
   // 61, 67 and 117: the client's read of the player's path mission count, path mission
   // completion and public event (2026-12-05) settled each; the server holds none. 56 and 77:
-  // the client's read of the count of effects holding a crowd-control state (2026-12-18).
-  [56, 61, 67, 77, 117]
+  // the client's read of the count of effects holding a crowd-control state (2026-12-18). 86
+  // and 87: the client's read of the jump and move bits of the unit's movement state flags.
+  [56, 61, 67, 77, 86, 87, 117]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)
