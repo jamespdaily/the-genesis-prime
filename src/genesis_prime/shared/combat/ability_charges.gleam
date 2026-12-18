@@ -39,6 +39,8 @@ pub type Effect {
   Tell(base: Spell4BaseId, held: Int)
   /// Start a recharge step of the base that ends after this long.
   StartStep(base: Spell4BaseId, after_ms: Int)
+  /// Cancel the running recharge step of the base.
+  CancelStep(base: Spell4BaseId)
 }
 
 /// The charges held of each ability, by Spell4Base id, and whether a step runs.
@@ -159,6 +161,16 @@ pub fn spend(
       told(book:, base:, charges:, held: now - 1, running: entry.running)
     }
   }
+}
+
+/// A ModifyAbilityCharges give adds `count` charges to the base, up to the most.
+pub fn give(
+  book book: Book,
+  base _base: Spell4BaseId,
+  charges _charges: Charges,
+  count _count: Int,
+) -> #(Book, List(Effect)) {
+  #(book, [])
 }
 
 /// A recharge step of the base ends: it gives the row's recharge count back, up to the

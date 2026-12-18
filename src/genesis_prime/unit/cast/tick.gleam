@@ -1492,6 +1492,7 @@ fn node_row_of(entry entry: Reached) -> Result(lasting.NodeEffect, Nil) {
     | spell_plan.UnitStateEffect(..), _
     | spell_plan.DelayEffect(..), _
     | spell_plan.QuestAdvanceEffect(..), _
+    | spell_plan.ChargeGiveEffect(..), _
     -> Error(Nil)
   }
 }

@@ -427,6 +427,7 @@ fn children_of(
           | effect_kind.UnitState
           | effect_kind.NpcExecutionDelay
           | effect_kind.QuestAdvance
+          | effect_kind.ChargeChange
           | effect_kind.Teleport
           | effect_kind.Unread(..) -> Error(Nil)
         }

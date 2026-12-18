@@ -5664,6 +5664,7 @@ fn charge_effects(
           cast_state.armed(cast:, due: ChargeStep(base:), after_ms:)
         #(cast, list.append(written, [start]))
       }
+      ability_charges.CancelStep(..) -> #(cast, written)
     }
   })
 }
@@ -6489,6 +6490,7 @@ fn reached_by(
           )
         spell_plan.ForcedMoveEffect(..)
         | spell_plan.CooldownEffect(..)
+        | spell_plan.ChargeGiveEffect(..)
         | spell_plan.StealthEffect(..) ->
           Walk(
             ..walk,
@@ -6761,7 +6763,8 @@ fn products_made(
         | spell_plan.DespawnEffect(..)
         | spell_plan.UnitStateEffect(..)
         | spell_plan.DelayEffect(..)
-        | spell_plan.QuestAdvanceEffect(..) -> #(entry, [])
+        | spell_plan.QuestAdvanceEffect(..)
+        | spell_plan.ChargeGiveEffect(..) -> #(entry, [])
       }
     })
   #(
@@ -6956,6 +6959,7 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
       | spell_plan.UnitStateEffect(..), _
       | spell_plan.DelayEffect(..), _
       | spell_plan.QuestAdvanceEffect(..), _
+      | spell_plan.ChargeGiveEffect(..), _
       | spell_plan.ControlEffect(..), _
       -> Error(Nil)
     }
@@ -7296,7 +7300,8 @@ fn cooldowns_started_at_node_end(
       | spell_plan.DespawnEffect(..)
       | spell_plan.UnitStateEffect(..)
       | spell_plan.DelayEffect(..)
-      | spell_plan.QuestAdvanceEffect(..) -> #(cast, effects)
+      | spell_plan.QuestAdvanceEffect(..)
+      | spell_plan.ChargeGiveEffect(..) -> #(cast, effects)
     }
   })
 }
