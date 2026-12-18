@@ -23,6 +23,7 @@ import bots/vendor_sweep
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/cinematic
 import genesis_prime/character/daily_login
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/info/info as character_info
@@ -241,6 +242,7 @@ pub fn registry() -> List(Entry) {
     spell_sweep.gaps(),
     vendor_sweep.gaps(),
     item_sweep.gaps(),
+    cinematic.gaps(),
   ])
 }
 
