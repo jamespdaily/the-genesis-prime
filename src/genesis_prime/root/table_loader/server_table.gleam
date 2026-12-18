@@ -112,6 +112,7 @@ import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/target_group
 import genesis_prime/data/table/taxi_node
+import genesis_prime/data/table/taxi_route
 import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_material
@@ -253,6 +254,7 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/character/chat/dev_command).
 /// - TaxiNode: which flight path node a creature opens, whether the node is open to a player
 ///   and whether its faction fits (genesis_prime/character/taxi_unlock).
+/// - TaxiRoute: the route each id of a flight purchase names (genesis_prime/character/flight_purchase).
 /// - WorldLocation2: the start places (genesis_prime/data/world/start_place).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
 pub fn entries() -> List(store.Entry) {
@@ -360,6 +362,7 @@ pub fn entries() -> List(store.Entry) {
     spell_phase.entry(),
     target_group.entry(),
     taxi_node.entry(),
+    taxi_route.entry(),
     telegraph_damage.entry(),
     tradeskill.entry(),
     tradeskill_material.entry(),

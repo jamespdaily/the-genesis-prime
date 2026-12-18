@@ -21,6 +21,9 @@ import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
+}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -93,4 +96,7 @@ pub type Intent {
   /// 0x071B, the random roll the slash commands random and roll ask for (the bounds are the
   /// message's, and the identity and result it carries are not taken).
   Roll(request: RandomRollRequest)
+  /// 0x00FF, the purchase of a taxi flight or a shuttle ride: the ids of the TaxiRoute rows of the
+  /// chain the client found.
+  FlightPurchase(request: FlightPurchaseRequest)
 }

@@ -14,8 +14,8 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -250,6 +250,9 @@ pub type Kind {
     held: Int,
     looter_unit_id: Int,
   )
+  /// The payment of the fare `fare` of the flight or shuttle over the routes `route_ids`: the
+  /// store is asked to set the credits to the total after it, and the answer writes the total.
+  PayingFare(route_ids: List(Int), fare: Int)
   /// The spend of `item`, as the character holds it, which the unit predicted as `ref` and the
   /// store is asked to save (`spend`: the lowered count or charges, or the item removed), made
   /// against `facts`, together with the recipes `teaches` its spell teaches, which the same
@@ -437,6 +440,8 @@ pub type Reading {
     looter_unit_id: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to the payment of a fare.
+  ReadPayingFare(route_ids: List(Int), fare: Int, answer: store.ItemsAnswer)
   /// The answer of the items to a spend, which the same request made with its recipes.
   ReadSpending(
     ref: Int,
@@ -575,6 +580,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
+    | PayingFare(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -621,6 +627,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
+    | PayingFare(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -666,6 +673,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
+    | PayingFare(..)
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
@@ -839,6 +847,8 @@ fn expects(kind kind: Kind) -> Expects {
           answer:,
         )
       })
+    PayingFare(route_ids:, fare:) ->
+      ExpectsItems(fn(answer) { ReadPayingFare(route_ids:, fare:, answer:) })
     Spending(ref:, item:, spend:, facts:, teaches:) ->
       ExpectsItems(fn(answer) {
         ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
@@ -973,6 +983,8 @@ fn what(kind kind: Kind) -> String {
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
+    PayingFare(fare:, ..) ->
+      "the payment of the flight fare of " <> int.to_string(fare)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
     Learning(message:) ->
@@ -1063,6 +1075,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
+    PayingFare(..) -> asked_for(kind:, asked: "a flight fare payment")
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")

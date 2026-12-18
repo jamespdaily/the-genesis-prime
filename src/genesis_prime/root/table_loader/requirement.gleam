@@ -3,6 +3,7 @@
 
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character_state
+import genesis_prime/character/flight_purchase
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/path_gain
@@ -68,6 +69,7 @@ import gleam/list
 /// - GameFormula row 860, the credits a plain mail costs (genesis_prime/character/mail/mail).
 /// - The ChallengeTier row of each tier a Challenge row names, its TargetGroup row and its
 ///   RewardTrack row (genesis_prime/character/challenge/challenge).
+/// - GameFormula row 952, the factor of a flight's fare (genesis_prime/character/flight_purchase).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
@@ -92,5 +94,6 @@ pub fn all() -> List(store.Requirement) {
     path_window.requirements(),
     mail.requirements(),
     challenge.requirements(),
+    flight_purchase.requirements(),
   ])
 }
