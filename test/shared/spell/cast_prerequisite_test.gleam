@@ -962,6 +962,8 @@ fn female_in_zone_1411() -> Caster {
       gender: 1,
       world_id: 870,
       zones: [1411, 1305, 1304],
+      planes: prerequisite.starting_planes,
+      zone_flags: [],
     ),
   )
 }

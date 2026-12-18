@@ -656,10 +656,12 @@ pub fn verdict(
 /// A subject that is the default player at this level (the formula level, override folded in)
 /// and this true level.
 pub fn player_at(level level: Int, true_level true_level: Int) -> Subject {
-  Subject(
-    ..holding(held: [], second_unit: None),
-    player: option.Some(Player(..player(), level:, true_level:)),
-  )
+  of_player(player: Player(..player(), level:, true_level:))
+}
+
+/// A subject that is this player, the first unit being the checker.
+pub fn of_player(player player: Player) -> Subject {
+  Subject(..holding(held: [], second_unit: None), player: option.Some(player))
 }
 
 /// The verdicts of comparisons 1 to 6 of this type on this object and value.
@@ -686,6 +688,8 @@ pub fn player() -> Player {
     gender: 1,
     world_id: 870,
     zones: [1411, 1305, 1304],
+    planes: prerequisite.starting_planes,
+    zone_flags: [],
   )
 }
 
@@ -703,6 +707,8 @@ pub fn creature_facts() -> CreatureFacts {
       gender: 0,
       world_id: 3460,
       zones: [],
+      planes: prerequisite.starting_planes,
+      zone_flags: [],
     ),
     factions: Factions(current: 1441, base: 1500),
     in_combat: False,
