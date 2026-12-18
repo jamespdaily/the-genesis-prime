@@ -1255,10 +1255,23 @@ pub fn a_target_condition_the_server_does_not_hold_refuses_as_not_built_test() -
 
 pub fn a_caster_condition_of_an_unread_type_refuses_as_not_built_test() -> Nil {
   use <- owned_test.run(10_000)
+  // Spell4 32581's CasterCast is Prerequisite 28094; its type 16 condition is replaced by one of
+  // type 188, which the server does not read.
+  use tables <- fixture_tables.changed(table: "Prerequisite", id: 28_094, with: [
+    #("flags", Integer(0)),
+    #("prerequisiteTypeId0", Integer(188)),
+    #("prerequisiteTypeId1", Integer(0)),
+    #("prerequisiteComparisonId0", Integer(1)),
+    #("prerequisiteComparisonId1", Integer(0)),
+    #("value0", Integer(0)),
+    #("value1", Integer(0)),
+    #("objectId0", Integer(0)),
+  ])
   let scene =
     Scene(..nothing_shown(), units: [unit(id: 912, of: 27_545, at: 10.0)])
   let #(_, effects) =
-    press_at(
+    press_at_with(
+      shortcuts: shortcut_spell.shortcuts(tables:),
       scene:,
       state: cast_state.new(),
       spell4_id: 32_581,
@@ -1267,9 +1280,9 @@ pub fn a_caster_condition_of_an_unread_type_refuses_as_not_built_test() -> Nil {
     )
   assert support.refusal_results(effects:)
     == [code(cast_result.PrereqCasterCast)]
-    as "Spell4 32581's CasterCast is Prerequisite 28094, a type 16 the server does not read"
+    as "Spell4 32581's CasterCast is Prerequisite 28094, here a type 188 the server does not read"
   let assert [line] = support.warning_lines(effects:)
-  assert string.contains(line, "16") as "the log names the type"
+  assert string.contains(line, "188") as "the log names the type"
   assert string.ends_with(
       line,
       ", which the server does not read: it is refused with 151",

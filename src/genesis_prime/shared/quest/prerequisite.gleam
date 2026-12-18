@@ -3058,7 +3058,12 @@ fn world_distance_verdict(
             ),
             value: float32.rounded(int.to_float(signed(value))),
           ))
-        _, _ -> NotRead(prerequisite_type: 16)
+        Some(_), NoSecondUnit
+        | Some(_), NotPlaced
+        | None, Placed(..)
+        | None, NoSecondUnit
+        | None, NotPlaced
+        -> NotRead(prerequisite_type: 16)
       }
   }
 }
