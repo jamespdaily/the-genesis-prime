@@ -14,9 +14,9 @@
 //// - The fare of a route is the whole number of `contentTier * datafloat0 * contentTier` of its
 ////   destination node, `datafloat0` being that of GameFormula 952 (`0x1404ae170`); the
 ////   TaxiRoute `price` column is not read.
-//// - The server's choices, each a marked guess: the faction is checked on every node after the
-////   origin, the destination included; a transfer route's destination is not checked as open,
-////   as the shuttle's code checks only the origin.
+//// - The destination's faction is not checked: the search checks it only on the nodes it passes
+////   through (`0x1404ad660`, `0x1404adb70`), and a transfer route's destination is not checked at
+////   all, as the shuttle's code checks only the origin (`0x1404ad250`).
 
 import genesis_prime/character/taxi_unlock
 import genesis_prime/data/gap
@@ -225,8 +225,9 @@ fn repeated(nodes nodes: List(Int), seen seen: List(Int)) -> Result(Int, Nil) {
 }
 
 /// Whether the player may take the legs: the origin is open, or a settler node for a flight; each
-/// node after it fits the player's faction and is open, the last of a flight from a settler
-/// node and the end of a transfer route excepted.
+/// node after it is open, the last of a flight from a settler node and the end of a transfer
+/// route excepted; each node the path passes through, every end but the last, fits the player's
+/// faction (`0x1404ad660`).
 fn allowed(
   first first: Leg,
   legs legs: List(Leg),
@@ -245,17 +246,15 @@ fn allowed(
     False -> Error(NodeClosed(node_id: origin.id))
     True -> {
       let ends = list.map(legs, fn(leg) { leg.to.node })
-      let last_unchecked = transfer || taxi_unlock.is_settler(node: origin)
-      list.index_map(ends, fn(node, index) {
-        let is_last = index == list.length(ends) - 1
-        #(node, is_last && last_unchecked)
-      })
+      let last_index = list.length(ends) - 1
+      let last_open_unchecked = transfer || taxi_unlock.is_settler(node: origin)
+      list.index_map(ends, fn(node, index) { #(node, index == last_index) })
       |> list.try_each(fn(end) {
-        let #(node, open_unchecked) = end
-        case taxi_unlock.faction_fits(node:, faction:) {
+        let #(node, is_last) = end
+        case is_last || taxi_unlock.faction_fits(node:, faction:) {
           False -> Error(NodeOfOtherFaction(node_id: node.id))
           True ->
-            case open_unchecked || open(node) {
+            case is_last && last_open_unchecked || open(node) {
               True -> Ok(Nil)
               False -> Error(NodeClosed(node_id: node.id))
             }
