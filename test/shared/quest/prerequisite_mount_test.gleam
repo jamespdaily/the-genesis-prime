@@ -27,16 +27,15 @@ fn standing(
   flags flags: List(Int),
   unit unit: prerequisite.FirstUnit,
 ) -> prerequisite.Subject {
-  prerequisite.Subject(
-    ..prerequisite_support.holding(held: [], second_unit: None),
-    player: Some(
-      prerequisite.Player(
+  prerequisite_support.of_unit(
+    subject: prerequisite_support.of_player(
+      player: prerequisite.Player(
         ..prerequisite_support.player(),
         zones:,
         zone_flags: flags,
       ),
     ),
-    first_unit: unit,
+    unit:,
   )
 }
 

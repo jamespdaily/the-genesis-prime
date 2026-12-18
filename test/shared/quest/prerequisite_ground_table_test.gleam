@@ -19,7 +19,6 @@ import genesis_prime/data/table/world_zone
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
 import shared/quest/prerequisite_support
 import support/client_tables
 import tools/owned_test
@@ -40,13 +39,6 @@ fn player_in(
     zone:,
     level: 1,
     true_level: 1,
-  )
-}
-
-fn subject_of(player player: prerequisite.Player) -> prerequisite.Subject {
-  prerequisite.Subject(
-    ..prerequisite_support.holding(held: [], second_unit: None),
-    player: Some(player),
   )
 }
 
@@ -107,7 +99,7 @@ pub fn mount_gate_zone_without_row_has_no_flags_test() -> Nil {
   assert player.zones == [1132] as "the player is in the one zone it names"
   assert player.zone_flags == [0] as "a zone with no row holds no flags"
   list.each([194, 195], fn(type_id) {
-    let subject = subject_of(player:)
+    let subject = prerequisite_support.of_player(player:)
     assert prerequisite_support.verdict(
         condition: #(type_id, 1, 0, 0),
         subject:,
@@ -150,7 +142,8 @@ pub fn plane_gate_rows_decode_test() -> Nil {
       }
   })
   // The mask a player starts with, 1, against the rows that hold nothing else.
-  let in_plane_1 = subject_of(player: player_in(tables:, zone: 12))
+  let in_plane_1 =
+    prerequisite_support.of_player(player: player_in(tables:, zone: 12))
   let decided = fn(id) {
     let assert Ok(gate) = prerequisite_support.from_tables(tables:, row: id)
       as "the client's row loads"
@@ -189,23 +182,32 @@ pub fn mount_gate_rows_decode_test() -> Nil {
     as "35184 reads whole"
   assert prerequisite.check(
       prerequisite: gate,
-      subject: subject_of(player: player_in(tables:, zone: 12)),
+      subject: prerequisite_support.of_player(player: player_in(
+        tables:,
+        zone: 12,
+      )),
     )
     == Passes
     as "in zone 12, which no flag refuses, the row passes"
   assert prerequisite.check(
       prerequisite: gate,
-      subject: subject_of(player: player_in(tables:, zone: 271)),
+      subject: prerequisite_support.of_player(player: player_in(
+        tables:,
+        zone: 271,
+      )),
     )
     == Fails
     as "in zone 271, which holds flag 0x10, the row fails"
   assert prerequisite.check(
       prerequisite: gate,
-      subject: subject_of(player: player_in(tables:, zone: 1271)),
+      subject: prerequisite_support.of_player(player: player_in(
+        tables:,
+        zone: 1271,
+      )),
     )
     == Fails
     as "in zone 1271, whose parent holds flag 0x10, the row fails"
-  assert subject_of(player: player_in(tables:, zone: 12)).first_unit
+  assert prerequisite_support.of_player(player: player_in(tables:, zone: 12)).first_unit
     == prerequisite.TheChecker
     as "the subject is the checker"
 }

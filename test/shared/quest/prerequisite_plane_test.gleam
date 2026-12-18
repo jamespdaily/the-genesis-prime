@@ -18,9 +18,8 @@ import tools/owned_test
 
 /// A subject that is the player, holding this plane mask.
 fn in_planes(planes planes: Int) -> prerequisite.Subject {
-  prerequisite.Subject(
-    ..prerequisite_support.holding(held: [], second_unit: None),
-    player: Some(prerequisite.Player(..prerequisite_support.player(), planes:)),
+  prerequisite_support.of_player(
+    player: prerequisite.Player(..prerequisite_support.player(), planes:),
   )
 }
 

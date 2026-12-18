@@ -356,12 +356,12 @@ type Condition {
   /// event, so none is active; the objectId and the value are not read.
   PublicEventActive(comparison: Comparison)
   /// Type 232: whether the planes the player is in share a bit with the value, which is the
-  /// mask (`Prerequisite.prerequisiteTypeId.232`, `0x14049ced0`). The objectId is not read and
+  /// mask (`Prerequisite.prerequisiteTypeId.232`, `0x14049e610`). The objectId is not read and
   /// any first unit counts. Comparison 1 passes when a bit is shared, 2 when none is, any other
   /// fails.
   PlaneShared(comparison: Comparison, value: Int)
   /// Type 194 or 195, which the client decides alike: whether a mount may be called where the
-  /// player stands (`Prerequisite.prerequisiteTypeId.194`, `.195`, `0x14049e610`). The objectId
+  /// player stands (`Prerequisite.prerequisiteTypeId.194`, `.195`, `0x14049ced0`). The objectId
   /// and the value are not read. `prerequisite_type` names which of the two it is, for the
   /// answer `NotRead` gives when the unit is not known.
   MountAllowedHere(comparison: Comparison, prerequisite_type: Int)
@@ -528,7 +528,7 @@ pub fn player_of(
 pub const starting_planes = 1
 
 /// The WorldZone flag that forbids a mount where a player stands, in the zone or any zone above
-/// it (`WorldZone.flags`, `Prerequisite.prerequisiteTypeId.194`, `0x14049e610`).
+/// it (`WorldZone.flags`, `Prerequisite.prerequisiteTypeId.194`, `0x14049ced0`).
 const no_mount_zone_flag = 0x10
 
 /// The world difficulty the server tells every player (0xF1) and a type 143 condition reads: 0,
@@ -2975,14 +2975,14 @@ fn condition_decided(
       equality_verdict(comparison:, equal: False),
     )
     // The mask is the value; the objectId is not read, and any first unit is asked
-    // (`0x14049ced0`). Without a player the plane mask is not held.
+    // (`0x14049e610`). Without a player the plane mask is not held.
     PlaneShared(comparison:, value:) -> #(rolls, case subject.player {
       Some(player) ->
         asked(comparison:, holds: int.bitwise_and(player.planes, value) != 0)
       None -> NotRead(prerequisite_type: 232)
     })
     // The client asks the first unit if it is its own player; no other unit may call a mount
-    // (`0x14049e610`), so comparison 1 fails and 2 passes for it. For the player the mount is
+    // (`0x14049ced0`), so comparison 1 fails and 2 passes for it. For the player the mount is
     // allowed where no zone it is in holds flag 0x10; the scene state that flag 0x100 may
     // allow it under is read as not set (a guess, see `gaps`).
     MountAllowedHere(comparison:, prerequisite_type:) -> #(

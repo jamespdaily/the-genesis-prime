@@ -656,10 +656,12 @@ pub fn verdict(
 /// A subject that is the default player at this level (the formula level, override folded in)
 /// and this true level.
 pub fn player_at(level level: Int, true_level true_level: Int) -> Subject {
-  Subject(
-    ..holding(held: [], second_unit: None),
-    player: option.Some(Player(..player(), level:, true_level:)),
-  )
+  of_player(player: Player(..player(), level:, true_level:))
+}
+
+/// A subject that is this player, the first unit being the checker.
+pub fn of_player(player player: Player) -> Subject {
+  Subject(..holding(held: [], second_unit: None), player: option.Some(player))
 }
 
 /// The verdicts of comparisons 1 to 6 of this type on this object and value.
