@@ -78,14 +78,7 @@ pub fn samples() -> List(Sample) {
         marker: "Which id the slot at 0x30 of a list entry returns",
       )),
     ),
-    Sample(
-      spell_plan.ApplyPrerequisiteNotRead(1, 2, 56),
-      True,
-      OpenQuestion(Question(
-        fact: "Prerequisite.prerequisiteTypeId.56",
-        marker: "What the 28-entry table at the unit's word 0x2d8 holds",
-      )),
-    ),
+    Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 56), True, Unbuilt),
     Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 61), True, Unbuilt),
     Sample(spell_plan.ApplyPrerequisiteNotRead(1, 2, 37), True, Unbuilt),
     Sample(
