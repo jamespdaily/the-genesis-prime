@@ -664,11 +664,6 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x400",
       ),
       Missing(
-        type_number: 0x0570,
-        reason: "the reply 0x56F is not sent, so the player's saved key bindings do not load",
-        fact_key: "opcode.0x570",
-      ),
-      Missing(
         type_number: 0x071B,
         reason: "the result is written to the roller only: the members of the roller's group are not told, since groups are not built, and the client also prints a roll of a member of its current group under the member's name",
         fact_key: "0x14040aa40",
