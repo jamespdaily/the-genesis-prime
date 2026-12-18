@@ -1542,20 +1542,30 @@ pub fn retry_takes_only_a_botched_quest_test() -> Nil {
 /// Quest 2417 is Botched in the log and its item is in a bag, so a retry reaches the
 /// accept's checks (`retry_takes_only_a_botched_quest_test`). Each row changes one column of
 /// its Quest2 row so that a check needs what the server does not read: a Prerequisite with a
-/// condition of type 117 (Prerequisite 39049) and a contract (flags 0x80000). The log's line
+/// condition of type 188 (Prerequisite 39049, whose type 117 condition is replaced) and a
+/// contract (flags 0x80000). The log's line
 /// says what the server does not read and names no issue. A reputation level
 /// (factionIdPreq0 648 at level 6), a prerequisite item (preq_item 6873) and a tradeskill tier
 /// (Prerequisite 8252, which quest 5084 names: type 19 on TradeskillTier 1, tier 1 of
 /// tradeskill 1) are read, so the line says the client's check refuses with its code.
 pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The first case points the quest at Prerequisite 39049 and makes its one condition type 188,
+  // which the server does not read.
   let cases = [
     #(
       "prerequisiteId",
-      39_049,
-      "a prerequisite condition of a type the server does not read, type 117",
+      [
+        #("Prerequisite", 39_049, [#("prerequisiteTypeId0", Integer(188))]),
+        #("Quest2", 2417, [#("prerequisiteId", Integer(39_049))]),
+      ],
+      "a prerequisite condition of a type the server does not read, type 188",
     ),
-    #("flags", 0x80000, "a contract, which the contracts manager holds"),
+    #(
+      "flags",
+      [#("Quest2", 2417, [#("flags", Integer(0x80000))])],
+      "a contract, which the contracts manager holds",
+    ),
   ]
   let retried = fn(tables) {
     quest.take(
@@ -1575,10 +1585,8 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
     )
   }
   list.each(cases, fn(row) {
-    let #(column, value, sentence) = row
-    use tables <- fixture_tables.changed(table: "Quest2", id: 2417, with: [
-      #(column, Integer(value)),
-    ])
+    let #(column, edits, sentence) = row
+    use tables <- fixture_tables.changes(edits:)
     let assert [quest.Log(level: LogWarning, text:)] = retried(tables).effects
       as { "one warning for " <> column }
     assert string.ends_with(

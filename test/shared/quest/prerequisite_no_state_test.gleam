@@ -16,73 +16,13 @@
 ////   (295 comparison 2 value 18, then 129 comparison 2 objectId 292).
 
 import genesis_prime/data/table/id.{Spell4Id}
-import genesis_prime/shared/quest/prerequisite.{
-  type Subject, Fails, NotRead, Passes, Subject, UnknownUnit,
-}
+import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes, Subject}
 import genesis_prime/shared/spell/lasting
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import shared/quest/prerequisite_support
-import support/quest_support
 import tools/owned_test
-
-/// A subject of each builder the rule has, by name: a caster, a pressed creature, a
-/// struck unit, a wearer and a creature's attack.
-fn every_builder() -> List(#(String, Subject)) {
-  let origin = prerequisite_support.pose(x: 0.0, z: 0.0, yaw: 0.0)
-  [
-    #(
-      "a caster",
-      prerequisite_support.holding(held: [], second_unit: None)
-        |> prerequisite_support.checked_by(
-          items: [],
-          book: [],
-          world_difficulty: 0,
-        ),
-    ),
-    #(
-      "a pressed creature",
-      prerequisite.of_target(
-        under: [],
-        caster_unit: 7,
-        in_combat: False,
-        target: origin,
-        caster: origin,
-        quests: quest_support.view_of(rows: []),
-        creature_id: 15_727,
-        dead: False,
-        cc_states: [],
-        checker: prerequisite_support.empty_checker(),
-      ),
-    ),
-    #(
-      "a struck unit",
-      prerequisite_support.struck(
-        first: Some(origin),
-        second: origin,
-        player: prerequisite_support.player(),
-        quests: quest_support.view_of(rows: []),
-      ),
-    ),
-    #(
-      "a wearer",
-      prerequisite.of_wearer(
-        factions: prerequisite.Factions(current: 0, base: 0),
-        player: prerequisite_support.player(),
-        checker: prerequisite_support.empty_checker(),
-      ),
-    ),
-    #("a creature's attack", prerequisite.of_difficulty(difficulty: 1)),
-    #(
-      "a unit the check cannot name",
-      prerequisite_support.of_unit(
-        subject: prerequisite_support.holding(held: [], second_unit: None),
-        unit: UnknownUnit,
-      ),
-    ),
-  ]
-}
 
 pub fn an_objective_condition_reads_every_objective_as_inactive_test() -> Nil {
   use <- owned_test.run(5000)
@@ -95,7 +35,7 @@ pub fn an_objective_condition_reads_every_objective_as_inactive_test() -> Nil {
     #(3, 0, Fails),
     #(3, 1, Fails),
   ]
-  list.each(every_builder(), fn(builder) {
+  list.each(prerequisite_support.every_builder(), fn(builder) {
     let #(name, subject) = builder
     list.each(cases, fn(case_) {
       let #(comparison, value, expected) = case_
@@ -127,7 +67,7 @@ pub fn an_objective_condition_reads_every_objective_as_inactive_test() -> Nil {
 pub fn a_stub_type_condition_never_passes_test() -> Nil {
   use <- owned_test.run(5000)
   list.each([47, 27, 30, 76, 142, 167, 193, 203], fn(type_id) {
-    list.each(every_builder(), fn(builder) {
+    list.each(prerequisite_support.every_builder(), fn(builder) {
       let #(name, subject) = builder
       list.each([1, 2, 3], fn(comparison) {
         assert prerequisite_support.verdict(
@@ -163,7 +103,7 @@ pub fn a_constant_answer_type_295_passes_on_comparison_2_and_fails_on_1_and_ever
         list.map([0, 5], fn(object_id) { #(comparison, value, object_id) })
       })
     })
-  list.each(every_builder(), fn(builder) {
+  list.each(prerequisite_support.every_builder(), fn(builder) {
     let #(name, subject) = builder
     list.each(answers, fn(answer) {
       let #(comparison, value, object_id) = answer

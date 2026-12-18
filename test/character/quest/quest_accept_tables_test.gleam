@@ -263,11 +263,14 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
   // character too, who holds no achievement (a view with no entry, so every Achievement measures
   // 0): the 3 quests that were `NotRead` there are now decided, 9022 and 9023 behind Prerequisite
   // 22591 acceptable (it asks for nine achievements not complete) and 9438 behind 22645 refused
-  // with code 12, so 875 are acceptable and 405 refused with code 12.
-  assert dict.get(counts, "acceptable") == Ok(875)
-    as "873 quests acceptable before type 7 was read, plus 9022 and 9023"
-  assert dict.get(counts, "refused 12") == Ok(405)
-    as "91 quests refused by check 12 before plus the 313 that were not read at type 19, plus 9438 that was not read at type 7"
+  // with code 12. Type 117 is decided too (no public event is ever active): of the 10 quests
+  // that reach it, 3 (10115, 10116 and 10117 behind Prerequisite 39049) ask for an active event
+  // and are refused with code 12, and 1 more passes every check, so 876 are acceptable and 408
+  // refused with code 12.
+  assert dict.get(counts, "acceptable") == Ok(876)
+    as "873 quests acceptable before type 7 was read, plus 9022 and 9023, plus 1 that was not read at type 117"
+  assert dict.get(counts, "refused 12") == Ok(408)
+    as "91 quests refused by check 12 before plus the 313 that were not read at type 19, plus 9438 that was not read at type 7, plus the 3 refused at type 117"
   assert !list.any(dict.keys(counts), fn(label) {
     string.ends_with(label, "type 19") || string.ends_with(label, "type 7")
   })
