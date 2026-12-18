@@ -166,6 +166,7 @@ import genesis_prime/character/reward/contract_track.{
 }
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/schematic_book
@@ -1149,6 +1150,8 @@ fn read_store(
       learn_answered(state:, rules:, message:, answer:)
     character_ask.ReadTradeskilling(changes:, seq:, answer:) ->
       tradeskill_answered(state:, rules:, changes:, seq:, answer:)
+    character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
+      taxi_node_answered(state:, node_id:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
       unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
@@ -1805,6 +1808,7 @@ fn read_map(
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingTitle(..)
+    | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
     | character_ask.SavingShownTitle(..)
     | character_ask.Binding(..)
@@ -3200,6 +3204,7 @@ fn talked(
       },
       talk_targets: objective.talk_targets(log: state.quests, tables:),
       tradeskills: state.tradeskills,
+      taxi_nodes: state.taxi_nodes,
       logged: state.logged,
     )
   let window = interaction.after(window: taken.window, held: state.window)
@@ -3254,9 +3259,35 @@ fn talked(
           ]),
           told,
         )
+        interaction.UnlockTaxiNode(..) -> #(state, logs, frames, told)
       }
     })
-  intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+  case
+    list.find_map(taken.effects, fn(effect) {
+      case effect {
+        interaction.UnlockTaxiNode(node_id:) -> Ok(node_id)
+        interaction.Log(..)
+        | interaction.OpenDialog(..)
+        | interaction.TalkedTo(..)
+        | interaction.OpenVendor(..)
+        | interaction.RefuseVendor(..) -> Error(Nil)
+      }
+    })
+  {
+    Ok(node_id) ->
+      asks_store(
+        state:,
+        request: store.TaxiNodes(store.SaveTaxiNode(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          taxi_node_id: node_id,
+        )),
+        kind: character_ask.SavingTaxiNode(node_id:, seq:),
+      )
+    Error(Nil) ->
+      intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+  }
 }
 
 /// One of the six quest messages: the log it leaves, the 0x35C that tells the client, and then
@@ -5187,6 +5218,56 @@ fn tradeskill_answered(
     store.TradeskillsNotHeld ->
       nothing_told(not_held_log(named:, holder: "a later login"))
     store.TradeskillsRefused(constraint:) ->
+      nothing_told(refused_log(named:, constraint:, undone: "saved"))
+  }
+}
+
+/// What a saved flight path node does: the node joins the character's set and the client is
+/// told in one 0x0186, which rides in the settled intent. A node another save already stored
+/// does the same, as the client was not told. A character another login holds, or a node the
+/// database refused, changes nothing and tells nothing, and play goes on.
+fn taxi_node_answered(
+  state state: State,
+  node_id node_id: Int,
+  seq seq: Int,
+  answer answer: store.TaxiNodesAnswer,
+) -> #(State, List(Out)) {
+  let named = "the unlock of the flight path node " <> int.to_string(node_id)
+  let told = fn(logs) {
+    intent_settled(
+      state: State(
+        ..state,
+        taxi_nodes: taxi_unlock.added(nodes: state.taxi_nodes, node_id:),
+      ),
+      seq:,
+      before: logs,
+      frames: [taxi_unlock.unlocked_frame(node_id:)],
+      told: quiet,
+      copied: [],
+    )
+  }
+  let nothing_told = fn(log) {
+    intent_settled(
+      state:,
+      seq:,
+      before: [log],
+      frames: [],
+      told: quiet,
+      copied: [],
+    )
+  }
+  case answer {
+    store.TaxiNodeSaved -> told([])
+    store.TaxiNodeAlreadyStored ->
+      told([
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
+        ),
+      ])
+    store.TaxiNodeNotHeld ->
+      nothing_told(not_held_log(named:, holder: "a later login"))
+    store.TaxiNodeRefused(constraint:) ->
       nothing_told(refused_log(named:, constraint:, undone: "saved"))
   }
 }

@@ -608,7 +608,7 @@ pub type NewCharacter {
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
-/// items', the player's learned recipes', the player's tradeskills', the player's achievements',
+/// items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
 /// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
@@ -617,6 +617,7 @@ pub type Request {
   Move(request: MoveRequest)
   Items(request: ItemsRequest)
   Schematics(request: SchematicsRequest)
+  TaxiNodes(request: TaxiNodesRequest)
   Tradeskills(request: TradeskillsRequest)
   Achievements(request: AchievementsRequest)
   Titles(request: TitlesRequest)
@@ -1049,6 +1050,21 @@ pub type SchematicsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     tradeskill_schematic2_id: Int,
+  )
+}
+
+/// What the player's unlocked flight path nodes ask the store.
+pub type TaxiNodesRequest {
+  /// Stores that the character has unlocked the flight path node `taxi_node_id` (a TaxiNode
+  /// id, 1 to 16383, the 14 bits the client's 0x186 reads): one statement, in the transaction
+  /// that holds the character's row lock, that changes the rows only while the character's
+  /// `session_epoch` is still `session_epoch`, the one the login was told. Storing a node the
+  /// character holds changes nothing, so a retry is safe. Answered by `ForTaxiNodes`.
+  SaveTaxiNode(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    taxi_node_id: Int,
   )
 }
 
@@ -1530,6 +1546,7 @@ pub type Answer {
   ForMove(answer: MoveAnswer)
   ForItems(answer: ItemsAnswer)
   ForSchematics(answer: SchematicsAnswer)
+  ForTaxiNodes(answer: TaxiNodesAnswer)
   ForTradeskills(answer: TradeskillsAnswer)
   ForAchievements(answer: AchievementsAnswer)
   ForTitles(answer: TitlesAnswer)
@@ -1729,6 +1746,23 @@ pub type SchematicsAnswer {
   SchematicRefused(constraint: String)
 }
 
+/// What the store answers a `SaveTaxiNode`.
+pub type TaxiNodesAnswer {
+  /// The node is stored: the character's `session_epoch` was the request's and it held none
+  /// of that node.
+  TaxiNodeSaved
+  /// The character's `session_epoch` was the request's and the node was already stored, by an
+  /// earlier save whose answer was not seen.
+  TaxiNodeAlreadyStored
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the
+  /// request's, or the account has no such character.
+  TaxiNodeNotHeld
+  /// The database refused the node for the check constraint of this name
+  /// (`character_taxi_node_id_fits_14_bits`), which no node of a table row breaks: a bug of the
+  /// server's, so nothing was stored.
+  TaxiNodeRefused(constraint: String)
+}
+
 /// What the store answers world entry. `items` hold the rows whose charges are recorded and
 /// `unset` the rows that are not (`UnsetItem`), each list by location then bag index.
 pub type WorldAnswer {
@@ -1745,7 +1779,7 @@ pub type WorldAnswer {
   /// delete lands between them, and the slots and tiers of the action sets it has saved
   /// (none for a character that never saved a bar or bought a tier) and the crafting recipes it
   /// has learned (`schematics`, TradeskillSchematic2 ids in id order; none for a character
-  /// that learned none) and its reward tracks (`reward_tracks`, by track id; none for a
+  /// that learned none) and the flight path nodes it has unlocked (`taxi_nodes`, TaxiNode ids in id order; none for a character that unlocked none) and its reward tracks (`reward_tracks`, by track id; none for a
   /// character with no row) and the BindPoint id it holds (`bind_point_id`, 0 for a character
   /// that never bound) and the totals its account holds of each account currency
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
@@ -1782,6 +1816,7 @@ pub type WorldAnswer {
     action_sets: ActionSets,
     reputations: List(HeldReputation),
     schematics: List(Int),
+    taxi_nodes: List(Int),
     reward_tracks: List(HeldRewardTrack),
     bind_point_id: Int,
     account_currencies: List(HeldAccountCurrency),

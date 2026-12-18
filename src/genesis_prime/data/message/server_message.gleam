@@ -223,6 +223,8 @@ import genesis_prime/data/message/spell_update.{type SpellUpdate}
 import genesis_prime/data/message/supply_satchel_update.{
   type SupplySatchelUpdate,
 }
+import genesis_prime/data/message/taxi_node_unlocked.{type TaxiNodeUnlocked}
+import genesis_prime/data/message/taxi_nodes_unlocked.{type TaxiNodesUnlocked}
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult,
 }
@@ -431,6 +433,8 @@ pub type ServerMessage {
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
+  TaxiNodeUnlocked(message: TaxiNodeUnlocked)
+  TaxiNodesUnlocked(message: TaxiNodesUnlocked)
   GroupInvited(message: GroupInvited)
   GroupInviteResult(message: GroupInviteResult)
   GroupJoinRequest(message: GroupJoinRequest)
@@ -904,6 +908,10 @@ pub fn decode(
         generic_unlock_result.decode,
         GenericUnlockResult,
       )
+    0x0186 ->
+      decoded(body, message_id, taxi_node_unlocked.decode, TaxiNodeUnlocked)
+    0x0188 ->
+      decoded(body, message_id, taxi_nodes_unlocked.decode, TaxiNodesUnlocked)
     0x041F -> decoded(body, message_id, group_invited.decode, GroupInvited)
     0x041D ->
       decoded(body, message_id, group_invite_result.decode, GroupInviteResult)
@@ -1131,6 +1139,8 @@ pub fn name(message: ServerMessage) -> String {
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"
+    TaxiNodeUnlocked(..) -> "taxi_node_unlocked"
+    TaxiNodesUnlocked(..) -> "taxi_nodes_unlocked"
     GroupInvited(..) -> "group_invited"
     GroupInviteResult(..) -> "group_invite_result"
     GroupJoinRequest(..) -> "group_join_request"

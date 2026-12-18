@@ -149,6 +149,9 @@ pub type Effect {
   /// Write 0x0106 with the code the client's own check would have shown, then the 0x090B
   /// that refuses, which ends the interaction.
   RefuseVendor(unit_id: Int, code: Int)
+  /// The player clicked a flight path creature whose node the client marked as new (kind 47):
+  /// the connection saves the node as unlocked and writes 0x0186 after the store's answer.
+  UnlockTaxiNode(node_id: Int)
 }
 
 /// The window the player has open: a vendor's, which a purchase is made from
@@ -336,6 +339,7 @@ pub fn take(
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
   tradeskills tradeskills: List(HeldTradeskill),
+  taxi_nodes _taxi_nodes: List(Int),
   logged logged: Set(String),
 ) -> Taken {
   case asked {

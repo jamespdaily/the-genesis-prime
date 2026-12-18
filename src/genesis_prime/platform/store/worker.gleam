@@ -583,6 +583,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Schematics(request:) ->
       schematics(pool, request)
       |> result.map(ForSchematics)
+    store.TaxiNodes(request:) ->
+      taxi_nodes(pool, request)
+      |> result.map(store.ForTaxiNodes)
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
@@ -652,6 +655,14 @@ fn schematics(
     },
     refused: SchematicRefused,
   )
+}
+
+/// Runs the player's flight path node save.
+fn taxi_nodes(
+  _pool: Pool,
+  _request: store.TaxiNodesRequest,
+) -> Result(store.TaxiNodesAnswer, Nil) {
+  Ok(store.TaxiNodeRefused(constraint: "the save is not built"))
 }
 
 /// Runs the player's tradeskill save: one transaction, the character's row lock
@@ -3896,6 +3907,7 @@ fn load_character(
         schematics: list.map(schematic_rows, fn(row) {
           row.tradeskill_schematic2_id
         }),
+        taxi_nodes: [],
         reward_tracks: list.map(reward_track_rows, fn(row) {
           store.HeldRewardTrack(
             reward_track_id: row.reward_track_id,

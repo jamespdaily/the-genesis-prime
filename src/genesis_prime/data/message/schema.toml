@@ -5015,6 +5015,26 @@ fields = [
   { name = "result", kind = "unsigned", bits = 3, evidence = "0x14007fdc0", named_by = "opcode.0x985" },
 ]
 
+[[message]]
+id = 0x0186
+name = "taxi_node_unlocked"
+direction = "server_to_client"
+evidence = "opcode.0x186"
+summary = "one taxi node the player unlocks: the TaxiNode id, 14 bits; the client adds it to its unlocked set when the node is in its taxi graph and its faction fits the player, drops node 0, a type 2 node and a node of the other faction, then raises FlightPathUpdate"
+fields = [
+  { name = "taxi_node_id", kind = "unsigned", bits = 13, evidence = "0x14007a530", named_by = "opcode.0x186" },
+]
+
+[[message]]
+id = 0x0188
+name = "taxi_nodes_unlocked"
+direction = "server_to_client"
+evidence = "opcode.0x188"
+summary = "the whole set of taxi nodes the player has unlocked: the client empties its set, adds each id that is not 0, is in its taxi graph and fits the player's faction, then raises FlightPathUpdate"
+fields = [
+  { name = "taxi_node_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14008eaa0", named_by = "opcode.0x188" },
+]
+
 [[record]]
 name = "group_stat"
 evidence = "0x1400823c0"

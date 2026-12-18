@@ -329,6 +329,9 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
+    /// character keeps them and a play's 0x188 is built from them.
+    taxi_nodes: List(Int),
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
     /// The BindPoint id the store holds, as it held it: the join judges it once
@@ -402,6 +405,9 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
+    /// character keeps them and a play's 0x188 is built from them.
+    taxi_nodes: List(Int),
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
@@ -791,6 +797,7 @@ pub fn loaded(
         friendships:,
         daily_login:,
         generic_unlocks:,
+        taxi_nodes:,
         residence:,
         rest_experience: saved_rest_experience,
         path_experience:,
@@ -860,6 +867,7 @@ pub fn loaded(
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
+                    taxi_nodes:,
                     residence:,
                     bind_point_id:,
                     connection:,
@@ -899,6 +907,7 @@ pub fn loaded(
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
+                    taxi_nodes:,
                     residence:,
                     bind_point_id:,
                     tables:,
@@ -932,6 +941,7 @@ pub fn loaded(
       friendships:,
       daily_login:,
       generic_unlocks:,
+      taxi_nodes:,
       residence:,
       bind_point_id:,
       ..,
@@ -967,6 +977,7 @@ pub fn loaded(
             friendships:,
             daily_login:,
             generic_unlocks:,
+            taxi_nodes:,
             residence:,
             bind_point_id:,
             connection:,
@@ -1062,6 +1073,7 @@ fn charges_asked(
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
@@ -1107,6 +1119,7 @@ fn charges_asked(
           friendships:,
           daily_login:,
           generic_unlocks:,
+          taxi_nodes:,
           residence:,
           bind_point_id:,
         ),
@@ -1192,6 +1205,7 @@ fn joining_a_play(
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
@@ -1295,6 +1309,7 @@ fn joining_a_play(
               invites: friend_invite.starting(numbers: invite_numbers),
               daily_login:,
               generic_unlocks:,
+              taxi_nodes:,
               residence:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
@@ -1404,6 +1419,7 @@ pub fn joined(
       invites:,
       daily_login:,
       generic_unlocks:,
+      taxi_nodes:,
       residence:,
       bind_point_id:,
       buyback:,
@@ -1564,6 +1580,7 @@ pub fn joined(
                 now_unix_seconds: step.unix_seconds_of(now:),
               ),
               generic_unlocks_sent(entry:, entries: generic_unlocks),
+              taxi_nodes_sent(entry:, node_ids: taxi_nodes),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -1632,6 +1649,7 @@ pub fn joined(
               invites:,
               daily_login:,
               generic_unlocks:,
+              taxi_nodes:,
               daily_login_told: False,
               residence:,
               bind_point_id:,
@@ -2171,6 +2189,17 @@ fn generic_unlocks_sent(
   }
 }
 
+/// 0x0188 for a play, the whole set of flight path nodes the character has unlocked
+/// (`opcode.0x188`): the client replaces its own set with it, and an empty set changes nothing, so
+/// a character with none is sent none. A join from inside the world sends none.
+fn taxi_nodes_sent(
+  entry entry: Entry,
+  node_ids _node_ids: List(Int),
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  []
+}
+
 /// One warning for each title a play leaves out of its 0x18B, with the reason, and none at a
 /// join from inside the world, which sends no list.
 fn titles_left_out_warned(
@@ -2257,6 +2286,7 @@ pub fn rejoining(
     invites: character.invites,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
+    taxi_nodes: character.taxi_nodes,
     residence: character.residence,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
@@ -2304,6 +2334,7 @@ fn joining(
   invites invites: Invites,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
@@ -2352,6 +2383,7 @@ fn joining(
       invites:,
       daily_login:,
       generic_unlocks:,
+      taxi_nodes:,
       residence:,
       bind_point_id:,
       buyback:,

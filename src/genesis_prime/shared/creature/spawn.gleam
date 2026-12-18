@@ -2414,9 +2414,7 @@ fn left_out_for(
 /// service link either: a Transmat Terminal is a unit of type 19 with its own cast
 /// (`bind_creature`).
 fn has_service_link(row: Creature2) -> Bool {
-  list.any([row.taxi_node_id, row.instance_portal_id], fn(column) {
-    column != 0
-  })
+  row.taxi_node_id != 0
 }
 
 /// The started spawns and the static objects by world, each world's with its

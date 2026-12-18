@@ -25,6 +25,7 @@ import genesis_prime/data/message/owned_title_update
 import genesis_prime/data/message/owned_titles
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
+import genesis_prime/data/message/taxi_nodes_unlocked
 import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
@@ -527,6 +528,7 @@ fn loaded_answer(
     titles:,
     materials:,
     friendships:,
+    taxi_nodes: [],
     residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -559,6 +561,7 @@ fn loaded_after_rest(
   titles titles: List(store.HeldTitle),
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
+  taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
@@ -590,6 +593,7 @@ fn loaded_after_rest(
         materials:,
         friendships:,
         daily_login: store.no_daily_login,
+        taxi_nodes:,
         generic_unlocks: [],
         residence:,
         rest_experience:,
@@ -863,6 +867,7 @@ pub fn loaded_residing(
     titles: [],
     materials: [],
     friendships: [],
+    taxi_nodes: [],
     residence:,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -1191,6 +1196,7 @@ fn loaded_after_pools(
   character character: Character,
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
+  taxi_nodes taxi_nodes: List(Int),
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
 ) -> #(world_entry.State, world_entry.Loaded) {
@@ -1216,6 +1222,7 @@ fn loaded_after_pools(
     titles: [],
     materials: [],
     friendships: [],
+    taxi_nodes:,
     residence: None,
     rest_experience:,
     path_experience:,
@@ -1237,6 +1244,29 @@ pub fn entry_with_path_experience(
       character:,
       rest_experience: 0,
       path_experience:,
+      taxi_nodes: [],
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+    )
+  let Played(character: played, effects:, ..) =
+    played_in(joined_after_the_load(tables:, character:, loaded:))
+  #(effects, played)
+}
+
+/// The play of a character the store holds these taxi nodes for: the entry's effects, in order,
+/// and the character the entry builds.
+pub fn entry_with_taxi_nodes(
+  tables tables: table_store.Tables,
+  character character: Character,
+  taxi_nodes taxi_nodes: List(Int),
+) -> #(List(world_entry.Effect), character.State) {
+  let #(_, loaded) =
+    loaded_after_pools(
+      tables:,
+      character:,
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      taxi_nodes:,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1611,6 +1641,7 @@ pub fn pool_on_entry(
       character:,
       rest_experience: saved_pool,
       path_experience: character_support.no_path_experience,
+      taxi_nodes: [],
       saved_at_unix_ms:,
       now:,
     )
@@ -1767,6 +1798,18 @@ pub fn owned_title_lists(
     message_id: owned_titles.message_id,
     decode: owned_titles.decode,
     what: "owned_titles",
+  )
+}
+
+/// The `taxi_nodes_unlocked` (0x0188) messages among the frames, decoded, in order.
+pub fn taxi_node_lists(
+  frames frames: List(Frame),
+) -> List(taxi_nodes_unlocked.TaxiNodesUnlocked) {
+  decoded_frames(
+    frames:,
+    message_id: taxi_nodes_unlocked.message_id,
+    decode: taxi_nodes_unlocked.decode,
+    what: "taxi_nodes_unlocked",
   )
 }
 
