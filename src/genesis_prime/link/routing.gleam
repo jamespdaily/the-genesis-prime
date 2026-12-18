@@ -111,6 +111,7 @@ import genesis_prime/data/message/quest_mention
 import genesis_prime/data/message/quest_retry
 import genesis_prime/data/message/quest_track
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
+import genesis_prime/data/message/random_roll_request
 import genesis_prime/data/message/rename_character
 import genesis_prime/data/message/replay_level_up
 import genesis_prime/data/message/reward_rotation_request
@@ -260,6 +261,8 @@ pub type Feature {
   /// The client's request for the reward rotation of one content type, 0x07CC
   /// (genesis_prime/character/reward/reward_rotation).
   RewardRotation
+  /// The client's request for a random roll, 0x071B (genesis_prime/character/roll/roll).
+  Roll
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -832,6 +835,14 @@ const table = [
     reward_rotation_request.message_id,
     InsideWorldMessage,
     RewardRotation,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    random_roll_request.message_id,
+    InsideWorldMessage,
+    Roll,
     Character,
     [],
     [AtWorld],

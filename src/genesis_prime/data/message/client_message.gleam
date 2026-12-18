@@ -140,6 +140,7 @@ import genesis_prime/data/message/quest_mention.{type QuestMention}
 import genesis_prime/data/message/quest_retry.{type QuestRetry}
 import genesis_prime/data/message/quest_track.{type QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
@@ -295,6 +296,7 @@ pub type ClientMessage {
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
+  RandomRollRequest(message: RandomRollRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -611,6 +613,8 @@ pub fn decode(
     0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
     0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
+    0x071B ->
+      decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -743,6 +747,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
+    RandomRollRequest(message:) -> random_roll_request.encode(message)
   }
 }
 
@@ -866,6 +871,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
+    RandomRollRequest(..) -> random_roll_request.message_id
   }
 }
 
@@ -989,6 +995,7 @@ pub fn name(message: ClientMessage) -> String {
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"
+    RandomRollRequest(..) -> "random_roll_request"
   }
 }
 

@@ -52,6 +52,15 @@ pub fn fraction(number: Int) -> Float {
   int.to_float(number) /. 4_294_967_296.0
 }
 
+/// The bytes of one 32-bit number a draw gives (`words`).
+pub const word_bytes = 4
+
+/// The place a 32-bit word has among `count` numbers: the word's share of 2^32, spread over
+/// `count`, so 0 gives 0 and the highest word gives `count - 1`.
+pub fn scaled(word word: Int, count count: Int) -> Int {
+  word * count / 4_294_967_296
+}
+
 /// The 32-bit numbers the bytes make, big-endian, one for each 4 bytes; bytes left over
 /// after the last whole number are dropped. A draw is such a number (`fraction`).
 pub fn words(bytes bytes: BitArray) -> List(Int) {

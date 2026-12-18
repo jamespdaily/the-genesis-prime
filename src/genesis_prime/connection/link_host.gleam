@@ -214,6 +214,7 @@ fn to_character(
     | character_message.FriendTold(..)
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
+    | character_message.RollRequested(..)
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
