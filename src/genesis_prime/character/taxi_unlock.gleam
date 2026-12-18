@@ -123,11 +123,11 @@ fn has_flag(node node: TaxiNode, bit bit: Int) -> Bool {
 /// Whether the node's faction value fits the player: 0 fits all, 1 fits an Exile, 2 a Dominion
 /// (`0x1404adb70`).
 fn faction_fits(node node: TaxiNode, faction faction: PlayerFaction) -> Bool {
-  case node.taxi_node_faction_enum, faction {
-    0, _ -> True
-    1, player_faction.Exile -> True
-    2, player_faction.Dominion -> True
-    _, _ -> False
+  case node.taxi_node_faction_enum {
+    0 -> True
+    1 -> faction == player_faction.Exile
+    2 -> faction == player_faction.Dominion
+    _ -> False
   }
 }
 
