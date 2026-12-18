@@ -702,6 +702,9 @@ pub fn request_name(request request: exchange.Request) -> String {
     connection_exchange.AskGame(exchange.TellVisibilityChanged(..)) ->
       "TellVisibilityChanged"
     connection_exchange.AskGame(exchange.TellReleased(..)) -> "TellReleased"
+    connection_exchange.AskGame(exchange.TellClaimChair(..)) -> "TellClaimChair"
+    connection_exchange.AskGame(exchange.TellReleaseChair(..)) ->
+      "TellReleaseChair"
     connection_exchange.AskGame(exchange.TellCreature(..)) -> "TellCreature"
     connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
     connection_exchange.AskStore(..)

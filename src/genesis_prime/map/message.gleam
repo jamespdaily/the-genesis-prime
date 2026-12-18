@@ -283,6 +283,14 @@ pub type Message {
   /// unit of this run is dropped, and one whose speaker names
   /// another unit than the sender's is dropped with an error line.
   Say(from: UnitAddress, said: ChatSaid)
+  /// The player of the unit `unit` asks to sit in the chair that is the unit `chair_unit_id`
+  /// of its picture. A tell: the map answers the unit with one `Noticed`, `ChairClaimed` when
+  /// it records the claim and `ChairTaken` when it refuses it. Taken only from a connection
+  /// that is in the map. It reaches the map after every `Moved` the same unit told before it.
+  ClaimChair(unit: UnitAddress, chair_unit_id: Int)
+  /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A tell. A
+  /// release from a unit that does not hold the claim changes nothing.
+  ReleaseChair(unit: UnitAddress, chair_unit_id: Int)
   /// Ask the map where its players stand and where its spawns that have a creature
   /// or a failure are at home, for the live map page. An ask, answered `Looked`;
   /// it changes nothing in the map, and asks no creature (a creature is shown at
@@ -467,4 +475,15 @@ pub type Notice {
   /// The player no longer sees the static objects of these unit ids: the
   /// connection writes a 0x355 for each one its client shows.
   ObjectsUnseen(unit_ids: List(Int))
+  /// The map recorded the player's claim of the chair `chair_unit_id`: the player sits in it.
+  /// Sent to the claimer only, before the `ChairInUse` of the same step.
+  ChairClaimed(chair_unit_id: Int)
+  /// The map refused the player's claim of the chair `chair_unit_id`: it has a holder, it is
+  /// not shown to the player, it is released, or the player is not in the map. Sent to the
+  /// claimer only.
+  ChairTaken(chair_unit_id: Int)
+  /// The chair `chair_unit_id` is taken (`in_use` True) or free again (`in_use` False): the
+  /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
+  /// shows the chair, the holder included.
+  ChairInUse(chair_unit_id: Int, in_use: Bool)
 }

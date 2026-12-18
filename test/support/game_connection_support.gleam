@@ -2056,6 +2056,8 @@ pub fn mapped_logging(
     | connection_exchange.AskGame(exchange.TellVisibilityChanged(..))
     | connection_exchange.AskGame(exchange.TellLifeChanged(..))
     | connection_exchange.AskGame(exchange.TellReleased(..))
+    | connection_exchange.AskGame(exchange.TellClaimChair(..))
+    | connection_exchange.AskGame(exchange.TellReleaseChair(..))
     | connection_exchange.AskGame(exchange.TellMove(..))
     | connection_exchange.AskGame(exchange.TellCreature(..))
     | connection_exchange.AskGame(exchange.TellBroadcast(..))

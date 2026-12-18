@@ -85,6 +85,10 @@ pub type State {
     /// client's 0x037E asks for or by the player's death (genesis_prime/character/seat); a move
     /// leaves it (marked guess there).
     seat: Option(seat.Seat),
+    /// The chair unit id of a sit the unit has told its map and not had answered: the map
+    /// answers with `ChairClaimed` (the seat is set) or `ChairTaken` (nothing is written). A
+    /// second 0x014E meanwhile is dropped. Never saved: a new join starts with none.
+    claiming: Option(Int),
     buyback: Buyback,
     experience: Int,
     /// The rested experience pool the character holds: the accrual at entry, less what kills took

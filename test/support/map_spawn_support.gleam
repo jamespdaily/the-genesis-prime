@@ -652,6 +652,17 @@ pub fn said(message: map_message.Outgoing) -> String {
       "Objects unseen " <> string.join(list.map(unit_ids, int.to_string), " ")
     map_message.Noticed(notice: map_message.UnseenBy(by:, ..)) ->
       "Unwatched by " <> int.to_string(unit_address.rank(address: by))
+    map_message.Noticed(notice: map_message.ChairClaimed(chair_unit_id:)) ->
+      "Chair claimed " <> int.to_string(chair_unit_id)
+    map_message.Noticed(notice: map_message.ChairTaken(chair_unit_id:)) ->
+      "Chair taken " <> int.to_string(chair_unit_id)
+    map_message.Noticed(notice: map_message.ChairInUse(chair_unit_id:, in_use:)) ->
+      "Chair "
+      <> int.to_string(chair_unit_id)
+      <> case in_use {
+        True -> " in use"
+        False -> " free"
+      }
     map_message.Seen(by:, ..) ->
       "Seen by " <> int.to_string(unit_address.rank(address: by))
     map_message.Unseen(by:, ..) ->

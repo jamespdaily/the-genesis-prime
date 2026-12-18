@@ -689,6 +689,8 @@ fn map_message_name(message: map_message.Message) -> String {
     | map_message.LifeChanged(..)
     | map_message.VisibilityChanged(..)
     | map_message.Released(..)
+    | map_message.ClaimChair(..)
+    | map_message.ReleaseChair(..)
     | map_message.Summon(..)
     | map_message.TellCreature(..)
     | map_message.PlayerSnapshot(..)

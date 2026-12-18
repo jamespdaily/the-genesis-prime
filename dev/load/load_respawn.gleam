@@ -112,7 +112,11 @@ fn of_notice(notice: Notice) -> Told {
           static_object.unit_id(created: pair.second(unit))
         }),
       )
-    map_message.SeenBy(..) | map_message.UnseenBy(..) -> Unrelated
+    map_message.SeenBy(..)
+    | map_message.UnseenBy(..)
+    | map_message.ChairClaimed(..)
+    | map_message.ChairTaken(..)
+    | map_message.ChairInUse(..) -> Unrelated
   }
 }
 

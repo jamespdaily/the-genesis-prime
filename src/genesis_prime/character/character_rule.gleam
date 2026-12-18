@@ -3150,6 +3150,11 @@ fn event_taken(
         Some(frame) -> writing(State(..state, seat: None), [frame])
         None -> #(state, [])
       }
+    // The map's answers to a claim: the claim's rule is not built.
+    character_message.ChairClaimed(..) | character_message.ChairTaken(..) -> #(
+      state,
+      [],
+    )
     character_message.TerrainReady(world_zone_id:) -> {
       let #(chat, effects) =
         chat.terrain_ready(

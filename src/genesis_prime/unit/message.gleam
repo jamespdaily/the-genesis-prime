@@ -60,6 +60,13 @@ pub type CharacterMessage {
   /// The unit `unit_id` an objective counted is taken out of sight for everyone for the release
   /// time (`objective.ReleaseUnit`): the unit tells its map, after the frames before it.
   Release(from: CharacterAddress, unit_id: Int)
+  /// The player sits in the chair `chair_unit_id` (the character's `claiming`): the unit tells
+  /// its map `ClaimChair`, after the tells it made before. The map's answer comes back as a
+  /// notice, which the unit hands the character as `ChairClaimed` or `ChairTaken`.
+  ClaimChair(from: CharacterAddress, chair_unit_id: Int)
+  /// The player stands up, or died, or the claim is not wanted: the unit tells its map
+  /// `ReleaseChair` for `chair_unit_id`.
+  ReleaseChair(from: CharacterAddress, chair_unit_id: Int)
   /// The unit leaves its stay: its viewers, casts, strikes, resource and life timers end (the
   /// chat groups and the stay's four timers are the character's, `connection/leave`), then the
   /// character asks the map to take the player out. A camp writes no frame of its own

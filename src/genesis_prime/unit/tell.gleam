@@ -11,9 +11,9 @@ import genesis_prime/platform/socket/exchange.{
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
   type Request, AskMap, AskMapRun, AskPresence, TellBroadcast, TellChat,
-  TellCreature, TellFriend, TellLanding, TellLifeChanged, TellMove, TellMoved,
-  TellReady, TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
-  TellVisibilityChanged,
+  TellClaimChair, TellCreature, TellFriend, TellLanding, TellLifeChanged,
+  TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased, TellSay,
+  TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/state as unit_state
 
@@ -79,6 +79,10 @@ pub fn told_to_the_map(
     AskGame(TellLifeChanged(unit:, alive:)) ->
       Ok(map_message.LifeChanged(unit:, alive:))
     AskGame(TellReleased(unit_id:)) -> Ok(map_message.Released(unit_id:))
+    AskGame(TellClaimChair(unit:, chair_unit_id:)) ->
+      Ok(map_message.ClaimChair(unit:, chair_unit_id:))
+    AskGame(TellReleaseChair(unit:, chair_unit_id:)) ->
+      Ok(map_message.ReleaseChair(unit:, chair_unit_id:))
     AskGame(TellCreature(from:, unit_id:, life:, payload:)) ->
       Ok(map_message.TellCreature(from:, unit_id:, life:, payload:))
     AskGame(TellBroadcast(unit:, news:)) ->

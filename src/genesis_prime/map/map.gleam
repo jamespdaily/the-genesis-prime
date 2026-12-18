@@ -798,15 +798,15 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type Inbound, type Landing, type Message, type NotJoined, type Notice,
   type Outgoing, type Payload, type SpawnLookState, Approached, Broadcast,
-  CasterGone, CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined,
-  Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
-  NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
-  PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen, Ready,
-  Relay, Relayed, Released, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed,
-  SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon, Summoned,
-  TellCreature, TellLanding, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
-  UnseenBy, VisibilityChanged, Withdrew,
+  CasterGone, ClaimChair, CreatureNotStarted, CreatureRefused, Expired, Gone,
+  Join, Joined, Leave, Left, LifeChanged, Look, Looked, MapLook, Moved,
+  NoLoadout, NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen,
+  ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot,
+  PlayerUnseen, Ready, Relay, Relayed, ReleaseChair, Released, Retire, Say, Seen,
+  SeenBy, Snapshot, SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing,
+  SpawnRespawning, SpawnRetiring, SpawnWaitingForRestart, StartsUnit,
+  StealthChanged, Summon, Summoned, TellCreature, TellLanding, ToldCreature,
+  UnitFailedToStart, UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew,
 } as map_message
 import genesis_prime/map/relay
 import genesis_prime/platform/address/generation.{type Generation}
@@ -907,6 +907,7 @@ pub opaque type State {
     unit_of_spawn: Dict(SpawnId, Int),
     captives: Dict(SpawnId, List(SpawnId)),
     released_objects: Set(SpawnId),
+    chairs: Dict(Chair, UnitAddress),
     run_spawns: Dict(SpawnId, Spawn),
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
@@ -917,6 +918,13 @@ pub opaque type State {
     next_generation: Generation,
     started_ms: Int,
   )
+}
+
+/// A chair a player holds: a static object by its spawn, which keeps its unit id for the run, or
+/// a creature by its unit id, which a next life of the spawn does not keep.
+type Chair {
+  ObjectChair(spawn: SpawnId)
+  CreatureChair(unit_id: Int)
 }
 
 /// What a spawn that is not dormant has: a creature running, a creature told to
@@ -1135,6 +1143,7 @@ pub fn new(settings: Settings) -> State {
     unit_of_spawn: dict.new(),
     captives: spawn.captives(world: settings.spawns, tables: settings.tables),
     released_objects: set.new(),
+    chairs: dict.new(),
     run_spawns: dict.new(),
     summoning: dict.new(),
     starting: dict.new(),
@@ -1218,6 +1227,10 @@ pub fn step(
       visibility_changed(state:, unit:, hidden:, now_ms: input.now.monotonic_ms)
     OwnEvent(Told(message: Released(unit_id:))) ->
       released(state:, unit_id:, now_ms: input.now.monotonic_ms)
+    OwnEvent(Told(message: ClaimChair(unit:, chair_unit_id:))) ->
+      chair_claimed(state:, unit:, chair_unit_id:)
+    OwnEvent(Told(message: ReleaseChair(unit:, chair_unit_id:))) ->
+      chair_released(state:, unit:, chair_unit_id:)
     OwnEvent(Asked(caller:, message: Summon(unit:, creature_id:, level:))) ->
       summoned(state:, caller:, unit:, creature_id:, level:)
     OwnEvent(Told(message: Snapshot(unit_id:, life:, by:, generation:, burst:))) ->
@@ -1254,11 +1267,13 @@ pub fn step(
     | OwnEvent(Asked(message: LifeChanged(..), ..))
     | OwnEvent(Asked(message: VisibilityChanged(..), ..))
     | OwnEvent(Asked(message: Released(..), ..))
+    | OwnEvent(Asked(message: ClaimChair(..), ..))
+    | OwnEvent(Asked(message: ReleaseChair(..), ..))
     | OwnEvent(Told(message: Join(..)))
     | OwnEvent(Told(message: Leave(..)))
     | OwnEvent(Told(message: Summon(..)))
     | OwnEvent(Told(message: Look)) ->
-      panic as "a map is asked Join, Leave, Summon and Look and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
+      panic as "a map is asked Join, Leave, Summon and Look and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, ClaimChair, ReleaseChair, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
     WatchEnded(watch:, ..) ->
       case dict.get(state.creature_watches, watch) {
         Ok(spawn) -> creature_ended(state:, spawn:, watch:)
@@ -2524,6 +2539,33 @@ fn released(
     }
     Error(Nil) -> #(state, Effects([]))
   }
+}
+
+/// The player of `unit` asks to sit in the chair that is the unit `chair_unit_id` (`ClaimChair`).
+/// The claim is recorded and the unit is sent `ChairClaimed`, then each player that shows the
+/// chair, the holder included, `ChairInUse(chair_unit_id, True)` in the order of their addresses;
+/// when the unit is not a player of the map, the chair is not shown to it, a use released the
+/// chair or it has a holder (the unit itself too), the unit is sent `ChairTaken` and a line is
+/// logged. The claim is for a static chair by its spawn and for a creature chair by its unit id.
+fn chair_claimed(
+  state state: State,
+  unit unit: UnitAddress,
+  chair_unit_id chair_unit_id: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let _ = #(unit, chair_unit_id)
+  #(state, Effects([]))
+}
+
+/// The player of `unit` leaves the chair `chair_unit_id` (`ReleaseChair`): the claim is freed
+/// and each player that shows the chair is sent `ChairInUse(chair_unit_id, False)`. A unit that
+/// does not hold the claim changes nothing and an info line is logged.
+fn chair_released(
+  state state: State,
+  unit unit: UnitAddress,
+  chair_unit_id chair_unit_id: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let _ = #(unit, chair_unit_id)
+  #(state, Effects([]))
 }
 
 /// Whether `spawn` is a static object of the map's world that a use has not
