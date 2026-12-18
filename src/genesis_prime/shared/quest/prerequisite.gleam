@@ -2138,7 +2138,7 @@ pub fn prerequisite_type_reading(
     113 -> open("What the map at word 0x38 of the object at the global holds")
     123 -> open("the public event messages that fill the manager")
     128 -> open("Which faction the unit's word 0x118 object names")
-    149 -> open("What the two unit words hold")
+    149 -> open("What the check returns for a missing unit")
     155 -> open("slot 0xd0's meaning is not read")
     // The whole gap is the question: the check is read from the decompile, not confirmed.
     170 -> open("")
