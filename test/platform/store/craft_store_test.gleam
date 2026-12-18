@@ -8,7 +8,7 @@
 ////   the database (the unique key `character_item_one_per_slot` of `priv/migrations/0019_*`,
 ////   deferred to the commit, so a made stack at the place a taken stack frees is allowed) rolls
 ////   the whole request back.
-//// - The cast rule's craft cast writes nothing: its last go raises `Crafted` and the character's
+//// - The cast rule's craft cast writes nothing: its last go raises `Completed` and the character's
 ////   one request follows it, so a logout before the go leaves every row as it was
 ////   (`opcode.0x852`: the client's craft is a cast of Spell4 70386 of castTime 2500).
 //// - Each login raises the session epoch (`loot_save_test`), so a request made under an older
@@ -482,7 +482,7 @@ fn cast_run_to(ms ms: Int) -> List(cast_state.Effect) {
   list.flat_map(steps, fn(step) { step.1 })
   |> list.filter(fn(effect) {
     case effect {
-      cast_state.Crafted(..) -> True
+      cast_state.Completed(from: cast_state.Craft(..)) -> True
       _ -> False
     }
   })
@@ -492,7 +492,7 @@ pub fn a_logout_during_the_cast_writes_nothing_and_a_relog_after_crafted_shows_a
   use <- owned_test.run(60_000)
   let stored = seeded()
   let before = held(stored:)
-  // The cast runs 2500 ms from its press at 1000 and raises Crafted at its last go: a player
+  // The cast runs 2500 ms from its press at 1000 and raises Completed at its last go: a player
   // who logs out before it has the cast dropped with the unit, so nothing was asked of the store
   // and a relog finds every row as it was.
   assert cast_run_to(ms: 3499) == []
@@ -500,7 +500,7 @@ pub fn a_logout_during_the_cast_writes_nothing_and_a_relog_after_crafted_shows_a
   let relogged = held(stored:)
   assert rows(held: relogged) == rows(held: before)
     as "a logout before the go wrote nothing"
-  // The last go raises Crafted, the character's one request follows under the login's epoch,
+  // The last go raises Completed, the character's one request follows under the login's epoch,
   // and a relog after it finds the whole craft.
   assert list.length(cast_run_to(ms: 3500)) == 1
     as "the last go raises one craft"

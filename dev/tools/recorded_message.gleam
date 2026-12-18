@@ -720,6 +720,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.ToggleWeapons(..)
     | client_message.CastBindPoint(..)
     | client_message.StuckRecall(..)
+    | client_message.RapidTransportRequest(..)
     | client_message.ActionSetSave(..)
     | client_message.ChooseResurrection(..)
     | client_message.WatchdogReport(..)

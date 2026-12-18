@@ -17,6 +17,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/taxi_node.{type TaxiNode}
 import genesis_prime/data/table/world_location2
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import gleam/int
 import gleam/list
@@ -42,9 +43,6 @@ const shuttle_type = 1
 
 /// The `flags` bit of a settler node.
 const settler_flag = 4
-
-/// The `flags` bit that opens a node of type 0 or 1 to every player.
-const open_flag = 1
 
 /// Why the client would mark a creature with no taxi kind.
 pub type Refusal {
@@ -76,7 +74,7 @@ pub fn chosen(
     True, _ -> Ok(#(node_id, shuttle_kind))
     False, True -> Ok(#(node_id, settler_kind))
     False, False ->
-      case faction_fits(node:, faction:) {
+      case taxi_access.faction_fits(node:, faction:) {
         False ->
           Error(NodeOfOtherFaction(
             node_id:,
@@ -123,28 +121,10 @@ fn guard_not(
   }
 }
 
-fn has_flag(node node: TaxiNode, bit bit: Int) -> Bool {
-  int.bitwise_and(node.flags, bit) != 0
-}
-
 /// Whether the node is a settler node (`flags` bit 4), which a flight may start from without it
 /// being open (`0x1404acfa0`).
 pub fn is_settler(node node: TaxiNode) -> Bool {
-  has_flag(node, settler_flag)
-}
-
-/// Whether the node's faction value fits the player: 0 fits all, 1 fits an Exile, 2 a Dominion
-/// (`0x1404adb70`).
-pub fn faction_fits(
-  node node: TaxiNode,
-  faction faction: PlayerFaction,
-) -> Bool {
-  case node.taxi_node_faction_enum {
-    0 -> True
-    1 -> faction == player_faction.Exile
-    2 -> faction == player_faction.Dominion
-    _ -> False
-  }
+  taxi_access.has_flag(node:, bit: settler_flag)
 }
 
 /// Whether the client counts the node open for the player (`0x1404ad9b0`): held, or of type 0 or 1
@@ -154,12 +134,13 @@ pub fn is_open(
   level level: Int,
   held held: List(Int),
 ) -> Bool {
-  let below_two = node.taxi_node_type_enum == 0 || node.taxi_node_type_enum == 1
   list.contains(held, node.id)
-  || { below_two && has_flag(node, open_flag) }
-  || {
-    below_two && node.auto_unlock_level != 0 && level >= node.auto_unlock_level
-  }
+  || taxi_access.open_to_all(node:, for_type: taxi_access.flight_type)
+  || taxi_access.level_unlocked(
+    node:,
+    level:,
+    for_type: taxi_access.flight_type,
+  )
 }
 
 /// The frame of the 0x0186 that tells the client one node is unlocked.

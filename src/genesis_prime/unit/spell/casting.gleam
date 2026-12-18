@@ -94,6 +94,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/innate
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/creature_view
@@ -127,6 +128,9 @@ import genesis_prime/data/message/cast_objective_ability.{
 import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/item_use as item_use_message
+import genesis_prime/data/message/rapid_transport_request.{
+  type RapidTransportRequest,
+}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/unit_health.{UnitHealth}
@@ -278,6 +282,35 @@ pub fn recall_message(
   })
 }
 
+/// The player's press of a rapid transport to a taxi node, its 0x141, from inside 0x038C in
+/// the world: the unit decides the node with `rapid_transport.decide`, and the cast rule
+/// decides the press as it decides a press of the player's own spell (`cast.rapid_transport`).
+/// Its last go raises the ride, which `effect_carried` sends to the character.
+pub fn rapid_transport_message(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: RapidTransportRequest,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
+    cast.rapid_transport(
+      cast: entered.cast,
+      press:,
+      verdict: rapid_transport.decide(
+        tables: unit_settings.tables,
+        node_id: press.taxi_node_id,
+        place: world_cast.caster.place,
+        faction: faction_of(entered:),
+        player: world_cast.caster.player,
+        in_combat: world_cast.caster.in_combat,
+      ),
+      caster: world_cast.caster,
+      activations: unit_settings.activations(unit_settings:),
+      now:,
+    )
+  })
+}
+
 /// The player's press of Craft at a station, its 0x852, from inside 0x038C in the world: the
 /// cast rule decides it as it decides a press of the player's own spell (`cast.craft`), and its
 /// last go raises the craft, which `effect_carried` sends to the character.
@@ -301,6 +334,16 @@ pub fn craft_message(
       now:,
     )
   })
+}
+
+/// The player's faction, Exile or Dominion, from its unit's faction id.
+fn faction_of(
+  entered entered: unit_state.State,
+) -> player_faction.PlayerFaction {
+  let assert Ok(faction) =
+    player_faction.faction_of(entered.unit.tail.faction_id)
+    as "a character's faction is Exile or Dominion (start_place)"
+  faction
 }
 
 /// A press of a unit the cast rule `decide`s from the player's picture: its effects are
@@ -473,9 +516,7 @@ fn world_cast(
   let assert Ok(caster_radius) =
     hit_radius.of_player(tables:, race_id: RaceId(caster.player.race_id))
     as "hit_radius.requirements fails the load when a playable race has no Race row"
-  let assert Ok(faction) =
-    player_faction.faction_of(entered.unit.tail.faction_id)
-    as "a character's faction is Exile or Dominion (start_place)"
+  let faction = faction_of(entered:)
   WorldCast(
     caster:,
     caster_radius:,
@@ -1328,6 +1369,48 @@ fn counted_target(
   }
 }
 
+/// What the character is told when a cast a press started reaches its last go: the recall's
+/// action with the unit's life, the rapid transport's ride and cast with the unit's life, or the
+/// craft's station, recipe and count with the unit's facts. A press that raises no completion
+/// tells nothing.
+fn completed(
+  entered entered: unit_state.State,
+  now now: Now,
+  from from: cast_state.PressedFrom,
+) -> List(Out) {
+  case from {
+    cast_state.Recall(action:) -> [
+      out.ToCharacter(message: character_message.Recall(
+        from: entered.address,
+        action:,
+        health: player_life.health(life: entered.life),
+        alive: player_life.state(life: entered.life) == player_life.Alive,
+        map: entered.map,
+      )),
+    ]
+    cast_state.Craft(station_unit_id:, schematic_id:, count:) -> [
+      out.ToCharacter(message: character_message.Craft(
+        from: entered.address,
+        station: station_unit_id,
+        schematic: schematic_id,
+        count:,
+        facts: unit_state.facts_of(entered:, now:),
+      )),
+    ]
+    cast_state.RapidTransport(ride:, client_cast_id:, spell4_id:) -> [
+      out.ToCharacter(message: character_message.RapidTransport(
+        from: entered.address,
+        ride:,
+        client_cast_id:,
+        spell4_id:,
+        health: player_life.health(life: entered.life),
+        alive: player_life.state(life: entered.life) == player_life.Alive,
+      )),
+    ]
+    cast_state.QuestButton | cast_state.Item(..) -> []
+  }
+}
+
 /// The unit a go's use counts for, with the objective event of that use: a creature or object
 /// the player still sees (`counted_target`), as `Activated` counts it.
 fn use_event(
@@ -1620,24 +1703,7 @@ fn effect_carried(
         bind_point_id:,
       )),
     ])
-    cast_state.Recalled(action:) -> #(entered, [
-      out.ToCharacter(message: character_message.Recall(
-        from: entered.address,
-        action:,
-        health: player_life.health(life: entered.life),
-        alive: player_life.state(life: entered.life) == player_life.Alive,
-        map: entered.map,
-      )),
-    ])
-    cast_state.Crafted(station_unit_id:, schematic_id:, count:) -> #(entered, [
-      out.ToCharacter(message: character_message.Craft(
-        from: entered.address,
-        station: station_unit_id,
-        schematic: schematic_id,
-        count:,
-        facts: unit_state.facts_of(entered:, now:),
-      )),
-    ])
+    cast_state.Completed(from:) -> #(entered, completed(entered:, now:, from:))
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts
@@ -2146,9 +2212,7 @@ fn attacker_of(
   entered entered: unit_state.State,
 ) -> strike.Attacker {
   let place = movement.place(entered.movement)
-  let assert Ok(faction) =
-    player_faction.faction_of(entered.unit.tail.faction_id)
-    as "a character's faction is Exile or Dominion (start_place)"
+  let faction = faction_of(entered:)
   strike.Attacker(
     unit_id: entered.unit_id,
     address: entered.address,

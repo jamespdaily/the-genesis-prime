@@ -23,6 +23,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/level
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/pinata_look
 import genesis_prime/unit/spell/class_attack
 import gleam/list
@@ -70,6 +71,8 @@ import gleam/list
 /// - The ChallengeTier row of each tier a Challenge row names, its TargetGroup row and its
 ///   RewardTrack row (genesis_prime/character/challenge/challenge).
 /// - GameFormula row 952, the factor of a flight's fare (genesis_prime/character/flight_purchase).
+/// - GameFormula rows 1307, 1310 and 1323, the transport spells, the fare's constants and the
+///   nearest distance of a rapid transport (genesis_prime/shared/spell/rapid_transport).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
@@ -95,5 +98,6 @@ pub fn all() -> List(store.Requirement) {
     mail.requirements(),
     challenge.requirements(),
     flight_purchase.requirements(),
+    rapid_transport.requirements(),
   ])
 }

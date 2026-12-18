@@ -100,6 +100,7 @@ import genesis_prime/shared/player/path_log
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
@@ -140,6 +141,7 @@ pub fn registry() -> List(Entry) {
     reward_rotation.gaps(),
     currency.gaps(),
     flight_purchase.gaps(),
+    rapid_transport.gaps(),
     communicator.gaps(),
     objective.gaps(),
     prerequisite.gaps(),

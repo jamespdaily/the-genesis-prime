@@ -59,6 +59,7 @@ import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried.{type Carried}
 import genesis_prime/shared/unit/unit_facts
@@ -165,6 +166,17 @@ pub type Message {
     health: Int,
     alive: Bool,
     map: MapId,
+  )
+  /// The unit `from` ran a rapid transport cast to its last go (the client's 0x0141): the player
+  /// is to pay the `ride`'s fare and move to its place, with the `health` it has now, `alive` or
+  /// not. A ride of a unit that is not the attached one is dropped.
+  RapidTransport(
+    from: UnitAddress,
+    ride: rapid_transport.Ride,
+    client_cast_id: Int,
+    spell4_id: Int,
+    health: Int,
+    alive: Bool,
   )
   /// The unit `from` ran a craft cast to its last go (the client's 0x0852 and the 70386 cast):
   /// the player asked the station unit `station` to make the TradeskillSchematic2 id
