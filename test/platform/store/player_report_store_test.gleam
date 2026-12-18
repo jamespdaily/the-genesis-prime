@@ -3,8 +3,9 @@
 //// with the ignore bit. Expected values come from these places.
 //// - `priv/migrations/0095_support_report_player.sql`: a report of kind player holds the reported
 ////   character (its key cleared when that character is deleted), a reason of 0 to 3, a source of
-////   0 to 11, the days from now of the report's time and the ignore bit, and a text of up to 500
-////   characters that may be empty; each check is named below.
+////   0 to 11, the days from now of the report's time and the ignore bit, and a text of up to 501
+////   characters (the longest chat line, which a chat report holds) that may be empty; each check
+////   is named below.
 //// - The store's contract in the doc comments of `SupportRequest` and `SupportAnswer`
 ////   (`genesis_prime/platform/store/store`): the answer is the new row's id, or the name of the
 ////   check or key that refused the row; the unit id the client sent as 0 is stored absent.
@@ -116,7 +117,7 @@ pub fn player_report_stored_test() -> Nil {
   assert row.unit_id == None && row.text == "" && !row.ignore_permanently
     as "the unit the client sent as 0 is absent and the empty text is kept"
   // A character that does not exist is refused by the table's key, the reason and the source by
-  // their checks, and a text over 500 characters by the text's check.
+  // their checks, and a text over 501 characters by the text's check.
   assert db.save(
       store:,
       request: report_request(
@@ -160,13 +161,25 @@ pub fn player_report_stored_test() -> Nil {
         reported: theirs,
         reason: 2,
         source: 4,
-        text: string.repeat("a", 501),
+        text: string.repeat("a", 502),
       ),
     )
     == store.ReportRefused(constraint: text_fits)
-    as "a text over 500 characters is refused by the table"
+    as "a text over 501 characters is refused by the table"
   assert list.length(db.player_rows(pool: store.pool)) == 2
     as "a refused report writes no row"
+  let assert store.ReportSaved(_) =
+    db.save(
+      store:,
+      request: report_request(
+        mine:,
+        reported: theirs,
+        reason: 0,
+        source: 5,
+        text: string.repeat("a", 501),
+      ),
+    )
+    as "a text of 501 characters, the longest chat line, is saved by the table"
   account_store_support.stop(store)
 }
 

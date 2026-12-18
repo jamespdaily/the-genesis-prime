@@ -15,7 +15,7 @@ import bots/report_bot
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/player_report.{PlayerReport}
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import platform/store/account_store_support
 import pog
 import support/driven_time
@@ -71,6 +71,41 @@ pub fn player_report_whole_server_test() -> Nil {
       ),
     )
   assert frames == [] as "opcode.0x6c5: a refused report is answered by nothing"
+  // The stock window's name box sends the identity zero and the typed name (`0x1407058b0`): a name
+  // no character has is refused, and a name a character has is saved about that character.
+  let #(frames, have) =
+    report_bot.report_player(
+      game:,
+      have:,
+      report: PlayerReport(
+        realm_id: 0,
+        character_id: 0,
+        reason: 1,
+        source: 0,
+        text: "Nobody Here",
+        context_id: 0,
+        days_from_now: 0,
+        ignore_permanently: 0,
+      ),
+    )
+  assert frames == []
+    as "opcode.0x6c5: a typed name no character has is refused"
+  let #(frames, have) =
+    report_bot.report_player(
+      game:,
+      have:,
+      report: PlayerReport(
+        realm_id: 0,
+        character_id: 0,
+        reason: 1,
+        source: 0,
+        text: "Ef Gh",
+        context_id: 0,
+        days_from_now: 0,
+        ignore_permanently: 0,
+      ),
+    )
+  assert frames == [] as "opcode.0x6c5: a report is answered by nothing"
   // A report of a unit with the ignore bit: the row is saved, and the client is told of the entry.
   let #(frames, _have) =
     report_bot.report_player(
@@ -93,9 +128,15 @@ pub fn player_report_whole_server_test() -> Nil {
   assert entry.character_id == theirs && entry.friendship_type == ignore_type
     as "opcode.0x3b5: the entry ignores the reported character"
   event_wait.until("the report is stored", fn() {
-    list.length(db.player_rows(pool:)) == 1
+    list.length(db.player_rows(pool:)) == 2
   })
-  let assert [row] = db.player_rows(pool:)
+  let assert [typed, row] = db.player_rows(pool:)
+  assert typed.reported_character_id == Some(theirs)
+    && typed.source == 0
+    && typed.reason == 1
+    && typed.unit_id == None
+    && typed.text == "Ef Gh"
+    as "opcode.0x6c5: the report by typed name holds the character the name finds, and the name as its text"
   assert row.character_id == Some(mine)
     && row.reported_character_id == Some(theirs)
     && row.reason == 1

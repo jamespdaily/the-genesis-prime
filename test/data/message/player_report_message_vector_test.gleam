@@ -43,11 +43,12 @@ fn bits(
 
 pub fn player_report_codec_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A report of a player by name, one of a chat line, one of a unit with the ignore bit, and the
-  // edges: the largest identity and context, and the largest reason and source the fields hold.
+  // A report from the typed name (the identity zero: realm 0, id 0, `0x1407058b0`), one of a chat
+  // line, one of a unit with the ignore bit, and the edges: the largest identity and context, and
+  // the largest reason and source the fields hold.
   list.each(
     [
-      #("a report by name", 5, 1_000_001, 0, 0, "Zed Qu", 0, 0x0, 0),
+      #("a report from the typed name", 0, 0, 0, 0, "Zed Qu", 0, 0x0, 0),
       #(
         "a report of a chat line",
         5,
