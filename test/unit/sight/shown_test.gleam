@@ -25,6 +25,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import genesis_prime/shared/unit/unit_facts
@@ -38,6 +39,7 @@ import gleam/list
 import gleam/option
 import gleam/set
 import shared/creature/spawn_support
+import shared/quest/prerequisite_support
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
@@ -625,6 +627,116 @@ pub fn a_died_news_clears_a_creatures_held_states_and_only_its_own_test() -> Nil
     )
     == with_object
     as "a static object has no crowd-control state"
+}
+
+/// What a gate of this type, comparison and value says of a unit that holds these state numbers.
+fn gate_on(
+  numbers numbers: List(Int),
+  condition condition: #(Int, Int, Int, Int),
+) -> prerequisite.Verdict {
+  prerequisite_support.verdict(
+    condition:,
+    subject: prerequisite.with_cc_states(
+      subject: prerequisite_support.holding(held: [], second_unit: option.None),
+      cc_states: numbers,
+    ),
+  )
+}
+
+pub fn an_entry_stays_set_until_every_hold_of_the_state_ends_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Entry `value` of the client's table counts the effects that hold the state and is set while
+  // above 0 (`0x14045d440.count`); a 0x880 lowers it by one (`0x14045d9c0`). The picture keeps
+  // one `held` row per 0x87f, so two holds of Stun (state 0, instance ids 1 and 2) end one at a
+  // time.
+  let twice = fn(picture, unit_id) {
+    picture
+    |> shown.with_held_applied(
+      unit_id:,
+      state: crowd_control_state.Stun,
+      instance_id: 1,
+    )
+    |> shown.with_held_applied(
+      unit_id:,
+      state: crowd_control_state.Stun,
+      instance_id: 2,
+    )
+  }
+  let stunned = fn(numbers) { gate_on(numbers:, condition: #(56, 1, 0, 0)) }
+  // The creature at unit 1.
+  let both = twice(picture(), 1)
+  assert dict.get(shown.held_creatures_of(picture: both), 1) == Ok([0, 0])
+    as "a creature held twice by Stun holds the state under two entries of its list"
+  let one = shown.with_held_ended(picture: both, unit_id: 1, instance_id: 1)
+  let assert Ok(left) = dict.get(shown.held_creatures_of(picture: one), 1)
+  assert stunned(left) == prerequisite.Passes
+    as "one 0x880 leaves the state set: the second hold still counts"
+  let none = shown.with_held_ended(picture: one, unit_id: 1, instance_id: 2)
+  let assert Ok(left) = dict.get(shown.held_creatures_of(picture: none), 1)
+  assert stunned(left) == prerequisite.Fails
+    as "the second 0x880 leaves the state not set"
+  // The player at unit 3.
+  let assert Ok(ShownPlayer(state: player)) = dict.get(twice(picture(), 3), 3)
+  assert held_state.numbers(held: player.held) == [0, 0]
+    as "a player held twice by Stun holds the state under two entries"
+  let assert Ok(ShownPlayer(state: player)) =
+    dict.get(
+      shown.with_held_ended(
+        picture: twice(picture(), 3),
+        unit_id: 3,
+        instance_id: 1,
+      ),
+      3,
+    )
+  assert stunned(held_state.numbers(held: player.held)) == prerequisite.Passes
+    as "one 0x880 leaves the player's state set"
+  assert shown.held_creatures_of(picture: twice(picture(), 3))
+    == shown.held_creatures_of(picture: picture())
+    as "a player's states are not among the creatures' lists"
+}
+
+pub fn a_death_empties_every_entry_a_gate_reads_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A death (SetUnitDead `0x14045ec90`) calls ClearUnitCCStates (`0x14045dd00`): every entry is
+  // unset, so a gate of type 77 (any entry set) on comparison 2 passes the dead unit.
+  let holding = fn(picture, unit_id) {
+    picture
+    |> shown.with_held_applied(
+      unit_id:,
+      state: crowd_control_state.Stun,
+      instance_id: 1,
+    )
+    |> shown.with_held_applied(
+      unit_id:,
+      state: crowd_control_state.Root,
+      instance_id: 2,
+    )
+  }
+  let none_held = fn(numbers) { gate_on(numbers:, condition: #(77, 2, 0, 0)) }
+  let creature_held = holding(picture(), 1)
+  assert dict.get(shown.held_creatures_of(picture: creature_held), 1)
+    == Ok([0, 2])
+    as "the picture lists the creature's two states by number"
+  let assert Ok(before) =
+    dict.get(shown.held_creatures_of(picture: creature_held), 1)
+  assert none_held(before) == prerequisite.Fails
+    as "a creature that holds two states is not free of them"
+  let dead = shown.with_alive(picture: creature_held, unit_id: 1, alive: False)
+  let assert Ok(after) = dict.get(shown.held_creatures_of(picture: dead), 1)
+  assert after == [] as "a dead creature holds no state"
+  assert none_held(after) == prerequisite.Passes
+    as "the gate on comparison 2 passes the dead creature"
+  let player_held = holding(picture(), 3)
+  let assert Ok(ShownPlayer(state: player)) = dict.get(player_held, 3)
+  assert none_held(held_state.numbers(held: player.held)) == prerequisite.Fails
+    as "a player that holds two states is not free of them"
+  let assert Ok(ShownPlayer(state: player)) =
+    dict.get(
+      shown.with_alive(picture: player_held, unit_id: 3, alive: False),
+      3,
+    )
+  assert none_held(held_state.numbers(held: player.held)) == prerequisite.Passes
+    as "the dead player holds no state"
 }
 
 pub fn a_unit_state_is_held_ended_by_its_number_and_cleared_at_death_test() -> Nil {

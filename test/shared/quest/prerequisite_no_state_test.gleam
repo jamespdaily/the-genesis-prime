@@ -52,6 +52,7 @@ fn every_builder() -> List(#(String, Subject)) {
         quests: quest_support.view_of(rows: []),
         creature_id: 15_727,
         dead: False,
+        cc_states: [],
         checker: prerequisite_support.empty_checker(),
       ),
     ),

@@ -107,6 +107,11 @@ pub type Caster {
     /// reads of a creature a press or a strike reaches. A unit the picture holds no
     /// creature for has no entry.
     creatures_dead: Dict(Int, Bool),
+    /// The crowd-control state numbers each creature the caster's picture holds is in, by unit
+    /// id (genesis_prime/unit/sight/shown `held_creatures_of`): what a gate of type 56 or 77
+    /// reads of a creature a press or a strike reaches. A unit the picture holds no creature
+    /// for has no entry.
+    creatures_held: Dict(Int, List(Int)),
     /// The player's hit radius, the Race row's (`hit_radius.of_playing`), which the range
     /// to another unit is measured from the edge of.
     hit_radius: Float,

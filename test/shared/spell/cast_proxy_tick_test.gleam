@@ -36,6 +36,7 @@ import genesis_prime/shared/spell/spell_plan.{
 }
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/ticking.{type Schedule, Schedule, Ticks}
+import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
@@ -392,6 +393,78 @@ pub fn a_persistence_end_stops_a_periodic_proxys_ticks_test() -> Nil {
       spell4_id: child_spell4_id,
     )
     == []
+}
+
+pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_states_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A periodic Proxy whose persistence is a gate on the caster's crowd-control states (rows
+  // 70009, 70293 and 119557 hold type 56, 102265 type 77): the client reads no effect row's
+  // persistence, so the plan ends the cast when it fails, as for the other types it decides
+  // (a guess marked in the plan's gaps). The caster holds Root while a cast of its own
+  // holds it (`Caster.restrictions`).
+  let rooted = fn(state: State) {
+    cast_state.State(
+      ..state,
+      restrictions: dict.insert(
+        state.restrictions,
+        unit_properties.Source(cast_id: 5, effect_id: Spell4EffectsId(1)),
+        cast_state.HeldRestriction(
+          state: crowd_control_state.Root,
+          instance_id: 1,
+        ),
+      ),
+    )
+  }
+  list.each([#(56, 1, 0, 2), #(77, 1, 0, 0)], fn(condition) {
+    let persisting =
+      holder(proxies: [
+        Proxy(
+          ..periodic(
+            schedule: plasma_wall(),
+            condition: spell_plan.Always,
+            named: child(),
+          ),
+          period: Some(spell_plan.Periodic(
+            schedule: plasma_wall(),
+            persistence: Some(prerequisites.single(id: 903, condition:)),
+          )),
+        ),
+      ])
+    let #(state, effects) =
+      support.press_as(
+        plans: support.plans_of([persisting]),
+        state: rooted(cast_state.new()),
+        caster: in_combat(),
+        bag: support.started_bag_index,
+        at: press_ms,
+      )
+    let #(state, steps) =
+      ran(caster: in_combat(), pressed: #(state, effects), until_ms: 3000)
+    assert support.times_of(starts: support.starts_of(
+        steps:,
+        spell4_id: child_spell4_id,
+      ))
+      == [1500, 2000, 2500, 3000]
+      as "four ticks have landed by 3000 while the caster holds Root"
+    let #(state, kept) =
+      cast.persisted(
+        cast: state,
+        caster: in_combat(),
+        now: support.at(ms: 3100),
+      )
+    assert support.tick_timers(state:) == 1
+      && support.cancelled_timers(effects: kept) == []
+      as "the persistence holds while the caster holds the state: the fifth tick stays armed"
+    let #(state, ended) =
+      cast.persisted(
+        cast: cast_state.State(..state, restrictions: dict.new()),
+        caster: in_combat(),
+        now: support.at(ms: 3200),
+      )
+    assert support.tick_timers(state:) == 0
+      && list.length(support.cancelled_timers(effects: ended)) >= 1
+      as "the caster's Root ended: the persistence fails, the cast ends and its tick timer is cancelled"
+  })
 }
 
 pub fn a_caster_gate_is_read_again_at_each_tick_and_a_failing_tick_starts_no_child_test() -> Nil {
