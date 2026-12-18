@@ -134,6 +134,7 @@ import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
+import genesis_prime/data/message/player_report.{type PlayerReport}
 import genesis_prime/data/message/pong.{type Pong}
 import genesis_prime/data/message/pre_game_activity.{type PreGameActivity}
 import genesis_prime/data/message/premium_lockbox_key_request.{
@@ -307,6 +308,7 @@ pub type ClientMessage {
   MailDelete(message: MailDelete)
   BugReport(message: BugReport)
   Suggestion(message: Suggestion)
+  PlayerReport(message: PlayerReport)
   RandomRollRequest(message: RandomRollRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
 }
@@ -630,6 +632,7 @@ pub fn decode(
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
     0x0830 -> decoded(body, message_id, bug_report.decode, BugReport)
     0x0833 -> decoded(body, message_id, suggestion.decode, Suggestion)
+    0x06C5 -> decoded(body, message_id, player_report.decode, PlayerReport)
     0x071B ->
       decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
     0x00FF ->
@@ -775,6 +778,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailDelete(message:) -> mail_delete.encode(message)
     BugReport(message:) -> bug_report.encode(message)
     Suggestion(message:) -> suggestion.encode(message)
+    PlayerReport(message:) -> player_report.encode(message)
     RandomRollRequest(message:) -> random_roll_request.encode(message)
     FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
   }
@@ -904,6 +908,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailDelete(..) -> mail_delete.message_id
     BugReport(..) -> bug_report.message_id
     Suggestion(..) -> suggestion.message_id
+    PlayerReport(..) -> player_report.message_id
     RandomRollRequest(..) -> random_roll_request.message_id
     FlightPurchaseRequest(..) -> flight_purchase_request.message_id
   }
@@ -1033,6 +1038,7 @@ pub fn name(message: ClientMessage) -> String {
     MailDelete(..) -> "mail_delete"
     BugReport(..) -> "bug_report"
     Suggestion(..) -> "suggestion"
+    PlayerReport(..) -> "player_report"
     RandomRollRequest(..) -> "random_roll_request"
     FlightPurchaseRequest(..) -> "flight_purchase_request"
   }

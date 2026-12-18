@@ -6892,6 +6892,67 @@ select character_id from saved;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_player_report` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_player_report.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SavePlayerReportRow {
+  SavePlayerReportRow(report_id: Int)
+}
+
+/// Stores one report of the character `$1` about the character `$2` and returns the new row's
+/// id: `$3` is the reason, `$4` the source, `$5` the unit the report was made on (0 for none,
+/// stored as null: the store's worker sends an absent value as 0, since squirrel's generated
+/// function takes no Option, so the nullif is the one place that turns it back), `$6` the days
+/// from now of the report's time, `$7` whether the reporter asked to ignore the player
+/// permanently and `$8` the text. A value the table's checks refuse stores nothing and fails with
+/// the check's name; so does a reported character that is gone.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_player_report(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: Int,
+  arg_3: Int,
+  arg_4: Int,
+  arg_5: Int,
+  arg_6: Float,
+  arg_7: Bool,
+  arg_8: String,
+) -> Result(pog.Returned(SavePlayerReportRow), pog.QueryError) {
+  let decoder = {
+    use report_id <- decode.field(0, decode.int)
+    decode.success(SavePlayerReportRow(report_id:))
+  }
+
+  "-- Stores one report of the character `$1` about the character `$2` and returns the new row's
+-- id: `$3` is the reason, `$4` the source, `$5` the unit the report was made on (0 for none,
+-- stored as null: the store's worker sends an absent value as 0, since squirrel's generated
+-- function takes no Option, so the nullif is the one place that turns it back), `$6` the days
+-- from now of the report's time, `$7` whether the reporter asked to ignore the player
+-- permanently and `$8` the text. A value the table's checks refuse stores nothing and fails with
+-- the check's name; so does a reported character that is gone.
+insert into support_report (kind, character_id, reported_character_id, reason, source, unit_id, days_from_now, ignore_permanently, text)
+values ('player', $1, $2, $3, $4, nullif($5::bigint, 0), $6, $7, $8)
+returning report_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.float(arg_6))
+  |> pog.parameter(pog.bool(arg_7))
+  |> pog.parameter(pog.text(arg_8))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_shown_title` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_shown_title.sql`.
 ///

@@ -180,6 +180,8 @@ fn outside_the_world(
         | option.Some(character_ask.OpeningMail)
         | option.Some(character_ask.DeletingMail(..))
         | option.Some(character_ask.SavingReport)
+        | option.Some(character_ask.FindingReportedPlayer(..))
+        | option.Some(character_ask.SavingPlayerReport(..))
         | option.Some(character_ask.LoadingKeySet(..))
         | option.Some(character_ask.SavingKeySet)
         | option.Some(character_ask.SavingKeySetKind(..))

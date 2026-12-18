@@ -43,7 +43,10 @@ fn taken(asked asked: report.Asked) -> #(store.CharacterId, List(Out)) {
       state: player.character,
       rules:,
       now: world_entry_support.now(),
-      message: character_message.ReportAsked(asked:),
+      message: character_message.ReportAsked(
+        asked:,
+        own_realm: friendship_support.realm(),
+      ),
     )
   #(player.character.character_id, outs)
 }
@@ -146,7 +149,10 @@ pub fn bug_report_text_over_500_units_refused_as_a_server_choice_test() -> Nil {
         False -> refused(outs:, level: step.LogWarning)
       }
       assert as_expected
-        as { what <> " is saved as sent when it fits and refused with a warning when not" }
+        as {
+          what
+          <> " is saved as sent when it fits and refused with a warning when not"
+        }
     },
   )
   // The same bound holds for a suggestion.
@@ -198,11 +204,14 @@ pub fn a_text_with_a_nul_unit_is_refused_and_nothing_is_saved_test() -> Nil {
       let text = units_of(units:)
       let #(_, outs) = taken(asked: bug(subcategory: 1, text:))
       assert refused(outs:, level: step.LogWarning)
-        as { "a bug report with a 0 unit " <> place <> " is refused, nothing saved" }
-      let #(_, outs) =
-        taken(asked: report.Suggests(message: Suggestion(text:)))
+        as {
+          "a bug report with a 0 unit " <> place <> " is refused, nothing saved"
+        }
+      let #(_, outs) = taken(asked: report.Suggests(message: Suggestion(text:)))
       assert refused(outs:, level: step.LogWarning)
-        as { "a suggestion with a 0 unit " <> place <> " is refused, nothing saved" }
+        as {
+          "a suggestion with a 0 unit " <> place <> " is refused, nothing saved"
+        }
     },
   )
 }

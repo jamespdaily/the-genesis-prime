@@ -32,7 +32,7 @@ import support/game_connection_support as support
 /// connection holds (account 7, character 42, epoch 1), none of which the real
 /// store's character has, so they are replaced by the stored character's and
 /// the epoch of a login just before (`account_store_support.loaded`). An items
-/// ask, a recipe learn, a tradeskill save, an achievement save, a title save, a bind, a settle, an add, a
+/// ask, a recipe learn, a tradeskill save, an achievement save, a title save, a report save, a bind, a settle, an add, a
 /// retype or a removal of a friendship (a find is read as it is) and a place save are covered;
 /// any other ask is a mistake of the test.
 pub fn through_the_store(
@@ -238,6 +238,10 @@ pub fn through_the_store(
     store.Support(store.SaveReport(..) as report) ->
       store.Support(
         store.SaveReport(..report, character_id: stored.character_id),
+      )
+    store.Support(store.SavePlayerReport(..) as report) ->
+      store.Support(
+        store.SavePlayerReport(..report, character_id: stored.character_id),
       )
     store.Friendships(store.AcceptFriendship(..))
     | store.Chat(..)
