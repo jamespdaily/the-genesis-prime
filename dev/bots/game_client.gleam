@@ -375,6 +375,25 @@ pub fn send_world(
   send(game:, message_id: 0x038C, body: world_message_body(message_id:, body:))
 }
 
+/// The bytes of a message the bot built whole. A message that does not encode is the bot's own
+/// fault, which stops it.
+pub fn encoded_body(encoded: Result(BitArray, error)) -> BitArray {
+  case encoded {
+    Ok(body) -> body
+    Error(error) ->
+      panic as { "the bot's message encodes: " <> string.inspect(error) }
+  }
+}
+
+/// Sends the encoded message as a world message, and reads nothing.
+pub fn send_encoded(
+  game game: Game,
+  message_id message_id: Int,
+  encoded encoded: Result(BitArray, error),
+) -> Nil {
+  send_world(game:, message_id:, body: encoded_body(encoded))
+}
+
 /// Sends a click on a unit as the client does (0x07EA): `kind` is the interaction the client
 /// marks the unit with.
 pub fn click(game game: Game, unit_id unit_id: Int, kind kind: Int) -> Nil {

@@ -6,7 +6,6 @@ import bots/game_client.{type Game}
 import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/suggestion.{Suggestion}
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/string
 
 /// Sends a bug report of the subcategory, with the unit and the quest (0 for none) and the
 /// description, and reads what the server wrote up to its pong.
@@ -46,18 +45,12 @@ pub fn suggest(
 }
 
 /// Sends the encoded message as a world message and reads what the server wrote up to its pong.
-/// An encode that fails is the bot's own fault, which stops it.
 fn asked(
   game game: Game,
   have have: BitArray,
   message_id message_id: Int,
   encoded encoded: Result(BitArray, error),
 ) -> #(List(Frame), BitArray) {
-  let body = case encoded {
-    Ok(body) -> body
-    Error(error) ->
-      panic as { "a report message encodes: " <> string.inspect(error) }
-  }
-  game_client.send_world(game:, message_id:, body:)
+  game_client.send_encoded(game:, message_id:, encoded:)
   game_client.read_until_pong(game:, have:, number: 1)
 }
