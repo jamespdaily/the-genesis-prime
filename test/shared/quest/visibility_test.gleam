@@ -116,15 +116,15 @@ pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one
     )
     == set.from_list([PrerequisiteId(41_803)])
     as "neither quest in the log fails Prerequisite 41803 (type 43 needs the objective in the active list), so the unit is hidden"
-  assert !prerequisite.is_read(type_id: 117)
-    as "the condition type 117 is one the server does not read"
-  let unread = prerequisite_support.single(id: 7, condition: #(117, 1, 0, 0))
+  assert !prerequisite.is_read(type_id: 188)
+    as "the condition type 188 is one the server does not read"
+  let unread = prerequisite_support.single(id: 7, condition: #(188, 1, 0, 0))
   assert visibility.hidden(
       [unread],
       player_with(log: quest_support.view_of(rows: [])),
     )
     == set.new()
-    as "a type-117 condition reads as not read, which does not hide the unit"
+    as "a type-188 condition reads as not read, which does not hide the unit"
 }
 
 pub fn a_mount_display_is_hidden_from_a_dominion_character_and_shown_to_an_exile_test() -> Nil {

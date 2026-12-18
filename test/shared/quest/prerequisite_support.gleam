@@ -764,9 +764,12 @@ pub fn verdicts_by_comparison(
   ]
 }
 
-/// The subject of a press on a creature (Creature2 15727) that is alive, out of combat and
-/// holds no effect, at the caster's own place.
-pub fn pressed_creature() -> Subject {
+/// The subject of a press on this Creature2 row, alive, out of combat and holding no
+/// effect, at the caster's own place, whose checker holds this book.
+pub fn pressed_creature(
+  creature_id creature_id: Int,
+  book book: List(Int),
+) -> Subject {
   let origin = pose(x: 0.0, z: 0.0, yaw: 0.0)
   prerequisite.of_target(
     under: [],
@@ -775,10 +778,10 @@ pub fn pressed_creature() -> Subject {
     target: origin,
     caster: origin,
     quests: quest_support.view_of(rows: []),
-    creature_id: 15_727,
+    creature_id:,
     dead: False,
     cc_states: [],
-    checker: empty_checker(),
+    checker: checker(items: [], book:, world_difficulty: 0),
   )
 }
 
@@ -792,7 +795,7 @@ pub fn every_builder() -> List(#(String, Subject)) {
       holding(held: [], second_unit: option.None)
         |> checked_by(items: [], book: [], world_difficulty: 0),
     ),
-    #("a pressed creature", pressed_creature()),
+    #("a pressed creature", pressed_creature(creature_id: 15_727, book: [])),
     #(
       "a struck unit",
       struck(

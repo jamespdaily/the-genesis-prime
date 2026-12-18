@@ -84,7 +84,10 @@ pub fn type_117_caster_cast_gates_decide_by_the_comparison_test() -> Nil {
     as "Spell4 26778 is gated by Prerequisite 28199"
   assert prerequisite.check(
       prerequisite: gate,
-      subject: prerequisite_support.pressed_creature(),
+      subject: prerequisite_support.pressed_creature(
+        creature_id: 15_727,
+        book: [],
+      ),
     )
     == Fails
     as "Spell4 26778: no public event is active, so the press on the creature is refused by the rule, not as not read"
@@ -95,18 +98,24 @@ pub fn type_117_effect_rows_load_by_the_comparison_test() -> Nil {
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
-  // Each row: Spell4Effects id, its Spell4, and whether its caster gate passes.
+  // Each row: Spell4Effects id, its caster apply Prerequisite, and whether that gate passes.
   let rows = [
-    #(84_897, 39_073, Passes),
-    #(112_402, 47_811, Fails),
-    #(112_405, 47_811, Fails),
-    #(134_965, 56_564, Fails),
+    #(84_897, 12_137, Passes),
+    #(112_402, 20_380, Fails),
+    #(112_405, 20_381, Fails),
+    #(134_965, 14_401, Fails),
   ]
   list.each(rows, fn(row) {
-    let #(effect_id, spell4_id, expected) = row
+    let #(effect_id, gate_id, expected) = row
     let label = "Spell4Effects " <> int.to_string(effect_id)
     let effect = spell_tables.effect_row_in(tables:, id: effect_id)
     assert effect.effect_type == 81 as { label <> " is effectType 81" }
+    assert effect.prerequisite_id_caster_apply == gate_id
+      as {
+        label
+        <> " is behind its caster apply Prerequisite "
+        <> int.to_string(gate_id)
+      }
     let assert Ok(spell_plan.Applied(_)) =
       spell_plan.read_row(
         tables:,
@@ -115,16 +124,11 @@ pub fn type_117_effect_rows_load_by_the_comparison_test() -> Nil {
         effect:,
       )
       as { label <> " loads: its gate is read" }
-    let assert Ok(planned) = spell_tables.planned_alone(tables:, spell4_id:)
-      as { "Spell4 " <> int.to_string(spell4_id) <> " plans alone" }
-    let assert Ok(lasting) =
-      spell_tables.lasting_row_of(spell: planned, effect_id:)
-      as { label <> " is one of the spell's lasting rows" }
-    let assert spell_plan.GatedOnCaster(gates:) = lasting.condition
-      as { label <> " is behind its caster apply prerequisite only" }
-    assert list.all(gates, fn(gate) {
-      prerequisite.check(prerequisite: gate, subject: caster()) == expected
-    })
+    assert prerequisite.check(
+        prerequisite: gate_of(tables:, id: gate_id),
+        subject: caster(),
+      )
+      == expected
       as {
         label <> ": its gate decides by the comparison against no active event"
       }

@@ -15,7 +15,7 @@ import tools/owned_test
 import unitest
 
 pub fn type_117_prerequisite_rows_all_decode_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.every_table()
