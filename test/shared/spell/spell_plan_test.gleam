@@ -1147,7 +1147,7 @@ pub fn a_plan_error_says_what_is_not_read_without_an_issue_test() -> Nil {
         effect_id: 2,
         prerequisite_type: 38,
       ),
-      "the Spell4 row 1 has an effect 2 aimed past the caster behind a target apply prerequisite with a condition of type 38, which reads the state of the creature it strikes, and the row is not one its strike carries to the creature",
+      "the Spell4 row 1 has an effect 2 aimed past the caster behind a target apply prerequisite with a condition of type 38, which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself",
     ),
     #(
       "a friendly spell's area",

@@ -15,6 +15,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
+import shared/quest/prerequisite_support
 import support/fact_file
 import tools/coverage/fact_record
 import tools/coverage_support
@@ -27,8 +28,8 @@ fn key_of(type_id type_id: Int) -> String {
 
 pub fn an_undecoded_type_with_a_record_reads_as_its_open_question_test() -> Nil {
   use <- owned_test.run(5000)
-  // 102 is fairly sure, 149 a guess; 56 and 12 were written with this reading.
-  [102, 149, 12, 56]
+  // 102 is fairly sure, 149 a guess; 56 was written with this reading.
+  [102, 149, 56]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)
@@ -48,7 +49,26 @@ pub fn a_decoded_type_reads_test() -> Nil {
   // 19 the tier the player holds in a tradeskill (`0x14049f0f0`), 44 the first unit's
   // membership in a TargetGroup (`0x14049ee40`).
   // 27, 30, 76, 142, 167, 193 and 203 the stub slot `0x140001ba0` that fails, 295 a constant answer.
-  [1, 15, 19, 27, 30, 44, 59, 76, 129, 142, 167, 177, 179, 193, 203, 290, 295]
+  [
+    1,
+    12,
+    15,
+    19,
+    27,
+    30,
+    44,
+    59,
+    76,
+    129,
+    142,
+    167,
+    177,
+    179,
+    193,
+    203,
+    290,
+    295,
+  ]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert prerequisite.is_read(type_id:)
@@ -57,6 +77,23 @@ pub fn a_decoded_type_reads_test() -> Nil {
       == Reads
       as { label <> " is decoded" }
   })
+}
+
+pub fn death_state_is_an_own_state_reading_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Type 12 reads a flag of the unit itself (`0x14049c800`: its words 0x250 and 0x254 and its
+  // unit type), so a gate on it is held by a creature and by the caster's picture of a player or
+  // a creature, and the record leaves no question open for it.
+  assert prerequisite.is_read(type_id: 12) as "the server decodes type 12"
+  assert prerequisite.prerequisite_type_reading(prerequisite_type: 12) == Reads
+    as "type 12 is decoded, so its reading is not an open question"
+  let gate = prerequisite_support.single(id: 1, condition: #(12, 1, 0, 0))
+  assert prerequisite.unread_on_a_struck_unit(prerequisite: gate) == []
+    as "a gate of type 12 reads a flag the caster's picture of a player or a creature holds, so nothing of it is left unread"
+  assert prerequisite.unread_on_a_player(prerequisite: gate) == []
+    as "a gate of type 12 is read for a player the caster heals"
+  assert prerequisite.checked_by_creature(prerequisite: gate)
+    as "a creature checks a gate of type 12 from its own state"
 }
 
 pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> Nil {

@@ -1590,6 +1590,7 @@ fn aimed_in_range(
           unit_id: press.unit_id,
           creature_id:,
           in_combat:,
+          dead: !alive,
           place: target_body.place,
         )),
         dropping: fn(cast) { #(cast, []) },

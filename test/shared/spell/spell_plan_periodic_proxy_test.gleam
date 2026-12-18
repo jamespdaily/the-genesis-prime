@@ -951,3 +951,44 @@ pub fn no_periodic_proxy_aimed_at_the_primary_target_holds_a_target_apply_prereq
       }
   })
 }
+
+pub fn a_periodic_proxys_persistence_the_server_does_not_read_is_of_types_56_77_and_95_in_6_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let reading_of = reader_of(tables:)
+  // Each periodic Proxy row the plan reads that holds a caster persistence, with the types of
+  // it the server does not decode and whether the row lasts until removed: type 40 is decided
+  // there, from the caster's health (`subject_of`).
+  let held =
+    list.filter_map(spell4_effects.all(tables), fn(row) {
+      case row.effect_type == 26, reading_of(row) {
+        True, Ok(Applied(ReadProxy(period: Some(periodic), ..))) ->
+          case periodic.persistence {
+            Some(persistence) ->
+              Ok(#(
+                row.id,
+                prerequisite.unread_types(prerequisite: persistence),
+                periodic.schedule.count == ticking.UntilTheNodeEnds,
+              ))
+            None -> Error(Nil)
+          }
+        _, _ -> Error(Nil)
+      }
+    })
+  assert list.length(held) == 47
+    as "47 periodic Proxy rows hold a caster persistence the plan reads"
+  assert list.count(held, fn(found) { found.2 }) == 37
+    as "37 of them last until removed and 10 are timed"
+  let unread = list.filter(held, fn(found) { found.1 != [] })
+  assert list.map(unread, fn(found) { found.0 })
+    == [70_009, 70_293, 102_265, 119_557, 167_327, 231_058]
+    as "6 of them hold a type the server does not read"
+  assert list.flat_map(unread, fn(found) { found.1 })
+    |> list.unique
+    |> list.sort(by: int.compare)
+    == [56, 77, 95]
+    as "the types are 56, 77 and 95"
+  assert list.any(held, fn(found) { found.0 == 192_138 && found.1 == [] })
+    as "Spell4Effects 192138, a persistence of type 40, is decided"
+}

@@ -130,6 +130,19 @@ fn picture() -> shown.Picture {
   ])
 }
 
+pub fn each_shown_creature_holds_its_dead_flag_and_a_player_or_object_none_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert shown.dead_creatures_of(picture: dict.insert(picture(), 8, an_object()))
+    == dict.from_list([
+      #(1, False),
+      #(2, True),
+      #(4, False),
+      #(5, False),
+      #(7, False),
+    ])
+    as "creature 2 is shown dead and the others alive, and the player 3 and the object 8 hold no flag"
+}
+
 pub fn only_alive_hostile_or_neutral_creatures_other_than_the_caster_are_candidates_test() -> Nil {
   use <- owned_test.run(5000)
   assert shown.candidates(

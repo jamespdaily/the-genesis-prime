@@ -14,7 +14,7 @@
 //// - `Spell4Effects.prerequisiteIdTargetApply` and `prerequisiteIdCasterApply`: a row lands
 ////   only where its prerequisites pass, so a row whose prerequisite the server cannot read
 ////   cannot be applied and fails the load, naming what is not read.
-//// - `Prerequisite.prerequisiteTypeId.12`: the server has not decoded it. Type 15
+//// - A condition type the server has not decoded (`prerequisite_support.unread_type`). Type 15
 ////   reads what the casts held on the creature it is tested on hold, which a strike's picture does not
 ////   hold (`prerequisite.struck_unread_types`).
 
@@ -32,6 +32,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import shared/quest/prerequisite_support as support
 import support/client_tables
 import support/fixture_tables
 import support/planted_table
@@ -75,14 +76,15 @@ fn control_of(
 
 pub fn damage_row_with_undecoded_gate_is_refused_at_load_naming_what_is_not_read_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert !prerequisite.is_read(type_id: 12)
-    as "the server has not decoded type 12"
+  let unread = support.unread_type()
+  assert !prerequisite.is_read(type_id: unread)
+    as "the server has not decoded the type"
   // Kept edit: Prerequisite 3476, the target gate of damage row 38307, made a condition of
-  // type 12, which the server has not decoded.
+  // a type the server has not decoded.
   fixture_tables.changed(
     table: "Prerequisite",
     id: 3476,
-    with: [#("prerequisiteTypeId0", planted_table.Integer(12))],
+    with: [#("prerequisiteTypeId0", planted_table.Integer(unread))],
     body: fn(tables) {
       let result =
         spell_area.damage_row_of(
@@ -95,12 +97,12 @@ pub fn damage_row_with_undecoded_gate_is_refused_at_load_naming_what_is_not_read
           spell_area.ApplyGateNotRead(spell_plan.ApplyPrerequisiteNotRead(
             spell4_id: 23_980,
             effect_id: 38_307,
-            prerequisite_type: 12,
+            prerequisite_type: unread,
           )),
         )
       let assert Error(error) = result
       let text = spell_area.describe(error:)
-      assert string.contains(text, "12")
+      assert string.contains(text, int.to_string(unread))
         && string.ends_with(text, "which is not decoded")
         as "the refusal names the type and says it is not decoded, with no issue"
       assert !is_read_by_the_measure(tables:, id: 38_307)
@@ -109,10 +111,10 @@ pub fn damage_row_with_undecoded_gate_is_refused_at_load_naming_what_is_not_read
         as "the client's row, with its gate decoded, is read"
     },
   )
-  // Kept edit: Prerequisite 3286, the caster gate of row 99347, made a condition of type 12;
+  // Kept edit: Prerequisite 3286, the caster gate of row 99347, made a condition of an unread type;
   // damage row 38307 is given it as its caster apply.
   use tables <- fixture_tables.changed(table: "Prerequisite", id: 3286, with: [
-    #("prerequisiteTypeId0", planted_table.Integer(12)),
+    #("prerequisiteTypeId0", planted_table.Integer(unread)),
   ])
   let by_caster =
     spell4_effects.Spell4Effects(
@@ -124,7 +126,7 @@ pub fn damage_row_with_undecoded_gate_is_refused_at_load_naming_what_is_not_read
       spell_area.ApplyGateNotRead(spell_plan.ApplyPrerequisiteNotRead(
         spell4_id: 23_980,
         effect_id: 38_307,
-        prerequisite_type: 12,
+        prerequisite_type: unread,
       )),
     )
     as "a row behind a caster gate the server cannot read is refused too"
@@ -139,11 +141,12 @@ pub fn damage_row_with_undecoded_gate_is_refused_at_load_naming_what_is_not_read
 
 pub fn until_removed_periodic_damage_row_behind_an_unread_gate_is_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
+  let unread = support.unread_type()
   // Kept edit: Prerequisite 3476, the target gate of damage row 38307, made a condition of
-  // type 12, which the server has not decoded; the row is given a tickTime and flags bit 2
+  // a type the server has not decoded; the row is given a tickTime and flags bit 2
   // (until removed), as the area load's reader is given it.
   use tables <- fixture_tables.changed(table: "Prerequisite", id: 3476, with: [
-    #("prerequisiteTypeId0", planted_table.Integer(12)),
+    #("prerequisiteTypeId0", planted_table.Integer(unread)),
   ])
   let row =
     spell4_effects.Spell4Effects(
@@ -184,7 +187,7 @@ pub fn damage_row_past_the_caster_behind_a_gate_reading_the_struck_unit_is_refus
         40,
         6,
         Some(30),
-        "which reads the state of the creature it strikes, and the row is not one its strike carries to the creature",
+        "which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself",
       ),
     ],
     fn(row) {
@@ -227,6 +230,7 @@ pub fn damage_row_past_the_caster_behind_a_gate_reading_the_struck_unit_is_refus
 
 pub fn ccstateset_row_behind_an_apply_prerequisite_is_read_with_its_gates_test() -> Nil {
   use <- owned_test.run(60_000)
+  let unread = support.unread_type()
   let area = control_of(spell4_id: 51_989, effect_id: 122_821)
   let assert GatedOnTarget(prerequisite: gate) = area.condition
     as "Spell4Effects.122821 is behind a target apply prerequisite only"
@@ -246,12 +250,12 @@ pub fn ccstateset_row_behind_an_apply_prerequisite_is_read_with_its_gates_test()
   assert prerequisite.rolls_needed(prerequisite: roll_gate) == 1
     as "its one type 37 condition takes one roll for each unit"
   // Kept edit: Prerequisite 24214, the target gate of CCStateSet row 122821 (targetFlags 4),
-  // made a condition of type 12, which the server has not decoded.
+  // made a condition of a type the server has not decoded.
   let unread_target =
     fixture_tables.changed(
       table: "Prerequisite",
       id: 24_214,
-      with: [#("prerequisiteTypeId0", planted_table.Integer(12))],
+      with: [#("prerequisiteTypeId0", planted_table.Integer(unread))],
       body: fn(tables) {
         spell_tables.planned_alone(tables:, spell4_id: 51_989)
       },
@@ -260,7 +264,7 @@ pub fn ccstateset_row_behind_an_apply_prerequisite_is_read_with_its_gates_test()
     == Error(spell_plan.ApplyPrerequisiteNotRead(
       spell4_id: 51_989,
       effect_id: 122_821,
-      prerequisite_type: 12,
+      prerequisite_type: unread,
     ))
     as "a state behind a target gate the server cannot read fails the plan, naming the type"
   // Kept edit: the same prerequisite made a condition of type 15, which reads the state of
@@ -285,12 +289,12 @@ pub fn ccstateset_row_behind_an_apply_prerequisite_is_read_with_its_gates_test()
     ))
     as "a state behind a type 15 gate past the caster fails the plan"
   // Kept edit: Prerequisite 3286, the caster gate of CCStateSet row 99347, made a condition
-  // of type 12.
+  // of an unread type.
   let unread_caster =
     fixture_tables.changed(
       table: "Prerequisite",
       id: 3286,
-      with: [#("prerequisiteTypeId0", planted_table.Integer(12))],
+      with: [#("prerequisiteTypeId0", planted_table.Integer(unread))],
       body: fn(tables) {
         spell_tables.planned_alone(tables:, spell4_id: 43_131)
       },
@@ -299,7 +303,7 @@ pub fn ccstateset_row_behind_an_apply_prerequisite_is_read_with_its_gates_test()
     == Error(spell_plan.ApplyPrerequisiteNotRead(
       spell4_id: 43_131,
       effect_id: 99_347,
-      prerequisite_type: 12,
+      prerequisite_type: unread,
     ))
     as "a state behind a caster gate the server cannot read fails the plan"
 }
