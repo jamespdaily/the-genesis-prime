@@ -4087,6 +4087,27 @@ fn cash_taken_answered(
         )
       #(state, list.append(written, moves))
     }
+    store.ItemsNotSaved as answer
+    | store.SaveRefused(..) as answer
+    | store.ItemsSaved as answer
+    | store.ItemMade(..) as answer
+    | store.Bought(..) as answer
+    | store.Sold(..) as answer
+    | store.TurnedIn(..) as answer
+    | store.DailyLoginClaimed(..) as answer
+    | store.DailyLoginAlreadyClaimed(..) as answer ->
+      currency_set_missed(state:, what:, answer:)
+  }
+}
+
+/// The answer of a currency set that did not set it: the failure logged once and the state
+/// kept. The caller handles `CurrencySet`; any other answer is one the set did not ask for.
+fn currency_set_missed(
+  state state: State,
+  what what: String,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
     store.ItemsNotSaved -> #(
       state,
       trade_effects(effects: [
@@ -4102,7 +4123,8 @@ fn cash_taken_answered(
         ),
       ]).0,
     )
-    store.ItemsSaved
+    store.CurrencySet(..)
+    | store.ItemsSaved
     | store.ItemMade(..)
     | store.Bought(..)
     | store.Sold(..)
@@ -4403,33 +4425,16 @@ fn fare_paid_answered(
         ]),
       )
     }
-    store.ItemsNotSaved -> #(
-      state,
-      trade_effects(effects: [
-        vendor_trade.not_saved_log(what: what <> " was not saved"),
-      ]).0,
-    )
-    store.SaveRefused(constraint:) -> #(
-      state,
-      trade_effects(effects: [
-        vendor_trade.save_refused_log(
-          what: what <> " was not saved",
-          constraint:,
-        ),
-      ]).0,
-    )
-    store.ItemsSaved
-    | store.ItemMade(..)
-    | store.Bought(..)
-    | store.Sold(..)
-    | store.TurnedIn(..)
-    | store.DailyLoginClaimed(..)
-    | store.DailyLoginAlreadyClaimed(..) -> #(state, [
-      Ends(
-        level: LogError,
-        text: what <> ": the answer is none a currency set asked for",
-      ),
-    ])
+    store.ItemsNotSaved as answer
+    | store.SaveRefused(..) as answer
+    | store.ItemsSaved as answer
+    | store.ItemMade(..) as answer
+    | store.Bought(..) as answer
+    | store.Sold(..) as answer
+    | store.TurnedIn(..) as answer
+    | store.DailyLoginClaimed(..) as answer
+    | store.DailyLoginAlreadyClaimed(..) as answer ->
+      currency_set_missed(state:, what:, answer:)
   }
 }
 
