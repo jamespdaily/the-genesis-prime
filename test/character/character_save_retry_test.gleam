@@ -14,6 +14,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
 import genesis_prime/platform/store/store
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
@@ -151,6 +152,7 @@ fn the_carried() -> unit_carried.Carried {
     report_seq: 5,
     unrelayed_logged: set.new(),
     sprint_setting: sprint_rule.sprint_setting,
+    charges: ability_charges.new(),
     moving: False,
   )
 }

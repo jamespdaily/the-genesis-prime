@@ -13,6 +13,7 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/recording/writer.{type Writer}
 import genesis_prime/platform/step/step.{type ConnectionId, type Now}
 import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/combat/ability_charges.{type Book}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
@@ -100,6 +101,9 @@ pub type UnitStart {
     report_seq: Int,
     unrelayed_logged: Set(Int),
     sprint_setting: Int,
+    /// The charges the player holds of its abilities: those the last stay left at a join from
+    /// inside the world, the most of each at a play (`ability_charges.settled`).
+    charges: Book,
     /// The seed of the unit's random stream.
     seed: BitArray,
     /// The connection's count of unit starts, this one included, 1 for its first: the unit's

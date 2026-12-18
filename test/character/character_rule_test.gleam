@@ -56,6 +56,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/spawn
@@ -4564,6 +4565,7 @@ pub fn a_terminal_message_with_a_report_answers_an_outstanding_pull_and_a_second
           report_seq: 5,
           unrelayed_logged: set.new(),
           sprint_setting: sprint_rule.sprint_setting,
+          charges: ability_charges.new(),
           moving: False,
         ),
         report: Some(last),
@@ -4778,6 +4780,7 @@ fn a_map_lost(
       report_seq: 5,
       unrelayed_logged: set.new(),
       sprint_setting: sprint_rule.sprint_setting,
+      charges: ability_charges.new(),
       moving: False,
     ),
     report:,

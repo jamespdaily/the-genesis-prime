@@ -58,11 +58,14 @@ import genesis_prime/data/message/recall_action
 import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/table/bind_point.{type BindPoint}
-import genesis_prime/data/table/id.{type Item2Id, type Spell4Id, Spell4EffectsId}
+import genesis_prime/data/table/id.{
+  type Item2Id, type Spell4BaseId, type Spell4Id, Spell4EffectsId,
+}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/platform/step/step.{
   type Now, type TimerId, LogDebug, LogInfo, LogWarning,
 }
+import genesis_prime/shared/combat/ability_charges.{type Charges}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/proc_event
@@ -99,18 +102,18 @@ import genesis_prime/unit/cast/state.{
   Accept, Activated, Activating, Activation, ActivationStart, Aimed, AimedPress,
   AnswerSucceeded, AutoAttack, AwaitingAnswer, Base, Bound, Broadcast,
   CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
-  Child, ClientCast, CooldownEnds, CooldownKept, CooldownModifierEnds,
-  CooldownModifierStarts, Craft, Crafted, Deflected, Described, Finish,
-  ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held, HeldKey,
-  HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace,
-  ItemPress, Lingering, Listed, Live, Log, ModifierEnd, ModifierStart,
-  NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
-  NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer, Passive, Plain,
-  PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt, ProcDue,
-  QuestAdvanceDue, QuestAdvanced, QuestButton, Reached, Recall, Recalled, Refuse,
-  RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
-  ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
-  StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
+  ChargeStep, Child, ClientCast, CooldownEnds, CooldownKept,
+  CooldownModifierEnds, CooldownModifierStarts, Craft, Crafted, Deflected,
+  Described, Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing,
+  Held, HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item,
+  ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
+  ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
+  NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
+  Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
+  ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached, Recall,
+  Recalled, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
+  Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
+  Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
   TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
   UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
   UnknownRecallAction, UnreadItemPrerequisite, UnreadLinkPrerequisite,
@@ -3387,7 +3390,19 @@ fn press_resolved(
     OnNamedCreature(seen:, ..) -> Some(seen)
     OnCaster | OnPlayer(..) -> None
   }
+  // The press of an ability that uses charges and holds none is refused before the target
+  // is picked and the cooldowns are read (`CastAbilityBagSpell` 0x14039a040); a stage of
+  // a held press is the press that already spent its charge.
+  let charges = case resolution.stage {
+    None -> caster.charges_of(resolution.ability.spell4_base_id)
+    Some(_) -> None
+  }
   let judged = case
+    ability_charges.pressable(
+      book: cast.charges,
+      base: resolution.ability.spell4_base_id,
+      charges:,
+    ),
     target_unseen,
     resolution.stage == None
     && spell_plan.lacks_threshold_time(
@@ -3395,9 +3410,10 @@ fn press_resolved(
       threshold_ms: spell.threshold_ms,
     )
   {
-    True, _ -> Refuse(result: cast_result.NoTarget)
-    False, True -> Refuse(result: cast_result.IllegalSpellCast)
-    False, False ->
+    False, _, _ -> Refuse(result: cast_result.SpellNoCharges)
+    True, True, _ -> Refuse(result: cast_result.NoTarget)
+    True, False, True -> Refuse(result: cast_result.IllegalSpellCast)
+    True, False, False ->
       cast_press.verdict_at(
         cast:,
         caster:,
@@ -3464,7 +3480,14 @@ fn press_resolved(
             reserved:,
           )
       }
-      #(cast, list.append(taken, started))
+      let #(cast, charged) =
+        charge_spent(
+          cast:,
+          caster:,
+          base: resolution.ability.spell4_base_id,
+          charges:,
+        )
+      #(cast, list.flatten([taken, started, charged]))
     }
     Refuse(result:) ->
       refused_press(
@@ -4039,6 +4062,7 @@ fn fire(
         WindowEnd(spell4_id:) -> window_ended(cast:, spell4_id:, now_ms:)
         ChargeLevel(spell4_id:, level:) ->
           charge_level_reached(cast:, spell4_id:, level:)
+        ChargeStep(base:) -> charge_step_ended(cast:, caster:, base:)
       }
     }
   }
@@ -5094,9 +5118,10 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
     |> list.flat_map(fn(entry) { cast_tick.finished_effects(cast_id: entry.0) })
   let modifiers_ended = cast_proc.modifiers_pending(cast:)
   // The go applied a QuestAdvanceObjective row already; its delay only holds the count back, so
-  // the caster's death leaves its timer (a server choice).
+  // the caster's death leaves its timer (a server choice). A recharge step is the player's,
+  // not a cast's, and also stays.
   let advance_timers =
-    dict.filter(cast.timers, fn(_, due) { cast_state.is_quest_advance(due:) })
+    dict.filter(cast.timers, fn(_, due) { cast_state.survives_death(due:) })
   let #(cast, cancelled) = cast_tick.left(cast:)
   let cast = State(..cast, timers: dict.merge(cast.timers, advance_timers))
   #(
@@ -5551,6 +5576,98 @@ fn window_ended(
   }
 }
 
+/// A cast of the ability `base` spends one of its charges, when it uses them: the number
+/// held is told and the recharge step starts (`ability_charges.spend`).
+fn charge_spent(
+  cast cast: State,
+  caster caster: Caster,
+  base base: Spell4BaseId,
+  charges charges: Option(Charges),
+) -> #(State, List(Effect)) {
+  case charges {
+    None -> #(cast, [])
+    Some(charges) -> {
+      let #(book, effects) =
+        ability_charges.spend(book: cast.charges, base:, charges:)
+      charge_effects(cast: State(..cast, charges: book), caster:, effects:)
+    }
+  }
+}
+
+/// The number held of each ability of the player's book that uses charges is told, and a
+/// recharge step starts for each below its most that has none (`ability_charges.resume`).
+pub fn charges_told(
+  cast cast: State,
+  caster caster: Caster,
+) -> #(State, List(Effect)) {
+  list.fold(caster.book, #(cast, []), fn(so_far, base) {
+    let #(cast, written) = so_far
+    case caster.charges_of(base) {
+      Some(charges) if charges.most > 0 -> {
+        let #(book, effects) =
+          ability_charges.resume(book: cast.charges, base:, charges:)
+        let #(cast, more) =
+          charge_effects(cast: State(..cast, charges: book), caster:, effects:)
+        #(cast, list.append(written, more))
+      }
+      Some(_) | None -> #(cast, written)
+    }
+  })
+}
+
+/// A recharge step of the ability `base` ends: the total is told and the next step starts
+/// while the ability is below its most (`ability_charges.step_ended`), under the row of the
+/// tier the player holds when the step ends, so a tier raised during a step gives the new
+/// row's count and time. A row with no charge data ends the steps of the base
+/// (`ability_charges.step_dropped`).
+fn charge_step_ended(
+  cast cast: State,
+  caster caster: Caster,
+  base base: Spell4BaseId,
+) -> #(State, List(Effect)) {
+  case caster.charges_of(base) {
+    None -> #(
+      State(
+        ..cast,
+        charges: ability_charges.step_dropped(book: cast.charges, base:),
+      ),
+      [],
+    )
+    Some(charges) -> {
+      let #(book, effects) =
+        ability_charges.step_ended(book: cast.charges, base:, charges:)
+      charge_effects(cast: State(..cast, charges: book), caster:, effects:)
+    }
+  }
+}
+
+/// What the rule asks of the connection as the cast's effects: the 0x914 of a base the
+/// ability book holds (the client drops one for any other), and the timer of a step.
+fn charge_effects(
+  cast cast: State,
+  caster caster: Caster,
+  effects effects: List(ability_charges.Effect),
+) -> #(State, List(Effect)) {
+  list.fold(effects, #(cast, []), fn(so_far, effect) {
+    let #(cast, written) = so_far
+    case effect {
+      ability_charges.Tell(base:, held:) ->
+        case list.contains(caster.book, base) {
+          True -> #(
+            cast,
+            list.append(written, [cast_frame.charges_told(base:, held:)]),
+          )
+          False -> #(cast, written)
+        }
+      ability_charges.StartStep(base:, after_ms:) -> {
+        let #(cast, _, start) =
+          cast_state.armed(cast:, due: ChargeStep(base:), after_ms:)
+        #(cast, list.append(written, [start]))
+      }
+    }
+  })
+}
+
 /// The ability's threshold closes: its timers are cancelled and 0x814 is sent. A
 /// RapidTap one starts the ability's cooldown with the bit; a ChargeRelease one
 /// ends its base cast with 0x7fe after the 0x814.
@@ -5585,6 +5702,7 @@ fn close_threshold(
             | QuestAdvanceDue(..)
             | StartHeld
             | RepeatHeld
+            | ChargeStep(..)
             | Tick(..) -> False
           }
         })

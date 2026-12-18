@@ -654,6 +654,7 @@ pub fn caster() -> Caster {
       materials: [],
     ),
     bind_held: True,
+    charges_of: fn(_) { None },
   )
 }
 

@@ -90,9 +90,19 @@ pub fn take_at(
   input input: unit_input.Input,
   monotonic_ms monotonic_ms: Int,
 ) -> #(unit_state.State, List(Out)) {
+  take_under(state:, input:, monotonic_ms:, unit_settings: the_unit_settings())
+}
+
+/// The same taken under the settings given, for a test whose rows are the client's own.
+pub fn take_under(
+  state state: unit_state.State,
+  input input: unit_input.Input,
+  monotonic_ms monotonic_ms: Int,
+  unit_settings unit_settings: UnitSettings,
+) -> #(unit_state.State, List(Out)) {
   unit_take.take(
     state:,
-    unit_settings: the_unit_settings(),
+    unit_settings:,
     now: Now(..world_entry_support.now(), monotonic_ms:),
     input:,
   )

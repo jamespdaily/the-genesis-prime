@@ -27,6 +27,7 @@ import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Speaker}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_advance.{Advance}
@@ -594,6 +595,7 @@ pub fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
       report_seq: 0,
       unrelayed_logged: set.new(),
       sprint_setting: sprint_rule.sprint_setting,
+      charges: ability_charges.new(),
       moving: False,
     ),
     report: None,

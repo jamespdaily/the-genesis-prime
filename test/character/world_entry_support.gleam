@@ -37,6 +37,7 @@ import genesis_prime/platform/store/store.{
   type Character, type HeldItem, type QuestRow, type UnsetItem, AccountId,
   Character, HeldItem, NameStands,
 }
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/item/loot_bag_content
@@ -1995,6 +1996,7 @@ pub fn origin() -> world_entry.Origin {
     report_seq: 0,
     unrelayed_logged: set.new(),
     sprint_setting: sprint_rule.sprint_setting,
+    charges: ability_charges.new(),
     seed: <<0>>,
     stay: 1,
     ordinal: 1,

@@ -106,6 +106,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/hit.{type Offence, Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat
@@ -4612,6 +4613,7 @@ pub fn session_in(
       report_seq: 0,
       unrelayed_logged: set.new(),
       sprint_setting: sprint_rule.sprint_setting,
+      charges: ability_charges.new(),
       moving: False,
     ),
     plays: 0,

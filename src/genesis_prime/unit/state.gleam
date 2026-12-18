@@ -32,6 +32,7 @@ import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/random.{type Random}
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/look
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
@@ -231,7 +232,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     resources: derived.resources,
     sprint: sprint.starting(setting: start.sprint_setting),
     camp: camp.none(),
-    cast: cast_state.new(),
+    cast: cast_state.State(..cast_state.new(), charges: start.charges),
     strike: strike.new(),
     hidden: start.hidden,
     departing: None,
@@ -333,6 +334,7 @@ pub fn carried(entered entered: State) -> unit_carried.Carried {
     unrelayed_logged: entered.unrelayed_logged,
     sprint_setting: sprint.setting(state: entered.sprint),
     moving: movement.is_moving(state: entered.movement),
+    charges: ability_charges.settled(book: entered.cast.charges),
   )
 }
 

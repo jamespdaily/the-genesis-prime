@@ -15,6 +15,7 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/step
 import genesis_prime/root/server
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/character_address.{CharacterAddress}
 import genesis_prime/shared/spell/sprint as sprint_rule
@@ -68,6 +69,7 @@ pub fn start(
     report_seq: 0,
     unrelayed_logged: set.new(),
     sprint_setting: sprint_rule.sprint_setting,
+    charges: ability_charges.new(),
     seed: <<0>>,
     stay: 1,
   )

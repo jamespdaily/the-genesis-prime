@@ -2600,6 +2600,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0914
+name = "ability_charges"
+direction = "server_to_client"
+evidence = "opcode.0x914"
+summary = "the charges the player holds of one ability: the Spell4Base id and the number held, which the client caps at the ability's most and keeps; it never spends or gives back a charge itself, so the server writes this after each spend and each recharge step, and a message for a base with no spell in the ability book or no charge data is dropped"
+fields = [
+  { name = "spell4_base_id", kind = "unsigned", bits = 18, evidence = "opcode.0x914", named_by = "opcode.0x914" },
+  { name = "charges", kind = "unsigned", bits = 32, evidence = "opcode.0x914", named_by = "opcode.0x914" },
+]
+
+[[message]]
 id = 0x019D
 name = "action_set"
 direction = "server_to_client"

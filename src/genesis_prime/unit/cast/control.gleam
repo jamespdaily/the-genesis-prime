@@ -62,14 +62,14 @@ import genesis_prime/unit/cast/state.{
   type Aimed, type Applied, type Caster, type CasterChange, type Due,
   type Effect, type HeldRestriction, type OnCreature, type OnUnit, type Reached,
   type Restricting, type State, type Struck, Applied, Broadcast,
-  CasterChangeStarts, ChargeLevel, CooldownModifierEnds, CooldownModifierStarts,
-  CreatureControlsEnd, CreatureDespawns, CreatureHoldsUnitStates, Deflected,
-  Finish, ForcedMoveStart, ForcedMoveStarts, Go, HeldChange, HeldOnCreature,
-  HeldOnPlayer, HeldRestriction, Hit, Immune, Look, ModifierEnd, ModifierStart,
-  NodesEnd, OnCreature, OtherPlayerChangeStarts, PlayerChangeEnd, ProcDue,
-  QuestAdvanceDue, RepeatHeld, Restricting, RestrictionEnd, Send, StartChild,
-  StartHeld, State, StateEnd, TargetChangeStarts, TargetModifierStart, Tick,
-  WindowEnd,
+  CasterChangeStarts, ChargeLevel, ChargeStep, CooldownModifierEnds,
+  CooldownModifierStarts, CreatureControlsEnd, CreatureDespawns,
+  CreatureHoldsUnitStates, Deflected, Finish, ForcedMoveStart, ForcedMoveStarts,
+  Go, HeldChange, HeldOnCreature, HeldOnPlayer, HeldRestriction, Hit, Immune,
+  Look, ModifierEnd, ModifierStart, NodesEnd, OnCreature,
+  OtherPlayerChangeStarts, PlayerChangeEnd, ProcDue, QuestAdvanceDue, RepeatHeld,
+  Restricting, RestrictionEnd, Send, StartChild, StartHeld, State, StateEnd,
+  TargetChangeStarts, TargetModifierStart, Tick, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/player_address.{type PlayerAddress}
@@ -1300,6 +1300,7 @@ fn held_timer_of(due due: Due) -> Result(HeldTimer, Nil) {
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
+    | ChargeStep(..)
     | ChargeLevel(..)
     | Tick(..) -> Error(Nil)
   }
