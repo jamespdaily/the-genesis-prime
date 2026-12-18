@@ -304,8 +304,9 @@ pub type Message {
   /// client's inbox (0x05A3) is sent. `own_realm` is the realm this server serves.
   MailEntered(own_realm: Int)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
-  /// has the store save it; the client expects no answer.
-  ReportAsked(asked: report.Asked)
+  /// has the store save it; the client expects no answer. `own_realm` is the realm this server
+  /// serves, which a report about a player must name.
+  ReportAsked(asked: report.Asked, own_realm: Int)
   /// The client's request for a key set (0x0570), its save of one (0x056F) or its choice of the
   /// one it uses (0x0571), read: the character checks it and asks the store.
   KeysAsked(asked: keys.Asked)

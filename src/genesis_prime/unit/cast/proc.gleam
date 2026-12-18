@@ -204,16 +204,17 @@ import genesis_prime/unit/cast/state.{
   type Holder, type Live, type ProcHold, type StandingKey, type State,
   type Struck, Activated, Aside, Bound, Broadcast, CancelTimer,
   CasterChangeEnding, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
-  CooldownEnding, CooldownModifierEnds, CooldownModifierStarts,
-  CreatureControlsEnd, CreatureDespawns, CreatureHoldsUnitStates, Deflected,
-  FindProxyTickUnits, Finish, ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal,
-  HeldChange, HeldProc, Hit, HitCaster, HitCreature, HitOtherPlayer, HitPlayer,
-  Immune, Log, Look, ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
-  OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
-  ProcHold, QuestAdvanceDue, QuestAdvanced, Crafted, Recalled, RepeatHeld, RestrictionEnd,
-  Send, SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State,
-  StateEnd, StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
-  TargetModifierStart, Tick, TickStrike, WindowEnd,
+  ChargeStep, CooldownEnding, CooldownModifierEnds, CooldownModifierStarts,
+  Crafted, CreatureControlsEnd, CreatureDespawns, CreatureHoldsUnitStates,
+  Deflected, FindProxyTickUnits, Finish, ForcedMoveStart, ForcedMoveStarts, Gain,
+  Go, Heal, HeldChange, HeldProc, Hit, HitCaster, HitCreature, HitOtherPlayer,
+  HitPlayer, Immune, Log, Look, ModifierEnd, ModifierStart, NodesEnd,
+  OtherPlayerCastWent, OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay,
+  PlayerChangeEnd, ProcDue, ProcHold, QuestAdvanceDue, QuestAdvanced, Recalled,
+  RepeatHeld, RestrictionEnd, Send, SendLogged, ShortcutCast, StartChild,
+  StartHeld, StartTimer, State, StateEnd, StealthChanged, Strike,
+  TargetChangeEnds, TargetChangeStarts, TargetModifierStart, Tick, TickStrike,
+  WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/proc
@@ -547,6 +548,7 @@ pub fn timer_fired(cast cast: State, timer timer: TimerId) -> Bool {
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)
+        | ChargeStep(..)
         | ChargeLevel(..) -> False
       }
   }
@@ -860,6 +862,7 @@ pub fn unit_removed(
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)
+        | ChargeStep(..)
         | ChargeLevel(..)
         | Tick(..) -> False
       }
@@ -914,6 +917,7 @@ pub fn proc_fires_dropped(
             | StartHeld
             | RepeatHeld
             | WindowEnd(..)
+            | ChargeStep(..)
             | ChargeLevel(..) -> False
           }
         })
@@ -1066,6 +1070,7 @@ fn belongs_to_standing(
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
+    | ChargeStep(..)
     | ChargeLevel(..) -> False
   }
 }
@@ -1137,6 +1142,7 @@ pub fn modifiers_pending(cast cast: State) -> List(Effect) {
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)
+        | ChargeStep(..)
         | ChargeLevel(..)
         | Tick(..) -> Error(Nil)
       }
@@ -1239,6 +1245,7 @@ pub fn effects_ended(
         | StartHeld
         | RepeatHeld
         | WindowEnd(..)
+        | ChargeStep(..)
         | ChargeLevel(..)
         | Tick(..) -> False
       }

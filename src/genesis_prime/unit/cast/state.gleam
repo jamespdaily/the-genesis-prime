@@ -25,6 +25,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type LogLevel, type TimerId, TimerId}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/damage
@@ -164,6 +165,11 @@ pub type Caster {
     /// The word of movement state flags the player's client last sent (the last kind 24 of its
     /// movement frames), which the caster's subject holds for types 86 and 87.
     state_flags: Int,
+    /// The charge data of the Spell4 row an ability base is held at, which the row's
+    /// columns abilityChargeCount, abilityRechargeTime and abilityRechargeCount give (none
+    /// for a row with none and a base with no row): the tier the player holds decides it, as
+    /// it does for the client (`ability_charges.at_tier`).
+    charges_of: fn(Spell4BaseId) -> Option(ability_charges.Charges),
   )
 }
 
@@ -692,6 +698,10 @@ pub type Due {
   /// The ChargeRelease threshold of the ability `spell4_id` reaches the charge
   /// level `level`.
   ChargeLevel(spell4_id: Int, level: Int)
+  /// A recharge step of the ability base `base` ends (`ability_charges.step_ended`), under the
+  /// row of the tier held when it ends: the charges it gives back are told. It is the player's,
+  /// not a cast's, so the caster's death leaves it running.
+  ChargeStep(base: Spell4BaseId)
   /// Tick `tick` of the periodic row `effect_id` of the cast `cast_id` on the unit
   /// `unit_id` lands (genesis_prime/shared/spell/ticking `tick_at_ms`); only the next tick of a
   /// row on a unit is armed.
@@ -1387,6 +1397,10 @@ pub type State {
     /// (`creature_view.compared`). It outlives the casts it names, so a node that left the
     /// state is told ended.
     creature_told: Dict(#(Int, Int), Told),
+    /// The charges the player holds of its abilities that use them, and the recharge steps
+    /// that run (genesis_prime/shared/combat/ability_charges). Held charges are not saved:
+    /// a player who enters holds the most of each.
+    charges: ability_charges.Book,
   )
 }
 
@@ -1440,6 +1454,7 @@ pub fn new() -> State {
     restrictions_told: 0,
     press_watermark: None,
     creature_told: dict.new(),
+    charges: ability_charges.new(),
   )
 }
 
@@ -2081,6 +2096,7 @@ pub fn source_of(due due: Due) -> Option(unit_properties.Source) {
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
+    | ChargeStep(..)
     | ChargeLevel(..)
     | Tick(..) -> None
   }
@@ -2126,11 +2142,12 @@ pub fn without_cancels(
   })
 }
 
-/// Whether a timer holds QuestAdvanceObjective rows back for their delay, which the caster's
-/// death leaves running (`cast.died`).
-pub fn is_quest_advance(due due: Due) -> Bool {
+/// Whether the timer outlives the caster's death: a timer that holds QuestAdvanceObjective
+/// rows back for their delay (`cast.died`), and a recharge step of an ability, which is the
+/// player's and no cast's.
+pub fn survives_death(due due: Due) -> Bool {
   case due {
-    QuestAdvanceDue(..) -> True
+    QuestAdvanceDue(..) | ChargeStep(..) -> True
     Go(..)
     | Finish(..)
     | StartChild(..)
@@ -2179,6 +2196,7 @@ pub fn waits_for_caster_change(
     | StartHeld
     | RepeatHeld
     | WindowEnd(..)
+    | ChargeStep(..)
     | ChargeLevel(..)
     | Tick(..) -> False
   }

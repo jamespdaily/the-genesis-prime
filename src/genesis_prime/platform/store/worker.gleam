@@ -1379,35 +1379,67 @@ fn support(
   pool: Pool,
   request: store.SupportRequest,
 ) -> Result(store.SupportAnswer, Nil) {
-  let store.SaveReport(
-    character_id:,
-    kind:,
-    subcategory_id:,
-    unit_id:,
-    quest_id:,
-    text:,
-  ) = request
-  attempt(fn() {
-    sql.save_support_report(
-      pool.connection,
-      case kind {
-        store.BugKind -> "bug"
-        store.SuggestionKind -> "suggestion"
-      },
-      store.character_id_number(character_id),
-      option.unwrap(subcategory_id, 0),
-      option.unwrap(unit_id, 0),
-      option.unwrap(quest_id, 0),
-      text,
-    )
-  })
-  |> one_row_answer(
-    answer: fn(row) {
-      let sql.SaveSupportReportRow(report_id:) = row
-      store.ReportSaved(report_id:)
-    },
-    refused: store.ReportRefused,
-  )
+  case request {
+    store.SaveReport(
+      character_id:,
+      kind:,
+      subcategory_id:,
+      unit_id:,
+      quest_id:,
+      text:,
+    ) ->
+      attempt(fn() {
+        sql.save_support_report(
+          pool.connection,
+          case kind {
+            store.BugKind -> "bug"
+            store.SuggestionKind -> "suggestion"
+          },
+          store.character_id_number(character_id),
+          option.unwrap(subcategory_id, 0),
+          option.unwrap(unit_id, 0),
+          option.unwrap(quest_id, 0),
+          text,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          let sql.SaveSupportReportRow(report_id:) = row
+          store.ReportSaved(report_id:)
+        },
+        refused: store.ReportRefused,
+      )
+    store.SavePlayerReport(
+      character_id:,
+      reported_character_id:,
+      reason:,
+      source:,
+      unit_id:,
+      days_from_now:,
+      ignore_permanently:,
+      text:,
+    ) ->
+      attempt(fn() {
+        sql.save_player_report(
+          pool.connection,
+          store.character_id_number(character_id),
+          store.character_id_number(reported_character_id),
+          reason,
+          source,
+          option.unwrap(unit_id, 0),
+          days_from_now,
+          ignore_permanently,
+          text,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          let sql.SavePlayerReportRow(report_id:) = row
+          store.ReportSaved(report_id:)
+        },
+        refused: store.ReportRefused,
+      )
+  }
 }
 
 /// Runs one of the player's key binding requests. A load is one read on the pool, the character's

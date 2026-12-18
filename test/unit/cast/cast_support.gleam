@@ -655,6 +655,7 @@ pub fn caster() -> Caster {
     ),
     bind_held: True,
     state_flags: 0,
+    charges_of: fn(_) { None },
   )
 }
 

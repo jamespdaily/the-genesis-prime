@@ -14,6 +14,7 @@ import genesis_prime/character/world_entry
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/character_address.{CharacterAddress}
 import genesis_prime/shared/unit/copy
@@ -35,6 +36,7 @@ fn origin() -> world_entry.Origin {
     report_seq: 3,
     unrelayed_logged: set.from_list([4]),
     sprint_setting: 0,
+    charges: ability_charges.new(),
     seed: <<1, 2, 3>>,
     stay: 1,
     ordinal: 1,

@@ -189,6 +189,9 @@ import genesis_prime/data/message/disconnect_reason.{
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
+import genesis_prime/data/message/friendship_add_by_identity.{
+  FriendshipAddByIdentity,
+}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -751,8 +754,8 @@ fn taken(
       friendship_asked(state:, rules:, asked:, own_realm:)
     character_message.Mailed(asked:, own_realm:) ->
       mail_asked(state:, rules:, asked:, own_realm:)
-    character_message.ReportAsked(asked:) ->
-      report_asked(state:, rules:, asked:)
+    character_message.ReportAsked(asked:, own_realm:) ->
+      report_asked(state:, rules:, asked:, own_realm:)
     character_message.KeysAsked(asked:) -> keys_asked(state:, rules:, asked:)
     character_message.MailEntered(own_realm:) ->
       asks_store(
@@ -1236,6 +1239,18 @@ fn read_store(
       )
     character_ask.ReadReportSaved(answer:) ->
       report_told(state:, effects: report.saved(answer:))
+    character_ask.ReadReportedPlayerFound(facts:, own_realm:, answer:) ->
+      case report.found_player(facts:, own: state.character_id, answer:) {
+        Ok(plan) -> report_planned(state:, plan:, own_realm:)
+        Error(Nil) -> #(state, [
+          Ends(
+            level: LogError,
+            text: "the find of the character a report names was answered with none a find has",
+          ),
+        ])
+      }
+    character_ask.ReadPlayerReportSaved(ignore:, own_realm:, answer:) ->
+      player_report_saved(state:, rules:, ignore:, own_realm:, answer:)
     character_ask.ReadKeySetLoaded(set_id:, answer:) ->
       keys_told(state:, effects: keys.loaded(set_id:, answer:))
     character_ask.ReadKeySetSaved(answer:) ->
@@ -1573,15 +1588,98 @@ fn report_asked(
   state state: State,
   rules rules: Rules,
   asked asked: report.Asked,
+  own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
-  case report.plan(asked:, tables: rules.tables) {
+  report_planned(
+    state:,
+    plan: report.plan(
+      asked:,
+      own: state.character_id,
+      own_realm:,
+      invites: state.invites.held,
+      tables: rules.tables,
+    ),
+    own_realm:,
+  )
+}
+
+/// What the report rule's plan leads to: a log at once, the find of the character a typed name
+/// names, or the save of the report.
+fn report_planned(
+  state state: State,
+  plan plan: report.Plan,
+  own_realm own_realm: Int,
+) -> #(State, List(Out)) {
+  case plan {
     report.Settled(effects:) -> report_told(state:, effects:)
+    report.FindPlayer(name:, facts:) ->
+      asks_store(
+        state:,
+        request: friendship.find_request(request: friendship.Request(
+          name:,
+          mark: friendship.Ignore,
+          note: "",
+          own_realm:,
+        )),
+        kind: character_ask.FindingReportedPlayer(facts:, own_realm:),
+      )
+    report.SavePlayer(draft:) ->
+      asks_store(
+        state:,
+        request: report.save_player_request(
+          draft:,
+          character_id: state.character_id,
+        ),
+        kind: character_ask.SavingPlayerReport(
+          ignore: case draft.facts.ignore_permanently {
+            True ->
+              Some(
+                friendship.AddsByIdentity(message: FriendshipAddByIdentity(
+                  realm_id: own_realm,
+                  character_id: store.character_id_number(
+                    draft.reported_character_id,
+                  ),
+                  friendship_type: ignore_type,
+                  note: "",
+                )),
+              )
+            False -> None
+          },
+          own_realm:,
+        ),
+      )
     report.Save(draft:) ->
       asks_store(
         state:,
         request: report.save_request(draft:, character_id: state.character_id),
         kind: character_ask.SavingReport,
       )
+  }
+}
+
+/// The client's friendship type of an ignore entry, which a report that asks to ignore the
+/// reported player adds.
+const ignore_type = 1
+
+/// The store's answer to the save of a report about a player: its log line, and, when the row is
+/// saved and the report asked to ignore the player, the ignore entry the friendship rule adds as
+/// it does for the client's own add (the entry's refusals and its entry frame are the client's
+/// usual ones).
+fn player_report_saved(
+  state state: State,
+  rules rules: Rules,
+  ignore ignore: Option(friendship.Asked),
+  own_realm own_realm: Int,
+  answer answer: store.SupportAnswer,
+) -> #(State, List(Out)) {
+  let report.Told(effects:, saved:) = report.player_saved(answer:)
+  let #(state, logged) = report_told(state:, effects:)
+  case saved, ignore {
+    True, Some(asked) -> {
+      let #(state, outs) = friendship_asked(state:, rules:, asked:, own_realm:)
+      #(state, list.append(logged, outs))
+    }
+    _, _ -> #(state, logged)
   }
 }
 
@@ -1953,6 +2051,8 @@ fn read_map(
     | character_ask.OpeningMail
     | character_ask.DeletingMail(..)
     | character_ask.SavingReport
+    | character_ask.FindingReportedPlayer(..)
+    | character_ask.SavingPlayerReport(..)
     | character_ask.LoadingKeySet(..)
     | character_ask.SavingKeySet
     | character_ask.SavingKeySetKind(..)

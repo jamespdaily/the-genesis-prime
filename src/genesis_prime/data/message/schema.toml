@@ -2600,6 +2600,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0914
+name = "ability_charges"
+direction = "server_to_client"
+evidence = "opcode.0x914"
+summary = "the charges the player holds of one ability: the Spell4Base id and the number held, which the client caps at the ability's most and keeps; it never spends or gives back a charge itself, so the server writes this after each spend and each recharge step, and a message for a base with no spell in the ability book or no charge data is dropped"
+fields = [
+  { name = "spell4_base_id", kind = "unsigned", bits = 18, evidence = "opcode.0x914", named_by = "opcode.0x914" },
+  { name = "charges", kind = "unsigned", bits = 32, evidence = "opcode.0x914", named_by = "opcode.0x914" },
+]
+
+[[message]]
 id = 0x019D
 name = "action_set"
 direction = "server_to_client"
@@ -5874,6 +5885,23 @@ evidence = "opcode.0x833"
 summary = "the player's suggestion from the slash command: the text as typed, empty when no argument was typed; the client expects no answer and checks neither the text's length nor that it is not empty"
 fields = [
   { name = "text", kind = "wide_text", evidence = "opcode.0x833", named_by = "opcode.0x833" },
+]
+
+[[message]]
+id = 0x06C5
+name = "player_report"
+direction = "client_to_server"
+evidence = "opcode.0x6c5"
+summary = "the player's report of another player: the reported character's identity, the reason (Spam 0, Bot 1, Cheat 2, AFK 3) and the source (Default 0 to Overturn 11) the report window offers, the text (the reported chat line or the typed name), the reported unit's id or 0, the report's time as days from now (0 or less), and whether the reporter asked to ignore the player permanently; the client adds no ignore entry itself and expects no answer"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x6c5", named_by = "opcode.0x6c5" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x6c5", named_by = "opcode.0x6c5" },
+  { name = "reason", kind = "unsigned", bits = 3, evidence = "opcode.0x6c5", named_by = "lua.IncidentReportLib.CodeEnumReportPlayerReason" },
+  { name = "source", kind = "unsigned", bits = 4, evidence = "opcode.0x6c5", named_by = "lua.IncidentReportLib.CodeEnumReportPlayerSource" },
+  { name = "text", kind = "wide_text", evidence = "opcode.0x6c5", named_by = "opcode.0x6c5" },
+  { name = "context_id", kind = "unsigned", bits = 64, evidence = "opcode.0x6c5", named_by = "opcode.0x6c5" },
+  { name = "days_from_now", kind = "float32", evidence = "opcode.0x6c5", named_by = "0x1401e83a0" },
+  { name = "ignore_permanently", kind = "unsigned", bits = 1, evidence = "opcode.0x6c5", named_by = "0x14073f1c0" },
 ]
 
 [[message]]

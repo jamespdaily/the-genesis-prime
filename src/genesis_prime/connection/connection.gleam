@@ -73,6 +73,7 @@ import genesis_prime/platform/step/step.{
   type ConnectionStep, type Event, type Now, type Outcome, type TimerId,
   type WatchId, OwnEvent, Stopping, TimerFired, WatchEnded, Woken,
 }
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
@@ -169,6 +170,7 @@ pub fn step(
                 unrelayed_logged: set.new(),
                 sprint_setting: sprint.sprint_setting,
                 moving: False,
+                charges: ability_charges.new(),
               ),
               plays: 0,
               starts: 0,
@@ -768,7 +770,10 @@ fn character_intent(
       connection_character.taken(
         session:,
         now:,
-        message: character_message.ReportAsked(asked:),
+        message: character_message.ReportAsked(
+          asked:,
+          own_realm: session.settings.realm_id,
+        ),
       )
     intent_character.Keys(asked:) ->
       connection_character.taken(

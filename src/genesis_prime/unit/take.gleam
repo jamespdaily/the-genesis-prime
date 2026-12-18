@@ -387,7 +387,9 @@ fn begun(
       let #(unit, standing) =
         connection_casting.standing_changed(entered: unit, unit_settings:, now:)
       let #(unit, sprinting) = arrived(entered: unit, unit_settings:, now:)
-      #(unit, list.flatten([burst, standing, sprinting]))
+      let #(unit, charges) =
+        connection_casting.charges_told(entered: unit, unit_settings:, now:)
+      #(unit, list.flatten([burst, standing, sprinting, charges]))
     }
     Entering(..), Entering(..)
     | Entering(..), Ended
@@ -615,7 +617,8 @@ fn camped(
 }
 
 /// The copy of the character's value: applied above the revision held, then the procs the
-/// change raised, then the standing spells it changes, then the answer to the character; a copy
+/// change raised, then the standing spells it changes, then the charges held when the tiers
+/// held changed, then the answer to the character; a copy
 /// the unit cannot take ends the connection with reason 8.
 fn copied(
   state state: unit_state.State,
@@ -652,12 +655,22 @@ fn copied(
           )
         False -> #(fell, [])
       }
+      // The client's count of an ability stays across a tier change, and its row can have a
+      // different most, so a change of the held tiers tells the numbers held.
+      let #(unit, charges) = case
+        state.copies.bars.held_tiers == done.state.copies.bars.held_tiers
+      {
+        True -> #(unit, [])
+        False ->
+          connection_casting.charges_told(entered: unit, unit_settings:, now:)
+      }
       #(
         unit,
         list.flatten([
           done.outs,
           fired,
           standing,
+          charges,
           [
             out.ToCharacter(message: character_message.Applied(
               from: state.address,

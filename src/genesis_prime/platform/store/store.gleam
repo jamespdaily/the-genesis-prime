@@ -648,6 +648,23 @@ pub type SupportRequest {
     quest_id: Option(Int),
     text: String,
   )
+  /// One report about another player (0x06C5) saved as one row of `support_report` of kind
+  /// player, from the character `character_id` about `reported_character_id`: the reason (0 to
+  /// 3), the source (0 to 11), the reported unit's id (`None` when the client sent 0), the days
+  /// from now of the report's time as the client sent it, whether the player asked to ignore the
+  /// other, and the text (empty for a report of a unit). Answered by `ForSupport` with
+  /// `ReportSaved` or `ReportRefused`; a reported character that does not exist is refused by
+  /// the table's key.
+  SavePlayerReport(
+    character_id: CharacterId,
+    reported_character_id: CharacterId,
+    reason: Int,
+    source: Int,
+    unit_id: Option(Int),
+    days_from_now: Float,
+    ignore_permanently: Bool,
+    text: String,
+  )
 }
 
 /// Whose key set a request names: the account's, which every character of the account shares, or

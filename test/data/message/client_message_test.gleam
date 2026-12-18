@@ -118,6 +118,7 @@ import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/ping.{Ping}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/player_report.{PlayerReport}
 import genesis_prime/data/message/pong.{Pong}
 import genesis_prime/data/message/pre_game_activity.{PreGameActivity}
 import genesis_prime/data/message/premium_lockbox_key_request.{
@@ -388,6 +389,19 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x0833, client_message.Suggestion(message: Suggestion(text: "Benches"))),
+    #(
+      0x06C5,
+      client_message.PlayerReport(message: PlayerReport(
+        realm_id: 5,
+        character_id: 1_000_001,
+        reason: 1,
+        source: 4,
+        text: "Gold seller",
+        context_id: 4_000_001,
+        days_from_now: 0xBF000000,
+        ignore_permanently: 1,
+      )),
+    ),
     #(0x011E, client_message.MailDelete(message: MailDelete(mail_ids: [7]))),
     #(
       0x03C2,

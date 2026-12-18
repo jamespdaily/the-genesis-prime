@@ -533,7 +533,7 @@ fn failed_frame(
 /// once for each pass, so a link or waypoint tag at 498 units adds its three
 /// characters and the sent text reaches 501 (`chat.sent_text_length`,
 /// `0x140402720`, `vector.0x140402720.lines`).
-const longest_line = 501
+pub const longest_line = 501
 
 /// The end an unclosed type 1 or 2 format goes on the wire with: nothing closes
 /// it (`chat.format_bounds`).
