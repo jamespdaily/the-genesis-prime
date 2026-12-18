@@ -686,6 +686,8 @@ pub fn player() -> Player {
     gender: 1,
     world_id: 870,
     zones: [1411, 1305, 1304],
+    planes: 0,
+    zone_flags: [],
   )
 }
 
@@ -703,6 +705,8 @@ pub fn creature_facts() -> CreatureFacts {
       gender: 0,
       world_id: 3460,
       zones: [],
+      planes: 0,
+      zone_flags: [],
     ),
     factions: Factions(current: 1441, base: 1500),
     in_combat: False,

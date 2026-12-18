@@ -1957,6 +1957,8 @@ fn creature_facts(
       gender: 0,
       world_id: start_place.world_id(spawn.place),
       zones: [start_place.world_zone_id(spawn.place)],
+      planes: 0,
+      zone_flags: [],
     ),
     factions: prerequisite.Factions(
       current: spawn.faction_id,

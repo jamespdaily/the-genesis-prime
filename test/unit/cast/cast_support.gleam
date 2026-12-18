@@ -641,6 +641,8 @@ pub fn caster() -> Caster {
       gender: 0,
       world_id: 3460,
       zones: [],
+      planes: 0,
+      zone_flags: [],
     ),
     checker: prerequisite.Checker(
       items: [],

@@ -464,6 +464,12 @@ pub type Player {
     /// The WorldZone ids the player is in: its current zone first, then each
     /// parent zone above it.
     zones: List(Int),
+    /// The plane mask: the bits of the planes the player is in, which a type 232
+    /// condition tests against its own mask.
+    planes: Int,
+    /// The `flags` of each WorldZone row in `zones`, in the same order; a zone with
+    /// no row holds 0.
+    zone_flags: List(Int),
   )
 }
 
@@ -492,6 +498,8 @@ pub fn player_of(
     gender:,
     world_id:,
     zones: top_zone.chain_or_zone(tables:, world_zone_id: zone),
+    planes: 0,
+    zone_flags: [],
   )
 }
 

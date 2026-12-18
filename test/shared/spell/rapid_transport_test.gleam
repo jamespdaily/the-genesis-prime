@@ -70,6 +70,8 @@ fn player(
     gender: 0,
     world_id:,
     zones: [],
+    planes: 0,
+    zone_flags: [],
   )
 }
 
