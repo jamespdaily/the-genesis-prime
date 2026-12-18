@@ -224,7 +224,7 @@ pub fn cast_result_330_in_all_four_copies_test() -> Nil {
         owner
         <> "."
         <> field_name
-        <> " does not name 331: no rapid transport check gives it"
+        <> " does not name 331: the client gives it before it sends a press it counts unaffordable, and the server sends no rapid transport result but 330"
       }
   })
   let assert Ok(statement) =

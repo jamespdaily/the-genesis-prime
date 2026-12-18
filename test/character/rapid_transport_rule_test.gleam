@@ -297,13 +297,13 @@ pub fn rapid_transport_store_no_answer_ends_connection_test() -> Nil {
       character_ask.Answered(answer: store.Unavailable),
       "the store is unavailable",
     ),
-    #("the store not running", NotRunning, "the store is not running"),
+    #("the store not running", NotRunning, "the store was not running"),
     #(
       "the store ended before it answered",
       EndedBeforeAnswer,
       "the store ended before it answered",
     ),
-    #("no answer in time", NoAnswerInTime, "no answer in time"),
+    #("no answer in time", NoAnswerInTime, "the store gave no answer in time"),
   ]
   list.each(rows, fn(row) {
     let #(who, outcome, cause) = row

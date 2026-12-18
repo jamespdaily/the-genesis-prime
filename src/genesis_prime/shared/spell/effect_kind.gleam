@@ -192,6 +192,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     42 -> QuestAdvance
     38 -> GiveSchematic
     65 -> Teleport
+    139 -> RapidTransport
     other -> Unread(effect_type: other)
   }
 }
@@ -289,8 +290,12 @@ pub fn is_row_read(
     | ItemVisualSwap
     | RavelSignal
     | Activate -> True
-    Immunity | SummonPet | GiveSchematic | Teleport | RapidTransport | Unread(..) ->
-      False
+    Immunity
+    | SummonPet
+    | GiveSchematic
+    | Teleport
+    | RapidTransport
+    | Unread(..) -> False
   }
 }
 

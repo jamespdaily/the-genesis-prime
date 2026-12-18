@@ -296,7 +296,14 @@ pub fn rapid_transport_message(
     cast.rapid_transport(
       cast: entered.cast,
       press:,
-      verdict: Error(rapid_transport.UnknownNode),
+      verdict: rapid_transport.decide(
+        tables: unit_settings.tables,
+        node_id: press.taxi_node_id,
+        place: world_cast.caster.place,
+        faction: faction_of(entered:),
+        player: world_cast.caster.player,
+        in_combat: world_cast.caster.in_combat,
+      ),
       caster: world_cast.caster,
       activations: unit_settings.activations(unit_settings:),
       now:,
@@ -331,6 +338,16 @@ pub fn craft_message(
 
 /// A press of a unit the cast rule `decide`s from the player's picture: its effects are
 /// carried out on the unit, and a refusal of the frame ends the connection.
+/// The player's faction, Exile or Dominion, from its unit's faction id.
+fn faction_of(
+  entered entered: unit_state.State,
+) -> player_faction.PlayerFaction {
+  let assert Ok(faction) =
+    player_faction.faction_of(entered.unit.tail.faction_id)
+    as "a character's faction is Exile or Dominion (start_place)"
+  faction
+}
+
 fn pressed(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -499,9 +516,7 @@ fn world_cast(
   let assert Ok(caster_radius) =
     hit_radius.of_player(tables:, race_id: RaceId(caster.player.race_id))
     as "hit_radius.requirements fails the load when a playable race has no Race row"
-  let assert Ok(faction) =
-    player_faction.faction_of(entered.unit.tail.faction_id)
-    as "a character's faction is Exile or Dominion (start_place)"
+  let faction = faction_of(entered:)
   WorldCast(
     caster:,
     caster_radius:,
@@ -2193,9 +2208,7 @@ fn attacker_of(
   entered entered: unit_state.State,
 ) -> strike.Attacker {
   let place = movement.place(entered.movement)
-  let assert Ok(faction) =
-    player_faction.faction_of(entered.unit.tail.faction_id)
-    as "a character's faction is Exile or Dominion (start_place)"
+  let faction = faction_of(entered:)
   strike.Attacker(
     unit_id: entered.unit_id,
     address: entered.address,

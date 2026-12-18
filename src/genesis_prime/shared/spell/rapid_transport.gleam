@@ -23,6 +23,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/result
@@ -141,33 +142,23 @@ pub fn decide(
   use destination <- result.try(
     start_place.of_row(row: location) |> result.replace_error(UnknownNode),
   )
-  use <- refuse_if(in_combat, InCombat)
+  use <- bool.guard(when: in_combat, return: Error(InCombat))
   let in_world = start_place.world_id(place) == location.world_id
   let distance = distance_between(place, destination)
-  use <- refuse_if(
-    in_world && distance <. formula(tables:, id: nearest_formula).datafloat0,
-    TooNear,
+  use <- bool.guard(
+    when: in_world
+      && distance <. formula(tables:, id: nearest_formula).datafloat0,
+    return: Error(TooNear),
   )
-  use <- refuse_if(
-    !taxi_access.transport_open(node:, faction:, level: player.true_level),
-    NotOpen,
+  use <- bool.guard(
+    when: !taxi_access.transport_open(node:, faction:, level: player.true_level),
+    return: Error(NotOpen),
   )
   Ok(Ride(
     node_id:,
     place: destination,
     fare: fare(tables:, tier: node.content_tier, in_world:, distance:),
   ))
-}
-
-fn refuse_if(
-  refused refused: Bool,
-  with refusal: Refusal,
-  next next: fn() -> Result(Ride, Refusal),
-) -> Result(Ride, Refusal) {
-  case refused {
-    True -> Error(refusal)
-    False -> next()
-  }
 }
 
 /// The distance between two places in three dimensions, in 32 bits as the client computes it:

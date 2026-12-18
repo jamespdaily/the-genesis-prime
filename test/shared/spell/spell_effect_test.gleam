@@ -201,8 +201,8 @@ pub fn every_read_effect_kind_plans_one_variant_or_names_why_not_test() -> Nil {
     list.map(effects, fn(effect) { effect_kind.kind_of(effect.effect_type) })
     |> list.unique
     |> list.filter(fn(kind) { outcomes_of(kind:) != [] })
-  assert list.length(kinds) == 27
-    as "the client's table holds a row of each of the 27 kinds the plan reads (Teleport joins: its row is read for the recall spells alone)"
+  assert list.length(kinds) == 28
+    as "the client's table holds a row of each of the 28 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; RapidTransport joins: its row is read for the two transport spells alone)"
   list.each(kinds, fn(kind) {
     let outcome =
       list.find_map(effects, fn(effect) {

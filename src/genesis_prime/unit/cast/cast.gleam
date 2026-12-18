@@ -62,7 +62,7 @@ import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
-  type Item2Id, type Spell4BaseId, type Spell4Id, Spell4EffectsId,
+  type Item2Id, type Spell4BaseId, type Spell4Id, Spell4EffectsId, Spell4Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/platform/step/step.{
@@ -120,9 +120,9 @@ import genesis_prime/unit/cast/state.{
   StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
   TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
   UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
-  UnknownRecallAction, UnreadItemPrerequisite, UnreadLinkPrerequisite,
-  UnreadPrerequisite, UnreadShortcutPick, UsedUnit, WindowEnd, WithCast,
-  WithNothing, WithUse, WrongAnswerSpell,
+  UnknownRecallAction, UnknownTransportNode, UnreadItemPrerequisite,
+  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UsedUnit,
+  WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/intent/unit as intent_unit
@@ -294,16 +294,138 @@ pub fn craft(
 }
 
 /// The caster's 0x141, a press of a rapid transport to a taxi node, decided from the server's
-/// `verdict` on the node (`rapid_transport.decide`).
+/// `verdict` on the node (`rapid_transport.decide`): the client's cast of the transport spell
+/// (GameFormula 1307's dataint0), whose last go raises `Completed` with the ride (`opcode.0x141`).
+/// A node the tables do not hold is bytes the client never makes and ends the connection; a node
+/// the client's checks refuse is told 0x07FC with result 330 (`RapidTransport_Invalid`); a press
+/// while the transport's own cooldown runs is the client's token spell, which is refused as an
+/// unbuilt cast. A running cast, a cooldown group or a prerequisite refuse the press as any press
+/// of the caster's own spell is refused.
 pub fn rapid_transport(
   cast cast: State,
-  press _press: RapidTransportRequest,
-  verdict _verdict: Result(rapid_transport.Ride, rapid_transport.Refusal),
-  caster _caster: Caster,
-  activations _activations: activate.Activations,
-  now _now: Now,
+  press press: RapidTransportRequest,
+  verdict verdict: Result(rapid_transport.Ride, rapid_transport.Refusal),
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  now now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  Ok(#(cast, []))
+  let now_ms = now.monotonic_ms
+  rapid_transport_pressed(
+    cast:,
+    press:,
+    verdict:,
+    caster:,
+    activations:,
+    now_ms:,
+  )
+  |> press_settled(cast:, caster:, now_ms:)
+}
+
+fn rapid_transport_pressed(
+  cast cast: State,
+  press press: RapidTransportRequest,
+  verdict verdict: Result(rapid_transport.Ride, rapid_transport.Refusal),
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  now_ms now_ms: Int,
+) -> Answer {
+  let client_cast_id = press.client_cast_id
+  let spells = activations.transport
+  use <- bool.guard(when: client_cast_id == 0, return: Error(NoClientCastId))
+  use <- bool.guard(
+    when: cast_state.press_refused(cast:, client_cast_id:),
+    return: repeat_dropped(cast:, what: "rapid transport cast", client_cast_id:),
+  )
+  case verdict {
+    Error(rapid_transport.UnknownNode) ->
+      Error(UnknownTransportNode(node_id: press.taxi_node_id))
+    Error(rapid_transport.TooNear)
+    | Error(rapid_transport.NotOpen)
+    | Error(rapid_transport.InCombat) ->
+      Ok(
+        #(cast, [
+          cast_frame.refused(
+            client_cast_id:,
+            spell4_id: spells.plain,
+            result: cast_result.RapidTransportInvalid,
+          ),
+        ]),
+      )
+    Ok(ride) ->
+      case
+        cooldown.left_ms(
+          book: cast.cooldowns,
+          spell4_id: Spell4Id(spells.plain),
+          now_ms:,
+        )
+      {
+        0 ->
+          rapid_transport_begun(
+            cast:,
+            caster:,
+            activations:,
+            client_cast_id:,
+            now_ms:,
+            ride:,
+          )
+        _ ->
+          cast_press.not_built_refusal(
+            cast:,
+            client_cast_id:,
+            spell4_id: spells.token,
+            key: UnbuiltSpell(spell4_id: spells.token),
+            result: cast_result.IllegalSpellCast,
+            why: "the transport spell is on its cooldown, which the client answers with the token spell, whose fare is not built",
+          )
+      }
+  }
+}
+
+/// The transport cast of a press that passed the node's checks, with the press's client cast id
+/// taken so a repeat of it starts nothing.
+fn rapid_transport_begun(
+  cast cast: State,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  client_cast_id client_cast_id: Int,
+  now_ms now_ms: Int,
+  ride ride: rapid_transport.Ride,
+) -> Answer {
+  case
+    activation_plan(
+      cast:,
+      client_cast_id:,
+      activations:,
+      spell4_id: activations.transport.plain,
+    )
+  {
+    Error(answer) -> answer
+    Ok(#(spell, _effects, _dropped, _limits)) ->
+      accepted_press(
+        cast:,
+        caster:,
+        now_ms:,
+        client_cast_id:,
+        spell: cast_press.shortcut_spell_of(spell:),
+        primary_target: caster.unit_id,
+        role: Shortcut(
+          interaction: cast_press.interaction_of(spell:),
+          aimed: None,
+          from: RapidTransport(ride:),
+        ),
+        target_subject: None,
+        dropping: fn(cast) { #(cast, []) },
+      )
+      |> result.map(fn(pressed) {
+        case pressed {
+          CastBegan(taken: #(after, effects)) -> #(
+            cast_state.press_recorded(cast: after, client_cast_id:),
+            effects,
+          )
+          PressAnswered(taken:) -> taken
+        }
+      })
+  }
 }
 
 fn craft_pressed(
