@@ -139,7 +139,13 @@ pub fn an_entry_tells_the_number_held_of_each_charged_ability_of_the_book_test()
     as "opcode.0x914: a player who enters holds the most, and the client is told it (its own count can differ)"
   assert support.started_timers(effects:) == []
     as "an ability at its most runs no step"
-  assert state == cast_state.new()
+  assert rule.held(
+      book: state.charges,
+      base: Spell4BaseId(3),
+      charges: Charges(most: 2, recharge_ms: 10_000, recharge_count: 1),
+    )
+    == 2
+    as "the number told is the number kept"
 }
 
 pub fn a_book_carried_across_a_map_change_is_told_and_its_recharge_starts_again_test() -> Nil {

@@ -686,9 +686,9 @@ pub type Due {
   /// level `level`.
   ChargeLevel(spell4_id: Int, level: Int)
   /// A recharge step of the ability base `base` ends (`ability_charges.step_ended`), under the
-  /// row's `charges` it started with: the charges it gives back are told. It is the player's, not a cast's, so the caster's
-  /// death leaves it running.
-  ChargeStep(base: Spell4BaseId, charges: ability_charges.Charges)
+  /// row of the tier held when it ends: the charges it gives back are told. It is the player's,
+  /// not a cast's, so the caster's death leaves it running.
+  ChargeStep(base: Spell4BaseId)
   /// Tick `tick` of the periodic row `effect_id` of the cast `cast_id` on the unit
   /// `unit_id` lands (genesis_prime/shared/spell/ticking `tick_at_ms`); only the next tick of a
   /// row on a unit is armed.

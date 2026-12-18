@@ -22,9 +22,12 @@ import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/start.{ArrivesFromPlay, UnitStart}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/list
 import root/unit_take_support
+import support/client_tables
 import tools/owned_test
+import unitest
 
 const triage = 16_336
 
@@ -55,9 +58,23 @@ fn entering_holding(tiers tiers: List(#(Int, Int))) -> unit_state.State {
   )
 }
 
-fn begun(state state: unit_state.State) -> #(unit_state.State, List(Out)) {
-  unit_take_support.take(
+/// The settings with the client's own tables: the committed rows hold no row of Triage
+/// above tier 1.
+fn real_settings() -> UnitSettings {
+  UnitSettings(
+    ..unit_take_support.the_unit_settings(),
+    tables: client_tables.shared(),
+  )
+}
+
+fn begun(
+  state state: unit_state.State,
+  settings unit_settings: UnitSettings,
+) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take_under(
     state:,
+    monotonic_ms: 0,
+    unit_settings:,
     input: unit_input.FromCharacter(message: unit_message.Begin(
       from: unit_take_support.the_character(),
       block: [Frame(message_id: tier_frame, body: <<>>)],
@@ -98,7 +115,11 @@ fn started_steps(outs outs: List(Out)) -> List(Int) {
 
 pub fn an_entry_tells_triage_at_its_most_after_the_books_0x1a0_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(_, outs) = begun(state: entering_holding(tiers: []))
+  let #(_, outs) =
+    begun(
+      state: entering_holding(tiers: []),
+      settings: unit_take_support.the_unit_settings(),
+    )
   assert told(outs:) == [#(triage, 2)]
     as "opcode.0x914: a Medic of level 9 at tier 1 of Triage holds the 2 of its row"
   let ids = ids(outs:)
@@ -110,18 +131,27 @@ pub fn an_entry_tells_triage_at_its_most_after_the_books_0x1a0_test() -> Nil {
 
 pub fn an_entry_holding_tier_5_of_triage_tells_the_most_of_that_tier_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(_, outs) = begun(state: entering_holding(tiers: [#(triage, 5)]))
+  use <- unitest.guard(client_tables.present())
+  let #(_, outs) =
+    begun(
+      state: entering_holding(tiers: [#(triage, 5)]),
+      settings: real_settings(),
+    )
   assert told(outs:) == [#(triage, 3)]
     as "the client reads the row of the tier held (0x1403bad30): 3, not the 2 of tier 1"
 }
 
 pub fn a_tier_save_that_raises_triage_tells_the_number_held_after_the_0x1a0_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(entered, _) = begun(state: entering_holding(tiers: []))
+  use <- unitest.guard(client_tables.present())
+  let #(entered, _) =
+    begun(state: entering_holding(tiers: []), settings: real_settings())
   let bars = entered.copies.bars
   let #(_, outs) =
-    unit_take_support.take(
+    unit_take_support.take_under(
       state: entered,
+      monotonic_ms: 0,
+      unit_settings: real_settings(),
       input: unit_input.FromCharacter(
         message: unit_message.Copy(
           from: unit_take_support.the_character(),
@@ -145,7 +175,11 @@ pub fn a_tier_save_that_raises_triage_tells_the_number_held_after_the_0x1a0_test
 
 pub fn a_bars_copy_that_changes_no_tier_tells_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(entered, _) = begun(state: entering_holding(tiers: []))
+  let #(entered, _) =
+    begun(
+      state: entering_holding(tiers: []),
+      settings: unit_take_support.the_unit_settings(),
+    )
   let #(_, outs) =
     unit_take_support.take(
       state: entered,

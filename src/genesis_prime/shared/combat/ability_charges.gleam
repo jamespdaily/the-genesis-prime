@@ -6,11 +6,15 @@
 //// (`SetAbilityCharges` 0x1405a6c90, `AddAbilityBookEntry` 0x1403ba550). Its press check
 //// (`CastAbilityBagSpell` 0x14039a040) refuses with 182 an ability that uses charges and
 //// holds none. So the server keeps the count, spends one at a cast, gives charges back
-//// at the steps, and tells the client the number held each time it changes.
+//// at the steps, and tells the client the number held each time it changes, at each world
+//// entry for each charged ability of the book and after a change of tier, since the
+//// client's own number (the most of the tier-1 row at the book's fill) can differ.
 ////
-//// Guesses (no client code or table settles them): the number held is not saved, a
-//// player who enters holds the most of every ability; a step lasts the row's
-//// `abilityRechargeTime` and gives its `abilityRechargeCount`, capped at the most; a
+//// Guesses (no client code or table settles them): a cast spends one charge at its
+//// accept, and a cast interrupted later keeps the charge spent; a map change carries the
+//// numbers held, and each ability below its most starts a full recharge step again; a relog
+//// starts every ability at its most, since the number held is not saved; a step lasts the
+//// row's `abilityRechargeTime` and gives its `abilityRechargeCount`, capped at the most; a
 //// spend while a step runs does not restart it; a row whose recharge count or time is 0
 //// never recharges.
 
@@ -85,27 +89,44 @@ pub fn new() -> Book {
 /// The book a map change leaves for the next stay: the numbers held, with no step running,
 /// since the next stay's timers start empty (`resume` starts them again).
 pub fn settled(book book: Book) -> Book {
-  book
+  Book(
+    entries: dict.map_values(book.entries, fn(_, entry) {
+      Entry(..entry, running: False)
+    }),
+  )
 }
 
 /// The number held of the base is told, and a recharge step starts when none runs and the
 /// ability is below its most: what the client needs at an entry and after a tier change,
-/// when its own number can differ from the server's.
+/// when its own number can differ from the server's. The number kept is the one told, never
+/// above the row's most, so a later tier with a higher most does not give back charges the
+/// client never held.
 pub fn resume(
   book book: Book,
   base base: Spell4BaseId,
   charges charges: Charges,
 ) -> #(Book, List(Effect)) {
-  let _ = charges
-  let _ = base
-  #(book, [])
+  let now = held(book:, base:, charges:)
+  let entry = entry_of(book:, base:, charges:)
+  let starts = !entry.running && steps(charges:) && now < charges.most
+  let entry = Entry(held: now, running: entry.running || starts)
+  let effects = case starts {
+    True -> [
+      Tell(base:, held: now),
+      StartStep(base:, after_ms: charges.recharge_ms),
+    ]
+    False -> [Tell(base:, held: now)]
+  }
+  #(put(book:, base:, entry:), effects)
 }
 
 /// A recharge step of the base ends for a base whose row at the held tier has no charge
-/// data: none runs any more.
+/// data: none runs on.
 pub fn step_dropped(book book: Book, base base: Spell4BaseId) -> Book {
-  let _ = base
-  book
+  case dict.get(book.entries, base.value) {
+    Ok(entry) -> put(book:, base:, entry: Entry(..entry, running: False))
+    Error(Nil) -> book
+  }
 }
 
 /// The charges held of the base under this row's data: the most for a base not met
@@ -131,7 +152,8 @@ pub fn pressable(
   }
 }
 
-/// A cast spends one charge: the new number is told, and a recharge step starts when none
+/// A cast spends one charge, a guess that its accept is the moment (a cast interrupted later
+/// keeps the charge spent): the new number is told, and a recharge step starts when none
 /// runs and the ability is below its most. A spend at none held changes nothing.
 pub fn spend(
   book book: Book,

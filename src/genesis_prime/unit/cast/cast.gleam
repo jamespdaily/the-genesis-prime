@@ -4060,8 +4060,7 @@ fn fire(
         WindowEnd(spell4_id:) -> window_ended(cast:, spell4_id:, now_ms:)
         ChargeLevel(spell4_id:, level:) ->
           charge_level_reached(cast:, spell4_id:, level:)
-        ChargeStep(base:, charges:) ->
-          charge_step_ended(cast:, caster:, base:, charges:)
+        ChargeStep(base:) -> charge_step_ended(cast:, caster:, base:)
       }
     }
   }
@@ -5588,12 +5587,7 @@ fn charge_spent(
     Some(charges) -> {
       let #(book, effects) =
         ability_charges.spend(book: cast.charges, base:, charges:)
-      charge_effects(
-        cast: State(..cast, charges: book),
-        caster:,
-        charges:,
-        effects:,
-      )
+      charge_effects(cast: State(..cast, charges: book), caster:, effects:)
     }
   }
 }
@@ -5604,27 +5598,45 @@ pub fn charges_told(
   cast cast: State,
   caster caster: Caster,
 ) -> #(State, List(Effect)) {
-  let _ = caster
-  #(cast, [])
+  list.fold(caster.book, #(cast, []), fn(so_far, base) {
+    let #(cast, written) = so_far
+    case caster.charges_of(base) {
+      Some(charges) if charges.most > 0 -> {
+        let #(book, effects) =
+          ability_charges.resume(book: cast.charges, base:, charges:)
+        let #(cast, more) =
+          charge_effects(cast: State(..cast, charges: book), caster:, effects:)
+        #(cast, list.append(written, more))
+      }
+      Some(_) | None -> #(cast, written)
+    }
+  })
 }
 
 /// A recharge step of the ability `base` ends: the total is told and the next step starts
-/// while the ability is below its most (`ability_charges.step_ended`), under the row's data
-/// the step was started with.
+/// while the ability is below its most (`ability_charges.step_ended`), under the row of the
+/// tier the player holds when the step ends, so a tier raised during a step gives the new
+/// row's count and time. A row with no charge data ends the steps of the base
+/// (`ability_charges.step_dropped`).
 fn charge_step_ended(
   cast cast: State,
   caster caster: Caster,
   base base: Spell4BaseId,
-  charges charges: Charges,
 ) -> #(State, List(Effect)) {
-  let #(book, effects) =
-    ability_charges.step_ended(book: cast.charges, base:, charges:)
-  charge_effects(
-    cast: State(..cast, charges: book),
-    caster:,
-    charges:,
-    effects:,
-  )
+  case caster.charges_of(base) {
+    None -> #(
+      State(
+        ..cast,
+        charges: ability_charges.step_dropped(book: cast.charges, base:),
+      ),
+      [],
+    )
+    Some(charges) -> {
+      let #(book, effects) =
+        ability_charges.step_ended(book: cast.charges, base:, charges:)
+      charge_effects(cast: State(..cast, charges: book), caster:, effects:)
+    }
+  }
 }
 
 /// What the rule asks of the connection as the cast's effects: the 0x914 of a base the
@@ -5632,7 +5644,6 @@ fn charge_step_ended(
 fn charge_effects(
   cast cast: State,
   caster caster: Caster,
-  charges charges: Charges,
   effects effects: List(ability_charges.Effect),
 ) -> #(State, List(Effect)) {
   list.fold(effects, #(cast, []), fn(so_far, effect) {
@@ -5648,7 +5659,7 @@ fn charge_effects(
         }
       ability_charges.StartStep(base:, after_ms:) -> {
         let #(cast, _, start) =
-          cast_state.armed(cast:, due: ChargeStep(base:, charges:), after_ms:)
+          cast_state.armed(cast:, due: ChargeStep(base:), after_ms:)
         #(cast, list.append(written, [start]))
       }
     }

@@ -232,7 +232,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     resources: derived.resources,
     sprint: sprint.starting(setting: start.sprint_setting),
     camp: camp.none(),
-    cast: cast_state.new(),
+    cast: cast_state.State(..cast_state.new(), charges: start.charges),
     strike: strike.new(),
     hidden: start.hidden,
     departing: None,

@@ -1284,6 +1284,28 @@ pub fn standing_changed(
   )
 }
 
+/// The number held of each charged ability of the player's book is told, and a recharge
+/// step starts for each below its most (`cast.charges_told`): the client's own count can
+/// differ from the server's at an entry and after a tier save, and its effects are carried
+/// out as any cast's are.
+pub fn charges_told(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let #(changed, decided) =
+    cast.charges_told(
+      cast: entered.cast,
+      caster: caster_of(tables: unit_settings.tables, entered:),
+    )
+  cast_effects(
+    entered: with_cast(entered:, cast: changed),
+    unit_settings:,
+    now:,
+    effects: decided,
+  )
+}
+
 /// The unit a go's use counts for, with its checklist index and the shown unit: a creature
 /// or object the player still sees, unless it lived at the press and is shown dead now (the
 /// client cancels the cast of a target that dies during it, and not one whose target was
