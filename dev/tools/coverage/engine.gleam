@@ -712,7 +712,7 @@ pub fn never_asked(server_ids server_ids: List(Int)) -> List(Missing) {
 }
 
 /// The ids of the messages the schema says the server sends to the client.
-fn server_to_client_ids() -> List(Int) {
+pub fn server_to_client_ids() -> List(Int) {
   let schema = case
     simplifile.read(message_generator.schema_path)
     |> result.replace_error(Nil)

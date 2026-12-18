@@ -9,12 +9,9 @@
 
 import gleam/list
 import gleam/string
-import simplifile
 import tools/coverage/engine.{type Missing, Missing}
 import tools/coverage/measurement.{DecodedMissing, Measured, TypeLine}
 import tools/coverage_support
-import tools/message_generator
-import tools/message_schema
 import tools/owned_test
 import unitest
 
@@ -34,8 +31,10 @@ pub fn coverage_lists_survey_and_addon_answers_as_never_asked_test() -> Nil {
   let assert Ok(Missing(reason: addon, fact_key: addon_key, ..)) =
     line_of(lines, 0x07B6)
     as "0x7b6, the addon report, has a line"
-  assert survey_key == "opcode.0x33f" as "the survey line cites the client's record"
-  assert addon_key == "opcode.0x7b6" as "the addon line cites the client's record"
+  assert survey_key == "opcode.0x33f"
+    as "the survey line cites the client's record"
+  assert addon_key == "opcode.0x7b6"
+    as "the addon line cites the client's record"
   assert string.contains(survey, "0x33e") && string.contains(addon, "0x78c")
     as "each reason names the message the client waits for"
   assert string.contains(survey, "only after")
@@ -56,16 +55,7 @@ pub fn coverage_lists_survey_and_addon_answers_as_never_asked_test() -> Nil {
     == [0x033F]
     as "with 0x78c sent, only the survey line stays"
   // The schema holds neither message, so the routing engine lists both lines.
-  let assert Ok(text) = simplifile.read(message_generator.schema_path)
-    as "the schema file is read from the project folder"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
-  let sent =
-    list.filter_map(schema.messages, fn(message) {
-      case message.direction {
-        message_schema.ClientToServer -> Error(Nil)
-        message_schema.ServerToClient | message_schema.Both -> Ok(message.id)
-      }
-    })
+  let sent = engine.server_to_client_ids()
   assert !list.contains(sent, 0x033E) && !list.contains(sent, 0x078C)
     as "the schema holds neither 0x33e nor 0x78c as a message the server sends"
   let routing = coverage_support.engine_named("Client message routing")
