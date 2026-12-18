@@ -77,6 +77,8 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
+import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
@@ -214,6 +216,15 @@ fn rows() -> List(Row) {
   let roll =
     RandomRollRequest(realm: 0, character_id: 0, min: 1, max: 100, result: 0)
   let flight = FlightPurchaseRequest(route_ids: [3, 4])
+  let sit = ChairSitRequest(chair_unit_id: 7, always_zero: 0)
+  let stand =
+    EmoteRequest(
+      emote_id: 0,
+      seed: 0,
+      target_unit_id: 0,
+      has_target: 0,
+      silent: 0,
+    )
   [
     Row(
       0x00FF,
@@ -660,6 +671,20 @@ fn rows() -> List(Row) {
       character.Roll(request: roll),
       Refused,
       "0x071B, the random roll of 1 to 100 as the client sends it, the identity and result zero",
+    ),
+    Row(
+      0x014E,
+      bit_stream.must(sit, chair_sit_request.encode),
+      character.ChairSit(request: sit),
+      Refused,
+      "0x014E, the request to sit in the chair of unit 7",
+    ),
+    Row(
+      0x037E,
+      bit_stream.must(stand, emote_request.encode),
+      character.Emote(request: stand),
+      Refused,
+      "0x037E, the emote message with every field 0, which asks the stand-up",
     ),
     Row(
       0x0400,

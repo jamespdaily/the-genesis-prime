@@ -169,6 +169,7 @@ import genesis_prime/character/reward/contract_track.{
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/roll/roll
+import genesis_prime/character/seat
 import genesis_prime/character/support/report
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
@@ -183,10 +184,12 @@ import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
+import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -542,6 +545,7 @@ fn sent_by(
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
     | character_message.RollRequested(..)
+    | character_message.Emoted(..)
     | character_message.FlightPurchased(..)
     | character_message.Friended(..)
     | character_message.Mailed(..)
@@ -773,6 +777,7 @@ fn taken(
       rotation_asked(state:, rules:, now:, content_type:)
     character_message.RollRequested(request:, own_realm:) ->
       roll_requested(state:, request:, own_realm:)
+    character_message.Emoted(request:) -> emoted(state:, request:)
     character_message.FlightPurchased(request:) ->
       flight_purchased(state:, rules:, request:)
     character_message.Friended(asked:, own_realm:) ->
@@ -2611,10 +2616,64 @@ fn forwarded(
       panic as "the flight purchase request is the character's own and is not forwarded by the unit"
     intent_character.Roll(..) ->
       panic as "the random roll request is the character's own and is not forwarded by the unit"
+    intent_character.Emote(..) ->
+      panic as "the emote message is the character's own and is not forwarded by the unit"
+    intent_character.ChairSit(request:) ->
+      chair_sit_asked(state:, rules:, seq:, facts:, request:)
     intent_character.PathUnlock(request:) ->
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
+  }
+}
+
+/// The client's 0x014E for the chair `request` names, judged by `seat.take_sit` against the
+/// picture, the place, the life and what controls the player: a sit the client would not send
+/// is logged and answered with nothing, and any other seats the player and answers with the
+/// seat set to the chair.
+fn chair_sit_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: ChairSitRequest,
+) -> #(State, List(Out)) {
+  case
+    seat.take_sit(
+      request:,
+      seated: state.seat,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+    )
+  {
+    Error(refusal) ->
+      intent_dropped(state:, seq:, text: seat.describe(refusal:))
+    Ok(taken) ->
+      intent_settled(
+        state: State(..state, seat: Some(taken)),
+        seq:,
+        before: [],
+        frames: [seat.sit_frame(seat: taken)],
+        told: quiet,
+        copied: [],
+      )
+  }
+}
+
+/// The client's 0x037E, read by `seat.emoted`: the stand-up of a seated player clears the seat
+/// and writes the seat set to chair 0, a message the client would not send is logged, and any
+/// other writes nothing.
+fn emoted(
+  state state: State,
+  request request: EmoteRequest,
+) -> #(State, List(Out)) {
+  case seat.emoted(request:, seated: state.seat) {
+    seat.Stands(frame:) -> writing(State(..state, seat: None), [frame])
+    seat.Unanswered -> #(state, [])
+    seat.Refused(refusal:) -> #(state, [
+      Log(level: LogWarning, text: seat.describe(refusal:)),
+    ])
   }
 }
 
@@ -3084,6 +3143,13 @@ fn event_taken(
         )
       #(state, list.append(challenged, outs))
     }
+    // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
+    // server stands the player up on death.
+    character_message.Died ->
+      case seat.stood_by_death(seated: state.seat) {
+        Some(frame) -> writing(State(..state, seat: None), [frame])
+        None -> #(state, [])
+      }
     character_message.TerrainReady(world_zone_id:) -> {
       let #(chat, effects) =
         chat.terrain_ready(
@@ -5805,9 +5871,9 @@ fn taxi_node_answered(
   }
 }
 
-/// A path request the client never asks for: the intent settles at once with nothing sent, and
-/// the step logs `text`.
-fn path_request_ignored(
+/// A request the client never sends, or the server does not answer: the intent settles at once
+/// with nothing sent, and the step logs `text`.
+fn intent_dropped(
   state state: State,
   seq seq: Int,
   text text: String,
@@ -5886,7 +5952,7 @@ fn path_unlock_decided(
   decision decision: path_window.Decision,
 ) -> #(State, List(Out)) {
   case decision {
-    path_window.Ignored(text:) -> path_request_ignored(state:, seq:, text:)
+    path_window.Ignored(text:) -> intent_dropped(state:, seq:, text:)
     path_window.Refused(code:) ->
       path_request_refused(
         state:,
@@ -6320,8 +6386,7 @@ fn path_change_decided(
   decision decision: path_window.ChangeDecision,
 ) -> #(State, List(Out)) {
   case decision {
-    path_window.ChangeIgnored(text:) ->
-      path_request_ignored(state:, seq:, text:)
+    path_window.ChangeIgnored(text:) -> intent_dropped(state:, seq:, text:)
     path_window.ChangeRefused(code:) ->
       path_request_refused(
         state:,

@@ -36,6 +36,7 @@ import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
 import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
+import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -300,6 +301,10 @@ pub type Message {
   /// The client's random roll request (0x071B), read: the character answers with a number it
   /// draws in the range the request asks, in 0x071C. `own_realm` is the realm this server serves.
   RollRequested(request: RandomRollRequest, own_realm: Int)
+  /// The client's emote message (0x037E), read: the character answers a stand-up request
+  /// (every field 0) of a seated player with the unit's seat set to 0 (0x08CF), and takes the
+  /// sit emote the client plays after its own sit as no more than that.
+  Emoted(request: EmoteRequest)
   /// The client's flight purchase or shuttle request (0x00FF), read: the character checks the
   /// chain of TaxiRoute rows as the client builds it and charges the fare.
   FlightPurchased(request: FlightPurchaseRequest)
@@ -347,6 +352,9 @@ pub type Event {
   /// `world_zone_id`: the zone channel follows it, and the first report of the stay writes
   /// each joined channel's 0x01BC again.
   TerrainReady(world_zone_id: Int)
+  /// The player died: a seated player stands. Marked guess: the client's own behaviour for a
+  /// dead sitter is not checked, and the server stands the player up on death.
+  Died
 }
 
 /// The timers the character owns.

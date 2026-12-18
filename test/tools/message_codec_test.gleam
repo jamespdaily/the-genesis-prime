@@ -227,6 +227,15 @@ pub fn generated_codecs_are_current_and_fact_records_name_the_two_roll_messages_
   ])
 }
 
+pub fn generated_codecs_are_current_and_fact_records_name_the_chair_messages_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert_codecs_current_and_facts_named([
+    #(0x014E, "chair_sit_request", message_schema.ClientToServer),
+    #(0x08CF, "unit_seat_set", message_schema.ServerToClient),
+    #(0x037E, "emote_request", message_schema.ClientToServer),
+  ])
+}
+
 pub fn generated_codecs_are_current_and_the_0x1aa_entry_cites_fact_records_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_codecs_current_and_facts_named([

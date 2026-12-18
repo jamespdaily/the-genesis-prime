@@ -575,6 +575,7 @@ pub const unit_fact_features = [
   #("character/title_grant", [0x078E]),
   #("character/reward/reward_rotation", [0x07CC]),
   #("character/roll/roll", [0x071B]),
+  #("character/seat", [0x014E, 0x037E]),
   #("character/flight_purchase", [0x00FF]),
   #("character/generic_unlock", [0x0400]),
   #("character/loot_bag", [0x015E]),
@@ -1027,6 +1028,10 @@ fn facts_taken(
             True -> [#(routing.PlaceFact, "place of the facts")]
             False -> []
           },
+          case string.contains(body, "facts.control") {
+            True -> [#(routing.ControlFact, "control of the facts")]
+            False -> []
+          },
         ])
       Some("life") -> [#(routing.LifeFact, "life")]
       Some("place") -> [#(routing.PlaceFact, "place")]
@@ -1077,7 +1082,7 @@ pub fn no_decode_modules(owner owner: routing.Owner) -> List(String) {
       "character/vendor/vendor_purchase", "character/vendor/vendor_sale",
       "character/vendor/vendor_trade", "character/item/inventory",
       "character/ability/limited_action_set", "character/loot_take",
-      "character/character_rule",
+      "character/seat", "character/character_rule",
     ]
     routing.Unit -> [
       "unit/spell/level_up", "unit/spell/level_up_step",

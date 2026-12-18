@@ -28,7 +28,8 @@ import genesis_prime/connection/intent
 import genesis_prime/link/intent/reader
 import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
-  InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact, PlaceFact, Unit,
+  ControlFact, InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact, PlaceFact,
+  Unit,
 }
 import genesis_prime/platform/socket/client_refusal.{Unwritten}
 import gleam/int
@@ -496,6 +497,42 @@ pub fn the_random_roll_request_is_taken_by_the_character_inside_the_world_only_t
   })
 }
 
+pub fn the_chair_sit_and_emote_messages_are_taken_by_the_character_inside_the_world_only_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client sends 0x014E and 0x037E through SendWorldMessageKind0B, inside the 0x038C
+  // carrier (opcode.0x14e, opcode.0x37e).
+  assert routing.route(AtWorld, InsideWorldMessage, 0x014E)
+    == Ok(routing.ChairSit)
+    as "0x014E is the chair sit row in the world"
+  assert routing.route(AtWorld, InsideWorldMessage, 0x037E)
+    == Ok(routing.Emote)
+    as "0x037E is the emote row in the world"
+  let assert Ok(sit) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x014E)
+    as "0x014E has a row inside the carrier"
+  assert sit.owner == CharacterAfterUnit
+    as "the character decides the sit after the unit read the facts"
+  assert sit.reads == [PictureFact, PlaceFact, LifeFact, ControlFact]
+    as "the sit reads the chair's picture, the range's place, the life and the control"
+  let assert Ok(emote) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x037E)
+    as "0x037E has a row inside the carrier"
+  assert emote.owner == Character as "the character answers the emote message"
+  assert emote.reads == [] as "the answer reads no unit fact"
+  list.each([0x014E, 0x037E], fn(message_id) {
+    assert routing.route(BeforeHelloReply, InsideWorldMessage, message_id)
+      == Error(Nil)
+      as "the message is not taken before the hello reply"
+    assert routing.route(AtCharacterSelect, InsideWorldMessage, message_id)
+      == Error(Nil)
+      as "the message is not taken in character select"
+    list.each(stages, fn(stage) {
+      assert routing.route(stage, OnItsOwn, message_id) == Error(Nil)
+        as "the message is not taken outside 0x038C"
+    })
+  })
+}
+
 pub fn the_flight_purchase_request_is_taken_by_the_character_inside_the_world_only_test() -> Nil {
   use <- owned_test.run(5000)
   // The client sends 0x00FF through SendWorldMessage, inside the 0x038C carrier (0x1403f4900).
@@ -612,6 +649,15 @@ const owners = [
   // The request for a random roll reads no unit fact: the character draws the number and writes
   // the answer under its own identity.
   #(InsideWorldMessage, 0x071B, Character, []),
+  // The request to sit reads the picture, the place, the life and what controls the player;
+  // the emote message reads no unit fact: the character's seat answers it.
+  #(InsideWorldMessage, 0x014E, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    LifeFact,
+    ControlFact,
+  ]),
+  #(InsideWorldMessage, 0x037E, Character, []),
   // The flight purchase request reads no unit fact: the character's nodes, credits and the
   // tables answer it.
   #(InsideWorldMessage, 0x00FF, Character, []),

@@ -203,6 +203,7 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
     shown.facts(
       picture:,
       life: player_life_support.dead(),
+      control: facts_support.free(),
       place: connection_support.entry_place(),
       own_unit_id: facts_support.own_unit_id,
       now_ms: 0,

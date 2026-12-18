@@ -2134,8 +2134,8 @@ Creature2	53575	a creature with a spawn row in the landing worlds 426 and 1387, 
 Creature2	53580	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	53581	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	53602	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
-Creature2	57200	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
-Creature2	57201	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
+Creature2	57200	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads; a chair, activationFlags 2100224 (bit 0x200000), faction 219	game_wire_quest_test, seat_rule_test, game_wire_seat_test
+Creature2	57201	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads; a chair, activationFlags 2100224 (bit 0x200000), faction 219	game_wire_quest_test, seat_rule_test
 Creature2	62476	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	70172	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
 Creature2	70174	a creature with a spawn row in the landing worlds 426 and 1387, which the bot measure loads	game_wire_quest_test
@@ -2847,7 +2847,7 @@ TargetGroup	2345	the targets of Challenge 220	challenge_test
 TargetGroup	948	the targets of Challenge 19	challenge_test
 TargetGroup	2970	the targets of Challenge 356	challenge_test
 Creature2	22499	the first creature of the first group of Challenge 220 target group (kill test)	challenge_rule_test
-Creature2	56722	Weapons Crafting Station, faction 219, station 1 (Weaponsmith)	interaction_station_test
+Creature2	56722	Weapons Crafting Station, faction 219, station 1 (Weaponsmith)	interaction_station_test, seat_rule_test
 Creature2	56724	Armor Crafting Station, faction 219, station 12 (Armorer)	interaction_station_test
 Creature2	6999	Cooking Workbench BBQ Pit, faction 219, station 2 (Cooking)	interaction_station_test
 Creature2	21793	Crafting Station Exile, faction 219, station -1 (any crafting tradeskill)	interaction_station_test

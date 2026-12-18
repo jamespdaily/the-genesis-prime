@@ -63,6 +63,7 @@ import genesis_prime/unit/start.{
   type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
 }
 import gleam/dict.{type Dict}
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
@@ -284,9 +285,20 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
   shown.facts(
     picture: entered.shown,
     life: entered.life,
+    control: own_control(entered:),
     place: movement.place(state: entered.movement),
     own_unit_id: entered.unit_id,
     now_ms: now.monotonic_ms,
+  )
+}
+
+/// What controls the player's own unit: whether the client moves it (the readiness holds
+/// `ClientReady`) and each crowd control state it is held in.
+pub fn own_control(entered entered: State) -> unit_facts.OwnControl {
+  unit_facts.OwnControl(
+    client_moves: entered.readiness == readiness.ClientReady,
+    held_states: dict.values(entered.cast.restrictions)
+      |> list.map(fn(held) { held.state }),
   )
 }
 
@@ -306,6 +318,7 @@ pub fn event_facts_of(
       unit_facts.Facts(
         units: dict.new(),
         life: player_life.own(life: entered.life),
+        control: own_control(entered:),
         place: movement.place(state: entered.movement),
         own_unit_id: entered.unit_id,
       )

@@ -669,7 +669,8 @@ fn character_intent(
     | intent_character.Quest(..)
     | intent_character.QuestTurnedIn(..)
     | intent_character.PathUnlock(..)
-    | intent_character.PathChange(..) ->
+    | intent_character.PathChange(..)
+    | intent_character.ChairSit(..) ->
       connection_link_host.taken(
         session:,
         now:,
@@ -738,6 +739,12 @@ fn character_intent(
         session:,
         now:,
         message: character_message.FlightPurchased(request:),
+      )
+    intent_character.Emote(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Emoted(request:),
       )
     intent_character.Roll(request:) ->
       connection_character.taken(

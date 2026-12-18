@@ -80,6 +80,7 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/copies.{type Copies, Applied, Copies, Stale}
 import genesis_prime/unit/sight/shown
+import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -3749,6 +3750,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
     shown.facts(
       picture: entered.unit.shown,
       life: entered.unit.life,
+      control: unit_state.own_control(entered: entered.unit),
       place: movement.place(state: entered.unit.movement),
       own_unit_id: entered.unit.unit_id,
       now_ms: 0,

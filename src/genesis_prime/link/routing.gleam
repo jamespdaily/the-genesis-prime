@@ -45,6 +45,7 @@ import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
+import genesis_prime/data/message/chair_sit_request
 import genesis_prime/data/message/challenge_choice
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/character_select_start
@@ -64,6 +65,7 @@ import genesis_prime/data/message/dash
 import genesis_prime/data/message/dash_press
 import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/dialog_responses_shown
+import genesis_prime/data/message/emote_request
 import genesis_prime/data/message/fell_below_floor
 import genesis_prime/data/message/flight_purchase_request
 import genesis_prime/data/message/frame_time_report
@@ -279,6 +281,12 @@ pub type Feature {
   RewardRotation
   /// The client's request for a random roll, 0x071B (genesis_prime/character/roll/roll).
   Roll
+  /// The client's request to sit in the chair it clicked, 0x014E
+  /// (genesis_prime/character/seat).
+  ChairSit
+  /// The client's emote message, 0x037E, of which the stand-up is the one the server answers
+  /// (genesis_prime/character/seat).
+  Emote
   /// The client's flight purchase or shuttle request, 0x00FF
   /// (genesis_prime/character/flight_purchase).
   FlightPurchase
@@ -328,6 +336,9 @@ pub type Fact {
   LifeFact
   /// Where the player is.
   PlaceFact
+  /// What controls the player's own unit: whether the client moves it, and the crowd control
+  /// states it is held in.
+  ControlFact
 }
 
 /// A message's feature with its owner and the unit facts its rule reads.
@@ -870,6 +881,22 @@ const table = [
     random_roll_request.message_id,
     InsideWorldMessage,
     Roll,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chair_sit_request.message_id,
+    InsideWorldMessage,
+    ChairSit,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact, LifeFact, ControlFact],
+    [AtWorld],
+  ),
+  Row(
+    emote_request.message_id,
+    InsideWorldMessage,
+    Emote,
     Character,
     [],
     [AtWorld],
