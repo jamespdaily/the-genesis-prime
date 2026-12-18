@@ -18,6 +18,7 @@ pub fn engineer() -> Wearer {
       race_id: 1,
       class_id: 2,
       level: 1,
+      true_level: 1,
       path: 3,
       gender: 0,
       world_id: 870,

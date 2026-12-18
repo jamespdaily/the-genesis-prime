@@ -5814,3 +5814,31 @@ summary = "the player's suggestion from the slash command: the text as typed, em
 fields = [
   { name = "text", kind = "wide_text", evidence = "opcode.0x833", named_by = "opcode.0x833" },
 ]
+
+[[message]]
+id = 0x071B
+name = "random_roll_request"
+direction = "client_to_server"
+evidence = "opcode.0x71b"
+summary = "the client asks for a random roll from the slash commands random and roll: the roller's identity and the result as zeros, the low bound and the high bound; it sends only a low bound at most the high bound (unsigned) and a high bound of 1,000,000 or less, so the server answers with message 0x071C"
+fields = [
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+  { name = "min", kind = "unsigned", bits = 32, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+  { name = "max", kind = "unsigned", bits = 32, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+  { name = "result", kind = "unsigned", bits = 32, evidence = "opcode.0x71b", named_by = "opcode.0x71b" },
+]
+
+[[message]]
+id = 0x071C
+name = "random_roll_result"
+direction = "server_to_client"
+evidence = "opcode.0x71c"
+summary = "a random roll's result, which the client prints in chat as '<name> rolls <result> (<low>-<high>)' for the roller whose identity is the player's own (or a member of the player's current group); the client does not check the result against the bounds"
+fields = [
+  { name = "realm", kind = "unsigned", bits = 14, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+  { name = "min", kind = "unsigned", bits = 32, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+  { name = "max", kind = "unsigned", bits = 32, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+  { name = "result", kind = "unsigned", bits = 32, evidence = "opcode.0x71c", named_by = "opcode.0x71c" },
+]

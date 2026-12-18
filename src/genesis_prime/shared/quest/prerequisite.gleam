@@ -209,6 +209,10 @@ type Condition {
   /// Type 1: the first unit's level for formulas against the value
   /// (`Prerequisite.prerequisiteTypeId.1`, `0x1403b5030`).
   UnitLevel(relation: Relation, value: Int)
+  /// Type 177: the first unit's level without the override, against the value
+  /// (`Prerequisite.prerequisiteTypeId.177`, `0x1404a2100` case 0xb1, which
+  /// reads word 0x38 and never tests word 0x3c as type 1 does).
+  TrueLevel(relation: Relation, value: Int)
   /// Type 2: whether the player's race equals the value
   /// (`Prerequisite.prerequisiteTypeId.2`, `0x14049c4e0`).
   PlayerRace(comparison: Comparison, value: Int)
@@ -404,6 +408,9 @@ pub type Player {
     /// The level the client's formulas read: the level override when it is not 0,
     /// else the level.
     level: Int,
+    /// The level the unit holds without the override, the one type 177 reads
+    /// (`Prerequisite.prerequisiteTypeId.177`, `0x1404a2100` case 0xb1).
+    true_level: Int,
     /// The path (0 Soldier, 1 Settler, 2 Scientist, 3 Explorer).
     path: Int,
     /// The gender (0 male, 1 female).
@@ -430,11 +437,13 @@ pub fn player_of(
   world_id world_id: Int,
   zone zone: Int,
   level level: Int,
+  true_level true_level: Int,
 ) -> Player {
   Player(
     race_id: race_id.value,
     class_id: class_id.value,
     level:,
+    true_level:,
     path:,
     gender:,
     world_id:,
@@ -1080,6 +1089,7 @@ pub fn live_cast_of(
     | CurrentFaction(..)
     | BaseFaction(..)
     | UnitLevel(..)
+    | TrueLevel(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1407,6 +1417,7 @@ fn condition_of(
     4 -> CurrentFaction(comparison: comparison_of(comparison), value:)
     250 -> BaseFaction(comparison: comparison_of(comparison), value:)
     1 -> UnitLevel(relation: relation_of(code: comparison), value:)
+    177 -> TrueLevel(relation: relation_of(code: comparison), value:)
     2 -> PlayerRace(comparison: comparison_of(comparison), value:)
     3 -> UnitClass(comparison: comparison_of(comparison), value:)
     26 -> InZone(comparison: comparison_of(comparison), value:)
@@ -1509,6 +1520,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | CurrentFaction(..)
     | BaseFaction(..)
     | UnitLevel(..)
+    | TrueLevel(..)
     | PlayerRace(..)
     | UnitClass(..)
     | InZone(..)
@@ -1578,6 +1590,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | CurrentFaction(..)
       | BaseFaction(..)
       | UnitLevel(..)
+      | TrueLevel(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1649,6 +1662,7 @@ pub fn objective_links(
       | CurrentFaction(..)
       | BaseFaction(..)
       | UnitLevel(..)
+      | TrueLevel(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1719,6 +1733,7 @@ pub fn press_unread_types(
       | CurrentFaction(..)
       | BaseFaction(..)
       | UnitLevel(..)
+      | TrueLevel(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1813,6 +1828,7 @@ fn unread_by(
       | CurrentFaction(..)
       | BaseFaction(..)
       | UnitLevel(..)
+      | TrueLevel(..)
       | PlayerRace(..)
       | UnitClass(..)
       | InZone(..)
@@ -1915,7 +1931,7 @@ pub fn prerequisite_type_reading(
     149 -> open("What the two unit words hold")
     155 -> open("slot 0xd0's meaning is not read")
     // The whole gap is the question: the check is read from the decompile, not confirmed.
-    170 | 177 -> open("")
+    170 -> open("")
     188 -> open("What the global list and the permission word hold")
     191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
     196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
@@ -2000,6 +2016,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     VitalPercent(..) -> OwnState(prerequisite_type: 71)
     VitalCurrent(..) -> OwnState(prerequisite_type: 73)
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
+    TrueLevel(..) -> OwnState(prerequisite_type: 177)
     UnitClass(..) -> OwnState(prerequisite_type: 3)
     TargetOfLiveCast(..) -> CastsHeld(prerequisite_type: 15)
     StackCount(..) -> CastsHeld(prerequisite_type: 59)
@@ -2180,6 +2197,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     VitalCurrent(..) -> Some(73)
     UnderGroup(..) -> Some(129)
     UnitLevel(..) -> Some(1)
+    TrueLevel(..) -> Some(177)
     UnitClass(..) -> Some(3)
     Nested(..)
     | UnderCastBy(..)
@@ -2365,6 +2383,11 @@ fn condition_decided(
       Some(player) ->
         verdict_of(compare(relation:, measured: player.level, value:))
       None -> NotRead(prerequisite_type: 1)
+    })
+    TrueLevel(relation:, value:) -> #(rolls, case subject.player {
+      Some(player) ->
+        verdict_of(compare(relation:, measured: player.true_level, value:))
+      None -> NotRead(prerequisite_type: 177)
     })
     PlayerRace(comparison:, value:) -> #(rolls, case subject.player {
       Some(player) ->

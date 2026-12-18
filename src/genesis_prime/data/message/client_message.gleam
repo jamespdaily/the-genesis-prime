@@ -141,6 +141,7 @@ import genesis_prime/data/message/quest_mention.{type QuestMention}
 import genesis_prime/data/message/quest_retry.{type QuestRetry}
 import genesis_prime/data/message/quest_track.{type QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
@@ -299,6 +300,7 @@ pub type ClientMessage {
   MailDelete(message: MailDelete)
   BugReport(message: BugReport)
   Suggestion(message: Suggestion)
+  RandomRollRequest(message: RandomRollRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -617,6 +619,8 @@ pub fn decode(
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
     0x0830 -> decoded(body, message_id, bug_report.decode, BugReport)
     0x0833 -> decoded(body, message_id, suggestion.decode, Suggestion)
+    0x071B ->
+      decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -751,6 +755,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailDelete(message:) -> mail_delete.encode(message)
     BugReport(message:) -> bug_report.encode(message)
     Suggestion(message:) -> suggestion.encode(message)
+    RandomRollRequest(message:) -> random_roll_request.encode(message)
   }
 }
 
@@ -876,6 +881,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailDelete(..) -> mail_delete.message_id
     BugReport(..) -> bug_report.message_id
     Suggestion(..) -> suggestion.message_id
+    RandomRollRequest(..) -> random_roll_request.message_id
   }
 }
 
@@ -1001,6 +1007,7 @@ pub fn name(message: ClientMessage) -> String {
     MailDelete(..) -> "mail_delete"
     BugReport(..) -> "bug_report"
     Suggestion(..) -> "suggestion"
+    RandomRollRequest(..) -> "random_roll_request"
   }
 }
 

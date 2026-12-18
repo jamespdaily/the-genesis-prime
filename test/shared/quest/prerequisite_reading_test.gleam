@@ -27,8 +27,8 @@ fn key_of(type_id type_id: Int) -> String {
 
 pub fn an_undecoded_type_with_a_record_reads_as_its_open_question_test() -> Nil {
   use <- owned_test.run(5000)
-  // 102 and 177 are fairly sure, 149 a guess; 56 and 12 were written with this reading.
-  [102, 177, 149, 12, 56]
+  // 102 is fairly sure, 149 a guess; 56 and 12 were written with this reading.
+  [102, 149, 12, 56]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)
@@ -44,11 +44,11 @@ pub fn an_undecoded_type_with_a_record_reads_as_its_open_question_test() -> Nil 
 
 pub fn a_decoded_type_reads_test() -> Nil {
   use <- owned_test.run(5000)
-  // 1 the unit's level, 15 and 59 and 129 the casts held on a unit, 179 the unit's difficulty,
+  // 1 the unit's level, 177 its level without the override (`0x1404a2100` case 0xb1), 15 and 59 and 129 the casts held on a unit, 179 the unit's difficulty,
   // 19 the tier the player holds in a tradeskill (`0x14049f0f0`), 44 the first unit's
   // membership in a TargetGroup (`0x14049ee40`).
   // 27, 30, 76, 142, 167, 193 and 203 the stub slot `0x140001ba0` that fails, 295 a constant answer.
-  [1, 15, 19, 27, 30, 44, 59, 76, 129, 142, 167, 179, 193, 203, 290, 295]
+  [1, 15, 19, 27, 30, 44, 59, 76, 129, 142, 167, 177, 179, 193, 203, 290, 295]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert prerequisite.is_read(type_id:)

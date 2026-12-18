@@ -634,6 +634,7 @@ pub fn caster() -> Caster {
       race_id: 1,
       class_id: 1,
       level: 1,
+      true_level: 1,
       path: 0,
       gender: 0,
       world_id: 3460,

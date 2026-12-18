@@ -71,6 +71,7 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
@@ -91,6 +92,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import support/message_support
 import tools/owned_test
 
 /// What the body cut one byte short gives.
@@ -192,6 +194,8 @@ fn rows() -> List(Row) {
   let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
   let take = TakeLoot(owner_unit_id: 7, loot_id: 0xC000_0001, one_item: 0)
   let rotation = RewardRotationRequest(content_type: 2)
+  let roll =
+    RandomRollRequest(realm: 0, character_id: 0, min: 1, max: 100, result: 0)
   [
     Row(
       0x014F,
@@ -588,6 +592,13 @@ fn rows() -> List(Row) {
       "0x07CC, the request for the rotation of content type 2",
     ),
     Row(
+      0x071B,
+      bit_stream.must(roll, random_roll_request.encode),
+      character.Roll(request: roll),
+      Refused,
+      "0x071B, the random roll of 1 to 100 as the client sends it, the identity and result zero",
+    ),
+    Row(
       0x0400,
       bit_stream.must(
         GenericUnlockRequest(place:),
@@ -770,4 +781,32 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
     as "the message decodes"
   assert intent.owner_of(message: character_message) == reader.Character
     as "the take is the character's"
+}
+
+pub fn roll_malformed_request_ends_connection_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The body the client sends for a roll of 1 to 100 (`opcode.0x71b`: 174 bits, 22 bytes).
+  let body =
+    message_support.packed([
+      #(14, 0),
+      #(64, 0),
+      #(32, 1),
+      #(32, 100),
+      #(32, 0),
+    ])
+  assert result.is_ok(intent.for_character(message_id: 0x071B, body:))
+    as "the whole body is taken"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(
+      message_id: 0x071B,
+      body: intent_support.cut_short(body),
+    ),
+    message_id: 0x071B,
+  )
+    as "0x071B cut one byte short ends inside a field, so it is refused under its own id"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(message_id: 0x071B, body: <<>>),
+    message_id: 0x071B,
+  )
+    as "0x071B with no body is refused under its own id"
 }

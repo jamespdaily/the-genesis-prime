@@ -302,6 +302,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.RewardRotationAsked(
         content_type: asked.content_type,
       ))
+    client_message.RandomRollRequest(message: request) ->
+      ByCharacter(character.Roll(request:))
     client_message.FriendshipAddRequest(message:) ->
       ByCharacter(character.Friendship(asked: friendship.AddByName(message:)))
     client_message.FriendshipRemoveByIdentity(message:) ->

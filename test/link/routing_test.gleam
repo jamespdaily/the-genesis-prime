@@ -489,6 +489,29 @@ pub fn the_rotation_request_is_taken_by_the_character_inside_the_world_only_test
   })
 }
 
+pub fn the_random_roll_request_is_taken_by_the_character_inside_the_world_only_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client sends 0x071B through SendWorldMessageKind0B, inside the 0x038C carrier
+  // (opcode.0x71b).
+  assert routing.route(AtWorld, InsideWorldMessage, 0x071B) == Ok(routing.Roll)
+    as "0x071B is the roll request row in the world"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x071B)
+    as "0x071B has a row inside the carrier"
+  assert routed.owner == Character as "the character answers it"
+  assert routed.reads == [] as "the answer reads no unit fact"
+  assert routing.route(BeforeHelloReply, InsideWorldMessage, 0x071B)
+    == Error(Nil)
+    as "0x071B is not taken before the hello reply"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x071B)
+    == Error(Nil)
+    as "0x071B is not taken in character select"
+  list.each(stages, fn(stage) {
+    assert routing.route(stage, OnItsOwn, 0x071B) == Error(Nil)
+      as "0x071B is not taken outside 0x038C"
+  })
+}
+
 /// The owner of each message and the unit facts its rule reads, by where the
 /// message arrives.
 const owners = [
@@ -576,6 +599,9 @@ const owners = [
   // The request for the reward rotation of a content type reads no unit fact: the character's
   // quest log and tables answer it.
   #(InsideWorldMessage, 0x07CC, Character, []),
+  // The request for a random roll reads no unit fact: the character draws the number and writes
+  // the answer under its own identity.
+  #(InsideWorldMessage, 0x071B, Character, []),
   // The unlock request of the item at a place reads no unit fact: the character's bags and
   // the account's unlocks answer it.
   #(InsideWorldMessage, 0x0400, Character, []),

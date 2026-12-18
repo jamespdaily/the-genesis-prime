@@ -28,7 +28,8 @@ import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/prerequisite_player
 import genesis_prime/unit/state as unit_state
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
+import shared/quest/prerequisite_support
 import support/character_tables
 import support/place_support
 import tools/owned_test
@@ -110,6 +111,35 @@ pub fn a_players_facts_come_from_its_character_and_unit_test() -> Nil {
     as "a stat 11 that is not 0 is the level the formulas read (0x1403b5030)"
   assert level([]) == 1
     as "a unit created with neither stat is level 1 (0x1404543c1)"
+}
+
+pub fn a_players_true_level_is_its_stat_10_whatever_its_stat_11_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Stat 10 is 20 and stat 11 is 50: type 177 reads word 0x38 (stat 10) and type 1 reads
+  // word 0x3c when it is not 0 (`0x1404a2100`, cases 0xb1 and 1).
+  let player =
+    prerequisite_player.of(
+      tables: character_tables.shared(),
+      entered: with_stats(entered: entered(), stats: [#(10, 20), #(11, 50)]),
+    )
+  assert player.true_level == 20 && player.level == 50
+    as "the true level is stat 10 and the formula level is stat 11"
+  let subject =
+    prerequisite.Subject(
+      ..prerequisite_support.holding(held: [], second_unit: None),
+      player: Some(player),
+    )
+  let verdict = fn(type_id, value) {
+    prerequisite_support.verdict(condition: #(type_id, 1, 0, value), subject:)
+  }
+  assert verdict(177, 20) == prerequisite.Passes
+    as "type 177 equal to 20 passes: it reads the true level"
+  assert verdict(177, 50) == prerequisite.Fails
+    as "type 177 equal to 50 fails: the override is not read"
+  assert verdict(1, 50) == prerequisite.Passes
+    as "type 1 equal to 50 passes: it reads the override"
+  assert verdict(1, 20) == prerequisite.Fails
+    as "type 1 equal to 20 fails: the override is preferred"
 }
 
 pub fn the_players_zones_stop_at_a_parent_with_no_row_test() -> Nil {

@@ -13,8 +13,9 @@ import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
 import genesis_prime/shared/quest/prerequisite.{
-  type Checker, type FirstUnit, type Player, type Prerequisite, type Subject,
-  Checker, Player, Subject,
+  type Checker, type CreatureFacts, type FirstUnit, type Player,
+  type Prerequisite, type Subject, Checker, CreatureFacts, Factions, Player,
+  Subject, Vital,
 }
 import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -575,6 +576,27 @@ pub fn verdict(
   prerequisite.check(prerequisite: single(id: 1, condition:), subject:)
 }
 
+/// A subject that is the default player at this level (the formula level, override folded in)
+/// and this true level.
+pub fn player_at(level level: Int, true_level true_level: Int) -> Subject {
+  Subject(
+    ..holding(held: [], second_unit: None),
+    player: option.Some(Player(..player(), level:, true_level:)),
+  )
+}
+
+/// The verdicts of comparisons 1 to 6 of this type on this object and value.
+pub fn comparisons(
+  type_id type_id: Int,
+  object_id object_id: Int,
+  value value: Int,
+  subject subject: Subject,
+) -> List(prerequisite.Verdict) {
+  list.map([1, 2, 3, 4, 5, 6], fn(code) {
+    verdict(condition: #(type_id, code, object_id, value), subject:)
+  })
+}
+
 /// A player of race 3, class 5, level 20, path 1 (Settler), gender 1, in World
 /// 870 and in zone 1411 under 1305 under 1304.
 pub fn player() -> Player {
@@ -582,10 +604,40 @@ pub fn player() -> Player {
     race_id: 3,
     class_id: 5,
     level: 20,
+    true_level: 20,
     path: 1,
     gender: 1,
     world_id: 870,
     zones: [1411, 1305, 1304],
+  )
+}
+
+/// A creature of level 9 and class 23, with factions 1441 and 1500, out of combat, with 40
+/// of 52 health, 2 of 3 Interrupt Armor, no shield maximum, difficulty 6 and the Creature2 row
+/// 73464, struck by the unit 1.
+pub fn creature_facts() -> CreatureFacts {
+  CreatureFacts(
+    player: Player(
+      race_id: 0,
+      class_id: 23,
+      level: 9,
+      true_level: 9,
+      path: 0,
+      gender: 0,
+      world_id: 3460,
+      zones: [],
+    ),
+    factions: Factions(current: 1441, base: 1500),
+    in_combat: False,
+    health: Vital(current: 40.0, maximum: 52.0),
+    shield: Vital(current: 0.0, maximum: 0.0),
+    armor: Vital(current: 2.0, maximum: 3.0),
+    difficulty: 6,
+    creature_id: 73_464,
+    under: [],
+    caster_unit: 1,
+    creature: pose(x: 0.0, z: 0.0, yaw: 0.0),
+    caster: None,
   )
 }
 
