@@ -34,6 +34,7 @@ import genesis_prime/shared/spell/rapid_transport.{
 import genesis_prime/shared/unit/player_faction.{
   type PlayerFaction, Dominion, Exile,
 }
+import gleam/result
 import support/fixture_tables
 import support/place_support
 import tools/owned_test
@@ -106,13 +107,6 @@ fn from_point(
   z z: Float,
 ) -> Result(Ride, Refusal) {
   decided(node_id:, world:, x:, z:, faction: Exile, level: 50, in_combat: False)
-}
-
-fn is_ok(result: Result(a, b)) -> Bool {
-  case result {
-    Ok(_) -> True
-    Error(_) -> False
-  }
 }
 
 pub fn rapid_transport_fare_in_same_world_adds_distance_test() -> Nil {
@@ -218,7 +212,7 @@ pub fn rapid_transport_refused_in_combat_test() -> Nil {
     )
     == Error(InCombat)
     as "a player in combat is refused"
-  assert is_ok(decided(
+  assert result.is_ok(decided(
     node_id: far_node,
     world: other_world,
     x: 0.0,
@@ -250,7 +244,7 @@ pub fn rapid_transport_uses_real_level_not_mentored_level_test() -> Nil {
   }
   // TaxiNode 195 opens at level 39. A player of level 39 mentored down to 10 is taken: the
   // client passes the unit's own level, not the override.
-  assert is_ok(
+  assert result.is_ok(
     decided_for(player(level: 10, true_level: 39, world_id: other_world)),
   )
     as "a level-39 player mentored to 10 opens the node by level"
@@ -277,11 +271,12 @@ pub fn rapid_transport_node_open_by_client_rule_ignores_held_set_test() -> Nil {
     )
   }
   // Flags bit 1 (TaxiNode 8, type 0, no unlock level, any faction): open to every player.
-  assert is_ok(from(8, Exile, 1)) as "a type 0 node with flags bit 1 is open"
-  assert is_ok(from(8, Dominion, 1))
+  assert result.is_ok(from(8, Exile, 1))
+    as "a type 0 node with flags bit 1 is open"
+  assert result.is_ok(from(8, Dominion, 1))
     as "and to a Dominion player, its faction value being 0"
   // Level (TaxiNode 5, type 0, flags 56, Exile, autoUnlockLevel 3).
-  assert is_ok(from(5, Exile, 3)) as "a node is open at its unlock level"
+  assert result.is_ok(from(5, Exile, 3)) as "a node is open at its unlock level"
   assert from(5, Exile, 2) == Error(NotOpen)
     as "and not below it, its flags having no bit 1"
   // Faction.
@@ -291,7 +286,8 @@ pub fn rapid_transport_node_open_by_client_rule_ignores_held_set_test() -> Nil {
   assert from(6, Exile, 50) == Error(NotOpen)
     as "a type 1 node is no rapid transport node, its flags bit 1 or not"
   // Type 2 by level (TaxiNode 195, autoUnlockLevel 39, any faction).
-  assert is_ok(from(far_node, Dominion, 39)) as "a type 2 node is open by level"
+  assert result.is_ok(from(far_node, Dominion, 39))
+    as "a type 2 node is open by level"
   assert from(far_node, Dominion, 38) == Error(NotOpen) as "and not below it"
   // A node the tables do not hold.
   assert from(99_999, Exile, 50) == Error(UnknownNode)

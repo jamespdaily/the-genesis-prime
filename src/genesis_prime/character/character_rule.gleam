@@ -600,13 +600,10 @@ fn taken(
         False -> dropped(state:, what: "a recall")
         True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
       }
-    character_message.RapidTransport(from:, ride:, health:, alive:) ->
+    character_message.RapidTransport(from:, ride: _, health: _, alive: _) ->
       case from == state.unit {
         False -> dropped(state:, what: "a rapid transport")
-        True -> {
-          let _ = #(ride, health, alive)
-          #(state, [])
-        }
+        True -> #(state, [])
       }
     character_message.Craft(from:, station:, schematic:, count:, facts:) ->
       case from == state.unit {

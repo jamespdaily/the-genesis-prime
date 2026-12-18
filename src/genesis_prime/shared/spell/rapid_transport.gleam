@@ -44,10 +44,11 @@ pub fn plays(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
-  case spells_of(tables:) {
-    Ok(Spells(plain:, token:)) -> spell4_id == plain || spell4_id == token
-    Error(_) -> False
-  }
+  spells_of(tables:)
+  |> result.map(fn(spells) {
+    spell4_id == spells.plain || spell4_id == spells.token
+  })
+  |> result.unwrap(False)
 }
 
 /// What the tables must hold at load for the rapid transport: GameFormula row 1307.
@@ -67,13 +68,12 @@ pub fn gaps() -> List(gap.Entry) {
 
 /// The ride to the node for a player at the place, or why the client would not allow it.
 pub fn decide(
-  tables tables: table_store.Tables,
+  tables _tables: table_store.Tables,
   node_id node_id: Int,
   place place: Place,
-  faction faction: PlayerFaction,
-  player player: prerequisite.Player,
-  in_combat in_combat: Bool,
+  faction _faction: PlayerFaction,
+  player _player: prerequisite.Player,
+  in_combat _in_combat: Bool,
 ) -> Result(Ride, Refusal) {
-  let _ = #(tables, faction, player, in_combat)
   Ok(Ride(node_id:, place:, fare: 0))
 }

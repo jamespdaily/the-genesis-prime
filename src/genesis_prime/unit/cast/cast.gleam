@@ -297,13 +297,12 @@ pub fn craft(
 /// `verdict` on the node (`rapid_transport.decide`).
 pub fn rapid_transport(
   cast cast: State,
-  press press: RapidTransportRequest,
-  verdict verdict: Result(rapid_transport.Ride, rapid_transport.Refusal),
-  caster caster: Caster,
-  activations activations: activate.Activations,
-  now now: Now,
+  press _press: RapidTransportRequest,
+  verdict _verdict: Result(rapid_transport.Ride, rapid_transport.Refusal),
+  caster _caster: Caster,
+  activations _activations: activate.Activations,
+  now _now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  let _ = #(press, verdict, caster, activations, now)
   Ok(#(cast, []))
 }
 
