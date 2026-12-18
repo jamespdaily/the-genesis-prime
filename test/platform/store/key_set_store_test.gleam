@@ -250,20 +250,19 @@ pub fn key_set_save_replaces_set_and_survives_relogin_test() -> Nil {
     == KeySetSaved
     as "the kind the player chose is kept"
   // A relogin raises the epoch: the sets are what was saved, the kind is the one chosen, and a
-  // save under the old epoch is answered not held and changes nothing.
-  let second_epoch =
-    account_store_support.login_epoch(store:, account:, character_id: mine_id)
-  assert save(first_epoch, AccountSet, first) == KeySetNotHeld
-    as "a save of an earlier login is not held"
-  assert loaded(AccountSet) == Ok(second)
-    as "the set after a relogin is what was saved, the earlier login's save changed nothing"
-  let assert CharacterLoaded(character:, ..) =
+  // save under the old epoch is answered not held and changes nothing. The load of the character
+  // is the login, and its answer holds the new epoch.
+  let assert CharacterLoaded(character:, session_epoch: second_epoch, ..) =
     account_store_support.load_character(
       store:,
       account:,
       character_id: mine_id,
     )
     as "the character loads"
+  assert save(first_epoch, AccountSet, first) == KeySetNotHeld
+    as "a save of an earlier login is not held"
+  assert loaded(AccountSet) == Ok(second)
+    as "the set after a relogin is what was saved, the earlier login's save changed nothing"
   assert character.input_key_set == 4
     as "the relogin finds the kind the player chose"
   assert save(second_epoch, AccountSet, first) == KeySetSaved

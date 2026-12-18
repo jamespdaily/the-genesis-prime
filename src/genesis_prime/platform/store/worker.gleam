@@ -331,6 +331,23 @@ const character_supply_satchel_material_below_512 =
 const character_shown_title_id_fits_14_bits =
   "character_shown_title_id_fits_14_bits"
 
+/// The checks of the key binding tables and of the character's key set (migration 0095) that a
+/// number fits the 32 bits of the client's value, an action id its 14 bits and the kind of set is
+/// 3 or 4, which a key set save refused answers `KeySetRefused` with.
+const account_key_binding_words_fit_32_bits =
+  "account_key_binding_words_fit_32_bits"
+
+const character_key_binding_words_fit_32_bits =
+  "character_key_binding_words_fit_32_bits"
+
+const account_key_binding_action_id_fits_14_bits =
+  "account_key_binding_action_id_fits_14_bits"
+
+const character_key_binding_action_id_fits_14_bits =
+  "character_key_binding_action_id_fits_14_bits"
+
+const character_input_key_set_is_3_or_4 = "character_input_key_set_is_3_or_4"
+
 /// Every constraint or unique index the worker answers for by name. The schema
 /// holds each by this name, which a test reads from the catalogue.
 pub fn mapped_constraints() -> List(String) {
@@ -364,6 +381,11 @@ pub fn mapped_constraints() -> List(String) {
     character_chat_channel_name_fits,
     character_chat_channel_password_fits,
     character_chat_member_character_exists,
+    account_key_binding_words_fit_32_bits,
+    character_key_binding_words_fit_32_bits,
+    account_key_binding_action_id_fits_14_bits,
+    character_key_binding_action_id_fits_14_bits,
+    character_input_key_set_is_3_or_4,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -616,7 +638,7 @@ fn run_request(request: Request, pool: Pool) -> Answer {
       support(pool, request)
       |> result.map(store.ForSupport)
     store.KeySets(request:) ->
-      key_sets(request)
+      key_sets(pool, request)
       |> result.map(store.ForKeySets)
     store.Chat(request:) ->
       chat(pool, request)
@@ -1388,11 +1410,119 @@ fn support(
   )
 }
 
-/// Runs one of the player's key binding requests.
+/// Runs one of the player's key binding requests. A load is one read on the pool, the character's
+/// own set only for the account that holds it. A save of a set, and of the kind of set, is one
+/// transaction: the character's row lock (lock_character_for_save.sql) and then its statement,
+/// which names the account, the character and the epoch. A character another login holds is
+/// `KeySetNotHeld` and nothing is changed, a refusal of a check `KeySetRefused` (the transaction
+/// rolled back), `Error(Nil)` when the database is away.
 fn key_sets(
-  _request: store.KeySetsRequest,
+  pool: Pool,
+  request: store.KeySetsRequest,
 ) -> Result(store.KeySetsAnswer, Nil) {
-  Ok(store.KeySetRefused(constraint: "key bindings are not stored"))
+  case request {
+    store.LoadKeySet(account_id:, character_id:, scope:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      case scope {
+        store.AccountSet ->
+          query(fn() { sql.load_account_key_set(pool.connection, account_id) })
+          |> result.map(fn(rows) {
+            store.KeySetLoaded(
+              bindings: list.map(rows, fn(row) {
+                store.KeyBinding(action_id: row.action_id, words: row.words)
+              }),
+            )
+          })
+        store.CharacterSet ->
+          query(fn() {
+            sql.load_character_key_set(
+              pool.connection,
+              character_id,
+              account_id,
+            )
+          })
+          |> result.map(fn(rows) {
+            store.KeySetLoaded(
+              bindings: list.map(rows, fn(row) {
+                store.KeyBinding(action_id: row.action_id, words: row.words)
+              }),
+            )
+          })
+      }
+    }
+    store.SaveKeySet(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      scope:,
+      bindings:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      let session_epoch = store.session_epoch_number(session_epoch)
+      let ids = list.map(bindings, fn(binding) { binding.action_id })
+      let words = list.flat_map(bindings, fn(binding) { binding.words })
+      case scope {
+        store.AccountSet ->
+          locked(pool:, account_id:, character_id:, statement: fn(connection) {
+            sql.save_account_key_set(
+              connection,
+              character_id,
+              account_id,
+              session_epoch,
+              ids,
+              words,
+            )
+          })
+          |> one_row_answer(
+            answer: fn(row) { key_set_held(held: row.held) },
+            refused: store.KeySetRefused,
+          )
+        store.CharacterSet ->
+          locked(pool:, account_id:, character_id:, statement: fn(connection) {
+            sql.save_character_key_set(
+              connection,
+              character_id,
+              account_id,
+              session_epoch,
+              ids,
+              words,
+            )
+          })
+          |> one_row_answer(
+            answer: fn(row) { key_set_held(held: row.held) },
+            refused: store.KeySetRefused,
+          )
+      }
+    }
+    store.SaveKeySetKind(account_id:, character_id:, session_epoch:, kind:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.save_input_key_set(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          kind,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { key_set_held(held: row.held) },
+        refused: store.KeySetRefused,
+      )
+    }
+  }
+}
+
+/// What a key set statement's count of characters held answers: none held is a character another
+/// login holds.
+fn key_set_held(held held: Int) -> store.KeySetsAnswer {
+  case held {
+    0 -> store.KeySetNotHeld
+    _ -> store.KeySetSaved
+  }
 }
 
 /// Runs a custom chat channels request: a write is one transaction of its locks and then its
@@ -3968,7 +4098,7 @@ fn load_character(
           bones: row.bones,
           naming: naming(row.needs_rename),
           shown_title_id: row.shown_title_id,
-          input_key_set: 3,
+          input_key_set: row.input_key_set,
         ),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
@@ -4491,7 +4621,7 @@ fn character(row: sql.ListCharactersRow) -> Character {
     bones: row.bones,
     naming: naming(row.needs_rename),
     shown_title_id: row.shown_title_id,
-    input_key_set: 3,
+    input_key_set: row.input_key_set,
   )
 }
 
