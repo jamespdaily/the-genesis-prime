@@ -470,8 +470,13 @@ pub type Notice {
   /// The player sees these static objects now, each as its 0x262 under the unit
   /// id the map gave its spawn for the run, with the spawn's id, in spawn order:
   /// the connection writes each one its client does not show
-  /// (genesis_prime/shared/creature/static_object).
-  ObjectsSeen(units: List(#(SpawnId, static_object.Created)))
+  /// (genesis_prime/shared/creature/static_object). `claimed` names the spawns among them whose
+  /// chair has a holder: the connection writes each one's 0x755 in-use bit right after its 0x262,
+  /// since a chair the client creates starts free.
+  ObjectsSeen(
+    units: List(#(SpawnId, static_object.Created)),
+    claimed: List(SpawnId),
+  )
   /// The player no longer sees the static objects of these unit ids: the
   /// connection writes a 0x355 for each one its client shows.
   ObjectsUnseen(unit_ids: List(Int))

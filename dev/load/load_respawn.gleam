@@ -106,7 +106,7 @@ fn of_notice(notice: Notice) -> Told {
     | map_message.PlayerUnseen(unit_id:, ..)
     | map_message.Gone(unit_id:) -> Removal([unit_id])
     map_message.ObjectsUnseen(unit_ids:) -> Removal(unit_ids)
-    map_message.ObjectsSeen(units:) ->
+    map_message.ObjectsSeen(units:, ..) ->
       Creation(
         list.map(units, fn(unit) {
           static_object.unit_id(created: pair.second(unit))

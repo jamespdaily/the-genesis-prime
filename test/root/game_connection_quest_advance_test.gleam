@@ -71,16 +71,19 @@ fn seeing_a_chua_holding_the_railgun() -> game_connection.State {
   connection_support.feed(
     state:,
     event: connection_support.sent_by_the_map(
-      ObjectsSeen(units: [
-        spawn_support.seen(
-          object: StaticObject(
-            ..spawn_support.holoring(number: unit, place:),
-            creature_id: Creature2Id(chua),
-            display_info_id: chua_display,
+      ObjectsSeen(
+        units: [
+          spawn_support.seen(
+            object: StaticObject(
+              ..spawn_support.holoring(number: unit, place:),
+              creature_id: Creature2Id(chua),
+              display_info_id: chua_display,
+            ),
+            unit_id: unit,
           ),
-          unit_id: unit,
-        ),
-      ]),
+        ],
+        claimed: [],
+      ),
     ),
   ).0
 }

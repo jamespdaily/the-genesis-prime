@@ -234,16 +234,19 @@ pub fn seeing_a_shack(
   connection_support.feed(
     state:,
     event: connection_support.sent_by_the_map(
-      ObjectsSeen(units: [
-        spawn_support.seen(
-          object: StaticObject(
-            ..spawn_support.holoring(number: shack_unit, place:),
-            creature_id: Creature2Id(shack_creature),
-            display_info_id: shack_display,
+      ObjectsSeen(
+        units: [
+          spawn_support.seen(
+            object: StaticObject(
+              ..spawn_support.holoring(number: shack_unit, place:),
+              creature_id: Creature2Id(shack_creature),
+              display_info_id: shack_display,
+            ),
+            unit_id: shack_unit,
           ),
-          unit_id: shack_unit,
-        ),
-      ]),
+        ],
+        claimed: [],
+      ),
     ),
   ).0
 }

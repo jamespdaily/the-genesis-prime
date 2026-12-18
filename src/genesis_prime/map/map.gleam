@@ -907,7 +907,7 @@ pub opaque type State {
     unit_of_spawn: Dict(SpawnId, Int),
     captives: Dict(SpawnId, List(SpawnId)),
     released_objects: Set(SpawnId),
-    chairs: Dict(Chair, UnitAddress),
+    chairs: Dict(Int, UnitAddress),
     run_spawns: Dict(SpawnId, Spawn),
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
@@ -918,13 +918,6 @@ pub opaque type State {
     next_generation: Generation,
     started_ms: Int,
   )
-}
-
-/// A chair a player holds: a static object by its spawn, which keeps its unit id for the run, or
-/// a creature by its unit id, which a next life of the spawn does not keep.
-type Chair {
-  ObjectChair(spawn: SpawnId)
-  CreatureChair(unit_id: Int)
 }
 
 /// What a spawn that is not dormant has: a creature running, a creature told to
@@ -2549,22 +2542,20 @@ fn released(
 /// logged. The claim is for a static chair by its spawn and for a creature chair by its unit id.
 fn chair_claimed(
   state state: State,
-  unit unit: UnitAddress,
-  chair_unit_id chair_unit_id: Int,
+  unit _unit: UnitAddress,
+  chair_unit_id _chair_unit_id: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let _ = #(unit, chair_unit_id)
   #(state, Effects([]))
 }
 
 /// The player of `unit` leaves the chair `chair_unit_id` (`ReleaseChair`): the claim is freed
 /// and each player that shows the chair is sent `ChairInUse(chair_unit_id, False)`. A unit that
-/// does not hold the claim changes nothing and an info line is logged.
+/// does not hold the claim, or a chair nobody holds, changes nothing and logs nothing.
 fn chair_released(
   state state: State,
-  unit unit: UnitAddress,
-  chair_unit_id chair_unit_id: Int,
+  unit _unit: UnitAddress,
+  chair_unit_id _chair_unit_id: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let _ = #(unit, chair_unit_id)
   #(state, Effects([]))
 }
 
@@ -2984,7 +2975,7 @@ fn objects_decided(
     list.flatten([
       case entered {
         [] -> []
-        units -> [notify(to: player, notice: ObjectsSeen(units:))]
+        units -> [notify(to: player, notice: ObjectsSeen(units:, claimed: []))]
       },
       case left {
         [] -> []

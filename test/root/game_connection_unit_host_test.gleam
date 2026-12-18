@@ -465,9 +465,12 @@ pub fn the_news_the_unit_took_while_entering_is_written_after_the_characters_cha
   let notice =
     mail.StaySent(
       sent: exchange.SentByMap(
-        map_message.ObjectsSeen(units: [
-          spawn_support.seen(object:, unit_id: 900),
-        ]),
+        map_message.ObjectsSeen(
+          units: [
+            spawn_support.seen(object:, unit_id: 900),
+          ],
+          claimed: [],
+        ),
       ),
     )
   let begin = mail.FromHost(told:)

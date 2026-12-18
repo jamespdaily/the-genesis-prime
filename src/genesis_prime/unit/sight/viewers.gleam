@@ -379,7 +379,7 @@ pub fn map_sent(
         ]),
       )
     }
-    map_message.ObjectsSeen(units:) -> {
+    map_message.ObjectsSeen(units:, ..) -> {
       let #(refused, named) =
         units
         |> list.map(fn(seen) { #(static_object.unit_id(created: seen.1), seen) })

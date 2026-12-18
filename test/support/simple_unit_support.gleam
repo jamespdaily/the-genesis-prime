@@ -88,7 +88,10 @@ pub fn seen_by(
   connection_support.feed(
     state:,
     event: connection_support.sent_by_the_map(
-      ObjectsSeen(units: [created(creature_id:, faction_id:, gap:)]),
+      ObjectsSeen(
+        units: [created(creature_id:, faction_id:, gap:)],
+        claimed: [],
+      ),
     ),
   ).0
 }

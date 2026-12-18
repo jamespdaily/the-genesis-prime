@@ -39,6 +39,7 @@ import genesis_prime/data/message/unit_create_player.{
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_in_use_set.{UnitInUseSet}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
@@ -53,7 +54,7 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map
 import genesis_prime/map/message.{
-  Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
+  ChairInUse, Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
 } as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame, FromStore} as connection_exchange
@@ -1241,12 +1242,15 @@ pub fn a_creature_and_an_object_shown_carry_their_spawn_id_to_the_picture_test()
     viewing_map_sent(
       session: session,
       now: now,
-      notice: map_message.ObjectsSeen(units: [
-        spawn_support.seen(
-          object: spawn_support.holoring(number: 21, place:),
-          unit_id: 20,
-        ),
-      ]),
+      notice: map_message.ObjectsSeen(
+        units: [
+          spawn_support.seen(
+            object: spawn_support.holoring(number: 21, place:),
+            unit_id: 20,
+          ),
+        ],
+        claimed: [],
+      ),
     )
     as "the player takes the map's notice of an object"
   let assert Some(entered) = unit_driver.unit_of(session)
@@ -1287,11 +1291,14 @@ pub fn objects_seen_writes_a_0x262_for_each_object_not_shown_and_not_gone_and_no
     )
   let seen =
     game_connection_support.sent_by_the_map(
-      ObjectsSeen(units: [
-        game_connection_support.object_unit(20),
-        game_connection_support.object_unit(9),
-        game_connection_support.object_unit(21),
-      ]),
+      ObjectsSeen(
+        units: [
+          game_connection_support.object_unit(20),
+          game_connection_support.object_unit(9),
+          game_connection_support.object_unit(21),
+        ],
+        claimed: [],
+      ),
     )
   let #(state, taken) = game_connection_support.feed(state, seen)
   let written =
@@ -1309,13 +1316,98 @@ pub fn objects_seen_writes_a_0x262_for_each_object_not_shown_and_not_gone_and_no
     as "the client already shows both: nothing is written"
 }
 
+pub fn claimed_object_seen_writes_0x262_then_0x755_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A chair the map holds for a player is created with its in-use bit 0 (`unit.0x1e4.construct`),
+  // so the 0x755 {chair, 1} follows its 0x262 (`opcode.0x755`); a chair that has no holder gets
+  // no 0x755.
+  let #(state, taken) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      game_connection_support.sent_by_the_map(
+        ObjectsSeen(
+          units: [
+            game_connection_support.object_unit(20),
+            game_connection_support.object_unit(21),
+          ],
+          claimed: [SpawnId(21)],
+        ),
+      ),
+    )
+  let written =
+    game_connection_support.heard(taken, game_connection_support.keyed())
+  assert list.map(written, fn(frame) { frame.message_id })
+    == [0x0262, 0x0262, 0x0755]
+    as "a 0x262 for each object, then the 0x755 of the claimed one, and none for the free one"
+  let assert [_, _, Frame(body:, ..)] = written
+    as "three frames, the last is the 0x755"
+  assert unit_in_use_set.decode(body)
+    == Ok(UnitInUseSet(unit_id: 21, in_use: 1))
+    as "the 0x755 names the claimed object's unit and sets the bit"
+  let #(_, again) =
+    game_connection_support.feed(
+      state,
+      game_connection_support.sent_by_the_map(
+        ObjectsSeen(units: [game_connection_support.object_unit(21)], claimed: [
+          SpawnId(21),
+        ]),
+      ),
+    )
+  assert support.writes(again) == []
+    as "an object the client already shows is written nothing, its bit included"
+}
+
+pub fn chair_in_use_notice_writes_0x755_for_a_shown_unit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _) =
+    game_connection_support.feed(
+      game_connection_support.in_world(),
+      game_connection_support.sent_by_the_map(
+        ObjectsSeen(
+          units: [game_connection_support.object_unit(20)],
+          claimed: [],
+        ),
+      ),
+    )
+  list.each([#(True, 1), #(False, 0)], fn(row) {
+    let #(in_use, bit) = row
+    let #(_, taken) =
+      game_connection_support.feed(
+        state,
+        game_connection_support.sent_by_the_map(ChairInUse(
+          chair_unit_id: 20,
+          in_use:,
+        )),
+      )
+    let assert [Frame(message_id: 0x0755, body:)] =
+      game_connection_support.heard(taken, game_connection_support.keyed())
+      as "one 0x755 for the shown chair"
+    assert unit_in_use_set.decode(body)
+      == Ok(UnitInUseSet(unit_id: 20, in_use: bit))
+      as "it names the chair and carries the bit the map's notice says"
+  })
+  let #(_, taken) =
+    game_connection_support.feed(
+      state,
+      game_connection_support.sent_by_the_map(ChairInUse(
+        chair_unit_id: 22,
+        in_use: True,
+      )),
+    )
+  assert support.writes(taken) == []
+    as "a chair the client does not hold gets no 0x755: the client does nothing for an unknown unit"
+}
+
 pub fn objects_unseen_writes_a_0x355_for_each_shown_object_and_none_for_one_not_shown_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, _) =
     game_connection_support.feed(
       game_connection_support.in_world(),
       game_connection_support.sent_by_the_map(
-        ObjectsSeen(units: [game_connection_support.object_unit(20)]),
+        ObjectsSeen(
+          units: [game_connection_support.object_unit(20)],
+          claimed: [],
+        ),
       ),
     )
   let #(state, taken) =
@@ -1332,7 +1424,10 @@ pub fn objects_unseen_writes_a_0x355_for_each_shown_object_and_none_for_one_not_
     game_connection_support.feed(
       state,
       game_connection_support.sent_by_the_map(
-        ObjectsSeen(units: [game_connection_support.object_unit(20)]),
+        ObjectsSeen(
+          units: [game_connection_support.object_unit(20)],
+          claimed: [],
+        ),
       ),
     )
   assert game_connection_support.written_ids(taken) == [0x0262]
@@ -1349,11 +1444,14 @@ pub fn an_object_notice_naming_the_players_own_unit_or_unit_0_writes_nothing_for
     game_connection_support.feed(
       game_connection_support.in_world(),
       game_connection_support.sent_by_the_map(
-        ObjectsSeen(units: [
-          game_connection_support.object_unit(own),
-          game_connection_support.object_unit(20),
-          game_connection_support.object_unit(0),
-        ]),
+        ObjectsSeen(
+          units: [
+            game_connection_support.object_unit(own),
+            game_connection_support.object_unit(20),
+            game_connection_support.object_unit(0),
+          ],
+          claimed: [],
+        ),
       ),
     )
   assert list.map(
@@ -1701,7 +1799,7 @@ pub fn an_object_unseen_and_seen_again_under_the_same_id_writes_a_0x355_then_a_0
   // only if the removal made the connection forget it, and it never becomes gone.
   let seen =
     game_connection_support.sent_by_the_map(
-      ObjectsSeen(units: [game_connection_support.object_unit(20)]),
+      ObjectsSeen(units: [game_connection_support.object_unit(20)], claimed: []),
     )
   let #(state, _) =
     game_connection_support.feed(game_connection_support.in_world(), seen)

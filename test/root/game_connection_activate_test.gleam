@@ -105,19 +105,22 @@ fn seeing_three_mollusks() -> game_connection.State {
     connection_support.feed(
       connection_support.in_world(),
       connection_support.sent_by_the_map(
-        ObjectsSeen(units: [
-          mollusk(unit_id: nearby, east: 5.0, display: mollusk_display),
-          mollusk(
-            unit_id: too_far_for_a_small_radius,
-            east: 6.0,
-            display: mollusk_display,
-          ),
-          mollusk(
-            unit_id: with_a_big_radius,
-            east: 6.0,
-            display: display_of_radius_2,
-          ),
-        ]),
+        ObjectsSeen(
+          units: [
+            mollusk(unit_id: nearby, east: 5.0, display: mollusk_display),
+            mollusk(
+              unit_id: too_far_for_a_small_radius,
+              east: 6.0,
+              display: mollusk_display,
+            ),
+            mollusk(
+              unit_id: with_a_big_radius,
+              east: 6.0,
+              display: display_of_radius_2,
+            ),
+          ],
+          claimed: [],
+        ),
       ),
     )
   state
@@ -226,7 +229,9 @@ fn terminal_clicked_and_answered(
   let #(seeing, _) =
     connection_support.feed(
       entered,
-      connection_support.sent_by_the_map(ObjectsSeen(units: [terminal()])),
+      connection_support.sent_by_the_map(
+        ObjectsSeen(units: [terminal()], claimed: []),
+      ),
     )
   let #(clicked, started) =
     connection_support.read(
@@ -544,7 +549,9 @@ pub fn using_a_channel_creature_sends_both_gos_before_the_finish_test() -> Nil {
       connection_support.in_world_as_exile_holding(quests: [
         quest_support.accepted(quest_id: 2570, progress: [0]),
       ]),
-      connection_support.sent_by_the_map(ObjectsSeen(units: [crystal()])),
+      connection_support.sent_by_the_map(
+        ObjectsSeen(units: [crystal()], claimed: []),
+      ),
     )
   let #(pressed, started) =
     connection_support.at(
@@ -601,7 +608,9 @@ pub fn a_cast_go_firing_while_the_place_is_saving_is_taken_once_the_save_is_answ
       connection_support.in_world_as_exile_holding(quests: [
         quest_support.accepted(quest_id: 2570, progress: [0]),
       ]),
-      connection_support.sent_by_the_map(ObjectsSeen(units: [crystal()])),
+      connection_support.sent_by_the_map(
+        ObjectsSeen(units: [crystal()], claimed: []),
+      ),
     )
   let #(pressed, started) =
     connection_support.at(
@@ -695,7 +704,7 @@ pub fn activating_varonia_cazalon_writes_48373s_go_with_its_delayed_item_visual_
     connection_support.feed(
       state: watched,
       event: connection_support.sent_by_the_map(
-        ObjectsSeen(units: [varonia_cazalon()]),
+        ObjectsSeen(units: [varonia_cazalon()], claimed: []),
       ),
     )
   let #(_, started) =

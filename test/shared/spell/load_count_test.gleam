@@ -468,7 +468,9 @@ fn created_by_map(unit_id unit_id: Int) -> StaySent {
         z: 0.0,
       ),
     )
-  SentByMap(ObjectsSeen(units: [spawn_support.seen(object:, unit_id:)]))
+  SentByMap(
+    ObjectsSeen(units: [spawn_support.seen(object:, unit_id:)], claimed: []),
+  )
 }
 
 /// The gaps, in microseconds, of the respawns a walker counts from these messages, each

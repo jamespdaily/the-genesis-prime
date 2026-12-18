@@ -83,6 +83,9 @@ pub type Refusal {
   /// The player sits already. Marked guess: the client does not click a chair while it sits,
   /// and the server keeps the first seat; bezgelor swaps chairs, a lead only.
   AlreadySeated(chair_unit_id: Int)
+  /// The map's answer for an earlier sit is out. Marked guess: the client does not click a chair
+  /// while it waits for the answer to its click, so a second request is one it would not send.
+  AlreadyClaiming(chair_unit_id: Int)
   /// The sit emote of a player who is not seated.
   SitEmoteWithoutSeat
 }
@@ -278,6 +281,10 @@ pub fn describe(refusal refusal: Refusal) -> String {
     AlreadySeated(chair_unit_id:) ->
       "the sit is dropped: the player sits in the chair of unit "
       <> int.to_string(chair_unit_id)
+    AlreadyClaiming(chair_unit_id:) ->
+      "the sit is dropped: the map's answer for the chair of unit "
+      <> int.to_string(chair_unit_id)
+      <> " is out"
     SitEmoteWithoutSeat -> "the sit emote is dropped: the player is not seated"
   }
 }

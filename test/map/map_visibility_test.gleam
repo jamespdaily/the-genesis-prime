@@ -153,7 +153,7 @@ fn object_notices(
 ) -> List(ObjectNotice) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
-      map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
+      map_message.Noticed(notice: map_message.ObjectsSeen(units:, ..)) ->
         Ok(Seen(
           sent.0,
           list.map(units, fn(unit) { holoring_message(unit.1).creature_id }),

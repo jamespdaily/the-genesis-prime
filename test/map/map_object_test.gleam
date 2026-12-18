@@ -83,7 +83,7 @@ fn object_notices(
 ) -> List(ObjectNotice) {
   list.filter_map(support.sends(taken), fn(sent) {
     case sent.1 {
-      map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
+      map_message.Noticed(notice: map_message.ObjectsSeen(units:, ..)) ->
         Ok(Seen(sent.0, list.map(units, fn(unit) { holoring_message(unit.1) })))
       map_message.Noticed(notice: map_message.ObjectsUnseen(unit_ids:)) ->
         Ok(Unseen(sent.0, unit_ids))
@@ -171,7 +171,7 @@ pub fn an_object_notice_names_the_objects_spawn_and_not_its_unit_id_test() -> Ni
   // spawn of each object it is told of: spawns 101 and 102 here, under unit ids 2 and 3.
   let state = started(creatures: [], objects: [0.0, 1.0])
   let #(_, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
-  let assert [map_message.Noticed(notice: map_message.ObjectsSeen(units:))] =
+  let assert [map_message.Noticed(notice: map_message.ObjectsSeen(units:, ..))] =
     list.map(support.sends(taken), fn(sent) { sent.1 })
     as "one notice of objects"
   assert list.map(units, fn(unit) { unit.0 }) == [SpawnId(101), SpawnId(102)]

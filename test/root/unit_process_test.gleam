@@ -1519,7 +1519,9 @@ fn recorded_unit_with(
 
 /// What a map sends a unit that is no step of the unit's own: an unstamped input to it.
 fn a_notice() -> Mail {
-  mail.StaySent(sent: exchange.SentByMap(map_message.ObjectsSeen(units: [])))
+  mail.StaySent(
+    sent: exchange.SentByMap(map_message.ObjectsSeen(units: [], claimed: [])),
+  )
 }
 
 /// Waits until the unit has taken what was sent it before this call.
@@ -1789,7 +1791,7 @@ pub fn every_kind_of_mail_a_map_sends_a_unit_unstamped_writes_one_line_test() ->
           units:,
           address:,
           outgoing: map_message.Noticed(
-            notice: map_message.ObjectsSeen(units: []),
+            notice: map_message.ObjectsSeen(units: [], claimed: []),
           ),
         )
       }),
