@@ -102,18 +102,18 @@ import genesis_prime/unit/cast/state.{
   Accept, Activated, Activating, Activation, ActivationStart, Aimed, AimedPress,
   AnswerSucceeded, AutoAttack, AwaitingAnswer, Base, Bound, Broadcast,
   CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
-  ChargeStep, Child, ClientCast, CooldownEnds, CooldownKept,
-  CooldownModifierEnds, CooldownModifierStarts, Craft, Crafted, Deflected,
-  Described, Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing,
-  Held, HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item,
-  ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
-  ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
-  NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
-  Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
-  ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, Reached, Recall,
-  Recalled, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
-  Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
-  Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
+  ChargeStep, Child, ClientCast, Completed, CooldownEnds, CooldownKept,
+  CooldownModifierEnds, CooldownModifierStarts, Craft, Deflected, Described,
+  Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held,
+  HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace,
+  ItemPress, Lingering, Listed, Live, Log, ModifierEnd, ModifierStart,
+  NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
+  NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer, Passive, Plain,
+  PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt, ProcDue,
+  QuestAdvanceDue, QuestAdvanced, QuestButton, Reached, Recall, Refuse,
+  RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
+  ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
+  StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
   TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
   UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
   UnknownRecallAction, UnreadItemPrerequisite, UnreadLinkPrerequisite,
@@ -249,7 +249,7 @@ pub fn bind(
 
 /// The caster's 0x831, a press of one of the Stuck window's recall buttons, decided: the
 /// client's cast of the action's recall spell on the caster (`opcode.0x831`), which runs its
-/// time out (`activate.recall_spell`), and whose last go raises `Recalled` with the action.
+/// time out (`activate.recall_spell`), and whose last go raises `Completed` with the recall.
 /// The prerequisite, the cooldown group and a running cast refuse it as any press of the
 /// caster's own spell is refused. The house recall runs as the bind does, its end telling the
 /// character, which takes a residence owner to their instance of the Skyplot (the plan holds no
@@ -271,7 +271,7 @@ pub fn recall(
 
 /// The caster's 0x852, a press of Craft at a station for a plain recipe, decided: the client's
 /// cast of the craft spell (`craft_spell`), which runs its time out and whose last go raises
-/// `Crafted` with the station, the recipe and the count (`opcode.0x852`). The prerequisite, the
+/// `Completed` with the station, the recipe and the count (`opcode.0x852`). The prerequisite, the
 /// cooldown group and a running cast refuse it as any press of the caster's own spell is
 /// refused; a recipe the server does not build (`craft_spell.Verdict`) is refused as an unbuilt
 /// cast and tells the client the result 0x853 with pass 0, as does every craft that ends before
@@ -6127,12 +6127,11 @@ fn go(
         ]
         False -> []
       }
-      // A recall's last go raises the recall, as the activation is applied: a cast stopped
-      // before it moves nobody.
+      // A recall's or a craft's last go raises its completion, as the activation is applied:
+      // a cast stopped before it moves nobody and makes nothing.
       let recalled = case live.pressed, live.gone == go_count {
-        Some(Recall(action:)), True -> [Recalled(action:)]
-        Some(Craft(station_unit_id:, schematic_id:, count:)), True -> [
-          Crafted(station_unit_id:, schematic_id:, count:),
+        Some(Recall(..) as from), True | Some(Craft(..) as from), True -> [
+          Completed(from:),
         ]
         Some(Recall(..)), False
         | Some(Craft(..)), False

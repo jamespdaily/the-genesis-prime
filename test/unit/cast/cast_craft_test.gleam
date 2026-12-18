@@ -17,7 +17,7 @@
 ////   a marked guess from the client's Lua (`TradeskillSchematics.lua:577-580`,
 ////   `CraftingResume.lua:58-70`, `CraftingSummaryScreen.lua:138`), since the pending craft would
 ////   otherwise stay held.
-//// - A cast the caster ends before its last go raises no `Crafted`: a cancel or an interrupt the
+//// - A cast the caster ends before its last go raises no `Completed`: a cancel or an interrupt the
 ////   rule knows (`cast.stopped_by_placement`, `cast.died`) cancels the go timer and clears the
 ////   cast.
 //// The materials, the output and the saved result are the character's (`character_craft_rule_test`).
@@ -114,8 +114,11 @@ fn first_press() -> #(State, List(Effect)) {
 fn crafts(effects effects: List(Effect)) -> List(#(Int, Int, Int)) {
   list.filter_map(effects, fn(effect) {
     case effect {
-      cast_state.Crafted(station_unit_id:, schematic_id:, count:) ->
-        Ok(#(station_unit_id, schematic_id, count))
+      cast_state.Completed(from: cast_state.Craft(
+        station_unit_id:,
+        schematic_id:,
+        count:,
+      )) -> Ok(#(station_unit_id, schematic_id, count))
       _ -> Error(Nil)
     }
   })

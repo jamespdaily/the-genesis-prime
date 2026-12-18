@@ -43,7 +43,7 @@
 ////   Stuck window share.
 //// - A cast the caster ends before its end moves nobody: a cancel (0x801) or an interrupt the
 ////   rule knows (`cast.stopped_by_placement`, `cast.died`) cancels the go timer and clears
-////   the cast, and a go that did not happen raises no `Recalled`.
+////   the cast, and a go that did not happen raises no `Completed`.
 //// The whole-server tests hold the moves themselves (`game_wire_recall_test`).
 
 import genesis_prime/data/message/cast_result
@@ -138,7 +138,7 @@ fn first_press() -> #(State, List(Effect)) {
 fn recalls(effects effects: List(Effect)) -> List(RecallAction) {
   list.filter_map(effects, fn(effect) {
     case effect {
-      cast_state.Recalled(action:) -> Ok(action)
+      cast_state.Completed(from: cast_state.Recall(action:)) -> Ok(action)
       _ -> Error(Nil)
     }
   })

@@ -345,16 +345,13 @@ pub type Effect {
   /// own. The connection asks the character rule to save it, which tells the client
   /// (`opcode.0x16d`).
   Bound(bind_point_id: Int)
-  /// The last go of a recall cast (`cast.recall`): the player pressed one of the Stuck
-  /// window's recall buttons (`opcode.0x831`) and the cast ran its time out, so the connection
-  /// asks the character rule to move the player where the action says.
-  Recalled(action: RecallAction)
-  /// The last go of a craft cast (`cast.craft`): the player pressed Craft at the station
-  /// `station_unit_id` for the recipe `schematic_id`, `count` times (`opcode.0x852`), and the
-  /// cast ran its time out, so the connection asks the character rule to take the materials
-  /// and give the item. A craft that ends before its last go raises none and tells the client
-  /// the result 0x853 with pass 0 itself.
-  Crafted(station_unit_id: Int, schematic_id: Int, count: Int)
+  /// The last go of a cast a press started that the character carries out (`cast.completed`):
+  /// a recall (`opcode.0x831`, the Recall frame's button), whose time out moves the player where
+  /// its action says; or a craft (`opcode.0x852`), whose time out takes the materials and
+  /// gives the item. A craft that ends before its last go raises none and tells the client
+  /// the result 0x853 with pass 0 itself. The connection turns `from` into the character's
+  /// message (`spell/casting`).
+  Completed(from: PressedFrom)
   /// The first go of a cast of a quest button's spell (`cast.shortcut`), by its Spell4 id, and
   /// the unit the press aimed it at: none for a spell that takes the caster.
   ShortcutCast(spell4_id: Int, target: Option(PressedAt))
@@ -1010,10 +1007,10 @@ pub type PressedFrom {
   Item(item_level: Int, passed_in: Float)
   /// A press of one of the Stuck window's recall buttons (`opcode.0x831`), or of the Recall
   /// frame's button, which presses the Recall Ability item's bag slot and recalls to the bind
-  /// point (`RecallBind`): its last go raises `Recalled` with the action, and the cast counts
+  /// point (`RecallBind`): its last go raises `Completed` with the action, and the cast counts
   /// no objective.
   Recall(action: RecallAction)
-  /// A press of Craft at a station (`opcode.0x852`): its last go raises `Crafted` with the
+  /// A press of Craft at a station (`opcode.0x852`): its last go raises `Completed` with the
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
   /// before its last go tells the client the result 0x853 with pass 0.
   Craft(station_unit_id: Int, schematic_id: Int, count: Int)
@@ -2131,8 +2128,7 @@ pub fn without_cancels(
       | StealthChanged(..)
       | Activated(..)
       | Bound(..)
-      | Recalled(..)
-      | Crafted(..)
+      | Completed(..)
       | ShortcutCast(..)
       | QuestAdvanced(..) -> True
     }

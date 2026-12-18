@@ -1327,6 +1327,37 @@ fn counted_target(
   }
 }
 
+/// What the character is told when a cast a press started reaches its last go: the recall's
+/// action with the unit's life, or the craft's station, recipe and count with the unit's
+/// facts. A press that raises no completion tells nothing.
+fn completed(
+  entered entered: unit_state.State,
+  now now: Now,
+  from from: cast_state.PressedFrom,
+) -> List(Out) {
+  case from {
+    cast_state.Recall(action:) -> [
+      out.ToCharacter(message: character_message.Recall(
+        from: entered.address,
+        action:,
+        health: player_life.health(life: entered.life),
+        alive: player_life.state(life: entered.life) == player_life.Alive,
+        map: entered.map,
+      )),
+    ]
+    cast_state.Craft(station_unit_id:, schematic_id:, count:) -> [
+      out.ToCharacter(message: character_message.Craft(
+        from: entered.address,
+        station: station_unit_id,
+        schematic: schematic_id,
+        count:,
+        facts: unit_state.facts_of(entered:, now:),
+      )),
+    ]
+    cast_state.QuestButton | cast_state.Item(..) -> []
+  }
+}
+
 /// The unit a go's use counts for, with the objective event of that use: a creature or object
 /// the player still sees (`counted_target`), as `Activated` counts it.
 fn use_event(
@@ -1619,24 +1650,7 @@ fn effect_carried(
         bind_point_id:,
       )),
     ])
-    cast_state.Recalled(action:) -> #(entered, [
-      out.ToCharacter(message: character_message.Recall(
-        from: entered.address,
-        action:,
-        health: player_life.health(life: entered.life),
-        alive: player_life.state(life: entered.life) == player_life.Alive,
-        map: entered.map,
-      )),
-    ])
-    cast_state.Crafted(station_unit_id:, schematic_id:, count:) -> #(entered, [
-      out.ToCharacter(message: character_message.Craft(
-        from: entered.address,
-        station: station_unit_id,
-        schematic: schematic_id,
-        count:,
-        facts: unit_state.facts_of(entered:, now:),
-      )),
-    ])
+    cast_state.Completed(from:) -> #(entered, completed(entered:, now:, from:))
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts
