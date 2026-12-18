@@ -89,7 +89,7 @@ pub fn refusal_of_names_the_record_of_a_refused_prerequisite_type_test() -> Nil 
       prerequisite_type: type_id,
     ))
   }
-  [plan_error_samples.undecoded_prerequisite_with_a_record, 56]
+  [plan_error_samples.undecoded_prerequisite_with_a_record]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     let refusal = refused(type_id)
