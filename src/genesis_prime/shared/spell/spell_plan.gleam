@@ -7990,17 +7990,17 @@ pub fn row_condition_of(
 }
 
 /// Whether the cast rule can check a target apply prerequisite for the units a row
-/// reaches: a condition type a check on the unit side cannot decide is refused, and so is one that
+/// reaches: a condition type a target gate cannot decide is refused (`prerequisite.target_unread_types`,
+/// which holds type 16: the client tests no target apply gate), and so is one that
 /// reads what the casts held on the creature it strikes hold or the state it holds itself,
 /// for a row that lands past the caster and that the creature does not check: the caster's
-/// check knows the unit by its place alone (`prerequisite.unit_unread_types`,
-/// `prerequisite.struck_unread_types`, `prerequisite.unread_on_a_struck_unit`).
+/// check knows the unit by its place alone (`prerequisite.struck_unread_types`, `prerequisite.unread_on_a_struck_unit`).
 fn target_gate_read(
   target target: Prerequisite,
   effect effect: spell4_effects.Spell4Effects,
   reach reach: Reach,
 ) -> Result(Nil, PlanError) {
-  case prerequisite.unit_unread_types(prerequisite: target), reach {
+  case prerequisite.target_unread_types(prerequisite: target), reach {
     [prerequisite_type, ..], _ ->
       Error(ApplyPrerequisiteNotRead(
         spell4_id: effect.spell_id,

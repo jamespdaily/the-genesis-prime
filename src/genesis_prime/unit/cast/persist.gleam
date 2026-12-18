@@ -96,6 +96,8 @@ fn persistence_of(
   holder holder: Holder,
 ) -> #(State, List(Effect), Option(cast_result.CastResult)) {
   let spell = holder.spell
+  // The client tests no persistence gate of type 16, so the subject holds no height for it.
+  let subject = prerequisite.Subject(..subject, height: None)
   let #(cast, caster_logs, caster_fails) =
     persistence_column(
       cast:,
