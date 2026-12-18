@@ -27,6 +27,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/taxi_node_unlocked
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/player_faction.{
   type PlayerFaction, Dominion, Exile,
@@ -119,6 +120,11 @@ fn shared() -> table_store.Tables {
   character_tables.shared()
 }
 
+/// Every frame the outs write, in order: those sent at once and those that settle an intent.
+fn written(outs outs: List(Out)) -> List(Frame) {
+  list.append(driver.link_frames(outs:), driver.settled_frames(outs:))
+}
+
 /// The store requests the outs ask for, in order.
 fn asks(outs outs: List(Out)) -> List(store.Request) {
   list.filter_map(outs, fn(out) {
@@ -178,8 +184,7 @@ pub fn taxi_click_on_new_node_unlocks_and_writes_0x186_test() -> Nil {
     as "the save names the character's session"
   assert character_id == player.character.character_id
     as "the save names the character"
-  assert driver.link_frames(outs:) == []
-    as "nothing is written before the store answers"
+  assert written(outs:) == [] as "nothing is written before the store answers"
   assert asking.taxi_nodes == []
     as "the node is not held before the store answers"
   let #(after, outs) =
@@ -188,7 +193,7 @@ pub fn taxi_click_on_new_node_unlocks_and_writes_0x186_test() -> Nil {
       rules:,
       answer: store.ForTaxiNodes(store.TaxiNodeSaved),
     )
-  let assert [frame] = driver.link_frames(outs:)
+  let assert [frame] = written(outs:)
     as "the saved node is written as one frame"
   assert frame.message_id == 0x0186 as "the frame is 0x0186"
   assert taxi_node_unlocked.decode(frame.body)
@@ -219,7 +224,7 @@ pub fn taxi_click_on_held_node_writes_nothing_test() -> Nil {
       picture:,
     )
   assert asks(outs:) == [] as "a click on a held node asks nothing"
-  assert driver.link_frames(outs:) == [] as "and writes nothing"
+  assert written(outs:) == [] as "and writes nothing"
   assert driver.warnings(outs:) == [] as "and is not a warning"
   assert after.taxi_nodes == [1] as "the set is as it was"
   // Kind 47 is what the client marks for a node it does not hold: a held node never gets it.
@@ -232,7 +237,7 @@ pub fn taxi_click_on_held_node_writes_nothing_test() -> Nil {
       picture:,
     )
   assert asks(outs:) == [] as "a kind 47 click on a held node asks nothing"
-  assert driver.link_frames(outs:) == [] as "and writes nothing"
+  assert written(outs:) == [] as "and writes nothing"
   assert list.length(driver.warnings(outs:)) == 1
     as "it is refused with one warning"
   assert after.taxi_nodes == [1] as "the set is as it was"

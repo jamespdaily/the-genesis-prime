@@ -18,7 +18,7 @@
 ////   both player factions, `0x14045a950.faction_zero`), whose health
 ////   stat is not 0, and either whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
-////   taxi or portal link; a row with no stats is kept. The
+////   portal link, or whose row names a taxi node and has no portal link; a row with no stats is kept. The
 ////   client marks a creature's quest kinds from its own Creature2 row
 ////   (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
 ////   whatever else it links to. The client lets a player attack a Hostile or a
@@ -478,7 +478,7 @@ pub type LeftOut {
   /// Friendly to both player factions, and the creature gives and receives no quest and
   /// has no link to an objective.
   FriendlyToBoth
-  /// The creature's row has a taxi or portal link and no quest.
+  /// The creature's row has an instance portal link and no quest.
   ServiceLink
   /// Health stat 0: the client creates the unit dead (`opcode.0x262.creature`).
   Dead
@@ -486,9 +486,9 @@ pub type LeftOut {
 
 /// The gap the coverage run states for the creatures `ServiceLink` leaves out: the services
 /// whose own systems the server lacks. A station is no service link: its click holds a window
-/// (`interaction`).
+/// (`interaction`). A flight master is none either: its click unlocks its node (`interaction`).
 pub const service_link_gap =
-  "a creature with a taxi or portal link and no quest does not start: the service waits for its own system"
+  "a creature with an instance portal link and no quest does not start: the portal waits for its own system"
 
 /// The gap the coverage run states for the station creatures `left_out_for` drops as
 /// Friendly to both. The run counts them (`station_rows`): the client's Creature2 rows each by
@@ -1277,7 +1277,7 @@ pub type SummonRefusal {
   FailsTheChecks(error: SpawnError)
   /// The row passes them, but a stored spawn of it would not start
   /// (`left_out_of`): a creature friendly to both player factions, one with
-  /// only a taxi or portal link, or one with no health (a creature with a quest is
+  /// only a portal link, or one with no health (a creature with a quest is
   /// neither of the first two, one with an objective link is not the first). A summon is refused
   /// for the same reason, a server choice, so it starts only what a spawn
   /// starts.
@@ -2369,7 +2369,7 @@ pub fn reach_of(
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
-/// `combatant.fights_on_sight`) and no quest and no objective link, a taxi or portal link and no quest,
+/// `combatant.fights_on_sight`) and no quest, no objective link and no taxi node, a portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
@@ -2389,6 +2389,7 @@ fn left_out_for(
   creature creature: Creature2,
   health health: Int,
 ) -> Result(LeftOut, Nil) {
+  let row_without_taxi_node = creature.taxi_node_id == 0
   case
     attackable.exile || attackable.dominion,
     creature_quest.gives_or_receives_quest(creature),
@@ -2396,15 +2397,17 @@ fn left_out_for(
     health == 0,
     objective_link.has_link(row: creature)
   {
-    False, False, _, _, False -> Ok(FriendlyToBoth)
+    False, False, _, _, False if row_without_taxi_node -> Ok(FriendlyToBoth)
     _, False, True, _, _ -> Ok(ServiceLink)
     _, _, _, True, _ -> Ok(Dead)
     _, _, _, False, _ -> Error(Nil)
   }
 }
 
-/// Whether the creature links to a taxi or an instance portal: the columns the client reads
-/// for a unit's services, which wait for their own systems. A tradeskill station
+/// Whether the creature links to an instance portal, the column the client reads for a unit's
+/// service that waits for its own system. A taxi node is no service link: a flight master
+/// starts, a server choice, so a player can click it, and it is not left out as Friendly to both
+/// (a flight master is no target; `left_out_for`). A tradeskill station
 /// (`tradeSkillIdStation`) is no service link: it starts, and a click on it holds the
 /// station window (`interaction`).
 /// A creature that trains a class or a tradeskill (`trainerClassIdMask`,
@@ -2414,7 +2417,7 @@ fn left_out_for(
 /// service link either: a Transmat Terminal is a unit of type 19 with its own cast
 /// (`bind_creature`).
 fn has_service_link(row: Creature2) -> Bool {
-  row.taxi_node_id != 0
+  row.instance_portal_id != 0
 }
 
 /// The started spawns and the static objects by world, each world's with its

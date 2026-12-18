@@ -199,6 +199,7 @@ import genesis_prime/character/reward/contract_track.{
 }
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -2194,10 +2195,13 @@ fn generic_unlocks_sent(
 /// a character with none is sent none. A join from inside the world sends none.
 fn taxi_nodes_sent(
   entry entry: Entry,
-  node_ids _node_ids: List(Int),
+  node_ids node_ids: List(Int),
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  []
+  case node_ids {
+    [] -> []
+    _ -> [Send(taxi_unlock.list_frame(node_ids:))]
+  }
 }
 
 /// One warning for each title a play leaves out of its 0x18B, with the reason, and none at a

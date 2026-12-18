@@ -5022,7 +5022,7 @@ direction = "server_to_client"
 evidence = "opcode.0x186"
 summary = "one taxi node the player unlocks: the TaxiNode id, 14 bits; the client adds it to its unlocked set when the node is in its taxi graph and its faction fits the player, drops node 0, a type 2 node and a node of the other faction, then raises FlightPathUpdate"
 fields = [
-  { name = "taxi_node_id", kind = "unsigned", bits = 13, evidence = "0x14007a530", named_by = "opcode.0x186" },
+  { name = "taxi_node_id", kind = "unsigned", bits = 14, evidence = "0x14007a530", named_by = "opcode.0x186" },
 ]
 
 [[message]]

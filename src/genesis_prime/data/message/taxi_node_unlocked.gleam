@@ -25,14 +25,14 @@ pub type TaxiNodeUnlocked {
 /// written.
 pub fn encode(message: TaxiNodeUnlocked) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("taxi_node_id", message.taxi_node_id, 13)
+  |> bit_stream.write_unsigned("taxi_node_id", message.taxi_node_id, 14)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(TaxiNodeUnlocked, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(taxi_node_id, reader) <- result.try(bit_stream.read_unsigned(reader, 13))
+  use #(taxi_node_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(TaxiNodeUnlocked(taxi_node_id:))
 }

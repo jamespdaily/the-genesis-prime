@@ -85,16 +85,22 @@
 ////   bit 4 or 8 and the station is -1 or the tradeskill's own id. The kind is not offered on a
 ////   dead unit or a Hostile one and has the trainer's reach (`0x140c48150`), so the server
 ////   refuses each as a value the client would not send.
+//// - **A flight path creature's click** (kinds 45 to 48) opens no window. The client sends the one
+////   kind it marks the creature with for this player (`taxi_unlock.chosen`), so a request of
+////   another kind, of a creature with no node or of a node the client keeps out of its taxi graph
+////   is refused. Kind 47, a node the player does not hold that is not open, unlocks it
+////   (`UnlockTaxiNode`); the other kinds do nothing.
 //// - **One check serves the kinds that open a window on a creature** (`click_check`): the
 ////   shown unit, creature or static object, its life, its disposition, the reach and the
 ////   kind's own row check. The vendor's order is the client's CheckInteractionTarget. The
 ////   client sends no click of the quest, trainer and station kinds that fails a check, so the
 ////   order of theirs is the server's own choice; each kind keeps its own refusals.
-//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 43 and 44 waits
+//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 43 to 48 waits
 ////   for a step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
+import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
 import genesis_prime/data/gap
@@ -246,6 +252,12 @@ type Declined {
   NotAStation(unit_id: Int, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
+  NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
+  NoTaxiNodeRow(unit_id: Int, creature_id: Creature2Id, node_id: Int)
+  NoTaxiNodeLocation(unit_id: Int, node_id: Int)
+  TaxiNodeOutOfGraph(unit_id: Int, node_id: Int)
+  TaxiNodeOfOtherFaction(unit_id: Int, node_id: Int, faction_enum: Int)
+  TaxiKindNotChosen(unit_id: Int, node_id: Int, asked: Int, chosen: Int)
   KindNotTaken(kind: Int)
 }
 
@@ -305,6 +317,11 @@ pub const trainer_level = 10
 /// The kind, with unit 0, that ends an interaction (`opcode.0x7ea`).
 const end = 0x65
 
+/// The first and last kind of a click on a flight path creature (`opcode.0x7ea`).
+const taxi_shuttle_kind = 45
+
+const taxi_known_kind = 48
+
 /// Vendor_NoVendor, the client's code for a unit that is not in its picture.
 const vendor_no_vendor = 59
 
@@ -339,7 +356,7 @@ pub fn take(
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,
   tradeskills tradeskills: List(HeldTradeskill),
-  taxi_nodes _taxi_nodes: List(Int),
+  taxi_nodes taxi_nodes: List(Int),
   logged logged: Set(String),
 ) -> Taken {
   case asked {
@@ -421,9 +438,93 @@ pub fn take(
               )
             Error(declined) -> declined_with(declined:, logged:)
           }
+        kind, _ if kind >= taxi_shuttle_kind && kind <= taxi_known_kind ->
+          case
+            taxi_clicked(
+              unit_id: request.unit_id,
+              kind:,
+              player:,
+              facts:,
+              tables:,
+              taxi_nodes:,
+            )
+          {
+            Ok(effects) -> Taken(effects:, window: Closes, logged:)
+            Error(declined) -> declined_with(declined:, logged:)
+          }
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
+  }
+}
+
+/// What a click on a flight path creature does: the node is saved when the client marked it as
+/// new (kind 47), and nothing is done for the other kinds. The kind must be the one the client
+/// marks the creature with for this player (`taxi_unlock.chosen`). The unit is checked as any
+/// creature a window opens on is.
+fn taxi_clicked(
+  unit_id unit_id: Int,
+  kind kind: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+  taxi_nodes taxi_nodes: List(Int),
+) -> Result(List(Effect), Declined) {
+  click_check(
+    click: TaxiClick,
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+    reach: CheckReach,
+    own: fn(talkable) {
+      let creature_id = talkable.creature_id
+      let row = spawn.row_of_spawned(tables:, creature_id:)
+      use #(node_id, chosen) <- result.try(
+        taxi_unlock.chosen(
+          tables:,
+          row:,
+          faction: player.faction,
+          level: player.level,
+          held: taxi_nodes,
+        )
+        |> result.map_error(taxi_declined(refused: _, unit_id:, creature_id:)),
+      )
+      use <- bool.guard(
+        when: kind != chosen,
+        return: Error(TaxiKindNotChosen(
+          unit_id:,
+          node_id:,
+          asked: kind,
+          chosen:,
+        )),
+      )
+      case kind == taxi_unlock.new_node_kind {
+        True -> Ok([UnlockTaxiNode(node_id:)])
+        False -> Ok([])
+      }
+    },
+  )
+  |> result.map(fn(found) { found.1 })
+  |> result.map_error(declined_by(refused: _, unit_id:))
+}
+
+/// The reason a request is declined, from the reason the client marks the creature with no kind.
+fn taxi_declined(
+  refused refused: taxi_unlock.Refusal,
+  unit_id unit_id: Int,
+  creature_id creature_id: Creature2Id,
+) -> Declined {
+  case refused {
+    taxi_unlock.NotAFlightPath -> NotAFlightPath(unit_id:, creature_id:)
+    taxi_unlock.NoNodeRow(node_id:) ->
+      NoTaxiNodeRow(unit_id:, creature_id:, node_id:)
+    taxi_unlock.NoNodeLocation(node_id:) ->
+      NoTaxiNodeLocation(unit_id:, node_id:)
+    taxi_unlock.NodeOutOfGraph(node_id:) ->
+      TaxiNodeOutOfGraph(unit_id:, node_id:)
+    taxi_unlock.NodeOfOtherFaction(node_id:, faction_enum:) ->
+      TaxiNodeOfOtherFaction(unit_id:, node_id:, faction_enum:)
   }
 }
 
@@ -506,6 +607,7 @@ pub type Click {
   VendorClick
   TrainerClick
   StationClick
+  TaxiClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -545,6 +647,7 @@ pub fn click_check(
     unit_facts.Object(talkable:), TalkClick
     | unit_facts.Object(talkable:), TrainerClick
     | unit_facts.Object(talkable:), StationClick
+    | unit_facts.Object(talkable:), TaxiClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer, _ ->
       Error(ClickNotACreature)
@@ -585,7 +688,7 @@ pub fn click_check(
       use _ <- result.try(not_hostile())
       Ok(#(talkable, found))
     }
-    TalkClick | TrainerClick | StationClick -> {
+    TalkClick | TrainerClick | StationClick | TaxiClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -957,6 +1060,13 @@ fn reason_of(declined declined: Declined) -> String {
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
     NoStationTradeskill(..) -> "no station tradeskill"
+    NotAFlightPath(..) -> "not a flight path"
+    NoTaxiNodeRow(..) -> "no taxi node row"
+    NoTaxiNodeLocation(..) -> "no taxi node location"
+    TaxiNodeOutOfGraph(..) -> "taxi node out of graph"
+    TaxiNodeOfOtherFaction(..) -> "taxi node of other faction"
+    TaxiKindNotChosen(asked:, chosen:, ..) ->
+      "taxi kind " <> int.to_string(asked) <> " not " <> int.to_string(chosen)
     KindNotTaken(kind:) -> "kind " <> int.to_string(kind)
   }
 }
@@ -1046,6 +1156,51 @@ fn describe(declined declined: Declined) -> String {
       <> " has station "
       <> int.to_string(station)
       <> ", but the player holds no active crafting tradeskill that fits it: the client marks no such unit with kind 44"
+    NotAFlightPath(unit_id:, creature_id:) ->
+      "0x07EA kind 45 to 48 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " is not a flight path creature (taxiNodeId 0): the client marks no such unit with a taxi kind"
+    NoTaxiNodeRow(unit_id:, creature_id:, node_id:) ->
+      "0x07EA kind 45 to 48 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " names taxi node "
+      <> int.to_string(node_id)
+      <> ", which has no TaxiNode row: the client marks no such unit with a taxi kind"
+    NoTaxiNodeLocation(unit_id:, node_id:) ->
+      "0x07EA kind 45 to 48 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose taxi node "
+      <> int.to_string(node_id)
+      <> " has no WorldLocation2 row, so the client keeps it out of its taxi graph and marks no taxi kind"
+    TaxiNodeOutOfGraph(unit_id:, node_id:) ->
+      "0x07EA kind 45 to 48 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose taxi node "
+      <> int.to_string(node_id)
+      <> " is of type 2, which the client keeps out of its taxi graph: it marks no taxi kind"
+    TaxiNodeOfOtherFaction(unit_id:, node_id:, faction_enum:) ->
+      "0x07EA kind 47 or 48 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose taxi node "
+      <> int.to_string(node_id)
+      <> " has faction value "
+      <> int.to_string(faction_enum)
+      <> ", which does not fit the player's faction: the client marks no taxi kind"
+    TaxiKindNotChosen(unit_id:, node_id:, asked:, chosen:) ->
+      "0x07EA kind "
+      <> int.to_string(asked)
+      <> " names unit "
+      <> int.to_string(unit_id)
+      <> ", whose taxi node "
+      <> int.to_string(node_id)
+      <> " the client marks with kind "
+      <> int.to_string(chosen)
+      <> " for this player and not kind "
+      <> int.to_string(asked)
     KindNotTaken(kind:) ->
       "0x07EA kind "
       <> int.to_string(kind)
@@ -1071,6 +1226,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Station window",
       missing: "a comparison of the station's tradeskill with the recipe's: the server holds the window for any matching active tradeskill, as the client's click test does (0x1403a0e80)",
+    ),
+    gap.Entry(
+      area: "Flight path",
+      missing: "the purchase of a flight, a shuttle ride and a settler node's use: a click of kind 45, 46 or 48 is taken and answers nothing",
     ),
     gap.Entry(
       area: "Station window",
