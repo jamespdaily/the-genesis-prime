@@ -31,7 +31,7 @@ import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
 import gleam/int
 import gleam/list
-import support/character_rule_driver_support as driver
+import support/friendship_support
 import support/message_support
 import tools/owned_test
 
@@ -59,12 +59,6 @@ fn binding(action_id action_id: Int) -> KeyBinding {
     unread_11: 0,
     unread_12: 0,
   )
-}
-
-/// The character in the world, the rules it plays under, and the account's id.
-fn player() -> #(State, character_rule.Rules) {
-  let #(player, rules) = driver.a_medic_at(level: 3)
-  #(player.character, rules)
 }
 
 /// The rule's step on the client's request: the state it holds and what it carries out.
@@ -132,7 +126,7 @@ fn set_frame(words words: List(#(Int, List(Int))), set_id set_id: Int) -> Out {
 
 pub fn key_set_request_other_character_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = player()
+  let #(state, rules) = friendship_support.a_player()
   let own = store.character_id_number(id: state.character_id)
   // The account's set (0) and the player's own are asked of the store, each with its scope.
   let #(_, outs) =
@@ -196,7 +190,7 @@ pub fn key_set_request_other_character_is_refused_test() -> Nil {
 
 pub fn key_set_select_accepts_only_account_3_and_character_4_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = player()
+  let #(state, rules) = friendship_support.a_player()
   // Server choice: a kind of 3 or 4 is kept, as the stock window sends it.
   list.each([3, 4], fn(kind) {
     let #(_, outs) =
@@ -227,7 +221,7 @@ pub fn key_set_select_accepts_only_account_3_and_character_4_test() -> Nil {
 
 pub fn key_set_with_no_saved_set_answers_an_empty_set_with_the_asked_id_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = player()
+  let #(state, rules) = friendship_support.a_player()
   let own = store.character_id_number(id: state.character_id)
   // Every request is answered, the account's and the character's, with a count of 0 under the
   // id that was asked.
@@ -270,7 +264,7 @@ pub fn key_set_with_no_saved_set_answers_an_empty_set_with_the_asked_id_test() -
 
 pub fn key_set_save_with_unknown_action_id_is_refused_as_a_server_choice_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, rules) = player()
+  let #(state, rules) = friendship_support.a_player()
   let rows = input_action.all(rules.tables)
   assert rows != [] as "the client's InputAction table is loaded"
   let saves = fn(bindings) {
