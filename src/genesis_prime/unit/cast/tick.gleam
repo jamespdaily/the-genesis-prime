@@ -1761,6 +1761,7 @@ pub fn subject_of(
     player: Some(caster.player),
     quests: Some(caster.quests),
     creature_index: None,
+    height: None,
     seen: prerequisite.WholeUnit,
     checker: Some(caster.checker),
     first_unit: prerequisite.TheChecker,

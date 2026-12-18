@@ -58,6 +58,7 @@ import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/table/tradeskill_tier
+import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
@@ -611,6 +612,9 @@ pub type Subject {
     /// holds: `None` when the check has no creature, as type 94 reads it
     /// (`Prerequisite.prerequisiteTypeId.94`).
     creature_index: Option(Int),
+    /// The height of the check's first unit, the y of its position, which only a player's own cast
+    /// rule holds: `None` for every other first unit, so type 16 is not read for it.
+    height: Option(Float),
     /// What the check knows of the subject.
     seen: Seen,
     /// What the checking player holds of its own: `None` when the check runs before
@@ -730,6 +734,7 @@ pub fn of_struck(
     player: Some(player),
     quests: Some(quests),
     creature_index: None,
+    height: None,
     seen: PlaceOnly,
     checker: Some(checker),
     first_unit: unit,
@@ -774,6 +779,7 @@ pub fn of_target(
     player: None,
     quests: Some(quests),
     creature_index: None,
+    height: None,
     seen: WholeUnit,
     checker: Some(checker),
     first_unit: NonPlayer(creature2_id: creature_id),
@@ -877,6 +883,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     player: Some(facts.player),
     quests: None,
     creature_index: None,
+    height: None,
     seen: WholeUnit,
     checker: None,
     first_unit: NonPlayer(creature2_id: facts.creature_id),
@@ -907,6 +914,7 @@ pub fn bare_subject() -> Subject {
     player: None,
     quests: None,
     creature_index: None,
+    height: None,
     seen: WholeUnit,
     checker: None,
     first_unit: UnknownUnit,
@@ -947,6 +955,7 @@ pub fn of_wearer(
     player: Some(player),
     quests: None,
     creature_index: None,
+    height: None,
     seen: WholeUnit,
     checker: Some(checker),
     first_unit: TheChecker,
@@ -1055,9 +1064,19 @@ fn table_tiers(
   fn(tier_id) { tradeskill_tier.get(tables:, id: id.TradeskillTierId(tier_id)) }
 }
 
+/// The WorldLocation2 rows of the loaded tables by id, for `load`.
+fn table_locations(
+  tables tables: table_store.Tables,
+) -> fn(Int) -> Result(WorldLocation2, Nil) {
+  fn(location_id) {
+    world_location2.get(tables:, id: id.WorldLocation2Id(location_id))
+  }
+}
+
 /// The tables `load` reads, as lookups by id: the Prerequisite rows a condition nests, the
 /// PositionalRequirement row of a type 108 condition, the quest of a quest condition, the
-/// TradeskillTier row of a type 19 condition and the TargetGroup row of a type 44 condition.
+/// TradeskillTier row of a type 19 condition, the TargetGroup row of a type 44 condition and
+/// the WorldLocation2 row of a type 16 condition.
 pub type Lookups {
   Lookups(
     rows: fn(PrerequisiteId) -> Result(prerequisite_table.Prerequisite, Nil),
@@ -1065,6 +1084,7 @@ pub type Lookups {
     quests: fn(Int) -> Result(Quest, QuestRowError),
     tiers: fn(Int) -> Result(tradeskill_tier.TradeskillTier, Nil),
     groups: fn(Int) -> Result(target_group_table.TargetGroup, Nil),
+    locations: fn(Int) -> Result(WorldLocation2, Nil),
   )
 }
 
@@ -1076,6 +1096,7 @@ pub fn lookups_of(tables tables: table_store.Tables) -> Lookups {
     quests: table_quests(tables:),
     tiers: table_tiers(tables:),
     groups: target_group.rows_of(tables:),
+    locations: table_locations(tables:),
   )
 }
 
@@ -3494,6 +3515,7 @@ pub fn entering_subject(
     player: Some(player),
     quests: Some(quests),
     creature_index: None,
+    height: None,
     seen: WholeUnit,
     checker: None,
     first_unit: TheChecker,

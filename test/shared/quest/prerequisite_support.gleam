@@ -10,6 +10,7 @@ import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/target_group
 import genesis_prime/data/table/tradeskill_tier
+import genesis_prime/data/table/world_location2
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
 import genesis_prime/shared/quest/prerequisite.{
@@ -201,7 +202,15 @@ pub fn load_with(
   arcs arcs: List(positional_requirement.PositionalRequirement),
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
 ) -> Result(Prerequisite, prerequisite.LoadError) {
-  load_all(id:, rows:, arcs:, quests:, tiers: planted_tiers(), groups: [])
+  load_all(
+    id:,
+    rows:,
+    arcs:,
+    quests:,
+    tiers: planted_tiers(),
+    groups: [],
+    locations: [],
+  )
 }
 
 /// The same, whose type 19 conditions find their TradeskillTier rows among `tiers`.
@@ -210,7 +219,15 @@ pub fn load_with_tiers(
   rows rows: List(prerequisite_table.Prerequisite),
   tiers tiers: List(tradeskill_tier.TradeskillTier),
 ) -> Result(Prerequisite, prerequisite.LoadError) {
-  load_all(id:, rows:, arcs: [], quests: no_quests(), tiers:, groups: [])
+  load_all(
+    id:,
+    rows:,
+    arcs: [],
+    quests: no_quests(),
+    tiers:,
+    groups: [],
+    locations: [],
+  )
 }
 
 /// The same, whose type 44 conditions find their TargetGroup rows among `groups`.
@@ -226,6 +243,7 @@ pub fn load_with_groups(
     quests: no_quests(),
     tiers: planted_tiers(),
     groups:,
+    locations: [],
   )
 }
 
@@ -262,6 +280,54 @@ pub fn no_groups() -> fn(Int) -> Result(target_group.TargetGroup, Nil) {
   fn(_) { Error(Nil) }
 }
 
+/// The WorldLocation2 lookup of a planted table that holds no row: every location id is
+/// unknown to the client.
+pub fn no_locations() -> fn(Int) -> Result(world_location2.WorldLocation2, Nil) {
+  fn(_) { Error(Nil) }
+}
+
+/// A WorldLocation2 row: its id, world, radius and position (x, height, z), as the client's
+/// table holds them; the vertical distance, facing and zone are not read by a type 16 check.
+pub fn location_row(
+  id id: Int,
+  world world: Int,
+  radius radius: Float,
+  at at: #(Float, Float, Float),
+) -> world_location2.WorldLocation2 {
+  world_location2.WorldLocation2(
+    id:,
+    radius:,
+    max_vertical_distance: 0.0,
+    position0: at.0,
+    position1: at.1,
+    position2: at.2,
+    facing0: 0.0,
+    facing1: 0.0,
+    facing2: 0.0,
+    facing3: 0.0,
+    world_id: world,
+    world_zone_id: 0,
+    phases: 0,
+  )
+}
+
+/// The same, whose type 16 conditions find their WorldLocation2 rows among `locations`.
+pub fn load_with_locations(
+  id id: Int,
+  rows rows: List(prerequisite_table.Prerequisite),
+  locations locations: List(world_location2.WorldLocation2),
+) -> Result(Prerequisite, prerequisite.LoadError) {
+  load_all(
+    id:,
+    rows:,
+    arcs: [],
+    quests: no_quests(),
+    tiers: planted_tiers(),
+    groups: [],
+    locations:,
+  )
+}
+
 /// Lookups of a planted table that holds nothing: a test names the one it plants with
 /// `Lookups(..no_lookups(), rows: ...)`.
 pub fn no_lookups() -> prerequisite.Lookups {
@@ -271,6 +337,7 @@ pub fn no_lookups() -> prerequisite.Lookups {
     quests: no_quests(),
     tiers: no_tiers(),
     groups: no_groups(),
+    locations: no_locations(),
   )
 }
 
@@ -281,6 +348,7 @@ fn load_all(
   quests quests: fn(Int) -> Result(Quest, QuestRowError),
   tiers tiers: List(tradeskill_tier.TradeskillTier),
   groups groups: List(target_group.TargetGroup),
+  locations locations: List(world_location2.WorldLocation2),
 ) -> Result(Prerequisite, prerequisite.LoadError) {
   prerequisite.load(
     id: PrerequisiteId(id),
@@ -290,6 +358,9 @@ fn load_all(
       quests:,
       tiers: fn(wanted) { list.find(tiers, fn(tier) { tier.id == wanted }) },
       groups: fn(wanted) { list.find(groups, fn(group) { group.id == wanted }) },
+      locations: fn(wanted) {
+        list.find(locations, fn(location) { location.id == wanted })
+      },
     ),
   )
 }
@@ -402,6 +473,7 @@ pub fn holding(
     player: None,
     quests: None,
     creature_index: None,
+    height: None,
     seen: prerequisite.WholeUnit,
     checker: None,
     first_unit: prerequisite.TheChecker,
