@@ -353,6 +353,8 @@ fn effect_named(kind kind: spell_plan.Kind) -> Result(String, Nil) {
       named("the Heal or HealShields", row.effect_id)
     spell_plan.QuestAdvanceEffect(quest_advance: row) ->
       named("the QuestAdvanceObjective", row.effect_id)
+    spell_plan.ChargeGiveEffect(charge_give: row) ->
+      named("the ModifyAbilityCharges", row.effect_id)
     spell_plan.ControlEffect(control: row) ->
       named("the ability restriction", row.effect_id)
   }

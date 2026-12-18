@@ -296,6 +296,38 @@ pub fn the_spell_effect_engine_reads_type_76_and_names_its_gap_test() -> Nil {
     as "InitSpellEffect 0x1405d6880 calls the apply slot only when the delay is 0"
 }
 
+pub fn a_lasting_type_90_row_is_listed_as_a_gap_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  let facts = coverage_support.fact_file()
+  let declared = coverage_support.engine_named("Spell effects")
+  assert handled_over(engine: declared, types: [90]) == [90]
+    as "Spell.CodeEnumSpellEffectType value 90 'ModifyAbilityCharges' (Spell4Effects.effectType.90): a give is read, so the measure counts the type handled"
+  assert list.filter(declared.missing, fn(missing) { missing.type_number == 90 })
+    == []
+    as "the type is not listed as missing"
+  let assert [gap] =
+    list.filter(declared.partial, fn(missing) { missing.type_number == 90 })
+    as "the engine states one gap for type 90"
+  assert gap.fact_key == "Spell4Effects.effectType.90"
+  assert string.contains(gap.reason, "dataBits02")
+    && string.contains(gap.reason, "147810")
+    && string.contains(gap.reason, "147837")
+    && string.contains(gap.reason, "151687")
+    as "the gap names the column, the two rows of the client that hold a bonus and the delayed row"
+  assert coverage_support.has_record(facts:, key: gap.fact_key)
+  use <- unitest.guard(client_tables.present())
+  let line = coverage_support.partial_line("Spell effects", type_number: 90)
+  assert line.rows == 12 as "table_rows -- Spell4Effects effectType=90: 12 rows"
+  assert line.status
+    == HandledWithGap(
+      unread_rows: 3,
+      reason: gap.reason,
+      fact_key: gap.fact_key,
+    )
+    as "three rows are counted not read: the two bonus rows and the delayed row 151687"
+}
+
 pub fn the_type_3_rows_aimed_at_other_units_behind_a_target_prerequisite_are_counted_as_not_handled_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("coverage")

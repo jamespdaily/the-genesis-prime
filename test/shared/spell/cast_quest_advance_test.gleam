@@ -345,7 +345,7 @@ fn nearby(creature_id creature_id: Int) -> Target {
   support.usable_at(creature_id:, x: 4099.5, radius: 0.25)
 }
 
-fn right_click(
+pub fn right_click(
   state state: State,
   tables tables: table_store.Tables,
   creature_id creature_id: Int,

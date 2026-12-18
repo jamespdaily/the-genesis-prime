@@ -1150,9 +1150,9 @@ pub type Live {
     /// The use or cast the cast's QuestAdvanceObjective rows count with: its own for an activate
     /// or quest button cast, the cast's that started it for a child.
     counted_with: AdvanceWith,
-    /// The QuestAdvanceObjective rows an earlier go of the cast applied: a row applies once per
-    /// cast, at the first go that reaches it.
-    advance_rows_applied: Set(Spell4EffectsId),
+    /// The QuestAdvanceObjective and ModifyAbilityCharges rows an earlier go of the cast
+    /// applied: such a row applies once per cast, at the first go that reaches it.
+    rows_applied_once: Set(Spell4EffectsId),
     /// Whether a channel's finish timer fired while a go's strike round was still open:
     /// the cast ends when its last go is written, which a round's deadline bounds
     /// (`opcode.0x7f4`: the client counts the gos before its 0x7fe, `cast.channel_sequence`).

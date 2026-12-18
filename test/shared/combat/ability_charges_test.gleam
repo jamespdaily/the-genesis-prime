@@ -19,7 +19,7 @@
 
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/combat/ability_charges.{
-  type Book, type Charges, Charges, StartStep, Tell,
+  type Book, type Charges, CancelStep, Charges, StartStep, Tell,
 }
 import gleam/int
 import gleam/list
@@ -144,7 +144,7 @@ pub fn held_never_exceeds_the_most_test() -> Nil {
               list.filter_map(effects, fn(effect) {
                 case effect {
                   Tell(held:, ..) -> Ok(held)
-                  StartStep(..) -> Error(Nil)
+                  StartStep(..) | CancelStep(..) -> Error(Nil)
                 }
               })
             #(book, list.fold(told, highest, int.max))

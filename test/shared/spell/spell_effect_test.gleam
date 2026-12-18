@@ -18,10 +18,10 @@ import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{
-  Applied, ControlEffect, CooldownEffect, DelayEffect, DespawnEffect,
-  ForcedMoveEffect, GainEffect, HealEffect, Held, LastingEffect, LeftOut,
-  ModifierEffect, ProcEffect, ProxyEffect, QuestAdvanceEffect, ReadByActivation,
-  ReadByArea, ReadEffects, ReadProc, ReadProxy, RemoveEffect,
+  Applied, ChargeGiveEffect, ControlEffect, CooldownEffect, DelayEffect,
+  DespawnEffect, ForcedMoveEffect, GainEffect, HealEffect, Held, LastingEffect,
+  LeftOut, ModifierEffect, ProcEffect, ProxyEffect, QuestAdvanceEffect,
+  ReadByActivation, ReadByArea, ReadEffects, ReadProc, ReadProxy, RemoveEffect,
   RemoveStealthEffect, StealthEffect, StruckMoveEffect, UnitStateEffect,
 }
 import genesis_prime/shared/spell/ticking
@@ -143,6 +143,7 @@ fn kind_name(
     UnitStateEffect(..) -> "UnitStateEffect"
     DelayEffect(..) -> "DelayEffect"
     QuestAdvanceEffect(..) -> "QuestAdvanceEffect"
+    ChargeGiveEffect(..) -> "ChargeGiveEffect"
   }
 }
 
@@ -184,6 +185,7 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.Despawn -> ["DespawnEffect"]
     effect_kind.NpcExecutionDelay -> ["DelayEffect"]
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]
+    effect_kind.ChargeChange -> ["ChargeGiveEffect"]
     effect_kind.Immunity
     | effect_kind.SummonPet
     | effect_kind.GiveSchematic
@@ -199,8 +201,8 @@ pub fn every_read_effect_kind_plans_one_variant_or_names_why_not_test() -> Nil {
     list.map(effects, fn(effect) { effect_kind.kind_of(effect.effect_type) })
     |> list.unique
     |> list.filter(fn(kind) { outcomes_of(kind:) != [] })
-  assert list.length(kinds) == 27
-    as "the client's table holds a row of each of the 27 kinds the plan reads (Teleport joins: its row is read for the recall spells alone)"
+  assert list.length(kinds) == 28
+    as "the client's table holds a row of each of the 28 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base)"
   list.each(kinds, fn(kind) {
     let outcome =
       list.find_map(effects, fn(effect) {

@@ -24,12 +24,14 @@ import root/game_wire_bind_support
 import support/ability_charges_support
 import support/character_tables
 import support/driven_time
+import support/fixture_tables
 import support/game_wire_support.{
   TwoEntered, await_settled, in_select, new_player_at_level, read_settled,
   send_play, started_on, two_players_enter,
 }
 import support/login_support
 import support/path_unlock_support.{account_of}
+import support/planted_table.{Integer}
 import tools/owned_test
 
 /// The bag index of Triage for a level 9 Medic: three level 1 abilities, the innate one and
@@ -275,4 +277,54 @@ pub fn a_map_change_carries_the_numbers_held_and_runs_the_recharge_again_whole_s
     as "the step of 20 000 ms the join started gives the row's 2 back"
   game_client.close(game:)
   login_support.stop(bound.started)
+}
+
+// Whole server: a give raises the count the spend lowered, so the unit's rule, the shell's step cancel and the written 0x914 are judged on one socket under the driven clock, which no layer below holds
+pub fn a_give_of_a_player_cast_tells_the_new_number_whole_server_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The type 90 rows of the client sit behind casts no row starts (Deja Vu's 228968 behind
+  // Prerequisite 44174, a cast of Spell4 87333 or 87334 that no Spell4Effects row names; 145891
+  // on Spell4 54652 and 173632 on 69319, which no row names either), so the row of 145891 is
+  // copied onto Triage (Spell4 29888): 1 charge of Triage's own base, in every phase, aimed at the
+  // caster, no delay (`Spell4Effects.effectType.90`).
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: 145_891,
+    id: 999_203,
+    with: [
+      #("spellId", Integer(29_888)),
+      #("dataBits00", Integer(triage_base)),
+      #("dataBits01", Integer(1)),
+    ],
+  )
+  let time = driven_time.new()
+  let started = started_on(tables:, time:)
+  let #(game, character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 9,
+    )
+  send_play(game:, character_id: character)
+  let #(_, have) = entry_of(time:, game:)
+  game_client.press_ability(
+    game:,
+    client_cast_id: 1,
+    bag_index: bag_of_triage,
+    target: 0,
+  )
+  let #(pressed, have) = read_settled(time:, game:, have:)
+  assert game_wire_support.refusals(frames: pressed) == []
+    as "the press is accepted"
+  assert ability_charges_support.told(frames: pressed)
+    == [#(triage_base, 1), #(triage_base, 2)]
+    as "opcode.0x914: the spend is told (1 of 2 held), then the go's give of 1 is told as the number held, 2"
+  driven_time.advance(time:, ms: 20_000)
+  let #(later, _) = read_settled(time:, game:, have:)
+  assert ability_charges_support.told(frames: later) == []
+    as "0x1405a6c90: the give reached the most and cancelled the recharge step the spend started, so the step of 20 000 ms tells nothing"
+  game_client.close(game:)
+  login_support.stop(started)
 }

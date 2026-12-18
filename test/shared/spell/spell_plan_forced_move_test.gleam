@@ -275,7 +275,7 @@ pub fn type_3_is_read_for_the_rows_aimed_at_the_caster_or_the_struck_units_test(
     && effect_kind.is_row_read(effect_type: 11, target_flags: 2)
     && !effect_kind.is_row_read(effect_type: 11, target_flags: 8)
     as "type 11 keeps its own reading: the caster's rows and the struck units' rows"
-  assert !effect_kind.is_row_read(effect_type: 90, target_flags: 1)
+  assert !effect_kind.is_row_read(effect_type: 43, target_flags: 1)
     as "an unread type stays unread"
 }
 

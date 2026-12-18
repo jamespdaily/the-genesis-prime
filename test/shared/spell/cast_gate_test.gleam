@@ -712,7 +712,8 @@ fn passed_with(
         | spell_plan.DespawnEffect(..)
         | spell_plan.UnitStateEffect(..)
         | spell_plan.DelayEffect(..)
-        | spell_plan.QuestAdvanceEffect(..) -> -1
+        | spell_plan.QuestAdvanceEffect(..)
+        | spell_plan.ChargeGiveEffect(..) -> -1
       }
     }),
     left,
