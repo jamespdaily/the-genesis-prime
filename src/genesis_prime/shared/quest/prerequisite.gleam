@@ -2136,6 +2136,7 @@ pub fn prerequisite_type_reading(
       )
     107 -> open("The path mission's counted mask")
     113 -> open("What the map at word 0x38 of the object at the global holds")
+    123 -> open("the public event messages that fill the manager")
     128 -> open("Which faction the unit's word 0x118 object names")
     149 -> open("What the two unit words hold")
     155 -> open("slot 0xd0's meaning is not read")
@@ -2143,7 +2144,11 @@ pub fn prerequisite_type_reading(
     170 -> open("")
     188 -> open("What the global list and the permission word hold")
     191 -> open("Whether the unit's word 0x1600 holds the id FindCast finds")
+    194 -> open("What the scene state returned by 0x14038d0b0 means")
+    195 -> open("the scene state read through 0x14038d0b0")
     196 -> open("Whether a player's unit holds word 0xd0 as a creature's does")
+    197 -> open("the scene state")
+    198 -> open("the scene state")
     215 ->
       open(
         "That slots 0x70 and 0x78 return the shield and its largest value in each unit class",
@@ -2151,8 +2156,10 @@ pub fn prerequisite_type_reading(
     216 -> open("That slot 0x70 returns the shield in each unit class")
     227 -> open("What the player sees of such an AMP's own spell4IdAugment")
     231 -> open("whether a subclass overrides slot 0x1a0")
+    232 -> open("which plane mask values 1 and 2 name")
     235 -> open("which message stores 0x6de4 alone")
     237 -> open("the level term of 0x1403cdbf0's total is not read")
+    245 -> open("whether a subclass overrides slot 0x698")
     268 -> open("What the setting is and what sets it")
     270 -> open("The message that sets the loyalty value")
     _ -> column_reading.Unexplained
