@@ -3820,18 +3820,18 @@ evidence = "opcode.0x56f"
 summary = "one input action's binding in a key set: the InputAction id, then twelve 32-bit values, the device, the key code and the modifier of each of the action's three inputs, and three values the client writes as 0 and never reads"
 fields = [
   { name = "action_id", kind = "unsigned", bits = 14, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "device_1", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "device_2", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "device_3", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "code_1", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "code_2", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "code_3", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "modifier_1", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "modifier_2", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "modifier_3", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "unread_10", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "unread_11", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
-  { name = "unread_12", kind = "unsigned", bits = 16, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_1", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_2", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "device_3", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_1", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_2", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "code_3", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_1", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_2", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "modifier_3", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_10", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_11", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
+  { name = "unread_12", kind = "unsigned", bits = 32, evidence = "opcode.0x56f", named_by = "opcode.0x56f" },
 ]
 
 [[message]]
