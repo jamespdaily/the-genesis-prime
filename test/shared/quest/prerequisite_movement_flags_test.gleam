@@ -51,24 +51,6 @@ fn verdict(
   )
 }
 
-/// What comparison 1 and 2 and the others give, as the client's case does: 1 passes a set bit,
-/// 2 a clear one, and any other comparison fails.
-fn by_comparison(set set: Bool) -> List(#(Int, prerequisite.Verdict)) {
-  [
-    #(0, Fails),
-    #(1, case set {
-      True -> Passes
-      False -> Fails
-    }),
-    #(2, case set {
-      True -> Fails
-      False -> Passes
-    }),
-    #(3, Fails),
-    #(7, Fails),
-  ]
-}
-
 pub fn jump_flag_set_passes_comparison_1_test() -> Nil {
   use <- owned_test.run(5000)
   list.each([0x40, 0x42, 0x840, 0x3ffff], fn(word) {
@@ -97,7 +79,7 @@ pub fn jump_flag_other_comparison_fails_test() -> Nil {
   use <- owned_test.run(5000)
   list.each([#(0x40, True), #(0, False)], fn(case_) {
     let #(word, set) = case_
-    list.each(by_comparison(set:), fn(expected) {
+    list.each(support.verdicts_by_comparison(satisfied: set), fn(expected) {
       let #(comparison, want) = expected
       assert verdict(type_id: 86, comparison:, object_id: 0, value: 0, word:)
         == want
@@ -111,7 +93,7 @@ pub fn jump_flag_ignores_object_and_value_test() -> Nil {
   list.each([#(0x40, True), #(0, False)], fn(case_) {
     let #(word, set) = case_
     list.each([#(0, 0), #(5, 0), #(0, 6), #(12_345, 0x40), #(1, 1)], fn(pair) {
-      list.each(by_comparison(set:), fn(expected) {
+      list.each(support.verdicts_by_comparison(satisfied: set), fn(expected) {
         let #(comparison, want) = expected
         assert verdict(
             type_id: 86,
@@ -173,7 +155,7 @@ pub fn moving_flag_decides_on_bit_2_test() -> Nil {
   use <- owned_test.run(5000)
   list.each([#(0x2, True), #(0x42, True), #(0x3ffff, True)], fn(case_) {
     let #(word, _) = case_
-    list.each(by_comparison(set: True), fn(expected) {
+    list.each(support.verdicts_by_comparison(satisfied: True), fn(expected) {
       let #(comparison, want) = expected
       assert verdict(type_id: 87, comparison:, object_id: 0, value: 0, word:)
         == want
@@ -181,7 +163,7 @@ pub fn moving_flag_decides_on_bit_2_test() -> Nil {
     })
   })
   list.each([0, 0x1, 0x40, 0x100, 0x800, 0x3fffd], fn(word) {
-    list.each(by_comparison(set: False), fn(expected) {
+    list.each(support.verdicts_by_comparison(satisfied: False), fn(expected) {
       let #(comparison, want) = expected
       assert verdict(type_id: 87, comparison:, object_id: 0, value: 0, word:)
         == want
@@ -195,7 +177,7 @@ pub fn moving_flag_ignores_object_and_value_test() -> Nil {
   list.each([#(0x2, True), #(0x40, False)], fn(case_) {
     let #(word, set) = case_
     list.each([#(0, 0), #(9, 0), #(0, 2), #(777, 0x40)], fn(pair) {
-      list.each(by_comparison(set:), fn(expected) {
+      list.each(support.verdicts_by_comparison(satisfied: set), fn(expected) {
         let #(comparison, want) = expected
         assert verdict(
             type_id: 87,
