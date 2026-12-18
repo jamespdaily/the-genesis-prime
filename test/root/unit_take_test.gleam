@@ -44,6 +44,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug, TimerId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/gear
@@ -192,6 +193,7 @@ fn tells_the_unit_ended(state state: unit_state.State) -> Out {
       report_seq: state.report_seq + 1,
       unrelayed_logged: state.unrelayed_logged,
       sprint_setting: sprint_rule.setting(state: state.sprint),
+      charges: ability_charges.new(),
       moving: movement.is_moving(state: state.movement),
     ),
     report: Some(final_report(state:)),

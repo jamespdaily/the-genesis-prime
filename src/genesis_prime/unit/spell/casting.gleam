@@ -82,6 +82,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -1063,6 +1064,12 @@ pub fn caster_of(
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
+    charges_of: fn(base) {
+      let tier =
+        list.key_find(entered.copies.bars.held_tiers, base)
+        |> result.unwrap(1)
+      ability_charges.at_tier(tables:, base:, tier:)
+    },
   )
 }
 
@@ -1276,6 +1283,28 @@ pub fn standing_changed(
     unit_settings:,
     now:,
     effects: list.flatten([wanted.warnings, unbuilt, decided]),
+  )
+}
+
+/// The number held of each charged ability of the player's book is told, and a recharge
+/// step starts for each below its most (`cast.charges_told`): the client's own count can
+/// differ from the server's at an entry and after a tier save, and its effects are carried
+/// out as any cast's are.
+pub fn charges_told(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let #(changed, decided) =
+    cast.charges_told(
+      cast: entered.cast,
+      caster: caster_of(tables: unit_settings.tables, entered:),
+    )
+  cast_effects(
+    entered: with_cast(entered:, cast: changed),
+    unit_settings:,
+    now:,
+    effects: decided,
   )
 }
 

@@ -7,6 +7,7 @@
 ////   accept for the SpellCoolDown time, the spell's own where its method says
 ////   (`spell_plan.CooldownStart`, `0x14053e5a0`), the child casts none (kind 3).
 
+import genesis_prime/data/message/ability_charges.{AbilityCharges}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/combat_log.{CombatLog}
@@ -43,7 +44,7 @@ import genesis_prime/data/message/spell_threshold_opened.{SpellThresholdOpened}
 import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_tether_anchor.{UnitTetherAnchor}
-import genesis_prime/data/table/id.{type Spell4Id}
+import genesis_prime/data/table/id.{type Spell4BaseId, type Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/hit
@@ -461,6 +462,17 @@ fn refused_frame(
       spell_cast_refused.encode,
     )
   Frame(message_id: spell_cast_refused.message_id, body:)
+}
+
+/// 0x0914, the charges the player holds of the ability `base`, as the client keeps them
+/// (`SetAbilityCharges` 0x1405a6c90): the server writes it after each spend and each step.
+pub fn charges_told(base base: Spell4BaseId, held held: Int) -> Effect {
+  let body =
+    bit_stream.must(
+      AbilityCharges(spell4_base_id: base.value, charges: held),
+      ability_charges.encode,
+    )
+  Send(frame: Frame(message_id: ability_charges.message_id, body:))
 }
 
 /// 0x07FD for the press's cast: the client's id, the server's, the primary target the

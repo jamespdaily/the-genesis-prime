@@ -23,6 +23,7 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/random
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{TimerId}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/combat/strike_tell
@@ -132,6 +133,7 @@ fn start(
     report_seq: move_seq + 1,
     unrelayed_logged: set.from_list([2, 5]),
     sprint_setting: sprint_rule.sprint_setting,
+    charges: ability_charges.new(),
     seed: <<1, 2, 3, 4>>,
     stay: 1,
     schematics: set.new(),

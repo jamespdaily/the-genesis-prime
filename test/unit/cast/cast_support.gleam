@@ -654,6 +654,7 @@ pub fn caster() -> Caster {
       materials: [],
     ),
     bind_held: True,
+    charges_of: fn(_) { None },
   )
 }
 
@@ -2891,32 +2892,34 @@ pub fn listed_target_info(
   )
 }
 
-/// The state with each live cast holding one node, on the unit 7, kept until 4000 by a
-/// crowd-control state, with these effects.
-pub fn live_casts_holding_only_a_node(
+/// The state with each cast, live or lingering, holding one node, on the unit 7, kept until
+/// 4000 by a crowd-control state, with these effects.
+pub fn casts_holding_only_a_node(
   state state: State,
   effects effects: List(lasting.NodeEffect),
 ) -> State {
+  let nodes =
+    dict.from_list([
+      #(
+        7,
+        lasting.Node(
+          unit_id: 7,
+          count: 1,
+          life: lasting.EndsAt(ms: 4000),
+          effects:,
+          armed_ms: 1000,
+          held_until_ms: Some(4000),
+          struck: None,
+        ),
+      ),
+    ])
   cast_state.State(
     ..state,
     casts: dict.map_values(state.casts, fn(_, live) {
-      cast_state.Live(
-        ..live,
-        nodes: dict.from_list([
-          #(
-            7,
-            lasting.Node(
-              unit_id: 7,
-              count: 1,
-              life: lasting.EndsAt(ms: 4000),
-              effects:,
-              armed_ms: 1000,
-              held_until_ms: Some(4000),
-              struck: None,
-            ),
-          ),
-        ]),
-      )
+      cast_state.Live(..live, nodes:)
+    }),
+    lingering: dict.map_values(state.lingering, fn(_, lingering) {
+      cast_state.Lingering(..lingering, nodes:)
     }),
   )
 }

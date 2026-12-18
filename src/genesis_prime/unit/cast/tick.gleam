@@ -48,13 +48,14 @@ import genesis_prime/unit/cast/state.{
   type Paid, type Reached, type State, type StrikeGate, type Struck,
   type TargetVerdict, type TickAsked, type TickKey, type Ticking, type TickingOn,
   type Verdict, Accept, Broadcast, CancelTimer, Caster, CasterChangeStarts,
-  CasterSide, ChargeLevel, CooldownModifierEnds, CooldownModifierStarts,
-  Deflected, FindProxyTickUnits, Finish, ForcedMoveStart, Gain, Go, Heal, Healed,
-  HeldChange, Hit, HitOtherPlayer, Immune, Lingering, Live, Look, ModifierEnd,
-  ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd, ProcDue, ProxyTickAsked,
-  QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd, Send, StartChild,
-  StartHeld, Starts, State, StateEnd, StrikeWithBlow, TargetModifierStart,
-  TellHeal, Tick, TickAsked, TickStrike, TickingOn, UnitSide, WindowEnd,
+  CasterSide, ChargeLevel, ChargeStep, CooldownModifierEnds,
+  CooldownModifierStarts, Deflected, FindProxyTickUnits, Finish, ForcedMoveStart,
+  Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer, Immune, Lingering,
+  Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd,
+  ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd,
+  Send, StartChild, StartHeld, Starts, State, StateEnd, StrikeWithBlow,
+  TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike, TickingOn,
+  UnitSide, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_state
 import gleam/bool
@@ -322,6 +323,7 @@ fn tick_timers_cancelled(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..) -> False
     }
   })
@@ -1201,6 +1203,7 @@ pub fn cancel_nodes_end(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..)
       | Tick(..) -> False
     }
@@ -1341,6 +1344,7 @@ fn pending_heals(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..)
       | Tick(..) -> Error(Nil)
     }
@@ -1376,6 +1380,7 @@ pub fn pending_heals_cancelled(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..)
       | Tick(..) -> False
     }
@@ -1740,6 +1745,7 @@ pub fn subject_of(
       dict.values(cast.restrictions)
       |> list.map(fn(held) { crowd_control_state.to_value(held.state) }),
     ),
+    effects_held: Some(effects_held(cast:, caster:)),
     resource_slots: Some(case slot >= 0 {
       True ->
         dict.from_list([
@@ -1789,6 +1795,21 @@ fn nodes_held(cast cast: State, caster caster: Caster) -> List(lasting.Held) {
       groups: hold.groups,
     )
   })
+}
+
+/// The Spell4Effects ids the caster's own unit lists: each effect its casts' nodes on it tell
+/// a viewer about (`Listed`), from the cast's go until the node ends. An instant heal or a
+/// restriction a node holds for its life (`LifeOnly`) is not listed.
+fn effects_held(cast cast: State, caster caster: Caster) -> List(Int) {
+  list.flat_map(cast_state.holds_on(cast:, unit_id: caster.unit_id), fn(hold) {
+    list.filter_map(hold.node.effects, fn(effect) {
+      case effect {
+        lasting.Listed(effect_id:, ..) -> Ok(effect_id.value)
+        lasting.LifeOnly(..) -> Error(Nil)
+      }
+    })
+  })
+  |> list.unique
 }
 
 /// The subject of a Proxy's target gate on a struck unit: as the caster's picture shows it,

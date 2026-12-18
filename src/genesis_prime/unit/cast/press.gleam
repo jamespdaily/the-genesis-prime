@@ -101,7 +101,7 @@ import genesis_prime/unit/cast/state.{
   type PressOrigin, type PressRefusal, type PressTarget, type Refusal,
   type Resolution, type Role, type State, type Threshold, type Unbuilt,
   type Verdict, Accept, Activation, AnswerSucceeded, AutoAttack, AwaitingAnswer,
-  Base, CancelTimer, CannotTell, ChargeLevel, Child, ClientCast,
+  Base, CancelTimer, CannotTell, ChargeLevel, ChargeStep, Child, ClientCast,
   CooldownModifierEnds, CooldownModifierStarts, CreatureSeen, DroppedControls,
   DroppedDespawns, DroppedLeftOut, DroppedSignals, DroppedUnitStates, Finish,
   ForcedMoveStart, GateFails, Go, HeldKey, Hold, HoldForCast, Holding, Log,
@@ -1341,6 +1341,7 @@ pub fn stop_pending(
       | StartHeld
       | RepeatHeld
       | WindowEnd(..)
+      | ChargeStep(..)
       | ChargeLevel(..)
       | Tick(..) -> False
     }

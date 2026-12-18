@@ -17,6 +17,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{Now, OwnEvent, Woken}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
@@ -56,6 +57,7 @@ fn map_lost_at(
             report_seq: 0,
             unrelayed_logged: set.new(),
             sprint_setting: sprint_rule.sprint_setting,
+            charges: ability_charges.new(),
             moving: False,
           ),
           report:,
