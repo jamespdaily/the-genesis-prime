@@ -26,6 +26,7 @@ import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/result
 import gleam/string
 import support/client_tables
 import support/work_order_support as scenario
@@ -66,6 +67,61 @@ fn texts() -> language_file.LanguageFile {
     language_file.read_file(file: table_folder.language_path())
     as "en-US.bin is in the client's files folder"
   file
+}
+
+/// The schematic the row's text links (`<text Link="Schematic:N">`).
+fn linked_schematic(
+  file file: language_file.LanguageFile,
+  row row: quest_objective.QuestObjective,
+) -> Int {
+  let text = text_of(file:, text_id: row.localized_text_id_full)
+  let assert [_, after] = string.split(text, "Link=\"Schematic:")
+    as { "row " <> int.to_string(row.id) <> "'s text links one schematic" }
+  let assert Ok(schematic_id) =
+    string.split(after, "\"")
+    |> list.first
+    |> result.try(int.parse)
+  schematic_id
+}
+
+pub fn quests_10302_and_10332_pick_a_row_whose_text_links_the_schematic_its_data_counts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let file = texts()
+  list.each([10_302, 10_332], fn(quest_id) {
+    let assert Ok(row_id) = work_order.row(tables:, quest_id:)
+    let assert Ok(row) =
+      quest_objective.get(tables:, id: QuestObjectiveId(row_id))
+    assert linked_schematic(file:, row:) == row.data
+      as {
+        "quest "
+        <> int.to_string(quest_id)
+        <> " picks row "
+        <> int.to_string(row_id)
+        <> ", whose text names another schematic than the one its data counts"
+      }
+  })
+}
+
+pub fn every_picked_row_links_the_schematic_its_data_counts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let file = texts()
+  let unlinked =
+    list.filter(slot_quests(tables:), fn(quest_id) {
+      case work_order.row(tables:, quest_id:) {
+        Error(Nil) -> False
+        Ok(row_id) -> {
+          let assert Ok(row) =
+            quest_objective.get(tables:, id: QuestObjectiveId(row_id))
+          linked_schematic(file:, row:) != row.data
+        }
+      }
+    })
+  assert unlinked == []
+    as "the quests whose picked row names a schematic its data does not count"
 }
 
 pub fn every_slot_quest_picks_a_row_or_is_in_the_refused_list_test() -> Nil {
