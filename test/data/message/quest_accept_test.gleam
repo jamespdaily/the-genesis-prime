@@ -6,8 +6,8 @@
 ////   race, 5 class, 10 episode, 3 level and 8 prerequisite quests (one check when
 ////   Quest2.preq_flags has bit 2), 9 exclusions, 6 reputation, 7 prerequisite item, 12
 ////   prerequisite, 13 path, 15 log full, 16 periodic, 17 contract. The server does not
-////   read a prerequisite type it lacks, a periodic draw and 17, and says so (`NotRead`)
-////   where the client would decide.
+////   read a prerequisite type it lacks and 17, and says so (`NotRead`) where the client
+////   would decide.
 //// - Check 6 (`0x140552eb0`) asks `GetFactionLevelTo` (`0x140787760`) for each named faction
 ////   with the player's faction: a held standing over the faction and its parents first
 ////   (`ReputationToLevel` `0x1407a2a00`), then the Faction2Relationship level, then 10 for
@@ -65,6 +65,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/quest_entry_support
 import support/quest_request_support
 import support/quest_support
 import support/quest_walker_support
@@ -263,10 +264,15 @@ pub fn accept_takes_a_quest_held_in_the_side_list_test() -> Nil {
 
 pub fn accept_takes_a_completed_quest_again_only_when_it_repeats_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The log is the one a character entering the world holds, so the reset times of the
+  // periods are known: a completion at Unix second 1000 is before the current period.
   let done = fn(quest_id) {
-    quest_request_support.asker(log: [
-      quest_support.completed(quest_id:, at: 1000),
-    ])
+    Asker(
+      ..quest_request_support.asker(log: []),
+      log: quest_entry_support.log_at_entry(rows: [
+        quest_support.completed(quest_id:, at: 1000),
+      ]),
+    )
   }
   assert verdict_of(1857, done(1857)) == Acceptable
     as "1857 is daily (questRepeatPeriodEnum 1)"
@@ -738,6 +744,9 @@ pub fn a_quest_item_check_counts_no_satchel_for_a_mask_without_it_test() -> Nil 
 const locations_8_and_9 =
   "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is"
 
+const periodic_roll =
+  "the periodic quest roll follows the client's code and is fairly sure, but no client run has confirmed that the quests it offers are the ones the client offers"
+
 /// `0x1403ac840` with mask 0x303 counts locations 0, 1, 8 and 9. InventoryConstructor
 /// `0x1403faa60` builds 8 and 9 and no client text names them, so the server counts what it
 /// holds there (nothing: it places no item there and refuses a move there) and says so.
@@ -874,7 +883,7 @@ pub fn accept_refuses_a_full_log_but_not_a_contract_count_test() -> Nil {
     as "a contract needs no room, and the contracts manager is not read"
 }
 
-pub fn accept_offers_undrawn_periodic_quests_and_names_drawn_ones_test() -> Nil {
+pub fn accept_offers_a_periodic_quest_of_a_group_that_offers_all_test() -> Nil {
   use <- owned_test.run(10_000)
   assert verdict_of(1857, quest_request_support.asker(log: [])) == Acceptable
     as "1857 repeats daily and is in no group (group 0)"
@@ -884,45 +893,15 @@ pub fn accept_offers_undrawn_periodic_quests_and_names_drawn_ones_test() -> Nil 
       asker: quest_request_support.asker(log: []),
     )
     == Acceptable
-  // 9578 is in group 34 (offers 2, holds 2) and 9713 in group 29 (offers all, holds 1).
-  assert verdict_of(9578, quest_request_support.asker(log: []))
-    == NotRead(gap: quest.PeriodicDraw(group_id: 34))
-  assert verdict_of(9713, quest_request_support.asker(log: []))
-    == NotRead(gap: quest.PeriodicDraw(group_id: 29))
+  // 9713 is in group 29 (offers all, holds 1).
+  assert verdict_of(9713, quest_request_support.asker(log: [])) == Acceptable
+    as "group 29 offers every quest it has and none is held"
   assert verdict(
       quest: Quest2(..row(1857), periodic_quest_weight: 0),
       asker: quest_request_support.asker(log: []),
     )
     == Refused(code: 16)
     as "a repeating quest of weight 0 joins no group"
-}
-
-pub fn a_periodic_quest_of_no_known_group_takes_group_1s_limits_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // `0x1405a7c90`: the group named by periodicQuestGroupId, or when no group has
-  // that id, the group with the lowest id at or above 1. Group 1 is limited here, so
-  // a quest that falls to it is a draw the server does not read.
-  use tables <- fixture_tables.changed(
-    table: "PeriodicQuestGroup",
-    id: 1,
-    with: [
-      #("maxPeriodicQuestsAllowed", Integer(1)),
-    ],
-  )
-  let in_group = fn(group_id) {
-    quest.can_accept(
-      tables:,
-      quest: Quest2(..row(1857), periodic_quest_group_id: group_id),
-      asker: quest_request_support.asker(log: []),
-      mask: quest.every_check,
-    )
-  }
-  assert in_group(0) == Ok(NotRead(gap: quest.PeriodicDraw(group_id: 1)))
-    as "group 0 is no group, so group 1"
-  assert in_group(999_999) == Ok(NotRead(gap: quest.PeriodicDraw(group_id: 1)))
-    as "an id with no row falls to group 1"
-  assert in_group(34) == Ok(NotRead(gap: quest.PeriodicDraw(group_id: 34)))
-    as "a group with its own row keeps it"
 }
 
 pub fn accept_names_a_contract_as_not_read_test() -> Nil {
@@ -1629,8 +1608,9 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
 /// Each kind of `quest.Gap` has one sentence with no id in it, which is an entry of
 /// `quest.gaps()` and which the log's `describe_gap` contains. The `case` names every
 /// variant, so a new kind does not compile until its sentence is written here. The list
-/// holds the kinds' entries and the static one for the locations 8 and 9
-/// (`held_count_counts_locations_8_and_9_and_names_them_a_gap_test`).
+/// holds the kinds' entries and the static ones for the locations 8 and 9
+/// (`held_count_counts_locations_8_and_9_and_names_them_a_gap_test`) and for the periodic
+/// roll.
 pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")
@@ -1638,8 +1618,6 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
     case kind {
       quest.PrerequisiteType(..) ->
         "a prerequisite condition of a type the server does not read"
-      quest.PeriodicDraw(..) ->
-        "the draw of a periodic quest group, which the server does not read"
       quest.Contract -> "a contract, which the contracts manager holds"
     }
   }
@@ -1647,7 +1625,6 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
   list.each(
     [
       quest.PrerequisiteType(prerequisite_type: 118),
-      quest.PeriodicDraw(group_id: 34),
       quest.Contract,
     ],
     fn(kind) {
@@ -1668,8 +1645,16 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
   assert list.map(entries, fn(entry) { entry.missing })
     |> list.contains(locations_8_and_9)
     as "the entry for the item locations 8 and 9"
+  assert list.map(entries, fn(entry) { entry.missing })
+    |> list.contains(periodic_roll)
+    as "the entry that says the periodic roll is not confirmed"
+  assert !list.any(
+    ["now", "yet", "no longer", "used to", "so far", "still"],
+    fn(word) { string.contains(periodic_roll, word) },
+  )
+    as "the sentence says what is, not when"
   assert list.length(entries) == 4
-    as "the three kinds and the locations 8 and 9"
+    as "the two kinds, the locations 8 and 9 and the periodic roll"
   assert quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 118))
     == quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 7))
     as "the sentence of a kind is the same for every id"
@@ -1677,9 +1662,6 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
     == sentence_of(quest.PrerequisiteType(prerequisite_type: 118))
     <> ", type 118"
     as "the log's description adds the type"
-  assert quest.describe_gap(gap: quest.PeriodicDraw(group_id: 34))
-    == sentence_of(quest.PeriodicDraw(group_id: 34)) <> ", group 34"
-    as "and the group"
 }
 
 pub fn a_request_the_client_would_not_send_is_logged_and_unanswered_test() -> Nil {

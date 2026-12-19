@@ -51,6 +51,8 @@ PathEpisode
 PathLevel
 PathSoldierActivate
 PeriodicQuestGroup
+PeriodicQuestSet
+PeriodicQuestSetCategory
 PositionalRequirement
 Quest2Difficulty
 QuestDirection

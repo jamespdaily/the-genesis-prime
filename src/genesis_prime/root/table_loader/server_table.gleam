@@ -76,6 +76,8 @@ import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/periodic_quest_group
+import genesis_prime/data/table/periodic_quest_set
+import genesis_prime/data/table/periodic_quest_set_category
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/quest2
@@ -225,6 +227,9 @@ import genesis_prime/root/table_loader/requirement
 /// - TradeskillTier: the tradeskill and tier a type 19 prerequisite compares (genesis_prime/shared/quest/prerequisite).
 /// - Episode, EpisodeQuest and PeriodicQuestGroup, with Quest2 and GameFormula: whether
 ///   a player may accept a quest (genesis_prime/character/quest/quest).
+/// - PeriodicQuestSet and PeriodicQuestSetCategory, with PeriodicQuestGroup and Quest2: the
+///   sets, groups and quests the client's draw offers at a reset time
+///   (genesis_prime/shared/quest/periodic_offers).
 /// - PathEpisode, with PathMission and WorldZone: the path episode of a zone and the missions
 ///   the path log lists (genesis_prime/shared/player/path_log).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
@@ -334,6 +339,8 @@ pub fn entries() -> List(store.Entry) {
     path_mission.entry(),
     path_soldier_activate.entry(),
     periodic_quest_group.entry(),
+    periodic_quest_set.entry(),
+    periodic_quest_set_category.entry(),
     positional_requirement.entry(),
     prerequisite.entry(),
     quest2.entry(),

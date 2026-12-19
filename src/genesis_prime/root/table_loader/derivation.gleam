@@ -10,6 +10,7 @@ import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_take
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
@@ -110,6 +111,8 @@ import gleam/set.{type Set}
 ///   that has a relationship (genesis_prime/shared/unit/faction_level).
 /// - The communicator's index: the CommunicatorMessages rows of each quest they
 ///   deliver and the creatures that receive each quest (genesis_prime/character/quest/communicator).
+/// - The communicator calls the server starts: each row with flags bit 1 that delivers a
+///   quest, with the zone it rings in or why it never does (genesis_prime/character/quest/communicator_call).
 /// - The action bar's slot unlocks: the level each of the twelve slots opens at, whose
 ///   missing rows fail the load (genesis_prime/character/ability/limited_action_set).
 /// - The ability tiers: each base the book can hold with the cost, Spell4 row and level of
@@ -183,6 +186,7 @@ pub fn all() -> List(store.Derivation) {
     amp_spec.derivation(),
     faction_level.derivation(),
     communicator.derivation(),
+    communicator_call.derivation(),
     quest_turn_in.derivation(),
     achievement_earn.derivation(),
     rating.derivation(),
