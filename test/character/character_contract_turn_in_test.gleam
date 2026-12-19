@@ -165,7 +165,9 @@ pub fn a_turn_in_the_store_did_not_save_adds_no_points_to_the_held_track_test() 
     at_the_dispenser(tables:, contracts: [9884], tracks: [held])
   let #(asked, outs) =
     dorian_support.turn_in_of_asked(entered:, rules:, facts:, quest_id: 9884)
-  let _ = asked_points(outs:)
+  let #(points, _) = asked_points(outs:)
+  assert points == RewardTrackPoints(held:, after: 250)
+    as "the ask carries the points the answer would hold"
   let refused = [
     #("the store did not save it", store.ItemsNotSaved),
     #("the database refused the row", store.SaveRefused(constraint: "c")),

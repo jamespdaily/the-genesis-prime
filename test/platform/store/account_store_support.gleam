@@ -996,3 +996,50 @@ pub fn plant_reward_track(
   |> pog.execute(store.pool)
   |> result.replace(Nil)
 }
+
+/// The row the character holds for a track, read straight from the table, or `Error(Nil)`.
+pub fn reward_track_row(
+  store store: Store,
+  character_id character_id: Int,
+  track track: Int,
+) -> Result(store.HeldRewardTrack, Nil) {
+  let assert Ok(returned) =
+    pog.query(
+      "select points, claimed_mask from character_reward_track where character_id = $1 and reward_track_id = $2",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(track))
+    |> pog.returning({
+      use points <- decode.field(0, decode.int)
+      use claimed_mask <- decode.field(1, decode.int)
+      decode.success(store.HeldRewardTrack(
+        reward_track_id: track,
+        points:,
+        claimed_mask:,
+      ))
+    })
+    |> pog.execute(store.pool)
+    as "the track row was read"
+  list.first(returned.rows)
+}
+
+/// The count of each stack of an Item2 the character holds, in guid order.
+pub fn stack_counts_of(
+  store store: Store,
+  character_id character_id: Int,
+  item2 item2: Int,
+) -> List(Int) {
+  let assert Ok(returned) =
+    pog.query(
+      "select stack_count from character_item where character_id = $1 and item2_id = $2 order by item_guid",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(item2))
+    |> pog.returning({
+      use stack_count <- decode.field(0, decode.int)
+      decode.success(stack_count)
+    })
+    |> pog.execute(store.pool)
+    as "the item rows were read"
+  returned.rows
+}

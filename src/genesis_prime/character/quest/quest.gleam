@@ -1440,10 +1440,20 @@ pub fn in_reach(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
+  any_talkable(facts:, where: fn(talkable) {
+    talkable_in_reach(talkable:, quest_id:, quest_ids:, standing:, tables:)
+  })
+}
+
+/// Whether the test holds for a shown creature or static object, the units a dialog opens with.
+fn any_talkable(
+  facts facts: Facts,
+  where holds: fn(unit_facts.Talkable) -> Bool,
+) -> Bool {
   list.any(dict.values(facts.units), fn(fact) {
     case fact {
       unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
-        talkable_in_reach(talkable:, quest_id:, quest_ids:, standing:, tables:)
+        holds(talkable)
       unit_facts.AnotherPlayer -> False
     }
   })
@@ -1459,22 +1469,18 @@ pub fn dispenser_in_reach(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  list.any(dict.values(facts.units), fn(fact) {
-    case fact {
-      unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
-        case creature2.get(tables, talkable.creature_id) {
-          Ok(row) ->
-            is_contract_dispenser(creature: row)
-            && interaction.within(
-              player: standing,
-              tables:,
-              place: talkable.place,
-              unit_radius: talkable.hit_radius,
-              range: contract_dispenser_range,
-            )
-          Error(Nil) -> False
-        }
-      unit_facts.AnotherPlayer -> False
+  any_talkable(facts:, where: fn(talkable) {
+    case creature2.get(tables, talkable.creature_id) {
+      Ok(row) ->
+        is_contract_dispenser(creature: row)
+        && interaction.within(
+          player: standing,
+          tables:,
+          place: talkable.place,
+          unit_radius: talkable.hit_radius,
+          range: contract_dispenser_range,
+        )
+      Error(Nil) -> False
     }
   })
 }

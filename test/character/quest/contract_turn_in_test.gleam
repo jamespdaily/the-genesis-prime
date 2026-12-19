@@ -329,7 +329,7 @@ pub fn track_points_stop_at_the_32_bit_word_test() -> Nil {
 }
 
 pub fn every_contract_quest_turns_in_with_reward_zero_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let contracts =
@@ -352,6 +352,7 @@ pub fn every_contract_quest_turns_in_with_reward_zero_test() -> Nil {
 
 pub fn quest_turn_in_gaps_no_longer_list_contracts_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   let tables = character_tables.shared()
   let assert quest_turn_in.Asks(effects:, logged:, ..) =
     support.taken(scene: at_dispenser(quest_id: pvp_good, gap: 1.0), tables:)

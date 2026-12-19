@@ -16,7 +16,6 @@ import genesis_prime/platform/store/store.{
   RewardTrackAlreadyClaimed, RewardTrackClaimed, StackGrowth,
 }
 import gleam/dynamic/decode
-import gleam/list
 import platform/store/account_store_support.{type Store}
 import pog
 import tools/owned_test
@@ -24,32 +23,6 @@ import tools/owned_test
 const pve_track = 5
 
 const reward_item = 90_844
-
-/// The row the character holds for a track, read straight from the table, or `Error(Nil)`.
-fn track_row(
-  store store: Store,
-  character_id character_id: Int,
-  track track: Int,
-) -> Result(store.HeldRewardTrack, Nil) {
-  let assert Ok(returned) =
-    pog.query(
-      "select points, claimed_mask from character_reward_track where character_id = $1 and reward_track_id = $2",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.parameter(pog.int(track))
-    |> pog.returning({
-      use points <- decode.field(0, decode.int)
-      use claimed_mask <- decode.field(1, decode.int)
-      decode.success(HeldRewardTrack(
-        reward_track_id: track,
-        points:,
-        claimed_mask:,
-      ))
-    })
-    |> pog.execute(store.pool)
-    as "the track row was read"
-  list.first(returned.rows)
-}
 
 /// The credits the character holds, read straight from the table, 0 for no row.
 fn credits_of(store store: Store, character_id character_id: Int) -> Int {
@@ -68,27 +41,6 @@ fn credits_of(store store: Store, character_id character_id: Int) -> Int {
     [amount] -> amount
     _ -> 0
   }
-}
-
-/// The count of each stack of an Item2 the character holds, in guid order.
-fn stacks_of(
-  store store: Store,
-  character_id character_id: Int,
-  item2 item2: Int,
-) -> List(Int) {
-  let assert Ok(returned) =
-    pog.query(
-      "select stack_count from character_item where character_id = $1 and item2_id = $2 order by item_guid",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.parameter(pog.int(item2))
-    |> pog.returning({
-      use stack_count <- decode.field(0, decode.int)
-      decode.success(stack_count)
-    })
-    |> pog.execute(store.pool)
-    as "the item rows were read"
-  returned.rows
 }
 
 fn claim(
@@ -160,9 +112,19 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
   assert made.item2_id == Item2Id(reward_item)
     as "the made stack is the reward's"
   assert row == after as "the answer carries the row after the claim"
-  assert track_row(store:, character_id: mine, track: pve_track) == Ok(after)
+  assert account_store_support.reward_track_row(
+      store:,
+      character_id: mine,
+      track: pve_track,
+    )
+    == Ok(after)
     as "the row holds the points and the bit"
-  assert stacks_of(store:, character_id: mine, item2: reward_item) == [1]
+  assert account_store_support.stack_counts_of(
+      store:,
+      character_id: mine,
+      item2: reward_item,
+    )
+    == [1]
     as "the character holds the stack"
   assert credits_of(store:, character_id: mine) == 500_000
     as "the credits are set"
@@ -189,9 +151,19 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
     )
     == ItemsNotSaved
     as "a stack that is not the character's refuses the whole claim"
-  assert track_row(store:, character_id: mine, track: pve_track) == Ok(after)
+  assert account_store_support.reward_track_row(
+      store:,
+      character_id: mine,
+      track: pve_track,
+    )
+    == Ok(after)
     as "the row is as the first claim left it"
-  assert stacks_of(store:, character_id: mine, item2: reward_item) == [1]
+  assert account_store_support.stack_counts_of(
+      store:,
+      character_id: mine,
+      item2: reward_item,
+    )
+    == [1]
     as "no stack was made"
   // The credits are not as held: nothing is saved.
   assert claim(
@@ -210,9 +182,19 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
     )
     == ItemsNotSaved
     as "credits other than the store holds refuse the claim"
-  assert track_row(store:, character_id: mine, track: pve_track) == Ok(after)
+  assert account_store_support.reward_track_row(
+      store:,
+      character_id: mine,
+      track: pve_track,
+    )
+    == Ok(after)
     as "the row is unchanged"
-  assert stacks_of(store:, character_id: mine, item2: reward_item) == [1]
+  assert account_store_support.stack_counts_of(
+      store:,
+      character_id: mine,
+      item2: reward_item,
+    )
+    == [1]
     as "no stack was made"
   // A claim that pays no credits (the total stays) and a track with no stored row (read as 0).
   let assert RewardTrackClaimed(credits: 500_000, ..) =
@@ -231,7 +213,12 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
       credits_after: 500_000,
     )
     as "a claim that pays no credits is saved with the credits as held"
-  assert stacks_of(store:, character_id: mine, item2: reward_item) == [1, 1]
+  assert account_store_support.stack_counts_of(
+      store:,
+      character_id: mine,
+      item2: reward_item,
+    )
+    == [1, 1]
     as "the second stack is made"
   let pvp = HeldRewardTrack(reward_track_id: 4, points: 1000, claimed_mask: 1)
   let assert RewardTrackClaimed(row: stored, ..) =
@@ -251,7 +238,12 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
     )
     as "a track with no row reads as an empty mask and the row is made"
   assert stored == pvp
-  assert track_row(store:, character_id: mine, track: 4) == Ok(pvp)
+  assert account_store_support.reward_track_row(
+      store:,
+      character_id: mine,
+      track: 4,
+    )
+    == Ok(pvp)
     as "the row of the PvP track is stored"
   account_store_support.stop(store)
 }
@@ -294,9 +286,19 @@ pub fn a_claim_of_a_bit_already_stored_changes_nothing_and_says_so_test() -> Nil
     )
     == RewardTrackAlreadyClaimed(row: stored)
     as "the claim finds the mask moved and answers the stored row"
-  assert track_row(store:, character_id: mine, track: pve_track) == Ok(stored)
+  assert account_store_support.reward_track_row(
+      store:,
+      character_id: mine,
+      track: pve_track,
+    )
+    == Ok(stored)
     as "the row is unchanged"
-  assert stacks_of(store:, character_id: mine, item2: reward_item) == []
+  assert account_store_support.stack_counts_of(
+      store:,
+      character_id: mine,
+      item2: reward_item,
+    )
+    == []
     as "no stack was made"
   assert credits_of(store:, character_id: mine) == 0 as "no credits were paid"
   // The stored mask holds another milestone's bit (1) where the claim read 0 and sets bit 16:
@@ -374,14 +376,23 @@ pub fn a_claim_after_the_login_is_not_current_is_not_saved_test() -> Nil {
     )
     == ItemsNotSaved
     as "a login that is not the current one saves nothing"
-  assert track_row(store:, character_id: mine, track: pve_track)
+  assert account_store_support.reward_track_row(
+      store:,
+      character_id: mine,
+      track: pve_track,
+    )
     == Ok(HeldRewardTrack(
       reward_track_id: pve_track,
       points: 5000,
       claimed_mask: 0,
     ))
     as "the bit is still clear"
-  assert stacks_of(store:, character_id: mine, item2: reward_item) == []
+  assert account_store_support.stack_counts_of(
+      store:,
+      character_id: mine,
+      item2: reward_item,
+    )
+    == []
     as "no stack was made"
   assert credits_of(store:, character_id: mine) == 0 as "no credits were paid"
   // The newer login stored the same bit: the old login still saves nothing and is not told the
@@ -433,7 +444,12 @@ pub fn a_claim_after_the_login_is_not_current_is_not_saved_test() -> Nil {
       credits_after: 500_000,
     )
     as "the current login saves the same claim"
-  assert stacks_of(store:, character_id: mine, item2: reward_item) == [1]
+  assert account_store_support.stack_counts_of(
+      store:,
+      character_id: mine,
+      item2: reward_item,
+    )
+    == [1]
     as "the stack is made"
   account_store_support.stop(store)
 }
