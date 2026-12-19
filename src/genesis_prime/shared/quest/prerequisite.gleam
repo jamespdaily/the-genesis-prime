@@ -3863,7 +3863,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the dye a spell's Learn Dye effect (type 110) names: a gate of type 245 passes for a dye the account has not unlocked and the cast goes through, but no effect unlocks the dye, so the account never holds it and the gate passes again on the next cast",
+      missing: "the dye a spell's Learn Dye effect (type 110) names: a gate of type 245 passes for a dye the account has not unlocked and the cast goes through, but the cast unlocks no dye, so the gate passes again until the account gains the entry another way",
     ),
     gap.Entry(
       area: "Prerequisites",
@@ -3875,7 +3875,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the character-scope flag of an unlocked dye and the unlock messages 0x983 and 0x984: the server holds the account's entries alone, so a dye counts as held when the account's entry is held. A unit of type 23 (a ghost) reads as a player, no subclass overrides the check's slot 0x698, and the character's own flag is never set: each is the server's guess, taken from the client's table rows and no recording",
+      missing: "the character-scope flag of an unlocked dye and the unlock messages 0x983 and 0x984: the server holds the account's entries alone, so a dye counts as held when the account's entry is held. A unit of type 23 (a ghost) reads as a player, no subclass overrides the check's slot 0x698, and the character's own flag is never set: each is the server's guess, read from the client's code and table rows and checked against no recording",
     ),
   ]
 }

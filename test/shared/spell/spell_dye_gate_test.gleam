@@ -172,3 +172,14 @@ pub fn dye_gate_frees_218_spell4_rows_test() -> Nil {
   assert list.count(unread, fn(types) { types == [270] }) == 2
     as "the other two hold only type 270, behind the ramps 355 and 371"
 }
+
+/// Evidence: the `Prerequisite` load error for a ramp with no unlock entry names the
+/// DyeColorRamp, never a row of GenericUnlockEntry with the ramp's number.
+pub fn plan_error_for_a_dye_without_an_unlock_entry_names_the_ramp_test() -> Nil {
+  let sentence =
+    spell_plan.describe(error: spell_plan.NoDyeUnlockEntry(ramp_id: 357))
+  assert string.contains(sentence, "DyeColorRamp 357")
+    as "the sentence names the ramp that has no entry"
+  assert !string.contains(sentence, "no row 357")
+    as "the sentence does not name a missing row 357 of the unlock table"
+}

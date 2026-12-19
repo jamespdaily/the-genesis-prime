@@ -2334,6 +2334,8 @@ pub type ParameterRow {
 pub type PlanError {
   /// A table row the tree names is missing: the table, and the id.
   NoRow(table: String, id: Int)
+  /// A gate on an unlocked dye names a DyeColorRamp that has no unlock entry of type 1.
+  NoDyeUnlockEntry(ramp_id: Int)
   /// A Proxy effect of a tree is aimed by a flag value that is not read.
   ProxyAimNotRead(spell4_id: Int, effect_id: Int, target_flags: Int)
   /// The Proxy effects of a spell lead back to a spell on the way to it: the
@@ -2615,6 +2617,10 @@ pub fn describe(error error: PlanError) -> String {
       <> " has no row "
       <> int.to_string(id)
       <> ", which an ability's tree of casts names"
+    NoDyeUnlockEntry(ramp_id:) ->
+      prerequisite.describe_load_error(error: prerequisite.NoDyeUnlockEntry(
+        ramp_id:,
+      ))
     ProxyCycle(chain:) ->
       "the Proxy effects of an ability lead round a cycle of spells: "
       <> string_of(chain)
@@ -3447,6 +3453,7 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | AmpUnlocksClassAbility(..)
     | AreaNotBuilt(..) -> PlanRefusal(outcome: LeavesOut, basis: Unbuilt)
     NoRow(..)
+    | NoDyeUnlockEntry(..)
     | ProxyBaseHasNoTier1(..)
     | ProxyBaseHasSeveralTier1(..)
     | StruckMoveNotRead(error: forced_move.NotAFloat(..), ..)
@@ -8248,7 +8255,7 @@ fn prerequisite_in(
       prerequisite.NoDyeColorRampRow(id: missing) ->
         NoRow(table: "DyeColorRamp", id: missing)
       prerequisite.NoDyeUnlockEntry(ramp_id: missing) ->
-        NoRow(table: "GenericUnlockEntry", id: missing)
+        NoDyeUnlockEntry(ramp_id: missing)
     }
   })
 }
