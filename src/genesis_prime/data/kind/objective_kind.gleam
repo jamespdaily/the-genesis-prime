@@ -440,6 +440,36 @@ pub fn talked_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
   }
 }
 
+/// The schematic an obtain-schematic objective names: type 38 (`QuestObjective.type.38`).
+pub fn obtained_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
+  case kind {
+    ObtainSchematic(tradeskill_schematic2_id:) -> Ok(tradeskill_schematic2_id)
+    Unconditional
+    | KillCreature(_)
+    | TalkTo(_)
+    | Scripted
+    | KillGroup(_)
+    | ServerChecklist
+    | ServerGroupChecklist(_)
+    | CastSpell(_)
+    | UseCreature(_)
+    | ChecklistUse(_)
+    | KillByCluster(_)
+    | VisitZone(_)
+    | ChecklistTalk(_)
+    | ReachPlace
+    | UseGroup(_)
+    | FinishQuest(_)
+    | ChecklistActivate(_)
+    | Placeholder
+    | CollectItem(_)
+    | CollectVirtualItem(_)
+    | CraftItem(_)
+    | KillByDifficulty(_)
+    | Unread(_) -> Error(Nil)
+  }
+}
+
 /// The item a collect objective names: type 4 (`QuestObjective.type.4`).
 pub fn collected_item(kind: Kind) -> Result(Item2Id, Nil) {
   case kind {

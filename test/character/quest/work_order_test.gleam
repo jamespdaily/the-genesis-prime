@@ -262,7 +262,7 @@ pub fn accept_stores_the_row_and_the_state_message_carries_it_test() -> Nil {
 
 pub fn holding_the_output_item_achieves_the_slot_and_losing_it_reverts_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- scenario.on_tables
+  use tables <- on_receiving
   let log = accepted_log(tables:)
   let held = fn(item, stack) { [scenario.held(item:, stack:)] }
   let five = settled(log:, tables:, items: held(scenario.picked_item, 5))
@@ -331,7 +331,7 @@ fn turned_in(
   let scene =
     turn_in_support.Scene(
       ..turn_in_support.scene(quest_id:),
-      log: rows,
+      log: [],
       tradeskills:,
     )
   let assert Ok(held) = quest_log.from_rows(rows:, tables:)
