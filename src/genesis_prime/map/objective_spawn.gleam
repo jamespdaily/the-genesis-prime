@@ -41,8 +41,8 @@
 ////   creature of a QuestObjective type 3 or 12 (its data; records QuestObjective.type.3.marker
 ////   and QuestObjective.type.12.marker) and the terminal of a type 23
 ////   choice objective (`departures.choice_terminal`) each stand once at the marker's centre
-////   unless a stored row of it, of any unit type, is in the world (`stored_creatures`: a
-////   terminal is stored as a static object).
+////   unless a stored row of it that the selection starts, of any unit type, is in the world
+////   (`stored_creatures`: a terminal is stored as a static object).
 //// - Beyond stands, at every other circle of those objectives, in every world with a
 ////   WorldLocation2 row (`beyond_stands`; the client reads a circle as a marker only, records
 ////   QuestObjective.worldLocationsIdIndicator and QuestObjective.type.23.marker): a type 3 or 12 objective's creature stands at its
@@ -2098,12 +2098,17 @@ pub fn held_by(
   |> set.from_list
 }
 
-/// The (world, creature) pairs any stored spawn has, of any unit type: a creature the world
-/// database stands as a static object (a departures terminal, unit type 32) is there as the
-/// client draws it, so `held_by`, which counts only the rows that start as creatures, is not
-/// the test of whether a talk, use, choice or receiver creature needs a stand.
+/// The (world, creature) pairs a stored spawn has that the selection starts, as a creature or
+/// as a static object (`spawn.starts_entity_type`): a creature the world database stands as a
+/// static object (a departures terminal, unit type 32) is there as the client draws it, so
+/// `held_by`, which counts only the rows that start as creatures, is not the test of whether a
+/// talk, use, choice or receiver creature needs a stand. A row of an entity type the selection
+/// does not start stands nothing, so it serves no step.
 fn stored_creatures(stored stored: List(Row)) -> Set(#(Int, Int)) {
-  list.map(stored, fn(row) { #(row.world_id, row.creature_id) })
+  list.filter(stored, fn(row) {
+    spawn.starts_entity_type(entity_type: row.entity_type)
+  })
+  |> list.map(fn(row) { #(row.world_id, row.creature_id) })
   |> set.from_list
 }
 
