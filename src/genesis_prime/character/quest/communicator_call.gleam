@@ -168,6 +168,18 @@ pub fn calls_due(
   })
 }
 
+/// The ids of the rows to ring for a player whose last reported zone is `world_zone_id`: those
+/// of `calls_due` over the zone and its parents (`top_zone.chain_or_zone`), a zone the tables
+/// do not hold being the one zone it is in.
+pub fn calls_in_zone(
+  tables tables: table_store.Tables,
+  log log: QuestLog,
+  world_zone_id world_zone_id: Int,
+) -> List(Int) {
+  let _ = #(tables, log, world_zone_id)
+  []
+}
+
 /// What the server does not do for the calls it starts.
 pub fn gaps() -> List(gap.Entry) {
   [

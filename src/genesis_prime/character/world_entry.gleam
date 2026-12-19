@@ -1723,6 +1723,7 @@ pub fn joined(
               ),
               logged: set.new(),
               challenges: challenged.book,
+              reported_zone: 0,
             ),
             told: told_after(entry:),
             start:,
