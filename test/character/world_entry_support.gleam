@@ -227,6 +227,46 @@ pub fn loaded_seeing(
   )
 }
 
+/// What the store's answer to a play of the character leads to when the account holds these
+/// GenericUnlockEntry ids.
+pub fn loaded_unlocking(
+  tables tables: table_store.Tables,
+  character character: Character,
+  items items: List(HeldItem),
+  generic_unlocks generic_unlocks: List(Int),
+) -> #(world_entry.State, world_entry.Loaded) {
+  loaded_after_rest(
+    tables:,
+    character:,
+    items:,
+    currencies: [],
+    reputations: [],
+    unset: [],
+    saved_health: None,
+    saved_experience: None,
+    quests: [],
+    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+    schematics: [],
+    visibility: dict.new(),
+    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    reward_tracks: [],
+    bind_point_id: 0,
+    account_currencies: [],
+    tradeskills: [],
+    achievements: [],
+    titles: [],
+    materials: [],
+    friendships: [],
+    taxi_nodes: [],
+    generic_unlocks:,
+    residence: None,
+    rest_experience: 0,
+    path_experience: character_support.no_path_experience,
+    saved_at_unix_ms: saved_at_entry(),
+    now: now(),
+  )
+}
+
 /// What the store's answer to a play of the character leads to when its saved quests are
 /// these rows, the loaded world's stored spawns are these and the store holds these items
 /// with no charges recorded.
@@ -530,6 +570,7 @@ fn loaded_answer(
     materials:,
     friendships:,
     taxi_nodes: [],
+    generic_unlocks: [],
     residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -563,6 +604,7 @@ fn loaded_after_rest(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   taxi_nodes taxi_nodes: List(Int),
+  generic_unlocks generic_unlocks: List(Int),
   residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
@@ -595,7 +637,7 @@ fn loaded_after_rest(
         friendships:,
         daily_login: store.no_daily_login,
         taxi_nodes:,
-        generic_unlocks: [],
+        generic_unlocks:,
         residence:,
         rest_experience:,
         path_experience:,
@@ -869,6 +911,7 @@ pub fn loaded_residing(
     materials: [],
     friendships: [],
     taxi_nodes: [],
+    generic_unlocks: [],
     residence:,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -1224,6 +1267,7 @@ fn loaded_after_pools(
     materials: [],
     friendships: [],
     taxi_nodes:,
+    generic_unlocks: [],
     residence: None,
     rest_experience:,
     path_experience:,

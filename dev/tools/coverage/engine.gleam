@@ -10,6 +10,7 @@
 //// name.
 
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
@@ -269,9 +270,11 @@ const kill_set_gap =
 
 /// The quest reward engine: the `quest2RewardTypeId` column of Quest2Reward, the client's
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
-/// rewards (`0x140551ac0`). Items (type 1), reputation (type 2) and money (type 3, every
+/// rewards (`0x140551ac0`). A type is handled when `quest_reward_kind.is_read` says the turn-in
+/// reads it. Items (type 1), reputation (type 2) and money (type 3, every
 /// currency the CurrencyType table has a row for) are given by the turn-in
-/// (genesis_prime/character/quest/quest_turn_in). The turn-in saves an account currency (type 7,
+/// (genesis_prime/character/quest/quest_turn_in), as are tradeskill experience (type 4) and a new
+/// tradeskill (type 5) (genesis_prime/character/quest/quest_tradeskill_reward). The turn-in saves an account currency (type 7,
 /// every currency the AccountCurrencyType table has a row for) and does not tell the client, and
 /// a rotation essence (type 10) as the amount of the day's one essence of the server's pick, which the rotation of
 /// genesis_prime/character/reward/reward_rotation lists in the reward window.
@@ -291,8 +294,18 @@ fn quest_rewards() -> EngineDeclaration {
         })
       },
     ),
-    handled: Listed(ids: [1, 2, 3, 7, 10]),
+    handled: Decoded(is_read: quest_reward_kind.is_read),
     partial: [
+      Missing(
+        type_number: 4,
+        reason: "the experience of a tradeskill experience reward is added to the held entry with no cap, since no client code or table limits it (a marked guess); the turn-in is refused when a fixed row names a tradeskill the character holds no active entry of (0x140557000), and a choice row is left out, since the client never tests it and nothing says what choosing it gives",
+        fact_key: "Quest2Reward.quest2RewardTypeId.4",
+      ),
+      Missing(
+        type_number: 5,
+        reason: "a new tradeskill is learned as a trainer's window teaches it, naming no tradeskill to drop (a marked guess), so a tradeskill the book does not learn is left out with a log and the turn-in goes on; a choice row is left out",
+        fact_key: "Quest2Reward.quest2RewardTypeId.5",
+      ),
       reward_type(
         7,
         "an account currency reward is told to the client as the new total with 0 in both bonus words (0x967, and 0x966 on each list reply): no Signature or essence part is modelled, so the client's gain line never names one",
@@ -304,10 +317,7 @@ fn quest_rewards() -> EngineDeclaration {
     ],
     unread_rows: no_unread_rows,
     unread_starting_rows: no_unread_starting_rows,
-    missing: [
-      reward_type(4, "a tradeskill experience reward is not given"),
-      reward_type(5, "a new tradeskill is not given"),
-    ],
+    missing: [],
     starting_abilities: None,
   )
 }
