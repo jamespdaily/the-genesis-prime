@@ -698,7 +698,13 @@ fn rewarded(
     quest_account_currency_reward.rewarded(tables:, given:)
     |> quest_account_currency_reward.joined(essence: essence.changes)
   let reputation =
-    reputation_standing.rewarded(tables:, row:, given:, standings:)
+    reputation_standing.rewarded(
+      tables:,
+      row:,
+      given:,
+      standings:,
+      base_faction: asker.factions.base,
+    )
   let tradeskill_rewards =
     quest_tradeskill_reward.rewarded(tables:, given:, book: tradeskills)
   Ok(#(
@@ -1402,15 +1408,31 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the standing a faction starts at before any change: the client's value comes from a call no decode has read, so the server starts it at 0",
+      missing: "no limit on a standing: the client keeps none (`0x1403cab70`, `0x1403cae70`), so the server keeps none",
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the client's check of the faction before it gives a Quest2 column's reputation (an unread call on the player's reputation object, `0x140665c80`), which can hide the reward: the server gives the column for every faction",
+      missing: "the override standings of messages 0x8d7 (set) and 0x885 (remove), which the client reads before a stored standing: the server sends neither, so a column's listing and a level read only the held standing or the start standing; no table or client code names what triggers an override",
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "a limit on a standing and the levels it passes (ReputationLevel, ReputationBoundryWarning): the client's levels are not read, so the server keeps no limit; and a change for the faction of the player's own unit, which the client ignores, is sent as any other",
+      missing: "the communicator's condition code 8, a reputation condition on a quest row: the server does not read it, so a quest it gates is reported as unread",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "the client's current faction (unit word 0x118), which GetRewardData reads for a column's listing: the server holds only the base faction and takes it as the current faction, a marked guess",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "a saved row of a faction whose first gain started at 0 is kept as saved and not re-based to the client's start standing; only a first gain starts from the client's value",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "message 0x1a9, which shares 0x1a5's reader and whose handler the client's code does not show: the server sends none",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
+      missing: "a column of a faction whose Faction2 flags have bit 0, which the client does not list: the server's listing does not read the flags, and no column of the client's tables names such a faction",
     ),
     gap.Entry(
       area: "Quest turn-in",

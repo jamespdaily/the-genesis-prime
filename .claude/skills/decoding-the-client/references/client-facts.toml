@@ -15209,10 +15209,10 @@ grade = "fairly sure"
 gap = "Counted from the table by table_rows, with no client instruction cited for the counts; the client reads the type in the reward split of 0x140551ac0."
 
 ["0x140665c80"]
-statement = "Lua Quest:GetRewardData(): a table with arFixedRewards and arRewardChoices (each choice: idReward the Quest2Reward ID, eType its type; per-type fields itemReward, strFactionName, strTradeskill, tUnlockInfo, nAmount). Credits are a fixed entry with nAmount Quest2.reward_cashOverride when above 0, else trunc(0x1405542b0(conLevel, cashRewardMultiplier)), and no entry when 0. Reputation per nonzero faction2IdRewardReputation00/01 the player's reputation object accepts: rewardReputationOverride when above 0, else XpPerLevel[conLevel].baseRepRewardPerLevel x Quest2Difficulty.repRewardMultiplier, truncated, summed per faction, skipped when not above 0."
+statement = "Lua Quest:GetRewardData(): a table with arFixedRewards and arRewardChoices (each choice: idReward the Quest2Reward ID, eType its type; per-type fields itemReward, strFactionName, strTradeskill, tUnlockInfo, nAmount). Credits are a fixed entry with nAmount Quest2.reward_cashOverride when above 0, else trunc(0x1405542b0(conLevel, cashRewardMultiplier)), and no entry when 0. Reputation per nonzero faction2IdRewardReputation00/01 the client lists (record 0x140665c80.reputation_filter): rewardReputationOverride when above 0, else XpPerLevel[conLevel].baseRepRewardPerLevel x Quest2Difficulty.repRewardMultiplier, truncated, summed per faction, skipped when not above 0."
 proof = "Name pair at 0x140c5bc00: 0x140b2df78 'GetRewardData', 0x140665c80. Money: 0x140666545 mov edi,[rax+0x44]; 0x140666548 jg; 0x14066659f cashRewardMultiplier; 0x1406665a7 call 0x1405542b0; 0x1406665b2 jz skip. Reputation: 0x140667317 call [vtable+0x30] of unit+0x118; 0x140667322 override; 0x140667331 repRewardMultiplier; 0x140667346 baseRepRewardPerLevel. Saved C 0x140665c80.c (8eb22adb6de47956) lines 97, 196, 226, 384, 434, 1060."
 grade = "fairly sure"
-gap = "The money entry's eType and eCurrencyType values and the reputation object's slot 0x30 check are not read."
+gap = "The money entry's eType and eCurrencyType values are not read; the reputation listing is read in record 0x140665c80.reputation_filter."
 name = "LuaQuestGetRewardData"
 
 ["0x140665a90"]
@@ -18658,10 +18658,10 @@ proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-
 grade = "sure"
 
 ["0x1403cae70"]
-statement = "Handles message 0x1a5, a faction's standing change (faction id, float change). It does nothing when the id is the player's own faction or the change is 0. Otherwise it adds the change to the standing the player holds for the faction (a faction with no entry starts at the value a virtual call returns, not decoded) and stores it with no limit. When the Faction2 row exists, its flags lack bit 0 and the whole-number part of the standing moved, it shows the change as a chat line and a floater and raises ReputationLevel or ReputationBoundryWarning by a level lookup. It always raises ReputationChanged, triggers tutorial 0xc4 and refreshes the mentioned quests."
+statement = "Handles message 0x1a5, a faction's standing change (faction id, float change). It does nothing when the id is the player's own faction or the change is 0. Otherwise it adds the change to the standing the player holds for the faction (a faction with no entry starts at FactionStandingTo 0x140787690) and stores it with no limit. When the Faction2 row exists, its flags lack bit 0 and the whole-number part of the standing moved, it shows the change as a chat line and a floater and raises ReputationLevel or ReputationBoundryWarning by a level lookup. It always refreshes the mentioned quests; when it raises ReputationChanged and triggers tutorial 0xc4 is read in record 0x1403cae70.events."
 proof = "Saved C of 0x1403cae70 (client_trace.py 0x1403cae70): the early returns, the map lookup keyed by the faction id with the insert of start value plus change or the add into the entry, the Faction2 row lookup 0x1401ff120 and its flags test, the whole-number comparison of the standing before and after, the strings L\"%.1g\", L\"%.0f\", L\"delta\", L\"total\", \"FactionFloater\", \"USiSi\", \"ReputationChanged\", \"ReputationLevel\" and \"ReputationBoundryWarning\", the call of 0x1403cada0 and TriggerTutorial 0xc4. No clamp of the sum appears."
 grade = "fairly sure"
-gap = "The start value for a faction with no entry (a virtual call on the player's reputation object, not decoded) and the levels at which ReputationLevel and ReputationBoundryWarning are raised are not read."
+gap = "The levels at which ReputationLevel and ReputationBoundryWarning are raised are read in record 0x1403cae70.events; the start value is read in record 0x140787690."
 name = "HandleReputationChanged"
 
 ["0x1403cada0"]
@@ -24993,3 +24993,33 @@ statement = "Creature2 activationFlags bit 0x8000000 makes the client offer inte
 proof = "Saved C 0x140479560.c (hash b94a1e3e5c2b3902) lines 417 to 419: `if ((*(uint *)((longlong)param_1 + 0x2c) & 0x8000000) != 0) { *(undefined1 *)((longlong)param_1 + 0x30fc) = 1; }`, the byte being 0x1914 + 85 x 0x48; the unit's word 0x2c is activationFlags (record 0x140479560). The returns of the function before line 417 are at lines 49 to 78, 85 to 97 and the lock at 178 (`grep return` of the saved C; no return lies between lines 195 and 417, only forward gotos). InteractionLockedToPath 0x14046c6a0 (hash cc54e920d5411539) locks a unit whose uiFlags lacks 0x80 only when its type is 0x1e and its word 0x1b8 is not 3. SetAnimStatePrerequisiteState 0x14046c4d0 leaves word 0x1900 at 0 for a creature with both anim columns 0. Rows: `gleam run -m tools/table_rows -- Creature2 69721` (CreationTypeEnum 0, flags 17, uiFlags 0, activationFlags 134217728, questAnimStateId 0, prerequisiteIdAnimState 0)."
 grade = "fairly sure"
 gap = "The unit type the world database gives the dispenser's two spawns (20565 and 70363) was not read; the server stands every creature as type 0 or 13, neither 0x1e or 0x14. The tagged test 0x140482450 was not re-read for this row. Not run live."
+
+["0x140665c80.reputation_filter"]
+statement = "Quest:GetRewardData lists a reputation reward for faction2IdRewardReputation00/01 (Quest2 offsets 404, 408) only when the slot is not 0, the player unit has a current-faction object, FactionDispositionFromLevel (slot 0x30) toward the faction is not 0 (the player's level toward it is 3 or more, standing above -8000), the Quest2Difficulty row of quest2DifficultyId exists, the amount is above 0 (rewardReputationOverride at 412/416 when above 0, else XpPerLevel[conLevel].baseRepRewardPerLevel x repRewardMultiplier), and the Faction2 row exists with flags bit 0 clear. Amounts for the same faction are summed. All 2,755 reward slots in Quest2 name an existing Faction2 row with flags bit 0 clear."
+proof = "Saved C 0x140665c80.c (b94a1e3e5c2b3902) lines 917-1019: FUN_14022aec0(row+0x11c); loop over row+0x194, 2 slots; plVar7 = player unit +0x118; (**(*plVar7+0x30))(plVar7, id) != 0; fVar25 = row word +8 (0x19c); else difficulty +0xc times FUN_14024dfc0(row+0x10) +0x14; listing loop FUN_1401ff120 and (flags & 1) == 0 before strFactionName. Vtable 0x140b77da0 slot 0x30 = 0x140787830 (scratch py/vt.py on the exe bytes). Offsets: table_rows -- Quest2 --columns. Counts: scratch py/f2.py over table_rows -- Quest2 and -- Faction2."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. That the unit at game+0x78 is the player rests on other records."
+
+["0x140b77da0"]
+statement = "The faction object's method table: slot 0x10 installs the reputation lookup (seed_140787630), 0x18 the faction's id (FactionObjectId 0x140787640), 0x20 FactionStandingTo 0x140787690, 0x28 GetFactionLevelTo 0x140787760, 0x30 FactionDispositionFromLevel 0x140787830. It is the only table holding these functions; FindFaction's builder 0x140716fa0 and 0x140787660 set it."
+proof = "Exe bytes at 0x140b77da0: 0x1401ae170, 0x140787660, 0x140787630, 0x140787640, 0x140787690, 0x140787760, 0x140787830, 0x140787550 (scratch py/vt.py, client_pe.py). Saved C 0x140716fa0.c and 0x140787660.c store &PTR_seed_1401ae170_140b77da0."
+grade = "sure"
+
+["0x140787690"]
+name = "FactionStandingTo"
+statement = "The player's standing toward a faction (float): with a reputation lookup installed, the lookup's value for the faction; else, for the faction and each parent in turn, the threshold of the first Faction2Relationship level (ReputationLevelThreshold); else 32000 when the faction is the object's own; else 0. A faction with no registry entry gives 0. HandleReputationChanged uses it as the start standing of a faction with no entry."
+proof = "Saved C 0x140787690.c (b94a1e3e5c2b3902): FindFactionEntry, param_1[3]/[4] callback, FindFactionRelationship, ReputationLevelThreshold, slot 0x18 compare, DAT_140b7a1a0 (32000.0). Slot 0x20 of 0x140b77da0. Called at 0x1403cae70.c (73a2c399c3faf4ef) line 85 on unit+0x110."
+grade = "fairly sure"
+gap = "The callback is read only at the first entry (no parent walk), unlike GetFactionLevelTo."
+
+["0x1403cae70.events"]
+statement = "Reads the raises of record 0x1403cae70 in full. After storing the standing, HandleReputationChanged shows nothing and raises no ReputationChanged, tutorial 0xc4 or note when the Faction2 row is missing, its flags have bit 0, its name text is 0, or the whole-number part of the standing did not move. Otherwise it shows the floater, raises ReputationLevel (new level's name) when the level changed, or ReputationBoundryWarning (next level's name) when a positive change crosses the level's warning mark: level 1 -20000, 2 -10000, 3 -5000, 4 -2500, 5 1000, 6 3500, 7 7000, 8 14000, 9 28000, 0 and 10 none; then notes the faction and raises ReputationChanged. It always refreshes the mentioned quests. A missing player unit returns 0x80004005."
+proof = "Saved C 0x1403cae70.c (73a2c399c3faf4ef): line 52, lines 96-98 goto LAB_1403cb661 past the raises; lines 283-310 ReputationToLevel before and after, FUN_1407a2aa0, FUN_140616130; LAB_1403cb661 RefreshMentionedQuests. Warning marks: exe bytes at 0x140c4dd08..0x140c4e588 (.data, scratch py/rd.py)."
+grade = "fairly sure"
+gap = "Read from the saved C, not run live."
+
+["0x140616130"]
+name = "ReputationLevelName"
+statement = "A reputation level's name, levels 0 to 10: texts 12345 to 12355, Reviled, Hated, Shunned, Disliked, Wary, Neutral, Liked, Accepted, Popular, Esteemed, Beloved; above 10 none."
+proof = "llvm-objdump: 0x140616130 cmp ecx, 0xa; 0x140616133 ja 0x1406161bd; 0x14061614f mov edx, 0x3039; 0x140616159 mov edx, 0x303a; 0x14061618b mov edx, 0x303f. Saved C 0x140616130.c (8eb22adb6de47956): GetLocalizedText 0x3039..0x3043. client_files.py text 12345..12355."
+grade = "sure"
