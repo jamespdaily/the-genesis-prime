@@ -26,11 +26,15 @@
 import genesis_prime/character/quest/quest.{
   type Verdict, Acceptable, Asker, Refused,
 }
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/quest/periodic_offers
+import gleam/dict
 import gleam/list
+import gleam/result
 import support/character_tables
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
@@ -273,4 +277,34 @@ pub fn a_quest_with_a_weight_of_zero_is_refused_and_one_in_no_group_row_joins_th
   assert answer(tables: weightless, quest: 1857, holding: [])
     == Refused(code: 16)
     as "a quest of weight 0 joins no group, though group 1 offers all"
+}
+
+pub fn a_quest_done_in_the_period_that_the_roll_does_not_offer_counts_none_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Group 29 holds five quests and offers one; its limit is 1. The client counts the
+  // quests done among the ones the roll offers (`0x140489aa0` refills the offers with
+  // the new roll only), so a quest done that the roll leaves out holds none of the limit.
+  let members = [9713, 9714, 9715, 9741, 1857]
+  use tables <- fixture_tables.changes(
+    edits: group_29(offered: 1, max: 1, with: [9714, 9715, 9741, 1857]),
+  )
+  let tree = periodic_offers.tree(tables:)
+  let reset_time =
+    quest_log.told_reset(log: quest_entry_support.log_at_entry(rows: []))
+  let assert [offered] =
+    periodic_offers.roll(tree:, reset_time:).quests
+    |> dict.get(29)
+    |> result.unwrap([])
+    as "group 29 offers exactly one quest"
+  let assert [left_out, ..] = list.filter(members, fn(id) { id != offered })
+  assert answer(tables:, quest: offered, holding: [
+      quest_support.completed(quest_id: left_out, at: 1_745_488_800),
+    ])
+    == Acceptable
+    as "a quest done that the roll does not offer takes none of the limit of 1"
+  assert answer(tables:, quest: offered, holding: [
+      quest_support.completed(quest_id: offered, at: 1_745_488_800),
+    ])
+    == Refused(code: 16)
+    as "the offered quest done itself is refused"
 }

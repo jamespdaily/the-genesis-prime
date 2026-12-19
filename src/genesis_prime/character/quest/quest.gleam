@@ -940,52 +940,39 @@ fn periodic(
         Error(error) -> Error(Broken(error))
         Ok(group) -> {
           let tree = periodic_offers.tree(tables:)
-          case dict.get(tree.groups, group.id) {
-            Error(Nil) -> Error(Broken(NoPeriodicGroupRow(group_id: group.id)))
-            Ok(node) -> {
-              let offered =
-                periodic_offers.roll(
-                  tree:,
-                  reset_time: quest_log.told_reset(log: asker.log),
-                ).quests
-                |> dict.get(group.id)
-                |> result.unwrap([])
-              let accepted =
-                list.count(offered, fn(id) {
-                  list.contains(
-                    [1, 2],
-                    quest_log.stored_state(log: asker.log, quest_id: id),
-                  )
-                })
-              let done =
-                list.count(node.children, fn(child) {
-                  quest_log.done_in_period(
-                    log: asker.log,
-                    quest_id: child.id,
-                    tables:,
-                  )
-                })
-              let id = quest2.id(quest).value
-              let held =
-                list.contains(
-                  [1, 2],
-                  quest_log.stored_state(log: asker.log, quest_id: id),
-                )
-                || quest_log.done_in_period(
-                  log: asker.log,
-                  quest_id: id,
-                  tables:,
-                )
-              refuse_unless(
-                allowed: list.contains(offered, id)
-                && !held
-                && {
-                  group.max_periodic_quests_allowed == all_offered
-                  || accepted + done < group.max_periodic_quests_allowed
-                },
+          let offered =
+            periodic_offers.roll(
+              tree:,
+              reset_time: quest_log.told_reset(log: asker.log),
+            ).quests
+            |> dict.get(group.id)
+            |> result.unwrap([])
+          let accepted =
+            list.count(offered, fn(id) {
+              list.contains(
+                [1, 2],
+                quest_log.stored_state(log: asker.log, quest_id: id),
               )
-            }
-          }
+            })
+          let done =
+            list.count(offered, fn(id) {
+              quest_log.done_in_period(log: asker.log, quest_id: id, tables:)
+            })
+          let id = quest2.id(quest).value
+          let held =
+            list.contains(
+              [1, 2],
+              quest_log.stored_state(log: asker.log, quest_id: id),
+            )
+            || quest_log.done_in_period(log: asker.log, quest_id: id, tables:)
+          refuse_unless(
+            allowed: list.contains(offered, id)
+            && !held
+            && {
+              group.max_periodic_quests_allowed == all_offered
+              || accepted + done < group.max_periodic_quests_allowed
+            },
+          )
         }
       }
   }
