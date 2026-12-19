@@ -208,7 +208,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Currency",
-      missing: "the part of a gain that came from Signature: the notice carries 0 for it, because no premium bonus is modelled, so the client never prints the Signature line",
+      missing: "the part of a gain that came from Signature: the notice carries 0 for it, which is right while the server does not send the player's reward property 39 (AccountCurrency) and gives no premium bonus, since the Signature word changes only the client's chat line, so the client prints no Signature line",
     ),
   ]
 }

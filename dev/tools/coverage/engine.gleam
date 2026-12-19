@@ -14,9 +14,11 @@ import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/prerequisite
-import genesis_prime/data/table/quest2_reward
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
@@ -36,6 +38,7 @@ import simplifile
 import tools/coverage/effect_row
 import tools/coverage/sent_message
 import tools/coverage/starting_ability
+import tools/coverage/type_count
 import tools/message_generator
 import tools/message_schema
 
@@ -296,7 +299,10 @@ const kill_set_gap =
 /// The quest reward engine: the `quest2RewardTypeId` column of Quest2Reward, the client's
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
 /// rewards (`0x140551ac0`). A type is handled when `quest_reward_kind.is_read` says the turn-in
-/// reads it. Items (type 1), reputation (type 2) and money (type 3, every
+/// reads it. Only the rows the client reaches are counted: it attaches each row to the quest
+/// object of its quest2Id and skips a row whose quest2Id has no Quest2 row with no error
+/// (`0x1405a7c90.rewards`), so those rows are named in one line of the checklist and left
+/// out of every count. Items (type 1), reputation (type 2) and money (type 3, every
 /// currency the CurrencyType table has a row for) are given by the turn-in
 /// (genesis_prime/character/quest/quest_turn_in), as are tradeskill experience (type 4) and a new
 /// tradeskill (type 5) (genesis_prime/character/quest/quest_tradeskill_reward). The turn-in saves an account currency (type 7,
@@ -314,9 +320,8 @@ fn quest_rewards() -> EngineDeclaration {
       columns: ["quest2RewardTypeId"],
       evidence: "the client's column name in Quest2Reward.tbl (game_table.schema); the client reads the type in the reward split of 0x140551ac0",
       values: fn(tables) {
-        list.map(quest2_reward.all(tables), fn(row) {
-          row.quest2_reward_type_id
-        })
+        let #(reached, _) = split_by_quest_row(tables)
+        list.map(reached, fn(row) { row.quest2_reward_type_id })
       },
     ),
     handled: Decoded(is_read: quest_reward_kind.is_read),
@@ -333,7 +338,7 @@ fn quest_rewards() -> EngineDeclaration {
       ),
       reward_type(
         7,
-        "an account currency reward is told to the client as the new total with 0 in both bonus words (0x967, and 0x966 on each list reply): no Signature or essence part is modelled, so the client's gain line never names one",
+        "an account currency reward is told to the client as the new total with 0 in both bonus words (0x967, and 0x966 on each list reply): 0 is right while the server does not send the player's reward property 39 (AccountCurrency), the only source of an essence bonus, and the Signature word changes only the client's chat line, so the client names no part",
       ),
       reward_type(
         10,
@@ -341,11 +346,44 @@ fn quest_rewards() -> EngineDeclaration {
       ),
     ],
     unread_rows: no_unread_rows,
-    unreachable_rows: no_unreachable_rows,
+    unreachable_rows: unreachable_reward_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: None,
   )
+}
+
+/// The rows of Quest2Reward the client reaches and the rows it does not: the client skips a
+/// row whose quest2Id has no quest object (`0x1405a7c90.rewards`), and a quest object exists
+/// for each Quest2 row (which Quest2 rows the client refuses to build is not read).
+fn split_by_quest_row(
+  tables: store.Tables,
+) -> #(List(Quest2Reward), List(Quest2Reward)) {
+  list.partition(quest2_reward.all(tables), fn(row) {
+    result.is_ok(quest2.get(tables:, id: Quest2Id(row.quest2_id)))
+  })
+}
+
+/// The rows of Quest2Reward whose quest2Id no Quest2 row has, by type and by quest id.
+fn unreachable_reward_rows(tables: store.Tables) -> Option(Unreachable) {
+  let #(_, skipped) = split_by_quest_row(tables)
+  case skipped {
+    [] -> None
+    _ ->
+      Some(Unreachable(
+        reason: "no Quest2 row",
+        fact_key: "0x1405a7c90.rewards",
+        by_type: type_count.count(
+          values: list.map(skipped, fn(row) { row.quest2_reward_type_id }),
+          zero: type_count.ATypeLikeAnyOther,
+        ).types
+          |> list.map(fn(line) { #(line.type_number, line.rows) })
+          |> list.sort(fn(a, b) { int.compare(a.0, b.0) }),
+        owner_ids: list.map(skipped, fn(row) { row.quest2_id })
+          |> list.unique
+          |> list.sort(int.compare),
+      ))
+  }
 }
 
 /// How many rows of each effect type the plan does not read, by the plan's own decision

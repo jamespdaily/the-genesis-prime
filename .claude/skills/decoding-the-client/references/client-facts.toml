@@ -21595,7 +21595,8 @@ gap = "Both bits are read from Ghidra's decompile; the readers were searched onl
 ["AccountItem.currency_grant_rows"]
 statement = "AccountItem rows 85, 2764, 2765, 2766 and 2767 each grant 1 of one account currency and nothing else: row 85 gives 1 of AccountCurrencyType 6 (OmniBits, flags 0), rows 2764 to 2767 give 1 of 15, 16, 17 and 18 (the red, blue, green and purple essences, flags 1: cannot be gifted). They are the rows AccountCurrencyType 6 and 15 to 18 name in accountItemId. The quest loader keeps a type 7 Quest2Reward row only when its currency names an AccountItem row, so all ten type 7 rows (currencies 6 and 15 to 18) are kept; currencies 1, 2 and 4 have accountItemId 0, and a type 7 reward of one of them would be dropped (no quest pays them)."
 proof = "gleam run -m tools/table_rows -- AccountItem 85 2764 2765 2766 2767 (item2Id 0, entitlementId 0, accountCurrencyEnum 6 / 15 / 16 / 17 / 18, accountCurrencyAmount 1; flags 0 on 85, 1 on the rest); gleam run -m tools/table_rows -- AccountCurrencyType 6 15 16 17 18 (accountItemId 85, 2764 to 2767; icons OmniBit, Essence_Red, _Blue, _Green, _Purple) and AccountCurrencyType 1 2 4 (accountItemId 0); --columns gives accountItemId at offset 16. Flags bit 0: record AccountItem.flags. The keep check: record 0x1405a7c90.rewards. Checked over the whole client table by test/character/quest/quest_account_currency_reward_test.gleam (every_type_7_row_names_a_currency_with_an_account_item_row_test)."
-grade = "sure"
+grade = "fairly sure"
+gap = "The keep rule is read from the saved C of 0x1405a7c90 only (record 0x1405a7c90.rewards), not from the listing; the table rows themselves are exact."
 
 ["AccountItem.entitlementScopeEnum"]
 statement = "Where an AccountItem's entitlement is counted: 2 the account, any other value the character. No reader tells 1 from 0. Counts: 0 on 2,121 rows, 1 on 48 (2 of them with an entitlement), 2 on 50."
