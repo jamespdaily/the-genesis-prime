@@ -2992,6 +2992,9 @@ fn condition_decided(
     // The server holds no public event, so every objective counts 0, whoever the unit is; the
     // value is compared as an unsigned 32-bit number by the six comparisons, any other code
     // being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
+    // A marked guess: the public event manager exists in every session. The client's record
+    // says the check fails when the manager is absent; if it is absent in some sessions, the
+    // conditions that pass here fail there.
     ObjectiveCount(relation:, value:, ..) -> #(
       rolls,
       verdict_of(compare(relation:, measured: 0, value:)),
@@ -3625,7 +3628,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a public event (types 117, 118 and 123): the server holds no public event, so none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123)",
+      missing: "a public event (types 117, 118 and 123): the server holds no public event, so none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",

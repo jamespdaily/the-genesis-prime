@@ -8,7 +8,7 @@
 ////   any other code false. The units are not read.
 //// - The server holds no public event, so every objective counts 0 (a marked guess, the same
 ////   stand-in as types 117 and 118), and the public event manager exists in every session
-////   (a marked guess, read from the client's start-up and not yet recorded). The rows:
+////   (a marked guess, read from the client's start-up and absent from the client facts). The rows:
 ////   Prerequisite 12836 (comparison 4, objective 952, value 1), 37856 and 37855 (comparison
 ////   3, objectives 4864 and 4865, value 0) and 24643 (flags 1: objective 565 equal to 2 or
 ////   to 4).
