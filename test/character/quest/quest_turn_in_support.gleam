@@ -16,8 +16,9 @@ import genesis_prime/character/quest/quest_turn_in.{type Taken}
 import genesis_prime/character/reputation_standing
 import genesis_prime/character/vendor/vendor_trade.{type Effect}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
-import genesis_prime/data/table/id.{RaceId}
+import genesis_prime/data/table/id.{Quest2Id, RaceId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward, Quest2Reward}
 import genesis_prime/platform/store/store.{type HeldItem, type QuestRow}
 import genesis_prime/shared/quest/prerequisite.{type Factions, Factions}
@@ -30,6 +31,7 @@ import gleam/list
 import gleam/set.{type Set}
 import shared/quest/prerequisite_support
 import support/character_intent_support
+import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -64,6 +66,8 @@ pub type Scene {
     other_currencies: List(store.HeldCurrency),
     reputations: List(store.HeldReputation),
     tradeskills: List(store.HeldTradeskill),
+    reward_tracks: List(store.HeldRewardTrack),
+    entry_tables: table_store.Tables,
     picture: shown.Picture,
     proficiencies: Int,
     logged: Set(String),
@@ -76,13 +80,19 @@ pub type Scene {
   )
 }
 
-/// A turn-in of quest `quest_id` that the log holds Achieved, with reward id 0.
+/// A turn-in of quest `quest_id` that the log holds Achieved, with reward id 0, the player holding
+/// no reward track row and the log read on the fixture tables (`entry_tables`).
 pub fn scene(quest_id quest_id: Int) -> Scene {
+  scene_holding(quest_id:, log: [achieved(quest_id:)])
+}
+
+/// `scene` with this log, for a quest the fixture's own `achieved` row cannot be built for.
+fn scene_holding(quest_id quest_id: Int, log log: List(QuestRow)) -> Scene {
   Scene(
     quest_id:,
     reward_id: 0,
     by_communicator: 0,
-    log: [achieved(quest_id:)],
+    log:,
     items: [],
     level: 1,
     experience: 0,
@@ -91,6 +101,8 @@ pub fn scene(quest_id quest_id: Int) -> Scene {
     other_currencies: [],
     reputations: [],
     tradeskills: [],
+    reward_tracks: [],
+    entry_tables: character_tables.shared(),
     picture: quest_walker_support.walker(gap: 1.0, alive: True, hostile: False),
     proficiencies: 0,
     logged: set.new(),
@@ -100,6 +112,59 @@ pub fn scene(quest_id quest_id: Int) -> Scene {
     race_id: 3,
     factions: Factions(current: 167, base: 167),
     life: player_life_support.alive(),
+  )
+}
+
+/// A turn-in of the contract `quest_id` with the Protostar Contract Dispenser (Creature2 69721)
+/// `gap` meters from the player's edge, alive and not Hostile.
+pub fn at_dispenser(quest_id quest_id: Int, gap gap: Float) -> Scene {
+  at_the_dispenser(scene: scene(quest_id:), gap:)
+}
+
+fn at_the_dispenser(scene scene: Scene, gap gap: Float) -> Scene {
+  Scene(
+    ..scene,
+    picture: quest_walker_support.creature(
+      creature_id: 69_721,
+      gap:,
+      alive: True,
+      hostile: False,
+    ),
+  )
+}
+
+/// The same turn-in on these tables, which hold the quest the fixture may lack: the log row is
+/// Achieved with every objective of the table's Quest2 row done, and the log is read on them.
+pub fn at_dispenser_in(
+  quest_id quest_id: Int,
+  tables tables: table_store.Tables,
+) -> Scene {
+  let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest_id))
+    as "the tables hold the quest"
+  let objectives =
+    list.count(
+      [
+        row.objective0,
+        row.objective01,
+        row.objective02,
+        row.objective03,
+        row.objective04,
+        row.objective05,
+      ],
+      fn(objective) { objective != 0 },
+    )
+  let held =
+    quest_support.active(
+      quest_id:,
+      state: 2,
+      placeholder: 0,
+      tracked: False,
+      done_mask: int.bitwise_shift_left(1, objectives) - 1,
+      progress: list.repeat(1, objectives),
+    )
+  Scene(
+    ..at_the_dispenser(scene: scene_holding(quest_id:, log: [held]), gap: 1.0),
+    entry_tables: tables,
   )
 }
 
@@ -183,6 +248,7 @@ pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
     currencies: held_currencies(scene:),
     standings: reputation_standing.from_held(held: scene.reputations),
     tradeskills: scene.tradeskills,
+    reward_tracks: scene.reward_tracks,
     wearer: wearer(scene:),
     tables:,
     unix_seconds:,
@@ -204,7 +270,10 @@ pub fn asker(scene scene: Scene) -> Asker {
       race_id: scene.race_id,
     ),
     factions: scene.factions,
-    log: quest_entry_support.log_at_entry(rows: scene.log),
+    log: quest_entry_support.log_at_entry_on(
+      rows: scene.log,
+      tables: scene.entry_tables,
+    ),
     standings: reputation_standing.from_held(held: scene.reputations),
     checker: prerequisite.Checker(
       ..prerequisite_support.empty_checker(),

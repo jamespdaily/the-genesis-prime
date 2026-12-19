@@ -155,6 +155,14 @@ pub fn has_flag(flags flags: Int, flag flag: Int) -> Bool {
   int.bitwise_and(flags, flag) != 0
 }
 
+/// The Quest2 flag of a contract.
+pub const contract_flag = 0x80000
+
+/// Whether the quest is a contract (Quest2 flag 0x80000).
+pub fn is_contract(quest quest: Quest2) -> Bool {
+  has_flag(flags: quest.flags, flag: contract_flag)
+}
+
 /// Whether every objective of the quest without flag 0x20 is done, as `done` says for
 /// its index (`0x1405fbc40`); a quest with no objectives is.
 pub fn every_objective_is_done(

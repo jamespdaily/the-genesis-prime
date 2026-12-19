@@ -108,8 +108,15 @@ pub fn plain() -> List(Int) {
 /// The log of these rows, each held to what the client would take
 /// (`quest_log.from_rows`).
 pub fn log_of(rows rows: List(QuestRow)) -> QuestLog {
-  let assert Ok(log) =
-    quest_log.from_rows(rows:, tables: character_tables.shared())
+  log_of_on(rows:, tables: character_tables.shared())
+}
+
+/// The log of these rows, held to what the client would take on these tables.
+pub fn log_of_on(
+  rows rows: List(QuestRow),
+  tables tables: table_store.Tables,
+) -> QuestLog {
+  let assert Ok(log) = quest_log.from_rows(rows:, tables:)
     as "the rows are ones the client takes"
   log
 }
