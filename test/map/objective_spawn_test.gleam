@@ -3642,6 +3642,29 @@ fn received_by(tables tables: store.Tables, creature creature: Int) -> Int {
   list.length(creature_quest.distinct_received_quest_ids(row))
 }
 
+/// Whether a talk (3), use (12) or choice (23) objective names the creature: its data, or the
+/// creatures its group lists.
+fn named_by_a_step(
+  tables tables: store.Tables,
+  creature creature: Int,
+) -> Bool {
+  list.any(quest_objective.all(tables), fn(objective) {
+    case objective.type_ {
+      3 | 12 -> objective.data == creature
+      23 ->
+        case objective_kind.used_group(objective_kind.of_row(objective)) {
+          Ok(group) ->
+            list.contains(
+              target_group.listed_creatures(tables:, group: group.value),
+              creature,
+            )
+          Error(Nil) -> False
+        }
+      _ -> False
+    }
+  })
+}
+
 /// The key a stand has whatever else is stored: its world, creature and place.
 fn stand_key(row row: Row) -> #(Int, Int, Float, Float) {
   #(row.world_id, row.creature_id, row.x, row.z)
@@ -3654,7 +3677,7 @@ pub fn a_receiver_whose_circle_world_holds_stored_spawns_stands_there_test() -> 
   // -884.20428, -2336.36914), radius 1, facing (0, 0, 0, 1). Creature2 17946 is the one creature
   // whose questIdReceive holds 4961, and 4961 is the only one of its three quest ids that
   // Quest2 has a row of. QuestObjective 4470 is type 12 of Creature2 11070 at WorldLocation2
-  // 12155 in world 426: a use objective, which stays in the training world.
+  // 12155 in world 426: a use objective, whose creature stands there too.
   let placed = collect.placed_in(tables:, worlds: [world, 426, 51])
   let circle = the_marker_of(tables:, marker_id: 13_029)
   let assert [row] = stood_in(placed:, creature: 17_946, world_id: 51)
@@ -3672,12 +3695,14 @@ pub fn a_receiver_whose_circle_world_holds_stored_spawns_stands_there_test() -> 
     2.0 *. maths.atan2(circle.facing1, circle.facing3),
   )
     as "facing as the circle's quaternion"
-  assert stood(placed:, creature: 11_070) == []
-    as "a use objective outside the training world still has no stand"
+  assert list.length(stood_in(placed:, creature: 11_070, world_id: 426)) == 4
+    as "the use objective's creature stands in world 426, at its four circles"
   assert list.all(placed.stand_rows, fn(row: Row) {
-    row.world_id == world || received_by(tables:, creature: row.creature_id) > 0
+    row.world_id == world
+    || received_by(tables:, creature: row.creature_id) > 0
+    || named_by_a_step(tables:, creature: row.creature_id)
   })
-    as "every stand outside World 3460 is a creature that receives a quest"
+    as "every stand outside World 3460 is a creature that receives a quest or a talk, use or choice step names"
 }
 
 pub fn a_receiver_whose_circle_world_holds_no_stored_spawn_is_reported_not_placed_test() -> Nil {
@@ -4103,7 +4128,7 @@ pub fn the_receiver_block_follows_the_collects_and_no_placed_id_moves_test() -> 
   }
   assert numbers_of(before.rows) == in_world(after.rows)
     && numbers_of(before.click_rows) == in_world(after.click_rows)
-    && numbers_of(before.stand_rows) == in_world(after.stand_rows)
+    && in_world(before.stand_rows) == in_world(after.stand_rows)
     as "no kill, click or stand row of World 3460 takes another id for the receivers"
   // A receiver's id is the client tables' alone: holding fewer worlds, or a stored row of one
   // receiver, leaves every other receiver's id where it was.
@@ -4113,13 +4138,18 @@ pub fn the_receiver_block_follows_the_collects_and_no_placed_id_moves_test() -> 
     |> dict.from_list
   }
   let all_ids = ids_of(after)
-  let some =
-    place(collect.holding_spawns_in(tables:, worlds: [world, 22, 51, 1387]))
+  let some_worlds = [world, 22, 51, 1387]
+  let some = place(collect.holding_spawns_in(tables:, worlds: some_worlds))
   let held_back = ids_of(some)
   assert dict.size(held_back) > 0 && dict.size(held_back) < dict.size(all_ids)
     as "fewer worlds place fewer receivers"
+  // A talk or use creature a stored row of it serves in a world `all` holds and `some` does not
+  // (World 426) stands in `some` only.
   assert list.all(dict.to_list(held_back), fn(entry) {
-    dict.get(all_ids, entry.0) == Ok(entry.1)
+    case dict.get(all_ids, entry.0) {
+      Ok(id) -> id == entry.1
+      Error(Nil) -> !list.contains(some_worlds, entry.0.0)
+    }
   })
     as "the receivers of the worlds both hold keep their ids"
   let served =
@@ -4246,8 +4276,10 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
   })
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
-  assert list.length(computed) == 252
-    as "252 stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
+  // The receivers' 252 stands are the count before the talk, use and choice stands beyond the
+  // training world were placed; the 618 more are those stands, measured from the real tables.
+  assert list.length(computed) == 252 + 618
+    as "252 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {
@@ -4725,7 +4757,7 @@ pub fn collect_placement_ids_follow_every_kill_click_and_stand_id_test() -> Nil 
     == in_world(
       list.filter(after.click_rows, fn(row: Row) { !is_collect(row) }),
     )
-    && numbers_of(before.stand_rows) == in_world(after.stand_rows)
+    && in_world(before.stand_rows) == in_world(after.stand_rows)
     as "no kill, click or stand row of World 3460 takes another id for the collect rows"
 }
 

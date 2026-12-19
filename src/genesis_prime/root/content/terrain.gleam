@@ -5,7 +5,7 @@
 ////
 //// ```
 //// content.load ─▶ spawn rows ─▶ terrain.square_of ─▶ the squares each World row needs
-////              ─▶ + the squares of the receiver circles the placement stands a creature at
+////              ─▶ + the squares of the circles the placement stands a creature at
 ////              ─▶ read(asset, squares) once per asset ─▶ Ground (every file of the asset)
 ////              ─▶ each needed square has its file, or a refusal ─▶ put(key, grounds)
 //// a map's start ─▶ world(key, its world id) ─▶ Ground: no copy of the files
@@ -17,10 +17,12 @@
 ////   folder cannot read ends the read; a file not ending `.heights` is not read.
 //// - **The squares.** Every row of the `spawn` table needs the file of its square; a
 ////   neighbour's file is read when the folder holds it and is not needed. A World row
-////   with no spawn needs none and holds an empty ground. The square of a receiver circle
-////   the placement stands a creature at (`objective_spawn.receiver_circles`) is asked of
-////   the reader too, in a world that holds a spawn, but is not needed: a circle whose file
-////   does not exist is no refusal, and its creature stands at the circle's own height.
+////   with no spawn and no circle needs none and holds an empty ground. The square of a
+////   circle the placement stands a creature at beyond the training world, a receiver's or a
+////   talk, use or choice creature's (`objective_spawn.stand_circles`), is asked of the
+////   reader too, in any world, but is not needed: a circle whose file does not exist is no
+////   refusal, and its creature stands at the circle's own height. A world with circles and
+////   no spawn holds what the read gives, or an empty ground when its asset cannot be read.
 //// - **The term.** One `Ground` for each row of the client's World table, as the spawns'
 ////   terms are, so a reader of a world with no term is a bug and crashes. Worlds that
 ////   share an asset share its files' binaries, which live off the heap: a term holds
@@ -150,17 +152,18 @@ pub fn grounds(
   read read: Reader,
 ) -> Result(Dict(Int, Ground), List(Refusal)) {
   let needed = squares_needed(rows)
-  let circles = receiver_squares(tables:, rows:)
+  let circles = circle_squares(tables:, rows:)
   let worlds = world.all(tables)
   let by_asset =
     list.fold(worlds, dict.new(), fn(by_asset, world) {
-      case dict.get(needed, world.id) {
-        Ok(squares) ->
+      case dict.get(needed, world.id), dict.get(circles, world.id) {
+        Error(Nil), Error(Nil) -> by_asset
+        held_needed, held_circles ->
           dict.upsert(by_asset, asset(world:), fn(held) {
-            set.union(option.unwrap(held, set.new()), squares)
-            |> set.union(result.unwrap(dict.get(circles, world.id), set.new()))
+            option.unwrap(held, set.new())
+            |> set.union(result.unwrap(held_needed, set.new()))
+            |> set.union(result.unwrap(held_circles, set.new()))
           })
-        Error(Nil) -> by_asset
       }
     })
   let reads =
@@ -170,7 +173,7 @@ pub fn grounds(
   let results =
     list.map(worlds, fn(world) {
       case dict.get(needed, world.id) {
-        Error(Nil) -> #(world.id, Ok(terrain.empty()))
+        Error(Nil) -> #(world.id, Ok(circle_ground(world:, reads:)))
         Ok(squares) -> #(world.id, ground_of(world:, squares:, reads:))
       }
     })
@@ -187,19 +190,32 @@ pub fn grounds(
   }
 }
 
+/// The ground of a world no spawn stands in: what the asset's read holds, for the squares of
+/// the circles the placement stands a creature at, and an empty ground when the world has no
+/// circle, the asset was not read or the read failed. No circle's square is needed.
+fn circle_ground(
+  world world: World,
+  reads reads: Dict(String, Result(Ground, ReadError)),
+) -> Ground {
+  case dict.get(reads, asset(world:)) {
+    Ok(Ok(ground)) -> ground
+    Ok(Error(_)) | Error(Nil) -> terrain.empty()
+  }
+}
+
 /// The squares each world's spawns stand in; a spawn outside the world is the spawn
 /// selection's refusal, not the ground's.
 fn squares_needed(rows: List(Row)) -> Dict(Int, Set(#(Int, Int))) {
   squares_of(list.map(rows, fn(row) { #(row.world_id, row.x, row.z) }))
 }
 
-/// The squares of the receiver circles the placement stands a creature at, by world: asked of
-/// the reader, never needed.
-fn receiver_squares(
+/// The squares of the circles the placement stands a creature at beyond the training world,
+/// by world: asked of the reader, never needed.
+fn circle_squares(
   tables tables: store.Tables,
   rows rows: List(Row),
 ) -> Dict(Int, Set(#(Int, Int))) {
-  squares_of(objective_spawn.receiver_circles(tables:, stored: rows))
+  squares_of(objective_spawn.stand_circles(tables:, stored: rows))
 }
 
 /// The squares of these places (world, x, z), by world; a place outside the world has none.

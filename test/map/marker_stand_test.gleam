@@ -642,7 +642,8 @@ pub fn checklist_objectives_of_types_14_18_and_10_place_nothing_and_are_named_in
     as "the gaps name the checklist types that place nothing"
 }
 
-/// Whether the creature stands in the world, or a stored row of it is there.
+/// Whether the creature stands in the world as a row of any kind (a click or collect row of
+/// the same creature at the same marker serves a step), or a stored row of it is there.
 fn served_in(
   placed placed: Placed,
   held held: set.Set(#(Int, Int)),
@@ -650,8 +651,8 @@ fn served_in(
   world_id world_id: Int,
 ) -> Bool {
   set.contains(held, #(world_id, creature_id))
-  || list.any(stood(placed:, creature: creature_id), fn(row) {
-    row.world_id == world_id
+  || list.any(objective_spawn.rows_of(placed), fn(row) {
+    row.creature_id == creature_id && row.world_id == world_id
   })
 }
 
@@ -689,8 +690,8 @@ pub fn the_fixtures_talk_and_use_steps_beyond_the_training_world_each_stand_or_n
   list.each(steps, fn(step) {
     let #(objective_id, creature_id, circle) = step
     let stands =
-      list.any(stood(placed:, creature: creature_id), fn(row) {
-        row.world_id == circle.world_id
+      list.any(objective_spawn.rows_of(placed), fn(row) {
+        row.creature_id == creature_id && row.world_id == circle.world_id
       })
     let named =
       list.any(placed.stand_skipped, fn(skip) {
