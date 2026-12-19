@@ -46,6 +46,8 @@ pub fn every_group_node_of_the_shipped_tables_builds_with_its_quests_in_row_orde
     == #(85, 67, 47)
     as "the shipped rows"
   let tree = periodic_offers.tree(tables:)
+  assert Ok(tree) == periodic_offers.build(tables)
+    as "the tree the load derived is the tree the rows build"
   assert dict.size(tree.groups) == 85
     && dict.size(tree.sets) == 67
     && list.length(tree.categories) == 47
@@ -213,7 +215,7 @@ pub fn each_roll_over_a_year_of_daily_reset_times_offers_each_group_its_column_c
 }
 
 pub fn offered_in_a_group_equals_the_walk_of_every_node_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tree = periodic_offers.tree(tables: client_tables.shared())
   // 0x1404895e0: a node's draw depends only on its id, children, weights, offered count and
@@ -232,7 +234,7 @@ pub fn offered_in_a_group_equals_the_walk_of_every_node_test() -> Nil {
 }
 
 pub fn a_group_with_no_set_row_or_a_set_with_no_category_row_fails_the_load_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // The fixture's group 29 is in set 20, which is in category 18.
   let derivations = [periodic_offers.derivation()]
   let assert Ok(rows) =

@@ -3,12 +3,16 @@
 
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/periodic_quest_group
+import genesis_prime/data/table/periodic_quest_set
+import genesis_prime/data/table/periodic_quest_set_category
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/shared/mersenne_twister
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option
+import gleam/result
 
 /// One child of a node: its id and its weight.
 pub type Child {
@@ -132,11 +136,35 @@ fn pick_left(
 const tree_key: table_store.DerivedKey(Tree) =
   table_store.DerivedKey("PeriodicOfferTree")
 
-/// The draw's tree as the tables' load builds it once.
+/// The draw's tree as the tables' load builds it once (`build`); a group whose set row is
+/// missing, or a set of a group whose category row is missing, fails the load.
 pub fn derivation() -> table_store.Derivation {
-  table_store.derivation(key: tree_key, build: fn(_) {
-    Ok(Tree(categories: [], sets: dict.new(), groups: dict.new()))
+  table_store.derivation(key: tree_key, build: fn(tables) {
+    build(tables) |> result.map_error(describe)
   })
+}
+
+/// A row the tree needs and the tables lack.
+pub type MissingRow {
+  NoSetRow(group: Int, set: Int)
+  NoCategoryRow(set: Int, category: Int)
+}
+
+fn describe(missing: MissingRow) -> String {
+  case missing {
+    NoSetRow(group:, set:) ->
+      "PeriodicQuestGroup "
+      <> int.to_string(group)
+      <> " names PeriodicQuestSet "
+      <> int.to_string(set)
+      <> ", which has no row"
+    NoCategoryRow(set:, category:) ->
+      "PeriodicQuestSet "
+      <> int.to_string(set)
+      <> " names PeriodicQuestSetCategory "
+      <> int.to_string(category)
+      <> ", which has no row"
+  }
 }
 
 /// The draw's tree of these tables, built when they loaded.
@@ -144,13 +172,138 @@ pub fn tree(tables tables: table_store.Tables) -> Tree {
   table_store.derived(tables:, key: tree_key)
 }
 
-/// The quests a group offers at a reset time, in the order they are picked.
+/// The draw's nodes, built from the tables as the client builds its tree. The groups are
+/// walked in row order. A set's children are its groups, a category's are its sets in the
+/// order their first group appears, and a group's are the quests that join it
+/// (`0x140488fa0`, `0x1405a7c90`). The client skips a group whose set row is missing and
+/// makes a missing category; the server has no such row in the client's tables and refuses
+/// to load without one.
+pub fn build(tables: table_store.Tables) -> Result(Tree, MissingRow) {
+  let groups = periodic_quest_group.all(tables)
+  let sets = periodic_quest_set.all(tables)
+  let set_rows = dict.from_list(list.map(sets, fn(row) { #(row.id, row) }))
+  let category_rows =
+    dict.from_list(
+      list.map(periodic_quest_set_category.all(tables), fn(row) {
+        #(row.id, row)
+      }),
+    )
+  // Each group with the row of its set and that set's category, the sets in the order
+  // their first group appears.
+  use placed <- result.map(
+    list.try_map(groups, fn(group) {
+      use set_row <- result.try(
+        dict.get(set_rows, group.periodic_quest_set_id)
+        |> result.replace_error(NoSetRow(
+          group: group.id,
+          set: group.periodic_quest_set_id,
+        )),
+      )
+      use category <- result.map(
+        dict.get(category_rows, set_row.periodic_quest_set_category_id)
+        |> result.replace_error(NoCategoryRow(
+          set: set_row.id,
+          category: set_row.periodic_quest_set_category_id,
+        )),
+      )
+      #(set_row, category)
+    }),
+  )
+  let first_sets = list.unique(placed)
+  let quests = quests_by_group(tables:, groups:)
+  Tree(
+    categories: list.map(
+      list.unique(list.map(first_sets, fn(pair) { pair.1 })),
+      fn(category) {
+        Node(
+          id: category.id,
+          offered: category.periodic_sets_offered,
+          children: list.filter_map(first_sets, fn(pair) {
+            case pair.1.id == category.id {
+              True -> Ok(Child(id: pair.0.id, weight: pair.0.weight))
+              False -> Error(Nil)
+            }
+          }),
+        )
+      },
+    ),
+    sets: dict.from_list(
+      list.map(sets, fn(set_row) {
+        #(
+          set_row.id,
+          Node(
+            id: set_row.id,
+            offered: set_row.periodic_groups_offered,
+            children: list.filter_map(groups, fn(group) {
+              case group.periodic_quest_set_id == set_row.id {
+                True -> Ok(Child(id: group.id, weight: group.weight))
+                False -> Error(Nil)
+              }
+            }),
+          ),
+        )
+      }),
+    ),
+    groups: dict.from_list(
+      list.map(groups, fn(group) {
+        #(
+          group.id,
+          Node(
+            id: group.id,
+            offered: group.periodic_quests_offered,
+            children: result.unwrap(dict.get(quests, group.id), []),
+          ),
+        )
+      }),
+    ),
+  )
+}
+
+/// The quests a group offers at a reset time, in Unix seconds, in the order they are picked.
+/// The client rolls every category, set and group (`0x1404895e0`), but each draw depends only
+/// on its node's id, children, weights, offered count and the reset time, so rolling the path
+/// from the group's category through its set to the group gives the same quests: none when
+/// the category does not pick the set or the set does not pick the group.
 pub fn offered_in_group(
-  tree _tree: Tree,
-  group _group: Int,
-  reset_time _reset_time: Int,
+  tree tree: Tree,
+  group group_id: Int,
+  reset_time reset_time: Int,
 ) -> List(Int) {
-  []
+  let holds = fn(node: Node, id) {
+    list.any(node.children, fn(child) { child.id == id })
+  }
+  let path = {
+    use group <- result.try(dict.get(tree.groups, group_id))
+    use set <- result.try(
+      list.find(dict.values(tree.sets), fn(set) { holds(set, group_id) }),
+    )
+    use category <- result.map(
+      list.find(tree.categories, fn(category) { holds(category, set.id) }),
+    )
+    #(category, set, group)
+  }
+  case path {
+    Error(Nil) -> []
+    Ok(#(category, set, group)) ->
+      case
+        list.contains(picked(node: category, reset_time:), set.id)
+        && list.contains(picked(node: set, reset_time:), group_id)
+      {
+        True -> picked(node: group, reset_time:)
+        False -> []
+      }
+  }
+}
+
+/// The ids of the children a node offers at a reset time, in the order they are picked.
+fn picked(node node: Node, reset_time reset_time: Int) -> List(Int) {
+  pick(
+    owner_id: node.id,
+    offered: node.offered,
+    children: node.children,
+    reset_time:,
+  )
+  |> list.map(fn(child) { child.id })
 }
 
 /// The group a periodic quest joins: the one its periodicQuestGroupId names or, when no
@@ -164,6 +317,34 @@ pub fn group_of(
     list.find(groups, fn(group) { group.id == quest.periodic_quest_group_id })
   {
     Ok(group) -> Ok(group)
-    Error(Nil) -> list.find(groups, fn(group) { group.id >= 1 })
+    Error(Nil) ->
+      list.filter(groups, fn(group) { group.id >= 1 })
+      |> list.sort(fn(one, other) { int.compare(one.id, other.id) })
+      |> list.first
   }
+}
+
+/// The quests of each group in Quest2 row order: a quest with a repeat period and a weight
+/// joins its group (`group_of`).
+fn quests_by_group(
+  tables tables: table_store.Tables,
+  groups groups: List(periodic_quest_group.PeriodicQuestGroup),
+) -> Dict(Int, List(Child)) {
+  list.fold(quest2.all(tables), dict.new(), fn(found, quest) {
+    case quest.quest_repeat_period_enum, quest.periodic_quest_weight {
+      0, _ | _, 0 -> found
+      _, weight ->
+        case group_of(groups:, quest:) {
+          Error(Nil) -> found
+          Ok(group) ->
+            dict.upsert(found, group.id, fn(before) {
+              [
+                Child(id: quest2.id(quest).value, weight:),
+                ..option.unwrap(before, [])
+              ]
+            })
+        }
+    }
+  })
+  |> dict.map_values(fn(_, children) { list.reverse(children) })
 }
