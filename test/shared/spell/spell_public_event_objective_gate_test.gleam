@@ -21,9 +21,6 @@
 ////   63093) is behind the persistence gate 26239 (flags 1: comparison 1 on objects 2475 and
 ////   2476, value 1).
 
-import genesis_prime/data/table/id.{Spell4Id}
-import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/spell4
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
 import genesis_prime/shared/spell/spell_plan
 import gleam/int
@@ -34,29 +31,6 @@ import support/spell_tables
 import support/whole_data
 import tools/owned_test
 import unitest
-
-/// The CasterCast gate the plan builds for a Spell4 row, by the plan's own function.
-fn cast_gate_of(
-  tables tables: table_store.Tables,
-  spell4_id spell4_id: Int,
-) -> prerequisite.Prerequisite {
-  let label = "Spell4 " <> int.to_string(spell4_id)
-  let assert Ok(row) = spell4.get(tables:, id: Spell4Id(spell4_id))
-    as { label <> " is in the tables" }
-  let assert Ok(spell_plan.CastGate(prerequisite: gate)) =
-    spell_plan.caster_cast_of(
-      prerequisite_id: row.prerequisite_id_caster_cast,
-      property_flags: row.property_flags,
-      requirement_block: #(
-        row.caster_innate_requirement0,
-        row.caster_innate_requirement1,
-        row.target_begin_innate_requirement,
-      ),
-      lookups: prerequisite.lookups_of(tables:),
-    )
-    as { label <> " has a CasterCast gate" }
-  gate
-}
 
 pub fn type_123_caster_cast_gates_refuse_by_the_rule_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -74,7 +48,7 @@ pub fn type_123_caster_cast_gates_refuse_by_the_rule_test() -> Nil {
   list.each(spells, fn(spell) {
     let #(spell4_id, gate_id) = spell
     let label = "Spell4 " <> int.to_string(spell4_id)
-    let gate = cast_gate_of(tables:, spell4_id:)
+    let gate = spell_tables.cast_gate_of(tables:, spell4_id:)
     assert gate == prerequisite_support.gate_of(tables:, id: gate_id)
       as { label <> " is gated by Prerequisite " <> int.to_string(gate_id) }
     assert prerequisite.unread_types(prerequisite: gate) == []
@@ -98,7 +72,7 @@ pub fn type_123_spells_with_another_unread_type_stay_refused_test() -> Nil {
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
-  let gate = cast_gate_of(tables:, spell4_id: 62_962)
+  let gate = spell_tables.cast_gate_of(tables:, spell4_id: 62_962)
   assert gate == prerequisite_support.gate_of(tables:, id: 20_268)
     as "Spell4 62962 is gated by Prerequisite 20268"
   assert prerequisite.unread_types(prerequisite: gate) == [188]
