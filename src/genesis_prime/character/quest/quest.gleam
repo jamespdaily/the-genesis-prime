@@ -192,10 +192,17 @@ const repeats_flag = 0x20
 /// The Quest2 flag of a contract.
 pub const contract_flag = 0x80000
 
+/// The Creature2 activationFlags bit that makes the client offer interaction kind 85 (Protostar
+/// Contract Dispenser) on a unit: only Creature2 69721 has it (`0x140479560.contract_mark`).
+const contract_mark = 0x8000000
+
+/// How far a unit of interaction kind 85 may stand for the client to count it near: 6.0 metres
+/// from the player's edge to its own (`0x140c49938`).
+const contract_dispenser_range = 6.0
+
 /// Whether the creature is a Protostar Contract Dispenser: the one that receives contracts.
 pub fn is_contract_dispenser(creature creature: Creature2) -> Bool {
-  let _ = creature
-  False
+  int.bitwise_and(creature.activation_flags, contract_mark) != 0
 }
 
 /// The Episode flag that lets any of its quests be taken.
@@ -1437,6 +1444,36 @@ pub fn in_reach(
     case fact {
       unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
         talkable_in_reach(talkable:, quest_id:, quest_ids:, standing:, tables:)
+      unit_facts.AnotherPlayer -> False
+    }
+  })
+}
+
+/// Whether a shown creature or static object that is a Protostar Contract Dispenser
+/// (`is_contract_dispenser`) is within 6.0 metres of the player, edge to edge. The client's
+/// near test of kind 85 (`0x14045a640`) reads the range only, so the unit's life and its
+/// Hostile state are not tested here: the dispenser receives every contract, as no row names
+/// a contract in its quests.
+pub fn dispenser_in_reach(
+  standing standing: Standing,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  list.any(dict.values(facts.units), fn(fact) {
+    case fact {
+      unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
+        case creature2.get(tables, talkable.creature_id) {
+          Ok(row) ->
+            is_contract_dispenser(creature: row)
+            && interaction.within(
+              player: standing,
+              tables:,
+              place: talkable.place,
+              unit_radius: talkable.hit_radius,
+              range: contract_dispenser_range,
+            )
+          Error(Nil) -> False
+        }
       unit_facts.AnotherPlayer -> False
     }
   })

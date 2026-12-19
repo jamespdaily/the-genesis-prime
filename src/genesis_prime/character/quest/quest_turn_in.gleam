@@ -79,7 +79,7 @@
 ////   character's active entry of the tradeskill, and the type 5 row's tradeskill, learned as a
 ////   trainer's window does it (`genesis_prime/character/quest/quest_tradeskill_reward`); each
 ////   entry changed is saved whole in the same transaction. Reward kinds the server does not build
-////   (a chosen tradeskill row, a type 5 tradeskill the book does not take, contracts) are logged
+////   (a chosen tradeskill row, a type 5 tradeskill the book does not take) are logged
 ////   once per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
@@ -229,12 +229,17 @@ pub fn choices_of(
   list.filter(rewards_of(tables:, quest_id:), quest_reward_kind.is_choice)
 }
 
-/// What the tables must hold at load for the credits: GameFormula 530.
+/// What the tables must hold at load for the credits and a contract's points: GameFormula 530
+/// and 1193.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     formula_requirement.row_present(
       from_table: "the server's quest credits",
       id: credits_formula,
+    ),
+    formula_requirement.row_present(
+      from_table: "the server's contract points",
+      id: contract_track.points_formula,
     ),
   ]
 }
@@ -515,6 +520,17 @@ fn checked(
   })
   use <- bool.guard(
     when: message.by_communicator == 0
+      && is_contract(row:)
+      && !quest.dispenser_in_reach(standing:, facts:, tables:),
+    return: Error(Declined(
+      key: "no dispenser",
+      text: turning
+        <> " with no shown Protostar Contract Dispenser within 6.0 metres",
+    )),
+  )
+  use <- bool.guard(
+    when: message.by_communicator == 0
+      && !is_contract(row:)
       && !quest.in_reach(
       quest_id:,
       quest_ids: creature_quest.received_quest_ids,
@@ -547,6 +563,12 @@ fn checked(
 
 /// The quest's Quest2 row and the state the log holds for it, or the check of a quest the
 /// client's reader refuses.
+/// Whether the quest is a contract (Quest2 flag 0x80000), which a Protostar Contract Dispenser
+/// receives instead of a quest giver.
+fn is_contract(row row: Quest2) -> Bool {
+  int.bitwise_and(row.flags, quest.contract_flag) != 0
+}
+
 fn row_and_state(
   turning turning: String,
   quest_id quest_id: Int,
@@ -703,7 +725,6 @@ fn rewarded(
     list.append(
       left_out(
         quest_id:,
-        row:,
         given:,
         currencies_left: other_currencies.left_out != []
           || account_currencies.left_out != [],
@@ -1091,7 +1112,6 @@ fn place_items(
 /// log key and text), in the order of `kinds`.
 fn left_out(
   quest_id quest_id: Int,
-  row row: Quest2,
   given given: List(Quest2Reward),
   currencies_left currencies_left: Bool,
   tradeskills_left tradeskills_left: List(quest_tradeskill_reward.Left),
@@ -1117,10 +1137,6 @@ fn left_out(
     #(
       list.contains(tradeskills_left, quest_tradeskill_reward.ChosenRow),
       #("tradeskill reward kind", line("a tradeskill reward")),
-    ),
-    #(
-      int.bitwise_and(row.flags, quest.contract_flag) != 0,
-      #("contract reward", line("a contract reward")),
     ),
   ]
   let unknown = list.filter_map(kinds_given, quest_reward_kind.unread_type)
