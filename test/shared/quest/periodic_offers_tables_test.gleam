@@ -5,7 +5,7 @@
 ////   row order, a category's children are its sets in the order their first group appears,
 ////   each child weighing its row's weight; the count each node offers is its own column
 ////   (`PeriodicQuestSetCategory.periodicSetsOffered`, `PeriodicQuestSet.periodicGroupsOffered`,
-////   `PeriodicQuestGroup.periodicQuestsOffered`, unsigned: 0xffffffff for all).
+////   `PeriodicQuestGroup.periodicQuestsOffered`, as the generated tables read them, unsigned: 0xffffffff for all).
 //// - `0x1405a7c90` (LoadQuests): the quests join their groups in Quest2 row order, only a
 ////   quest with a repeat period and a weight, into the group its `periodicQuestGroupId`
 ////   names or, when no group has that id, the group of the lowest id from 1.
@@ -27,14 +27,6 @@ import gleam/set
 import support/client_tables
 import tools/owned_test
 import unitest
-
-/// A count column as the client reads it: unsigned.
-fn unsigned(value value: Int) -> Int {
-  case value < 0 {
-    True -> value + 4_294_967_296
-    False -> value
-  }
-}
 
 pub fn every_group_node_of_the_shipped_tables_builds_with_its_quests_in_row_order_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -86,7 +78,7 @@ pub fn every_group_node_of_the_shipped_tables_builds_with_its_quests_in_row_orde
     assert node
       == Node(
         id: group.id,
-        offered: unsigned(value: group.periodic_quests_offered),
+        offered: group.periodic_quests_offered,
         children: list.filter_map(joined, fn(pair) {
           case pair.0 == group.id {
             True -> Ok(pair.1)
@@ -108,7 +100,7 @@ pub fn every_group_node_of_the_shipped_tables_builds_with_its_quests_in_row_orde
     assert node
       == Node(
         id: set_row.id,
-        offered: unsigned(value: set_row.periodic_groups_offered),
+        offered: set_row.periodic_groups_offered,
         children: list.filter_map(groups, fn(group) {
           case group.periodic_quest_set_id == set_row.id {
             True -> Ok(Child(id: group.id, weight: group.weight))
@@ -143,7 +135,7 @@ pub fn every_group_node_of_the_shipped_tables_builds_with_its_quests_in_row_orde
     let assert Ok(category) =
       list.find(categories, fn(row) { row.id == node.id })
       as "the category has a row"
-    assert node.offered == unsigned(value: category.periodic_sets_offered)
+    assert node.offered == category.periodic_sets_offered
       as "a category offers its own column"
     assert node.children
       == list.filter_map(first_sets, fn(set_id) {
