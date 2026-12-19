@@ -22,11 +22,10 @@
 ////   location a page lists) is on the map named as the quest's zone. A page lists several
 ////   locations when the creature stands in several places; the stand holds how many the page
 ////   lists.
-//// - **A map is tied to a world by creatures the world database stands.** A creature with a
-////   stored row of unit type 0 whose name has exactly one page, of exactly one location, ties the
-////   page's map to the world of its nearest stored row when that row is within 25 units of the
-////   page's position in the x-z plane. A map every such creature ties to the one world is tied;
-////   a map two worlds claim, or none does, is not.
+//// - **A map is tied to a world by the client's join.** The client's MapZoneWorldJoin gives
+////   each MapZone its worlds; a map name (trimmed and lower-cased) joins the worlds of every
+////   MapZone of that name. A map that joins exactly one world is tied to it; a map that joins
+////   two or more, or none, is not.
 //// - **The height is the ground's, the facing a guess.** The page has no y and no facing, so the
 ////   row stands at the terrain's height at the place (building floors are not read) and faces
 ////   yaw 0, which the row marks a guess (`facing_guess`). A place with no ground read leaves the
@@ -121,8 +120,8 @@ pub type Plan {
   Plan(outcomes: List(Outcome), stands: List(Stand))
 }
 
-/// How near, in the x-z plane, a stored row must be to a page's position to confirm it, and how
-/// near a creature of the giver's name must stand to be a namesake: 25 units.
+/// How near, in the x-z plane, a creature of the giver's name must stand to a stand to be its
+/// namesake: 25 units.
 const near = 25.0
 
 /// A page that joins a giver: the giver creature with its Creature2 row, the page and the place
@@ -137,39 +136,69 @@ type Candidate {
   Candidate(quest: Quest, hit: Hit, world_id: Int, place: Place)
 }
 
-/// The worlds the stands of these inputs may be in, which are the worlds a map is tied to: the
-/// grounds the shell reads.
+/// The worlds the stands of these inputs may be in: the worlds of the tied maps that a quest no
+/// stored row serves names as its zone, the grounds the shell reads.
 pub fn worlds(inputs inputs: Inputs) -> List(Int) {
-  ties(inputs:, by_name: pages_by_name(pages: inputs.pages))
-  |> dict.values
+  let tied = tied_maps(map_worlds: inputs.map_worlds)
+  judged_quests(inputs:)
+  |> list.filter_map(fn(quest) { dict.get(tied, normal(quest.zone_name)) })
   |> list.unique
   |> list.sort(int.compare)
 }
 
 /// The worlds each map name (trimmed and lower-cased, never empty) joins: the names the MapZone
 /// rows in `map_names` have, with the worlds the MapZoneWorldJoin rows in `joins` (a MapZone id
-/// and a World id) give their MapZones.
+/// and a World id) give their MapZones. A MapZone with no name text is no map; a name no join
+/// row gives a world has no entry.
 pub fn map_worlds_of(
-  map_names _map_names: Dict(Int, String),
-  joins _joins: List(#(Int, Int)),
+  map_names map_names: Dict(Int, String),
+  joins joins: List(#(Int, Int)),
 ) -> Dict(String, Set(Int)) {
-  dict.new()
+  list.fold(joins, dict.new(), fn(held, join) {
+    let #(map_zone_id, world_id) = join
+    case dict.get(map_names, map_zone_id) |> result.map(normal) {
+      Ok("") | Error(Nil) -> held
+      Ok(name) ->
+        dict.upsert(held, name, fn(worlds) {
+          set.insert(option.unwrap(worlds, set.new()), world_id)
+        })
+    }
+  })
+}
+
+/// The map names that join exactly one world, with that world.
+fn tied_maps(
+  map_worlds map_worlds: Dict(String, Set(Int)),
+) -> Dict(String, Int) {
+  dict.to_list(map_worlds)
+  |> list.filter_map(fn(entry) {
+    case set.to_list(entry.1) {
+      [world_id] -> Ok(#(entry.0, world_id))
+      _ -> Error(Nil)
+    }
+  })
+  |> dict.from_list
+}
+
+/// The quests no stored row serves, in quest id order: the quests the rule judges.
+fn judged_quests(inputs inputs: Inputs) -> List(Quest) {
+  let served =
+    set.from_list(list.map(inputs.stored, fn(stored) { stored.creature_id }))
+  list.sort(inputs.quests, fn(one, other) { int.compare(one.id, other.id) })
+  |> list.filter(fn(quest) {
+    !list.any(quest.givers, fn(creature_id) {
+      set.contains(served, creature_id)
+    })
+  })
 }
 
 /// The plan for these inputs.
 pub fn plan(inputs inputs: Inputs) -> Plan {
   let by_name = pages_by_name(pages: inputs.pages)
-  let ties = ties(inputs:, by_name:)
-  let served =
-    set.from_list(list.map(inputs.stored, fn(stored) { stored.creature_id }))
+  let tied = tied_maps(map_worlds: inputs.map_worlds)
   let judged =
-    list.sort(inputs.quests, fn(one, other) { int.compare(one.id, other.id) })
-    |> list.filter(fn(quest) {
-      !list.any(quest.givers, fn(creature_id) {
-        set.contains(served, creature_id)
-      })
-    })
-    |> list.map(fn(quest) { #(quest, judge(inputs:, by_name:, ties:, quest:)) })
+    judged_quests(inputs:)
+    |> list.map(fn(quest) { #(quest, judge(inputs:, by_name:, tied:, quest:)) })
   let outcomes =
     list.map(judged, fn(held) {
       case held.1 {
@@ -224,80 +253,12 @@ fn is_near(x x: Float, z z: Float, of other: Stored) -> Bool {
   across *. across +. down *. down <=. near *. near
 }
 
-/// The map names tied to a world, by the map name trimmed and lower-cased. A creature with a
-/// stored row of unit type 0 whose name has exactly one page, of exactly one location, ties
-/// that location's map to the world of its nearest stored row when the row is within `near`
-/// units of the location. A map claimed by one world only is tied.
-fn ties(
-  inputs inputs: Inputs,
-  by_name by_name: Dict(String, List(Page)),
-) -> Dict(String, Int) {
-  let claims =
-    list.filter(inputs.stored, fn(stored) {
-      stored.entity_type == 0 && stored.world_id != 0
-    })
-    |> list.group(fn(stored) { stored.creature_id })
-    |> dict.to_list
-    |> list.filter_map(fn(entry) {
-      let #(creature_id, rows) = entry
-      case dict.get(by_name, name_of(inputs:, creature_id:)) {
-        Ok([jabbithole_location.Page(locations: [location], ..)]) ->
-          nearest(rows:, location:)
-          |> result.map(fn(row) { #(normal(location.map), row.world_id) })
-        _ -> Error(Nil)
-      }
-    })
-  list.fold(claims, dict.new(), fn(held, claim) {
-    dict.upsert(held, claim.0, fn(worlds) {
-      set.insert(option.unwrap(worlds, set.new()), claim.1)
-    })
-  })
-  |> dict.to_list
-  |> list.filter_map(fn(entry) {
-    case set.to_list(entry.1) {
-      [world_id] -> Ok(#(entry.0, world_id))
-      _ -> Error(Nil)
-    }
-  })
-  |> dict.from_list
-}
-
-/// The stored row nearest the location, when it is within `near` units of it.
-fn nearest(
-  rows rows: List(Stored),
-  location location: Location,
-) -> Result(Stored, Nil) {
-  list.reduce(rows, fn(best, row) {
-    case
-      float.compare(
-        squared_distance(row:, location:),
-        squared_distance(row: best, location:),
-      )
-    {
-      order.Lt -> row
-      _ -> best
-    }
-  })
-  |> result.try(fn(row) {
-    case is_near(x: location.x, z: location.z, of: row) {
-      True -> Ok(row)
-      False -> Error(Nil)
-    }
-  })
-}
-
-fn squared_distance(row row: Stored, location location: Location) -> Float {
-  let across = location.x -. row.x
-  let down = location.z -. row.z
-  across *. across +. down *. down
-}
-
 /// What the rule makes of one quest no stored row serves: the candidate, or the first reason
 /// that holds.
 fn judge(
   inputs inputs: Inputs,
   by_name by_name: Dict(String, List(Page)),
-  ties ties: Dict(String, Int),
+  tied tied: Dict(String, Int),
   quest quest: Quest,
 ) -> Result(Candidate, Why) {
   let zone = normal(quest.zone_name)
@@ -316,7 +277,7 @@ fn judge(
     Error(TwoPositions),
   )
   use world_id <- result.try(
-    dict.get(ties, zone) |> result.replace_error(MapNotTiedToOneWorld),
+    dict.get(tied, zone) |> result.replace_error(MapNotTiedToOneWorld),
   )
   use height <- result.try(
     dict.get(inputs.grounds, world_id)
