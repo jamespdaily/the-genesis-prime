@@ -131,7 +131,12 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
     )
   let quests_change = copy.QuestsChanged(quests: no_quests())
   let items_change =
-    copy.ItemsChanged(items: [a_bag_item()], answered: 0, schematics: set.new())
+    copy.ItemsChanged(
+      items: [a_bag_item()],
+      answered: 0,
+      schematics: set.new(),
+      generic_unlocks: set.new(),
+    )
   let gear_change = copy.GearChanged(gear: a_weapon_gear())
   let path_change = PathChanged(path: 2)
   // The held revisions of the six kinds, the copy's revision and change, then what the unit
@@ -356,6 +361,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     unconfirmed: [],
     answered: 0,
     schematics: set.new(),
+    generic_unlocks: set.new(),
   )
 }
 

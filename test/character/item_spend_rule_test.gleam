@@ -45,6 +45,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import qcheck
 import shared/item/item_charge_support as support_items
 import support/facts_support
@@ -404,6 +405,7 @@ fn changed_by_the_character(
           items:,
           answered: scene.character.spend_answered,
           schematics: scene.character.schematics,
+          generic_unlocks: set.from_list(scene.character.generic_unlocks),
         ),
         before:,
       ),

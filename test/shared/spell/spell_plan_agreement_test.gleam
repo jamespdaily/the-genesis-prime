@@ -83,6 +83,8 @@ fn effect_row_of(error: PlanError) -> Refusal {
           table,
         ),
       )
+    spell_plan.NoDyeUnlockEntry(..) ->
+      MayNameARow(kind: "a table row the tree names", only_rows_read_it: False)
     spell_plan.ProxyCycle(..) -> NamesNoRow("a cycle of Proxies")
     spell_plan.UnreadCost(..) -> NamesNoRow("a cost")
     spell_plan.UnreadRequirement(..) -> NamesNoRow("a requirement")

@@ -54,6 +54,7 @@ pub fn start(
     quests: Quests(view: quest_view, held_buttons: set.new()),
     items: [],
     schematics: set.new(),
+    generic_unlocks: set.new(),
     gear: gear.of_items(tables:, items: [], level: 1),
     path: 0,
     revisions: Revisions(

@@ -57,6 +57,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
     bar: Some(entered.copies.bars.bar),
     achievements: None,
+    generic_unlocks: Some(entered.copies.generic_unlocks),
   )
 }
 

@@ -59,8 +59,14 @@ pub type Change {
   /// The items the player holds, whole, and the `ref` of the last `Spend` the character has
   /// answered, whether it saved it or refused it (0 before the first), and the
   /// TradeskillSchematic2 ids of the recipes the character holds, which a use of a recipe item
-  /// reads (the unit refuses an item that teaches nothing new).
-  ItemsChanged(items: List(HeldItem), answered: Int, schematics: Set(Int))
+  /// reads (the unit refuses an item that teaches nothing new), and the GenericUnlockEntry ids
+  /// the account holds, which a prerequisite of type 245 reads (an unlocked dye).
+  ItemsChanged(
+    items: List(HeldItem),
+    answered: Int,
+    schematics: Set(Int),
+    generic_unlocks: Set(Int),
+  )
   /// What the worn items give, whole: the unit writes the look and the properties that follow
   /// it, then the standing spells.
   GearChanged(gear: Gear)
