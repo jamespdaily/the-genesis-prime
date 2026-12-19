@@ -176,6 +176,7 @@ pub fn dye_gate_frees_218_spell4_rows_test() -> Nil {
 /// Evidence: the `Prerequisite` load error for a ramp with no unlock entry names the
 /// DyeColorRamp, never a row of GenericUnlockEntry with the ramp's number.
 pub fn plan_error_for_a_dye_without_an_unlock_entry_names_the_ramp_test() -> Nil {
+  use <- owned_test.run(5000)
   let sentence =
     spell_plan.describe(error: spell_plan.NoDyeUnlockEntry(ramp_id: 357))
   assert string.contains(sentence, "DyeColorRamp 357")
