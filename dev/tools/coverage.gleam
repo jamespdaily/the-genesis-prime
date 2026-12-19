@@ -57,6 +57,11 @@
 //// gives the item for, and, apart, the objectives whose item has no Item2 row, a harvest node,
 //// a salvage result, another quest's reward, a retail record or no source at all.
 ////
+//// It then counts the talk, use, choice and checklist objectives by what the placement does for
+//// the creature of each (tools/coverage/step_class): placed at the circle, served by a stored
+//// row, left out for a reason, or with no rule, and the quests whose every talk, use and choice
+//// objective is closed.
+////
 //// It then counts the quests a creature gives that no stored spawn row serves by what the
 //// retail quest giver import's rule does for each (tools/coverage/giver_class): the quests whose
 //// giver stands at its page's first listed location (split by whether the page lists several, a
@@ -157,6 +162,7 @@ import tools/coverage/receiver_class
 import tools/coverage/route
 import tools/coverage/standing_root
 import tools/coverage/starting_ability
+import tools/coverage/step_class
 import tools/coverage/virtual_class
 import tools/dev_database
 import tools/dev_exit
@@ -194,6 +200,7 @@ pub fn main() -> Nil {
       let spawns = spawn_coverage(tables:, pool:)
       let collect_placement = collect_placement_coverage(tables:, pool:)
       let receiver_placement = receiver_placement_coverage(tables:, pool:)
+      let step_placement = step_placement_coverage(tables:, pool:)
       let virtual_coverage = virtual_pane_coverage(tables:, pool:)
       let giver_standing =
         giver_standing_coverage(pool:, record: fn() { giver_record(tables:) })
@@ -229,6 +236,8 @@ pub fn main() -> Nil {
       io.println(collect_placement)
       io.println("")
       io.println(receiver_placement)
+      io.println("")
+      io.println(step_placement)
       io.println("")
       io.println(giver_standing)
       io.println("")
@@ -796,6 +805,19 @@ pub fn receiver_placement_coverage(
 ) -> String {
   use rows <- over_stored_spawns(pool:, what: "receiver placement")
   receiver_class.render_placement(placement: receiver_class.placement(
+    tables:,
+    stored: rows,
+  ))
+}
+
+/// What the placement does for the creatures of the talk, use, choice and checklist objectives,
+/// over the play database's spawns, or why it cannot be measured.
+pub fn step_placement_coverage(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+) -> String {
+  use rows <- over_stored_spawns(pool:, what: "step placement")
+  step_class.render_placement(placement: step_class.placement(
     tables:,
     stored: rows,
   ))

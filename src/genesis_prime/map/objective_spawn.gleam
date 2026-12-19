@@ -321,14 +321,85 @@ pub type StepOutcome {
 }
 
 /// The outcome of each talk, use, choice and checklist objective, in objective id order, given
-/// the stored rows.
+/// the stored rows. It asks the pairs and stands the placement makes (`objective_pairs`,
+/// `beyond_pairs`, `pair_stands`), so it cannot disagree with `place`: the first group that
+/// fits is a checklist, no circle, a skip the objective has, a stored row of its creature in
+/// every circle's world, a pair, and else no rule.
 pub fn step_outcomes(
   tables tables: table_store.Tables,
   stored stored: List(Row),
 ) -> List(StepOutcome) {
-  let _ = tables
-  let _ = stored
-  []
+  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
+  let held = stored_creatures(stored:)
+  let #(training, training_no_rows) = objective_pairs(tables:)
+  let #(beyond, beyond_no_rows) = beyond_pairs(tables:)
+  let skips =
+    list.flatten([
+      training_no_rows,
+      beyond_no_rows,
+      pair_stands(tables:, worlds:, stored: held, pairs: training).1,
+      pair_stands(
+        tables:,
+        worlds: circle_worlds(tables:),
+        stored: held,
+        pairs: beyond,
+      ).1,
+    ])
+    |> list.group(fn(skipped) { skipped.objective_id })
+  let pairs =
+    list.group(list.append(training, beyond), fn(pair) { pair.source_id })
+  let held_there = fn(pair: TalkPair) {
+    case world_location2.get(tables:, id: WorldLocation2Id(pair.marker_id)) {
+      Ok(circle) -> set.contains(held, #(circle.world_id, pair.creature.id))
+      Error(Nil) -> False
+    }
+  }
+  quest_objective.all(tables)
+  |> list.filter_map(fn(objective) {
+    let kind = objective_kind.of_row(objective)
+    let own_pairs = result.unwrap(dict.get(pairs, objective.id), [])
+    let objective_skips = result.unwrap(dict.get(skips, objective.id), [])
+    let group = case kind {
+      objective_kind.ChecklistUse(_)
+      | objective_kind.ChecklistTalk(_)
+      | objective_kind.ServerGroupChecklist(_) -> Ok(StepChecklist)
+      _ ->
+        case stood_of(objective:) {
+          Error(Nil) -> Error(Nil)
+          Ok(_) ->
+            Ok(case quest_row.marker_ids(objective:), objective_skips {
+              [], _ -> StepWithoutCircle
+              _, [first, ..] -> step_group_of(why: first.why)
+              _, [] ->
+                case own_pairs {
+                  [] -> StepNoRule
+                  _ ->
+                    case list.all(own_pairs, held_there) {
+                      True -> StepServed
+                      False -> StepPlaced
+                    }
+                }
+            })
+        }
+    }
+    result.map(group, fn(group) {
+      StepOutcome(objective_id: objective.id, group:)
+    })
+  })
+  |> list.sort(fn(a, b) { int.compare(a.objective_id, b.objective_id) })
+}
+
+/// The group of an objective whose pair was left out for this reason.
+fn step_group_of(why why: Why) -> StepGroup {
+  case why {
+    NoCreatureRow(..) -> StepNoCreatureRow
+    NamesNoCreature(..) -> StepNamesNoCreature
+    NoMarkerRow(..) -> StepCircleWithoutRow
+    NoSpawnsInWorld(..) -> StepInEmptyWorld
+    NotStarted(..) -> StepNotStarted
+    TurretHasNoKind(..) ->
+      panic as "a talk, use or choice pair is never left out as a turret"
+  }
 }
 
 /// The world and the centre (x, z) of the circle of each receiver stand and each talk, use or
