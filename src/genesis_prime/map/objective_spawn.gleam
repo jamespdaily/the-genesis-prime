@@ -359,28 +359,26 @@ pub fn step_outcomes(
     let kind = objective_kind.of_row(objective)
     let own_pairs = result.unwrap(dict.get(pairs, objective.id), [])
     let objective_skips = result.unwrap(dict.get(skips, objective.id), [])
-    let group = case kind {
-      objective_kind.ChecklistUse(_)
-      | objective_kind.ChecklistTalk(_)
-      | objective_kind.ServerGroupChecklist(_) -> Ok(StepChecklist)
-      _ ->
-        case stood_of(objective:) {
-          Error(Nil) -> Error(Nil)
-          Ok(_) ->
-            Ok(case quest_row.marker_ids(objective:), objective_skips {
-              [], _ -> StepWithoutCircle
-              _, [first, ..] -> step_group_of(why: first.why)
-              _, [] ->
-                case own_pairs {
-                  [] -> StepNoRule
-                  _ ->
-                    case list.all(own_pairs, held_there) {
-                      True -> StepServed
-                      False -> StepPlaced
-                    }
+    let is_checklist =
+      result.is_ok(objective_kind.used_checklist_group(kind))
+      || result.is_ok(objective_kind.talked_checklist_group(kind))
+    let group = case is_checklist, stood_of(objective:) {
+      True, _ -> Ok(StepChecklist)
+      False, Error(Nil) -> Error(Nil)
+      False, Ok(_) ->
+        Ok(case quest_row.marker_ids(objective:), objective_skips {
+          [], _ -> StepWithoutCircle
+          _, [first, ..] -> step_group_of(why: first.why)
+          _, [] ->
+            case own_pairs {
+              [] -> StepNoRule
+              _ ->
+                case list.all(own_pairs, held_there) {
+                  True -> StepServed
+                  False -> StepPlaced
                 }
-            })
-        }
+            }
+        })
     }
     result.map(group, fn(group) {
       StepOutcome(objective_id: objective.id, group:)
