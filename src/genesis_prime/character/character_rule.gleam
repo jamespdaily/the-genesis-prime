@@ -524,6 +524,7 @@ fn sent_by(
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
+    | character_message.RewardTrackClaimRequested(..)
     | character_message.ChallengeChosen(..)
     | character_message.GenericUnlockRequested(..)
     | character_message.ItemSalvageRequested(..)
@@ -655,6 +656,8 @@ fn taken(
       daily_login_entered(state:, rules:, now:)
     character_message.DailyLoginRequested ->
       daily_login_requested(state:, rules:, now:)
+    character_message.RewardTrackClaimRequested(reward_id:, choice_index:) ->
+      reward_track_claim_requested(state:, rules:, reward_id:, choice_index:)
     character_message.ItemSalvageRequested(request:) ->
       loot_bag_requested(state:, rules:, request:)
     character_message.GenericUnlockRequested(request:) ->
@@ -1213,6 +1216,8 @@ fn read_store(
       unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
       daily_login_answered(state:, rules:, now:, placed:, answer:)
+    character_ask.ReadClaimingRewardTrack(placed:, credits_held:, answer:) ->
+      reward_track_claim_answered(state:, now:, placed:, credits_held:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(
         state:,
@@ -2064,6 +2069,7 @@ fn read_map(
     | character_ask.Tradeskilling(..)
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
+    | character_ask.ClaimingRewardTrack(..)
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
     | character_ask.Crafting(..)
@@ -2604,6 +2610,8 @@ fn forwarded(
       panic as "the key bindings request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
+    intent_character.RewardTrackClaim(..) ->
+      panic as "the reward track claim is the character's own and is not forwarded by the unit"
     intent_character.TitleShowRequest(..) ->
       panic as "the title show request is the character's own and is not forwarded by the unit"
     intent_character.GenericUnlock(..) ->
@@ -4449,6 +4457,8 @@ fn cash_taken_answered(
     | store.Sold(..) as answer
     | store.TurnedIn(..) as answer
     | store.DailyLoginClaimed(..) as answer
+    | store.RewardTrackClaimed(..) as answer
+    | store.RewardTrackAlreadyClaimed(..) as answer
     | store.DailyLoginAlreadyClaimed(..) as answer ->
       currency_set_missed(state:, what:, answer:)
   }
@@ -4484,6 +4494,8 @@ fn currency_set_missed(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) -> #(state, [
       Ends(
         level: LogError,
@@ -4885,6 +4897,8 @@ fn fare_paid_answered(
     | store.Sold(..) as answer
     | store.TurnedIn(..) as answer
     | store.DailyLoginClaimed(..) as answer
+    | store.RewardTrackClaimed(..) as answer
+    | store.RewardTrackAlreadyClaimed(..) as answer
     | store.DailyLoginAlreadyClaimed(..) as answer ->
       currency_set_missed(state:, what:, answer:)
   }
@@ -6059,6 +6073,8 @@ fn unlock_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       items_answer_ends(
         state:,
@@ -6105,6 +6121,8 @@ fn items_answer_ends(
       | store.Sold(..)
       | store.TurnedIn(..)
       | store.DailyLoginClaimed(..)
+      | store.RewardTrackClaimed(..)
+      | store.RewardTrackAlreadyClaimed(..)
       | store.DailyLoginAlreadyClaimed(..) ->
         Ends(
           level: LogError,
@@ -6359,6 +6377,8 @@ fn daily_login_answered(
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.CurrencySet(..) ->
       items_answer_ends(
         state:,
@@ -6368,6 +6388,27 @@ fn daily_login_answered(
         asked: "a daily login claim",
       )
   }
+}
+
+/// The client's 0x7CE: the claim of a reward track milestone.
+fn reward_track_claim_requested(
+  state state: State,
+  rules _rules: Rules,
+  reward_id _reward_id: Int,
+  choice_index _choice_index: Int,
+) -> #(State, List(Out)) {
+  #(state, [])
+}
+
+/// The store answered a reward track claim.
+fn reward_track_claim_answered(
+  state state: State,
+  now _now: Now,
+  placed _placed: store.Placed,
+  credits_held _credits_held: Int,
+  answer _answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  #(state, [])
 }
 
 /// The client's 0x06B2 for a path, decided by `path_window.decide_change` against the combat
@@ -6527,6 +6568,8 @@ fn change_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       items_answer_ends(
         state:,
@@ -7522,6 +7565,8 @@ fn spend_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..)
     | store.CurrencySet(..) -> #(state, [
       Ends(
@@ -7678,6 +7723,8 @@ fn move_answered(
         | store.Sold(..)
         | store.TurnedIn(..)
         | store.DailyLoginClaimed(..)
+        | store.RewardTrackClaimed(..)
+        | store.RewardTrackAlreadyClaimed(..)
         | store.DailyLoginAlreadyClaimed(..)
         | store.CurrencySet(..) -> fn(_) {
           [
@@ -7917,6 +7964,8 @@ fn grant_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) -> #(state, [
       Ends(
         level: LogError,
@@ -8962,6 +9011,8 @@ fn loot_bag_answered(
     | store.Sold(..), _
     | store.TurnedIn(..), _
     | store.DailyLoginClaimed(..), _
+    | store.RewardTrackClaimed(..), _
+    | store.RewardTrackAlreadyClaimed(..), _
     | store.DailyLoginAlreadyClaimed(..), _
     | store.CurrencySet(..), _
     ->
@@ -9186,6 +9237,8 @@ fn craft_answered(
     | store.Sold(..), _
     | store.TurnedIn(..), _
     | store.DailyLoginClaimed(..), _
+    | store.RewardTrackClaimed(..), _
+    | store.RewardTrackAlreadyClaimed(..), _
     | store.DailyLoginAlreadyClaimed(..), _
     | store.CurrencySet(..), _
     ->
@@ -9557,6 +9610,8 @@ fn generic_unlock_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..)
     | store.CurrencySet(..) ->
       items_answer_ends(

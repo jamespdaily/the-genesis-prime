@@ -402,6 +402,10 @@ pub opaque type State {
     /// The friend invites the character holds and has sent; a map change keeps them, a play
     /// starts with none.
     invites: Invites,
+    /// The reward track rows the character holds that the tables allow, as the store held them at
+    /// login and as a claim saved them since (`contract_track.judged`): the claim judges against
+    /// them.
+    reward_tracks: List(store.HeldRewardTrack),
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
@@ -1018,6 +1022,8 @@ pub fn loaded(
         | store.Sold(..)
         | store.TurnedIn(..)
         | store.DailyLoginClaimed(..)
+        | store.RewardTrackClaimed(..)
+        | store.RewardTrackAlreadyClaimed(..)
         | store.DailyLoginAlreadyClaimed(..)
         | store.CurrencySet(..) ->
           panic as "the store answers a fill of charges only with ItemsSaved, ItemsNotSaved or SaveRefused"
@@ -1320,6 +1326,7 @@ fn joining_a_play(
               materials:,
               friendships:,
               invites: friend_invite.starting(numbers: invite_numbers),
+              reward_tracks: reward_tracks.kept,
               daily_login:,
               generic_unlocks:,
               taxi_nodes:,
@@ -1430,6 +1437,7 @@ pub fn joined(
       materials:,
       friendships:,
       invites:,
+      reward_tracks:,
       daily_login:,
       generic_unlocks:,
       taxi_nodes:,
@@ -1665,6 +1673,7 @@ pub fn joined(
               materials:,
               friendships:,
               invites:,
+              reward_tracks:,
               daily_login:,
               generic_unlocks:,
               taxi_nodes:,
@@ -2305,6 +2314,7 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     invites: character.invites,
+    reward_tracks: character.reward_tracks,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
     taxi_nodes: character.taxi_nodes,
@@ -2353,6 +2363,7 @@ fn joining(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   invites invites: Invites,
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   taxi_nodes taxi_nodes: List(Int),
@@ -2402,6 +2413,7 @@ fn joining(
       materials:,
       friendships:,
       invites:,
+      reward_tracks:,
       daily_login:,
       generic_unlocks:,
       taxi_nodes:,

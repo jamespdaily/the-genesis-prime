@@ -161,6 +161,7 @@ fn outside_the_world(
         | option.Some(character_ask.Tradeskilling(..))
         | option.Some(character_ask.Unlocking(..))
         | option.Some(character_ask.ClaimingDailyLogin(..))
+        | option.Some(character_ask.ClaimingRewardTrack(..))
         | option.Some(character_ask.UnlockingGeneric(..))
         | option.Some(character_ask.OpeningBag(..))
         | option.Some(character_ask.Crafting(..))

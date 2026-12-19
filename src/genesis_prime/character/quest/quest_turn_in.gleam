@@ -1350,6 +1350,8 @@ pub fn answered(
     | store.Sold(..)
     | store.CurrencySet(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a turn-in with TurnedIn, ItemsNotSaved or SaveRefused"
   }

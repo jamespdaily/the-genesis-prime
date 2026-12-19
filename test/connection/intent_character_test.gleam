@@ -81,6 +81,9 @@ import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
+import genesis_prime/data/message/reward_track_claim_request.{
+  RewardTrackClaimRequest,
+}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/suggestion.{Suggestion}
@@ -764,6 +767,58 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
   assert owned
     == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
     as "the character's rows of the routing table are the rows of this test"
+}
+
+pub fn the_0x7ce_message_goes_to_the_character_process_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reward id and the choice index travel whole: the choice 0xFFFFFFFF is the client's own
+  // index for a reward with no choices (`opcode.0x7ce.answer`).
+  list.each([#(17, 0), #(69, 1), #(16_383, 4_294_967_295)], fn(claim) {
+    let #(reward_id, choice_index) = claim
+    let body =
+      bit_stream.must(
+        RewardTrackClaimRequest(reward_id:, choice_index:),
+        reward_track_claim_request.encode,
+      )
+    assert intent.for_character(message_id: 0x07CE, body:)
+      == Ok(character.RewardTrackClaim(reward_id:, choice_index:))
+      as "0x07CE decodes to the claim intent with its id and index"
+    assert intent_support.refused_as_undecoded(
+      outcome: intent.for_character(
+        message_id: 0x07CE,
+        body: intent_support.cut_short(body),
+      ),
+      message_id: 0x07CE,
+    )
+      as "0x07CE cut short is refused under its own id"
+  })
+  assert routing.route(
+      stage: AtWorld,
+      arrival: InsideWorldMessage,
+      message_id: 0x07CE,
+    )
+    == Ok(routing.RewardTrackClaim)
+    as "0x07CE is taken in the world, inside 0x038C"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x07CE)
+    as "0x07CE has a row inside the carrier"
+  assert routed.owner == routing.Character
+    as "the character gives the reward and stores the bit, so it decides"
+  assert routed.reads == [] as "the claim reads no unit fact"
+  assert routing.route(
+      stage: routing.AtCharacterSelect,
+      arrival: InsideWorldMessage,
+      message_id: 0x07CE,
+    )
+    == Error(Nil)
+    as "0x07CE is not taken in character select"
+  assert routing.route(
+      stage: AtWorld,
+      arrival: routing.OnItsOwn,
+      message_id: 0x07CE,
+    )
+    == Error(Nil)
+    as "0x07CE is not taken outside 0x038C"
 }
 
 pub fn a_title_show_request_is_routed_to_the_character_in_world_test() -> Nil {

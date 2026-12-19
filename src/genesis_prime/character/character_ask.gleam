@@ -67,6 +67,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads the mask and the total the store holds)
+//// ClaimingRewardTrack an answer of the items ─▶ ReadClaimingRewardTrack   (the claim saved, a claim
+////                                        another sitting made first, not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads the mask and the credits the store holds)
 //// ClaimingDailyLogin an answer of the items ─▶ ReadClaimingDailyLogin   (the claim saved, a claim
 ////                                        another sitting made first, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
@@ -300,6 +306,11 @@ pub type Kind {
   /// stacks of the plain days the bags take. The frames, the bags and the account's row wait for
   /// the store's answer.
   ClaimingDailyLogin(placed: List(store.Placed))
+  /// The claim of one reward track milestone the store is asked to save: `placed` is the stacks of
+  /// the chosen item the bags take, `credits_held` the credits the character held when the
+  /// claim was judged. The frames, the bags, the credits and the track's row wait for the
+  /// store's answer.
+  ClaimingRewardTrack(placed: store.Placed, credits_held: Int)
   /// The use of the item `item` for its generic unlock: the store is asked to save the item's
   /// `spend` together with the account's `entries`. The frames, the items and the account's
   /// entries wait for the store's answer.
@@ -499,6 +510,12 @@ pub type Reading {
   ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
   /// The answer of the items to a claim of the daily login days.
   ReadClaimingDailyLogin(placed: List(store.Placed), answer: store.ItemsAnswer)
+  /// The answer of the items to a claim of a reward track milestone.
+  ReadClaimingRewardTrack(
+    placed: store.Placed,
+    credits_held: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to the use of an item for its generic unlock.
   ReadUnlockingGeneric(
     item: HeldItem,
@@ -639,6 +656,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
+    | ClaimingRewardTrack(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -691,6 +709,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
+    | ClaimingRewardTrack(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -742,6 +761,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Tradeskilling(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
+    | ClaimingRewardTrack(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -936,6 +956,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadUnlocking(unlock:, seq:, answer:) })
     ClaimingDailyLogin(placed:) ->
       ExpectsItems(fn(answer) { ReadClaimingDailyLogin(placed:, answer:) })
+    ClaimingRewardTrack(placed:, credits_held:) ->
+      ExpectsItems(fn(answer) {
+        ReadClaimingRewardTrack(placed:, credits_held:, answer:)
+      })
     UnlockingGeneric(item:, spend:, entries:) ->
       ExpectsItems(fn(answer) {
         ReadUnlockingGeneric(item:, spend:, entries:, answer:)
@@ -1089,6 +1113,7 @@ fn what(kind kind: Kind) -> String {
       "the save of the shown title " <> int.to_string(title_id)
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
     ClaimingDailyLogin(..) -> "the claim of the daily login days"
+    ClaimingRewardTrack(..) -> "the claim of a reward track milestone"
     UnlockingGeneric(item:, ..) ->
       "the generic unlock of the item " <> int.to_string(item.item_guid)
     OpeningBag(bag:, ..) ->
@@ -1176,6 +1201,8 @@ fn not_asked(kind kind: Kind) -> Next {
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
+    ClaimingRewardTrack(..) ->
+      asked_for(kind:, asked: "a reward track claim")
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")

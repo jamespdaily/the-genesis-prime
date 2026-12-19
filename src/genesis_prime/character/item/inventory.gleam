@@ -1261,6 +1261,8 @@ pub fn answered(
       panic as "the store answers a currency set only to a development command"
     store.DailyLoginClaimed(..) | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a daily login claim only to a daily login claim"
+    store.RewardTrackClaimed(..) | store.RewardTrackAlreadyClaimed(..) ->
+      panic as "the store answers a reward track claim only to a reward track claim"
     ItemsNotSaved -> #(
       items,
       refused(

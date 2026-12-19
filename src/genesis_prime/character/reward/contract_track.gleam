@@ -626,6 +626,97 @@ pub fn frame(entries entries: List(RewardTrackEntry)) -> Frame {
   )
 }
 
+/// A milestone claim the client's own check allows and the tables give: what the store is asked
+/// to save and what the client is told.
+pub type Claim {
+  Claim(
+    /// The claimed mask the track must hold for the claim to be saved.
+    expected_mask: Int,
+    /// The track's row after the claim: the same points, the milestone's bit set.
+    row: HeldRewardTrack,
+    /// The Item2 row of the chosen reward and how many of it.
+    item2_id: Int,
+    amount: Int,
+    /// The credits held after the reward's credits are added under the cap (the credits held
+    /// when the reward pays none).
+    credits_after: Int,
+  )
+}
+
+/// Why a claim is refused: nothing is sent and nothing is written.
+pub type Refusal {
+  /// No RewardTrackRewards row of a contract track has the id.
+  NoSuchReward(reward_id: Int)
+  /// The id is a reward of the track, but not the one the server sent this character for any
+  /// milestone.
+  NotSentToThisCharacter(reward_id: Int)
+  /// The milestone's bit is already claimed.
+  AlreadyClaimed(milestone: Int)
+  /// The track's points are below the milestone's cost.
+  CostNotReached(points: Int, cost: Int)
+  /// The reward has no choice at the index.
+  NoSuchChoice(choice_index: Int, choices: Int)
+  /// The reward kind of the chosen slot is one the server does not give.
+  ChoiceNotRead(kind: Int)
+  /// The reward's currency is one the server does not pay with a claim.
+  CurrencyNotRead(currency_type_id: Int)
+  /// The tables give this character no reward for the track.
+  NotJudged(unproven: Unproven)
+}
+
+/// The claim of the milestone whose reward is `reward_id`, with the choice `choice_index`,
+/// for a character holding `held` and `credits_held`: the client's own check
+/// (`RewardTrackCanClaim`) must hold, the id must be the one the server sent this character for
+/// the milestone, and the chosen slot must be one the server gives.
+pub fn claim(
+  tables _tables: table_store.Tables,
+  owner _owner: TrackOwner,
+  held _held: List(HeldRewardTrack),
+  reward_id reward_id: Int,
+  choice_index _choice_index: Int,
+  credits_held _credits_held: Int,
+) -> Result(Claim, Refusal) {
+  Error(NoSuchReward(reward_id:))
+}
+
+/// The words that name why a claim is refused.
+pub fn refusal_text(refusal refusal: Refusal) -> String {
+  case refusal {
+    NoSuchReward(reward_id:) ->
+      "no reward track holds the reward " <> int.to_string(reward_id)
+    NotSentToThisCharacter(reward_id:) ->
+      "the reward "
+      <> int.to_string(reward_id)
+      <> " is not the one the server sent this character for any milestone"
+    AlreadyClaimed(milestone:) ->
+      "milestone " <> int.to_string(milestone) <> " is already claimed"
+    CostNotReached(points:, cost:) ->
+      "the track holds "
+      <> int.to_string(points)
+      <> " points and the milestone costs "
+      <> int.to_string(cost)
+    NoSuchChoice(choice_index:, choices:) ->
+      "the reward has "
+      <> int.to_string(choices)
+      <> " choices and the client chose "
+      <> int.to_string(choice_index)
+    ChoiceNotRead(kind:) ->
+      "the chosen reward is of kind "
+      <> int.to_string(kind)
+      <> ", which the server does not give"
+    CurrencyNotRead(currency_type_id:) ->
+      "the reward pays currency "
+      <> int.to_string(currency_type_id)
+      <> ", which the server does not pay with a claim"
+    NotJudged(unproven:) -> unproven_text(unproven)
+  }
+}
+
+/// The 0x07D5 that tells the client a track's points and claimed mask.
+pub fn progress_frame(row _row: HeldRewardTrack) -> Frame {
+  Frame(message_id: 0, body: <<>>)
+}
+
 /// What the server leaves undone about reward tracks.
 pub fn gaps() -> List(gap.Entry) {
   [

@@ -2069,6 +2069,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         placed:,
         held_days:,
       )
+    store.ClaimRewardTrack(..) -> Ok(ItemsNotSaved)
     store.OpenBag(
       account_id:,
       character_id:,
