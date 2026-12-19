@@ -371,22 +371,15 @@ fn texts_of(
   tables tables: store.Tables,
   creature_ids creature_ids: List(Int),
 ) -> Result(Dict(Int, String), Failure) {
-  list.unique(creature_ids)
-  |> list.filter_map(fn(creature_id) {
-    creature2.get(tables:, id: Creature2Id(creature_id))
-    |> result.map(fn(creature) { creature.localized_text_id_name })
-  })
-  |> list.unique
-  |> list.try_fold(dict.new(), fn(texts, text_id) {
-    use found <- result.map(
-      language_file.text(file: language, text_id:)
-      |> result.map_error(LanguageRefused),
-    )
-    case found {
-      Some(text) -> dict.insert(texts, text_id, text)
-      None -> texts
-    }
-  })
+  let text_ids =
+    list.unique(creature_ids)
+    |> list.filter_map(fn(creature_id) {
+      creature2.get(tables:, id: Creature2Id(creature_id))
+      |> result.map(fn(creature) { creature.localized_text_id_name })
+    })
+    |> list.unique
+  language_file.texts(file: language, ids: text_ids)
+  |> result.map_error(LanguageRefused)
 }
 
 /// The names of the creatures in the outcomes, for the report.
