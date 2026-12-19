@@ -64,9 +64,19 @@ pub fn kind_of(type_number type_number: Int, object_id object_id: Int) -> Kind {
   }
 }
 
-/// Whether the turn-in reads a reward of type `type_number`.
-pub fn is_read(type_number _type_number: Int) -> Bool {
-  False
+/// Whether the turn-in reads a reward of type `type_number`: the coverage measure's
+/// "handled". A type's kind does not depend on the row's object, so object 0 asks for it.
+pub fn is_read(type_number type_number: Int) -> Bool {
+  case kind_of(type_number:, object_id: 0) {
+    Item(_)
+    | Reputation
+    | Money(_)
+    | TradeskillExperience
+    | TradeskillGrant
+    | AccountCurrency
+    | RotationEssence -> True
+    Unread(_) -> False
+  }
 }
 
 /// The kind of a Quest2Reward row.
