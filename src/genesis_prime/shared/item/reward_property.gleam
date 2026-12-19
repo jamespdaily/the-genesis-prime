@@ -214,10 +214,16 @@ pub fn gaps() -> List(gap.Entry) {
       [
         "CurrencyType", "RewardTrackType", "OmniBits", "Reputation",
         "RestXpAccrual", "RestXpCap", "WakeHereCooldown", "OmnibitCap",
-        "WorldPvpPrestigeBonus", "AccountCurrency",
+        "WorldPvpPrestigeBonus",
       ],
       float_form,
     ),
+    [
+      gap.Entry(
+        area:,
+        missing: "AccountCurrency has a float value in the client's table, which the message does not write; the client reads it from the player's map as the essence bonus on a currency gain (`0x1403ac0e0`), so the Hybrid tier 1 rows 227 to 230 give a 50% bonus on currencies 15 to 18 that the server neither pays nor tells",
+      ),
+    ],
     list.map(
       ["CircleMembershipUnlimited", "CharacterSlots", "WorldPvpPrestigeCap"],
       unread,

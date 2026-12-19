@@ -338,7 +338,7 @@ fn quest_rewards() -> EngineDeclaration {
       ),
       reward_type(
         7,
-        "an account currency reward is told to the client as the new total with 0 in both bonus words (0x967, and 0x966 on each list reply): 0 is right while the server does not send the player's reward property 39 (AccountCurrency), the only source of an essence bonus, and the Signature word changes only the client's chat line, so the client names no part",
+        "an account currency reward is told to the client as the new total with 0 in both bonus words (0x967, and 0x966 on each list reply): 0 is right while the server does not send the player's reward property 39 (AccountCurrency), the only source of an essence bonus, and the Signature word changes only the client's chat line, so the client names no part. The client's RewardPropertyPremiumModifier rows 227 to 230 (system 1, tier 1, the tier the server tells every player) give property 39 a 0.5 bonus for currencies 15 to 18, a 50% essence bonus the server neither pays nor tells.",
       ),
       reward_type(
         10,

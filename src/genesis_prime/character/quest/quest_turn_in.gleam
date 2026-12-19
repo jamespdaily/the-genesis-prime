@@ -1392,7 +1392,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the Signature and essence parts of an account currency gain: the 0x967 carries 0 in both bonus words, which is right while the server does not send the player's reward property 39 (AccountCurrency), the only source of an essence bonus, and the Signature word changes only the client's chat line, so the \"You receive\" line names no part; the second bonus word's meaning on its own is unread",
+      missing: "the Signature and essence parts of an account currency gain: the 0x967 carries 0 in both bonus words, which is right while the server does not send the player's reward property 39 (AccountCurrency), the only source of an essence bonus, and the Signature word changes only the client's chat line, so the \"You receive\" line names no part; the second bonus word's meaning on its own is unread. The client's RewardPropertyPremiumModifier rows 227 to 230 (system 1, tier 1, the tier the server tells every player) give property 39 a 0.5 bonus for currencies 15 to 18, a 50% essence bonus the server neither pays nor tells.",
     ),
     gap.Entry(
       area: "Quest turn-in",
