@@ -4127,49 +4127,50 @@ fn calls_due_in(state state: State, rules rules: Rules) -> List(Frame) {
 /// it cannot show and does not queue it, and runs its own quest trigger lists when it reads the
 /// state, so the calls go after that frame, inside the frames of the same write (a settled
 /// intent's or the character's own). One set follows the last 0x35C of a step: a marked guess,
-/// as the client's trigger list runs once for the frames it has read.
+/// as the client's trigger list runs once for the frames it has read. The calls are worked out
+/// only for a step that holds such a frame.
 fn calls_after_quest_state(
   state state: State,
   rules rules: Rules,
   outs outs: List(Out),
 ) -> List(Out) {
-  case calls_due_in(state:, rules:) {
-    [] -> outs
-    rung ->
-      list.fold(list.reverse(outs), #([], False), fn(so_far, out) {
-        let #(kept, placed) = so_far
-        case placed, rung_after_quest_state(out:, rung:) {
-          False, Ok(rung_out) -> #([rung_out, ..kept], True)
-          _, _ -> #([out, ..kept], placed)
-        }
-      }).0
+  case list.any(outs, fn(out) { result.is_ok(quest_state_write(out:)) }) {
+    False -> outs
+    True ->
+      case calls_due_in(state:, rules:) {
+        [] -> outs
+        rung ->
+          list.fold(list.reverse(outs), #([], False), fn(so_far, out) {
+            let #(kept, placed) = so_far
+            case placed, quest_state_write(out:) {
+              False, Ok(with_frames) -> #([with_frames(rung), ..kept], True)
+              _, _ -> #([out, ..kept], placed)
+            }
+          }).0
+      }
   }
 }
 
-/// The write `out` with the calls `rung` at its end, when it is a write of the link that holds a
-/// quest state frame (0x35C).
-fn rung_after_quest_state(
-  out out: Out,
-  rung rung: List(Frame),
-) -> Result(Out, Nil) {
-  let carries = fn(frames: List(Frame)) {
-    list.any(frames, fn(sent) { sent.message_id == quest_state.message_id })
+/// For a write of the link that holds a quest state frame (0x35C), the function that gives the
+/// write with more frames at its end.
+fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
+  let when_carrying = fn(frames: List(Frame), grown: fn(List(Frame)) -> Out) {
+    case
+      list.any(frames, fn(sent) { sent.message_id == quest_state.message_id })
+    {
+      True -> Ok(grown)
+      False -> Error(Nil)
+    }
   }
   case out {
     ToLink(link_message.Frames(frames:)) ->
-      case carries(frames) {
-        True ->
-          Ok(ToLink(link_message.Frames(frames: list.append(frames, rung))))
-        False -> Error(Nil)
-      }
+      when_carrying(frames, fn(more) {
+        ToLink(link_message.Frames(frames: list.append(frames, more)))
+      })
     ToLink(link_message.Settled(seq:, frames:)) ->
-      case carries(frames) {
-        True ->
-          Ok(
-            ToLink(link_message.Settled(seq:, frames: list.append(frames, rung))),
-          )
-        False -> Error(Nil)
-      }
+      when_carrying(frames, fn(more) {
+        ToLink(link_message.Settled(seq:, frames: list.append(frames, more)))
+      })
     ToLink(link_message.ToSelect(..))
     | ToLink(link_message.Refused(..))
     | ToLink(link_message.Ended(..))

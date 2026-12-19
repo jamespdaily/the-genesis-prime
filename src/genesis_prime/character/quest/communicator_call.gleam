@@ -9,9 +9,10 @@
 //// no state of marks it Mentioned and answers 0x0360 (`0x14043c1a0`), which the quest rule
 //// already holds as Mentioned (check 11 then passes).
 ////
-//// The client drops a call it cannot take and keeps none: message 0x757 is not read before
-//// the world-load scan (`0x14043aff0`, run just before the client's first 0xf2 of the stay;
-//// `0x1403e8000`), so the server sends a call only after that report. The due rows ring again
+//// The client drops a call it cannot take and keeps none: the giver function's side-list test
+//// reads the scan-done word `0x140c7cd64` (`0x14043d650`), which only the world-load scan
+//// (`0x14043aff0`) sets, just before the client's first 0xf2 of the stay (`0x1403e8000`), so
+//// the server sends a call only after that report. The due rows ring again
 //// after a level rise and after a quest state message (0x35C), the moments the client's own
 //// triggers run (`0x1403d9a60`, `0x1405fb670`), so a row the client dropped meanwhile is
 //// offered again. Marked guess: one set of rings follows each step of the character rule,

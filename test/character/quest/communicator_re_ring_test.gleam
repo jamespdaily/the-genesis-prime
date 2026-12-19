@@ -15,7 +15,9 @@
 //// - Marked guess: one set of calls follows the last 0x35C frame a step writes, not one set
 ////   after each, because the client's own trigger list runs once for the frames it has read.
 
+import character/quest/dorian_support
 import genesis_prime/character/character.{type State}
+import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/experience.{
   Credited, GainSent, LevelRose, Progress,
@@ -203,6 +205,27 @@ pub fn a_quest_state_change_sends_the_due_calls_after_its_frame_test() -> Nil {
         )
       written_after_applied(state: after, rules:, outs:)
     }),
+    #("a turn-in", fn() {
+      let #(player, rules, facts) =
+        dorian_support.a_player_at_dorian(tables: character_tables.shared())
+      let state =
+        reported_in(player:, rules:, report: driver.a_zone_changed, zone: 459)
+      let #(asked, outs) =
+        dorian_support.turn_in_asked(
+          entered: Player(..player, character: state),
+          rules:,
+          facts:,
+        )
+      let assert [
+        character_rule.Ask(kind: character_ask.TurningIn(turn_in:, ..), ..),
+      ] = outs
+        as "the turn-in asks the store once"
+      dorian_support.after(
+        state: asked,
+        rules:,
+        message: dorian_support.saved(turn_in:),
+      ).1
+    }),
     #("an abandon", fn() {
       forwarded_in(
         zone: 459,
@@ -366,9 +389,9 @@ pub fn the_last_reported_zone_is_kept_and_used_by_the_re_ring_test() -> Nil {
 
 pub fn no_re_ring_is_sent_before_the_first_zone_report_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The client scans its zone triggers at the world load, just before it sends 0xf2, so a call
-  // sent before the first report of the stay is read by no one: nothing is rung again until a
-  // report, and a new stay (the unit attached again) starts with none.
+  // The gate's side-list test reads the scan-done word 0x140c7cd64 (0x14043d650), which only the
+  // world-load scan sets, just before the client sends 0xf2 (0x1403e8000): nothing is rung again
+  // until a report, and a new stay (the unit attached again) starts with none.
   let #(player, rules) = driver.a_medic_at(level: 3)
   assert player.character.reported_zone == 0
     as "a character that entered has reported no zone"
