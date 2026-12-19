@@ -948,6 +948,15 @@ pub fn active_count(
   })
 }
 
+/// How many quests of this contract type the log holds in the client's active list.
+pub fn held_contracts(
+  log _log: QuestLog,
+  tables _tables: table_store.Tables,
+  contract_type _contract_type: Int,
+) -> Int {
+  0
+}
+
 /// The log after the player accepts the quest: an active Accepted entry in place of
 /// whatever the log held of it, tracked (the client gives a new entry the flag word
 /// 2, `0x1405fbdc0`), with no objective done and no progress. A quest with a time

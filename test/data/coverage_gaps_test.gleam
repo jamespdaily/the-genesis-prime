@@ -503,3 +503,44 @@ pub fn the_registry_states_what_the_buff_cancel_does_not_end_test() -> Nil {
   assert list.all(held, fn(entry) { !string.contains(entry.missing, "#") })
     as "no entry names an issue"
 }
+
+pub fn the_coverage_measure_no_longer_lists_the_contract_gap_and_names_the_four_ungrouped_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let entries = gaps.registry()
+  assert !list.any(entries, fn(entry) {
+    string.contains(
+      entry.missing,
+      "a contract, which the contracts manager holds",
+    )
+  })
+    as "the contract the server could not read is no longer a gap"
+  assert !list.any(entries, fn(entry) {
+    string.contains(
+      entry.missing,
+      "does not refuse the accept of a contract outside the roll",
+    )
+  })
+    as "the stale entry of the Excellent and Superb roll is gone"
+  let named =
+    list.filter(entries, fn(entry) {
+      string.contains(entry.missing, "4 contracts")
+      && string.contains(entry.missing, "no periodic group")
+    })
+  let assert [entry] = named
+    as "one entry names the 4 contracts that no periodic group holds"
+  assert string.contains(entry.missing, "17")
+    && string.contains(entry.missing, "every player")
+    as "and says they are refused with code 17 for every player"
+  let guessed =
+    list.filter(entries, fn(entry) {
+      string.contains(entry.missing, "0x14048a2b0")
+      && string.contains(entry.missing, "reward property 37")
+    })
+  let assert [guess] = guessed
+    as "one entry marks the slot limit and the Good contract's slot as a guess"
+  assert string.contains(guess.missing, "guess")
+    as "and says so in the word guess"
+  assert gaps.breaches(entries:) == []
+    as "the entries are plain and not listed twice"
+}

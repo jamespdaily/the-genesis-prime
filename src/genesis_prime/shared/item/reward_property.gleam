@@ -166,6 +166,15 @@ pub fn tradeskill_material_stack_limit(
   )
 }
 
+/// The most contracts of one type a character holds at the tier (reward property 37).
+pub fn contract_slots(
+  tables _tables: table_store.Tables,
+  system _system: Int,
+  tier _tier: Int,
+) -> Int {
+  0
+}
+
 /// The sum of the tier's values of one property, 0 when no row gives one.
 fn value_of(
   tables tables: table_store.Tables,

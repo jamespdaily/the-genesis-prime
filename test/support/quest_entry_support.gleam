@@ -31,7 +31,7 @@ pub fn log_at_entry_on(
   log_after_entry_on(rows:, days: 0, tables:)
 }
 
-fn log_after_entry_on(
+pub fn log_after_entry_on(
   rows rows: List(QuestRow),
   days days: Int,
   tables tables: table_store.Tables,
