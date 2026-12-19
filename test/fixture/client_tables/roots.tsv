@@ -2901,13 +2901,11 @@ Quest2	6922	quest whose one objective 12639 is a type 35 use of Spell4 36075 on 
 Quest2	6585	quest whose one objective 10231 is a type 36 use of Spell4 34169 on pane 3353, count 10	spell_use_objective_test
 Quest2	6334	quest whose first objective 9698 is a type 35 use of Spell4 30193 with pane 0, count 1	spell_use_objective_test
 Quest2	8893	quest whose one objective 15968 is a type 36 use of Spell4 47333 with pane 0, count 15	spell_use_objective_test
-Quest2	6941	quest whose first objective 12641 is a type 35 use of Spell4 36077, aimed at the caster, count 5	spell_use_objective_test
 Quest2	6624	quest whose second objective 10297 is a type 36 use of Spell4 34435 on the type 11 pane 10844, count 5	spell_use_objective_test
 Quest2	6975	quest whose first objective 12855 is a type 36 use of Spell4 69964 on the type 11 pane 3926, count 10	spell_use_objective_test
 Spell4	36075	spell of the type 35 objective 12639	spell_use_objective_test
 Spell4	34169	spell of the type 36 objective 10231	spell_use_objective_test
 Spell4	30193	spell of the type 35 objective 9698, pane 0	spell_use_objective_test
 Spell4	47333	spell of the type 36 objective 15968, pane 0	spell_use_objective_test
-Spell4	36077	spell of the type 35 objective 12641, aimed at the caster	spell_use_objective_test
 Spell4	34435	spell of the type 36 objective 10297	spell_use_objective_test
 Spell4	69964	spell of the type 36 objective 12855	spell_use_objective_test

@@ -16,8 +16,6 @@
 //// - quest 6334: objective 9698 (type 35, Spell4 30193, count 1, pane 0), then 19136
 ////   (type 22, flags 164).
 //// - quest 8893: objective 15968 (type 36, Spell4 47333, count 15, flags 4, pane 0).
-//// - quest 6941: objective 12641 (type 35, Spell4 36077, count 5, pane 3949 of
-////   Creature2 32659; the spell is aimed at the caster), then 12640 (type 2).
 //// - quest 6624: objective 10296 (type 32, count 5), then 10297 (type 36, Spell4
 ////   34435, count 5, flags 7, pane 10844, a type 11 TargetGroup of five sub-groups).
 //// - quest 6975: objective 12855 (type 36, Spell4 69964, count 10, flags 0, pane
@@ -115,18 +113,20 @@ pub fn cast_with_pane_zero_counts_any_unit_test() -> Nil {
 
 pub fn self_aimed_cast_counts_with_no_target_test() -> Nil {
   use <- owned_test.run(60_000)
+  // A spell aimed at the caster (Spell4 36077 of row 12641 is one) makes a cast that names no
+  // unit. Row 12641's quest 6941 is not in the fixture: its other objective 12640 kills
+  // Creature2 32911, which would make that creature fight in every test over the fixture.
+  // Row 12639 stands in: the rule reads only the cast's target, not the spell.
   let counted =
     advanced(
-      log: quest_support.log_of(rows: [
-        quest_support.accepted(quest_id: 6941, progress: [0, 0]),
-      ]),
-      event: Cast(spell4_id: Spell4Id(36_077), target: None),
+      log: quest_support.fresh(quest_id: 6922),
+      event: Cast(spell4_id: Spell4Id(36_075), target: None),
     )
   assert list.contains(
     counted.effects,
-    SendProgress(quest_id: 6941, objective_index: 0, progress: 1),
+    SendProgress(quest_id: 6922, objective_index: 0, progress: 1),
   )
-    as "row 12641's Spell4 36077 is aimed at the caster, so its cast names no unit and counts one"
+    as "a cast of the objective's spell that names no unit counts one, as a cast aimed at the caster does"
 }
 
 pub fn cast_of_another_spell_or_at_a_non_pane_unit_does_not_count_test() -> Nil {
