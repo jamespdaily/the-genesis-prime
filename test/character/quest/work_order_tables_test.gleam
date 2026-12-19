@@ -7,7 +7,8 @@
 ////   the join run over `en-US.bin` and the tables: 238 quests take a row and 22 have none
 ////   (10245 and 10255 have no Genetic schematic at tier 6, 6292 to 6294 have no kind word in
 ////   the title's words, 14 have no TradeSkillXp reward, and 6252, 10081 and 10082 name no row
-////   in any table).
+////   in any table). Rows 11440, 19949, 20134, 20152 and 20484 are left out of every set: their
+////   text links another schematic than the one their data counts.
 //// - The rows of quests 10148, 10289, 10326 and 10225 are the sets the join gives the client's
 ////   own tables, worked by hand from the rows' text links.
 
@@ -159,7 +160,7 @@ pub fn quests_with_5_7_and_12_rows_pick_a_row_of_their_set_test() -> Nil {
   let tables = client_tables.shared()
   let cases = [
     #(10_289, [20_130, 20_131, 20_132, 20_133, 20_135]),
-    #(10_326, [19_938, 19_939, 19_940, 19_941, 19_942, 19_943, 19_949]),
+    #(10_326, [19_938, 19_939, 19_940, 19_941, 19_942, 19_943]),
     #(10_225, [
       20_590, 20_591, 20_592, 20_593, 20_594, 20_595, 20_710, 20_711, 20_712,
       20_713, 20_714, 20_715,

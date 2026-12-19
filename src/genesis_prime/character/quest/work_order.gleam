@@ -222,8 +222,10 @@ fn text_ids(
   }
 }
 
-/// The lowest row id of the candidates whose schematic's name has the title's kind word and whose
-/// text links the places the quest's text links, when that text links one place.
+/// The lowest row id of the candidates whose schematic's name has the title's kind word, whose
+/// text links the places the quest's text links (when that text links one place) and links the
+/// schematic its data counts: a row whose text links another schematic is left out, as the player
+/// is told to obtain one item and the slot counts another.
 fn pick(
   found found: Dict(Int, String),
   quest quest: Quest2,
@@ -234,15 +236,16 @@ fn pick(
   use kind <- result.try(
     list.find(kind_words, fn(word) { string.contains(title, word) }),
   )
-  let links = place_links(text(quest.localized_text_id_text))
+  let places = links(text(quest.localized_text_id_text), "Location")
   use <- bool.guard(
-    when: list.length(list.unique(links)) != 1,
+    when: list.length(list.unique(places)) != 1,
     return: Error(Nil),
   )
   list.find_map(candidates, fn(pair) {
     case
       string.contains(text(pair.1.localized_text_id_name), kind)
-      && place_links(text(pair.0.localized_text_id_full)) == links
+      && links(text(pair.0.localized_text_id_full), "Location") == places
+      && links(text(pair.0.localized_text_id_full), "Schematic") == [pair.1.id]
     {
       True -> Ok(pair.0.id)
       False -> Error(Nil)
@@ -250,9 +253,10 @@ fn pick(
   })
 }
 
-/// The places the text links (`<text Link="Location:N">`), in the order they occur.
-fn place_links(text: String) -> List(Int) {
-  case string.split(text, "Link=\"Location:") {
+/// The ids the text links as `kind` (`<text Link="Location:N">`, `<text Link="Schematic:N">`), in
+/// the order they occur.
+fn links(text: String, kind: String) -> List(Int) {
+  case string.split(text, "Link=\"" <> kind <> ":") {
     [] -> []
     [_, ..after] ->
       list.filter_map(after, fn(part) {
