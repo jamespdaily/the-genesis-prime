@@ -9,7 +9,8 @@
 ////   quest is in (Quest2 WorldZone, whose name text is the zone's name) and each creature's
 ////   display, outfit and faction (Creature2); they hold no place for a creature. The rule's
 ////   header sets the join: a giver's name and the page's first map against the zone's name, a map
-////   tied to a world by the creatures the world database stands within 25 units of their pages.
+////   tied to a world by the client's MapZoneWorldJoin: MapZone names are map names, and a map
+////   that joins exactly one world is tied to it.
 //// - The spawn table (migration 0008): a row of a source other than `world_database` has no source
 ////   row, and `retail_record` is a content source. The table keeps no reason text (migration
 ////   0053), so the page address, the capture and the guessed facing are columns of the row, as
@@ -17,8 +18,8 @@
 //// - The retail drop import (`import_retail_drops_test`): a run records itself, retires the rows
 ////   it no longer produces or has changed, writes the rest in one transaction, and a second run of
 ////   the same input retires and writes nothing.
-//// - The real join (tests 11 to 14) is counted over the local Jabbithole record, the client's
-////   Creature2, Quest2 and WorldZone tables and the world database's spawn rows: 1,538 quests
+//// - The real join is counted over the local Jabbithole record, the client's Creature2, Quest2,
+////   WorldZone, MapZone and MapZoneWorldJoin tables and the world database's spawn rows: 1,538 quests
 ////   have a creature giver and no giver with a stored row; the counts of those that stand and of
 ////   each reason for leaving one out are named in `retail_giver_support` (`first_position_*`). CI has the client and the world database but not Jabbithole, so
 ////   those tests run only where `GENESIS_JABBITHOLE_DIR` names the record.
@@ -44,12 +45,14 @@ import support/client_tables
 import support/content_support
 import support/retail_giver_support as support
 import support/world_content_support
+import tools/coverage/giver_class
 import tools/jabbithole_location.{Location, Page}
 import tools/owned_test
 import tools/retail_giver_import.{Counts, DryRun, Write}
 import tools/retail_giver_spawn.{
-  type Inputs, Crowd, Inputs, LeftOut, MapNotTiedToOneWorld, NoGroundRead, Plan,
-  Quest, Stacked, Standing, Stands, Stored, TwoGiverCreatures, TwoPositions,
+  type Inputs, type Why, Crowd, Inputs, LeftOut, MapNotTiedToOneWorld,
+  NoGroundRead, Plan, Quest, Stacked, Standing, Stands, Stored,
+  TwoGiverCreatures, TwoPositions,
 }
 import unitest
 
@@ -110,53 +113,181 @@ pub fn a_page_with_one_location_is_read_with_its_map_name_x_and_z_test() -> Nil 
 
 // ---------------------------------------------------------------- the rule
 
-pub fn a_page_whose_map_name_is_not_tied_to_one_world_is_left_out_test() -> Nil {
+/// One row of the tie table: what it says, the worlds the client's join gives each map name
+/// (trimmed and lower-cased), the zone name the quest has, whether the stored creature's row and
+/// page stand beside the giver's map (what a tie by namesake would read), and the outcome: the
+/// world the giver stands in, or why it is left out.
+type Tie {
+  Tie(
+    says: String,
+    maps: List(#(String, List(Int))),
+    zone_name: String,
+    namesake: Bool,
+    expected: Result(Int, Why),
+  )
+}
+
+pub fn a_map_is_tied_by_the_clients_join_only_when_it_joins_one_world_test() -> Nil {
   use <- owned_test.run(60_000)
-  let scene = support.inputs()
-  // no creature the world database stands has a page on the map, so no world is tied to it
-  let none = Inputs(..scene, stored: [], pages: [support.giver_page()])
-  assert plan_of(inputs: none) == left_out(why: MapNotTiedToOneWorld)
-    as "a map no stored creature ties is not tied to a world"
-  // a second creature's page on the same map is within 25 units of a row in world 8: two worlds
-  let second =
-    support.page(name: "Second Man", map: support.zone_name, x: 205.0, z: 200.0)
-  let two_worlds =
-    Inputs(
-      ..scene,
-      stored: [
-        Stored(support.second_anchor, 0, support.second_world, 200.0, 200.0),
-        ..scene.stored
-      ],
-      pages: [second, ..scene.pages],
-    )
-  assert plan_of(inputs: two_worlds) == left_out(why: MapNotTiedToOneWorld)
-    as "a map two worlds claim is not tied to one"
-  // a page 50 units from the row is beyond the 25 a tie takes
-  let far =
-    Inputs(..scene, pages: [
-      support.page(
-        name: "Anchor Man",
-        map: support.zone_name,
-        x: 150.0,
-        z: 100.0,
+  let rows = [
+    Tie(
+      "a map that joins one world (Northern Wastes: MapZone 41, join row 40, world 1658) is tied to it",
+      [#("alderwood", [1658])],
+      "Alderwood",
+      False,
+      Ok(1658),
+    ),
+    Tie(
+      "a name of four MapZones of one world (The Nexus Virtuality: MapZones 542, 544 to 546, join rows 514, 518 to 520) is the one world",
+      [#("alderwood", [3460])],
+      "Alderwood",
+      False,
+      Ok(3460),
+    ),
+    Tie(
+      "a map that joins two worlds (Stormtalon's Lair: MapZone 19, join rows 18 and 116) is not tied",
+      [#("alderwood", [382, 2147])],
+      "Alderwood",
+      False,
+      Error(MapNotTiedToOneWorld),
+    ),
+    Tie(
+      "a map name no MapZone has is not tied",
+      [#("thornmere", [8])],
+      "Alderwood",
+      False,
+      Error(MapNotTiedToOneWorld),
+    ),
+    Tie(
+      "a MapZone with no join row (7 of the client's names have none) is not tied",
+      [#("alderwood", [])],
+      "Alderwood",
+      False,
+      Error(MapNotTiedToOneWorld),
+    ),
+    Tie(
+      "a zone name in other case and with spaces round it names the map the join keys by its lower-case trimmed name",
+      [#("alderwood", [7])],
+      "  AlderWood ",
+      False,
+      Ok(7),
+    ),
+    Tie(
+      "a stored namesake beside the page in world 7 is not read: the join's world 8 is the giver's (Strain Maw: namesake in 1061, MapZone 281 joins 1064)",
+      [#("alderwood", [8])],
+      "Alderwood",
+      True,
+      Ok(8),
+    ),
+    Tie(
+      "the namesake's world is not read for a map that joins two worlds either",
+      [#("alderwood", [7, 8])],
+      "Alderwood",
+      True,
+      Error(MapNotTiedToOneWorld),
+    ),
+    Tie(
+      "no stored creature of the giver's map at all: the join needs none (138 quests)",
+      [#("alderwood", [7])],
+      "Alderwood",
+      False,
+      Ok(7),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let scene = support.tied_to(scene: support.inputs(), maps: row.maps)
+    let inputs =
+      Inputs(
+        ..scene,
+        quests: [Quest(..support.quest(), zone_name: row.zone_name)],
+        stored: case row.namesake {
+          True -> scene.stored
+          False -> []
+        },
+        pages: case row.namesake {
+          True -> [support.anchor_page(), support.giver_page()]
+          False -> [support.giver_page()]
+        },
+      )
+    let plan = plan_of(inputs:)
+    case row.expected {
+      Ok(world_id) -> {
+        assert plan.outcomes == stands_for_the_scene() as row.says
+        let assert [stand] = plan.stands as row.says
+        assert stand.row.world_id == world_id as row.says
+      }
+      Error(why) -> {
+        assert plan == left_out(why:) as row.says
+      }
+    }
+  })
+}
+
+pub fn the_ground_is_asked_for_only_the_worlds_of_maps_a_judged_quest_names_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene =
+    support.tied_to(scene: support.inputs(), maps: [
+      #("alderwood", [7]),
+      #("thornmere", [8]),
+      #("stormtalon's lair", [382, 2147]),
+      #("elsewhere", [99]),
+    ])
+  let inputs =
+    Inputs(..scene, quests: [
+      // judged, on a map of one world
+      support.quest(),
+      // a giver with a stored row serves its quest, which no one judges
+      Quest(
+        id: support.second_quest_id,
+        zone_id: support.second_zone,
+        zone_name: support.second_zone_name,
+        givers: [support.anchor],
       ),
-      support.giver_page(),
+      // judged, on a map of two worlds, where no stand can be tied
+      Quest(
+        id: support.third_quest_id,
+        zone_id: 19,
+        zone_name: "Stormtalon's Lair",
+        givers: [support.giver],
+      ),
     ])
-  assert plan_of(inputs: far) == left_out(why: MapNotTiedToOneWorld)
-    as "a page beyond 25 units from the nearest stored row ties nothing"
-  // a creature whose page lists two locations has no one place to compare with its row
-  let roaming =
-    Inputs(..scene, pages: [
-      Page(..support.anchor_page(), locations: [
-        Location(map: support.zone_name, x: 110.0, z: 100.0),
-        Location(map: support.zone_name, x: 900.0, z: 900.0),
-      ]),
-      support.giver_page(),
+  assert retail_giver_spawn.worlds(inputs:) == [support.world]
+    as "the ground is read of the one world of a map a judged quest names, not of the worlds of every map"
+}
+
+pub fn the_map_names_of_the_clients_map_zones_give_the_worlds_their_join_rows_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let names =
+    dict.from_list([
+      #(19, "Stormtalon's Lair"),
+      #(20, "   "),
+      #(21, ""),
+      #(281, "Strain Maw"),
+      #(542, "The Nexus Virtuality"),
+      #(544, "the nexus virtuality "),
+      #(545, " THE NEXUS VIRTUALITY"),
+      #(546, "The Nexus Virtuality"),
+      #(600, "A MapZone With No Join Row"),
     ])
-  assert plan_of(inputs: roaming) == left_out(why: MapNotTiedToOneWorld)
-    as "a page that lists two locations ties no map, whatever the choice of a position for a giver's page"
-  assert plan_of(inputs: scene).outcomes == stands_for_the_scene()
-    as "the scene's map, tied to world 7 by Anchor Man 10 units from its row, lets the giver stand"
+  let joins = [
+    #(19, 382),
+    #(19, 2147),
+    #(20, 5),
+    #(21, 6),
+    #(281, 1064),
+    #(542, 3460),
+    #(544, 3460),
+    #(545, 3460),
+    #(546, 3460),
+    #(999, 7),
+  ]
+  assert retail_giver_spawn.map_worlds_of(map_names: names, joins:)
+    == support.joined(maps: [
+      #("stormtalon's lair", [382, 2147]),
+      #("strain maw", [1064]),
+      #("the nexus virtuality", [3460]),
+    ])
+    as "a name is trimmed and lower-cased; two rows of one MapZone give two worlds; four MapZones of one name and world give one; an empty name, a MapZone with no row and a row of no MapZone give nothing"
 }
 
 pub fn a_giver_name_matching_two_giver_creatures_in_the_zone_is_left_out_test() -> Nil {
@@ -265,8 +396,7 @@ pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
   // two plain pages of the name whose first locations are two places
   let apart =
     support.page(name: "HOLLOW WARDEN", map: "ALDERWOOD", x: 350.0, z: 420.0)
-  let two_pages =
-    Inputs(..scene, pages: [support.anchor_page(), support.giver_page(), apart])
+  let two_pages = Inputs(..scene, pages: [support.giver_page(), apart])
   assert plan_of(inputs: two_pages) == left_out(why: TwoPositions)
     as "two pages of the name at two places leave the quest out"
   // two pages of the name whose first locations are one place are one position
@@ -276,13 +406,7 @@ pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
       url: "http://www.jabbithole.com/npcs/hollow-warden-again-300",
     )
   let same_place =
-    plan_of(
-      inputs: Inputs(..scene, pages: [
-        support.anchor_page(),
-        support.giver_page(),
-        again,
-      ]),
-    )
+    plan_of(inputs: Inputs(..scene, pages: [support.giver_page(), again]))
   assert same_place.outcomes == stands_for_the_scene()
     && list.length(same_place.stands) == 1
     as "two pages of the name at one place give the one stand"
@@ -293,8 +417,7 @@ pub fn a_page_with_two_positions_is_left_out_test() -> Nil {
       first,
       Location(map: "ALDERWOOD", x: 350.0, z: 420.0),
     ])
-  let one_page =
-    plan_of(inputs: Inputs(..scene, pages: [support.anchor_page(), listed]))
+  let one_page = plan_of(inputs: Inputs(..scene, pages: [listed]))
   let assert [stand] = one_page.stands
     as "a page of two locations gives the giver one stand"
   assert stand.location == first && stand.mark == Some(2)
@@ -347,6 +470,15 @@ pub fn a_giver_whose_position_has_no_ground_read_is_left_out_never_given_height_
   assert plan_of(inputs: Inputs(..scene, grounds: dict.new()))
     == left_out(why: NoGroundRead)
     as "a world with no ground read leaves it out too"
+  // the client's join ties the map to world 1658 (Northern Wastes), whose ground no one read:
+  // the map is tied, and the quest is left out for the want of ground, not stood at height 0
+  let unread =
+    Inputs(
+      ..support.tied_to(scene:, maps: [#("alderwood", [1658])]),
+      grounds: scene.grounds,
+    )
+  assert plan_of(inputs: unread) == left_out(why: NoGroundRead)
+    as "a map the client ties to a world with no ground read leaves the quest out"
 }
 
 pub fn a_written_row_takes_display_outfit_and_faction_from_the_creature_row_test() -> Nil {
@@ -402,9 +534,7 @@ pub fn the_location_mark_of_a_stand_is_the_count_of_its_pages_locations_when_it_
     },
   )
   let scene = support.inputs()
-  let with_pages = fn(pages) {
-    Inputs(..scene, pages: [support.anchor_page(), ..pages])
-  }
+  let with_pages = fn(pages) { Inputs(..scene, pages: pages) }
   let two_quests =
     Inputs(..with_pages([support.giver_page_of(locations: 3)]), quests: [
       support.quest(),
@@ -615,8 +745,7 @@ pub fn a_second_run_replaces_the_rows_it_wrote_and_leaves_world_database_rows_te
     as "so the table still holds one row of the import"
   // a page captured again replaces the row: the old one is retired, a new one written
   let recaptured = Page(..support.giver_page(), captured: "20180101000000")
-  let assert Ok(third) = run([support.anchor_page(), recaptured])
-    as "the third run finishes"
+  let assert Ok(third) = run([recaptured]) as "the third run finishes"
   assert third.counts
     == Counts(inserted: 0, changed: 1, retired: 0, unchanged: 0)
     as "a changed capture changes the row"
@@ -871,10 +1000,7 @@ pub fn a_changed_location_count_replaces_the_row_on_a_rerun_test() -> Nil {
   list.each(rows, fn(row) {
     let database = support.planted()
     let scene = fn(locations) {
-      Inputs(..support.inputs(), pages: [
-        support.anchor_page(),
-        support.giver_page_of(locations:),
-      ])
+      Inputs(..support.inputs(), pages: [support.giver_page_of(locations:)])
     }
     let assert Ok(first) =
       run_on(database:, scene: scene(row.1), mode: Write(accept_smaller: False))
@@ -925,6 +1051,111 @@ pub fn a_dry_run_writes_no_row_and_no_mark_test() -> Nil {
     as "so no row holds a mark"
 }
 
+/// The rows of the import an earlier run wrote that stay active, and those a run retired.
+fn active_rows(database database: String, in_world world_id: Int) -> Int {
+  content_support.count(
+    database:,
+    sql: "select count(*) from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null and world_id = "
+      <> int.to_string(world_id),
+  )
+}
+
+fn retired_rows(database database: String, in_world world_id: Int) -> Int {
+  content_support.count(
+    database:,
+    sql: "select count(*) from spawn where source = 'retail_record' and import_id is not null and retired_by_import is not null and world_id = "
+      <> int.to_string(world_id),
+  )
+}
+
+/// The scene where a stored creature's row and page stand beside the giver's map, which a tie by
+/// namesake read: its world is the one the client's join gives, as in the real record's 20 maps
+/// the two agree on.
+fn with_namesake() -> Inputs {
+  let scene = support.inputs()
+  Inputs(..scene, pages: [support.anchor_page(), support.giver_page()])
+}
+
+pub fn a_rerun_over_rows_a_namesake_tie_placed_retires_and_writes_nothing_when_the_join_gives_the_same_place_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = support.planted()
+  let assert Ok(first) =
+    run_on(
+      database:,
+      scene: with_namesake(),
+      mode: Write(accept_smaller: False),
+    )
+    as "the first run, where the namesake and the join agree, finishes"
+  assert first.counts
+    == Counts(inserted: 1, changed: 0, retired: 0, unchanged: 0)
+    as "it writes the giver's row in world 7"
+  // the same stand with no namesake page in the file: the join alone gives world 7 and the place
+  let assert Ok(second) =
+    run_on(
+      database:,
+      scene: support.inputs(),
+      mode: Write(accept_smaller: False),
+    )
+    as "the second run finishes"
+  assert second.counts
+    == Counts(inserted: 0, changed: 0, retired: 0, unchanged: 1)
+    as "the join's stand is the row already written: nothing is retired or written"
+  assert active_rows(database:, in_world: 7) == 1
+    && retired_rows(database:, in_world: 7) == 0
+    as "the row is active in world 7 and none is retired"
+}
+
+pub fn a_stand_the_join_puts_in_another_world_retires_the_old_row_and_writes_one_new_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = support.planted()
+  let assert Ok(_) =
+    run_on(
+      database:,
+      scene: with_namesake(),
+      mode: Write(accept_smaller: False),
+    )
+    as "the first run writes the giver's row in world 7"
+  // the namesake's row and page still say world 7; the client's join says world 8 (Strain Maw:
+  // namesake in 1061, join 1064)
+  let moved =
+    support.tied_to(scene: with_namesake(), maps: [#("alderwood", [8])])
+  let assert Ok(second) =
+    run_on(database:, scene: moved, mode: Write(accept_smaller: False))
+    as "the second run finishes"
+  assert second.counts
+    == Counts(inserted: 1, changed: 0, retired: 1, unchanged: 0)
+    as "the row of world 7 is retired and one row of world 8 is written"
+  assert active_rows(database:, in_world: 8) == 1
+    && active_rows(database:, in_world: 7) == 0
+    && retired_rows(database:, in_world: 7) == 1
+    as "so the giver has one active row, in world 8, and the old one stays, retired"
+  assert content_support.count(
+      database:,
+      sql: "select count(*) from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null",
+    )
+    == 1
+    as "and no active duplicate"
+}
+
+pub fn a_run_over_a_table_with_no_stored_row_stops_and_says_why_the_giver_would_look_unserved_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = support.planted()
+  content_support.change(database:, sql: "delete from spawn")
+  assert run_on(
+      database:,
+      scene: support.inputs(),
+      mode: Write(accept_smaller: False),
+    )
+    |> result_error
+    == Ok(retail_giver_import.NoStoredSpawns)
+    as "a table with no row the import did not write stops the run"
+  assert retail_giver_import.describe(
+      failure: retail_giver_import.NoStoredSpawns,
+    )
+    == "the spawn table holds no row the import did not write, so every quest giver would look unserved and be written beside the one the world database stands: run tools/import_world_data first; nothing was written"
+    as "the sentence gives the reason the refusal still holds, not a map tie"
+}
+
 // ---------------------------------------------------------------- the real record
 
 pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
@@ -949,6 +1180,108 @@ pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
     as "the standing quests have the counted giver creatures"
   assert list.length(real.plan.stands) == support.first_position_stands
     as "which stand at the counted places, a creature that gives quests on two maps standing on each"
+}
+
+pub fn the_stands_of_the_real_record_are_in_the_worlds_the_clients_join_gives_their_maps_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  let counted =
+    list.group(real.plan.stands, fn(stand) { stand.row.world_id })
+    |> dict.to_list
+    |> list.map(fn(entry) { #(entry.0, list.length(entry.1)) })
+    |> list.sort(by: fn(one, other) { int.compare(one.0, other.0) })
+  // ground files of other worlds would add stands in them; the seven worlds the stands were in
+  // before the join keep theirs, so no row moves
+  let in_known_worlds =
+    list.filter(counted, fn(entry) {
+      list.key_find(support.first_position_stands_by_world, entry.0)
+      != Error(Nil)
+    })
+  assert in_known_worlds == support.first_position_stands_by_world
+    as "the stands in the seven worlds are the counted ones in each"
+  list.each(real.plan.stands, fn(stand) {
+    let map = string.lowercase(string.trim(stand.location.map))
+    assert dict.get(real.inputs.map_worlds, map)
+      == Ok(set.from_list([stand.row.world_id]))
+      as {
+        "the stand of creature "
+        <> int.to_string(stand.row.creature_id)
+        <> " is in the one world the client's join gives its map "
+        <> map
+      }
+  })
+}
+
+pub fn the_quests_the_join_ties_to_worlds_no_stand_was_in_are_counted_by_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let real = support.real()
+  let quests =
+    list.map(real.inputs.quests, fn(quest) { #(quest.id, quest) })
+    |> dict.from_list
+  // a quest stands or waits for its world's ground once its map is tied
+  let worlds =
+    list.filter_map(real.plan.outcomes, fn(outcome) {
+      use quest_id <- result.try(case outcome {
+        Stands(quest_id:, ..) | LeftOut(quest_id:, why: NoGroundRead) ->
+          Ok(quest_id)
+        LeftOut(..) -> Error(Nil)
+      })
+      use quest <- result.try(dict.get(quests, quest_id))
+      use joined <- result.try(dict.get(
+        real.inputs.map_worlds,
+        string.lowercase(string.trim(quest.zone_name)),
+      ))
+      case set.to_list(joined) {
+        [world_id] -> Ok(world_id)
+        _ -> Error(Nil)
+      }
+    })
+  let by_world =
+    list.group(worlds, fn(world_id) { world_id })
+    |> dict.to_list
+    |> list.map(fn(entry) { #(entry.0, list.length(entry.1)) })
+    |> list.filter(fn(entry) {
+      list.key_find(support.first_position_stands_by_world, entry.0)
+      == Error(Nil)
+    })
+    |> list.sort(by: fn(one, other) { int.compare(one.0, other.0) })
+  assert by_world == support.newly_tied_quests_by_world
+    as "the quests tied to a world no stand was in, by world: 138 of the 140 the namesake tie left out (Stormtalon's Lair joins two worlds)"
+}
+
+pub fn the_coverage_run_prints_the_counts_of_the_join_over_the_real_record_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(world_content_support.present())
+  use <- unitest.guard(support.jabbithole_present())
+  let rendered = giver_class.render(plan: support.real().plan)
+  let counts = support.first_position_counts
+  list.each(
+    [
+      #(giver_class.standing_label(mark: None), counts.standing),
+      #(
+        giver_class.reason_label(why: MapNotTiedToOneWorld),
+        counts.map_not_tied,
+      ),
+      #(giver_class.reason_label(why: NoGroundRead), counts.no_ground_read),
+    ],
+    fn(entry) {
+      assert string.contains(
+        rendered,
+        "- " <> entry.0 <> ": " <> int.to_string(entry.1) <> " quests",
+      )
+        as { "the coverage prints " <> entry.0 <> " with the counted quests" }
+    },
+  )
 }
 
 pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_units_of_a_same_name_creature_test() -> Nil {

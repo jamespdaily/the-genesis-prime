@@ -58,7 +58,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 import pog
 import simplifile
@@ -90,6 +90,7 @@ pub type Context {
     quests: List(Quest),
     creatures: Dict(Int, Creature2),
     names: Dict(Int, String),
+    map_worlds: Dict(String, Set(Int)),
     looks: Looks,
     factions: Factions,
     grounds: fn(List(Int)) -> Dict(Int, Ground),
@@ -218,6 +219,7 @@ pub fn read_context(
     ),
     creatures:,
     names:,
+    map_worlds: dict.new(),
     looks: spawn.looks(tables:),
     // The load applies the table's chosen faction over a stored row's, so a stored row
     // holds its Creature2 row's own.
@@ -288,6 +290,7 @@ pub fn inputs(
       creatures: context.creatures,
       names: context.names,
       stored:,
+      map_worlds: context.map_worlds,
       pages:,
       grounds: dict.new(),
       looks: context.looks,

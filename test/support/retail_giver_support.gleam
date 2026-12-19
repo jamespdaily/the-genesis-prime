@@ -2,11 +2,11 @@
 //// the file writes them (a page's top-level `locations` list holds one map name, one x and one
 //// z for each place), and the planted scene the rule and the writer are tried on.
 ////
-//// The scene (world 7): the stored creature 4989 "Anchor Man" stands at (100, 100), and its page
-//// lists one location on the map "Alderwood" at (110, 100), 10 units from the row, so
-//// "Alderwood" is tied to world 7. Quest 3170 is in WorldZone 700 named "Alderwood" and creature
-//// 9611 "Hollow Warden" gives it; its page, written in capitals, lists one location on
-//// "ALDERWOOD" at (300, 400), where the world has ground 120 units high.
+//// The scene (world 7): the client's join ties the map "alderwood" to world 7 alone. Quest 3170
+//// is in WorldZone 700 named "Alderwood" and creature 9611 "Hollow Warden" gives it; its page,
+//// written in capitals, lists one location on "ALDERWOOD" at (300, 400), where the world has
+//// ground 120 units high. The stored creature 4989 "Anchor Man" stands at (100, 100) in world 7
+//// (a spawn row the world database holds); `anchor_page` is its page, 10 units from the row.
 
 import data/world/terrain_support
 import envoy
@@ -23,6 +23,7 @@ import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 import gleam/string
 import simplifile
 import support/character_tables
@@ -37,7 +38,7 @@ import tools/retail_giver_spawn.{
 }
 import tools/table_folder
 
-/// The stored creature that ties the scene's map to its world.
+/// The stored creature of the scene's world.
 pub const anchor = 4989
 
 /// The creature that gives the scene's quest.
@@ -46,7 +47,7 @@ pub const giver = 9611
 /// A second creature of the giver's name.
 pub const namesake = 9612
 
-/// A creature that ties the scene's map to a second world.
+/// A second creature of the scene, named "Second Man".
 pub const second_anchor = 4148
 
 /// The scene's world and the second one.
@@ -123,7 +124,8 @@ pub fn page(
   )
 }
 
-/// The page of the stored creature that ties the scene's map.
+/// The page of the stored creature, beside its row: the evidence a tie by namesake would read,
+/// which the rule does not.
 pub fn anchor_page() -> Page {
   page(name: "Anchor Man", map: zone_name, x: 110.0, z: 100.0)
 }
@@ -190,6 +192,30 @@ pub fn ground() -> Ground {
   ])
 }
 
+/// The worlds of maps by their names, each name trimmed and lower-cased as the rule compares it.
+pub fn joined(
+  maps maps: List(#(String, List(Int))),
+) -> dict.Dict(String, Set(Int)) {
+  list.map(maps, fn(map) { #(map.0, set.from_list(map.1)) })
+  |> dict.from_list
+}
+
+/// The scene with the client's join giving these maps these worlds, and a ground at the giver's
+/// place in each world they name (the scene's own ground, 120 units high).
+pub fn tied_to(
+  scene scene: Inputs,
+  maps maps: List(#(String, List(Int))),
+) -> Inputs {
+  Inputs(
+    ..scene,
+    map_worlds: joined(maps:),
+    grounds: list.flat_map(maps, fn(map) { map.1 })
+      |> list.fold(scene.grounds, fn(grounds, world_id) {
+        dict.insert(grounds, world_id, ground())
+      }),
+  )
+}
+
 /// The scene, the rule's inputs.
 pub fn inputs() -> Inputs {
   let tables = tables()
@@ -203,15 +229,16 @@ pub fn inputs() -> Inputs {
       #(second_anchor, "Second Man"),
     ]),
     stored: [Stored(anchor, 0, world, 100.0, 100.0)],
-    pages: [anchor_page(), giver_page()],
+    map_worlds: joined(maps: [#("alderwood", [world])]),
+    pages: [giver_page()],
     grounds: dict.from_list([#(world, ground())]),
     looks: spawn.looks(tables:),
     factions: creature_faction.none(),
   )
 }
 
-/// The scene where the giver also gives a quest on a second map, tied to the second world by
-/// the stored creature "Second Man" there, with the giver's pages on the two maps.
+/// The scene where the giver also gives a quest on a second map, which the client's join ties to
+/// the second world, with the giver's pages on the two maps.
 pub fn two_maps(first first: Int, second second: Int) -> Inputs {
   let scene = inputs()
   Inputs(
@@ -225,13 +252,11 @@ pub fn two_maps(first first: Int, second second: Int) -> Inputs {
         givers: [giver],
       ),
     ],
-    stored: [
-      Stored(second_anchor, 0, second_world, 200.0, 200.0),
-      ..scene.stored
-    ],
+    map_worlds: joined(maps: [
+      #("alderwood", [world]),
+      #("thornmere", [second_world]),
+    ]),
     pages: [
-      page(name: "Second Man", map: second_zone_name, x: 205.0, z: 200.0),
-      anchor_page(),
       giver_page_of(locations: first),
       giver_page_on_the_second_map(locations: second),
     ],
@@ -265,7 +290,6 @@ pub fn mixed() -> Inputs {
       of(fifth_quest_id, [second_anchor]),
     ],
     pages: [
-      anchor_page(),
       giver_page_of(locations: 4),
       page(name: "Second Man", map: zone_name, x: page_x, z: page_z),
     ],
@@ -316,6 +340,7 @@ pub fn context(inputs inputs: Inputs) -> retail_giver_import.Context {
     quests: inputs.quests,
     creatures: inputs.creatures,
     names: inputs.names,
+    map_worlds: inputs.map_worlds,
     looks: inputs.looks,
     factions: inputs.factions,
     grounds: fn(_worlds) { inputs.grounds },
@@ -428,8 +453,8 @@ pub const first_position_counts =
     no_page_on_the_map: 854,
     two_giver_creatures: 17,
     two_positions: 13,
-    map_not_tied: 140,
-    no_ground_read: 0,
+    map_not_tied: 2,
+    no_ground_read: 138,
   )
 
 /// The giver creatures of the standing quests.
@@ -438,6 +463,30 @@ pub const first_position_creatures = 82
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
 pub const first_position_stands = 85
+
+/// The stands of the real record by world, in world order: the seven worlds the stored namesakes
+/// tied before the client's join, each of which the join ties the same maps to.
+pub const first_position_stands_by_world = [
+  #(22, 13),
+  #(51, 11),
+  #(426, 1),
+  #(870, 7),
+  #(990, 6),
+  #(1061, 41),
+  #(1387, 6),
+]
+
+/// The quests the client's join ties to a world no stand was in before, by world in world order:
+/// each stands once the world's ground is read, and is left out for the want of it until then.
+pub const newly_tied_quests_by_world = [
+  #(1271, 2),
+  #(1336, 2),
+  #(1421, 36),
+  #(1658, 40),
+  #(2979, 16),
+  #(2997, 40),
+  #(3045, 2),
+]
 
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the

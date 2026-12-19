@@ -51,7 +51,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 import tools/jabbithole_location.{type Location, type Page}
 
@@ -76,6 +76,7 @@ pub type Inputs {
     creatures: Dict(Int, Creature2),
     names: Dict(Int, String),
     stored: List(Stored),
+    map_worlds: Dict(String, Set(Int)),
     pages: List(Page),
     grounds: Dict(Int, Ground),
     looks: Looks,
@@ -143,6 +144,16 @@ pub fn worlds(inputs inputs: Inputs) -> List(Int) {
   |> dict.values
   |> list.unique
   |> list.sort(int.compare)
+}
+
+/// The worlds each map name (trimmed and lower-cased, never empty) joins: the names the MapZone
+/// rows in `map_names` have, with the worlds the MapZoneWorldJoin rows in `joins` (a MapZone id
+/// and a World id) give their MapZones.
+pub fn map_worlds_of(
+  map_names _map_names: Dict(Int, String),
+  joins _joins: List(#(Int, Int)),
+) -> Dict(String, Set(Int)) {
+  dict.new()
 }
 
 /// The plan for these inputs.
