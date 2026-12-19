@@ -1755,7 +1755,7 @@ pub fn a_second_use_of_the_same_type_32_unit_counts_nothing_test() -> Nil {
   let ref = fn(unit_id) { quest_support.unit_ref(unit_id:) }
   let first =
     used_by(
-      log: fresh(quest_id: 3741),
+      log: quest_support.fresh(quest_id: 3741),
       tables:,
       event: a_use_of(creature: collectible, unit: ref(40)),
     )
@@ -2222,23 +2222,14 @@ const the_shared_cast_quest = 6372
 
 const the_shared_cast_spell = 33_300
 
-fn buttons_of(log log: quest_log.QuestLog) -> List(#(Int, Int)) {
-  objective.buttons(
-    log:,
-    tables: fixture_tables.shared(),
-    scripts: objective.no_rows(),
-  )
-  |> set.to_list
-  |> list.map(fn(button) { #({ button.spell4_id }.value, button.objective_id) })
-}
-
 pub fn an_open_cast_objective_holds_its_spell_as_a_button_test() -> Nil {
   use <- owned_test.run(60_000)
   let log =
     quest_support.log_of(rows: [
       quest_support.accepted(quest_id: the_first_cast_quest, progress: [0]),
     ])
-  assert buttons_of(log:) == [#(the_first_cast_spell, the_first_cast_objective)]
+  assert quest_support.buttons_of(log:, tables: fixture_tables.shared())
+    == [#(the_first_cast_spell, the_first_cast_objective)]
     as "QuestObjective.type.11.button: row 13884 (type 11, data 40471) is open, so its spell is a button for it"
 }
 
@@ -2253,7 +2244,8 @@ pub fn a_cast_objective_opens_its_button_only_when_reachable_test() -> Nil {
         0,
       ]),
     ])
-  assert buttons_of(log: waiting) == []
+  assert quest_support.buttons_of(log: waiting, tables: fixture_tables.shared())
+    == []
     as "0x140553790: row 5197 has flags 3 and waits for the three objectives before it"
   let reached =
     quest_support.log_of(rows: [
@@ -2266,7 +2258,7 @@ pub fn a_cast_objective_opens_its_button_only_when_reachable_test() -> Nil {
         progress: [1, 1, 1, 0],
       ),
     ])
-  assert buttons_of(log: reached)
+  assert quest_support.buttons_of(log: reached, tables: fixture_tables.shared())
     == [#(the_gated_cast_spell, the_gated_cast_objective)]
     as "with those done the objective is reachable and open"
 }
@@ -2277,7 +2269,7 @@ pub fn a_done_cast_objective_holds_no_button_test() -> Nil {
     quest_support.log_of(rows: [
       quest_support.accepted(quest_id: the_first_cast_quest, progress: [0]),
     ])
-  assert buttons_of(log: open)
+  assert quest_support.buttons_of(log: open, tables: fixture_tables.shared())
     == [#(the_first_cast_spell, the_first_cast_objective)]
     as "row 13884 at progress 0 is open and holds its button, so the empty set below is the done objective's"
   let done =
@@ -2291,7 +2283,8 @@ pub fn a_done_cast_objective_holds_no_button_test() -> Nil {
         progress: [1],
       ),
     ])
-  assert buttons_of(log: done) == []
+  assert quest_support.buttons_of(log: done, tables: fixture_tables.shared())
+    == []
     as "0x1403b9fb0: the button is taken away once the objective is at its count of 1"
 }
 
@@ -2301,7 +2294,7 @@ pub fn a_cast_objective_with_no_spell_holds_no_button_test() -> Nil {
     quest_support.log_of(rows: [
       quest_support.accepted(quest_id: 6431, progress: [0, 0]),
     ])
-  assert buttons_of(log:) == []
+  assert quest_support.buttons_of(log:, tables: fixture_tables.shared()) == []
     as "0x14039b340 refuses a spell with no Spell4 row (22): row 9882's data 0 names none, so its button would be dead"
 }
 
@@ -2728,11 +2721,6 @@ pub fn travel_done_leaves_bon_voyage_achieved_test() -> Nil {
     as "the quest is still in the active list, not completed"
 }
 
-/// The log of one quest accepted with nothing counted.
-fn fresh(quest_id quest_id: Int) -> quest_log.QuestLog {
-  quest_support.log_of(rows: [quest_support.untouched(quest_id:)])
-}
-
 /// The log and messages after this event.
 fn used_by(
   log log: quest_log.QuestLog,
@@ -2761,7 +2749,12 @@ pub fn a_second_use_of_the_same_unit_counts_nothing_test() -> Nil {
       creature: Creature2Id(30_826),
       unit: quest_support.unit_ref(unit_id: 7),
     )
-  let first = used_by(log: fresh(quest_id: 6723), tables:, event: use_of_unit_7)
+  let first =
+    used_by(
+      log: quest_support.fresh(quest_id: 6723),
+      tables:,
+      event: use_of_unit_7,
+    )
   assert first.effects
     == [
       SendProgress(quest_id: 6723, objective_index: 0, progress: 1),
@@ -2854,21 +2847,25 @@ pub fn a_spawn_counts_once_for_an_objective_and_each_use_counts_where_the_object
   list.each(rows, fn(row) {
     let quest = quest_of(id: row.quest_id, tables:)
     let log =
-      list.fold(row.uses, fresh(quest_id: row.quest_id), fn(log, use_) {
-        objective.advance(
-          reused: set.from_list(row.reused),
-          log:,
-          tables:,
-          event: Used(
-            target: plain_unit(creature: Creature2Id(row.creature)),
-            checklist_index: use_.1,
-            unit: quest_support.unit_ref(unit_id: use_.0),
-            by_item: False,
-          ),
-          now_ms: 0,
-          scripts: objective.no_rows(),
-        ).log
-      })
+      list.fold(
+        row.uses,
+        quest_support.fresh(quest_id: row.quest_id),
+        fn(log, use_) {
+          objective.advance(
+            reused: set.from_list(row.reused),
+            log:,
+            tables:,
+            event: Used(
+              target: plain_unit(creature: Creature2Id(row.creature)),
+              checklist_index: use_.1,
+              unit: quest_support.unit_ref(unit_id: use_.0),
+              by_item: False,
+            ),
+            now_ms: 0,
+            scripts: objective.no_rows(),
+          ).log
+        },
+      )
     assert quest_view.objective_progress(
         view: quest_log.view(log: log),
         quest:,
@@ -2893,7 +2890,8 @@ pub fn a_summoned_spawn_counts_each_use_and_is_never_remembered_test() -> Nil {
       creature: Creature2Id(30_826),
       unit: SpawnedUnit(unit_id: 5, spawn_id: SpawnId(-1)),
     )
-  let first = used_by(log: fresh(quest_id: 6723), tables:, event: summoned)
+  let first =
+    used_by(log: quest_support.fresh(quest_id: 6723), tables:, event: summoned)
   let second = used_by(log: first.log, tables:, event: summoned)
   assert quest_view.objective_progress(
       view: quest_log.view(log: second.log),
@@ -2929,7 +2927,7 @@ pub fn units_of_one_creature_each_count_test() -> Nil {
       index: 0,
     )
   }
-  let one = use_unit(fresh(quest_id: 6607), 7)
+  let one = use_unit(quest_support.fresh(quest_id: 6607), 7)
   let two = use_unit(one, 8)
   let three = use_unit(two, 9)
   assert [progress(one), progress(two), progress(three)] == [1, 2, 3]
@@ -3000,7 +2998,7 @@ pub fn a_type_23_objective_with_no_group_counts_no_unit_test() -> Nil {
   use tables <- quest_support.with_objectives(edits: [])
   let count_use = fn(creature, unit_id) {
     used_by(
-      log: fresh(quest_id: 5568),
+      log: quest_support.fresh(quest_id: 5568),
       tables:,
       event: a_use_of(
         creature: Creature2Id(creature),
@@ -3055,7 +3053,7 @@ pub fn the_use_that_reaches_the_count_achieves_the_quest_test() -> Nil {
     #(16_646, 5),
   ]
   let #(log, effects) =
-    list.fold(uses, #(fresh(quest_id: 4522), []), fn(so_far, one) {
+    list.fold(uses, #(quest_support.fresh(quest_id: 4522), []), fn(so_far, one) {
       let advanced =
         used_by(
           log: so_far.0,
@@ -3144,7 +3142,7 @@ pub fn a_second_use_of_the_same_unit_counts_nothing_for_type_12_test() -> Nil {
   let ref = fn(unit_id) { quest_support.unit_ref(unit_id:) }
   let first =
     used_by(
-      log: fresh(quest_id: 3480),
+      log: quest_support.fresh(quest_id: 3480),
       tables:,
       event: a_use_of(creature: survivor, unit: ref(224)),
     )
@@ -3194,7 +3192,7 @@ pub fn a_reused_type_12_objective_counts_the_same_unit_again_test() -> Nil {
   let first =
     objective.advance(
       reused:,
-      log: fresh(quest_id: 3480),
+      log: quest_support.fresh(quest_id: 3480),
       tables:,
       event:,
       now_ms: 0,
@@ -3220,7 +3218,7 @@ pub fn use_targets_leaves_out_a_used_unit_test() -> Nil {
   // 52900 to 52905, none with an activate spell), count 9, flags 4.
   use tables <- quest_support.with_objectives(edits: [])
   let captive = fn(creature) { plain_unit(creature: Creature2Id(creature)) }
-  let log = fresh(quest_id: 9122)
+  let log = quest_support.fresh(quest_id: 9122)
   assert objective.use_targets(
     view: quest_log.view(log: log),
     tables:,
@@ -3299,7 +3297,7 @@ pub fn a_type_23_use_counts_nothing_for_another_type_on_the_same_group_test() ->
       })
       as "the other objectives' progress is as it was"
   }
-  counts_only_index_2(fresh(quest_id: 9122))
+  counts_only_index_2(quest_support.fresh(quest_id: 9122))
   counts_only_index_2(after_16477)
 }
 
@@ -3318,15 +3316,6 @@ fn cast_at(
   )
 }
 
-/// A cast of the spell at this unit of the first run.
-fn cast_at_unit(
-  spell spell: Int,
-  creature creature: Int,
-  unit_id unit_id: Int,
-) -> objective_event.Event {
-  cast_at(spell:, creature:, unit: quest_support.unit_ref(unit_id:))
-}
-
 pub fn a_targeted_cast_counts_only_a_unit_in_the_reward_pane_test() -> Nil {
   use <- owned_test.run(60_000)
   // QuestObjective 14295 (quest 7757) is a type 11 cast of Spell4 69507 with TargetGroup
@@ -3337,9 +3326,13 @@ pub fn a_targeted_cast_counts_only_a_unit_in_the_reward_pane_test() -> Nil {
   let quest = quest_of(id: 7757, tables:)
   let outside =
     used_by(
-      log: fresh(quest_id: 7757),
+      log: quest_support.fresh(quest_id: 7757),
       tables:,
-      event: cast_at_unit(spell: 69_507, creature: 58_762, unit_id: 900),
+      event: quest_support.cast_at_unit(
+        spell: 69_507,
+        creature: 58_762,
+        unit_id: 900,
+      ),
     )
   assert outside.effects == []
     as "a unit of the cast group that the pane lacks counts nothing"
@@ -3352,9 +3345,13 @@ pub fn a_targeted_cast_counts_only_a_unit_in_the_reward_pane_test() -> Nil {
     as "the progress stays 0"
   let inside =
     used_by(
-      log: fresh(quest_id: 7757),
+      log: quest_support.fresh(quest_id: 7757),
       tables:,
-      event: cast_at_unit(spell: 69_507, creature: 38_290, unit_id: 901),
+      event: quest_support.cast_at_unit(
+        spell: 69_507,
+        creature: 38_290,
+        unit_id: 901,
+      ),
     )
   assert inside.effects
     == [SendProgress(quest_id: 7757, objective_index: 0, progress: 1)]
@@ -3369,9 +3366,13 @@ pub fn a_targeted_cast_with_no_pane_counts_any_unit_test() -> Nil {
   use tables <- quest_support.with_objectives(edits: [])
   let first =
     used_by(
-      log: fresh(quest_id: 3145),
+      log: quest_support.fresh(quest_id: 3145),
       tables:,
-      event: cast_at_unit(spell: 7103, creature: 9369, unit_id: 900),
+      event: quest_support.cast_at_unit(
+        spell: 7103,
+        creature: 9369,
+        unit_id: 900,
+      ),
     )
   assert first.effects
     == [SendProgress(quest_id: 3145, objective_index: 0, progress: 1)]
@@ -3380,7 +3381,11 @@ pub fn a_targeted_cast_with_no_pane_counts_any_unit_test() -> Nil {
     used_by(
       log: first.log,
       tables:,
-      event: cast_at_unit(spell: 7103, creature: 24_571, unit_id: 901),
+      event: quest_support.cast_at_unit(
+        spell: 7103,
+        creature: 24_571,
+        unit_id: 901,
+      ),
     )
   assert second.effects
     == [SendProgress(quest_id: 3145, objective_index: 0, progress: 2)]
@@ -3407,7 +3412,11 @@ pub fn a_pane_only_row_counts_its_pane_unit_test() -> Nil {
   assert used_by(
       log:,
       tables:,
-      event: cast_at_unit(spell: 41_218, creature: 32_668, unit_id: 900),
+      event: quest_support.cast_at_unit(
+        spell: 41_218,
+        creature: 32_668,
+        unit_id: 900,
+      ),
     ).effects
     == []
     as "a unit outside pane 8784 counts nothing"
@@ -3415,7 +3424,11 @@ pub fn a_pane_only_row_counts_its_pane_unit_test() -> Nil {
     used_by(
       log:,
       tables:,
-      event: cast_at_unit(spell: 41_218, creature: 39_073, unit_id: 901),
+      event: quest_support.cast_at_unit(
+        spell: 41_218,
+        creature: 39_073,
+        unit_id: 901,
+      ),
     )
   assert list.contains(
     counted.effects,
@@ -3460,8 +3473,10 @@ pub fn a_second_cast_at_the_same_unit_counts_nothing_test() -> Nil {
   // per-unit record and the once is the server's choice.
   use tables <- quest_support.with_objectives(edits: [])
   let quest = quest_of(id: 3145, tables:)
-  let cast = cast_at_unit(spell: 7103, creature: 9369, unit_id: 900)
-  let first = used_by(log: fresh(quest_id: 3145), tables:, event: cast)
+  let cast =
+    quest_support.cast_at_unit(spell: 7103, creature: 9369, unit_id: 900)
+  let first =
+    used_by(log: quest_support.fresh(quest_id: 3145), tables:, event: cast)
   assert first.effects
     == [SendProgress(quest_id: 3145, objective_index: 0, progress: 1)]
     as "the first cast at the unit counts one"
@@ -3493,7 +3508,7 @@ pub fn casts_at_two_units_of_one_creature_each_count_test() -> Nil {
       index: 0,
     )
   }
-  let one = cast_in(fresh(quest_id: 3145), first_run)
+  let one = cast_in(quest_support.fresh(quest_id: 3145), first_run)
   let two = cast_in(one, quest_support.unit_ref(unit_id: 901))
   let three = cast_in(two, first_run)
   assert [progress(one), progress(two), progress(three)] == [1, 2, 2]
@@ -3506,8 +3521,10 @@ pub fn an_abandoned_and_retaken_quest_forgets_its_cast_units_test() -> Nil {
   // accept starts anew; that a retaken quest starts afresh is the server's choice.
   use tables <- quest_support.with_objectives(edits: [])
   let quest = quest_of(id: 3145, tables:)
-  let cast = cast_at_unit(spell: 7103, creature: 9369, unit_id: 900)
-  let first = used_by(log: fresh(quest_id: 3145), tables:, event: cast)
+  let cast =
+    quest_support.cast_at_unit(spell: 7103, creature: 9369, unit_id: 900)
+  let first =
+    used_by(log: quest_support.fresh(quest_id: 3145), tables:, event: cast)
   assert quest_view.objective_progress(
       view: quest_log.view(log: first.log),
       quest:,
@@ -3767,18 +3784,22 @@ pub fn six_different_type_32_units_finish_the_objective_test() -> Nil {
   // Quest 3741's objective 4813 is type 32 on the crate Creature2 12919 with count 6.
   use tables <- quest_support.with_objectives(edits: [])
   let #(log, sent) =
-    list.fold([1, 2, 3, 4, 5, 6], #(fresh(quest_id: 3741), []), fn(so_far, id) {
-      let advanced =
-        used_by(
-          log: so_far.0,
-          tables:,
-          event: a_use_of(
-            creature: Creature2Id(12_919),
-            unit: quest_support.unit_ref(unit_id: id),
-          ),
-        )
-      #(advanced.log, list.append(so_far.1, [advanced.effects]))
-    })
+    list.fold(
+      [1, 2, 3, 4, 5, 6],
+      #(quest_support.fresh(quest_id: 3741), []),
+      fn(so_far, id) {
+        let advanced =
+          used_by(
+            log: so_far.0,
+            tables:,
+            event: a_use_of(
+              creature: Creature2Id(12_919),
+              unit: quest_support.unit_ref(unit_id: id),
+            ),
+          )
+        #(advanced.log, list.append(so_far.1, [advanced.effects]))
+      },
+    )
   assert list.take(sent, 5)
     == [
       [
@@ -3897,7 +3918,7 @@ pub fn a_reused_type_32_objective_counts_the_same_unit_again_test() -> Nil {
     )
   let first =
     used_reusing(
-      log: fresh(quest_id: 3741),
+      log: quest_support.fresh(quest_id: 3741),
       tables:,
       event: use_of_unit_7,
       reused: [4813],
@@ -3942,7 +3963,7 @@ pub fn a_reused_type_23_objective_counts_the_same_unit_again_test() -> Nil {
     )
   let first =
     used_reusing(
-      log: fresh(quest_id: 6723),
+      log: quest_support.fresh(quest_id: 6723),
       tables:,
       event: use_of_unit_7,
       reused: [10_383],
@@ -3958,11 +3979,17 @@ pub fn a_reused_type_11_objective_counts_a_second_cast_at_the_same_unit_test() -
   use <- owned_test.run(60_000)
   // Objective 4098 (quest 3145, Spell4 7103, count 10) in the reuse set.
   use tables <- quest_support.with_objectives(edits: [])
-  let cast = cast_at_unit(spell: 7103, creature: 9369, unit_id: 900)
+  let cast =
+    quest_support.cast_at_unit(spell: 7103, creature: 9369, unit_id: 900)
   let first =
-    used_reusing(log: fresh(quest_id: 3145), tables:, event: cast, reused: [
-      4098,
-    ])
+    used_reusing(
+      log: quest_support.fresh(quest_id: 3145),
+      tables:,
+      event: cast,
+      reused: [
+        4098,
+      ],
+    )
   let again = used_reusing(log: first.log, tables:, event: cast, reused: [4098])
   assert again.effects
     == [SendProgress(quest_id: 3145, objective_index: 0, progress: 2)]
@@ -4003,7 +4030,7 @@ pub fn use_targets_leaves_out_a_used_type_12_unit_test() -> Nil {
   use tables <- quest_support.with_objectives(edits: [])
   let survivor = plain_unit(creature: Creature2Id(11_070))
   let ref = fn(unit_id) { quest_support.unit_ref(unit_id:) }
-  let log = fresh(quest_id: 3480)
+  let log = quest_support.fresh(quest_id: 3480)
   assert objective.use_targets(
     view: quest_log.view(log: log),
     tables:,
@@ -4034,7 +4061,7 @@ pub fn use_targets_leaves_out_a_used_type_32_unit_test() -> Nil {
   use tables <- quest_support.with_objectives(edits: [])
   let crate = plain_unit(creature: Creature2Id(12_919))
   let ref = fn(unit_id) { quest_support.unit_ref(unit_id:) }
-  let log = fresh(quest_id: 3741)
+  let log = quest_support.fresh(quest_id: 3741)
   assert objective.use_targets(
     view: quest_log.view(log: log),
     tables:,
@@ -4096,7 +4123,7 @@ pub fn a_use_that_counts_a_new_type_32_unit_releases_it_test() -> Nil {
   use tables <- quest_support.with_objectives(edits: [])
   let used =
     used_by(
-      log: fresh(quest_id: 3741),
+      log: quest_support.fresh(quest_id: 3741),
       tables:,
       event: a_use_of(
         creature: Creature2Id(12_919),
@@ -4137,7 +4164,7 @@ pub fn a_use_that_counts_a_new_type_12_unit_releases_it_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- quest_support.with_objectives(edits: [])
   assert used_by(
-      log: fresh(quest_id: 3480),
+      log: quest_support.fresh(quest_id: 3480),
       tables:,
       event: a_use_of(
         creature: Creature2Id(11_070),
@@ -4155,7 +4182,7 @@ pub fn a_use_that_counts_a_new_type_23_unit_releases_it_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- quest_support.with_objectives(edits: [])
   assert used_by(
-      log: fresh(quest_id: 6723),
+      log: quest_support.fresh(quest_id: 6723),
       tables:,
       event: a_use_of(
         creature: Creature2Id(30_826),
@@ -4179,7 +4206,8 @@ pub fn a_repeat_use_of_a_type_32_unit_releases_nothing_test() -> Nil {
       creature: Creature2Id(12_919),
       unit: quest_support.unit_ref(unit_id: 40),
     )
-  let first = used_by(log: fresh(quest_id: 3741), tables:, event: crate)
+  let first =
+    used_by(log: quest_support.fresh(quest_id: 3741), tables:, event: crate)
   assert releases(effects: first.effects) == [40]
     as "the first press of the crate releases it"
   let again = used_by(log: first.log, tables:, event: crate)
@@ -4192,7 +4220,7 @@ pub fn a_use_that_only_a_reused_type_32_objective_counts_releases_nothing_test()
   use tables <- quest_support.with_objectives(edits: [])
   let used =
     used_reusing(
-      log: fresh(quest_id: 3741),
+      log: quest_support.fresh(quest_id: 3741),
       tables:,
       event: a_use_of(
         creature: Creature2Id(12_919),
@@ -4211,9 +4239,13 @@ pub fn a_cast_at_a_unit_releases_nothing_test() -> Nil {
   // vanishes it; a cast of a spell is not one).
   use tables <- quest_support.with_objectives(edits: [])
   assert used_by(
-      log: fresh(quest_id: 3145),
+      log: quest_support.fresh(quest_id: 3145),
       tables:,
-      event: cast_at_unit(spell: 7103, creature: 9369, unit_id: 900),
+      event: quest_support.cast_at_unit(
+        spell: 7103,
+        creature: 9369,
+        unit_id: 900,
+      ),
     ).effects
     == [SendProgress(quest_id: 3145, objective_index: 0, progress: 1)]
     as "the cast counts one and releases nothing"
@@ -4334,7 +4366,7 @@ pub fn the_use_that_finishes_an_objective_releases_its_unit_test() -> Nil {
   use tables <- quest_support.with_objectives(edits: [])
   let used =
     used_by(
-      log: fresh(quest_id: 9207),
+      log: quest_support.fresh(quest_id: 9207),
       tables:,
       event: a_use_of(
         creature: Creature2Id(use_target),
