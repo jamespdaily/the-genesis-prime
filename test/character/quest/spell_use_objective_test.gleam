@@ -24,50 +24,21 @@
 ////   3926, a type 11 TargetGroup of four sub-groups), then 16245 (type 8).
 
 import genesis_prime/character/quest/objective.{
-  type Button, CompleteByServer, SendProgress, SendState,
+  CompleteByServer, SendProgress, SendState,
 }
 import genesis_prime/character/quest/quest_log
-import genesis_prime/data/table/id.{
-  Creature2DifficultyId, Creature2Id, Faction2Id, Spell4Id, UnitRaceId,
-}
-import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/id.{Creature2DifficultyId, Spell4Id}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/shared/quest/objective_event.{
-  Cast, CastTarget, Killed, TalkedTo,
-}
+import genesis_prime/shared/quest/objective_event.{Cast, Killed, TalkedTo}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
-import gleam/set
+import gleam/option.{None}
 import support/fixture_tables
 import support/quest_support
 import tools/owned_test
 
 const stranger = 73_464
-
-fn unit_of(creature creature: Int) -> target_group.Unit {
-  target_group.Unit(
-    creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(0),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  )
-}
-
-fn cast_at_unit(
-  spell spell: Int,
-  creature creature: Int,
-  unit_id unit_id: Int,
-) -> objective_event.Event {
-  Cast(
-    spell4_id: Spell4Id(spell),
-    target: Some(CastTarget(
-      unit: unit_of(creature:),
-      ref: quest_support.unit_ref(unit_id:),
-    )),
-  )
-}
 
 fn advanced(
   log log: quest_log.QuestLog,
@@ -76,16 +47,16 @@ fn advanced(
   quest_support.advanced(tables: fixture_tables.shared(), log:, event:)
 }
 
-fn fresh(quest_id quest_id: Int) -> quest_log.QuestLog {
-  quest_support.log_of(rows: [quest_support.untouched(quest_id:)])
-}
-
 pub fn cast_at_a_pane_unit_counts_for_kind_35_test() -> Nil {
   use <- owned_test.run(60_000)
   let counted =
     advanced(
-      log: fresh(quest_id: 6922),
-      event: cast_at_unit(spell: 36_075, creature: 32_647, unit_id: 900),
+      log: quest_support.fresh(quest_id: 6922),
+      event: quest_support.cast_at_unit(
+        spell: 36_075,
+        creature: 32_647,
+        unit_id: 900,
+      ),
     )
   assert counted.effects
     == [SendProgress(quest_id: 6922, objective_index: 0, progress: 1)]
@@ -96,8 +67,12 @@ pub fn cast_at_a_pane_unit_counts_for_kind_36_test() -> Nil {
   use <- owned_test.run(60_000)
   let counted =
     advanced(
-      log: fresh(quest_id: 6585),
-      event: cast_at_unit(spell: 34_169, creature: 27_856, unit_id: 900),
+      log: quest_support.fresh(quest_id: 6585),
+      event: quest_support.cast_at_unit(
+        spell: 34_169,
+        creature: 27_856,
+        unit_id: 900,
+      ),
     )
   assert counted.effects
     == [SendProgress(quest_id: 6585, objective_index: 0, progress: 1)]
@@ -111,7 +86,11 @@ pub fn cast_with_pane_zero_counts_any_unit_test() -> Nil {
       log: quest_support.log_of(rows: [
         quest_support.accepted(quest_id: 6334, progress: [0, 0]),
       ]),
-      event: cast_at_unit(spell: 30_193, creature: stranger, unit_id: 900),
+      event: quest_support.cast_at_unit(
+        spell: 30_193,
+        creature: stranger,
+        unit_id: 900,
+      ),
     )
   assert list.contains(
     first.effects,
@@ -122,8 +101,12 @@ pub fn cast_with_pane_zero_counts_any_unit_test() -> Nil {
     as "the first objective is at its count of 1 and the type 22 objective is untouched"
   let other =
     advanced(
-      log: fresh(quest_id: 8893),
-      event: cast_at_unit(spell: 47_333, creature: stranger, unit_id: 901),
+      log: quest_support.fresh(quest_id: 8893),
+      event: quest_support.cast_at_unit(
+        spell: 47_333,
+        creature: stranger,
+        unit_id: 901,
+      ),
     )
   assert other.effects
     == [SendProgress(quest_id: 8893, objective_index: 0, progress: 1)]
@@ -148,22 +131,34 @@ pub fn self_aimed_cast_counts_with_no_target_test() -> Nil {
 
 pub fn cast_of_another_spell_or_at_a_non_pane_unit_does_not_count_test() -> Nil {
   use <- owned_test.run(60_000)
-  let log = fresh(quest_id: 6922)
+  let log = quest_support.fresh(quest_id: 6922)
   assert advanced(
       log:,
-      event: cast_at_unit(spell: 36_075, creature: 32_648, unit_id: 899),
+      event: quest_support.cast_at_unit(
+        spell: 36_075,
+        creature: 32_648,
+        unit_id: 899,
+      ),
     ).effects
     == [SendProgress(quest_id: 6922, objective_index: 0, progress: 1)]
     as "the contrast: the objective's own spell at a unit of pane 3789 counts one, so the casts below count nothing for what they differ in"
   assert advanced(
       log:,
-      event: cast_at_unit(spell: 36_077, creature: 32_647, unit_id: 900),
+      event: quest_support.cast_at_unit(
+        spell: 36_077,
+        creature: 32_647,
+        unit_id: 900,
+      ),
     ).effects
     == []
     as "a cast of a spell the objective does not name counts nothing"
   assert advanced(
       log:,
-      event: cast_at_unit(spell: 36_075, creature: stranger, unit_id: 901),
+      event: quest_support.cast_at_unit(
+        spell: 36_075,
+        creature: stranger,
+        unit_id: 901,
+      ),
     ).effects
     == []
     as "a cast of the objective's spell at a unit outside pane 3789 counts nothing"
@@ -189,7 +184,11 @@ pub fn a_type_11_pane_group_counts_its_leaf_creatures_test() -> Nil {
   let first =
     advanced(
       log:,
-      event: cast_at_unit(spell: 34_435, creature: 30_331, unit_id: 900),
+      event: quest_support.cast_at_unit(
+        spell: 34_435,
+        creature: 30_331,
+        unit_id: 900,
+      ),
     )
   assert list.contains(
     first.effects,
@@ -199,7 +198,11 @@ pub fn a_type_11_pane_group_counts_its_leaf_creatures_test() -> Nil {
   let second =
     advanced(
       log: first.log,
-      event: cast_at_unit(spell: 34_435, creature: 31_421, unit_id: 901),
+      event: quest_support.cast_at_unit(
+        spell: 34_435,
+        creature: 31_421,
+        unit_id: 901,
+      ),
     )
   assert list.contains(
     second.effects,
@@ -208,7 +211,11 @@ pub fn a_type_11_pane_group_counts_its_leaf_creatures_test() -> Nil {
     as "a creature of another sub-group, 3664, counts one more"
   assert advanced(
       log:,
-      event: cast_at_unit(spell: 34_435, creature: stranger, unit_id: 902),
+      event: quest_support.cast_at_unit(
+        spell: 34_435,
+        creature: stranger,
+        unit_id: 902,
+      ),
     ).effects
     == []
     as "a creature no sub-group lists counts nothing"
@@ -217,8 +224,12 @@ pub fn a_type_11_pane_group_counts_its_leaf_creatures_test() -> Nil {
     as "TargetGroup 3926 (type 11) lists 32683 of its sub-group 3927"
   assert list.contains(
     advanced(
-      log: fresh(quest_id: 6975),
-      event: cast_at_unit(spell: 69_964, creature: 32_683, unit_id: 903),
+      log: quest_support.fresh(quest_id: 6975),
+      event: quest_support.cast_at_unit(
+        spell: 69_964,
+        creature: 32_683,
+        unit_id: 903,
+      ),
     ).effects,
     SendProgress(quest_id: 6975, objective_index: 0, progress: 1),
   )
@@ -230,11 +241,11 @@ fn after_casts(count count: Int) -> quest_log.QuestLog {
   int.range(
     from: 1,
     to: count + 1,
-    with: fresh(quest_id: 6922),
+    with: quest_support.fresh(quest_id: 6922),
     run: fn(log, number) {
       advanced(
         log:,
-        event: cast_at_unit(
+        event: quest_support.cast_at_unit(
           spell: 36_075,
           creature: 32_647,
           unit_id: 900 + number,
@@ -249,7 +260,11 @@ pub fn a_cast_counts_up_to_count_and_no_further_test() -> Nil {
   let tenth =
     advanced(
       log: after_casts(count: 9),
-      event: cast_at_unit(spell: 36_075, creature: 32_648, unit_id: 950),
+      event: quest_support.cast_at_unit(
+        spell: 36_075,
+        creature: 32_648,
+        unit_id: 950,
+      ),
     )
   assert tenth.effects
     == [
@@ -260,7 +275,11 @@ pub fn a_cast_counts_up_to_count_and_no_further_test() -> Nil {
     as "row 12639 has count 10: the tenth cast sets the progress to the count and completes the quest's only objective; no creature receives quest 6922, so the server completes it (`communicator.completed_by_server`)"
   assert advanced(
       log: tenth.log,
-      event: cast_at_unit(spell: 36_075, creature: 32_647, unit_id: 960),
+      event: quest_support.cast_at_unit(
+        spell: 36_075,
+        creature: 32_647,
+        unit_id: 960,
+      ),
     ).effects
     == []
     as "a cast at an objective that is done counts nothing"
@@ -270,8 +289,12 @@ pub fn the_cast_press_sends_progress_and_state_test() -> Nil {
   use <- owned_test.run(60_000)
   let first =
     advanced(
-      log: fresh(quest_id: 6922),
-      event: cast_at_unit(spell: 36_075, creature: 32_647, unit_id: 900),
+      log: quest_support.fresh(quest_id: 6922),
+      event: quest_support.cast_at_unit(
+        spell: 36_075,
+        creature: 32_647,
+        unit_id: 900,
+      ),
     )
   assert list.map(objective.frames(effects: first.effects), fn(sent) {
       sent.message_id
@@ -281,7 +304,11 @@ pub fn the_cast_press_sends_progress_and_state_test() -> Nil {
   let tenth =
     advanced(
       log: after_casts(count: 9),
-      event: cast_at_unit(spell: 36_075, creature: 32_648, unit_id: 950),
+      event: quest_support.cast_at_unit(
+        spell: 36_075,
+        creature: 32_648,
+        unit_id: 950,
+      ),
     )
   let frames: List(Frame) = objective.frames(effects: tenth.effects)
   assert list.map(frames, fn(sent) { sent.message_id }) == [0x361, 0x35c]
@@ -290,57 +317,67 @@ pub fn the_cast_press_sends_progress_and_state_test() -> Nil {
 
 pub fn a_spell_use_objective_holds_its_spell_as_a_button_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert buttons_of(log: fresh(quest_id: 6922), tables: fixture_tables.shared())
+  assert quest_support.buttons_of(
+      log: quest_support.fresh(quest_id: 6922),
+      tables: fixture_tables.shared(),
+    )
     == [#(36_075, 12_639)]
     as "QuestObjective.type.35.button: an open type 35 objective holds its spell as a button, as a type 11 one does"
-  assert buttons_of(log: fresh(quest_id: 6585), tables: fixture_tables.shared())
+  assert quest_support.buttons_of(
+      log: quest_support.fresh(quest_id: 6585),
+      tables: fixture_tables.shared(),
+    )
     == [#(34_169, 10_231)]
     as "an open type 36 objective holds its spell as a button"
 }
 
 pub fn a_missing_spell4_row_gives_no_button_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert buttons_of(log: fresh(quest_id: 6922), tables: fixture_tables.shared())
+  assert quest_support.buttons_of(
+      log: quest_support.fresh(quest_id: 6922),
+      tables: fixture_tables.shared(),
+    )
     == [#(36_075, 12_639)]
     as "row 12639 names Spell4 36075, which has a row, so the button is held"
   use tables <- quest_support.with_objectives(edits: [
     #(12_639, "data", 99_999_999),
   ])
-  assert buttons_of(log: fresh(quest_id: 6922), tables:) == []
+  assert quest_support.buttons_of(
+      log: quest_support.fresh(quest_id: 6922),
+      tables:,
+    )
+    == []
     as "0x14039b340 refuses a press of a spell with no Spell4 row (22), so a type 35 objective naming one holds no button"
-}
-
-fn buttons_of(
-  log log: quest_log.QuestLog,
-  tables tables: table_store.Tables,
-) -> List(#(Int, Int)) {
-  objective.buttons(log:, tables:, scripts: objective.no_rows())
-  |> set.to_list
-  |> list.map(fn(button: Button) {
-    #({ button.spell4_id }.value, button.objective_id)
-  })
 }
 
 pub fn a_kill_or_a_talk_does_not_count_a_35_36_objective_test() -> Nil {
   use <- owned_test.run(60_000)
   let killed =
     Killed(
-      target: unit_of(creature: 32_647),
+      target: quest_support.unit_of(creature: 32_647),
       checklist_index: -1,
       difficulty: Creature2DifficultyId(0),
       hostile: True,
     )
   assert advanced(
-      log: fresh(quest_id: 6922),
-      event: cast_at_unit(spell: 36_075, creature: 32_647, unit_id: 900),
+      log: quest_support.fresh(quest_id: 6922),
+      event: quest_support.cast_at_unit(
+        spell: 36_075,
+        creature: 32_647,
+        unit_id: 900,
+      ),
     ).effects
     == [SendProgress(quest_id: 6922, objective_index: 0, progress: 1)]
     as "the contrast: a cast counts one"
-  assert advanced(log: fresh(quest_id: 6922), event: killed).effects == []
+  assert advanced(log: quest_support.fresh(quest_id: 6922), event: killed).effects
+    == []
     as "the guess: a type 35 objective counts the cast, not a kill of a pane unit"
   assert advanced(
-      log: fresh(quest_id: 6585),
-      event: TalkedTo(target: unit_of(creature: 27_856), checklist_index: 0),
+      log: quest_support.fresh(quest_id: 6585),
+      event: TalkedTo(
+        target: quest_support.unit_of(creature: 27_856),
+        checklist_index: 0,
+      ),
     ).effects
     == []
     as "a talk counts nothing for a type 36 objective"
