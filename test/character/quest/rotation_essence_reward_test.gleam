@@ -35,9 +35,11 @@ import gleam/int
 import gleam/list
 import gleam/option
 import gleam/set
+import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
+import tools/coverage/gaps
 import tools/owned_test
 import unitest
 
@@ -289,4 +291,48 @@ pub fn an_essence_whose_currency_has_no_row_fails_the_load_test() -> Nil {
       to_table: "AccountCurrencyType",
       id: 19,
     ))
+}
+
+pub fn the_essence_gap_says_the_multiplier_is_one_because_nothing_sends_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let entries = rotation_essence_reward.gaps()
+  assert gaps.breaches(entries) == []
+    as "the gap sentences hold no change-log word and are not blank"
+  let assert [sentence] =
+    list.filter_map(entries, fn(entry) {
+      case string.contains(entry.missing, "multiplier") {
+        True -> Ok(entry.missing)
+        False -> Error(Nil)
+      }
+    })
+    as "exactly one entry speaks of the multiplier"
+  // One row per word: what the sentence says, from the client's multiplier sources
+  // (`Quest2Reward.quest2RewardTypeId.10.multiplier_sources`).
+  let says = [
+    #(
+      "kind 3",
+      "the zone rotation's kind 3 entry is one source of a multiplier",
+    ),
+    #("0x7CA", "the message that carries it"),
+    #("38", "reward property 38 is the other source"),
+    #("0x92C", "the message that carries the property"),
+    #("1.0", "the multiplier the client uses while neither is sent"),
+  ]
+  list.each(says, fn(row) {
+    assert string.contains(sentence, row.0)
+      as { "the sentence says \"" <> row.0 <> "\": " <> row.1 }
+  })
+  // And what it no longer claims: an ignored multiplier.
+  let avoids = [
+    #(
+      "ignore",
+      "the server does not ignore a multiplier the client applies: there is none",
+    ),
+    #("no multiplier", "the client applies 1.0, not no multiplier"),
+  ]
+  list.each(avoids, fn(row) {
+    assert !string.contains(string.lowercase(sentence), row.0)
+      as { "the sentence avoids \"" <> row.0 <> "\": " <> row.1 }
+  })
 }
