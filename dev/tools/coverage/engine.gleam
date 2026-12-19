@@ -77,6 +77,21 @@ pub type Missing {
   )
 }
 
+/// The rows of an engine's table that the client never reaches, found from the tables. They
+/// leave the counted rows and are named in one line of the checklist.
+pub type Unreachable {
+  Unreachable(
+    /// Why the client never reaches them, in plain words.
+    reason: String,
+    /// The fact file's key of the client's reading.
+    fact_key: String,
+    /// How many of the rows each type holds, by ascending type.
+    by_type: List(#(Int, Int)),
+    /// The ids of the rows' owners (for a quest's rewards, the quest ids), ascending.
+    owner_ids: List(Int),
+  )
+}
+
 /// One engine's declaration.
 pub type EngineDeclaration {
   EngineDeclaration(
@@ -92,6 +107,9 @@ pub type EngineDeclaration {
     /// are counted as not handled. `no_unread_rows` for an engine whose types leave no row
     /// out whole.
     unread_rows: fn(store.Tables) -> Dict(Int, Int),
+    /// The rows of the engine's table the client never reaches, which the counted rows leave
+    /// out; `no_unreachable_rows` for an engine whose every row is reached.
+    unreachable_rows: fn(store.Tables) -> Option(Unreachable),
     /// The same for the starting abilities' rows, which the starting abilities' column
     /// counts as not handled.
     unread_starting_rows: fn(store.Tables) ->
@@ -109,6 +127,11 @@ pub type EngineDeclaration {
 /// No row of a type is left out whole.
 fn no_unread_rows(_tables: store.Tables) -> Dict(Int, Int) {
   dict.new()
+}
+
+/// Every row of the engine's table is one the client reaches.
+fn no_unreachable_rows(_tables: store.Tables) -> Option(Unreachable) {
+  None
 }
 
 /// No row of the starting abilities is left out of a handled type.
@@ -160,6 +183,7 @@ fn prerequisites() -> EngineDeclaration {
     handled: Decoded(is_read: game_prerequisite.is_read),
     partial: [],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: Some(starting_ability.prerequisite_types),
@@ -255,6 +279,7 @@ fn quest_objectives() -> EngineDeclaration {
       ),
     ],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: None,
@@ -316,6 +341,7 @@ fn quest_rewards() -> EngineDeclaration {
       ),
     ],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: None,
@@ -372,6 +398,7 @@ fn spell_effects() -> EngineDeclaration {
     ),
     handled: Decoded(is_read: effect_kind.is_read),
     unread_rows: unread_effect_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: starting_ability.unread_effect_rows,
     partial: [
       Missing(
@@ -554,6 +581,7 @@ fn spend_scaled_costs() -> EngineDeclaration {
     handled: Decoded(is_read: spend.is_read),
     partial: [],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: list.map([2, 5, 9, 10, 11], unread),
     starting_abilities: Some(starting_ability.spend_ids),
@@ -585,6 +613,7 @@ fn unit_types() -> EngineDeclaration {
     handled: Listed(ids: [4, 8, 10, 11, 12, 13, 14]),
     partial: [],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: None,
@@ -684,6 +713,7 @@ fn messages() -> EngineDeclaration {
       ),
     ],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: never_asked(server_to_client_ids()),
     starting_abilities: None,
