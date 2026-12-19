@@ -874,7 +874,8 @@ pub fn claimed_frames(
 
 /// The GameFormula row whose dataint0 to dataint03 are the points of a contract of quality 1 to 4
 /// (Good, Excellent, Superb, Legendary), the client's table of what a contract is worth
-/// (`0x1406a3760`).
+/// (`0x1406a3340`, Contract:GetRewardTrackValue). The client falls back to 20, 100, 200 and 500
+/// when the row is missing; the server's choice is to fail the load instead.
 pub const points_formula = 1193
 
 /// The most points a track's word holds: the client's word is 32 bits wide, so points stop at its
@@ -883,7 +884,8 @@ const most_points = 4_294_967_295
 
 /// The points a turned-in contract adds to its reward track, with the row held and the points
 /// after, or none when the quest adds nothing. The quest's PeriodicQuestGroup gives the track
-/// (contract type 1 is the PvP track, 2 the PvE one) and the quality that picks the points. A
+/// (contract type 1 is the PvP track, 2 the PvE one: `0x1406a31e0` and `0x1406a3280`) and the
+/// quality that picks the points (`0x1406a3340`). A
 /// contract with no group and a group of another type or quality add 0 points: the client's
 /// tables name no track for them, so this is the server's guess.
 pub fn turn_in_points(

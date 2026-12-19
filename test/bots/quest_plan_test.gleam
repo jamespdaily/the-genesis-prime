@@ -3111,7 +3111,7 @@ pub fn a_not_read_quest_is_kept_with_its_gap_test() -> Nil {
   fixture_tables.changed(
     table: "Quest2",
     id: 3480,
-    with: [#("flags", Integer(4 + quest_rule.contract_flag))],
+    with: [#("flags", Integer(4 + quest_row.contract_flag))],
     body: fn(tables) {
       let sources =
         quest_plan_support.zone_sources_over(

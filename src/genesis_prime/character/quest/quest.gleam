@@ -189,9 +189,6 @@ pub const communicator_flag = 0x4
 /// The Quest2 flag of a quest that repeats.
 const repeats_flag = 0x20
 
-/// The Quest2 flag of a contract.
-pub const contract_flag = 0x80000
-
 /// The Creature2 activationFlags bit that makes the client offer interaction kind 85 (Protostar
 /// Contract Dispenser) on a unit: only Creature2 69721 has it (`0x140479560.contract_mark`).
 const contract_mark = 0x8000000
@@ -924,7 +921,7 @@ fn log_has_room(
     Error(Nil) -> default_quest_limit
   }
   refuse_when(
-    when: !quest_row.has_flag(flags: quest.flags, flag: contract_flag)
+    when: !quest_row.is_contract(quest:)
       && quest_log.active_count(log: asker.log, tables:) >= limit,
     code: log_full,
   )
@@ -1012,7 +1009,7 @@ fn periodic_group(
 /// not have.
 fn contract(quest quest: Quest2) -> Result(Nil, Stop) {
   use <- bool.guard(
-    when: quest_row.has_flag(flags: quest.flags, flag: contract_flag),
+    when: quest_row.is_contract(quest:),
     return: Error(Unread(Contract)),
   )
   Ok(Nil)

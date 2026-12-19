@@ -524,7 +524,7 @@ fn checked(
   })
   use <- bool.guard(
     when: message.by_communicator == 0
-      && is_contract(row:)
+      && quest_row.is_contract(quest: row)
       && !quest.dispenser_in_reach(standing:, facts:, tables:),
     return: Error(Declined(
       key: "no dispenser",
@@ -534,7 +534,7 @@ fn checked(
   )
   use <- bool.guard(
     when: message.by_communicator == 0
-      && !is_contract(row:)
+      && !quest_row.is_contract(quest: row)
       && !quest.in_reach(
       quest_id:,
       quest_ids: creature_quest.received_quest_ids,
@@ -567,12 +567,6 @@ fn checked(
 
 /// The quest's Quest2 row and the state the log holds for it, or the check of a quest the
 /// client's reader refuses.
-/// Whether the quest is a contract (Quest2 flag 0x80000), which a Protostar Contract Dispenser
-/// receives instead of a quest giver.
-fn is_contract(row row: Quest2) -> Bool {
-  int.bitwise_and(row.flags, quest.contract_flag) != 0
-}
-
 fn row_and_state(
   turning turning: String,
   quest_id quest_id: Int,

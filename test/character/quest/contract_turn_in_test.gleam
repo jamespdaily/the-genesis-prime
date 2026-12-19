@@ -26,11 +26,13 @@ import character/quest/quest_turn_in_support as support
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/platform/store/store.{
   type HeldRewardTrack, HeldRewardTrack, RewardTrackPoints,
 }
+import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -39,6 +41,7 @@ import gleam/set
 import gleam/string
 import support/character_tables
 import support/client_tables
+import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_support
 import tools/owned_test
@@ -334,9 +337,7 @@ pub fn every_contract_quest_turns_in_with_reward_zero_test() -> Nil {
   let tables = client_tables.shared()
   let contracts =
     quest2.all(tables)
-    |> list.filter(fn(row) {
-      int.bitwise_and(row.flags, quest.contract_flag) != 0
-    })
+    |> list.filter(quest_row.is_contract)
   assert list.length(contracts) == 55
     as "the client's Quest2 table holds 55 rows of flag 0x80000"
   list.each(contracts, fn(row) {
@@ -365,4 +366,33 @@ pub fn quest_turn_in_gaps_no_longer_list_contracts_test() -> Nil {
     })
     == []
     as "no turn-in gap is about contracts"
+}
+
+pub fn a_load_without_the_points_formula_row_fails_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert list.flat_map(quest_turn_in.requirements(), fn(requirement) {
+      requirement.missing(fixture_tables.shared())
+    })
+    == []
+    as "the requirements hold on the client's rows"
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "GameFormula",
+      id: 1193,
+    )
+    as "the client's table holds GameFormula 1193"
+  assert fixture_tables.edited(
+      rows:,
+      entries: [game_formula.entry()],
+      requirements: quest_turn_in.requirements(),
+      derivations: [],
+    )
+    == Error(table_store.RowMissing(
+      from_table: "the server's contract points",
+      column: "GameFormula id",
+      to_table: "GameFormula",
+      id: 1193,
+    ))
+    as "the points come from GameFormula 1193, so a load without the row fails"
 }
