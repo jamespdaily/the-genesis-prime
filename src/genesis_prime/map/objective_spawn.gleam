@@ -38,12 +38,14 @@
 //// - A placed creature respawns at its place as a stored row's does.
 //// - A placed click target stays after it is used.
 //// - Talk, use and choice stands, in the training world (`start_place.training_world`): the
-////   creature of a QuestObjective type 3 or 12 (its data) and the terminal of a type 23
+////   creature of a QuestObjective type 3 or 12 (its data; records QuestObjective.type.3.marker
+////   and QuestObjective.type.12.marker) and the terminal of a type 23
 ////   choice objective (`departures.choice_terminal`) each stand once at the marker's centre
 ////   unless a stored row of it, of any unit type, is in the world (`stored_creatures`: a
 ////   terminal is stored as a static object).
 //// - Beyond stands, at every other circle of those objectives, in every world with a
-////   WorldLocation2 row (`beyond_stands`): a type 3 or 12 objective's creature stands at its
+////   WorldLocation2 row (`beyond_stands`; the client reads a circle as a marker only, records
+////   QuestObjective.worldLocationsIdIndicator and QuestObjective.type.23.marker): a type 3 or 12 objective's creature stands at its
 ////   circle's centre, or on the ring when several units stand there; a type 23 objective that
 ////   is no terminal's choice stands the creatures of its group (`target_group.listed_creatures`),
 ////   the circle in the order of its markers taking the creature at its index modulo the
@@ -2339,7 +2341,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Objective creature placement",
-      missing: "where a talk, use or choice step's creature stands outside the training world (World 3460): the client reads the step's circle as a marker only, so the creature stands at the circle's centre, or on a ring at half the radius when several units stand there (a guess; 618 stands, 323 of them in worlds that hold no stored spawn), no retail record checks the places, and a choice step that no terminal names spreads the creatures of its group one to a circle in the circle's order, so a group's creatures past its last circle stand nowhere",
+      missing: "where a talk, use or choice step's creature stands outside the training world (World 3460): the client reads the step's circle as a marker only (records QuestObjective.worldLocationsIdIndicator, QuestObjective.type.3.marker, QuestObjective.type.12.marker and QuestObjective.type.23.marker), so the creature stands at the circle's centre, or on a ring at half the radius when several units stand there (a guess; 618 stands, 323 of them in worlds that hold no stored spawn), no retail record checks the places, and a choice step that no terminal names spreads the creatures of its group one to a circle in the circle's order, so a group's creatures past its last circle stand nowhere",
     ),
     gap.Entry(
       area: "Objective creature placement",
