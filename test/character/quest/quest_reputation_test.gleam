@@ -614,7 +614,7 @@ pub fn every_reputation_reward_names_a_faction_row_test() -> Nil {
     )
   assert problems == []
     as "every reputation reward names a Faction2 row and every type 2 row gives its faction"
-  // 0x140665c80 lists no column of a faction whose flags have bit 0 or whose name text is 0, and
+  // 0x140665c80 lists no column of a faction whose flags have bit 0, and
   // 0x1403cae70 drops a change for the player's own base faction, so the server's filter reads
   // neither: no column may name such a faction, and no reward may name 166 or 167.
   let faction_rows =
@@ -1115,7 +1115,7 @@ pub fn a_flags_bit_0_faction_is_stored_and_sent_and_shown_nowhere_test() -> Nil 
   use <- owned_test.run(10_000)
   // Quest 4046's type 2 row names faction 703, whose Faction2 flags have bit 0. 0x1403cae70 has
   // no flags test, so a change for it is stored on its start standing and the client keeps it;
-  // 0x140616130's reputation window lists no faction with bit 0, so the player sees it nowhere.
+  // 0x140665c80 lists no column of a faction with bit 0, so the quest window shows it nowhere.
   // The fixture's relationship row 1385 (703 and 166, level 5) is changed to level 9, so the
   // faction starts at 16000 for a Dominion and the start is part of what is stored.
   use tables <- support.with_changes(changes: [

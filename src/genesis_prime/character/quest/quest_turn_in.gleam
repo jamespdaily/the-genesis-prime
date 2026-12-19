@@ -1408,7 +1408,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "no limit on a standing: the client keeps none (`0x1403cab70`, `0x1403cae70`), so the server keeps none, and the level events the client raises from a change (ReputationLevel, ReputationBoundryWarning) are the client's own to show",
+      missing: "no limit on a standing: the client keeps none (`0x1403cab70`, `0x1403cae70`), so the server keeps none",
     ),
     gap.Entry(
       area: "Quest turn-in",
@@ -1432,7 +1432,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "a column of a faction whose Faction2 flags have bit 0 or whose name text is 0, which the client does not list: the server's listing does not read either, and no column of the client's tables names such a faction",
+      missing: "a column of a faction whose Faction2 flags have bit 0, which the client does not list: the server's listing does not read the flags, and no column of the client's tables names such a faction",
     ),
     gap.Entry(
       area: "Quest turn-in",
