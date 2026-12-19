@@ -226,7 +226,8 @@ fn quest_objectives() -> EngineDeclaration {
     // completion of the quest its data names, now or earlier in its repeat period. A cast
     // of the spell of a type 11 objective completes it (objective_test
     // a_cast_of_the_objective_spell_completes_it_test), which the partial list states the
-    // reasons of. A use or a kill of a unit of the TargetGroup of a type 10 objective sets
+    // reasons of; a cast of the spell of a type 35 or 36 objective counts the same way. A
+    // use or a kill of a unit of the TargetGroup of a type 10 objective sets
     // the unit's bit like a checklist's, and type 13 is not counted. A use of a unit of the
     // TargetGroup of a type 23 objective counts one for each unit, once (the once is the
     // server's choice),
@@ -244,6 +245,16 @@ fn quest_objectives() -> EngineDeclaration {
         type_number: 11,
         reason: "a cast of the objective's spell completes it, but the client never ties the spell to the objective's data, so that link is a guess until a retail recording of quest 3915, 4832 or 7618 shows it; 6 rows cannot finish, since the client refuses the press of a spell with no Spell4 row (data 0 in 7378, 8042, 9882, 16525 and 16577; Spell4 46171 in 15816); Spell4 43461 cannot be planned, so its press is refused, behind a target gate whose prerequisite condition of type 12 the server does not read; 11 rows (8389, 9399, 9401, 9768, 9770, 9771, 14966, 15332, 15363, 17880, 17933) have a cast condition the server cannot judge: a caster cast of prerequisite type 16 or 102, or a target cast of type 4, 71 or 102 that needs the struck creature's own facts",
         fact_key: "QuestObjective.type.11",
+      ),
+      Missing(
+        type_number: 35,
+        reason: "the client has no rule for a type 35 objective (use a spell until a kill), so a cast of the spell its data names counts one at the cast's go like a type 11 objective, which is a guess, as is the choice not to wait for a kill; the cast counts when aimed at a unit of the reward pane, at any unit when the pane is 0, and with no target for a spell aimed at the caster, all taken from type 11; rows 13649 and 13680 (Spell4 39797) are gate-blocked: the cast gate of that spell holds Prerequisite 31553 of type 84, a cast condition the server cannot judge",
+        fact_key: "QuestObjective.type.35",
+      ),
+      Missing(
+        type_number: 36,
+        reason: "the client has no rule for a type 36 objective, so a cast of the spell its data names counts one at the cast's go like a type 11 objective, which is a guess, as is the choice not to wait for a hit; the cast counts when aimed at a unit of the reward pane (a type 11 TargetGroup counts the creatures of its sub-groups), at any unit when the pane is 0",
+        fact_key: "QuestObjective.type.36",
       ),
       Missing(
         type_number: 22,

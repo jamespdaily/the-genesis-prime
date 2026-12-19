@@ -24,7 +24,7 @@
 ////   3926, a type 11 TargetGroup of four sub-groups), then 16245 (type 8).
 
 import genesis_prime/character/quest/objective.{
-  type Button, SendProgress, SendState,
+  type Button, CompleteByServer, SendProgress, SendState,
 }
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{
@@ -255,8 +255,9 @@ pub fn a_cast_counts_up_to_count_and_no_further_test() -> Nil {
     == [
       SendProgress(quest_id: 6922, objective_index: 0, progress: 10),
       SendState(quest_id: 6922, state: 2),
+      CompleteByServer(quest_id: 6922),
     ]
-    as "row 12639 has count 10: the tenth cast sets the progress to the count and completes the quest's only objective"
+    as "row 12639 has count 10: the tenth cast sets the progress to the count and completes the quest's only objective; no creature receives quest 6922, so the server completes it (`communicator.completed_by_server`)"
   assert advanced(
       log: tenth.log,
       event: cast_at_unit(spell: 36_075, creature: 32_647, unit_id: 960),

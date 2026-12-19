@@ -2731,9 +2731,9 @@ pub fn rows_13649_and_13680_stay_listed_as_gate_blocked_test() -> Nil {
     && string.contains(first.reason, "13680")
     && string.contains(first.reason, "31553")
     as "rows 13649 and 13680 (Spell4 39797, whose cast gate holds Prerequisite 31553 of type 84, which the server does not read) are listed as gate-blocked"
-  assert string.contains(second.reason, "kill")
-    && string.contains(first.reason, "kill")
-    as "both gaps state that a kill and a hit are not told apart"
+  assert string.contains(first.reason, "kill")
+    && string.contains(second.reason, "hit")
+    as "the gaps state that a kill (type 35) and a hit (type 36) are not waited for"
   use <- unitest.guard(client_tables.present())
   assert coverage_support.partial_line("Quest objectives", type_number: 35).rows
     == 10

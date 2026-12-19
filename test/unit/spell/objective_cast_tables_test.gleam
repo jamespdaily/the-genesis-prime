@@ -285,7 +285,7 @@ pub fn every_35_36_objective_has_a_planned_spell_test() -> Nil {
 }
 
 pub fn whole_table_every_kind_35_36_objective_counts_one_cast_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

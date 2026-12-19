@@ -46,6 +46,11 @@
 ////   A cast at a unit counts only for a unit of the reward pane, and for any unit when the
 ////   objective names none (`0x140550c50`). The go is the moment a cast counts by a guess,
 ////   until a retail recording of quest 3915, 4832 or 7618 shows it.
+//// - A type 35 or 36 objective (`QuestObjective.type.35`, `.type.36`) is counted as a type
+////   11 one, with the same button, go and pane rule. The client has no rule of its own for
+////   them, so each of these is a guess: that a cast counts at all, that a type 35 (use a
+////   spell until a kill) and a type 36 (a hit) both count at the cast with no kill or hit
+////   needed, and that a self-aimed spell counts with no target.
 //// - A quest no creature receives (`communicator.completed_by_server`) is completed by the
 ////   server once it is Achieved: `CompleteByServer` follows the 0x35c that makes it
 ////   Achieved, and `server_completions` lists the quests a log already holds Achieved.
