@@ -39,6 +39,9 @@
 ////      bit masked, and goes from no entry, or a Known one, straight to Completed
 ////   4. the receiver: a shown creature or static object alive, not Hostile to the player, within
 ////      reach, whose Creature2 row receives the quest (`creature_quest.received_quest_ids`, through `quest.in_reach`);
+////      a contract (Quest2 flags 0x80000) is instead received by any shown unit of interaction kind 85
+////      (`quest.dispenser_in_reach`: Creature2 activationFlags bit 27, within 6.0 metres edge to edge,
+////      alive or not, as the client's near test reads range only), refused as "no dispenser" otherwise;
 ////      with the by-communicator bit set, the communicator's check instead, and no creature is
 ////      needed (genesis_prime/character/quest/communicator): the quest must be Achieved, with no
 ////      auto-complete, and the dialog the client opens must offer it, which is flags 0x10000 with a
@@ -79,7 +82,7 @@
 ////   character's active entry of the tradeskill, and the type 5 row's tradeskill, learned as a
 ////   trainer's window does it (`genesis_prime/character/quest/quest_tradeskill_reward`); each
 ////   entry changed is saved whole in the same transaction. Reward kinds the server does not build
-////   (a chosen tradeskill row, a type 5 tradeskill the book does not take, contracts) are logged
+////   (a chosen tradeskill row, a type 5 tradeskill the book does not take) are logged
 ////   once per kind and the turn-in goes on.
 //// - **Where the items go** is `inventory.placed`: the stacks below the limit first, then the
 ////   lowest empty usable slots, each Item2 against the items as the one before it left them.
@@ -98,7 +101,8 @@
 ////   0x967 with the new total for each account currency changed (no 0xDD: the client raises its
 ////   own gain line, `account_currency.total_frame`), in the order of the turn-in's account changes, a
 ////   0x1A5 for each faction gained, a 0x860 for each tradeskill entry changed (a server choice
-////   of place), then 0x35C with state 3, then the frames of the
+////   of place), then 0x35C with state 3, then the 0x7D5 of the track a contract's points were
+////   added to (`contract_track.progress_frame`, a server choice of place), then the frames of the
 ////   held-item objectives of other quests that the reward items advanced
 ////   (`connection_objective.settled`, as a pickup does).
 ////
@@ -132,6 +136,7 @@ import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_tradeskill_reward
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/reward/contract_track
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
@@ -228,12 +233,17 @@ pub fn choices_of(
   list.filter(rewards_of(tables:, quest_id:), quest_reward_kind.is_choice)
 }
 
-/// What the tables must hold at load for the credits: GameFormula 530.
+/// What the tables must hold at load for the credits and a contract's points: GameFormula 530
+/// and 1193.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     formula_requirement.row_present(
       from_table: "the server's quest credits",
       id: credits_formula,
+    ),
+    formula_requirement.row_present(
+      from_table: "the server's contract points",
+      id: contract_track.points_formula,
     ),
   ]
 }
@@ -276,6 +286,7 @@ pub type TurnIn {
     account_currencies: List(store.AccountCurrencyChange),
     tradeskills: List(store.HeldTradeskill),
     achievements: List(store.HeldAchievement),
+    track_points: Option(store.RewardTrackPoints),
   )
 }
 
@@ -322,6 +333,7 @@ pub fn take(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   life life: OwnLife,
   tables tables: table_store.Tables,
@@ -340,6 +352,7 @@ pub fn take(
       currencies:,
       standings:,
       tradeskills:,
+      reward_tracks:,
       wearer:,
       tables:,
       unix_seconds:,
@@ -434,6 +447,7 @@ pub fn completed_by_server(
         currencies:,
         standings:,
         tradeskills:,
+        reward_tracks: [],
         wearer:,
         tables:,
         unix_ms:,
@@ -481,6 +495,7 @@ fn checked(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -509,6 +524,17 @@ fn checked(
   })
   use <- bool.guard(
     when: message.by_communicator == 0
+      && quest_row.is_contract(quest: row)
+      && !quest.dispenser_in_reach(standing:, facts:, tables:),
+    return: Error(Declined(
+      key: "no dispenser",
+      text: turning
+        <> " with no shown Protostar Contract Dispenser within 6.0 metres",
+    )),
+  )
+  use <- bool.guard(
+    when: message.by_communicator == 0
+      && !quest_row.is_contract(quest: row)
       && !quest.in_reach(
       quest_id:,
       quest_ids: creature_quest.received_quest_ids,
@@ -532,6 +558,7 @@ fn checked(
     currencies:,
     standings:,
     tradeskills:,
+    reward_tracks:,
     wearer:,
     tables:,
     unix_ms:,
@@ -596,6 +623,7 @@ fn rewarded(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_ms unix_ms: Int,
@@ -686,11 +714,15 @@ fn rewarded(
       account_currencies: account_currencies.changes,
       tradeskills: tradeskill_rewards.changes,
       achievements: [],
+      track_points: contract_track.turn_in_points(
+        quest: row,
+        reward_tracks:,
+        tables:,
+      ),
     ),
     list.append(
       left_out(
         quest_id:,
-        row:,
         given:,
         currencies_left: other_currencies.left_out != []
           || account_currencies.left_out != [],
@@ -1078,7 +1110,6 @@ fn place_items(
 /// log key and text), in the order of `kinds`.
 fn left_out(
   quest_id quest_id: Int,
-  row row: Quest2,
   given given: List(Quest2Reward),
   currencies_left currencies_left: Bool,
   tradeskills_left tradeskills_left: List(quest_tradeskill_reward.Left),
@@ -1104,10 +1135,6 @@ fn left_out(
     #(
       list.contains(tradeskills_left, quest_tradeskill_reward.ChosenRow),
       #("tradeskill reward kind", line("a tradeskill reward")),
-    ),
-    #(
-      int.bitwise_and(row.flags, quest.contract_flag) != 0,
-      #("contract reward", line("a contract reward")),
     ),
   ]
   let unknown = list.filter_map(kinds_given, quest_reward_kind.unread_type)
@@ -1230,6 +1257,7 @@ pub fn request(
     }),
     tradeskills: turn_in.tradeskills,
     achievements: turn_in.achievements,
+    track_points: turn_in.track_points,
   ))
 }
 
@@ -1313,6 +1341,14 @@ pub fn answered(
                 objective_id: 0,
               ),
             ])
+            |> list.append(case turn_in.track_points {
+              Some(store.RewardTrackPoints(held:, after:)) -> [
+                contract_track.progress_frame(
+                  store.HeldRewardTrack(..held, points: after),
+                ),
+              ]
+              None -> []
+            })
             |> list.append(achievement_book.update_frames(
               changes: turn_in.achievements,
             )),

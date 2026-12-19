@@ -47,7 +47,8 @@ import gleam/list
 /// - GameFormula rows 1115 and 1116, the credit and Renown caps (genesis_prime/character/item/currency).
 /// - GameFormula row 1026, the fraction of the buy price an item sells for
 ///   (genesis_prime/character/vendor/vendor_sale).
-/// - GameFormula row 530, the exponent of a quest's credits (genesis_prime/character/quest/quest_turn_in).
+/// - GameFormula row 530, the exponent of a quest's credits, and row 1193, the points of a
+///   contract (genesis_prime/character/quest/quest_turn_in).
 /// - The Creature2, QuestObjective, Quest2 and WorldLocation2 rows of the four departures
 ///   terminals (genesis_prime/shared/player/departures).
 /// - The Creature2 row of each creature a collect objective's reward pane lists

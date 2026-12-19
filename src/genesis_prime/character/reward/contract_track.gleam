@@ -31,11 +31,14 @@ import genesis_prime/data/message/reward_track_entry.{
 import genesis_prime/data/message/reward_track_progress.{RewardTrackProgress}
 import genesis_prime/data/message/reward_track_update.{RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{RewardTracksReload}
+import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
-  PrerequisiteId, RewardTrackId, RewardTrackRewardsId,
+  GameFormulaId, PrerequisiteId, RewardTrackId, RewardTrackRewardsId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -47,6 +50,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set
@@ -868,6 +872,64 @@ pub fn claimed_frames(
   ])
 }
 
+/// The GameFormula row whose dataint0 to dataint03 are the points of a contract of quality 1 to 4
+/// (Good, Excellent, Superb, Legendary), the client's table of what a contract is worth
+/// (`0x1406a3340`, Contract:GetRewardTrackValue). The client falls back to 20, 100, 200 and 500
+/// when the row is missing; the server's choice is to fail the load instead.
+pub const points_formula = 1193
+
+/// The most points a track's word holds: the client's word is 32 bits wide, so points stop at its
+/// last value (the server's choice; the client's own add is not read).
+const most_points = 4_294_967_295
+
+/// The points a turned-in contract adds to its reward track, with the row held and the points
+/// after, or none when the quest adds nothing. The quest's PeriodicQuestGroup gives the track
+/// (contract type 1 is the PvP track, 2 the PvE one: `0x1406a31e0` and `0x1406a3280`) and the
+/// quality that picks the points (`0x1406a3340`). A
+/// contract with no group and a group of another type or quality add 0 points: the client's
+/// tables name no track for them, so this is the server's guess.
+pub fn turn_in_points(
+  quest quest: Quest2,
+  reward_tracks reward_tracks: List(HeldRewardTrack),
+  tables tables: table_store.Tables,
+) -> Option(store.RewardTrackPoints) {
+  case
+    periodic_quest_group.get(tables:, id: quest2.periodic_quest_group_id(quest))
+  {
+    Error(Nil) -> None
+    Ok(group) -> {
+      let formula = case
+        game_formula.get(tables:, id: GameFormulaId(points_formula))
+      {
+        Ok(formula) -> formula
+        Error(Nil) -> panic as "the load requires GameFormula row 1193"
+      }
+      let points = case group.contract_quality_enum {
+        1 -> Ok(formula.dataint0)
+        2 -> Ok(formula.dataint01)
+        3 -> Ok(formula.dataint02)
+        4 -> Ok(formula.dataint03)
+        _ -> Error(Nil)
+      }
+      let track = case group.contract_type_enum {
+        1 -> Ok(pvp_track)
+        2 -> Ok(pve_track)
+        _ -> Error(Nil)
+      }
+      case points, track {
+        Ok(points), Ok(track) -> {
+          let held = held_row(held: reward_tracks, track_id: track)
+          Some(store.RewardTrackPoints(
+            held:,
+            after: int.min(held.points + points, most_points),
+          ))
+        }
+        _, _ -> None
+      }
+    }
+  }
+}
+
 /// The 0x07D5 that tells the client a track's points and claimed mask.
 pub fn progress_frame(row row: HeldRewardTrack) -> Frame {
   let body =
@@ -893,7 +955,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "the points of a track have no source: a turned-in contract adds no points, so a claim is refused until the points are stored by other means; the choose message (0x7CF) is not read, a choice of an AccountItem is refused, a reward with no item choice is refused, and a claim of an item the bags have no room for is answered with the 0x106 code 27 as a guess, since the client's own check does not test the bags and holds no answer for it",
+      missing: "a turned-in contract adds the points of its quality to its track, but a contract with no periodic group adds 0 points and a group of another type adds 0 points (both the server's guess, since the client's tables name no track for them); the choose message (0x7CF) is not read, a choice of an AccountItem is refused, a reward with no item choice is refused, and a claim of an item the bags have no room for is answered with the 0x106 code 27 as a guess, since the client's own check does not test the bags and holds no answer for it",
     ),
     gap.Entry(
       area: "Contracts window",

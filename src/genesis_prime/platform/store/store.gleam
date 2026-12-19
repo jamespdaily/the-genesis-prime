@@ -442,6 +442,13 @@ pub type HeldReputation {
   HeldReputation(faction2_id: Int, value: Float)
 }
 
+/// The points a turn-in adds to a reward track: the row the rule holds (`held`) and the
+/// points it leaves (`after`). The store writes `after` only while the stored points are
+/// `held`, and keeps the claimed mask it stores.
+pub type RewardTrackPoints {
+  RewardTrackPoints(held: HeldRewardTrack, after: Int)
+}
+
 /// What a character holds of one reward track (`character_reward_track`): the RewardTrack id
 /// (the 14 bits the client's 0x07CD reads, 1 to 16383), the points as the client's 32-bit
 /// word and the mask of claimed milestones (bit i for milestone i, at most 10 bits). A track
@@ -1467,8 +1474,10 @@ pub type ItemsRequest {
   /// `tradeskills` stored whole as `SaveTradeskills` stores it (a row that already holds it is
   /// left as it is), and each entry of
   /// `achievements` stored whole as `SaveAchievements` stores it (a row that already holds its
-  /// words is left as it is). Answered by `TurnedIn` with the credits held after, the rows made
-  /// and the account totals after.
+  /// words is left as it is), and the reward track's points set to `track_points.after` only
+  /// while the stored points are `track_points.held.points` (a missing row reads as 0 points
+  /// and nothing claimed; the claimed mask stored is kept), when there are some. Answered by
+  /// `TurnedIn` with the credits held after, the rows made and the account totals after.
   TurnInQuest(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1491,6 +1500,7 @@ pub type ItemsRequest {
     account_currencies: List(AccountCurrencyChange),
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
+    track_points: Option(RewardTrackPoints),
   )
   /// The daily login rewards claimed, all or none, in one transaction that holds the character's
   /// row lock: only while the login is the character's current one and the account's

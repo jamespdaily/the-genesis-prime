@@ -108,8 +108,15 @@ pub fn plain() -> List(Int) {
 /// The log of these rows, each held to what the client would take
 /// (`quest_log.from_rows`).
 pub fn log_of(rows rows: List(QuestRow)) -> QuestLog {
-  let assert Ok(log) =
-    quest_log.from_rows(rows:, tables: character_tables.shared())
+  log_of_on(rows:, tables: character_tables.shared())
+}
+
+/// The log of these rows, held to what the client would take on these tables.
+pub fn log_of_on(
+  rows rows: List(QuestRow),
+  tables tables: table_store.Tables,
+) -> QuestLog {
+  let assert Ok(log) = quest_log.from_rows(rows:, tables:)
     as "the rows are ones the client takes"
   log
 }
@@ -553,6 +560,36 @@ pub fn unit_of(creature creature: Int) -> target_group.Unit {
     unit_race_id: id.UnitRaceId(0),
     set_id: 0,
   )
+}
+
+/// An accepted quest with every objective at progress 0.
+pub fn fresh(quest_id quest_id: Int) -> QuestLog {
+  log_of(rows: [untouched(quest_id:)])
+}
+
+/// A cast of the spell at this unit of the first run, of this creature.
+pub fn cast_at_unit(
+  spell spell: Int,
+  creature creature: Int,
+  unit_id unit_id: Int,
+) -> objective_event.Event {
+  objective_event.Cast(
+    spell4_id: id.Spell4Id(spell),
+    target: Some(objective_event.CastTarget(
+      unit: unit_of(creature:),
+      ref: unit_ref(unit_id:),
+    )),
+  )
+}
+
+/// The spell and objective id of each button the log's open objectives hold.
+pub fn buttons_of(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+) -> List(#(Int, Int)) {
+  objective.buttons(log:, tables:, scripts: objective.no_rows())
+  |> set.to_list
+  |> list.map(fn(button) { #({ button.spell4_id }.value, button.objective_id) })
 }
 
 /// The event the unit tells the character when it counts the player's use of the creature

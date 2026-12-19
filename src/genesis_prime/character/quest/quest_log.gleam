@@ -940,16 +940,13 @@ pub fn active_count(
     case pair.1 {
       Active(..) ->
         case quest2.get(tables:, id: Quest2Id(pair.0)) {
-          Ok(row) -> !quest_row.has_flag(flags: row.flags, flag: contract_flag)
+          Ok(row) -> !quest_row.is_contract(quest: row)
           Error(Nil) -> False
         }
       Completed(..) | Known(..) -> False
     }
   })
 }
-
-/// The Quest2 flag of a contract.
-const contract_flag = 0x80000
 
 /// The log after the player accepts the quest: an active Accepted entry in place of
 /// whatever the log held of it, tracked (the client gives a new entry the flag word
