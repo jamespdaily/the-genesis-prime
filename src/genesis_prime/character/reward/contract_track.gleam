@@ -460,16 +460,11 @@ pub fn entries(
       track_id:,
       costs: milestone_costs(tables:, reward_track_id: track_id),
     ))
-    let #(points, claimed_milestones) = case
-      list.find(held, fn(row) { row.reward_track_id == track_id })
-    {
-      Ok(row) -> #(row.points, row.claimed_mask)
-      Error(Nil) -> #(0, 0)
-    }
+    let row = held_row(held:, track_id:)
     RewardTrackEntry(
       reward_track_id: track_id,
-      points:,
-      claimed_milestones:,
+      points: row.points,
+      claimed_milestones: row.claimed_mask,
       field_5: 0,
       reward_ids:,
       active: 1,
@@ -580,7 +575,7 @@ fn fault_of(
   case reward_track.get(tables:, id: RewardTrackId(track_id)) {
     Error(_) -> Error(UnknownTrack(reward_track_id: track_id))
     Ok(_) ->
-      case list.any(contract_tracks, fn(track) { track.0 == track_id }) {
+      case is_contract_track(track_id:) {
         False -> Error(NotAContractTrack(reward_track_id: track_id))
         True -> {
           let milestones =
@@ -688,7 +683,7 @@ pub fn claim(
   )
   let track_id = reward.reward_track_id
   use <- bool.guard(
-    !list.any(contract_tracks, fn(track) { track.0 == track_id }),
+    !is_contract_track(track_id:),
     Error(NoSuchReward(reward_id:)),
   )
   let costs = milestone_costs(tables:, reward_track_id: track_id)
@@ -702,12 +697,7 @@ pub fn claim(
     |> result.map(fn(pair) { pair.1 })
     |> result.replace_error(NotSentToThisCharacter(reward_id:)),
   )
-  let #(points, claimed_mask) = case
-    list.find(held, fn(row) { row.reward_track_id == track_id })
-  {
-    Ok(row) -> #(row.points, row.claimed_mask)
-    Error(Nil) -> #(0, 0)
-  }
+  let HeldRewardTrack(points:, claimed_mask:, ..) = held_row(held:, track_id:)
   let bit = int.bitwise_shift_left(1, milestone)
   use <- bool.guard(
     int.bitwise_and(claimed_mask, bit) != 0,
@@ -737,6 +727,25 @@ pub fn claim(
     amount:,
     credits_after:,
   )
+}
+
+/// Whether the RewardTrack id is one of the two Contracts tracks.
+fn is_contract_track(track_id track_id: Int) -> Bool {
+  list.any(contract_tracks, fn(track) { track.0 == track_id })
+}
+
+/// The row the character holds for a track: its points and claimed mask, none and nothing
+/// claimed for a track with no row.
+fn held_row(
+  held held: List(HeldRewardTrack),
+  track_id track_id: Int,
+) -> HeldRewardTrack {
+  list.find(held, fn(row) { row.reward_track_id == track_id })
+  |> result.unwrap(HeldRewardTrack(
+    reward_track_id: track_id,
+    points: 0,
+    claimed_mask: 0,
+  ))
 }
 
 /// The slot kind of an Item2 choice: 0 is an Item2 row and 1 an AccountItem row. The client's
@@ -769,7 +778,8 @@ fn choice_slots(
 }
 
 /// The credits held after the reward's credits are added: only credits (currency 1) are paid
-/// with a claim, a guess from bezgelor's claim, which pays the reward's currency with the item.
+/// with a claim, a guess from the claim of bezgelor's `rewards/tracks.ex`, which pays the
+/// reward's currency with the item.
 fn credits_after(
   tables tables: table_store.Tables,
   reward reward: reward_track_rewards.RewardTrackRewards,
@@ -823,9 +833,10 @@ pub fn refusal_text(refusal refusal: Refusal) -> String {
   }
 }
 
-/// The reason the claim's items are shown for: Item.CodeEnumItemUpdateReason 10, Script. A marked
-/// guess; the client's list of reasons has none for a reward track.
-const item_reason = 10
+/// The reason the claim's items are shown for: 39, RewardTrack in Item.CodeEnumItemUpdateReason
+/// (row 39 of the table at 0x140c33530, read with client_pe: LootForge 38, RewardTrack 39; the
+/// fact file's `Item.CodeEnumItemUpdateReason`).
+const item_reason = 39
 
 /// The frames of a claim the store saved, in order: each stack made (0x111) and each stack that
 /// grew (0x17F), the credits when the claim raised them, and the 0x07D5 of the track's row.
@@ -882,7 +893,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "the points of a track have no source: a turned-in contract adds no points, so a claim is refused until the points are stored by other means; the choose message (0x7CF) is not read, a choice of an AccountItem is refused, and a reward with no item choice is refused",
+      missing: "the points of a track have no source: a turned-in contract adds no points, so a claim is refused until the points are stored by other means; the choose message (0x7CF) is not read, a choice of an AccountItem is refused, a reward with no item choice is refused, and a claim of an item the bags have no room for is answered with the 0x106 code 27 as a guess, since the client's own check does not test the bags and holds no answer for it",
     ),
     gap.Entry(
       area: "Contracts window",

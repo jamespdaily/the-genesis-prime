@@ -5548,6 +5548,49 @@ returning character_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `read_character_epoch` query
+/// defined in `./src/genesis_prime/platform/store/sql/read_character_epoch.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ReadCharacterEpochRow {
+  ReadCharacterEpochRow(session_epoch: Int)
+}
+
+/// The `session_epoch` the character `$1` of the account `$2` holds: the login that is its
+/// current one. A plain read by primary key that changes nothing; a save that reads it after
+/// lock_character_for_save.sql in one transaction reads the epoch that statement waited for. No row
+/// means no such character for the account.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn read_character_epoch(
+  db: pog.Connection,
+  character_id: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(ReadCharacterEpochRow), pog.QueryError) {
+  let decoder = {
+    use session_epoch <- decode.field(0, decode.int)
+    decode.success(ReadCharacterEpochRow(session_epoch:))
+  }
+
+  "-- The `session_epoch` the character `$1` of the account `$2` holds: the login that is its
+-- current one. A plain read by primary key that changes nothing; a save that reads it after
+-- lock_character_for_save.sql in one transaction reads the epoch that statement waited for. No row
+-- means no such character for the account.
+select session_epoch
+from character
+where character_id = $1 and account_id = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `read_character_info` query
 /// defined in `./src/genesis_prime/platform/store/sql/read_character_info.sql`.
 ///

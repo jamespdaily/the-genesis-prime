@@ -6338,37 +6338,14 @@ fn daily_login_answered(
 ) -> #(State, List(Out)) {
   let unix_ms = step.unix_milliseconds(now:)
   case answer {
-    store.DailyLoginClaimed(made:, daily_login: held) -> {
-      let before = state.items
-      let items =
-        list.append(
-          inventory.grown(
-            items: before,
-            grow: list.flat_map(placed, fn(one) { one.grow }),
-          ),
-          made,
-        )
-      let state = State(..state, items:, daily_login: held)
-      let #(state, copied) = case items != before {
-        True -> {
-          let #(state, out, _) = items_copied(state:, items:, before: [])
-          #(state, out)
-        }
-        False -> #(state, [])
-      }
-      let #(state, told) =
-        event_outs(
-          state:,
-          told: Told(
-            ..quiet,
-            frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
-          ),
-        )
-      #(
-        state,
-        list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+    store.DailyLoginClaimed(made:, daily_login: held) ->
+      claim_saved(
+        state: State(..state, daily_login: held),
+        now:,
+        grow: list.flat_map(placed, fn(one) { one.grow }),
+        made:,
+        frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
       )
-    }
     store.DailyLoginAlreadyClaimed(daily_login: stored) -> {
       // The stored row is counted for today as the character's own row is, with the cap of the
       // last reward day, not the character's own count.
@@ -6396,11 +6373,43 @@ fn daily_login_answered(
   }
 }
 
+/// A claim of items the store saved: the stacks that grew and the stacks made join the bags, the
+/// client's copy of them is made, `frames` are told and the items' timer is set for what the bags
+/// now hold.
+fn claim_saved(
+  state state: State,
+  now now: Now,
+  grow grow: List(store.StackGrowth),
+  made made: List(store.HeldItem),
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  let before = state.items
+  let items = list.append(inventory.grown(items: before, grow:), made)
+  let state = State(..state, items:)
+  let #(state, copied) = case items != before {
+    True -> {
+      let #(state, out, _) = items_copied(state:, items:, before: [])
+      #(state, out)
+    }
+    False -> #(state, [])
+  }
+  let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
+  #(
+    state,
+    list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+  )
+}
+
 /// The client's 0x7CE: the claim of a reward track milestone. `contract_track.claim` holds the
-/// client's own check (`RewardTrackCanClaim`) and what the tables give; a claim it refuses, or
-/// whose item the bags have no room for, is logged and answered with nothing, as the client
-/// sends no such claim. A claim it allows is saved by the store, the item and the credits with
-/// the milestone's bit, and the client is told when the store answers.
+/// client's own check (`RewardTrackCanClaim`) and what the tables give; a claim it refuses is
+/// logged and answered with nothing, as the client sends no such claim. The client's check does
+/// not test the bags, so a claim of an item the bags have no room for is sent: it is answered
+/// with the 0x106 code 27 (a full bag) as a quest turn-in is, a marked guess, as the client holds
+/// no answer for it, and nothing changes. A claim that passes is saved by the store, the item and
+/// the credits with the milestone's bit, and the client is told when the store answers. A fault
+/// of the server's own data (bags or an item it does not read, a track the tables give no reward
+/// for, a currency it does not pay) is logged as an error; the bags not read end the connection
+/// as the daily login's claim does.
 fn reward_track_claim_requested(
   state state: State,
   rules rules: Rules,
@@ -6408,8 +6417,8 @@ fn reward_track_claim_requested(
   reward_id reward_id: Int,
   choice_index choice_index: Int,
 ) -> #(State, List(Out)) {
-  let refused = fn(text) {
-    #(state, [Log(level: LogWarning, text: "the reward track claim: " <> text)])
+  let refused = fn(level, text) {
+    #(state, [Log(level:, text: "the reward track claim: " <> text)])
   }
   let credits_held = currency.credits(currencies: state.currencies)
   case
@@ -6422,11 +6431,24 @@ fn reward_track_claim_requested(
       credits_held:,
     )
   {
-    Error(why) -> refused(contract_track.refusal_text(refusal: why))
+    Error(why) ->
+      refused(
+        case why {
+          contract_track.NotJudged(..) | contract_track.CurrencyNotRead(..) ->
+            LogError
+          _ -> LogWarning
+        },
+        contract_track.refusal_text(refusal: why),
+      )
     Ok(claim) ->
       case inventory.size(items: state.items, tables: rules.tables) {
-        Error(why) ->
-          refused("the bags are not read: " <> inventory.describe(refusal: why))
+        Error(why) -> #(state, [
+          Ends(
+            level: LogError,
+            text: "the reward track claim, whose bags are not read: "
+              <> inventory.describe(refusal: why),
+          ),
+        ])
         Ok(size) ->
           case
             item_placement.place(
@@ -6439,9 +6461,16 @@ fn reward_track_claim_requested(
             )
           {
             Error(item_placement.NoRoom) ->
-              refused("the bags have no room for the item")
+              event_outs(
+                state:,
+                told: Told(..quiet, frames: [
+                  character_frame.generic_error_frame(
+                    code: inventory.inventory_full,
+                  ),
+                ]),
+              )
             Error(item_placement.Unread(text:)) ->
-              refused("the item is not read: " <> text)
+              refused(LogError, "the item is not read: " <> text)
             Ok(#(placed, _)) ->
               asks_store(
                 state:,
@@ -6482,47 +6511,28 @@ fn reward_track_claim_answered(
     ])
   }
   case answer {
-    store.RewardTrackClaimed(made:, credits:, row:) -> {
-      let before = state.items
-      let items =
-        list.append(inventory.grown(items: before, grow: placed.grow), made)
-      let state =
-        State(
+    store.RewardTrackClaimed(made:, credits:, row:) ->
+      claim_saved(
+        state: State(
           ..with_row(state, row),
-          items:,
           currencies: currency.with_amount(
             currencies: state.currencies,
             currency_type_id: currency.credits_type,
             total: credits,
           ),
-        )
-      let #(state, copied) = case items != before {
-        True -> {
-          let #(state, out, _) = items_copied(state:, items:, before: [])
-          #(state, out)
-        }
-        False -> #(state, [])
-      }
-      let #(state, told) =
-        event_outs(
-          state:,
-          told: Told(
-            ..quiet,
-            frames: contract_track.claimed_frames(
-              placed:,
-              made:,
-              credits_before: credits_held,
-              credits_after: credits,
-              row:,
-              now_unix_ms: step.unix_milliseconds(now:),
-            ),
-          ),
-        )
-      #(
-        state,
-        list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+        ),
+        now:,
+        grow: placed.grow,
+        made:,
+        frames: contract_track.claimed_frames(
+          placed:,
+          made:,
+          credits_before: credits_held,
+          credits_after: credits,
+          row:,
+          now_unix_ms: step.unix_milliseconds(now:),
+        ),
       )
-    }
     store.RewardTrackAlreadyClaimed(row:) -> {
       let #(state, told) =
         event_outs(

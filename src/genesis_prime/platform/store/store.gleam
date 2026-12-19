@@ -1516,9 +1516,10 @@ pub type ItemsRequest {
   /// and the character's credits are set to `credits_after` when they are held as
   /// `credits_held` (a claim that pays none sends both equal and writes no credits). Answered by
   /// `RewardTrackClaimed` with the rows made, the credits held after and the row stored, by
-  /// `RewardTrackAlreadyClaimed` with the stored row when the mask moved first (nothing is
-  /// changed), and by `ItemsNotSaved` when the login is no longer current or a stack or the
-  /// credits were not as held.
+  /// `RewardTrackAlreadyClaimed` with the stored row when the login is current and the stored
+  /// mask holds the bit `row` adds to `expected_claimed_mask` (nothing is changed), and by
+  /// `ItemsNotSaved` when the login is no longer current, another milestone's bit moved the mask,
+  /// or a stack or the credits were not as held.
   ClaimRewardTrack(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2042,8 +2043,8 @@ pub type ItemsAnswer {
   /// gave it, `credits` what the character holds of credits after the claim, and `row` the
   /// track's row after it.
   RewardTrackClaimed(made: List(HeldItem), credits: Int, row: HeldRewardTrack)
-  /// A reward track claim found the track's `claimed_mask` moved since the request's
-  /// `expected_claimed_mask`: nothing was changed, and `row` is the row stored.
+  /// A reward track claim found the bit it adds already stored by the character's current login:
+  /// nothing was changed, and `row` is the row stored.
   RewardTrackAlreadyClaimed(row: HeldRewardTrack)
   /// A currency's total is set: `amount` is what the character (`SetCurrency`) or the account
   /// (`SetAccountCurrency`, `UnlockPath`, a paid `ChangePath`) holds of the request's currency after it.

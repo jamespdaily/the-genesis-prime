@@ -2804,18 +2804,23 @@ fn claim_daily_login(
 }
 
 /// What a reward track claim's statement leaves: the rows of claim_reward_track.sql when it
-/// changed the track's row, or, when it changed nothing, the row the character holds now (none for
-/// a track with no row).
+/// changed the track's row, or, when it changed nothing, whether the login is the character's
+/// current one and the row the character holds now (none for a track with no row).
 type TrackClaimOutcome {
   TrackClaimMade(rows: List(sql.ClaimRewardTrackRow))
-  TrackClaimRefused(stored: Option(sql.LoadCharacterRewardTracksRow))
+  TrackClaimRefused(
+    login_is_current: Bool,
+    stored: Option(sql.LoadCharacterRewardTracksRow),
+  )
 }
 
 /// A reward track claim: claim_reward_track.sql, in the character's row lock. When it changed
-/// nothing, load_character_reward_tracks.sql reads the character's rows in the same transaction: a
-/// `claimed_mask` of the track other than `expected_claimed_mask` means another claim moved first
-/// (`RewardTrackAlreadyClaimed` with that row), anything else (the login is no longer current, the
-/// credits or a stack to raise are no longer as held) is `ItemsNotSaved`.
+/// nothing, read_character_epoch.sql and load_character_reward_tracks.sql read the character's
+/// epoch and rows in the same transaction: for the current login, a stored `claimed_mask` that
+/// holds the bit the claim adds to `expected_claimed_mask` means another claim of the milestone
+/// moved first (`RewardTrackAlreadyClaimed` with that row); anything else (the login is no longer
+/// current, another milestone's bit moved the mask, the credits or a stack to raise are no longer
+/// as held) is `ItemsNotSaved`.
 fn claim_reward_track(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -2831,6 +2836,9 @@ fn claim_reward_track(
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2_number) = placed.item2_id
   let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  // The bits the claim adds to the mask it expected.
+  let added_bits =
+    int.bitwise_exclusive_or(row.claimed_mask, expected_claimed_mask)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     use claimed <- result.try(sql.claim_reward_track(
       connection,
@@ -2860,16 +2868,25 @@ fn claim_reward_track(
       [_, ..] ->
         Ok(pog.Returned(count: 1, rows: [TrackClaimMade(rows: claimed.rows)]))
       [] -> {
+        use epoch <- result.try(sql.read_character_epoch(
+          connection,
+          character_id,
+          account_id,
+        ))
         use stored <- result.map(sql.load_character_reward_tracks(
           connection,
           character_id,
         ))
         pog.Returned(count: 1, rows: [
           TrackClaimRefused(
+            login_is_current: list.map(epoch.rows, fn(held) {
+              held.session_epoch
+            })
+              == [store.session_epoch_number(session_epoch)],
             stored: list.find(stored.rows, fn(held) {
               held.reward_track_id == row.reward_track_id
             })
-            |> option.from_result,
+              |> option.from_result,
           ),
         ])
       }
@@ -2899,14 +2916,16 @@ fn claim_reward_track(
             claimed_mask: first.claimed_mask,
           ),
         )
-      [TrackClaimRefused(stored: Some(stored))]
-        if stored.claimed_mask != expected_claimed_mask
-      ->
-        store.RewardTrackAlreadyClaimed(row: store.HeldRewardTrack(
-          reward_track_id: stored.reward_track_id,
-          points: stored.points,
-          claimed_mask: stored.claimed_mask,
-        ))
+      [TrackClaimRefused(login_is_current: True, stored: Some(stored))] ->
+        case int.bitwise_and(stored.claimed_mask, added_bits) {
+          0 -> ItemsNotSaved
+          _ ->
+            store.RewardTrackAlreadyClaimed(row: store.HeldRewardTrack(
+              reward_track_id: stored.reward_track_id,
+              points: stored.points,
+              claimed_mask: stored.claimed_mask,
+            ))
+        }
       _ -> ItemsNotSaved
     }
   })
