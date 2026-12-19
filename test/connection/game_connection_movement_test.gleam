@@ -52,8 +52,8 @@ pub fn terrain_loaded_in_a_welcome_zone_sends_server_tutorial_after_the_entry_bu
       game_connection_support.terrain_loaded_message(648),
     )
   assert game_connection_support.written_ids(loaded)
-    == [0x01BC, 0x01BC, 0x01BC, 0x01BC, 0x0179]
-    as "chat.zone_reach: the place's own zone needs no 0x1da, so the first 0xf2 writes the four channels' 0x1bc, then the welcome"
+    == [0x01BC, 0x01BC, 0x01BC, 0x01BC, 0x0757, 0x0179]
+    as "chat.zone_reach: the place's own zone needs no 0x1da, so the first 0xf2 writes the four channels' 0x1bc, then the call of a quest the zone's row starts (0x757), then the welcome"
   assert list.last(game_connection_support.written(taken: loaded))
     == Ok(Frame(message_id: 0x0179, body: <<0x4c, 0x01, 0x00, 0x00>>))
     as "0x179 carries Tutorial 332, the Northern Wilds welcome of WorldZone 648"

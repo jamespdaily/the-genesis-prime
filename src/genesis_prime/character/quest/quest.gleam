@@ -184,7 +184,7 @@ const instant_flag = 0x800
 const receivable_flag = 0x1
 
 /// The Quest2 flag of a quest that comes by the communicator.
-const communicator_flag = 0x4
+pub const communicator_flag = 0x4
 
 /// The Quest2 flag of a quest that repeats.
 const repeats_flag = 0x20

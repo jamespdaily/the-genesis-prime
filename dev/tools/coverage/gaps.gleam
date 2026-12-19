@@ -37,6 +37,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
@@ -145,6 +146,7 @@ pub fn registry() -> List(Entry) {
     rapid_transport.gaps(),
     seat.gaps(),
     communicator.gaps(),
+    communicator_call.gaps(),
     objective.gaps(),
     prerequisite.gaps(),
     item_property.gaps(),

@@ -25,6 +25,8 @@
 import character/ability/limited_action_set_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character_name
+import genesis_prime/character/quest/communicator_call
+import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
@@ -51,6 +53,7 @@ import genesis_prime/platform/store/store.{
   SpendItem, SplitItem, Unavailable, UsedSpawn, World,
 }
 import genesis_prime/platform/store/worker
+import genesis_prime/shared/player/top_zone
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
@@ -68,6 +71,7 @@ import pog
 import root/ask_support
 import support/asking_rule
 import support/character_support
+import support/character_tables
 import support/database_support
 import support/driven_time
 import support/event_wait
@@ -4147,6 +4151,44 @@ pub fn the_quest_read_returns_the_used_arrays_only_for_an_active_row_test() -> N
     assert read_row.quest_id == saved.quest_id
     assert #(read_row.used_objective, read_row.used_spawn) == arrays as why
   })
+  account_store_support.stop(store)
+}
+
+pub fn a_mention_from_a_call_survives_a_relog_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, id) = one_character(store:)
+  let epoch = epoch_of_load(store:, account:, character_id: id)
+  let tables = character_tables.shared()
+  let in_zone_459 = top_zone.chain_or_zone(tables:, world_zone_id: 459)
+  let assert Ok(empty) = quest_log.from_rows(rows: [], tables:)
+  assert list.contains(
+    communicator_call.calls_due(tables:, log: empty, zone_chain: in_zone_459),
+    2083,
+  )
+    as "a player who holds no state of quest 4536 is called for it in zone 459"
+  // The client answers the call with 0x0360 and the character saves the state 5 (Mentioned,
+  // lua QuestState 5) it holds; the next login reads it back, and the call is not rung again.
+  assert save_log(
+      store:,
+      account:,
+      character_id: id,
+      epoch:,
+      sequence: 1,
+      quests: [KnownRow(quest_id: 4536, state: Mentioned)],
+    )
+    == ForMove(PlaceSaved)
+  let reloaded = quests_of_load(store:, account:, character_id: id)
+  assert reloaded == [KnownRow(quest_id: 4536, state: Mentioned)]
+    as "the mention is the state 5 row the save wrote"
+  let assert Ok(log) = quest_log.from_rows(rows: reloaded, tables:)
+  assert quest_log.stored_state(log:, quest_id: 4536) == 5
+    as "the reloaded log holds the quest Mentioned"
+  assert !list.contains(
+    communicator_call.calls_due(tables:, log:, zone_chain: in_zone_459),
+    2083,
+  )
+    as "the call is not rung again after the relog"
   account_store_support.stop(store)
 }
 

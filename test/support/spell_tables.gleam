@@ -29,6 +29,7 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/unit_property2
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/area
+import genesis_prime/shared/quest/prerequisite as quest_prerequisite
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/held_tier
@@ -1245,6 +1246,29 @@ pub fn effect_row_in(
   let assert Ok(row) = spell4_effects.get(tables:, id: id.Spell4EffectsId(id))
     as "the tables hold the client's row"
   row
+}
+
+/// The CasterCast gate the plan builds for a Spell4 row, by the plan's own function.
+pub fn cast_gate_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> quest_prerequisite.Prerequisite {
+  let label = "Spell4 " <> int.to_string(spell4_id)
+  let assert Ok(row) = spell4.get(tables:, id: Spell4Id(spell4_id))
+    as { label <> " is in the tables" }
+  let assert Ok(spell_plan.CastGate(prerequisite: gate)) =
+    spell_plan.caster_cast_of(
+      prerequisite_id: row.prerequisite_id_caster_cast,
+      property_flags: row.property_flags,
+      requirement_block: #(
+        row.caster_innate_requirement0,
+        row.caster_innate_requirement1,
+        row.target_begin_innate_requirement,
+      ),
+      lookups: quest_prerequisite.lookups_of(tables:),
+    )
+    as { label <> " has a CasterCast gate" }
+  gate
 }
 
 /// What the plan reads of this effect row in the pressed place.
