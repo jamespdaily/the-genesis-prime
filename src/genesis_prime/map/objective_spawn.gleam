@@ -858,10 +858,7 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
     })
     |> list.map(fn(objective) { objective.id })
     |> set.from_list
-  let worlds =
-    world_location2.all(tables)
-    |> list.map(fn(row) { row.world_id })
-    |> set.from_list
+  let worlds = circle_worlds(tables:)
   let kill_sizes =
     planned_jobs(tables:, kills: every_type_5, worlds:, kinds: None)
     |> list.filter_map(fn(pair) { option.to_result(pair.0, Nil) })
@@ -875,13 +872,7 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
       quests: dict.new(),
       kill_units: set.new(),
     ).0
-    |> list.flat_map(fn(stand) {
-      list.map(stand.wants, fn(want) {
-        #(stand.marker.row.id, want.creature.id)
-      })
-    })
-    |> list.map(fn(key) { #(key, 1) })
-    |> dict.from_list
+    |> sizes_of
   // The talk, use, choice and receiver stands of the training world, as every pair the tables
   // name there with no stored row to hold its creature: a block of one each, after the clicks'.
   let stand_sizes =
@@ -897,13 +888,7 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   // serve a marker: a block of one each, after the stands', so that no id of an earlier kind
   // moves.
   let collect_sizes =
-    collect_stands(tables:, worlds:, stored: []).stands
-    |> list.flat_map(fn(stand) {
-      list.map(stand.wants, fn(want) {
-        #(#(stand.marker.row.id, want.creature.id), 1)
-      })
-    })
-    |> dict.from_list
+    collect_stands(tables:, worlds:, stored: []).stands |> sizes_of
   let #(collects, collect_ranks) =
     blocks_from(sizes: collect_sizes, start: stand_ranks)
   // The receivers beyond the training world, as every circle the tables name in any world with
@@ -912,12 +897,7 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   // collects', so that no id of an earlier kind moves.
   let receiver_sizes =
     receiver_circle_stands(tables:, worlds:, stored: set.new()).0
-    |> list.flat_map(fn(stand) {
-      list.map(stand.wants, fn(want) {
-        #(#(stand.marker.row.id, want.creature.id), 1)
-      })
-    })
-    |> dict.from_list
+    |> sizes_of
   let #(receivers, receiver_ranks) =
     blocks_from(sizes: receiver_sizes, start: collect_ranks)
   // The talk, use and choice stands beyond the training world, as every circle the tables name
@@ -925,14 +905,20 @@ fn rank_space(tables tables: table_store.Tables) -> RankSpace {
   // receivers', so that no id of an earlier kind moves.
   let beyond_sizes =
     beyond_circle_stands(tables:, worlds:, stored: set.new()).0
-    |> list.flat_map(fn(stand) {
-      list.map(stand.wants, fn(want) {
-        #(#(stand.marker.row.id, want.creature.id), 1)
-      })
-    })
-    |> dict.from_list
+    |> sizes_of
   let #(beyond, _) = blocks_from(sizes: beyond_sizes, start: receiver_ranks)
   RankSpace(kills:, clicks:, stands:, collects:, receivers:, beyond:)
+}
+
+/// The block sizes of these stands: one rank for each creature at each marker.
+fn sizes_of(stands stands: List(ClickStand)) -> Dict(#(Int, Int), Int) {
+  stands
+  |> list.flat_map(fn(stand) {
+    list.map(stand.wants, fn(want) {
+      #(#(stand.marker.row.id, want.creature.id), 1)
+    })
+  })
+  |> dict.from_list
 }
 
 /// `sizes` with, for each creature of the job at each marker, the ranks the job deals it
