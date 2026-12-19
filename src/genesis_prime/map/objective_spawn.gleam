@@ -1544,20 +1544,31 @@ fn pair_stands(
 /// Every creature the training world's QuestObjective types 3 and 12 (their data) and type 23
 /// choices (`departures.choice_terminal`) name, with the marker it stands at, and the
 /// objectives whose creature has no Creature2 row. A marker with no WorldLocation2 row, or in
-/// another world, is none: a talk, use or choice stand is the training world's only.
+/// another world, is none.
 fn objective_pairs(
   tables tables: table_store.Tables,
 ) -> #(List(TalkPair), List(Skipped)) {
   step_pairs(
     tables:,
-    circle_in: fn(marker_id) {
-      case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
-        Ok(row) -> row.world_id == start_place.training_world
-        Error(Nil) -> False
-      }
-    },
+    circle_in: circle_in(tables:, in_training_world: True),
     stood: fn(objective) { result.map(stood_creature_id(objective:), Creature) },
   )
+}
+
+/// Whether a circle is one `step_pairs` takes: one in the training world when
+/// `in_training_world`, otherwise one in any other world. A circle the client has no row of is
+/// beyond the training world, so that it is reported (`NoMarkerRow`).
+fn circle_in(
+  tables tables: table_store.Tables,
+  in_training_world in_training_world: Bool,
+) -> fn(Int) -> Bool {
+  fn(marker_id) {
+    case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
+      Ok(row) ->
+        { row.world_id == start_place.training_world } == in_training_world
+      Error(Nil) -> !in_training_world
+    }
+  }
 }
 
 /// What a talk, use or choice objective stands at its circles: one creature at each, or the
@@ -1592,12 +1603,7 @@ fn beyond_pairs(
 ) -> #(List(TalkPair), List(Skipped)) {
   step_pairs(
     tables:,
-    circle_in: fn(marker_id) {
-      case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
-        Ok(row) -> row.world_id != start_place.training_world
-        Error(Nil) -> True
-      }
-    },
+    circle_in: circle_in(tables:, in_training_world: False),
     stood: stood_of,
   )
 }
@@ -1626,16 +1632,16 @@ fn step_pairs(
     |> list.flat_map(fn(entry) {
       let #(objective, stood, markers) = entry
       let creature_ids = case stood {
-        Creature(id:) -> [id]
+        Creature(id:) -> Ok([id])
         OneOfGroup(group_id:) ->
-          target_group.listed_creatures(tables:, group: group_id)
+          case target_group.listed_creatures(tables:, group: group_id) {
+            [] -> Error(Skipped(objective.id, NamesNoCreature(group_id:)))
+            listed -> Ok(listed)
+          }
       }
-      case creature_ids, stood {
-        [], OneOfGroup(group_id:) -> [
-          Error(Skipped(objective.id, NamesNoCreature(group_id:))),
-        ]
-        [], Creature(_) -> []
-        [_, ..], _ ->
+      case creature_ids {
+        Error(skip) -> [Error(skip)]
+        Ok(creature_ids) ->
           list.repeat(creature_ids, list.length(markers))
           |> list.flatten
           |> list.zip(markers, _)
@@ -2441,11 +2447,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Objective creature placement",
-      missing: "where a talk, use or choice step's creature stands outside the training world (World 3460): the client reads the step's circle as a marker only (records QuestObjective.worldLocationsIdIndicator, QuestObjective.type.3.marker, QuestObjective.type.12.marker and QuestObjective.type.23.marker), so the creature stands at the circle's centre, or on a ring at half the radius when several units stand there (a guess; 618 stands, 323 of them in worlds that hold no stored spawn), no retail record checks the places, and a choice step that no terminal names spreads the creatures of its group one to a circle in the circle's order, so a group's creatures past its last circle stand nowhere",
+      missing: "where a talk, use or choice step's creature stands outside the training world (World 3460): the client reads the step's circle as a marker only (records QuestObjective.worldLocationsIdIndicator, QuestObjective.type.3.marker, QuestObjective.type.12.marker and QuestObjective.type.23.marker), so the creature stands at the circle's centre, or on a ring at half the radius when several units stand there (a guess; 618 stands, 323 of them in worlds that hold no stored spawn), no retail record checks the places, and a choice step that no terminal names spreads the creatures of its group one to a circle in the circle's order, so a group's creatures past its last circle stand nowhere (50 objectives, 100 creatures)",
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the creatures of the steps of types 14, 18 and 10 (checklist steps): they place nothing, because the client reads no creature from them and the placement has no rule for them",
+      missing: "the creatures of the steps of types 14, 18 and 10 (checklist steps): they place nothing: the client counts a unit for these steps when the step's target group holds it (`QuestObjectiveCountsUnit` tests `TargetGroupContainsUnit`), and the placement has no rule for which creature or place that is",
     ),
     gap.Entry(
       area: "Objective creature placement",
@@ -2465,7 +2471,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the ground under a receiver whose circle has no ground file (27 of the 870 receiver and step stands outside World 3460, all in World 51): the receiver stands at the circle's own height, which may be off the ground the client draws",
+      missing: "the ground under a receiver whose circle has no ground file (27 stands in World 51) and under the 323 receiver and step stands in worlds that hold no stored spawn, whose ground the extractor (`scripts/data/terrain_extract.py` `spawn_squares`) does not extract, so these stands read no ground: each stands at the circle's own height, which may be off the ground the client draws",
     ),
     gap.Entry(
       area: "Objective creature placement",
