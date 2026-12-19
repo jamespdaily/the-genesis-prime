@@ -16,7 +16,7 @@ import gleam/set
 import root/unit_take_support
 import tools/owned_test
 
-pub fn an_items_copy_replaces_the_units_dye_entries_test() -> Nil {
+pub fn unit_applies_the_dye_entries_of_the_items_copy_test() -> Nil {
   use <- owned_test.run(60_000)
   let held = unit_take_support.entered().copies
   assert held.generic_unlocks == set.new()
@@ -39,7 +39,7 @@ pub fn an_items_copy_replaces_the_units_dye_entries_test() -> Nil {
     as "and the change the unit writes carries them too"
 }
 
-pub fn a_unit_starts_with_the_entries_of_its_start_test() -> Nil {
+pub fn entering_unit_starts_with_the_accounts_entries_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(start, placement) =
     world_entry_support.start_inputs(class_id: 4, level: 1)

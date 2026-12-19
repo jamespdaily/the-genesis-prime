@@ -233,7 +233,7 @@ pub fn dye_use_sends_entry_then_granted_result_test() -> Nil {
   assert done.generic_unlocks == [101] as "the account holds the entry"
 }
 
-pub fn dye_use_sends_the_unit_the_account_entries_in_the_items_copy_test() -> Nil {
+pub fn generic_unlock_grant_sends_the_new_entry_test() -> Nil {
   use <- owned_test.run(60_000)
   // The unit decides a dye-gated spell by its copy of the account's entries, so the copy the
   // store's answer sends carries the entry the grant gave, with the entries held before it.
