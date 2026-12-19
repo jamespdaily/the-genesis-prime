@@ -24,15 +24,18 @@
 import character/quest/quest_turn_in_support as support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency
+import genesis_prime/character/item/currency
 import genesis_prime/character/quest/quest_account_currency_reward.{Rewarded}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/data/gap
 import genesis_prime/data/message/account_currency_set.{AccountCurrencySet}
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{CurrencyGained}
 import genesis_prime/data/message/reputation_changed.{ReputationChanged}
 import genesis_prime/data/table/account_currency_type
-import genesis_prime/data/table/id.{AccountCurrencyTypeId}
+import genesis_prime/data/table/account_item
+import genesis_prime/data/table/id.{AccountCurrencyTypeId, AccountItemId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -52,6 +55,8 @@ import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{Float, Integer}
 import support/vendor_support
+import tools/coverage/gaps
+import tools/coverage_support
 import tools/owned_test
 import unitest
 
@@ -395,6 +400,52 @@ pub fn an_account_currency_reward_with_no_account_currency_type_row_is_left_out_
     as "nothing is asked of the account's totals"
 }
 
+pub fn every_type_7_row_names_a_currency_with_an_account_item_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  // The client keeps a type 7 row at load only when its currency's AccountCurrencyType row
+  // names an AccountItem row (`0x1405a7c90.rewards`); each such row grants 1 of that
+  // currency and nothing else (`AccountItem.currency_grant_rows`), so all ten type 7 rows
+  // and their six quests are kept.
+  let tables = client_tables.shared()
+  let type_7 =
+    list.filter(quest2_reward.all(tables), fn(reward) {
+      reward.quest2_reward_type_id == 7
+    })
+  assert list.length(type_7) == 10 as "the client's table holds 10 type 7 rows"
+  let quests = list.map(type_7, fn(reward) { reward.quest2_id }) |> list.unique
+  assert list.length(quests) == 6 as "the 10 type 7 rows are on 6 quests"
+  let currencies =
+    list.map(type_7, fn(reward) { reward.object_id })
+    |> list.unique
+    |> list.sort(int.compare)
+  assert currencies == [6, 15, 16, 17, 18]
+    as "the type 7 rows name the currencies 6 and 15 to 18"
+  // The AccountItem row each currency names (`AccountCurrencyType.accountItemId`).
+  let item_of = [#(6, 85), #(15, 2764), #(16, 2765), #(17, 2766), #(18, 2767)]
+  list.each(currencies, fn(currency) {
+    let named = "currency " <> int.to_string(currency)
+    let assert Ok(currency_row) =
+      account_currency_type.get(tables:, id: AccountCurrencyTypeId(currency))
+      as { named <> " has an AccountCurrencyType row" }
+    let assert Ok(expected_item) = list.key_find(item_of, currency)
+    assert account_currency_type.account_item_id(currency_row)
+      == AccountItemId(expected_item)
+      as { named <> " names AccountItem row " <> int.to_string(expected_item) }
+    let assert Ok(item) =
+      account_item.get(tables:, id: AccountItemId(expected_item))
+      as {
+        named <> "'s AccountItem row exists, so the client keeps the reward"
+      }
+    assert item.account_currency_enum == currency
+      as { named <> "'s AccountItem row grants that currency" }
+    assert item.account_currency_amount == 1
+      as { named <> "'s AccountItem row grants 1" }
+    assert item.item2_id == 0 && item.entitlement_id == 0
+      as { named <> "'s AccountItem row grants nothing besides the currency" }
+  })
+}
+
 pub fn every_type_7_row_names_an_account_currency_type_row_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -489,4 +540,77 @@ fn string_of_changes(changes: List(store.AccountCurrencyChange)) -> String {
     }),
     ", ",
   )
+}
+
+pub fn the_signature_gap_says_zero_is_right_while_property_39_is_not_sent_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  assert gaps.breaches(currency.gaps()) == []
+    as "the currency gaps hold no change-log word and are not blank"
+  assert gaps.breaches(quest_turn_in.gaps()) == []
+    as "the turn-in gaps hold no change-log word and are not blank"
+  let assert Ok(engine_reason) =
+    coverage_support.engine_named("Quest rewards").partial
+    |> list.find(fn(partial) { partial.type_number == 7 })
+    as "the quest reward engine states a gap for type 7"
+  let sentence_with = fn(entries: List(gap.Entry), word) {
+    let assert [entry] =
+      list.filter(entries, fn(entry) { string.contains(entry.missing, word) })
+      as { "exactly one entry holds \"" <> word <> "\"" }
+    entry.missing
+  }
+  // One row per place that states it: the sentence, and where it is.
+  let places = [
+    #(sentence_with(currency.gaps(), "Signature"), "the currency gaps"),
+    #(sentence_with(quest_turn_in.gaps(), "Signature"), "the turn-in gaps"),
+    #(engine_reason.reason, "the quest reward engine's type 7 reason"),
+  ]
+  // One row per word: what each says, from `opcode.0x967`.
+  let says = [
+    #("0", "the bonus words are 0"),
+    #(
+      "property 39",
+      "the essence bonus comes from the player's reward property 39",
+    ),
+    #("chat", "the Signature word only changes the client's chat line"),
+  ]
+  list.each(places, fn(place) {
+    list.each(says, fn(row) {
+      assert string.contains(place.0, row.0)
+        as { place.1 <> " says \"" <> row.0 <> "\": " <> row.1 }
+    })
+    assert !string.contains(place.0, "never names")
+      as {
+        place.1
+        <> " does not claim the client never names a part: it names none while 0 is sent"
+      }
+  })
+}
+
+pub fn the_type_7_gap_says_the_client_keeps_every_quest_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let entries = quest_turn_in.gaps()
+  assert gaps.breaches(entries) == []
+    as "the turn-in gaps hold no change-log word and are not blank"
+  let assert [sentence] =
+    list.filter(entries, fn(entry) {
+      string.contains(entry.missing, "0x1405a7c90")
+    })
+    |> list.map(fn(entry) { entry.missing })
+    as "exactly one entry cites the client's loader, `0x1405a7c90`"
+  // One row per word: the type 7 keep rule of the loader and its result.
+  let says = [
+    #("type 7", "the entry is about a type 7 reward"),
+    #(
+      "AccountItem",
+      "the client keeps the row only when the currency names an AccountItem row",
+    ),
+    #("six", "all six quests the client's table gives a type 7 reward are kept"),
+    #("drops none", "the client drops none of them"),
+  ]
+  list.each(says, fn(row) {
+    assert string.contains(sentence, row.0)
+      as { "the sentence says \"" <> row.0 <> "\": " <> row.1 }
+  })
 }

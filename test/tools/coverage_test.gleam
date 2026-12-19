@@ -390,9 +390,16 @@ pub fn every_engine_of_the_clients_tables_gets_a_list_adding_up_to_its_non_zero_
           breaches:,
           conflicts:,
           missing_rows:,
+          unreachable:,
           ..,
         ) = measured
           as { table <> " is a table the client has, so it is measured" }
+        // The rows the client never reaches (Quest2Reward rows with no Quest2 row) are
+        // named in their own line and left out of every count.
+        let skipped = case unreachable {
+          Some(found) -> int.sum(list.map(found.by_type, fn(entry) { entry.1 }))
+          None -> 0
+        }
         let #(in_file, zero_in_file) =
           counted_by_the_file(file: table, schema: schema_of(table), columns:)
         // Spell4.innateCostEMMId0: three rows hold an id beside no cost (45155 and
@@ -404,13 +411,14 @@ pub fn every_engine_of_the_clients_tables_gets_a_list_adding_up_to_its_non_zero_
         let non_zero = in_file - beside_no_cost
         let zero = zero_in_file + beside_no_cost
         assert non_zero > 0 as { table <> ": the client's file has types" }
-        assert int.sum(list.map(types, fn(line) { line.rows })) == non_zero
+        assert int.sum(list.map(types, fn(line) { line.rows }))
+          == non_zero - skipped
           as {
             table
-            <> ": the rows of the types add up to the non-zero values the file holds"
+            <> ": the rows of the types add up to the non-zero values the file holds, less the rows the client never reaches"
           }
-        assert rows == non_zero
-          as { table <> ": the total of the non-zero rows" }
+        assert rows == non_zero - skipped
+          as { table <> ": the total of the non-zero rows the client reaches" }
         assert zero_values == zero
           as { table <> ": the zero values the file holds, counted apart" }
         assert heaviest_first(types)

@@ -13,6 +13,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/quest_abandon
+import genesis_prime/data/message/quest_ignore
 import genesis_prime/data/message/quest_mention
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn} as quest_turn_in_message
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -117,6 +118,18 @@ pub fn quest_abandon_of(quest_id quest_id: Int) -> character.Intent {
     quest_abandon.encode(quest_abandon.QuestAbandon(quest_id:))
     as "a quest id of 15 bits fits"
   decoded(message_id: quest_abandon.message_id, body:)
+}
+
+/// The ignore (`ignored` 1) or the withdrawal of the ignore (0) of quest `quest_id`, as the
+/// client's 0x035E.
+pub fn quest_ignore_of(
+  quest_id quest_id: Int,
+  ignored ignored: Int,
+) -> character.Intent {
+  let assert Ok(body) =
+    quest_ignore.encode(quest_ignore.QuestIgnore(quest_id:, ignored:))
+    as "a quest id of 15 bits and one bit fit"
+  decoded(message_id: quest_ignore.message_id, body:)
 }
 
 /// The mention of quest `quest_id`, as the client's 0x0360 with the mention bit set.
