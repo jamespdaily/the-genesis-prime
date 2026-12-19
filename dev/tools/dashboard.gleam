@@ -35,7 +35,7 @@
 //// ```
 ////
 //// - The settings come from `GENESIS_HOME` (else the user's `.genesis-prime`,
-////   as `table_folder.home` says), `GENESIS_DASHBOARD_PORT` (default 7700) and
+////   as `client_folder.home` says), `GENESIS_DASHBOARD_PORT` (default 7700) and
 ////   `GENESIS_CLIENT_FILES_DIR` (else `client-files` under the home). The
 ////   state script is `scripts/workflow/play_service/state.sh` of the worktree the dashboard
 ////   runs from; it is run with `GENESIS_HOME` set to the settings' home.
@@ -84,6 +84,7 @@
 ////   socket closes.
 
 import envoy
+import genesis_prime/data/client_folder
 import genesis_prime/data/language_file.{type LanguageFile}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/world.{type World}
@@ -249,8 +250,8 @@ fn settings_from_environment() -> Result(Settings, SettingsError) {
   })
   Ok(Settings(
     port:,
-    genesis_home: table_folder.home(),
-    client_fonts_folder: table_folder.client_files_path() <> "/UI/Fonts",
+    genesis_home: client_folder.home(),
+    client_fonts_folder: client_folder.client_files_path() <> "/UI/Fonts",
     terrain_folder: table_folder.terrain_path(),
     worlds: worlds_from_tables(),
     language: language_from_file(),
@@ -305,7 +306,7 @@ fn worlds_from_tables() -> List(World) {
 /// The client's language file, read once. Without it the Map page names a world
 /// `World <id>`, and the reason is printed.
 fn language_from_file() -> Option(LanguageFile) {
-  case language_file.read_file(file: table_folder.language_path()) {
+  case language_file.read_file(file: client_folder.language_path()) {
     Ok(file) -> Some(file)
     Error(failure) -> {
       io.println_error(

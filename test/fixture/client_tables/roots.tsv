@@ -2910,3 +2910,10 @@ Spell4	30193	spell of the type 35 objective 9698, pane 0	spell_use_objective_tes
 Spell4	47333	spell of the type 36 objective 15968, pane 0	spell_use_objective_test
 Spell4	34435	spell of the type 36 objective 10297	spell_use_objective_test
 Spell4	69964	spell of the type 36 objective 12855	spell_use_objective_test
+Quest2	5026	quest whose reputation columns name factions 905 and 786 for an Exile (levels 5 and 8)	quest_reputation_test
+Quest2	7173	quest whose columns name factions 909 and 922, each visible to one player faction	quest_reputation_test
+Quest2	6241	quest with a type 2 reward row of faction 1135, which stands at level 0 for both player factions	quest_reputation_test
+Quest2	9512	quest with a type 2 row and a column naming faction 480	quest_reputation_test
+Quest2	4046	quest with a type 2 reward row of faction 703, which has flags bit 0	quest_reputation_test
+Quest2	3724	quest needing faction 609 at level 6	quest_reputation_test
+Quest2	3725	quest needing faction 609 at level 6	quest_reputation_test

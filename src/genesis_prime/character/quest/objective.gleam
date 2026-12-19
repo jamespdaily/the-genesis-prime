@@ -1007,7 +1007,12 @@ pub fn settle(
     quest_view.active_ids(view: quest_log.view(log: log)),
     Advanced(log:, effects: []),
     fn(so_far, quest_id) {
-      let quest = quest_view.quest_of(tables:, quest_id:)
+      // The quest as the log holds it, so a type 31 slot counts as the row picked for it.
+      let quest =
+        quest_view.as_logged(
+          view: quest_log.view(log: so_far.log),
+          quest: quest_view.quest_of(tables:, quest_id:),
+        )
       let before = quest_log.stored_state(log: so_far.log, quest_id:)
       let held =
         list.index_fold(

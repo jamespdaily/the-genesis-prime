@@ -15,11 +15,14 @@ import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tool_objective
+import genesis_prime/character/quest/work_order
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
+import genesis_prime/data/client_folder
+import genesis_prime/data/language_file
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/combat/focus
 import genesis_prime/shared/combat/rating
@@ -156,9 +159,31 @@ import gleam/set.{type Set}
 ///   (genesis_prime/character/residence/skyplot_plots).
 /// - The entries of each GenericUnlockSet row, whose scope other than 0, entry count other than one
 ///   or entry without a row fails the load (genesis_prime/character/generic_unlock).
+/// - The work-order rows: the type 38 row each Work Order quest's crafting slot takes, which the
+///   client's tables and texts join, and the quests that have none, whose texts are read from the
+///   client's text file only when a quest has a candidate row (genesis_prime/character/quest/work_order).
 /// - The loot bag index: the SalvageException flags of each Item2 and the Item2 types that have a
 ///   Salvage row, which a salvage request is judged by (genesis_prime/character/loot_bag).
 pub fn all() -> List(store.Derivation) {
+  all_reading(texts: texts_of(file: client_folder.language_path()))
+}
+
+/// The texts of the client's text file at `file`, read when the work-order rows ask, or the
+/// sentence for why they cannot be read.
+pub fn texts_of(file file: String) -> work_order.Texts {
+  fn(ids) {
+    use language <- result.try(
+      language_file.read_file(file:)
+      |> result.map_error(language_file.describe_failure(failure: _)),
+    )
+    language_file.texts(file: language, ids:)
+    |> result.map_error(language_file.describe(refusal: _))
+  }
+}
+
+/// The same as `all` with the texts the work-order rows are joined by read from `texts`, for a
+/// test whose tables have no client text file.
+pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
   [
     generic_unlock.derivation(),
     loot_bag.derivation(),
@@ -205,6 +230,7 @@ pub fn all() -> List(store.Derivation) {
     experience.derivation(),
     skyplot_property.derivation(),
     skyplot_plots.derivation(),
+    work_order.derivation(texts:),
   ]
 }
 

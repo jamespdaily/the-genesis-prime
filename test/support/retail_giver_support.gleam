@@ -10,6 +10,7 @@
 
 import data/world/terrain_support
 import envoy
+import genesis_prime/data/client_folder
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/terrain.{type Ground}
@@ -36,7 +37,6 @@ import tools/retail_giver_import
 import tools/retail_giver_spawn.{
   type Inputs, type Quest, type Stored, Inputs, Quest, Stored,
 }
-import tools/table_folder
 
 /// The stored creature of the scene's world.
 pub const anchor = 4989
@@ -585,7 +585,7 @@ pub fn real_context() -> retail_giver_import.Context {
   let assert Ok(context) =
     retail_giver_import.read_context(
       tables: client_tables.every_table(),
-      language_file: table_folder.language_path(),
+      language_file: client_folder.language_path(),
       folder: terrain_support.real_folder(),
     )
     as "the client's tables, text and ground read"

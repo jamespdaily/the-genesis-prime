@@ -3,11 +3,14 @@
 //// tests skip; anywhere else a missing table fails the test with the fix.
 
 import envoy
+import genesis_prime/data/client_folder
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/loader/store
 import genesis_prime/root/content/creature_names
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/root/table_loader/table
+import gleam/bit_array
+import gleam/crypto
 import gleam/dict.{type Dict}
 import gleam/list
 import simplifile
@@ -15,7 +18,6 @@ import support/database_support
 import support/genesis_home
 import support/language_file_support
 import support/table_cache
-import tools/table_folder
 
 /// Whether the client's files are on this machine: false only where
 /// `GENESIS_NO_CLIENT=1`, which CI sets. A test whose point is the client's real
@@ -104,8 +106,9 @@ pub fn saved_server_tables(
 const reading_modules = ["client_tables", "table_cache"]
 
 /// The tables `build` parses, or the saved form of them (`table_cache`) when the
-/// client's files, the compiled code of the server and of `reading_modules`, and
-/// the packages' versions are the ones it was saved for.
+/// client's files (the tables, and the text file the derived work-order rows are joined by),
+/// the compiled code of the server and of `reading_modules`, and the packages' versions are the
+/// ones it was saved for.
 fn saved_as(
   name: String,
   directory directory: String,
@@ -117,11 +120,20 @@ fn saved_as(
     in: directory,
     key: [
       digest,
+      language_digest(),
       table_cache.code_digest(extra_modules: reading_modules),
       packages(),
     ],
     build:,
   )
+}
+
+/// The SHA-256 of the client's text file `en-US.bin`, as upper-case hex: a derived value is
+/// joined by its texts, so a re-extracted text file must not keep a saved value.
+fn language_digest() -> String {
+  let assert Ok(bytes) = simplifile.read_bits(client_folder.language_path())
+    as "the client's en-US.bin is missing or unreadable; run python3.13 -I scripts/setup/extract_tables.py"
+  bit_array.base16_encode(crypto.hash(crypto.Sha256, bytes))
 }
 
 /// The package versions the code was built with (`manifest.toml`), part of the
@@ -202,7 +214,7 @@ fn the_other_tables() -> store.Tables {
 pub fn creature_names(tables tables: store.Tables) -> Dict(Int, String) {
   let assert Ok(names) =
     creature_names.names_in(
-      file: table_folder.language_path(),
+      file: client_folder.language_path(),
       ids: creature2.all(tables)
         |> list.map(fn(creature) {
           #(creature.id, creature.localized_text_id_name)
@@ -217,7 +229,7 @@ pub fn creature_names(tables tables: store.Tables) -> Dict(Int, String) {
 /// (`GENESIS_NO_CLIENT=1`) it runs with a file holding no texts, as no creature has a name then.
 pub fn with_language_file(body body: fn(String) -> a) -> a {
   case present() {
-    True -> body(table_folder.language_path())
+    True -> body(client_folder.language_path())
     False -> language_file_support.with_no_texts(body)
   }
 }
