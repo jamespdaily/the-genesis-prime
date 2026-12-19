@@ -36,11 +36,11 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
-import genesis_prime/shared/quest/objective_event.{Cast, CastTarget}
+import genesis_prime/shared/quest/objective_event.{Cast}
 import genesis_prime/shared/quest/quest_view
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import gleam/result
 import gleam/set
 import support/character_tables
@@ -61,21 +61,6 @@ const pane_creatures = [19_895, 19_897, 19_894, 20_781, 61_852]
 
 /// A creature of no pane of these quests.
 const a_beast = 73_464
-
-/// A press of the spell at this unit of a map run.
-fn pressed(
-  spell spell: Int,
-  creature creature: Int,
-  unit_id unit_id: Int,
-) -> objective_event.Event {
-  Cast(
-    spell4_id: Spell4Id(spell),
-    target: Some(CastTarget(
-      unit: quest_support.unit_of(creature:),
-      ref: quest_support.unit_ref(unit_id:),
-    )),
-  )
-}
 
 /// The rows of the tool table these tests use: every objective they name.
 fn tool_rows(objectives objectives: List(Int)) -> objective.ScriptRows {
@@ -228,7 +213,11 @@ pub fn a_press_at_a_pane_unit_adds_one_count_and_the_last_one_finishes_the_row_t
         advanced(
           log:,
           tables:,
-          event: pressed(spell: the_spell, creature:, unit_id: 100 + index),
+          event: quest_support.cast_at_unit(
+            spell: the_spell,
+            creature:,
+            unit_id: 100 + index,
+          ),
           tools: [the_objective],
         )
       let count = index + 1
@@ -269,7 +258,11 @@ pub fn a_press_at_a_pane_unit_adds_one_count_and_the_last_one_finishes_the_row_t
   assert advanced(
       log: second,
       tables:,
-      event: pressed(spell: 29_062, creature: 21_646, unit_id: 7),
+      event: quest_support.cast_at_unit(
+        spell: 29_062,
+        creature: 21_646,
+        unit_id: 7,
+      ),
       tools: [7722],
     ).effects
     == [
@@ -292,7 +285,11 @@ pub fn a_press_that_counts_nothing_leaves_the_row_alone_test() -> Nil {
     PressCase(
       why: "the press of the linked spell at a unit of the pane",
       log: open,
-      event: pressed(spell: the_spell, creature: 19_895, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_895,
+        unit_id: 1,
+      ),
     )
   // The base case counts, so each of the cases below changes one thing and counts nothing.
   assert advanced(log: base.log, tables:, event: base.event, tools: [
@@ -304,12 +301,20 @@ pub fn a_press_that_counts_nothing_leaves_the_row_alone_test() -> Nil {
     PressCase(
       ..base,
       why: "a press of another spell",
-      event: pressed(spell: 29_062, creature: 19_895, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: 29_062,
+        creature: 19_895,
+        unit_id: 1,
+      ),
     ),
     PressCase(
       ..base,
       why: "a press at a unit of a creature outside the pane",
-      event: pressed(spell: the_spell, creature: a_beast, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: a_beast,
+        unit_id: 1,
+      ),
     ),
     PressCase(
       ..base,
@@ -319,17 +324,29 @@ pub fn a_press_that_counts_nothing_leaves_the_row_alone_test() -> Nil {
     PressCase(
       why: "the row closed behind an earlier objective (flags 7 wait for the talk, objective 7721)",
       log: quest_support.logged(tables:, quest_id: 5257, done: []),
-      event: pressed(spell: 29_062, creature: 21_646, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: 29_062,
+        creature: 21_646,
+        unit_id: 1,
+      ),
     ),
     PressCase(
       why: "the row already done: no count past its 5",
       log: quest_support.logged(tables:, quest_id: the_quest, done: [0]),
-      event: pressed(spell: the_spell, creature: 19_895, unit_id: 2),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_895,
+        unit_id: 2,
+      ),
     ),
     PressCase(
       why: "a quest not in the log",
       log: quest_support.logged(tables:, quest_id: 5257, done: [0]),
-      event: pressed(spell: the_spell, creature: 19_895, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_895,
+        unit_id: 1,
+      ),
     ),
   ]
   list.each(cases, fn(row) {
@@ -343,7 +360,11 @@ pub fn a_press_that_counts_nothing_leaves_the_row_alone_test() -> Nil {
   assert advanced(
       log: open,
       tables:,
-      event: pressed(spell: the_spell, creature: 19_895, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_895,
+        unit_id: 1,
+      ),
       tools: [],
     )
     == Advanced(log: open, effects: [])
@@ -358,7 +379,11 @@ pub fn the_same_unit_counts_once_and_a_second_unit_counts_again_test() -> Nil {
     advanced(
       log:,
       tables:,
-      event: pressed(spell: the_spell, creature: 19_895, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_895,
+        unit_id: 1,
+      ),
       tools: [the_objective],
     )
   assert first.effects
@@ -367,7 +392,11 @@ pub fn the_same_unit_counts_once_and_a_second_unit_counts_again_test() -> Nil {
   assert advanced(
       log: first.log,
       tables:,
-      event: pressed(spell: the_spell, creature: 19_895, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_895,
+        unit_id: 1,
+      ),
       tools: [the_objective],
     )
     == Advanced(log: first.log, effects: [])
@@ -376,7 +405,11 @@ pub fn the_same_unit_counts_once_and_a_second_unit_counts_again_test() -> Nil {
     advanced(
       log: first.log,
       tables:,
-      event: pressed(spell: the_spell, creature: 19_895, unit_id: 2),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_895,
+        unit_id: 2,
+      ),
       tools: [the_objective],
     )
   assert second.effects
@@ -385,7 +418,11 @@ pub fn the_same_unit_counts_once_and_a_second_unit_counts_again_test() -> Nil {
   assert advanced(
       log: second.log,
       tables:,
-      event: pressed(spell: the_spell, creature: 19_897, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_897,
+        unit_id: 1,
+      ),
       tools: [the_objective],
     )
     == Advanced(log: second.log, effects: [])
@@ -393,7 +430,11 @@ pub fn the_same_unit_counts_once_and_a_second_unit_counts_again_test() -> Nil {
   assert advanced(
       log: second.log,
       tables:,
-      event: pressed(spell: the_spell, creature: 19_897, unit_id: 3),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_897,
+        unit_id: 3,
+      ),
       tools: [the_objective],
     ).effects
     == [SendProgress(quest_id: the_quest, objective_index: 0, progress: 3)]
@@ -436,7 +477,11 @@ pub fn the_rows_of_one_spell_in_one_quest_count_by_their_own_pane_test() -> Nil 
       advanced(
         log:,
         tables:,
-        event: pressed(spell: 31_721, creature:, unit_id: 500 + index),
+        event: quest_support.cast_at_unit(
+          spell: 31_721,
+          creature:,
+          unit_id: 500 + index,
+        ),
         tools: rows,
       )
     assert press.effects
@@ -513,14 +558,22 @@ pub fn a_relogged_player_is_given_the_button_and_the_count_of_a_tool_row_still_o
     advanced(
       log:,
       tables:,
-      event: pressed(spell: the_spell, creature: 19_895, unit_id: 1),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_895,
+        unit_id: 1,
+      ),
       tools: [the_objective],
     )
   let two =
     advanced(
       log: one.log,
       tables:,
-      event: pressed(spell: the_spell, creature: 19_897, unit_id: 2),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 19_897,
+        unit_id: 2,
+      ),
       tools: [the_objective],
     )
   // The log is restored from what was saved, as a login does.
@@ -543,7 +596,11 @@ pub fn a_relogged_player_is_given_the_button_and_the_count_of_a_tool_row_still_o
     advanced(
       log: relogged,
       tables:,
-      event: pressed(spell: the_spell, creature: 61_852, unit_id: 3),
+      event: quest_support.cast_at_unit(
+        spell: the_spell,
+        creature: 61_852,
+        unit_id: 3,
+      ),
       tools: [the_objective],
     )
   assert third.effects
