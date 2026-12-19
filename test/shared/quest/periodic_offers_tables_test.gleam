@@ -1,7 +1,9 @@
 //// The periodic quest draw built from the client's own tables. Expected values come from
 //// these places.
 //// - `0x140488fa0` (BuildPeriodicQuestTree): the groups are walked in row order; a group
-////   whose set or category row is missing is skipped; a set's children are its groups in
+////   whose set or category row is missing is skipped by the client, which makes a missing
+////   category, and fails the server's load (CLAUDE.md: a missing row fails the load; the
+////   shipped rows have none); a set's children are its groups in
 ////   row order, a category's children are its sets in the order their first group appears,
 ////   each child weighing its row's weight; the count each node offers is its own column
 ////   (`PeriodicQuestSetCategory.periodicSetsOffered`, `PeriodicQuestSet.periodicGroupsOffered`,
@@ -15,6 +17,7 @@
 //// The shipped rows hold 85 groups, 67 sets and 47 categories, none of weight 0
 //// (`table_rows -- PeriodicQuestGroup`, `-- PeriodicQuestSet`, `-- PeriodicQuestSetCategory`).
 
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/periodic_quest_set
 import genesis_prime/data/table/periodic_quest_set_category
@@ -23,9 +26,13 @@ import genesis_prime/shared/quest/periodic_offers.{Child, Node}
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/set
+import gleam/string
 import support/client_tables
+import support/fixture_tables
 import tools/owned_test
+import tools/periodic_walk
 import unitest
 
 pub fn every_group_node_of_the_shipped_tables_builds_with_its_quests_in_row_order_test() -> Nil {
@@ -39,6 +46,8 @@ pub fn every_group_node_of_the_shipped_tables_builds_with_its_quests_in_row_orde
     == #(85, 67, 47)
     as "the shipped rows"
   let tree = periodic_offers.tree(tables:)
+  assert Ok(tree) == periodic_offers.build(tables)
+    as "the tree the load derived is the tree the rows build"
   assert dict.size(tree.groups) == 85
     && dict.size(tree.sets) == 67
     && list.length(tree.categories) == 47
@@ -173,7 +182,7 @@ pub fn each_roll_over_a_year_of_daily_reset_times_offers_each_group_its_column_c
     int.min(node.offered, list.length(node.children))
   }
   list.each(resets, fn(reset_time) {
-    let offers = periodic_offers.roll(tree:, reset_time:)
+    let offers = periodic_walk.roll(tree:, reset_time:)
     list.each(tree.categories, fn(category) {
       assert count_in(category, offers.sets) == expected(category)
         as "a category offers the count of its column"
@@ -203,4 +212,57 @@ pub fn each_roll_over_a_year_of_daily_reset_times_offers_each_group_its_column_c
       }
     })
   })
+}
+
+pub fn offered_in_a_group_equals_the_walk_of_every_node_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tree = periodic_offers.tree(tables: client_tables.shared())
+  // 0x1404895e0: a node's draw depends only on its id, children, weights, offered count and
+  // the low 32 bits of the reset time, so the path to one group offers what the walk of every
+  // node offers it. The reset times are 0, 1 and the daily resets of 2025-04-24 to 2025-04-26.
+  list.each([0, 1, 1_745_488_800, 1_745_575_200, 1_745_661_600], fn(reset_time) {
+    let walked = periodic_walk.roll(tree:, reset_time:)
+    list.each(dict.keys(tree.groups), fn(group) {
+      assert periodic_offers.offered_in_group(tree:, group:, reset_time:)
+        == result.unwrap(dict.get(walked.quests, group), [])
+        as "the path roll equals the walk of every category, set and group"
+    })
+    assert list.any(dict.to_list(walked.quests), fn(pair) { pair.1 != [] })
+      as "the walk offers some quest, so the comparison is not of empty lists"
+  })
+}
+
+pub fn a_group_with_no_set_row_or_a_set_with_no_category_row_fails_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The fixture's group 29 is in set 20, which is in category 18.
+  let derivations = [periodic_offers.derivation()]
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "PeriodicQuestSet",
+      id: 20,
+    )
+    as "the fixture holds PeriodicQuestSet 20"
+  let assert Error(store.DerivationFailed(name: "PeriodicOfferTree", reason:)) =
+    fixture_tables.load_deriving(rows:, derivations:)
+    as "a group names a set with no row"
+  assert string.contains(reason, "PeriodicQuestSet 20")
+    as "the reason names the missing row"
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "PeriodicQuestSetCategory",
+      id: 18,
+    )
+    as "the fixture holds PeriodicQuestSetCategory 18"
+  let assert Error(store.DerivationFailed(name: "PeriodicOfferTree", reason:)) =
+    fixture_tables.load_deriving(rows:, derivations:)
+    as "a set names a category with no row"
+  assert string.contains(reason, "PeriodicQuestSetCategory 18")
+    as "the reason names the missing row"
+  let assert Ok(_) =
+    fixture_tables.load_deriving(rows: fixture_tables.rows(), derivations:)
+    as "the shipped rows have none missing"
+  Nil
 }
