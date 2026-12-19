@@ -3,13 +3,15 @@
 //// row of a creature no objective names in each world a test holds spawns for.
 
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/objective_spawn.{type Placed}
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/dict
+import gleam/float
 import gleam/list
 import gleam/option.{None}
 import gleam/set
@@ -107,4 +109,54 @@ pub fn stored_by_the_world_database() -> List(Row) {
   content_support.stored_spawns(
     database: world_content_support.imported_database(),
   )
+}
+
+/// The number of a row's spawn id.
+pub fn number_of(row row: Row) -> Int {
+  let SpawnId(number) = row.id
+  number
+}
+
+/// Whether two positions are within a millimetre.
+pub fn close(left: Float, right: Float) -> Bool {
+  float.absolute_value(left -. right) <. 0.001
+}
+
+/// The rows placed as stands of the creature.
+pub fn stood(placed placed: Placed, creature creature: Int) -> List(Row) {
+  list.filter(placed.stand_rows, fn(row: Row) { row.creature_id == creature })
+}
+
+/// The circle the tables hold; stops the test when they hold none.
+pub fn circle_of(
+  tables tables: store.Tables,
+  circle_id circle_id: Int,
+) -> world_location2.WorldLocation2 {
+  let assert Ok(circle) =
+    world_location2.get(tables:, id: WorldLocation2Id(circle_id))
+    as "the fixture holds the circle"
+  circle
+}
+
+/// Whether the row is in the circle's world and within the circle's radius of its centre, in
+/// (x, z).
+pub fn inside(
+  row row: Row,
+  circle circle: world_location2.WorldLocation2,
+) -> Bool {
+  let dx = row.x -. circle.position0
+  let dz = row.z -. circle.position2
+  row.world_id == circle.world_id
+  && dx *. dx +. dz *. dz <=. circle.radius *. circle.radius +. 0.000001
+}
+
+/// How far the row is from the circle's centre, in (x, z).
+pub fn from_centre(
+  row row: Row,
+  circle circle: world_location2.WorldLocation2,
+) -> Float {
+  let dx = row.x -. circle.position0
+  let dz = row.z -. circle.position2
+  let assert Ok(distance) = float.square_root(dx *. dx +. dz *. dz)
+  distance
 }

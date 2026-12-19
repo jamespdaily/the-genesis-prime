@@ -4277,8 +4277,8 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
   })
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
-  // The receivers' 252 stands are the count before the talk, use and choice stands beyond the
-  // training world were placed; the 618 more are those stands, measured from the real tables.
+  // 252 of them are the receivers' stands and 618 the talk, use and choice stands, each count
+  // measured from the real tables.
   assert list.length(computed) == 252 + 618
     as "252 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
 }

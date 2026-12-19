@@ -339,8 +339,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
     })
   }
   // The stands of a world no stored spawn is in: 252 receiver stands and 618 talk, use and
-  // choice stands stand outside World 3460 (the receivers' count is the 252 it was before the
-  // talk, use and choice stands were placed); the ones in a world with no stored spawn read no
+  // choice stands stand outside World 3460; the ones in a world with no stored spawn read no
   // ground at all.
   let in_no_stored_world =
     list.filter(receivers, fn(row: Row) {
