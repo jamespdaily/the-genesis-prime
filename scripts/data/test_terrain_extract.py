@@ -98,8 +98,9 @@ def around(row: int, column: int) -> list[tuple[int, int]]:
 class CircleTest(unittest.TestCase):
     def a_circle_id_list_holds_the_markers_of_type_3_12_and_23_objectives_and_every_quests_receiver_only_test(self):
         # Objective 1 (type 3) marks 101 and 102, with an indicator of 0 between; 2 (type 12) marks 103; 3 (type 23)
-        # marks 104; type 5 and type 22 mark 105 and 106, which no step stands a creature at; 6 (type 3) marks 999,
-        # which has no WorldLocation2 row. Quest 1 receives at 107 and has the alternate receiver 108, which is not
+        # marks 104; type 5 and type 22 mark 105 and 106, which no step stands a creature at, and so do types 1, 2,
+        # 4, 11, 13 and 24 (110 to 115), the types next to the three; 6 (type 3) marks 999, which has no
+        # WorldLocation2 row. Quest 1 receives at 107 and has the alternate receiver 108, which is not
         # read; quest 2 names no receiver (0) and an alternate 109.
         objectives = plant_table(
             OBJECTIVE_COLUMNS,
@@ -110,10 +111,16 @@ class CircleTest(unittest.TestCase):
                 (4, 5, 105, 0, 0, 0),
                 (5, 22, 106, 0, 0, 0),
                 (6, 3, 999, 0, 0, 0),
+                (7, 1, 110, 0, 0, 0),
+                (8, 2, 111, 0, 0, 0),
+                (9, 4, 112, 0, 0, 0),
+                (10, 11, 113, 0, 0, 0),
+                (11, 13, 114, 0, 0, 0),
+                (12, 24, 115, 0, 0, 0),
             ],
         )
         quests = plant_table(QUEST_COLUMNS, [(1, 107, 108), (2, 0, 109)])
-        locations = plant_table(LOCATION_COLUMNS, location_rows([101, 102, 103, 104, 105, 106, 107, 108, 109]))
+        locations = plant_table(LOCATION_COLUMNS, location_rows([101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]))
         circles, missing = te.quest_circles(objectives, quests, locations)
         self.assertEqual([circle.id for circle in circles], [101, 102, 103, 104, 107])
         self.assertEqual(missing, [999])
@@ -136,11 +143,15 @@ class CircleTest(unittest.TestCase):
         self.assertEqual(span, {(row, column) for row in range(62, 67) for column in range(62, 67)})
         # The row is from z and the column from x: x is 5 squares east of the origin's, z one south of it.
         self.assertEqual(reach(5 * 512 + middle, -middle, 1.0), {(63, 69)})
-        # Outside rows and columns 0 to 0x80 a square is left out: wholly outside gives none, an edge circle its inside.
+        # Outside rows and columns 0 to 0x7f a square is left out: wholly outside gives none, an edge circle its
+        # inside. The client's name parser accepts 0x80 too (0x1402dcb7a, `< 0x81`), but the server's ground holds
+        # 128 rows and columns (data/world/terrain: key row * 128 + column) and reads no 0x80 file, and the
+        # client's index lists none (15,051 Map area files, none past 0x7f), so the one bound is 0x7f.
         self.assertEqual(reach(70_000.0, middle, 1.0), set())
         self.assertEqual(reach(middle, -40_000.0, 1.0), set())
         self.assertEqual(reach(-64 * 512 + 10.0, middle, 1.0), {(64, 0)})
-        self.assertEqual(reach(64 * 512 + 256.0, middle, 1.0), {(64, 0x80)})
+        self.assertEqual(reach(64 * 512 + 256.0, middle, 1.0), set(), "column 0x80 is past the ground's 0x7f")
+        self.assertEqual(reach(63 * 512 + 256.0, middle, 1.0), {(64, 0x7f)})
 
     def a_circle_square_gets_no_eight_neighbours_but_a_spawn_square_still_does_test(self):
         # Alpha's index holds a block of squares around the spawn square (64, 64) and around the circle's centre
@@ -151,7 +162,9 @@ class CircleTest(unittest.TestCase):
         listed_centre = te.Circle(1, 5, 36 * 512 + middle, 36 * 512 + middle, 1.0)  # square (100, 100)
         alone = te.Circle(2, 5, 46 * 512 + middle, 46 * 512 + middle, 1.0)  # square (110, 110)
         gone = te.Circle(3, 5, 47 * 512 + middle, 47 * 512 + middle, 1.0)  # square (111, 111): no area file
-        wanted, counts = te.wanted_files({(5, 64, 64), (5, 20, 20)}, [listed_centre, alone, gone], assets, listed)
+        wanted, counts, no_file = te.wanted_files(
+            {(5, 64, 64), (5, 20, 20)}, [listed_centre, alone, gone], assets, listed
+        )
         spawn_files = {"Alpha/%02x%02x.heights" % (row, column) for row in range(63, 66) for column in range(63, 66)}
         self.assertEqual(set(wanted), spawn_files | {"Alpha/6464.heights", "Alpha/6e6e.heights"})
         self.assertEqual(
@@ -162,6 +175,7 @@ class CircleTest(unittest.TestCase):
                 "worlds with no area file": 0,
             },
         )
+        self.assertEqual(no_file, [(5, 111, 111)], "the circle squares with no area file, by world, row and column")
 
     def a_table_without_a_needed_column_or_of_an_unknown_column_type_is_refused_naming_it_test(self):
         objectives = plant_table(OBJECTIVE_COLUMNS, [(1, 3, 101, 0, 0, 0)])
@@ -192,29 +206,37 @@ class CircleTest(unittest.TestCase):
             }
             assets = {5: "Map\\Alpha"}
             folder = root / "terrain"
-            before, _ = te.wanted_files({(5, 64, 64)}, [], assets, listed)
+            before, _, none = te.wanted_files({(5, 64, 64)}, [], assets, listed)
+            self.assertEqual(none, [])
             self.assertEqual(set(before), {"Alpha/4040.heights"}, "the 8 neighbours with no file are left out")
-            self.assertFalse(te.is_current(folder, BUILD, before), "no folder yet")
-            te.extract(planted.patch, folder, before, BUILD)
-            self.assertTrue(te.is_current(folder, BUILD, before), "a second run with nothing changed")
+            self.assertFalse(te.is_current(folder, BUILD, before, none), "no folder yet")
+            te.extract(planted.patch, folder, before, none, BUILD)
+            self.assertTrue(te.is_current(folder, BUILD, before, none), "a second run with nothing changed")
             # A circle in the square (70, 70) wants a file the state.json written from the spawn squares lacks.
             circle = te.Circle(1, 5, 6 * 512 + 256.0, 6 * 512 + 256.0, 1.0)
-            after, _ = te.wanted_files({(5, 64, 64)}, [circle], assets, listed)
+            after, _, none = te.wanted_files({(5, 64, 64)}, [circle], assets, listed)
             self.assertEqual(set(after), {"Alpha/4040.heights", "Alpha/4646.heights"})
-            self.assertFalse(te.is_current(folder, BUILD, after), "a new circle wants another file")
-            te.extract(planted.patch, folder, after, BUILD)
-            self.assertTrue(te.is_current(folder, BUILD, after))
+            self.assertFalse(te.is_current(folder, BUILD, after, none), "a new circle wants another file")
+            te.extract(planted.patch, folder, after, none, BUILD)
+            self.assertTrue(te.is_current(folder, BUILD, after, none))
             self.assertTrue((folder / "Alpha" / "4646.heights").is_file())
+            # A circle centred in a square with no area file adds no file, but state.json names the square, so
+            # a folder written before the circle is not current.
+            gone = te.Circle(2, 5, 9 * 512 + 256.0, 9 * 512 + 256.0, 1.0)  # square (73, 73): no area file
+            both, _, none = te.wanted_files({(5, 64, 64)}, [circle, gone], assets, listed)
+            self.assertEqual(set(both), set(after))
+            self.assertEqual(none, [(5, 73, 73)])
+            self.assertFalse(te.is_current(folder, BUILD, both, none), "a new square with no area file is not in state.json")
+            te.extract(planted.patch, folder, both, none, BUILD)
+            self.assertTrue(te.is_current(folder, BUILD, both, none))
+            self.assertEqual(te.load_state(folder)["circle_squares_with_no_area_file"], [[5, 73, 73]])
 
 
 def real_data_present() -> bool:
     if "WILDSTAR_CLIENT_EXE" not in os.environ:
         return False
-    try:
-        tables = extract_tables.table_folder(os.environ)
-        patch = extract_tables.patch_folder(os.environ)
-    except Exception:
-        return False
+    tables = extract_tables.table_folder(os.environ)
+    patch = extract_tables.patch_folder(os.environ)
     names = [tables / (name + ".tbl") for name in ("World", "WorldLocation2", "QuestObjective", "Quest2")]
     return all(path.is_file() for path in names) and (patch / extract_tables.INDEX_NAME).is_file()
 
@@ -237,7 +259,7 @@ class RealTablesTest(unittest.TestCase):
         index = (patch / extract_tables.INDEX_NAME).read_bytes()
         listed = {f.path: f for f in extract_tables.read_index(index) if f.path.startswith("Map/") and f.path.endswith(".area")}
         assets = te.world_assets(read["World"])
-        wanted, counts = te.wanted_files(set(), circles, assets, listed)
+        wanted, counts, no_file = te.wanted_files(set(), circles, assets, listed)
         by_lower = {path.lower() for path in listed}
         without_file = set()
         for circle in circles:
@@ -250,6 +272,7 @@ class RealTablesTest(unittest.TestCase):
             else:
                 without_file.add((circle.world_id, row, column))
         self.assertEqual(len(without_file), counts["circle squares with no area file"])
+        self.assertEqual(sorted(without_file), no_file, "the squares the extractor names, one by one")
 
 
 def load_tests(loader, tests, pattern):

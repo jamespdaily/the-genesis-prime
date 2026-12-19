@@ -21,13 +21,16 @@ import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
+import gleam/dynamic/decode
 import gleam/float
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/result
 import gleam/set
 import gleam/string
 import gleam_community/maths
+import simplifile
 import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
@@ -98,6 +101,27 @@ type RealPlacement {
     grounds: Dict(Int, Ground),
     stored: List(Row),
   )
+}
+
+/// The (world id, row, column) of the circle centre squares the real folder's `state.json` names as
+/// having no area file in the client's index (`circle_squares_with_no_area_file`).
+fn circle_squares_with_no_area_file() -> List(#(Int, Int, Int)) {
+  let assert Ok(text) =
+    simplifile.read(terrain_support.real_folder() <> "/state.json")
+    as "the real folder holds the extractor's state.json"
+  let square = {
+    use world_id <- decode.field(0, decode.int)
+    use row <- decode.field(1, decode.int)
+    use column <- decode.field(2, decode.int)
+    decode.success(#(world_id, row, column))
+  }
+  let assert Ok(squares) =
+    json.parse(
+      text,
+      decode.at(["circle_squares_with_no_area_file"], decode.list(square)),
+    )
+    as "state.json names the circle squares with no area file"
+  squares
 }
 
 fn placed_over_the_real_ground() -> RealPlacement {
@@ -304,9 +328,9 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
 /// choice stands outside World 3460 by world, and those in a world no stored spawn is in. The
 /// extractor takes the squares each quest circle's disc reaches, so a stand in World 51 has its
 /// file, and the stands in a world no stored spawn is in that have none are in squares the
-/// client's index lists no area file for: the 38 stands stand in 28 of the 37 squares the
-/// extractor's report names as the circles' centre squares with no area file (the pair of a world
-/// and a square of each, compared one by one against the report's list when these counts were made).
+/// client's index lists no area file for: each of the 38 stands stands in a (world, square) that
+/// the extractor's `state.json` names among the circles' centre squares with no area file (28
+/// squares of the 37 it names).
 pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -354,6 +378,16 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       #(row.world_id, terrain.square_of(x: row.x, z: row.z))
     })
     |> list.unique
+  let no_file_in_the_index = circle_squares_with_no_area_file()
+  assert list.length(no_file_in_the_index) == 37
+    as "the extractor's state.json names 37 circle centre squares the client's index holds no area file for"
+  assert list.all(squares_without_file, fn(place) {
+      let #(world_id, square) = place
+      let assert Ok(#(row, column)) = square
+        as "a placed row is in a ground square"
+      list.contains(no_file_in_the_index, #(world_id, row, column))
+    })
+    as "each stand with no area file in the folder is in a circle square the client's index holds no area file for, so the folder is not missing a file the index has"
   assert [
       list.length(rows),
       list.count(rows, has_no_read),
