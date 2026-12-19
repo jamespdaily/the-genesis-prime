@@ -67,7 +67,7 @@ fn decode_record(
   strings _strings: tbl_file.Strings,
 ) -> Result(PeriodicQuestSetCategory, tbl_file.RecordError) {
   case record {
-    <<c0:size(32)-little-signed, c1:size(32)-little-signed, _:bits>> -> {
+    <<c0:size(32)-little-signed, c1:size(32)-little, _:bits>> -> {
       Ok(PeriodicQuestSetCategory(id: c0, periodic_sets_offered: c1))
     }
     _ -> Error(tbl_file.NotARecord)

@@ -144,17 +144,17 @@ pub fn a_type_10_reward_joins_the_account_change_of_a_type_7_reward_of_the_same_
   }
   assert account_changes(10_600, 10_600)
     == [
-      AccountCurrencyChange(account_currency_type_id: 15, amount: 140),
+      AccountCurrencyChange(account_currency_type_id: 15, amount: 100),
       AccountCurrencyChange(account_currency_type_id: 16, amount: 100),
-      AccountCurrencyChange(account_currency_type_id: 17, amount: 100),
+      AccountCurrencyChange(account_currency_type_id: 17, amount: 140),
     ]
-    as "quest 10600's 100 of currency 15 and the 40 of the essence picked at reset 0 (currency 15) are one change of 140"
+    as "quest 10600's 100 of currency 17 and the 40 of the essence picked at the entry's reset 1745488800 (day 20202, the third of the pool 15, 16, 17, 18: currency 17) are one change of 140"
   assert account_changes(10_604, 10_604)
     == [
       AccountCurrencyChange(account_currency_type_id: 18, amount: 5000),
-      AccountCurrencyChange(account_currency_type_id: 15, amount: 40),
+      AccountCurrencyChange(account_currency_type_id: 17, amount: 40),
     ]
-    as "quest 10604's 5000 of currency 18 and the essence of currency 15 are two changes, the type 7 one first"
+    as "quest 10604's 5000 of currency 18 and the essence of currency 17 are two changes, the type 7 one first"
 }
 
 pub fn a_type_10_reward_for_a_character_below_every_rows_level_gives_nothing_and_logs_its_line_test() -> Nil {

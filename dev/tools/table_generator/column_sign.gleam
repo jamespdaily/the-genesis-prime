@@ -191,6 +191,18 @@ pub fn all() -> List(ColumnSign) {
       evidence: "0x14048ae40 takes 0xffffffff as all the group's quests; 4294967295 in the rows that offer all",
     ),
     ColumnSign(
+      table: "PeriodicQuestSet",
+      column: "periodicGroupsOffered",
+      sign: Unsigned,
+      evidence: "0x14048a9e0 compares the node's count with its number of children as unsigned ((uint) casts) and takes every child when the count is the larger; 0xffffffff is all, as in the group's column",
+    ),
+    ColumnSign(
+      table: "PeriodicQuestSetCategory",
+      column: "periodicSetsOffered",
+      sign: Unsigned,
+      evidence: "0x14048a580 compares the node's count with its number of children as unsigned ((uint) casts) and takes every child when the count is the larger; 0xffffffff is all, as in the group's column",
+    ),
+    ColumnSign(
       table: "PeriodicQuestGroup",
       column: "maxPeriodicQuestsAllowed",
       sign: Unsigned,

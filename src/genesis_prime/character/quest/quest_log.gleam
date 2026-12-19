@@ -107,12 +107,12 @@ import gleam/time/calendar.{Date, January, TimeOfDay}
 import gleam/time/duration
 import gleam/time/timestamp
 
-/// The quests a character has a record of, by Quest2 id, and the reset time the
-/// client was last told (the Unix seconds, 0 before the log is sent). It is built
-/// only by `from_rows`, which holds every entry to what the client would take, so a
-/// log is never one it would refuse.
+/// The quests a character has a record of, by Quest2 id, and the latest reset of each
+/// period as of the reset time the client was last told (all 0 before the log is sent).
+/// It is built only by `from_rows`, which holds every entry to what the client would
+/// take, so a log is never one it would refuse.
 pub opaque type QuestLog {
-  QuestLog(entries: Dict(Int, Entry), told_reset: Int)
+  QuestLog(entries: Dict(Int, Entry), resets: Resets)
 }
 
 /// The read-only snapshot of the log that the modules of the units and the map read
@@ -152,7 +152,7 @@ pub type ResetDue {
 
 /// The log of a character that has no quest: no entry, and no reset told.
 pub fn empty() -> QuestLog {
-  QuestLog(entries: dict.new(), told_reset: 0)
+  QuestLog(entries: dict.new(), resets: no_resets)
 }
 
 /// The log of the saved rows, or the first quest the client would refuse. An active row's
@@ -167,7 +167,7 @@ pub fn from_rows(
       dict.insert(entries, row.quest_id, entry)
     }),
   )
-  QuestLog(entries:, told_reset: 0)
+  QuestLog(entries:, resets: no_resets)
 }
 
 /// An object an objective had counted that the loaded world has no spawn for.
@@ -372,7 +372,7 @@ fn reason_text(reason reason: Reason) -> String {
 /// The reset time the client was last told, in Unix seconds: 0 before the log is
 /// sent.
 pub fn told_reset(log log: QuestLog) -> Int {
-  log.told_reset
+  latest_of(latest: log.resets) / 1000
 }
 
 /// The rows the log is saved as at this monotonic time in milliseconds, in quest id
@@ -497,7 +497,7 @@ pub fn login(
       started_running(log:, quest_id:, tables:, now_ms: now.monotonic_ms)
     })
   #(
-    QuestLog(..running, told_reset: reset_time),
+    QuestLog(..running, resets: latest),
     Frame(message_id: quest_message.message_id, body:),
   )
 }
@@ -756,6 +756,9 @@ type Resets {
   Resets(daily: Int, weekly: Int, monthly: Int, yearly: Int)
 }
 
+/// The resets of a log the client was not told any time.
+const no_resets = Resets(daily: 0, weekly: 0, monthly: 0, yearly: 0)
+
 /// The remainder of a division that is never negative.
 fn modulo(value value: Int, by by: Int) -> Int {
   let assert Ok(remainder) = int.modulo(value, by)
@@ -826,7 +829,7 @@ pub fn reset_due(
   let latest = latest_resets(numbers:, at_ms:)
   let reset_time = latest_of(latest:) / 1000
   let after_ms = until_next(numbers:, at_ms:)
-  case reset_time <= log.told_reset {
+  case reset_time <= told_reset(log:) {
     True -> NotYet(after_ms:)
     False -> {
       let periods =
@@ -836,7 +839,7 @@ pub fn reset_due(
           #(latest.monthly, 4),
           #(latest.yearly, 8),
         ]
-        |> list.filter(fn(period) { period.0 / 1000 > log.told_reset })
+        |> list.filter(fn(period) { period.0 / 1000 > told_reset(log:) })
         |> list.fold(0, fn(bits, period) { int.bitwise_or(bits, period.1) })
       let body =
         bit_stream.must(
@@ -844,7 +847,7 @@ pub fn reset_due(
           quest_periodic_reset.encode,
         )
       Reset(
-        log: QuestLog(..log, told_reset: reset_time),
+        log: QuestLog(..log, resets: latest),
         frame: Frame(message_id: quest_periodic_reset.message_id, body:),
         after_ms:,
       )
@@ -907,6 +910,21 @@ pub fn stored_state(log log: QuestLog, quest_id quest_id: Int) -> Int {
     Ok(Completed(..)) -> 3
     Ok(Known(state:)) -> store.known_state_number(state:)
     Ok(Active(state:, ..)) -> store.active_state_number(state:)
+  }
+}
+
+/// Whether the quest is completed at or after the start of its current repeat period, as
+/// of the reset time the client was last told: false for a quest that does not repeat or
+/// one the log does not hold completed.
+pub fn done_in_period(
+  log log: QuestLog,
+  quest_id quest_id: Int,
+  tables tables: table_store.Tables,
+) -> Bool {
+  case dict.get(log.entries, quest_id) {
+    Ok(Completed(at:)) ->
+      in_period(quest_id:, at:, tables:, latest: log.resets) == Ok(True)
+    Ok(Active(..)) | Ok(Known(..)) | Error(Nil) -> False
   }
 }
 

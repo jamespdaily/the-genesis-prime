@@ -28,8 +28,10 @@
 ////   carries no place, so it takes any of the three.
 //// - **The checks** are the client's, in its order, and the first that does not pass
 ////   decides: `can_accept` gives the code the client would show, or the `Gap` it names when
-////   the server does not read what the check needs (an unread prerequisite type, a drawn
-////   periodic quest, a contract).
+////   the server does not read what the check needs (an unread prerequisite type, a
+////   contract). Check 16 is answered from the client's roll of the periodic offers
+////   (`genesis_prime/shared/quest/periodic_offers`), which the server is fairly sure of
+////   but no client run has confirmed.
 ////   A quest the server cannot decide is never accepted.
 //// - **Abandon** follows `CanAbandonQuest` (`0x140552930`): a Botched quest (4) may always
 ////   be let go, otherwise Quest2 flags 0x4000 forbid it and an Achieved quest (2) with flags
@@ -67,8 +69,7 @@ import genesis_prime/data/table/episode
 import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
-  type Item2Id, EpisodeId, GameFormulaId, Item2Id, PeriodicQuestGroupId,
-  PrerequisiteId, Quest2Id,
+  type Item2Id, EpisodeId, GameFormulaId, Item2Id, PrerequisiteId, Quest2Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -77,6 +78,7 @@ import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/quest/periodic_offers
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -111,9 +113,6 @@ pub type Asked {
 pub type Gap {
   /// A prerequisite condition of this PrerequisiteType.
   PrerequisiteType(prerequisite_type: Int)
-  /// A periodic quest of a group that offers only some of its quests or limits how
-  /// many a player holds: the draw is not read.
-  PeriodicDraw(group_id: Int)
   /// A quest of the contracts manager (Quest2 flags 0x80000).
   Contract
 }
@@ -296,7 +295,7 @@ pub fn can_accept(
     #(0x400, fn() { prerequisite_met(tables:, quest:, asker:) }),
     #(0x800, fn() { path(quest:, asker:) }),
     #(0x2000, fn() { log_has_room(tables:, quest:, asker:) }),
-    #(0x4000, fn() { periodic(tables:, quest:) }),
+    #(0x4000, fn() { periodic(tables:, quest:, asker:) }),
     #(0x8000, fn() { contract(quest:) }),
   ]
   case
@@ -314,27 +313,22 @@ pub fn can_accept(
   }
 }
 
-/// Every `Gap` the quest's own columns reach, for any player: its contract flag, the
-/// group's draw of a periodic quest, and each unread type of its prerequisite and the rows
-/// that prerequisite nests. A check stops on the first of these a player meets; this is
-/// the whole of what the quest needs the server to read. A prerequisite or periodic
-/// group row the table lacks is the error.
+/// Every `Gap` the quest's own columns reach, for any player: its contract flag, and each
+/// unread type of its prerequisite and the rows that prerequisite nests. A check stops on
+/// the first of these a player meets; this is the whole of what the quest needs the server
+/// to read. A prerequisite row the table lacks is the error.
 pub fn unread_gaps(
   tables tables: table_store.Tables,
   quest quest: Quest2,
 ) -> Result(List(Gap), CheckError) {
   use own <- result.try(
-    list.try_fold(
-      [contract(quest:), periodic(tables:, quest:)],
-      [],
-      fn(found, checked) {
-        case checked {
-          Error(Unread(gap:)) -> Ok([gap, ..found])
-          Error(Broken(error:)) -> Error(error)
-          Ok(Nil) | Error(Refuse(..)) -> Ok(found)
-        }
-      },
-    ),
+    list.try_fold([contract(quest:)], [], fn(found, checked) {
+      case checked {
+        Error(Unread(gap:)) -> Ok([gap, ..found])
+        Error(Broken(error:)) -> Error(error)
+        Ok(Nil) | Error(Refuse(..)) -> Ok(found)
+      }
+    }),
   )
   use types <- result.try(case quest.prerequisite_id {
     0 -> Ok([])
@@ -923,13 +917,20 @@ fn log_has_room(
   )
 }
 
-/// Check 16: a quest with no repeat period passes. One with weight 0 joins no group
-/// and is refused. Any other is in its group, which offers all its quests with no
-/// limit on how many a player holds (passes) or draws some or limits the count (not
-/// read).
+/// Check 16 (`0x140552e30`): a quest with no repeat period passes. One with weight 0 joins
+/// no group and is refused. Any other is refused unless the client's roll at the reset
+/// time the player was told offers it from its group, and the group's quests the player
+/// holds accepted (state 1 or 2) or has done in the current period number less than the
+/// group's `maxPeriodicQuestsAllowed` (0xffffffff for no limit). A quest the player holds or
+/// has done is out of the offers (`0x140488640`, `0x1404886f0`).
+///
+/// The roll is the client's by its code (`genesis_prime/shared/quest/periodic_offers`) and
+/// the server is fairly sure of it, but no run of the whole accept against a client has
+/// confirmed it, so a quest the client offers may be refused here or the other way round.
 fn periodic(
   tables tables: table_store.Tables,
   quest quest: Quest2,
+  asker asker: Asker,
 ) -> Result(Nil, Stop) {
   case quest.quest_repeat_period_enum {
     0 -> Ok(Nil)
@@ -937,41 +938,63 @@ fn periodic(
     _ ->
       case periodic_group(tables:, quest:) {
         Error(error) -> Error(Broken(error))
-        Ok(group) ->
-          case
-            group.periodic_quests_offered == all_offered
-            && group.max_periodic_quests_allowed == all_offered
-          {
-            True -> Ok(Nil)
-            False -> Error(Unread(PeriodicDraw(group_id: group.id)))
-          }
+        Ok(group) -> {
+          let tree = periodic_offers.tree(tables:)
+          let offered =
+            periodic_offers.roll(
+              tree:,
+              reset_time: quest_log.told_reset(log: asker.log),
+            ).quests
+            |> dict.get(group.id)
+            |> result.unwrap([])
+          let accepted =
+            list.count(offered, fn(id) {
+              list.contains(
+                [1, 2],
+                quest_log.stored_state(log: asker.log, quest_id: id),
+              )
+            })
+          let done =
+            list.count(offered, fn(id) {
+              quest_log.done_in_period(log: asker.log, quest_id: id, tables:)
+            })
+          let id = quest2.id(quest).value
+          let held =
+            list.contains(
+              [1, 2],
+              quest_log.stored_state(log: asker.log, quest_id: id),
+            )
+            || quest_log.done_in_period(log: asker.log, quest_id: id, tables:)
+          refuse_unless(
+            allowed: list.contains(offered, id)
+            && !held
+            && {
+              group.max_periodic_quests_allowed == all_offered
+              || accepted + done < group.max_periodic_quests_allowed
+            },
+          )
+        }
       }
   }
 }
 
-/// The group a periodic quest joins: the one its periodicQuestGroupId names or, when
-/// no group has that id (0 among them), the group with the lowest id at or above 1
-/// (`0x1405a7c90`).
+fn refuse_unless(allowed allowed: Bool) -> Result(Nil, Stop) {
+  case allowed {
+    True -> Ok(Nil)
+    False -> Error(Refuse(periodic_refused))
+  }
+}
+
+/// The group a periodic quest joins (`periodic_offers.group_of`), or the error when the
+/// table has no group from id 1 up.
 fn periodic_group(
   tables tables: table_store.Tables,
   quest quest: Quest2,
 ) -> Result(periodic_quest_group.PeriodicQuestGroup, CheckError) {
-  case
-    periodic_quest_group.get(
-      tables:,
-      id: PeriodicQuestGroupId(quest.periodic_quest_group_id),
-    )
-  {
-    Ok(group) -> Ok(group)
-    Error(Nil) ->
-      case
-        list.find(periodic_quest_group.all(tables), fn(group) { group.id >= 1 })
-      {
-        Ok(group) -> Ok(group)
-        Error(Nil) ->
-          Error(NoPeriodicGroupRow(group_id: quest.periodic_quest_group_id))
-      }
-  }
+  periodic_offers.group_of(groups: periodic_quest_group.all(tables), quest:)
+  |> result.replace_error(NoPeriodicGroupRow(
+    group_id: quest.periodic_quest_group_id,
+  ))
 }
 
 /// Check 17: a contract is held by the contracts manager, which the server does
@@ -1004,8 +1027,6 @@ pub fn gap_kind(gap gap: Gap) -> String {
   case gap {
     PrerequisiteType(..) ->
       "a prerequisite condition of a type the server does not read"
-    PeriodicDraw(..) ->
-      "the draw of a periodic quest group, which the server does not read"
     Contract -> "a contract, which the contracts manager holds"
   }
 }
@@ -1017,22 +1038,25 @@ pub fn describe_gap(gap gap: Gap) -> String {
     Contract -> gap_kind(gap:)
     PrerequisiteType(prerequisite_type:) ->
       gap_kind(gap:) <> ", type " <> int.to_string(prerequisite_type)
-    PeriodicDraw(group_id:) ->
-      gap_kind(gap:) <> ", group " <> int.to_string(group_id)
   }
 }
+
+/// What the server is not sure of in check 16, which has no `Gap` of its own: the roll is
+/// the client's by its code, and no run of the accept against a client has confirmed it.
+const periodic_roll_gap =
+  "the periodic quest roll follows the client's code and is fairly sure, but no client run has confirmed that the quests it offers are the ones the client offers"
 
 /// The kinds of `Gap` in a quest's checks: a quest that needs one is not accepted.
 pub fn gaps() -> List(gap.Entry) {
   [
     PrerequisiteType(prerequisite_type: 0),
-    PeriodicDraw(group_id: 0),
     Contract,
   ]
   |> list.map(fn(kind) {
     gap.Entry(area: "Quest acceptance", missing: gap_kind(gap: kind))
   })
   |> list.append([
+    gap.Entry(area: "Quest acceptance", missing: periodic_roll_gap),
     gap.Entry(
       area: "Quest acceptance",
       missing: "item locations 8 and 9, which the client counts for a quest's prerequisite item, are not named by any client text: the server places no item there and refuses a move there (the inventory's 3 to 99 guard), so its count there is 0 as the client's is",
