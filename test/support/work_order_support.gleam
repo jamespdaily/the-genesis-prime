@@ -16,14 +16,12 @@
 import genesis_prime/character/quest/quest.{type Asker, type Taken}
 import genesis_prime/character/quest/work_order
 import genesis_prime/data/message/quest_accept
-import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/root/table_loader/derivation
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option
 import gleam/set.{type Set}
 import support/character_intent_support
 import support/facts_support
@@ -31,6 +29,7 @@ import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 import support/quest_request_support
 import support/quest_support
+import support/vendor_support
 
 /// The Work Order quest of the scenario.
 pub const quest_id = 2417
@@ -303,25 +302,7 @@ pub fn on_tables(body body: fn(table_store.Tables) -> a) -> a {
 
 /// The item Item2 4861 in the bag, which starts quest 2417.
 pub fn starting_item() -> HeldItem {
-  held(item: 4861, stack: 1)
-}
-
-/// A stack of an item in the bag (location 1, slot 0).
-pub fn held(item item: Int, stack stack_count: Int) -> HeldItem {
-  HeldItem(
-    item_guid: item,
-    item2_id: Item2Id(item),
-    location: 1,
-    bag_index: 0,
-    stack_count:,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: option.None,
-      refund: option.None,
-    ),
-  )
+  vendor_support.in_bag(guid: 4861, item2_id: 4861, index: 0, count: 1)
 }
 
 /// The player holding the quest start item and a log of these rows.

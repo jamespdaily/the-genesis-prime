@@ -37,11 +37,12 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/set
 import gleam/string
-import shared/creature/spawn_support
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
+import support/settle_support
 import support/tradeskill_learn_support
+import support/vendor_support
 import support/work_order_support as scenario
 import tools/owned_test
 
@@ -68,25 +69,24 @@ fn result_of(result: Result(QuestLog, quest_log.Refused)) -> QuestLog {
   log
 }
 
+/// A stack of an item in the bag.
+fn held_item(item item: Int, stack stack: Int) -> store.HeldItem {
+  vendor_support.in_bag(guid: item, item2_id: item, index: 0, count: stack)
+}
+
 fn settled(
   log log: QuestLog,
   tables tables: table_store.Tables,
   items items: List(store.HeldItem),
 ) -> objective.Advanced {
-  objective.settle(
+  settle_support.settled(
     log:,
     tables:,
     items:,
-    zones: [],
     place: place_support.live_character_place(),
-    standing: fn() { [] },
-    now_ms: 0,
-    numbers: spawn_support.numbers,
-    arrival_objectives: set.new(),
-    held_objectives: set.new(),
-    unix_ms: 1_745_526_400_000,
-    scripts: objective.no_rows(),
-    materials: [],
+    arrivals: set.new(),
+    rows: objective.no_rows(),
+    held: set.new(),
   )
 }
 
@@ -264,7 +264,7 @@ pub fn holding_the_output_item_achieves_the_slot_and_losing_it_reverts_test() ->
   use <- owned_test.run(60_000)
   use tables <- on_receiving
   let log = accepted_log(tables:)
-  let held = fn(item, stack) { [scenario.held(item:, stack:)] }
+  let held = fn(item, stack) { [held_item(item:, stack:)] }
   let five = settled(log:, tables:, items: held(scenario.picked_item, 5))
   assert five.effects
     == [objective.SendProgress(quest_id:, objective_index: 0, progress: 5)]
@@ -325,7 +325,7 @@ fn turned_in(
   let log = accepted_log(tables:)
   let achieved =
     settled(log:, tables:, items: [
-      scenario.held(item: scenario.picked_item, stack: scenario.picked_count),
+      held_item(item: scenario.picked_item, stack: scenario.picked_count),
     ])
   let rows = quest_log.rows(log: achieved.log, now_ms: 0)
   let scene =
