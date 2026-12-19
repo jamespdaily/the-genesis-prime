@@ -8,6 +8,7 @@
 
 import genesis_prime/data/language_file
 import gleam/bit_array
+import gleam/dict
 import gleam/option.{None, Some}
 import support/language_file_support
 import tools/owned_test
@@ -143,4 +144,29 @@ pub fn a_text_with_no_terminating_zero_or_no_utf_16_is_refused_when_asked_for_te
   assert language_file.text(file: unterminated, text_id: 10)
     == Error(language_file.NoTerminatingZero(text_id: 10))
     as "the text runs to the end of the text block with no zero"
+}
+
+pub fn texts_gives_the_texts_of_the_ids_the_file_has_and_refuses_the_first_bad_one_test() -> Nil {
+  use <- owned_test.run(5000)
+  let file =
+    read(
+      bytes: language_file_support.bytes(texts: [
+        #(10, "first"),
+        #(20, "second"),
+      ]),
+    )
+  assert language_file.texts(file:, ids: [20, 15, 10])
+    == Ok(dict.from_list([#(10, "first"), #(20, "second")]))
+    as "the id the file lacks is left out"
+  assert language_file.texts(file:, ids: []) == Ok(dict.new())
+  let broken =
+    read(
+      bytes: language_file_support.bytes_of_units(texts: [
+        #(10, [0xD800]),
+        #(20, [0x61]),
+      ]),
+    )
+  assert language_file.texts(file: broken, ids: [20, 10])
+    == Error(language_file.NotUtf16(text_id: 10))
+    as "a text that is not UTF-16 refuses the whole ask"
 }

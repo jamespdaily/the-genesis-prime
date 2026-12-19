@@ -55,8 +55,10 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/character/quest/work_order
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/gap
+import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/item_place
 import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
 import genesis_prime/data/message/quest_accept.{type QuestAccept}
@@ -70,11 +72,13 @@ import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{
   type Item2Id, EpisodeId, GameFormulaId, Item2Id, PrerequisiteId, Quest2Id,
+  QuestObjectiveId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/data/table/quest_objective
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/creature/creature_quest
@@ -1100,6 +1104,7 @@ type Declined {
   CannotMention(quest_id: Int, state: Int, mentioned: Bool)
   NotInActiveList(quest_id: Int, state: Int)
   CannotIgnore(quest_id: Int, state: Int, ignored: Bool)
+  NoWorkOrderRow(quest_id: Int)
 }
 
 /// The two requests that start a quest.
@@ -1150,8 +1155,9 @@ pub fn take(
         tables:,
         now_ms:,
       )
-      |> result.map(fn(log) {
-        #([SendState(quest_id:, state: 1, objective_id: 0)], log)
+      |> result.map(fn(started) {
+        let #(log, objective_id) = started
+        #([SendState(quest_id:, state: 1, objective_id:)], log)
       }),
     )
   }
@@ -1332,7 +1338,7 @@ fn started(
   facts facts: Facts,
   tables tables: table_store.Tables,
   now_ms now_ms: Int,
-) -> Result(QuestLog, Declined) {
+) -> Result(#(QuestLog, Int), Declined) {
   use #(quest, row) <- result.try(read_quest(tables:, quest_id:))
   let state = state_of(asker:, quest_id:)
   use Nil <- result.try(case start, state {
@@ -1352,7 +1358,7 @@ fn started(
     Ok(Refused(code:)) -> Error(NotAccepted(quest_id:, code:))
     Ok(NotRead(gap:)) -> Error(GapUnread(quest_id:, gap:))
     Ok(Acceptable) ->
-      Ok(case start {
+      case start {
         Accepting ->
           quest_log.accept(
             log: asker.log,
@@ -1367,8 +1373,39 @@ fn started(
             max_time_ms: row.max_time_allowed_ms,
             now_ms:,
           )
-      })
+      }
+      |> with_work_order_row(quest:, tables:)
   }
+}
+
+/// The log of a quest just accepted or retried, with the row the server picks for its type 31 slot
+/// held as the slot, and that row's id (0 for a quest with no such slot). A quest whose
+/// slot the join gives no row is declined.
+fn with_work_order_row(
+  log log: QuestLog,
+  quest quest: quest_row.Quest,
+  tables tables: table_store.Tables,
+) -> Result(#(QuestLog, Int), Declined) {
+  let has_slot =
+    list.any(quest.objectives, fn(objective) {
+      objective.kind == objective_kind.Placeholder
+    })
+  use <- bool.guard(when: !has_slot, return: Ok(#(log, 0)))
+  use row <- result.map(
+    work_order.row(tables:, quest_id: quest.id)
+    |> result.try(fn(row_id) {
+      quest_objective.get(tables:, id: QuestObjectiveId(row_id))
+    })
+    |> result.replace_error(NoWorkOrderRow(quest_id: quest.id)),
+  )
+  #(
+    quest_log.place(
+      log:,
+      quest_id: quest.id,
+      placeholder: quest_row.objective_of(tables:, row:),
+    ),
+    row.id,
+  )
 }
 
 /// Whether the client could have started the quest from this place: a giver in reach
@@ -1532,6 +1569,7 @@ fn reason_of(declined declined: Declined) -> String {
     NotInActiveList(..) -> "not in the active list"
     CannotIgnore(ignored: True, ..) -> "cannot be ignored"
     CannotIgnore(ignored: False, ..) -> "not ignored"
+    NoWorkOrderRow(quest_id:) -> "no work order row " <> int.to_string(quest_id)
   }
 }
 
@@ -1627,6 +1665,10 @@ fn describe_declined(
       <> of(quest_id)
       <> ", which cannot be checked: "
       <> describe(error:)
+    NoWorkOrderRow(quest_id:) ->
+      request
+      <> of(quest_id)
+      <> ", whose type 31 slot the Work Order join gives no type 38 row: nothing is answered"
   }
 }
 

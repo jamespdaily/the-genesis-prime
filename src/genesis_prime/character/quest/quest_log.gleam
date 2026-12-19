@@ -962,6 +962,33 @@ pub fn accept(
   started(log:, quest:, quest_ms_left: 0, max_time_ms:, now_ms:)
 }
 
+/// The log after the server picks the row of an Active quest's type 31 slot: the entry
+/// holds that row as its placeholder, which the client is told (0x35C, 0x35F) and which
+/// stands in the slot where the quest is read as the log holds it. Any other entry is
+/// left as it is.
+pub fn place(
+  log log: QuestLog,
+  quest_id quest_id: Int,
+  placeholder placeholder: Objective,
+) -> QuestLog {
+  case dict.get(log.entries, quest_id) {
+    Ok(Active(..) as entry) ->
+      QuestLog(
+        ..log,
+        entries: dict.insert(
+          log.entries,
+          quest_id,
+          Active(
+            ..entry,
+            placeholder_objective_id: placeholder.objective_id,
+            placeholder: Some(placeholder),
+          ),
+        ),
+      )
+    _ -> log
+  }
+}
+
 /// The log after the player turns the quest in: a Completed entry at `at_seconds` (Unix
 /// seconds) in place of the active one, which leaves the active list.
 pub fn complete(
