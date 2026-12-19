@@ -39,6 +39,9 @@
 ////      bit masked, and goes from no entry, or a Known one, straight to Completed
 ////   4. the receiver: a shown creature or static object alive, not Hostile to the player, within
 ////      reach, whose Creature2 row receives the quest (`creature_quest.received_quest_ids`, through `quest.in_reach`);
+////      a contract (Quest2 flags 0x80000) is instead received by any shown unit of interaction kind 85
+////      (`quest.dispenser_in_reach`: Creature2 activationFlags bit 27, within 6.0 metres edge to edge,
+////      alive or not, as the client's near test reads range only), refused as "no dispenser" otherwise;
 ////      with the by-communicator bit set, the communicator's check instead, and no creature is
 ////      needed (genesis_prime/character/quest/communicator): the quest must be Achieved, with no
 ////      auto-complete, and the dialog the client opens must offer it, which is flags 0x10000 with a
@@ -98,7 +101,8 @@
 ////   0x967 with the new total for each account currency changed (no 0xDD: the client raises its
 ////   own gain line, `account_currency.total_frame`), in the order of the turn-in's account changes, a
 ////   0x1A5 for each faction gained, a 0x860 for each tradeskill entry changed (a server choice
-////   of place), then 0x35C with state 3, then the frames of the
+////   of place), then 0x35C with state 3, then the 0x7D5 of the track a contract's points were
+////   added to (`contract_track.progress_frame`, a server choice of place), then the frames of the
 ////   held-item objectives of other quests that the reward items advanced
 ////   (`connection_objective.settled`, as a pickup does).
 ////
@@ -1343,6 +1347,14 @@ pub fn answered(
                 objective_id: 0,
               ),
             ])
+            |> list.append(case turn_in.track_points {
+              Some(store.RewardTrackPoints(held:, after:)) -> [
+                contract_track.progress_frame(
+                  store.HeldRewardTrack(..held, points: after),
+                ),
+              ]
+              None -> []
+            })
             |> list.append(achievement_book.update_frames(
               changes: turn_in.achievements,
             )),

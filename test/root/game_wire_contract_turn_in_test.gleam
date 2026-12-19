@@ -114,10 +114,12 @@ pub fn the_whole_server_turns_a_contract_in_at_the_dispenser_test() -> Nil {
     )
     == #(4, 50, 0, 1)
     as "a Good PvP contract adds 50 points to the PvP track"
-  let assert [added] = entry_support.items_added(frames: answered)
-    as "the contract's one reward item is given"
-  assert added.held_item.item.item_id == 92_284
-    as "the item is Quest2Reward 6877's"
+  // The frames read so far hold the login's items too, so the item is found by its id.
+  assert list.count(entry_support.items_added(frames: answered), fn(added) {
+      added.held_item.item.item_id == 92_284
+    })
+    == 1
+    as "the contract's one reward item, Quest2Reward 6877's, is given"
   // What the store holds.
   let assert Ok(quest) =
     pog.query(

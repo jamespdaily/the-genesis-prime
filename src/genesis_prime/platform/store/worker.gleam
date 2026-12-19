@@ -2383,7 +2383,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       account_currencies:,
       tradeskills:,
       achievements:,
-      track_points: _,
+      track_points:,
     ) ->
       turn_in_quest(
         pool:,
@@ -2408,6 +2408,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         account_currencies:,
         tradeskills:,
         achievements:,
+        track_points:,
       )
   }
 }
@@ -2416,8 +2417,8 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
 /// of `reputations` to its total, then set_currency.sql for each of `currencies`, then
 /// add_account_currency.sql for `account_currencies` when there are any, then
 /// save_character_tradeskills.sql for `tradeskills` and save_character_achievements.sql for
-/// `achievements` when there are any, in the one
-/// transaction of the character's row lock. The add, the tradeskills and the achievements run only after the
+/// `achievements` when there are any, then add_reward_track_points.sql for `track_points` when
+/// it is given, in the one transaction of the character's row lock. The add, the tradeskills and the achievements run only after the
 /// save and the rewards statement have each returned a row, so a stale, refused or repeated
 /// turn-in adds nothing; a tradeskill or achievement row that already holds its words is left as it is, and
 /// a check that refuses an entry rolls the whole turn-in back (`SaveRefused`).
@@ -2449,6 +2450,7 @@ fn turn_in_quest(
   account_currencies account_currencies: List(store.AccountCurrencyChange),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  track_points track_points: Option(store.RewardTrackPoints),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
     SavePlace(
@@ -2566,6 +2568,25 @@ fn turn_in_quest(
         session_epoch:,
         achievements:,
       ))
+      use _ <- result.try(case track_points {
+        None -> Ok(Nil)
+        Some(store.RewardTrackPoints(held:, after:)) ->
+          case
+            sql.add_reward_track_points(
+              connection,
+              character_id,
+              account_id,
+              store.session_epoch_number(session_epoch),
+              held.reward_track_id,
+              held.points,
+              after,
+            )
+          {
+            Ok(pog.Returned(rows: [_, ..], ..)) -> Ok(Nil)
+            Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+            Error(error) -> Error(Failed(error))
+          }
+      })
       Ok(
         pog.Returned(..rewarded, rows: [
           TurnedInRows(rewards: rewarded.rows, account_totals: added),

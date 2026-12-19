@@ -5243,6 +5243,14 @@ fn turn_in_answered(
             changes: turn_in.tradeskills,
           ),
           quests: turn_in.log,
+          reward_tracks: case turn_in.track_points {
+            Some(store.RewardTrackPoints(held:, after:)) ->
+              with_reward_track(
+                tracks: state.reward_tracks,
+                row: store.HeldRewardTrack(..held, points: after),
+              )
+            None -> state.reward_tracks
+          },
         )
       let #(state, joined) = case turn_in.tradeskills {
         [] -> #(state, False)
@@ -6595,6 +6603,19 @@ fn reward_track_claim_requested(
   }
 }
 
+/// The tracks held with the row of its track put first in place of the one held.
+fn with_reward_track(
+  tracks tracks: List(store.HeldRewardTrack),
+  row row: store.HeldRewardTrack,
+) -> List(store.HeldRewardTrack) {
+  [
+    row,
+    ..list.filter(tracks, fn(held) {
+      held.reward_track_id != row.reward_track_id
+    })
+  ]
+}
+
 /// The store answered a reward track claim. Saved: the item joins the bags, the credits and the
 /// track's row are held as saved, and the client is told the item, the credits when they rose and
 /// the track's state. A bit another sitting stored first leaves the bags and the credits alone: the
@@ -6607,12 +6628,10 @@ fn reward_track_claim_answered(
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let with_row = fn(state: State, row: store.HeldRewardTrack) {
-    State(..state, reward_tracks: [
-      row,
-      ..list.filter(state.reward_tracks, fn(held) {
-        held.reward_track_id != row.reward_track_id
-      })
-    ])
+    State(
+      ..state,
+      reward_tracks: with_reward_track(tracks: state.reward_tracks, row:),
+    )
   }
   case answer {
     store.RewardTrackClaimed(made:, credits:, row:) ->

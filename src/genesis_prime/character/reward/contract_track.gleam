@@ -896,9 +896,12 @@ pub fn turn_in_points(
   {
     Error(Nil) -> None
     Ok(group) -> {
-      let assert Ok(formula) =
+      let formula = case
         game_formula.get(tables:, id: GameFormulaId(points_formula))
-        as "the load requires GameFormula row 1193"
+      {
+        Ok(formula) -> formula
+        Error(Nil) -> panic as "the load requires GameFormula row 1193"
+      }
       let points = case group.contract_quality_enum {
         1 -> Ok(formula.dataint0)
         2 -> Ok(formula.dataint01)
