@@ -24,12 +24,12 @@
 ////   delivers quest 8857; row 2032 has the bit and delivers no quest; row 1281 delivers quest
 ////   3673 and has flags 0. Zones 20 and 21 are children of 455, zone 23 of 459.
 
+import genesis_prime/character/intent/character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/quest.{Acceptable, Refused}
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/message/communicator_message
-import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/quest2
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -192,10 +192,7 @@ pub fn a_call_is_not_sent_twice_after_the_client_mentions_the_quest_test() -> Ni
   let asker = quest_request_support.asker(log: [])
   let taken =
     quest.take(
-      asked: character_intent_support.quest(
-        message_id: quest_mention.message_id,
-        body: mention_body(quest_id: 4536),
-      ),
+      asked: mention_asked(quest_id: 4536),
       asker:,
       standing: quest_request_support.standing(),
       facts: facts_support.none(),
@@ -247,10 +244,7 @@ pub fn a_quest_mentioned_by_a_call_passes_check_11_test() -> Nil {
     as "before the mention the check refuses with 11"
   let taken =
     quest.take(
-      asked: character_intent_support.quest(
-        message_id: quest_mention.message_id,
-        body: mention_body(quest_id: 4536),
-      ),
+      asked: mention_asked(quest_id: 4536),
       asker: before,
       standing: quest_request_support.standing(),
       facts: facts_support.none(),
@@ -323,9 +317,10 @@ pub fn a_zone_report_rings_calls_through_the_character_process_and_a_later_0x360
   )
 }
 
-fn mention_body(quest_id quest_id: Int) -> BitArray {
-  let assert Ok(body) =
-    quest_mention.encode(QuestMention(quest_id:, mentioned: 1))
-    as "the request fits its fields"
-  body
+/// The client's 0x0360 for the quest, as the quest rule is asked it.
+fn mention_asked(quest_id quest_id: Int) -> quest.Asked {
+  let assert character.Quest(asked:) =
+    character_intent_support.quest_mention_of(quest_id:)
+    as "a mention is a quest intent"
+  asked
 }

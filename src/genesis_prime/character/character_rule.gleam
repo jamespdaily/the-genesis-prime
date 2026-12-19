@@ -153,6 +153,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/objective.{type ScriptRows}
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_advance
@@ -186,6 +187,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request
+import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -3141,7 +3143,8 @@ fn event_taken(
           chat:,
           effects:,
         )
-      #(state, list.append(challenged, outs))
+      let #(state, rung) = calls_rung(state:, rules:, world_zone_id:)
+      #(state, list.flatten([challenged, outs, rung]))
     }
     // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
     // server stands the player up on death.
@@ -3165,7 +3168,8 @@ fn event_taken(
           chat:,
           effects:,
         )
-      #(state, list.append(challenged, outs))
+      let #(state, rung) = calls_rung(state:, rules:, world_zone_id:)
+      #(state, list.flatten([challenged, outs, rung]))
     }
   }
 }
@@ -4065,6 +4069,30 @@ fn achievements_owed_by(
       achievement_earn.names(tables: rules.tables, subject:)
     })
   State(..state, achievements_owed: list.append(state.achievements_owed, named))
+}
+
+/// The communicator calls the server starts for a player who reports a zone: one 0x0757 for
+/// each row that rings in the zone or a zone above it, for a quest the log holds no state of.
+fn calls_rung(
+  state state: State,
+  rules rules: Rules,
+  world_zone_id world_zone_id: Int,
+) -> #(State, List(Out)) {
+  communicator_call.calls_due(
+    tables: rules.tables,
+    log: state.quests,
+    zone_chain: top_zone.chain_or_zone(tables: rules.tables, world_zone_id:),
+  )
+  |> list.map(fn(row_id) {
+    frame.Frame(
+      message_id: communicator_message.message_id,
+      body: bit_stream.must(
+        CommunicatorMessage(row_id:, check: 1),
+        communicator_message.encode,
+      ),
+    )
+  })
+  |> writing(state:, frames: _)
 }
 
 /// The zones a report of the zone owes: the zone and each zone above it, up to its top zone
