@@ -1253,9 +1253,7 @@ fn talk_stands(
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
 ) -> #(List(ClickStand), List(Skipped)) {
-  let #(pairs, no_rows) = talk_pairs(tables:, stored:)
-  let #(stands, skipped) = pair_stands(tables:, worlds:, stored:, pairs:)
-  #(stands, list.unique(list.append(no_rows, skipped)))
+  pairs_stands(tables:, worlds:, stored:, found: talk_pairs(tables:, stored:))
 }
 
 /// The receiver stands of every world but the training world: each creature of
@@ -1313,9 +1311,7 @@ fn beyond_circle_stands(
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
 ) -> #(List(ClickStand), List(Skipped)) {
-  let #(pairs, no_rows) = beyond_pairs(tables:)
-  let #(stands, skipped) = pair_stands(tables:, worlds:, stored:, pairs:)
-  #(stands, list.unique(list.append(no_rows, skipped)))
+  pairs_stands(tables:, worlds:, stored:, found: beyond_pairs(tables:))
 }
 
 /// The stand of each receiver pair at its own circle (`pair_stands`), with no circle left out
@@ -1403,6 +1399,19 @@ fn without_near_copies(
   })
 }
 
+/// The stands of the pairs a search found (`pair_stands`), with the skips of the search and of
+/// the stands together, once each.
+fn pairs_stands(
+  tables tables: table_store.Tables,
+  worlds worlds: Set(Int),
+  stored stored: Set(#(Int, Int)),
+  found found: #(List(TalkPair), List(Skipped)),
+) -> #(List(ClickStand), List(Skipped)) {
+  let #(stands, skipped) =
+    pair_stands(tables:, worlds:, stored:, pairs: found.0)
+  #(stands, list.unique(list.append(found.1, skipped)))
+}
+
 /// The stands of these pairs: each pair whose marker can hold a creature (`marker_of`) and
 /// whose creature no stored row of any unit type has in the marker's world (`stored`) stands
 /// once at the marker, as the unit type its CreationTypeEnum pairs with. The pairs left out
@@ -1437,37 +1446,16 @@ fn pair_stands(
 fn objective_pairs(
   tables tables: table_store.Tables,
 ) -> #(List(TalkPair), List(Skipped)) {
-  let in_the_training_world = fn(marker_id: Int) {
-    case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
-      Ok(row) -> row.world_id == start_place.training_world
-      Error(Nil) -> False
-    }
-  }
-  let #(pairs, no_rows) =
-    quest_objective.all(tables)
-    |> list.filter_map(fn(objective) {
-      case
-        list.filter(quest_row.marker_ids(objective:), in_the_training_world),
-        stood_creature_id(objective:)
-      {
-        [], _ | _, Error(Nil) -> Error(Nil)
-        markers, Ok(creature_id) -> Ok(#(objective, creature_id, markers))
+  step_pairs(
+    tables:,
+    circle_in: fn(marker_id) {
+      case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
+        Ok(row) -> row.world_id == start_place.training_world
+        Error(Nil) -> False
       }
-    })
-    |> list.map(fn(entry) {
-      let #(objective, creature_id, markers) = entry
-      case creature2.get(tables, Creature2Id(creature_id)) {
-        Ok(creature) ->
-          Ok(
-            list.map(markers, fn(marker_id) {
-              TalkPair(source_id: objective.id, creature:, marker_id:)
-            }),
-          )
-        Error(Nil) -> Error(Skipped(objective.id, NoCreatureRow(creature_id:)))
-      }
-    })
-    |> partitioned
-  #(list.flatten(pairs), no_rows)
+    },
+    stood: fn(objective) { result.map(stood_creature_id(objective:), Creature) },
+  )
 }
 
 /// What a talk, use or choice objective stands at its circles: one creature at each, or the
@@ -1500,18 +1488,34 @@ fn stood_of(objective objective: QuestObjective) -> Result(Stood, Nil) {
 fn beyond_pairs(
   tables tables: table_store.Tables,
 ) -> #(List(TalkPair), List(Skipped)) {
-  let beyond = fn(marker_id: Int) {
-    case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
-      Ok(row) -> row.world_id != start_place.training_world
-      Error(Nil) -> True
-    }
-  }
+  step_pairs(
+    tables:,
+    circle_in: fn(marker_id) {
+      case world_location2.get(tables:, id: WorldLocation2Id(marker_id)) {
+        Ok(row) -> row.world_id != start_place.training_world
+        Error(Nil) -> True
+      }
+    },
+    stood: stood_of,
+  )
+}
+
+/// Every creature the talk, use and choice objectives `stood` gives a stand to, with each of
+/// the objective's circles `circle_in` accepts (`quest_row.marker_ids`), and the objectives
+/// whose creature has no Creature2 row or whose group lists none. A creature is at each
+/// circle; the creatures of a group go one to a circle in the circles' order, the circles past
+/// the last creature starting again at the first.
+fn step_pairs(
+  tables tables: table_store.Tables,
+  circle_in circle_in: fn(Int) -> Bool,
+  stood stood: fn(QuestObjective) -> Result(Stood, Nil),
+) -> #(List(TalkPair), List(Skipped)) {
   let #(pairs, no_rows) =
     quest_objective.all(tables)
     |> list.filter_map(fn(objective) {
       case
-        list.filter(quest_row.marker_ids(objective:), beyond),
-        stood_of(objective:)
+        list.filter(quest_row.marker_ids(objective:), circle_in),
+        stood(objective)
       {
         [], _ | _, Error(Nil) -> Error(Nil)
         markers, Ok(stood) -> Ok(#(objective, stood, markers))
@@ -1530,8 +1534,6 @@ fn beyond_pairs(
         ]
         [], Creature(_) -> []
         [_, ..], _ ->
-          // Circle j takes the creature j modulo the group's size: the group repeated as
-          // often as there are circles, zipped with them.
           list.repeat(creature_ids, list.length(markers))
           |> list.flatten
           |> list.zip(markers, _)
@@ -1547,7 +1549,7 @@ fn beyond_pairs(
       }
     })
     |> partitioned
-  #(pairs, no_rows)
+  #(pairs, list.unique(no_rows))
 }
 
 /// The creature that stands at the circle each quest's Quest2 `WorldLocation2IdReceiver` names,
