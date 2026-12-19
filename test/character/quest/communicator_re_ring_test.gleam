@@ -70,11 +70,10 @@ fn rung(frames frames: List(Frame)) -> List(BitArray) {
 
 /// The ids of the rows the server rings for an empty log in this zone.
 fn due_in(zone zone: Int) -> List(Int) {
-  let tables = character_tables.shared()
-  communicator_call.calls_due(
-    tables:,
+  communicator_call.calls_in_zone(
+    tables: character_tables.shared(),
     log: quest_support.log_of(rows: []),
-    zone_chain: top_zone.chain_or_zone(tables:, world_zone_id: zone),
+    world_zone_id: zone,
   )
 }
 
@@ -90,29 +89,52 @@ fn reported_in(
   ]).0
 }
 
+/// The character's step on a credit that raises the level to `level`: the state and its outs.
+fn rising(
+  state state: State,
+  rules rules: Rules,
+  level level: Int,
+) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [
+    character_message.Credited(
+      credited: Credited(
+        progress: Progress(experience: 3000, level:, rest_experience: 0),
+        effects: [
+          GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7),
+          LevelRose(level:),
+        ],
+      ),
+    ),
+  ])
+}
+
 /// The character's frames of a level rise to `level` and what the unit writes after its 0x938.
 fn rise_to(
   state state: State,
   rules rules: Rules,
   level level: Int,
 ) -> #(State, List(Frame), List(Frame)) {
-  let #(after, outs) =
-    driver.steps(state:, rules:, messages: [
-      character_message.Credited(
-        credited: Credited(
-          progress: Progress(experience: 3000, level:, rest_experience: 0),
-          effects: [
-            GainSent(gain: 5, rest: 0, kind: 2, unit_id: 7),
-            LevelRose(level:),
-          ],
-        ),
-      ),
-    ])
+  let #(after, outs) = rising(state:, rules:, level:)
   let assert [
     ToUnit(unit_message.Copy(change: LevelChanged(after_stat:, ..), before:, ..)),
   ] = outs
     as "a level rise is one copy of the level"
   #(after, before, after_stat)
+}
+
+/// The state after a level rise to `level` once the unit applied it, and what the unit writes
+/// after its 0x938.
+fn rise_applied(
+  state state: State,
+  rules rules: Rules,
+  level level: Int,
+) -> #(State, List(Frame)) {
+  let #(after, outs) = rising(state:, rules:, level:)
+  let assert [
+    ToUnit(unit_message.Copy(change: LevelChanged(after_stat:, ..), ..)),
+  ] = outs
+    as "a level rise is one copy of the level"
+  #(driver.applied_each(state: after, rules:, outs:).0, after_stat)
 }
 
 /// The frames a step writes to the link once the unit applied what it was sent: the frames of
@@ -426,7 +448,8 @@ pub fn the_character_process_re_rings_after_a_level_rise_and_a_quest_change_test
     ring_of(row_id: the_call),
   )
     as "the zone report rings row 2083"
-  let #(risen, _, after_stat) = rise_to(state: entered, rules:, level: 4)
+  // The unit applies the level before the abandon is decided, as it does between two intents.
+  let #(risen, after_stat) = rise_applied(state: entered, rules:, level: 4)
   assert list.contains(rung(frames: after_stat), ring_of(row_id: the_call))
     as "the level rise rings it again, as the client may not have read the first"
   let #(abandoned, outs) =

@@ -203,6 +203,7 @@ import genesis_prime/data/message/generic_unlock_request.{
 }
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
+import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
@@ -448,7 +449,10 @@ pub fn step(
       dropped(state:, what: "a message of the leaving unit")
     Some(_), _ | None, _ -> taken(state:, rules:, now:, message:)
   }
-  #(items_gained(before: state.items, state: after, rules:), outs)
+  #(
+    items_gained(before: state.items, state: after, rules:),
+    calls_after_quest_state(state: after, rules:, outs:),
+  )
 }
 
 /// The items a step added to the held ones, owed to the achievements whose type 9 slots list them:
@@ -857,7 +861,13 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
   let #(barrier, release) =
     barrier.reattached(barrier: state.barrier, revisions: state.barrier.sent)
   released_with_chat(
-    state: State(..state, barrier:, unit_ended: False, probing: []),
+    state: State(
+      ..state,
+      barrier:,
+      unit_ended: False,
+      probing: [],
+      reported_zone: 0,
+    ),
     release:,
   )
 }
@@ -2857,7 +2867,12 @@ fn gained(
             level: progress.level,
             gear: worn,
             gear_revision:,
-            after_stat: list.flatten([after_stat, rotation, extra.frames]),
+            after_stat: list.flatten([
+              after_stat,
+              rotation,
+              extra.frames,
+              calls_due_in(state:, rules:),
+            ]),
           ),
           before: gains,
         )),
@@ -4078,32 +4093,114 @@ fn zone_reported(
       chat:,
       effects:,
     )
-  let #(state, rung) = calls_rung(state:, rules:, world_zone_id:)
+  let state = State(..state, reported_zone: world_zone_id)
+  let #(state, rung) = writing(state:, frames: calls_due_in(state:, rules:))
   #(state, list.flatten([challenged, outs, rung]))
 }
 
-/// The communicator calls the server starts for a player who reports a zone: one 0x0757 for
-/// each row that rings in the zone or a zone above it, for a quest the log holds no state of.
-fn calls_rung(
+/// The communicator calls the server starts for a player in the zone the client last reported:
+/// one 0x0757 for each row that rings in the zone or a zone above it, for a quest the log holds
+/// no state of. None before the first report of the stay: the client scans its zone triggers at
+/// the world load, just before the 0xf2 it sends, so a call sent earlier is read by no one.
+fn calls_due_in(state state: State, rules rules: Rules) -> List(Frame) {
+  case state.reported_zone {
+    0 -> []
+    world_zone_id ->
+      communicator_call.calls_in_zone(
+        tables: rules.tables,
+        log: state.quests,
+        world_zone_id:,
+      )
+      |> list.map(fn(row_id) {
+        frame.Frame(
+          message_id: communicator_message.message_id,
+          body: bit_stream.must(
+            CommunicatorMessage(row_id:, check: 1),
+            communicator_message.encode,
+          ),
+        )
+      })
+  }
+}
+
+/// The calls due again after the last quest state frame (0x35C) of a step: the client drops a call
+/// it cannot show and does not queue it, and runs its own quest trigger lists when it reads the
+/// state, so the calls go after that frame, inside the frames of the same write (a settled
+/// intent's or the character's own). One set follows the last 0x35C of a step: a marked guess,
+/// as the client's trigger list runs once for the frames it has read.
+fn calls_after_quest_state(
   state state: State,
   rules rules: Rules,
-  world_zone_id world_zone_id: Int,
-) -> #(State, List(Out)) {
-  communicator_call.calls_due(
-    tables: rules.tables,
-    log: state.quests,
-    zone_chain: top_zone.chain_or_zone(tables: rules.tables, world_zone_id:),
-  )
-  |> list.map(fn(row_id) {
-    frame.Frame(
-      message_id: communicator_message.message_id,
-      body: bit_stream.must(
-        CommunicatorMessage(row_id:, check: 1),
-        communicator_message.encode,
-      ),
-    )
-  })
-  |> writing(state:, frames: _)
+  outs outs: List(Out),
+) -> List(Out) {
+  case calls_due_in(state:, rules:) {
+    [] -> outs
+    rung ->
+      list.fold(list.reverse(outs), #([], False), fn(so_far, out) {
+        let #(kept, placed) = so_far
+        case placed, rung_after_quest_state(out:, rung:) {
+          False, Ok(rung_out) -> #([rung_out, ..kept], True)
+          _, _ -> #([out, ..kept], placed)
+        }
+      }).0
+  }
+}
+
+/// The write `out` with the calls `rung` at its end, when it is a write of the link that holds a
+/// quest state frame (0x35C).
+fn rung_after_quest_state(
+  out out: Out,
+  rung rung: List(Frame),
+) -> Result(Out, Nil) {
+  let carries = fn(frames: List(Frame)) {
+    list.any(frames, fn(sent) { sent.message_id == quest_state.message_id })
+  }
+  case out {
+    ToLink(link_message.Frames(frames:)) ->
+      case carries(frames) {
+        True ->
+          Ok(ToLink(link_message.Frames(frames: list.append(frames, rung))))
+        False -> Error(Nil)
+      }
+    ToLink(link_message.Settled(seq:, frames:)) ->
+      case carries(frames) {
+        True ->
+          Ok(
+            ToLink(link_message.Settled(seq:, frames: list.append(frames, rung))),
+          )
+        False -> Error(Nil)
+      }
+    ToLink(link_message.ToSelect(..))
+    | ToLink(link_message.Refused(..))
+    | ToLink(link_message.Ended(..))
+    | ToLink(link_message.UnitNamed(..))
+    | ToUnit(..)
+    | Log(..)
+    | Draw(..)
+    | Ask(..)
+    | SaveDone(..)
+    | Ends(..)
+    | StopsWaiting
+    | WaitsForTheStop
+    | AskMap(..)
+    | Joins(..)
+    | CancelsStayTimers
+    | StartsSaveTimer
+    | StartsSaveRetry(..)
+    | CancelsSaveRetry
+    | StartsQuestResetTimer(..)
+    | StartsDailyLoginTimer(..)
+    | MovesDeadline(..)
+    | Chatted(..)
+    | Online(..)
+    | Invited(..)
+    | RunCommand(..)
+    | Goes(..)
+    | StartsReportDeadline(..)
+    | CancelsReportDeadline(..)
+    | Fails(..)
+    | Breaks(..) -> Error(Nil)
+  }
 }
 
 /// The zones a report of the zone owes: the zone and each zone above it, up to its top zone

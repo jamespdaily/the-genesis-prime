@@ -203,6 +203,8 @@ pub fn a_re_ring_never_sends_more_than_the_largest_zone_chain_of_rows_test() -> 
   use <- unitest.guard(client_tables.present())
   // One event sends the due rows of one zone chain, at most the rows of the chain's zones
   // that carry bit 1 and a quest: the zone's own rows, or the quest's when a row names none.
+  // The third count of a zone is the rows that ring in that zone alone, the first the rows
+  // due over its chain.
   let tables = client_tables.shared()
   let rows = zones_of_bit_1_rows(tables:)
   let counts =
@@ -214,13 +216,16 @@ pub fn a_re_ring_never_sends_more_than_the_largest_zone_chain_of_rows_test() -> 
       let due = list.length(due_in(tables:, zone:))
       assert due <= raw
         as "a chain sends no more than the rows of its zones that carry the bit"
-      #(due, raw, list.count(rows, fn(row_zone) { row_zone == zone }))
+      let alone =
+        communicator_call.server_started(tables:)
+        |> list.count(fn(call) { call.outcome == Rings(zone_id: zone) })
+      #(due, raw, alone)
     })
   let largest = fn(of: fn(#(Int, Int, Int)) -> Int) {
     list.fold(counts, 0, fn(most, count) { int.max(most, of(count)) })
   }
   assert largest(fn(count) { count.2 }) == 11
-    as "build 16042: the busiest single zone holds 11 rows that carry the bit"
+    as "build 16042: the busiest single zone rings 11 rows of its own, the rest of a chain coming from its parents"
   assert largest(fn(count) { count.0 }) == 19
     as "the busiest chain (a zone and its parents) is due 19 rows at most, one frame each"
   assert largest(fn(count) { count.1 }) == 19
@@ -229,6 +234,7 @@ pub fn a_re_ring_never_sends_more_than_the_largest_zone_chain_of_rows_test() -> 
 
 pub fn the_communicator_gaps_name_the_91_quests_no_call_can_mention_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
   use <- unitest.guard(client_tables.present())
   // The quests with Quest2 flag 0x400 that no call the server starts rings and that no row
   // without flags bit 1 delivers (the client rings those itself): no row delivers them at all,
