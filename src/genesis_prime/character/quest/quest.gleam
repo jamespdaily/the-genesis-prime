@@ -939,14 +939,12 @@ fn periodic(
       case periodic_group(tables:, quest:) {
         Error(error) -> Error(Broken(error))
         Ok(group) -> {
-          let tree = periodic_offers.tree(tables:)
           let offered =
-            periodic_offers.roll(
-              tree:,
+            periodic_offers.offered_in_group(
+              tree: periodic_offers.tree(tables:),
+              group: group.id,
               reset_time: quest_log.told_reset(log: asker.log),
-            ).quests
-            |> dict.get(group.id)
-            |> result.unwrap([])
+            )
           let accepted =
             list.count(offered, fn(id) {
               list.contains(

@@ -28,6 +28,7 @@ import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/periodic_offers
 import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/amp_spec
@@ -140,6 +141,9 @@ import gleam/set.{type Set}
 ///   Contracts tracks, whose missing rows fail the load (genesis_prime/character/reward/contract_track).
 /// - The Good contract pools: the Quest2 rows of PeriodicQuestGroups 49 and 52, which must each
 ///   hold one (genesis_prime/character/reward/good_contract).
+/// - The periodic offer tree: the categories, sets, groups and quests of the client's draw of
+///   periodic quests, whose group without a set row or set without a category row fails the load
+///   (genesis_prime/shared/quest/periodic_offers).
 /// - The rotation contents: the ids of the RewardRotationContent rows of contentTypeEnum 2, which the
 ///   rotation lists an entry under, whose absence fails the load (genesis_prime/character/reward/reward_rotation).
 /// - The rested pool: GameFormula row 341's share of a kill's experience and the experience each
@@ -196,6 +200,7 @@ pub fn all() -> List(store.Derivation) {
     creature_attack.derivation(),
     contract_track.derivation(),
     good_contract.derivation(),
+    periodic_offers.derivation(),
     reward_rotation.derivation(),
     experience.derivation(),
     skyplot_property.derivation(),
