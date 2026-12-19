@@ -39,6 +39,7 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import tools/jabbithole_drops.{type Listing, type Page, type Row}
+import tools/map_zone_worlds
 import tools/retail_creature_spell
 
 /// A creature of the client's Creature2 table: its id, the text of its name and its
@@ -145,11 +146,7 @@ pub fn geography(
   parents parents: List(#(Int, Int)),
 ) -> Geography {
   Geography(
-    zone_worlds: list.fold(zone_worlds, dict.new(), fn(zones, entry) {
-      dict.upsert(zones, entry.0, fn(worlds) {
-        set.insert(option.unwrap(worlds, set.new()), entry.1)
-      })
-    }),
+    zone_worlds: map_zone_worlds.by_map_zone(joins: zone_worlds),
     zone_world_zone: dict.from_list(zone_world_zone),
     parents: dict.from_list(parents),
   )
