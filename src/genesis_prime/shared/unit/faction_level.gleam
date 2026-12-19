@@ -154,6 +154,17 @@ pub fn of_reputation(reputation reputation: Float) -> Int {
   |> result.unwrap(0)
 }
 
+/// The standing a faction with no held standing starts at toward this faction (FactionStandingTo
+/// `0x140787690`).
+pub fn start_standing(
+  levels levels: Levels,
+  from this: Int,
+  to other: Int,
+) -> Float {
+  let _ = #(levels, this, other)
+  0.0
+}
+
 /// `level` with the player's held reputation read first (GetFactionLevelTo `0x140787760`): the
 /// first standing `held` answers over the other faction and then each of its parents gives the
 /// level; with none, `level`.

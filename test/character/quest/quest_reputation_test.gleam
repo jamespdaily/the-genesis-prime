@@ -14,8 +14,13 @@
 ////   slot, and XpPerLevel 8's baseRepRewardPerLevel is 376, so it gives 94; quest 1804 (conLevel
 ////   49, difficulty 3: 1.0) names factions 919 and 905, and XpPerLevel 49 has 333; quest 5261 has
 ////   seven choice rows and names faction 260; Quest2Difficulty 6 has multiplier 0.
-//// - A faction with no saved standing stands at 0, the server's guess: the client's value for it
-////   comes from a call no decode has read (`0x1403cae70`).
+//// - `0x140787690` (FactionStandingTo): a faction with no held standing starts at the threshold
+////   (`0x1407a2950`) of the first Faction2Relationship level between the player's base faction and
+////   it, else 32000 for the base faction itself, else 0. `0x1403cae70` adds a change to that start,
+////   and drops a change for the player's own base faction.
+//// - `0x140665c80`: a column reward is listed only when the player's level toward the faction is
+////   3 or higher; a type 2 row needs only a Faction2 row. The server gives what the client lists
+////   (a marked guess).
 
 import character/quest/quest_turn_in_support as support
 import character/world_entry_support
@@ -28,13 +33,19 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{Gain}
 import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Send}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/quest_accept
+import genesis_prime/data/message/reputation.{Reputation}
 import genesis_prime/data/message/reputation_changed
+import genesis_prime/data/table/faction2
+import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{CurrencyChange, HeldReputation}
+import genesis_prime/shared/quest/prerequisite.{Factions}
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_facts
 import gleam/dict
 import gleam/int
@@ -51,6 +62,7 @@ import support/planted_table.{type Cell, Float, Integer}
 import support/quest_request_support
 import support/quest_walker_support
 import support/vendor_support
+import tools/coverage/gaps
 import tools/owned_test
 import unitest
 
@@ -93,6 +105,45 @@ fn after_saving(
     )
     as "the store's answer is saved"
   then
+}
+
+/// The scene's player with this base faction, which is also the current faction (a marked guess
+/// of the server: it holds no other).
+fn as_base(scene scene: support.Scene, base base: Int) -> support.Scene {
+  support.Scene(..scene, factions: Factions(current: base, base:))
+}
+
+/// The scene of a quest for an Exile that holds the standing 0.0 with each of these factions, so
+/// a column reward of one is listed whatever the faction starts at.
+fn holding_zero(
+  scene scene: support.Scene,
+  factions factions: List(Int),
+) -> support.Scene {
+  support.Scene(
+    ..scene,
+    reputations: list.map(factions, fn(faction2_id) {
+      HeldReputation(faction2_id:, value: 0.0)
+    }),
+  )
+}
+
+/// Each gain's faction and amount.
+fn pairs(gains gains: List(reputation_standing.Gain)) -> List(#(Int, Int)) {
+  list.map(gains, fn(gain) { #(gain.faction2_id, gain.amount) })
+}
+
+/// The 0x1A5 changes among the effects, each as its faction and the float32 bits of its delta.
+fn changes_sent(effects effects: List(Effect)) -> List(#(Int, Int)) {
+  list.filter_map(vendor_support.frames(effects:), fn(frame) {
+    case frame.message_id == reputation_changed.message_id {
+      True -> {
+        let assert Ok(change) = reputation_changed.decode(frame.body)
+          as "a 0x1A5 the rule built decodes"
+        Ok(#(change.faction_id, change.delta))
+      }
+      False -> Error(Nil)
+    }
+  })
 }
 
 /// The ids of the messages among the effects.
@@ -139,22 +190,27 @@ pub fn turn_in_gives_a_chosen_type_2_reward_and_not_an_unchosen_one_test() -> Ni
 
 pub fn turn_in_adds_two_rows_of_one_faction_into_one_change_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Quest 1808 has the type 2 row of faction 260 for 200; its first Quest2 slot names the same
-  // faction with an override of 30.
-  assert gained_in(scene: support.scene(quest_id: 1808), changes: [
-      #("Quest2", 1808, [
-        #("faction2IdRewardReputation00", Integer(260)),
-        #("rewardReputationOverride00", Float(30.0)),
-      ]),
-    ])
-    == [Gain(faction2_id: 260, amount: 230, after: 230.0)]
-    as "a row and a column of one faction are one change of 200 + 30"
-  // Quest 1804's two slots name factions 919 and 905, each 333; the second is moved to 919.
-  assert gained_in(scene: support.scene(quest_id: 1804), changes: [
-      #("Quest2", 1804, [#("faction2IdRewardReputation01", Integer(919))]),
-    ])
-    == [Gain(faction2_id: 919, amount: 666, after: 666.0)]
+  // The client lists a type 2 row and a column of one faction as two lines and has no rule to
+  // merge them; the server sums them into one change, a marked guess. The sum is read for the
+  // factions the client lists: 0x140665c80 hides a column at level 2 or lower.
+  // Quest 9512: a type 2 row of faction 480 for 1337 and a column of 480 (conLevel 8: 376, the
+  // difficulty's multiplier 2.0). An Exile (base 167) stands at level 8 with 480, which starts at
+  // 8000; a Dominion (166) at level 0, which starts at -32000 and hides the column.
+  let by_base = fn(quest_id, base) {
+    gained_in(scene: as_base(support.scene(quest_id:), base:), changes: [])
+  }
+  assert by_base(9512, 167)
+    == [Gain(faction2_id: 480, amount: 2089, after: 10_089.0)]
+    as "the row 1337 and the column 752 are one change of 2089 on the start 8000"
+  assert by_base(9512, 166)
+    == [Gain(faction2_id: 480, amount: 1337, after: -30_663.0)]
+    as "a Dominion's column is hidden, so only the row is given, on the start -32000"
+  // Quest 9404 names faction 925 in both columns (conLevel 48: 333 each); a Dominion starts it
+  // at 0 and an Exile at -32000.
+  assert by_base(9404, 166)
+    == [Gain(faction2_id: 925, amount: 666, after: 666.0)]
     as "two slots of one faction are one change of 333 + 333, as 0x140665c80 sums them per faction"
+  assert by_base(9404, 167) == [] as "an Exile's two columns of 925 are hidden"
 }
 
 pub fn turn_in_gives_the_quest_reputation_columns_by_override_or_level_test() -> Nil {
@@ -214,12 +270,10 @@ pub fn turn_in_gives_the_quest_reputation_columns_by_override_or_level_test() ->
   ]
   list.each(cases, fn(row) {
     let #(why, quest_id, changes, expected) = row
-    assert list.map(
-        gained_in(scene: support.scene(quest_id:), changes:),
-        fn(gain) { #(gain.faction2_id, gain.amount) },
-      )
-      == expected
-      as why
+    // The Exile holds 0.0 with each factions named, so the amounts are the only thing read.
+    let scene =
+      holding_zero(scene: support.scene(quest_id:), factions: [609, 919, 905])
+    assert pairs(gains: gained_in(scene:, changes:)) == expected as why
   })
 }
 
@@ -466,7 +520,8 @@ pub fn server_completion_gives_the_same_reputation_test() -> Nil {
     support.unreceived_5859(),
     ..rows
   ])
-  let scene = support.scene(quest_id: 5859)
+  let scene =
+    holding_zero(scene: support.scene(quest_id: 5859), factions: [609])
   let #(by_server, _) = support.server_asked(scene:, tables: unreceived)
   let #(by_walker, _) = support.asked(scene:, tables: with_receiver)
   assert by_walker.gains
@@ -505,50 +560,164 @@ pub fn every_reputation_reward_names_a_faction_row_test() -> Nil {
     })
     as "the client's tables hold Quest2 reputation columns and type 2 rows"
   let problems =
+    list.flat_map(
+      list.flat_map(quests, fn(row) { [#(row, 166), #(row, 167)] }),
+      fn(pair) {
+        let #(row, base) = pair
+        let given = result.unwrap(dict.get(rows_of_quest, row.id), [])
+        let rewarded =
+          reputation_standing.rewarded(
+            tables:,
+            row:,
+            given:,
+            standings: reputation_standing.none(),
+            base_faction: base,
+          )
+        let gained = list.map(rewarded.gains, fn(gain) { gain.faction2_id })
+        list.flatten([
+          list.map(rewarded.without_row, fn(faction) {
+            "quest "
+            <> int.to_string(row.id)
+            <> " rewards faction "
+            <> int.to_string(faction)
+            <> ", which has no Faction2 row"
+          }),
+          list.filter_map(given, fn(reward) {
+            case
+              reward.quest2_reward_type_id == 2 && reward.object_amount != 0,
+              list.contains(gained, reward.object_id)
+            {
+              True, False ->
+                Ok(
+                  "quest "
+                  <> int.to_string(row.id)
+                  <> "'s type 2 row "
+                  <> int.to_string(reward.id)
+                  <> " gives its faction nothing",
+                )
+              _, _ -> Error(Nil)
+            }
+          }),
+        ])
+      },
+    )
+  assert problems == []
+    as "every reputation reward names a Faction2 row and every type 2 row gives its faction"
+  // 0x140665c80 lists no column of a faction whose flags have bit 0 or whose name text is 0, and
+  // 0x1403cae70 drops a change for the player's own base faction, so the server's filter reads
+  // neither: no column may name such a faction, and no reward may name 166 or 167.
+  let faction_rows =
+    list.fold(faction2.all(tables), dict.new(), fn(found, row) {
+      dict.insert(found, row.id, row)
+    })
+  let named =
     list.flat_map(quests, fn(row) {
-      let given = result.unwrap(dict.get(rows_of_quest, row.id), [])
-      let rewarded =
+      let from_rows =
+        list.filter_map(
+          result.unwrap(dict.get(rows_of_quest, row.id), []),
+          fn(reward) {
+            case reward.quest2_reward_type_id == 2 {
+              True -> Ok(#(row.id, "row", reward.object_id))
+              False -> Error(Nil)
+            }
+          },
+        )
+      let from_columns =
+        list.filter_map(
+          [
+            row.faction2_id_reward_reputation00,
+            row.faction2_id_reward_reputation01,
+          ],
+          fn(faction) {
+            case faction {
+              0 -> Error(Nil)
+              _ -> Ok(#(row.id, "column", faction))
+            }
+          },
+        )
+      list.append(from_rows, from_columns)
+    })
+  let named_problems =
+    list.filter_map(named, fn(reward) {
+      let #(quest_id, kind, faction) = reward
+      let hidden = case dict.get(faction_rows, faction) {
+        Ok(found) ->
+          kind == "column"
+          && {
+            int.bitwise_and(found.flags, 1) == 1
+            || found.localized_text_id_name == 0
+          }
+        Error(Nil) -> False
+      }
+      case hidden || faction == 166 || faction == 167 {
+        True ->
+          Ok(
+            "quest "
+            <> int.to_string(quest_id)
+            <> "'s "
+            <> kind
+            <> " names faction "
+            <> int.to_string(faction),
+          )
+        False -> Error(Nil)
+      }
+    })
+  // The rule's output over the same rows: a faction given by a column only is one the client lists
+  // for the base faction, at level 3 or higher.
+  let levels = faction_level.build(tables:)
+  let hidden_gains =
+    list.flat_map(
+      list.flat_map(quests, fn(row) { [#(row, 166), #(row, 167)] }),
+      fn(pair) {
+        let #(row, base) = pair
+        let given = result.unwrap(dict.get(rows_of_quest, row.id), [])
+        let from_rows =
+          list.filter_map(given, fn(reward) {
+            case reward.quest2_reward_type_id == 2 {
+              True -> Ok(reward.object_id)
+              False -> Error(Nil)
+            }
+          })
         reputation_standing.rewarded(
           tables:,
           row:,
           given:,
           standings: reputation_standing.none(),
-        )
-      let gained = list.map(rewarded.gains, fn(gain) { gain.faction2_id })
-      list.flatten([
-        list.map(rewarded.without_row, fn(faction) {
-          "quest "
-          <> int.to_string(row.id)
-          <> " rewards faction "
-          <> int.to_string(faction)
-          <> ", which has no Faction2 row"
-        }),
-        list.filter_map(given, fn(reward) {
+          base_faction: base,
+        ).gains
+        |> list.filter_map(fn(gain) {
+          let level =
+            faction_level.level(levels:, from: base, to: gain.faction2_id)
           case
-            reward.quest2_reward_type_id == 2 && reward.object_amount != 0,
-            list.contains(gained, reward.object_id)
+            list.contains(from_rows, gain.faction2_id)
+            || faction_level.disposition_of_level(level:)
+            != faction_level.Hostile
           {
-            True, False ->
+            True -> Error(Nil)
+            False ->
               Ok(
                 "quest "
                 <> int.to_string(row.id)
-                <> "'s type 2 row "
-                <> int.to_string(reward.id)
-                <> " gives its faction nothing",
+                <> " gives faction "
+                <> int.to_string(gain.faction2_id)
+                <> " to base "
+                <> int.to_string(base)
+                <> " at level "
+                <> int.to_string(level),
               )
-            _, _ -> Error(Nil)
           }
-        }),
-      ])
-    })
-  assert problems == []
-    as "every reputation reward names a Faction2 row and every type 2 row gives its faction"
+        })
+      },
+    )
+  assert hidden_gains == []
+    as "a column reward is given only for a faction the client lists, at level 3 or higher"
+  assert named_problems == []
+    as "no column names a faction the client hides, and no reward names a player faction"
 }
 
 /// `0x140787760` reads the standing the player's reputation lookup holds, which has only what the
 /// 0x25E list sent (a saved standing) or a 0x1A5 change added (a gain); for any other faction it
-/// falls back to the relationship. So `held` answers a standing only for those, and `standing`
-/// keeps answering the start value 0 for the rest (the turn-in adds a gain to it).
+/// falls back to the relationship. So `held` answers a standing only for those.
 pub fn held_answers_only_a_sent_standing_test() -> Nil {
   use <- owned_test.run(10_000)
   let loaded =
@@ -565,9 +734,6 @@ pub fn held_answers_only_a_sent_standing_test() -> Nil {
   assert reputation_standing.held(standings: loaded, faction2_id: 609)
     == Error(Nil)
     as "a faction the list did not send is not held"
-  assert reputation_standing.standing(standings: loaded, faction2_id: 609)
-    == reputation_standing.start_value
-    as "the turn-in still adds a gain to the start value"
   let gained =
     reputation_standing.gained(standings: loaded, gains: [
       Gain(faction2_id: 609, amount: 94, after: 94.0),
@@ -732,4 +898,278 @@ pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
     as "after the turn-in gave 609 2500 the same accept is taken"
   assert driver.warnings(outs) == []
     as "the accept the client's check passes logs nothing"
+}
+
+pub fn a_first_gain_starts_from_the_relationship_threshold_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // FactionStandingTo (`0x140787690`) on the fixture's Faction2 and Faction2Relationship rows:
+  // the threshold (`0x1407a2950`) of the first relationship level between the base faction and
+  // the target or its parents; else 32000 for the faction itself; else 0.
+  use tables <- support.with_changes(changes: [])
+  let levels = faction_level.build(tables:)
+  let cases = [
+    #(
+      "166 and 1150: the relationship is on 1150's parent, level 10",
+      166,
+      1150,
+      32_000.0,
+    ),
+    #("167 and 786: level 8", 167, 786, 8000.0),
+    #("167 and 838: level 6", 167, 838, 2000.0),
+    #("166 and 260: level 0", 166, 260, -32_000.0),
+    #("166 and 838: no relationship, level 5", 166, 838, 0.0),
+    #("166 and 754: level 5", 166, 754, 0.0),
+    #("a faction against itself: level 10 (166)", 166, 166, 32_000.0),
+    #("a faction against itself: level 10 (167)", 167, 167, 32_000.0),
+    #(
+      "a faction with no Faction2 row (16383) has no entry: 0",
+      167,
+      16_383,
+      0.0,
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(why, base, faction, expected) = row
+    assert faction_level.start_standing(levels:, from: base, to: faction)
+      == expected
+      as why
+  })
+}
+
+pub fn a_first_turn_in_saves_start_plus_gain_and_sends_only_the_gain_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 5026 for an Exile names factions 905 and 786 (conLevel 23: 266, difficulty multiplier
+  // 0.5: 133 each). 905 starts at 0 and 786 at 8000 (level 8). `0x1403cae70` stores the start
+  // plus the delta and the 0x1A5 carries the delta only.
+  use tables <- support.with_changes(changes: [support.receiving(5026)])
+  let scene = as_base(support.scene(quest_id: 5026), base: 167)
+  let #(turn_in, _) = support.asked(scene:, tables:)
+  assert reputation_standing.saved(gains: turn_in.gains)
+    == [
+      HeldReputation(faction2_id: 905, value: 133.0),
+      HeldReputation(faction2_id: 786, value: 8133.0),
+    ]
+    as "the store is asked to save the start plus the gain"
+  assert changes_sent(effects: after_saving(scene:, tables:))
+    == [
+      #(905, float32.to_bits(value: 133.0)),
+      #(786, float32.to_bits(value: 133.0)),
+    ]
+    as "opcode.0x1a5 carries the gain, 133.0, and not the new total, for each faction"
+}
+
+pub fn the_login_list_holds_the_standing_the_client_showed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `0x1403cab70` stores the 0x25E list's float as it is sent, so the list the next login sends
+  // must hold the standing the first gain left the client with: 8000 + 133 for 786.
+  use tables <- support.with_changes(changes: [support.receiving(5026)])
+  let scene = as_base(support.scene(quest_id: 5026), base: 167)
+  let #(turn_in, _) = support.asked(scene:, tables:)
+  let at_login =
+    reputation_standing.from_held(held: reputation_standing.saved(
+      gains: turn_in.gains,
+    ))
+  assert reputation_standing.list_of(standings: at_login).reputations
+    == [
+      Reputation(faction_id: 786, value: float32.to_bits(value: 8133.0)),
+      Reputation(faction_id: 905, value: float32.to_bits(value: 133.0)),
+    ]
+    as "opcode.0x25e: the login list holds the totals the client showed after the gains"
+  assert reputation_standing.list_of(standings: reputation_standing.gained(
+      standings: reputation_standing.none(),
+      gains: turn_in.gains,
+    ))
+    == reputation_standing.list_of(standings: at_login)
+    as "the list of the session that gained them is the list of the next login"
+}
+
+pub fn the_level_after_a_first_gain_matches_the_clients_ladder_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // ReputationToLevel (`0x1407a2a00`) reads 8000 and above as level 8, and a standing above
+  // -32000 as level 1: -32000 is level 0 and -31900 (-32000 + 100) is level 1.
+  use tables <- support.with_changes(changes: [])
+  let levels = faction_level.build(tables:)
+  let level_after = fn(base, faction, gain) {
+    faction_level.of_reputation(reputation: float32.sum(
+      left: faction_level.start_standing(levels:, from: base, to: faction),
+      right: gain,
+    ))
+  }
+  assert level_after(167, 786, 200.0) == 8 as "8000 + 200 is level 8, Popular"
+  assert level_after(166, 786, 0.0) == 0 as "the start -32000 alone is level 0"
+  assert level_after(166, 786, 100.0) == 1
+    as "-32000 + 100 = -31900 is level 1: only -32000 and below is level 0"
+}
+
+pub fn a_column_reward_is_given_only_when_the_client_lists_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // 0x140665c80 lists a column reward only when the player's level toward the faction is 3 or
+  // higher (`0x140787830`: not Hostile). The server gives what the client lists, a marked guess.
+  // The level is the held standing's, else the start standing's (the relationship's level).
+  let cases = [
+    #("quest 1804 for a Dominion: 919 only", 1804, 166, [], [#(919, 333)]),
+    #("quest 1804 for an Exile: 905 only", 1804, 167, [], [#(905, 333)]),
+    #("quest 5026 for an Exile: 905 and 786", 5026, 167, [], [
+      #(905, 133),
+      #(786, 133),
+    ]),
+    #("quest 7173 for a Dominion: 922 only", 7173, 166, [], [#(922, 294)]),
+    #("quest 7173 for an Exile: 909 only", 7173, 167, [], [#(909, 294)]),
+    #(
+      "a held standing of 0 with 919 lists it for an Exile, whose relationship level hides it",
+      1804,
+      167,
+      [HeldReputation(faction2_id: 919, value: 0.0)],
+      [#(919, 333), #(905, 333)],
+    ),
+    #(
+      "a held standing of -32000 with 905 hides it for an Exile, whose relationship level lists it",
+      1804,
+      167,
+      [HeldReputation(faction2_id: 905, value: -32_000.0)],
+      [],
+    ),
+    #(
+      "a held -8000 is level 2 and hides it",
+      1804,
+      167,
+      [HeldReputation(faction2_id: 905, value: -8000.0)],
+      [],
+    ),
+    #(
+      "a held -7999 is level 3 and lists it",
+      1804,
+      167,
+      [HeldReputation(faction2_id: 905, value: -7999.0)],
+      [#(905, 333)],
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(why, quest_id, base, reputations, expected) = row
+    let scene =
+      support.Scene(..as_base(support.scene(quest_id:), base:), reputations:)
+    assert pairs(gains: gained_in(scene:, changes: [])) == expected as why
+  })
+}
+
+pub fn a_type_2_row_is_given_without_the_level_check_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `0x140665c80` lists a type 2 row for a faction with a Faction2 row and tests no level. Quest
+  // 6241's row is faction 1135 for 1, and 1135 stands at level 0 toward both player factions,
+  // which start it at -32000.
+  [166, 167]
+  |> list.each(fn(base) {
+    let gains =
+      gained_in(
+        scene: as_base(support.scene(quest_id: 6241), base:),
+        changes: [],
+      )
+    assert list.find(gains, fn(gain) { gain.faction2_id == 1135 })
+      == Ok(Gain(faction2_id: 1135, amount: 1, after: -31_999.0))
+      as { "a level 0 faction's row is given for base " <> int.to_string(base) }
+  })
+}
+
+pub fn a_gain_for_the_players_own_base_faction_is_not_stored_or_sent_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // 0x1403cae70 drops a change for the player's own base faction (unit word 0x110). Quest 1808's
+  // type 2 row 3075 is changed to name each player faction in turn.
+  let naming = fn(faction) {
+    [#("Quest2Reward", 3075, [#("objectId", Integer(faction))])]
+  }
+  let cases = [#(167, 167, 166), #(166, 166, 167)]
+  list.each(cases, fn(row) {
+    let #(base, own, other) = row
+    let scene = as_base(support.scene(quest_id: 1808), base:)
+    use tables <- support.with_changes(changes: [
+      support.receiving(1808),
+      ..naming(own)
+    ])
+    let #(turn_in, _) = support.asked(scene:, tables:)
+    assert turn_in.gains == []
+      as "a gain for the base faction is neither stored nor sent"
+    assert changes_sent(effects: after_saving(scene:, tables:)) == []
+      as "no 0x1A5 is sent for it"
+    use tables <- support.with_changes(changes: [
+      support.receiving(1808),
+      ..naming(other)
+    ])
+    let #(turn_in, _) = support.asked(scene:, tables:)
+    assert pairs(gains: turn_in.gains) == [#(other, 200)]
+      as "the other player faction is an ordinary faction and is given"
+  })
+}
+
+pub fn a_flags_bit_0_faction_is_stored_and_sent_and_shown_nowhere_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 4046's type 2 row names faction 703, whose Faction2 flags have bit 0. 0x1403cae70 has
+  // no flags test, so a change for it is stored on its start standing and the client keeps it;
+  // 0x140616130's reputation window lists no faction with bit 0, so the player sees it nowhere.
+  // The fixture's relationship row 1385 (703 and 166, level 5) is changed to level 9, so the
+  // faction starts at 16000 for a Dominion and the start is part of what is stored.
+  use tables <- support.with_changes(changes: [
+    support.receiving(4046),
+    #("Faction2Relationship", 1385, [#("factionLevel", Integer(9))]),
+  ])
+  let scene = as_base(support.scene(quest_id: 4046), base: 166)
+  let #(turn_in, _) = support.asked(scene:, tables:)
+  assert list.find(turn_in.gains, fn(gain) { gain.faction2_id == 703 })
+    == Ok(Gain(faction2_id: 703, amount: 100, after: 16_100.0))
+    as "the faction with flags bit 0 is given and stored on its start"
+  assert list.contains(
+    list.map(changes_sent(effects: after_saving(scene:, tables:)), fn(change) {
+      change.0
+    }),
+    703,
+  )
+    as "and its change is sent"
+}
+
+pub fn the_accept_check_reads_the_same_start_standing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quests 3721, 3724 and 3725 each need faction 609 at level 6 or above. The accept check reads
+  // the level of a character that holds no standing from the relationship, and the first gain
+  // starts from that relationship's threshold: the two must name one level.
+  use tables <- support.with_changes(changes: [])
+  let levels = faction_level.build(tables:)
+  list.each([3721, 3724, 3725], fn(quest_id) {
+    let assert Ok(row) = quest2.get(tables:, id: id.Quest2Id(quest_id))
+      as "the fixture holds the quest"
+    assert row.faction_id_preq0 == 609
+      || row.faction_id_preq01 == 609
+      || row.faction_id_preq02 == 609
+      as "the quest needs faction 609"
+    list.each([166, 167], fn(base) {
+      assert faction_level.level_with(
+          levels:,
+          held: fn(_) { Error(Nil) },
+          from: base,
+          to: 609,
+        )
+        == faction_level.of_reputation(reputation: faction_level.start_standing(
+          levels:,
+          from: base,
+          to: 609,
+        ))
+        as "the start standing makes the level the accept check reads"
+    })
+  })
+}
+
+pub fn the_coverage_measure_lists_the_override_pair_and_code_8_as_gaps_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let entries = gaps.registry()
+  assert gaps.breaches(entries) == []
+    as "no entry is blank, repeated or holds a change-log word"
+  let text = string.join(list.map(entries, fn(entry) { entry.missing }), "\n")
+  list.each(
+    [
+      "0x8d7", "0x885", "condition code 8", "0x1a9", "no limit", "base faction",
+      "saved row",
+    ],
+    fn(words) {
+      assert string.contains(text, words) as { "the registry names " <> words }
+    },
+  )
 }

@@ -698,7 +698,13 @@ fn rewarded(
     quest_account_currency_reward.rewarded(tables:, given:)
     |> quest_account_currency_reward.joined(essence: essence.changes)
   let reputation =
-    reputation_standing.rewarded(tables:, row:, given:, standings:)
+    reputation_standing.rewarded(
+      tables:,
+      row:,
+      given:,
+      standings:,
+      base_faction: asker.factions.base,
+    )
   let tradeskill_rewards =
     quest_tradeskill_reward.rewarded(tables:, given:, book: tradeskills)
   Ok(#(

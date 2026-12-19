@@ -110,7 +110,9 @@ pub fn rewarded(
   row row: Quest2,
   given given: List(Quest2Reward),
   standings standings: Standings,
+  base_faction base_faction: Int,
 ) -> Rewarded {
+  let _ = base_faction
   let amounts =
     list.append(
       list.filter_map(given, fn(reward) {
