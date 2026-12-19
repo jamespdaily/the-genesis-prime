@@ -2,8 +2,10 @@
 //// (`genesis_prime/shared/quest/prerequisite`), built as the client's table holds them.
 
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
+import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/id.{
-  type Spell4BaseId, Item2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
+  type PrerequisiteId, type Spell4BaseId, Item2Id, PrerequisiteId, Spell4BaseId,
+  Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -25,6 +27,8 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None}
+import gleam/result
+import gleam/set
 import support/fixture_tables
 import support/quest_support
 
@@ -339,6 +343,8 @@ pub fn no_lookups() -> prerequisite.Lookups {
     tiers: no_tiers(),
     groups: no_groups(),
     locations: no_locations(),
+    ramps: fn(_) { Error(Nil) },
+    dye_entries: fn(_) { Error(Nil) },
   )
 }
 
@@ -362,8 +368,114 @@ fn load_all(
       locations: fn(wanted) {
         list.find(locations, fn(location) { location.id == wanted })
       },
+      ramps: fn(_) { Error(Nil) },
+      dye_entries: fn(_) { Error(Nil) },
     ),
   )
+}
+
+/// A DyeColorRamp row: its id and its prerequisiteId, the rest 0 (the rule reads only these two
+/// columns, `0x1403c16e0`).
+pub fn ramp_row(
+  id id: Int,
+  prerequisite_id prerequisite_id: Int,
+) -> dye_color_ramp.DyeColorRamp {
+  dye_color_ramp.DyeColorRamp(
+    id:,
+    flags: 0,
+    localized_text_id_name: 0,
+    ramp_index: 0,
+    cost_multiplier: 0.0,
+    component_map_enum: 0,
+    prerequisite_id:,
+  )
+}
+
+/// Five DyeColorRamp rows of the client's table (`DyeColorRamp.txt`: ramps 2, 357 and 362 name
+/// no prerequisite; 355 names Prerequisite 39265 and 371 names 39251).
+pub fn planted_ramps() -> List(dye_color_ramp.DyeColorRamp) {
+  [
+    ramp_row(id: 2, prerequisite_id: 0),
+    ramp_row(id: 357, prerequisite_id: 0),
+    ramp_row(id: 362, prerequisite_id: 0),
+    ramp_row(id: 355, prerequisite_id: 39_265),
+    ramp_row(id: 371, prerequisite_id: 39_251),
+  ]
+}
+
+/// The GenericUnlockEntry ids of type 1 for those ramps, as (ramp id, entry id): the entry whose
+/// unlockObject is the ramp (`GenericUnlockEntry.txt`: entry 101 unlocks ramp 2, 63 ramp 357,
+/// 24 ramp 362, 98 ramp 355 and 84 ramp 371).
+pub fn planted_dye_entries() -> List(#(Int, Int)) {
+  [#(2, 101), #(357, 63), #(362, 24), #(355, 98), #(371, 84)]
+}
+
+/// The prerequisite with this id as `load` makes it from rows held in memory, whose type 245
+/// conditions find these DyeColorRamp rows and these entries (ramp id, entry id).
+pub fn load_with_dyes(
+  id id: Int,
+  rows rows: List(prerequisite_table.Prerequisite),
+  ramps ramps: List(dye_color_ramp.DyeColorRamp),
+  entries entries: List(#(Int, Int)),
+) -> Result(Prerequisite, prerequisite.LoadError) {
+  prerequisite.load(
+    id: PrerequisiteId(id),
+    lookups: prerequisite.Lookups(
+      ..no_lookups(),
+      rows: fn(wanted: PrerequisiteId) {
+        list.find(rows, fn(row) { row.id == wanted.value })
+      },
+      ramps: fn(wanted) { list.find(ramps, fn(ramp) { ramp.id == wanted }) },
+      dye_entries: fn(wanted) {
+        list.find(entries, fn(entry) { entry.0 == wanted })
+        |> result.map(fn(entry) { entry.1 })
+      },
+    ),
+  )
+}
+
+/// A prerequisite of one condition, as (type, comparison, objectId, value), on the planted ramps,
+/// entries and ramp prerequisites.
+pub fn dye_single(condition condition: #(Int, Int, Int, Int)) -> Prerequisite {
+  let assert Ok(loaded) =
+    load_with_dyes(
+      id: 1,
+      rows: [
+        row(id: 1, flags: 0, conditions: [condition]),
+        ..planted_ramp_prerequisites()
+      ],
+      ramps: planted_ramps(),
+      entries: planted_dye_entries(),
+    )
+    as "the planted dye rows load"
+  loaded
+}
+
+/// The subject whose checker holds exactly these GenericUnlockEntry ids, and the items the
+/// subject's checker held before, if it had one.
+pub fn unlocking(
+  subject subject: Subject,
+  entries entries: List(Int),
+) -> Subject {
+  Subject(
+    ..subject,
+    checker: option.Some(
+      Checker(
+        ..option.unwrap(subject.checker, empty_checker()),
+        generic_unlocks: option.Some(set.from_list(entries)),
+      ),
+    ),
+  )
+}
+
+/// The planted rows of the two prerequisites the ramps 355 and 371 name: one type 270
+/// condition of comparison 4 each, with the values the client's rows hold (`table_rows --
+/// Prerequisite 39265 39251`: 210000 and 18000).
+pub fn planted_ramp_prerequisites() -> List(prerequisite_table.Prerequisite) {
+  [
+    row(id: 39_265, flags: 0, conditions: [#(270, 4, 0, 210_000)]),
+    row(id: 39_251, flags: 0, conditions: [#(270, 4, 0, 18_000)]),
+  ]
 }
 
 /// The same, which must load.
@@ -544,6 +656,7 @@ pub fn checker(
     tradeskill_tiers: dict.new(),
     bar: None,
     achievements: None,
+    generic_unlocks: None,
     materials: [],
   )
 }
@@ -828,4 +941,56 @@ pub fn every_builder() -> List(#(String, Subject)) {
       ),
     ),
   ]
+}
+
+/// Every subject the rule can be asked about: each builder's, and one that holds no unit and
+/// no checker.
+pub fn every_subject() -> List(#(String, Subject)) {
+  [
+    #(
+      "a subject with no unit and no checker",
+      holding(held: [], second_unit: option.None),
+    ),
+    ..every_builder()
+  ]
+}
+
+/// Asserts the verdict of a one-condition prerequisite on every subject of `every_subject`;
+/// `why` ends the failure message.
+pub fn check_each_subject(
+  condition condition: #(Int, Int, Int, Int),
+  expected expected: prerequisite.Verdict,
+  why why: String,
+) -> Nil {
+  list.each(every_subject(), fn(builder) {
+    let #(name, subject) = builder
+    assert verdict(condition:, subject:) == expected
+      as {
+        "type "
+        <> int.to_string(condition.0)
+        <> " on "
+        <> name
+        <> ", comparison "
+        <> int.to_string(condition.1)
+        <> ", objectId "
+        <> int.to_string(condition.2)
+        <> ", value "
+        <> int.to_string(condition.3)
+        <> ": "
+        <> why
+      }
+  })
+}
+
+/// The Prerequisite row of the client's tables, which must load.
+pub fn gate_of(tables tables: table_store.Tables, id id: Int) -> Prerequisite {
+  let assert Ok(gate) = from_tables(tables:, row: id)
+    as "the client's Prerequisite row loads"
+  gate
+}
+
+/// A subject that holds no effect and is checked by a player holding nothing.
+pub fn empty_handed_caster() -> Subject {
+  holding(held: [], second_unit: option.None)
+  |> checked_by(items: [], book: [], world_difficulty: 0)
 }

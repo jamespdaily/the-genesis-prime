@@ -7,7 +7,8 @@
 import data/world/terrain_support
 import genesis_prime/data/content/manifest
 import genesis_prime/data/content/refusal.{Refusal, RowId}
-import genesis_prime/data/table/id.{WorldLocation2Id}
+import genesis_prime/data/table/id.{WorldId, WorldLocation2Id}
+import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/terrain
 import genesis_prime/map/objective_spawn
@@ -20,6 +21,7 @@ import gleam/int
 import gleam/list
 import gleam/string
 import shared/creature/spawn_support
+import simplifile
 import support/character_tables
 import support/collect_placement_support as collect
 import support/content_support
@@ -293,4 +295,110 @@ pub fn every_receiver_circle_that_stands_has_its_ground_square_read_or_a_stated_
     string.contains(entry.missing, "no ground file")
   })
     as "the gaps name the circles with no ground file"
+}
+
+pub fn the_ground_read_includes_the_new_circles_squares_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // The circles of the talk and use objectives 7721 (WorldLocation2 16042, world 51) and 8788
+  // (19961, world 1387). Only World 3460 holds a stored row, at (0, 0), so neither world holds
+  // a spawn and neither square is needed: both are asked of the reader.
+  let rows = collect.holding_spawns_in(tables:, worlds: [3460])
+  let square_of = fn(circle_id) {
+    let assert Ok(circle) =
+      world_location2.get(tables:, id: WorldLocation2Id(circle_id))
+      as "the fixture holds the circle"
+    let assert Ok(square) =
+      terrain.square_of(x: circle.position0, z: circle.position2)
+      as "the circle is in a ground square"
+    #(circle.world_id, square.0 * 128 + square.1)
+  }
+  let has_square = fn(grounds: dict.Dict(Int, terrain.Ground), circle_id) {
+    let #(world_id, key) = square_of(circle_id)
+    let assert Ok(ground) = dict.get(grounds, world_id)
+      as "the world has a ground"
+    dict.has_key(ground.areas, key)
+  }
+  let assert Ok(grounds) =
+    content_terrain.grounds(tables:, rows:, read: terrain_support.flat_reader())
+    as "the ground reads"
+  assert has_square(grounds, 16_042)
+    as "world 51, which holds no stored spawn, has the square of circle 16042"
+  assert has_square(grounds, 19_961)
+    as "world 1387, which holds no stored spawn, has the square of circle 19961"
+  // A square with no file is no refusal.
+  let #(_, dropped) = square_of(19_961)
+  let assert Ok(without) =
+    content_terrain.grounds(
+      tables:,
+      rows:,
+      read: terrain_support.flat_reader_without(dropped: [
+        #(dropped / 128, dropped % 128),
+      ]),
+    )
+    as "a circle's missing ground file does not refuse the load"
+  assert !has_square(without, 19_961) as "the circle with no file has no square"
+  assert has_square(without, 16_042) as "the other circle keeps its square"
+  // An asset that cannot be read is no refusal for a world that holds no spawn: its ground
+  // is empty.
+  let assert Ok(world_1387) = world.get(tables:, id: WorldId(1387))
+    as "the fixture holds World 1387"
+  let flat = terrain_support.flat_reader()
+  let unreadable = fn(asset, squares) {
+    case asset == content_terrain.asset(world: world_1387) {
+      True ->
+        Error(content_terrain.FolderUnreadable(
+          folder: asset,
+          reason: simplifile.Enoent,
+        ))
+      False -> flat(asset, squares)
+    }
+  }
+  let assert Ok(partial) =
+    content_terrain.grounds(tables:, rows:, read: unreadable)
+    as "an unreadable asset of a world with no stored spawn does not refuse the load"
+  let assert Ok(empty) = dict.get(partial, 1387) as "the world has a ground"
+  assert dict.is_empty(empty.areas) as "an empty one"
+}
+
+pub fn a_circle_world_whose_asset_fails_to_read_for_any_reason_but_a_missing_folder_refuses_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // World 1387 holds circles and no stored spawn (as in the test above), so only its circles
+  // ask for ground. A folder that does not exist is the asset's extractor not having run for
+  // it, and its ground is empty; any other failure to read is a fault the load reports.
+  let rows = collect.holding_spawns_in(tables:, worlds: [3460])
+  let assert Ok(world_1387) = world.get(tables:, id: WorldId(1387))
+    as "the fixture holds World 1387"
+  let flat = terrain_support.flat_reader()
+  let failing = fn(error) {
+    fn(asset, squares) {
+      case asset == content_terrain.asset(world: world_1387) {
+        True -> Error(error)
+        False -> flat(asset, squares)
+      }
+    }
+  }
+  let asset = content_terrain.asset(world: world_1387)
+  list.each(
+    [
+      content_terrain.FolderUnreadable(folder: asset, reason: simplifile.Eacces),
+      content_terrain.FileUnreadable(
+        file: asset <> "/0000.heights",
+        reason: simplifile.Eio,
+      ),
+      content_terrain.NotAnAreaName(file: asset <> "/zz.heights"),
+      content_terrain.NotAGroundFile(file: asset <> "/0000.heights"),
+    ],
+    fn(error) {
+      let assert Error(refusals) =
+        content_terrain.grounds(tables:, rows:, read: failing(error))
+        as "a read failure other than a missing folder refuses the load"
+      assert list.any(refusals, fn(refusal) {
+        refusal.row == RowId(1387)
+        && string.contains(refusal.rule, content_terrain.describe_read(error:))
+      })
+        as "the refusal names the world and the failure"
+    },
+  )
 }

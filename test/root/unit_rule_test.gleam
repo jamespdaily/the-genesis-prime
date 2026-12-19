@@ -137,6 +137,7 @@ fn start(
     seed: <<1, 2, 3, 4>>,
     stay: 1,
     schematics: set.new(),
+    generic_unlocks: set.new(),
   )
 }
 

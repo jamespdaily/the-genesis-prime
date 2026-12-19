@@ -38,6 +38,7 @@ import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/customization_parameter
 import genesis_prime/data/table/customization_parameter_map
 import genesis_prime/data/table/daily_login_reward
+import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/eldan_augmentation_category
 import genesis_prime/data/table/episode
@@ -75,6 +76,8 @@ import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/periodic_quest_group
+import genesis_prime/data/table/periodic_quest_set
+import genesis_prime/data/table/periodic_quest_set_category
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/quest2
@@ -224,6 +227,9 @@ import genesis_prime/root/table_loader/requirement
 /// - TradeskillTier: the tradeskill and tier a type 19 prerequisite compares (genesis_prime/shared/quest/prerequisite).
 /// - Episode, EpisodeQuest and PeriodicQuestGroup, with Quest2 and GameFormula: whether
 ///   a player may accept a quest (genesis_prime/character/quest/quest).
+/// - PeriodicQuestSet and PeriodicQuestSetCategory, with PeriodicQuestGroup and Quest2: the
+///   sets, groups and quests the client's draw offers at a reset time
+///   (genesis_prime/shared/quest/periodic_offers).
 /// - PathEpisode, with PathMission and WorldZone: the path episode of a zone and the missions
 ///   the path log lists (genesis_prime/shared/player/path_log).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
@@ -236,6 +242,9 @@ import genesis_prime/root/table_loader/requirement
 ///   it (genesis_prime/character/daily_login).
 /// - GenericUnlockSet and GenericUnlockEntry, with Item2: the entries an item's set gives the
 ///   account when the item is used (genesis_prime/character/generic_unlock).
+/// - DyeColorRamp, with GenericUnlockEntry and Prerequisite: the unlock entry of each dye and the
+///   prerequisite a ramp names, which a type 245 prerequisite condition reads
+///   (genesis_prime/shared/quest/prerequisite).
 /// - RewardRotationContent: the contents of type 2 the rotation lists an essence under
 ///   (genesis_prime/character/reward/reward_rotation).
 /// - RewardRotationEssence: the account currencies a quest reward of rotation essence may give and
@@ -293,6 +302,7 @@ pub fn entries() -> List(store.Entry) {
     customization_parameter.entry(),
     customization_parameter_map.entry(),
     daily_login_reward.entry(),
+    dye_color_ramp.entry(),
     eldan_augmentation.entry(),
     eldan_augmentation_category.entry(),
     episode.entry(),
@@ -329,6 +339,8 @@ pub fn entries() -> List(store.Entry) {
     path_mission.entry(),
     path_soldier_activate.entry(),
     periodic_quest_group.entry(),
+    periodic_quest_set.entry(),
+    periodic_quest_set_category.entry(),
     positional_requirement.entry(),
     prerequisite.entry(),
     quest2.entry(),

@@ -38,7 +38,8 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, type Quests, type Revisions, BarsChanged, GearChanged,
-  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, Revisions, TitleChanged,
+  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, Revisions,
+  TitleChanged,
 }
 import gleam/int
 import gleam/list
@@ -53,6 +54,9 @@ pub type Copies {
     items: List(HeldItem),
     /// The recipes the character holds (TradeskillSchematic2 ids), as its last items copy said.
     schematics: Set(Int),
+    /// The GenericUnlockEntry ids the account holds, as its last items copy said: what a
+    /// prerequisite of type 245 reads.
+    generic_unlocks: Set(Int),
     gear: Gear,
     /// The player's path (0 to 3) as the character's last path copy said, or as it was loaded.
     path: Int,
@@ -101,6 +105,7 @@ pub fn entering(
   quests quests: Quests,
   items items: List(HeldItem),
   schematics schematics: Set(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   gear gear: Gear,
   path path: Int,
   answered answered: Int,
@@ -111,6 +116,7 @@ pub fn entering(
     quests:,
     items:,
     schematics:,
+    generic_unlocks:,
     gear:,
     path:,
     revisions:,
@@ -180,9 +186,9 @@ pub fn take(
             ),
             change:,
           )
-        ItemsChanged(items:, answered:, schematics:) ->
+        ItemsChanged(items:, answered:, schematics:, generic_unlocks:) ->
           items_taken(
-            copies: Copies(..copies, schematics:, revisions:),
+            copies: Copies(..copies, schematics:, generic_unlocks:, revisions:),
             items:,
             answered:,
           )
@@ -192,7 +198,8 @@ pub fn take(
           applied(copies: Copies(..copies, quests:, revisions:), change:)
         PathChanged(path:) ->
           applied(copies: Copies(..copies, path:, revisions:), change:)
-        TitleChanged(..) -> applied(copies: Copies(..copies, revisions:), change:)
+        TitleChanged(..) ->
+          applied(copies: Copies(..copies, revisions:), change:)
       }
     }
   }
@@ -251,7 +258,12 @@ fn items_taken(
   let copies = Copies(..before, items: final, unconfirmed: remaining, answered:)
   Applied(
     copies:,
-    change: ItemsChanged(items:, answered:, schematics: copies.schematics),
+    change: ItemsChanged(
+      items:,
+      answered:,
+      schematics: copies.schematics,
+      generic_unlocks: copies.generic_unlocks,
+    ),
     corrections:,
   )
 }

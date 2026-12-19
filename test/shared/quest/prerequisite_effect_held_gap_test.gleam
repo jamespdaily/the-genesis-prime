@@ -1,9 +1,10 @@
-//// The picture of what the server leaves undone for prerequisite types 102 and 117
+//// The picture of what the server leaves undone for prerequisite types 102, 117 and 123
 //// (`prerequisite.gaps`): the coverage measure prints it, so it must name what a reader
 //// needs to know about whose effect list type 102 reads and which effects the list holds, and
-//// that the server holds no public event for type 117.
+//// that the server holds no public event for types 117, 118 and 123.
 
 import genesis_prime/data/gap
+import genesis_prime/shared/column_reading.{Reads}
 import genesis_prime/shared/quest/prerequisite
 import gleam/list
 import gleam/string
@@ -69,4 +70,49 @@ pub fn the_picture_names_the_117_gap_as_no_public_event_ever_active_test() -> Ni
       as "the sentence states the gap with no word of time"
   })
   assert !string.contains(missing, "#") as "the sentence names no issue"
+}
+
+pub fn type_123_reads_and_its_gap_is_listed_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("gaps")
+  assert prerequisite.prerequisite_type_reading(prerequisite_type: 123) == Reads
+    as "type 123 is decoded, so it reads and leaves no question open"
+  // Types 117, 118 and 123 are one gap: the one state, the public events the server does not
+  // hold, answers all three.
+  let entries =
+    list.filter(prerequisite.gaps(), fn(entry) {
+      let gap.Entry(missing:, ..) = entry
+      string.contains(missing, "type 123")
+    })
+  let assert [gap.Entry(area:, missing:)] = entries
+    as "one entry names type 123"
+  assert area == "Prerequisites"
+  list.each(
+    [
+      #("types 117, 118 and 123", "it names the three types that share the gap"),
+      #(
+        "the server holds no public event",
+        "it names what the server does not hold",
+      ),
+      #("type 117", "it says what type 117 gives"),
+      #("type 118", "it says what type 118 gives"),
+      #("counts 0", "it says every objective counts 0 for type 123"),
+    ],
+    fn(word) {
+      let #(text, why) = word
+      assert string.contains(missing, text) as why
+    },
+  )
+  list.each(["now", "yet", "no longer", "used to", "so far", "still"], fn(word) {
+    assert !list.contains(string.split(string.lowercase(missing), " "), word)
+      as "the sentence states the gap with no word of time"
+  })
+  assert !string.contains(missing, "#") as "the sentence names no issue"
+  let naming_118 =
+    list.filter(prerequisite.gaps(), fn(entry) {
+      let gap.Entry(missing:, ..) = entry
+      string.contains(missing, "type 118")
+    })
+  assert list.length(naming_118) == 1
+    as "no separate entry names type 118: the shared one holds it"
 }

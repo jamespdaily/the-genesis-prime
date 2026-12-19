@@ -89,6 +89,9 @@ pub type UnitStart {
     quests: Quests,
     items: List(HeldItem),
     schematics: Set(Int),
+    /// The GenericUnlockEntry ids the account holds as the character holds them at the start: the
+    /// unit's own copy of them follows each items copy (`ItemsChanged`).
+    generic_unlocks: Set(Int),
     gear: Gear,
     /// The character's path (0 to 3) as the store holds it at the start: the unit's own copy of it
     /// follows a change in the path window (`PathKind`).

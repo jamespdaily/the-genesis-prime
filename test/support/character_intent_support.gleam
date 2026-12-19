@@ -13,6 +13,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/quest_abandon
+import genesis_prime/data/message/quest_mention
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn} as quest_turn_in_message
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase} as vendor_purchase_message
@@ -116,6 +117,14 @@ pub fn quest_abandon_of(quest_id quest_id: Int) -> character.Intent {
     quest_abandon.encode(quest_abandon.QuestAbandon(quest_id:))
     as "a quest id of 15 bits fits"
   decoded(message_id: quest_abandon.message_id, body:)
+}
+
+/// The mention of quest `quest_id`, as the client's 0x0360 with the mention bit set.
+pub fn quest_mention_of(quest_id quest_id: Int) -> character.Intent {
+  let assert Ok(body) =
+    quest_mention.encode(quest_mention.QuestMention(quest_id:, mentioned: 1))
+    as "a quest id of 15 bits fits"
+  decoded(message_id: quest_mention.message_id, body:)
 }
 
 /// The turn-in of quest `quest_id` with no reward choice, as the client's 0x035D.

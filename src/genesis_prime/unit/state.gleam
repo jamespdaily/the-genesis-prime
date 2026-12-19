@@ -201,6 +201,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
       quests: start.quests,
       items: start.items,
       schematics: start.schematics,
+      generic_unlocks: start.generic_unlocks,
       gear: start.gear,
       path: start.path,
       answered: 0,

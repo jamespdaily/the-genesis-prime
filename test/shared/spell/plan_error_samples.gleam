@@ -226,6 +226,7 @@ pub fn samples() -> List(Sample) {
     ),
     Sample(spell_plan.AreaNotBuilt(1, "an area"), True, Unbuilt),
     Sample(spell_plan.NoRow("Spell4", 1), False, Structure),
+    Sample(spell_plan.NoDyeUnlockEntry(357), False, Structure),
     Sample(spell_plan.ModifierPropertyHasNoRow(1, 2, 3), False, Structure),
     Sample(
       spell_plan.ModifierPropertyBeyondClientSlots(1, 2, 197),

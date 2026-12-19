@@ -164,8 +164,8 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
     )
     == [64 * 128 + 63, 64 * 128 + 64]
     as "migration 0008's 27 stored spawns stand at x -9.0 to 84.8 and z 252.1 to 328.7: area row 64, columns 63 and 64 (area_file.cell), the two squares the ground holds"
-  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 0
-    as "a World row with no stored spawn holds an empty ground"
+  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 3
+    as "a World row with no stored spawn holds the ground squares of the circles the talk, use and choice stands name in it, though none of those stands starts"
 }
 
 pub fn the_boss_starts_with_its_chosen_faction_test() -> Nil {
@@ -803,10 +803,10 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   // The migrated database holds the 27 Virtual Defense Daguns of World 3460 and the Coldburrow
   // Xenobreeder of World 426; the load places the creatures of the quest markers in those two
   // worlds that no stored row serves, and every placed row there starts
-  // (`a_database_that_answers_late_is_waited_for_and_loaded_from_test` counts the started).
+  // (`a_database_that_answers_late_is_waited_for_and_loaded_from_test` counts the started); it
+  // places the talk, use and choice stands of other worlds' circles too, which start nowhere.
   // The ids term holds every stored row's id and every placed row's, started or not, so a
-  // quest's used objects of either are kept; because every placed row here starts, the term's
-  // ids from the first placed id up equal the started ones.
+  // quest's used objects of either are kept.
   let database = database_support.new_database(on: database_support.shared())
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil)
@@ -833,8 +833,14 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
       int.compare(a, b)
     })
   }
-  assert above_the_stored(set.to_list(ids)) == above_the_stored(started)
-    as "an id from 1,000,000,000 up in the term is one of the placed rows the two worlds' terms hold, and each of them is there, since every placed row of these worlds starts"
+  let placed_ids = above_the_stored(set.to_list(ids))
+  assert list.all(above_the_stored(started), fn(id) {
+    list.contains(placed_ids, id)
+  })
+    as "each placed row the two worlds' terms hold is in the term"
+  assert [list.length(placed_ids), list.length(above_the_stored(started))]
+    == [101, 86]
+    as "the term holds 101 placed ids, the 86 the two worlds' terms start and the 15 of the talk, use and choice stands at the circles of other worlds, in no term of these two"
   assert above_the_stored(started) != []
     as "the load places rows in the migrated database's worlds"
 }
@@ -1451,12 +1457,12 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   let content = world_content_support.world_content()
   let key = content.key
   let world = content_spawn.world(key:, world_id: 426)
-  assert dict.size(world.by_id) == 471
-    as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 464, the Xenobreeder of migration 0072, and the 6 receivers placed at their circles"
-  assert dict.size(world.objects) == 209
-    as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, and the 2 receivers placed at their circles as static types"
-  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_169
-    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, and the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at"
+  assert dict.size(world.by_id) == 475
+    as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 464, the Xenobreeder of migration 0072, the 6 receivers placed at their circles, and the 4 stands of Creature2 11070, the use step of QuestObjective 4470, at the circles of the talk, use and choice steps"
+  assert dict.size(world.objects) == 212
+    as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, the 2 receivers placed at their circles as static types, and the 3 talk, use and choice stands placed as static types"
+  assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_787
+    as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at, and the 618 more are the talk, use and choice stands at the circles beyond World 3460, with the same rule and none where a stored row of the creature is in the circle's world"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 894
     as "the objectives whose unit counts again: 864 of the unit objectives (types 5, 32, 12 and 23), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest

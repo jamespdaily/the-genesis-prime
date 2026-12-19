@@ -5068,6 +5068,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0757
+name = "communicator_message"
+direction = "server_to_client"
+evidence = "opcode.0x757"
+summary = "a CommunicatorMessages row the client takes only when the row's flags have bit 1: with the check bit set the client runs the row's conditions and shows the call, which for a quest the player has no state of marks it Mentioned and answers 0x0360"
+fields = [
+  { name = "row_id", kind = "unsigned", bits = 15, evidence = "0x14007c0c0", named_by = "opcode.0x757" },
+  { name = "check", kind = "unsigned", bits = 1, evidence = "0x14007c0c0", named_by = "opcode.0x757" },
+]
+
+[[message]]
 id = 0x0186
 name = "taxi_node_unlocked"
 direction = "server_to_client"

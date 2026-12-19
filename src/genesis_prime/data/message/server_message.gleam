@@ -57,6 +57,7 @@ import genesis_prime/data/message/client_control_withdrawn.{
   type ClientControlWithdrawn,
 }
 import genesis_prime/data/message/combat_log.{type CombatLog}
+import genesis_prime/data/message/communicator_message.{type CommunicatorMessage}
 import genesis_prime/data/message/create_character_result.{
   type CreateCharacterResult,
 }
@@ -440,6 +441,7 @@ pub type ServerMessage {
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
+  CommunicatorMessage(message: CommunicatorMessage)
   TaxiNodeUnlocked(message: TaxiNodeUnlocked)
   TaxiNodesUnlocked(message: TaxiNodesUnlocked)
   GroupInvited(message: GroupInvited)
@@ -920,6 +922,13 @@ pub fn decode(
         generic_unlock_result.decode,
         GenericUnlockResult,
       )
+    0x0757 ->
+      decoded(
+        body,
+        message_id,
+        communicator_message.decode,
+        CommunicatorMessage,
+      )
     0x0186 ->
       decoded(body, message_id, taxi_node_unlocked.decode, TaxiNodeUnlocked)
     0x0188 ->
@@ -1157,6 +1166,7 @@ pub fn name(message: ServerMessage) -> String {
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"
+    CommunicatorMessage(..) -> "communicator_message"
     TaxiNodeUnlocked(..) -> "taxi_node_unlocked"
     TaxiNodesUnlocked(..) -> "taxi_nodes_unlocked"
     GroupInvited(..) -> "group_invited"

@@ -103,5 +103,6 @@ pub fn checker_of(
     tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
     bar: None,
     achievements: Some(achievement_book.view(tables:, held: achievements)),
+    generic_unlocks: None,
   )
 }

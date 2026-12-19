@@ -153,6 +153,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/objective.{type ScriptRows}
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_advance
@@ -186,6 +187,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request
+import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -3169,23 +3171,18 @@ fn event_taken(
       let #(state, told) = settled_by(state:, rules:, now:, facts:)
       event_outs(state:, told:)
     }
-    character_message.ZoneChanged(world_zone_id:) -> {
-      let #(chat, effects) =
-        chat.world_zone_reported(
+    character_message.ZoneChanged(world_zone_id:) ->
+      zone_reported(
+        state:,
+        rules:,
+        now:,
+        world_zone_id:,
+        chat_step: chat.world_zone_reported(
           chat: state.chat,
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
-        )
-      let #(state, challenged) =
-        challenge_entered(state:, rules:, now:, world_zone_id:)
-      let #(state, outs) =
-        chat_decided(
-          state: zones_owed_by(state:, rules:, world_zone_id:),
-          chat:,
-          effects:,
-        )
-      #(state, list.append(challenged, outs))
-    }
+        ),
+      )
     // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
     // server stands the player up on death.
     // A claim the map has not answered is dropped with it: its answer gives the chair back.
@@ -3200,23 +3197,18 @@ fn event_taken(
       State(..state, claiming: None),
       [],
     )
-    character_message.TerrainReady(world_zone_id:) -> {
-      let #(chat, effects) =
-        chat.terrain_ready(
+    character_message.TerrainReady(world_zone_id:) ->
+      zone_reported(
+        state:,
+        rules:,
+        now:,
+        world_zone_id:,
+        chat_step: chat.terrain_ready(
           chat: state.chat,
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
-        )
-      let #(state, challenged) =
-        challenge_entered(state:, rules:, now:, world_zone_id:)
-      let #(state, outs) =
-        chat_decided(
-          state: zones_owed_by(state:, rules:, world_zone_id:),
-          chat:,
-          effects:,
-        )
-      #(state, list.append(challenged, outs))
-    }
+        ),
+      )
   }
 }
 
@@ -4115,6 +4107,53 @@ fn achievements_owed_by(
       achievement_earn.names(tables: rules.tables, subject:)
     })
   State(..state, achievements_owed: list.append(state.achievements_owed, named))
+}
+
+/// What a zone report (the 0x63a zone change or the 0xf2 terrain load) does after the chat has
+/// decided its part: the challenge entered, the zones owed, the chat's effects, then the
+/// communicator calls of the zone.
+fn zone_reported(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  world_zone_id world_zone_id: Int,
+  chat_step chat_step: #(chat.Chat, List(chat.Effect)),
+) -> #(State, List(Out)) {
+  let #(chat, effects) = chat_step
+  let #(state, challenged) =
+    challenge_entered(state:, rules:, now:, world_zone_id:)
+  let #(state, outs) =
+    chat_decided(
+      state: zones_owed_by(state:, rules:, world_zone_id:),
+      chat:,
+      effects:,
+    )
+  let #(state, rung) = calls_rung(state:, rules:, world_zone_id:)
+  #(state, list.flatten([challenged, outs, rung]))
+}
+
+/// The communicator calls the server starts for a player who reports a zone: one 0x0757 for
+/// each row that rings in the zone or a zone above it, for a quest the log holds no state of.
+fn calls_rung(
+  state state: State,
+  rules rules: Rules,
+  world_zone_id world_zone_id: Int,
+) -> #(State, List(Out)) {
+  communicator_call.calls_due(
+    tables: rules.tables,
+    log: state.quests,
+    zone_chain: top_zone.chain_or_zone(tables: rules.tables, world_zone_id:),
+  )
+  |> list.map(fn(row_id) {
+    frame.Frame(
+      message_id: communicator_message.message_id,
+      body: bit_stream.must(
+        CommunicatorMessage(row_id:, check: 1),
+        communicator_message.encode,
+      ),
+    )
+  })
+  |> writing(state:, frames: _)
 }
 
 /// The zones a report of the zone owes: the zone and each zone above it, up to its top zone
@@ -7288,6 +7327,7 @@ fn items_copied(
         items:,
         answered: state.spend_answered,
         schematics: state.schematics,
+        generic_unlocks: set.from_list(state.generic_unlocks),
       ),
       before:,
     )
