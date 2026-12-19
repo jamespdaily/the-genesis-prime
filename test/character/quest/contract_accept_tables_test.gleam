@@ -6,7 +6,7 @@
 ////   contract is acceptable only when the roll offers it (`periodic_offers.offered_in_group`,
 ////   the roll check 16 already uses); a Good one only when it is the 0x252 word of its type
 ////   (`good_contract.good_contracts`).
-//// - CanAcceptQuest check 17 answers with code 17 (`0x140552e30`).
+//// - CanAcceptQuest check 17 answers with code 17 (inline in CanAcceptQuest `0x140552550`).
 
 import genesis_prime/character/quest/quest.{Acceptable, Refused, SendState}
 import genesis_prime/character/quest/quest_log
@@ -218,7 +218,7 @@ pub fn the_rows_of_the_good_groups_are_acceptable_only_for_the_days_0x252_id_tes
 }
 
 /// Each contract's accept over the days, at the dispenser: an acceptable one answers with
-/// state 1, any other is refused with 16 or 17 and answers nothing. The number of contracts
+/// state 1, any other is refused with 16 (the roll) or 17 (the manager) and answers nothing. The number of contracts
 /// and of those the character may accept.
 fn accepts_over_days(tables tables: table_store.Tables) -> #(Int, Int) {
   let contracts = all_contracts(tables:)
@@ -228,13 +228,11 @@ fn accepts_over_days(tables tables: table_store.Tables) -> #(Int, Int) {
         let quest_id = id_of(target)
         let verdict =
           support.verdict(tables:, quest: quest_id, holding: [], days:)
-        assert verdict == Acceptable
-          || verdict == Refused(code: 16)
-          || verdict == Refused(code: 17)
+        assert verdict == Acceptable || verdict == Refused(code: 17)
           as {
             "quest "
             <> int.to_string(quest_id)
-            <> " is acceptable or refused with 16 or 17 by checks 16 and 17"
+            <> " is acceptable or refused with 17 by check 17"
           }
         let taken =
           support.accepting(
@@ -246,13 +244,17 @@ fn accepts_over_days(tables tables: table_store.Tables) -> #(Int, Int) {
         case taken.effects {
           [SendState(quest_id: sent, state: 1, objective_id: 0)] -> {
             assert sent == quest_id as "the state is told of the quest"
+            assert verdict == Acceptable
+              as "only a contract the checks accept is started"
             True
           }
           [quest.Log(text:, ..)] -> {
-            assert string.contains(text, "refuses with code")
-              || string.contains(text, "needs")
-              || string.contains(text, "cannot be checked")
-              as { "a named refusal: " <> text }
+            assert string.contains(text, "refuses with code 16")
+              || string.contains(text, "refuses with code 17")
+              as { "a refusal names code 16 or 17: " <> text }
+            assert verdict != Acceptable
+              || string.contains(text, "refuses with code 16")
+              as { "a contract the manager lists is refused only by the roll: " <> text }
             False
           }
           _ -> {

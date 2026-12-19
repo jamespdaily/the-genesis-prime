@@ -8,7 +8,7 @@
 ////   is the 0x252 word of its type; the contracts of the type the log holds in its active
 ////   list (Quest2 flags 0x80000, a group of that type) must number less than reward property
 ////   37, a Good contract the character holds taking no slot. CanAcceptQuest check 17 answers
-////   with code 17 (`0x140552e30`).
+////   with code 17 (inline in CanAcceptQuest `0x140552550`).
 //// - `Contract:Accept` (`0x1406a3760`, the Lua the Contracts window calls): it tests that a
 ////   unit of kind 85 (the dispenser) is near (range 6.0), then `CanAcceptQuest`, and sends
 ////   0x365 for a quest in state 4 and 0x35B (location 300, bag index 0xFFFFFFFF) for any other.
@@ -480,6 +480,8 @@ pub fn one_contract_walks_accept_objective_and_turn_in_to_the_track_points_test(
   assert accepted.effects
     == [SendState(quest_id: 9884, state: 1, objective_id: 0)]
     as "the day's Good contract is accepted at the dispenser"
+  // The objective's advance is made by hand: the server completes this contract's objective
+  // only through a stand-in script, so this walk proves the turn-in, not the objective.
   let advanced =
     quest_advance.advance(
       log: accepted.log,

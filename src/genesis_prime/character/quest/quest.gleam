@@ -1028,7 +1028,7 @@ fn periodic_group(
   ))
 }
 
-/// Check 17 (`0x140552e30`): a contract is refused with code 17 unless the contracts
+/// Check 17 (inline in `0x140552550`): a contract is refused with code 17 unless the contracts
 /// manager accepts it, which is the client's `ContractCanAccept` (`0x14048a2b0`)
 /// (`genesis_prime/shared/quest/contract_accept`). A quest with no repeat period or
 /// weight joins no group, and the client's manager has no entry for it. The server is fairly
