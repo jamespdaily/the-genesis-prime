@@ -166,9 +166,7 @@ pub fn a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_
   let RealPlacement(rows:, markers:, grounds:, ..) =
     placed_over_the_real_ground()
   let on_surface_rings =
-    list.flat_map(markers, fn(marker) {
-      ring_rows_of(marker:, markers:, rows:, grounds:, standing: OnTheGround)
-    })
+    ring_rows_in_worlds(markers:, rows:, grounds:, standing: OnTheGround)
     |> list.filter_map(fn(ring_row) {
       let #(row, marker) = ring_row
       let assert Ok(ground) = dict.get(grounds, marker.world_id)
@@ -225,9 +223,7 @@ pub fn a_ring_creature_of_a_marker_off_the_ground_keeps_the_markers_height_over_
   let RealPlacement(rows:, markers:, grounds:, ..) =
     placed_over_the_real_ground()
   let off_the_ground_rings =
-    list.flat_map(markers, fn(marker) {
-      ring_rows_of(marker:, markers:, rows:, grounds:, standing: OffTheGround)
-    })
+    ring_rows_in_worlds(markers:, rows:, grounds:, standing: OffTheGround)
   assert off_the_ground_rings != []
     as "some placed rows stand on the ring of a marker above or below its centre's ground"
   assert list.filter(off_the_ground_rings, fn(ring_row) {
@@ -304,8 +300,9 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
 
 /// The ground read at a placed row's place, over the real tables, ground files and world
 /// database: the rows with no read there (a hole cell, a chunk with no layer) are the counts the
-/// gaps name (`objective_spawn.gaps`): of every placed row, and of the receiver stands outside
-/// World 3460 by world.
+/// gaps name (`objective_spawn.gaps`): of every placed row, and of the receiver, talk, use and
+/// choice stands outside World 3460 by world, and those in a world no stored spawn is in, whose
+/// ground files the terrain folder does not hold.
 pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -314,8 +311,10 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
     whole_data.world_database(),
     whole_data.real_ground(),
   ])
-  let RealPlacement(rows:, stands:, grounds:, ..) =
+  let RealPlacement(rows:, stands:, grounds:, stored:, ..) =
     placed_over_the_real_ground()
+  let stored_worlds =
+    list.map(stored, fn(row: Row) { row.world_id }) |> set.from_list
   let has_no_read = fn(row: Row) {
     let assert Ok(ground) = dict.get(grounds, row.world_id)
       as "a placed row's world has a ground"
@@ -339,6 +338,13 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       row.world_id == world_id && has_no_file(row)
     })
   }
+  // The stands of a world no stored spawn is in: 252 receiver stands and 618 talk, use and
+  // choice stands stand outside World 3460; the ones in a world with no stored spawn read no
+  // ground at all.
+  let in_no_stored_world =
+    list.filter(receivers, fn(row: Row) {
+      !set.contains(stored_worlds, row.world_id)
+    })
   assert [
       list.length(rows),
       list.count(rows, has_no_read),
@@ -348,9 +354,11 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       receivers_without_read_in(1061),
       receivers_without_file_in(51),
       receivers_without_file_in(1061),
+      list.length(in_no_stored_world),
+      list.count(in_no_stored_world, has_no_read),
     ]
-    == [2347, 167, 252, 12, 9, 3, 9, 0]
-    as "placed rows, those with no read at their place, receiver stands outside World 3460, those with no read, in World 51 and in World 1061, and those whose ground square has no file, in World 51 and in World 1061"
+    == [2965, 511, 870, 356, 29, 4, 27, 0, 323, 323]
+    as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, and those in a world no stored spawn is in, with no read among them"
 }
 
 /// The 1 m two units of one creature keep apart is the server's marked guess: 260 of the 15,671
@@ -393,9 +401,11 @@ pub fn no_two_placed_units_of_one_creature_stand_within_a_metre_test() -> Nil {
 /// creature it stands: Jim approved only that units of one creature stand 1 m apart. The
 /// five radius-1 markers of today's tables that stand a crowd, each with its slots, the most
 /// units of one creature there and the radius that creature needs (ring radius, then rows
-/// on it): 32779 34 slots, 2, 0.5; 38258 16, 2, 0.5; 33429 21, 4, 0.7071; 18112 10, 10, 1.618;
-/// 44702 10, 10, 1.618. The 21 slots of 33429 are its 18 and the 3 receivers of Quest2 8156
-/// to 8164, one unit of three creatures, which stand on the ring and widen nothing.
+/// on it): 32779 44 slots, 2, 0.5; 38258 19, 2, 0.5; 33429 22, 4, 0.7071; 18112 11, 10, 1.618;
+/// 44702 10, 10, 1.618. The slots beyond the kill and click units are one unit each of the
+/// receivers and the talk, use and choice creatures, which stand on the ring and widen nothing
+/// (32779 has 10 more, 38258 3, 33429 1 beyond the 21 it held and 18112 1: measured over the
+/// real tables).
 pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -406,10 +416,10 @@ pub fn the_ring_of_a_radius_one_marker_widens_for_one_creatures_units_only_test(
   ])
   let RealPlacement(rows:, markers:, ..) = placed_over_the_real_ground()
   let cases = [
-    #(32_779, 34, 0.5),
-    #(38_258, 16, 0.5),
-    #(33_429, 21, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) }),
-    #(18_112, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
+    #(32_779, 44, 0.5),
+    #(38_258, 19, 0.5),
+    #(33_429, 22, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 4.0) }),
+    #(18_112, 11, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
     #(44_702, 10, 1.0 /. { 2.0 *. maths.sin(maths.pi() /. 10.0) }),
   ]
   let wrong =
@@ -710,6 +720,26 @@ fn ring_rows_of(
       })
     Ok(_) | Error(Nil) -> []
   }
+}
+
+/// `ring_rows_of` for every marker, each asked only of the rows and markers of its own world.
+fn ring_rows_in_worlds(
+  markers markers: List(world_location2.WorldLocation2),
+  rows rows: List(Row),
+  grounds grounds: Dict(Int, Ground),
+  standing standing: Standing,
+) -> List(#(Row, world_location2.WorldLocation2)) {
+  let rows_of_world = list.group(rows, fn(row: Row) { row.world_id })
+  let markers_of_world = list.group(markers, fn(marker) { marker.world_id })
+  list.flat_map(markers, fn(marker) {
+    ring_rows_of(
+      marker:,
+      markers: result.unwrap(dict.get(markers_of_world, marker.world_id), []),
+      rows: result.unwrap(dict.get(rows_of_world, marker.world_id), []),
+      grounds:,
+      standing:,
+    )
+  })
 }
 
 /// Whether a row `across` from the marker's centre is on the ring of some most-held creature's

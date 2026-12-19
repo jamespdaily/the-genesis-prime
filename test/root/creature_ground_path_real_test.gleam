@@ -495,9 +495,9 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
       )
     })
   let count = fn(wanted) { list.count(standings, fn(each) { each == wanted }) }
-  assert list.length(standings) == 42_451
-    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450 and the Coldburrow Xenobreeder's, which migration 0072 writes"
-  assert count(spawn_ground.FarAbove) == 5395
+  assert list.length(standings) == 42_481
+    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450, the Coldburrow Xenobreeder's, which migration 0072 writes, and the 30 on a prop that start because a talk, use or choice step beyond the training world names their creature"
+  assert count(spawn_ground.FarAbove) == 5414
     as "creatures more than 2 above their ground"
   assert count(spawn_ground.FarBelow) == 3486
     as "creatures more than 2 below their ground: the world database's 3,485 and the Xenobreeder, whose stored height (-713.39, the cavern's) is 320 below the hill the ground file reads"
@@ -506,9 +506,9 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
   assert list.count(real.started, fn(started) {
       started.row.world_object_id != 0
     })
-    == 412
+    == 442
     as "creatures placed on a prop (a world object id the row names), whatever their height"
-  assert count(spawn_ground.OnAProp) == 324
+  assert count(spawn_ground.OnAProp) == 335
     as "creatures within 2 of their ground that stand on a prop"
   assert count(spawn_ground.OverAUnit) == 120
     as "creatures within 2 of their ground that stand over another stored unit (a unit the server placed for a quest does not count)"
