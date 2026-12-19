@@ -13,24 +13,31 @@
 //// - **A standing** is a 32-bit float for each faction (a Faction2 id), as the client holds it
 ////   (`0x1403cab70` stores the 0x25E list's float as it is; `0x1403cae70` adds a change to it with
 ////   no limit). The server keeps no limit either.
-//// - **The start value** of a faction with no saved standing is 0, the server's guess: the
-////   client's own start value comes from a call no decode has read (`0x1403cae70`).
+//// - **The start standing** of a faction with no held standing is what the client starts it at
+////   (`0x1403cae70` takes it from FactionStandingTo `0x140787690`): the threshold
+////   (`0x1407a2950`) of the first Faction2Relationship level between the player's base faction and
+////   the faction (genesis_prime/shared/unit/faction_level `start_standing`), 32000 for the base
+////   faction itself, else 0. A gain adds to the held standing, else to that start. The saved
+////   rows of characters that gained before this start are not re-based.
 //// - **The amounts** are the quest's type 2 rows (a Faction2 id in the object, the amount in the
 ////   object's amount: Dialog.lua 430-439) and each nonzero Quest2 `faction2IdRewardReputation00`
 ////   and `01`: with no Quest2Difficulty row for the quest, none; else `rewardReputationOverride`
 ////   when above 0, else XpPerLevel `baseRepRewardPerLevel` at the quest's `conLevel` times
 ////   `repRewardMultiplier` in 32 bits, truncated, and none when that is not above 0 or the
 ////   conLevel has no XpPerLevel row (`0x140665c80`).
-////   The amounts of one faction are added; the type 2 rows come first, then the columns, each
-////   faction at its first appearance (the server's order).
+////   A column is kept only when the client lists it (`0x140665c80`): the player's level toward the
+////   faction, from the base faction and the held standings (`level_with`), is not Hostile
+////   (`0x140787830`), which is level 3 or higher; the server gives what the client lists, a marked
+////   guess. A type 2 row needs only the Faction2 row.
+////   The amounts of one faction are added, a marked guess (the client lists a type 2 row and a
+////   column as two lines and has no rule to merge them); the type 2 rows come first, then the
+////   columns, each faction at its first appearance (the server's order).
+//// - **The player's own base faction** gives nothing: `0x1403cae70` drops a change for it.
 //// - **A faction with no Faction2 row** gives nothing (`0x1403cada0` skips an id with none) and is
 ////   reported to the caller to log. **A total of 0** gives no gain (`0x1403cae70` returns at a
 ////   change of 0).
 ////
-//// Gaps for the coverage measure: the client gives a Quest2 column's reputation only when the
-//// player's reputation object accepts the faction (an unread call, `0x140665c80`), and the server
-//// gives it for every faction; the client ignores a change for the faction of the player's own
-//// unit (`0x1403cae70`) and the server sends it; the standing has no limit.
+//// Gaps for the coverage measure are stated in `quest_turn_in.gaps()`.
 
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_reward_sum
@@ -48,14 +55,12 @@ import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/xp_per_level
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/unit/faction_level
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
-
-/// What a faction with no saved standing stands at: 0, the server's guess.
-pub const start_value = 0.0
 
 /// The standings a character holds, by Faction2 id.
 pub opaque type Standings {
@@ -86,16 +91,8 @@ pub fn from_held(held held: List(store.HeldReputation)) -> Standings {
   )
 }
 
-/// The standing with a faction: the saved one, else the start value.
-pub fn standing(
-  standings standings: Standings,
-  faction2_id faction2_id: Int,
-) -> Float {
-  result.unwrap(dict.get(standings.values, faction2_id), start_value)
-}
-
 /// The standing the character holds with a faction, only when one was saved or gained: never
-/// the start value (the client's lookup holds only what 0x25E sent).
+/// a start standing (the client's lookup holds only what 0x25E sent).
 pub fn held(
   standings standings: Standings,
   faction2_id faction2_id: Int,
@@ -103,8 +100,10 @@ pub fn held(
   dict.get(standings.values, faction2_id)
 }
 
-/// The reputation a turn-in gives: the quest's type 2 rows among `given`, then its Quest2
-/// columns, added by faction, each faction's standing after the gain taken from `standings`.
+/// The reputation a turn-in gives to a player of this base faction: the quest's type 2 rows among
+/// `given`, then its Quest2 columns the client lists, added by faction, each faction's standing
+/// after the gain taken from `standings`, else from its start standing. A change for the base
+/// faction is dropped.
 pub fn rewarded(
   tables tables: table_store.Tables,
   row row: Quest2,
@@ -112,7 +111,7 @@ pub fn rewarded(
   standings standings: Standings,
   base_faction base_faction: Int,
 ) -> Rewarded {
-  let _ = base_faction
+  let levels = faction_level.of(tables:)
   let amounts =
     list.append(
       list.filter_map(given, fn(reward) {
@@ -121,7 +120,15 @@ pub fn rewarded(
           False -> Error(Nil)
         }
       }),
-      column_amounts(tables:, row:),
+      list.filter(column_amounts(tables:, row:), fn(column) {
+        faction_level.disposition_of_level(level: faction_level.level_with(
+          levels:,
+          held: fn(faction) { held(standings:, faction2_id: faction) },
+          from: base_faction,
+          to: column.0,
+        ))
+        != faction_level.Hostile
+      }),
     )
   let #(known, without_row) =
     list.partition(quest_reward_sum.by_object(amounts), fn(sum) {
@@ -129,14 +136,23 @@ pub fn rewarded(
     })
   Rewarded(
     gains: list.filter_map(known, fn(sum) {
-      case sum.1 {
-        0 -> Error(Nil)
-        amount ->
+      case sum.1, sum.0 == base_faction {
+        0, _ | _, True -> Error(Nil)
+        amount, False ->
           Ok(Gain(
             faction2_id: sum.0,
             amount:,
             after: float32.sum(
-              left: standing(standings:, faction2_id: sum.0),
+              left: result.lazy_unwrap(
+                held(standings:, faction2_id: sum.0),
+                fn() {
+                  faction_level.start_standing(
+                    levels:,
+                    from: base_faction,
+                    to: sum.0,
+                  )
+                },
+              ),
               right: int.to_float(amount),
             ),
           ))

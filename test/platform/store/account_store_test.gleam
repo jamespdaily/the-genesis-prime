@@ -9368,12 +9368,12 @@ pub fn reputation_loads_with_the_character_and_survives_a_restart_test() -> Nil 
   let #(_, _, found) = login_standing(store: restarted, account:, character_id:)
   assert found == standings
     as "a new store on the same database loads the standing with the character"
-  assert reputation_standing.standing(
+  assert reputation_standing.held(
       standings: reputation_standing.from_held(held: found),
       faction2_id: 261,
     )
-    == 0.0
-    as "a faction with no row reads as the start value 0, the server's guess"
+    == Error(Nil)
+    as "a faction with no row is not held: its start comes from the client's relationship"
   account_store_support.stop(restarted)
 }
 

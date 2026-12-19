@@ -197,7 +197,18 @@ pub fn turn_in_adds_two_rows_of_one_faction_into_one_change_test() -> Nil {
   // difficulty's multiplier 2.0). An Exile (base 167) stands at level 8 with 480, which starts at
   // 8000; a Dominion (166) at level 0, which starts at -32000 and hides the column.
   let by_base = fn(quest_id, base) {
-    gained_in(scene: as_base(support.scene(quest_id:), base:), changes: [])
+    // Quest 9404 has item choice rows (flags 1); the first, row 5780, is the one chosen.
+    let reward_id = case quest_id {
+      9404 -> 5780
+      _ -> 0
+    }
+    gained_in(
+      scene: as_base(
+        support.Scene(..support.scene(quest_id:), reward_id:),
+        base:,
+      ),
+      changes: [],
+    )
   }
   assert by_base(9512, 167)
     == [Gain(faction2_id: 480, amount: 2089, after: 10_089.0)]
