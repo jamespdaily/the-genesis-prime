@@ -66,6 +66,7 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import tools/jabbithole_page.{type Ability, type Page}
+import tools/map_zone_worlds
 
 /// The time in milliseconds from a special's cast until the creature may cast it again
 /// where its Spell4 row gives none (`spellCoolDown` 0): a guess, as the client reads a
@@ -264,14 +265,10 @@ fn context_of(inputs inputs: Inputs) -> Context {
 
 fn zones_of(tables tables: table_store.Tables) -> Zones {
   Zones(
-    worlds: list.fold(
-      map_zone_world_join.all(tables),
-      dict.new(),
-      fn(zones, row) {
-        dict.upsert(zones, row.map_zone_id, fn(worlds) {
-          set.insert(option.unwrap(worlds, set.new()), row.world_id)
-        })
-      },
+    worlds: map_zone_worlds.by_map_zone(
+      joins: list.map(map_zone_world_join.all(tables), fn(row) {
+        #(row.map_zone_id, row.world_id)
+      }),
     ),
     world_zone: map_zone.all(tables)
       |> list.map(fn(row) { #(row.id, row.world_zone_id) })

@@ -53,6 +53,7 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import tools/jabbithole_location.{type Location, type Page}
+import tools/map_zone_worlds
 
 /// A quest a creature gives: its Quest2 id, the WorldZone it is in (0 when it names none) with
 /// that zone's name (empty when the zone has no name text) and the creatures that give it.
@@ -154,16 +155,19 @@ pub fn map_worlds_of(
   map_names map_names: Dict(Int, String),
   joins joins: List(#(Int, Int)),
 ) -> Dict(String, Set(Int)) {
-  list.fold(joins, dict.new(), fn(held, join) {
-    let #(map_zone_id, world_id) = join
-    case dict.get(map_names, map_zone_id) |> result.map(normal) {
-      Ok("") | Error(Nil) -> held
-      Ok(name) ->
-        dict.upsert(held, name, fn(worlds) {
-          set.insert(option.unwrap(worlds, set.new()), world_id)
-        })
-    }
-  })
+  dict.fold(
+    map_zone_worlds.by_map_zone(joins:),
+    dict.new(),
+    fn(held, map_zone_id, worlds) {
+      case dict.get(map_names, map_zone_id) |> result.map(normal) {
+        Ok("") | Error(Nil) -> held
+        Ok(name) ->
+          dict.upsert(held, name, fn(named) {
+            set.union(option.unwrap(named, set.new()), worlds)
+          })
+      }
+    },
+  )
 }
 
 /// The map names that join exactly one world, with that world.
