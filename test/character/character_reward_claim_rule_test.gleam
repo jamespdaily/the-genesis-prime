@@ -24,7 +24,7 @@ import genesis_prime/data/message/reward_track_progress.{
 }
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{type Now, Now}
+
 import genesis_prime/platform/store/store.{
   type HeldRewardTrack, HeldItem, HeldRewardTrack, RewardTrackAlreadyClaimed,
   RewardTrackClaimed,
@@ -32,16 +32,13 @@ import genesis_prime/platform/store/store.{
 import gleam/list
 import support/character_rule_driver_support
 import support/character_tables
+import support/friendship_support
 import tools/owned_test
 
 const pve_track = 5
 
 /// The reward id of the PvE track's final milestone: its cost is 5,000 points.
 const final_reward = 69
-
-fn clock_after(ms ms: Int) -> Now {
-  Now(monotonic_ms: ms, filetime: world_entry_support.filetime + ms * 10_000)
-}
 
 /// A player of the shared tables holding these reward track rows when it enters the world.
 fn player_holding(tracks tracks: List(HeldRewardTrack)) -> #(State, Rules) {
@@ -59,21 +56,12 @@ fn claiming(
   character_rule.step(
     state:,
     rules:,
-    now: clock_after(ms: at),
+    now: world_entry_support.after(ms: at),
     message: character_message.RewardTrackClaimRequested(
       reward_id:,
       choice_index:,
     ),
   )
-}
-
-fn asks_of(outs outs: List(Out)) -> List(Out) {
-  list.filter(outs, fn(out) {
-    case out {
-      Ask(..) -> True
-      _ -> False
-    }
-  })
 }
 
 fn progress_of(frames frames: List(Frame)) -> List(RewardTrackProgress) {
@@ -97,7 +85,7 @@ fn answered(
   character_rule.step(
     state:,
     rules:,
-    now: clock_after(ms: 2000),
+    now: world_entry_support.after(ms: 2000),
     message: character_message.Answered(
       outcome: character_ask.Answered(answer: store.ForItems(answer:)),
     ),
@@ -113,7 +101,8 @@ pub fn a_full_bag_refuses_the_claim_and_leaves_the_bit_clear_test() -> Nil {
   let state = State(..full.character, reward_tracks: tracks)
   let #(after, outs) =
     claiming(state:, rules:, at: 1000, reward_id: final_reward, choice_index: 0)
-  assert asks_of(outs:) == [] as "a claim with no room asks the store nothing"
+  assert friendship_support.asks_of(outs:) == []
+    as "a claim with no room asks the store nothing"
   assert character_rule_driver_support.written_ids(outs:) == []
     as "and writes nothing to the client"
   assert after == state as "and changes nothing: the bit stays clear"
@@ -139,7 +128,7 @@ pub fn a_full_bag_refuses_the_claim_and_leaves_the_bit_clear_test() -> Nil {
       )),
       ..,
     ),
-  ] = asks_of(outs:)
+  ] = friendship_support.asks_of(outs:)
     as "a claim with a free bag asks the store to save the bit, the item and the credits"
   assert row
     == HeldRewardTrack(
@@ -161,7 +150,7 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
   let #(asked, outs) =
     claiming(state:, rules:, at: 1000, reward_id: final_reward, choice_index: 0)
   let assert [Ask(request: store.Items(store.ClaimRewardTrack(row:, ..)), ..)] =
-    asks_of(outs:)
+    friendship_support.asks_of(outs:)
     as "the claim asks the store"
   let made = [
     HeldItem(
@@ -272,7 +261,7 @@ pub fn a_second_claim_of_the_same_bit_in_one_stay_is_refused_test() -> Nil {
   let #(asked, outs) =
     claiming(state:, rules:, at: 1000, reward_id: final_reward, choice_index: 0)
   let assert [Ask(request: store.Items(store.ClaimRewardTrack(row:, ..)), ..)] =
-    asks_of(outs:)
+    friendship_support.asks_of(outs:)
     as "the first claim asks the store"
   let #(after, _) =
     answered(
@@ -301,7 +290,7 @@ pub fn a_second_claim_of_the_same_bit_in_one_stay_is_refused_test() -> Nil {
       reward_id: final_reward,
       choice_index: 1,
     )
-  assert asks_of(outs:) == []
+  assert friendship_support.asks_of(outs:) == []
     as "the same bit claimed again asks the store nothing"
   assert character_rule_driver_support.written_ids(outs:) == []
     as "and writes nothing"
@@ -315,5 +304,6 @@ pub fn a_second_claim_of_the_same_bit_in_one_stay_is_refused_test() -> Nil {
       reward_id: 999_999,
       choice_index: 0,
     )
-  assert asks_of(outs:) == [] as "an id no row holds asks the store nothing"
+  assert friendship_support.asks_of(outs:) == []
+    as "an id no row holds asks the store nothing"
 }
