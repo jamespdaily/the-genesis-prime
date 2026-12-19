@@ -2711,3 +2711,34 @@ pub fn type_38_gap_rows_test() -> Nil {
   )
     as "the entry names the rows no schematic row backs, computed from the two tables"
 }
+
+pub fn rows_13649_and_13680_stay_listed_as_gate_blocked_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  let declared = coverage_support.engine_named("Quest objectives")
+  let gaps =
+    list.filter(declared.partial, fn(missing) {
+      missing.type_number == 35 || missing.type_number == 36
+    })
+  assert list.length(gaps) == 2
+    as "the engine states one gap for type 35 and one for type 36"
+  coverage_support.assert_gaps_stated(declared:, gaps:, handled: True)
+  let assert [first, second] = gaps as "the two gaps"
+  assert first.fact_key == "QuestObjective.type.35"
+    && second.fact_key == "QuestObjective.type.36"
+    as "each gap cites its type's record of the client's code"
+  assert string.contains(first.reason, "13649")
+    && string.contains(first.reason, "13680")
+    && string.contains(first.reason, "31553")
+    as "rows 13649 and 13680 (Spell4 39797, whose cast gate holds Prerequisite 31553 of type 84, which the server does not read) are listed as gate-blocked"
+  assert string.contains(second.reason, "kill")
+    && string.contains(first.reason, "kill")
+    as "both gaps state that a kill and a hit are not told apart"
+  use <- unitest.guard(client_tables.present())
+  assert coverage_support.partial_line("Quest objectives", type_number: 35).rows
+    == 10
+    as "table_rows -- QuestObjective type=35: 10 rows"
+  assert coverage_support.partial_line("Quest objectives", type_number: 36).rows
+    == 6
+    as "table_rows -- QuestObjective type=36: 6 rows"
+}
