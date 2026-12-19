@@ -80,8 +80,9 @@ const by_row_flag = 0x10000
 /// a Hostile one.
 const by_receiver_flag = 8
 
-/// The CommunicatorMessages flag bit that keeps a row from delivering (`0x14043d1f0`).
-const not_delivering_flag = 1
+/// The CommunicatorMessages flag bit that keeps the client from firing a row itself
+/// (`0x14043d1f0`): such a row is taken only from the server's call.
+pub const not_delivering_flag = 1
 
 /// The rows of each quest they deliver and the receivers of each quest.
 type Communicator {
