@@ -38,6 +38,7 @@
 ////   (`Prerequisite.prerequisiteTypeId.123`).
 //// - Types 125, 69 and 74: a challenge flag, always clear (`Prerequisite.prerequisiteTypeId.125`).
 //// - Type 288: in the owned-title set, which the checker is given empty (`Prerequisite.prerequisiteTypeId.288`).
+//// - Type 231: in the list of unlocked AMPs, which the server sends empty (`Prerequisite.prerequisiteTypeId.231`).
 //// - Type 94: the checklist objective counts the creature (`Prerequisite.prerequisiteTypeId.94`).
 //// - Type 108: the second unit stands in the arc (`Prerequisite.prerequisiteTypeId.108`).
 //// - Type 179: the unit's difficulty against the objectId (`0x14049eeb0`).
@@ -306,6 +307,13 @@ type Condition {
   /// (`Prerequisite.prerequisiteTypeId.288`, `0x1404a1830`). The checker is given an empty
   /// set, whatever titles the character holds.
   TitleOwned(comparison: Comparison)
+  /// Type 231: whether the client's list of unlocked AMPs holds the AMP whose EldanAugmentation
+  /// id is the objectId (`Prerequisite.prerequisiteTypeId.231`, `0x14049d7b0`). Comparison 1
+  /// passes when it is in the list and 2 when it is not; any other fails, and a first unit that
+  /// is not the player fails. The value is not read. The server grants no AMP and sends an
+  /// empty list, so the list is empty. Whether a subclass overrides slot 0x1a0 of the
+  /// prerequisite class is not read.
+  AmpUnlocked(comparison: Comparison)
   /// Type 243: never met (`Prerequisite.prerequisiteTypeId.243`, `0x140001ba0`).
   NeverMet
   /// Types 47, 27, 30, 76, 142, 167, 193 and 203: never met by a cast, an effect or a gossip entry, as
@@ -1407,6 +1415,7 @@ pub fn live_cast_of(
     | ChallengeFlag(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
+    | AmpUnlocked(..)
     | NeverMet
     | ServerGated(..)
     | IsCreature(..)
@@ -1757,6 +1766,7 @@ fn condition_of(
     125 | 69 | 74 -> ChallengeFlag(comparison: comparison_of(comparison))
     295 -> FirstUnitPresent(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
+    231 -> AmpUnlocked(comparison: comparison_of(comparison))
     243 -> NeverMet
     47 | 27 | 30 | 76 | 142 | 167 | 193 | 203 ->
       ServerGated(prerequisite_type: type_id)
@@ -1884,6 +1894,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | ChallengeFlag(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
+    | AmpUnlocked(..)
     | NeverMet
     | ServerGated(..)
     | IsCreature(..)
@@ -1969,6 +1980,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | ChallengeFlag(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
+      | AmpUnlocked(..)
       | NeverMet
       | ServerGated(..)
       | IsCreature(..)
@@ -2075,6 +2087,7 @@ pub fn objective_links(
       | ChallengeFlag(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
+      | AmpUnlocked(..)
       | NoCase
       | Unread(..) -> []
     }
@@ -2138,6 +2151,7 @@ pub fn press_unread_types(
       | ChallengeFlag(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
+      | AmpUnlocked(..)
       | NeverMet
       | ServerGated(..)
       | IsCreature(..)
@@ -2282,6 +2296,7 @@ fn unread_by(
       | ChallengeFlag(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
+      | AmpUnlocked(..)
       | NoCase -> []
     }
   })
@@ -2353,7 +2368,6 @@ pub fn prerequisite_type_reading(
       )
     216 -> open("That slot 0x70 returns the shield in each unit class")
     227 -> open("What the player sees of such an AMP's own spell4IdAugment")
-    231 -> open("whether a subclass overrides slot 0x1a0")
     235 -> open("which message stores 0x6de4 alone")
     237 -> open("the level term of 0x1403cdbf0's total is not read")
     268 -> open("What the setting is and what sets it")
@@ -2490,6 +2504,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | ChallengeFlag(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
+    | AmpUnlocked(..)
     | NoCase
     | Unread(..) -> ReadElsewhere
   }
@@ -2657,6 +2672,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | ChallengeFlag(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
+    | AmpUnlocked(..)
     | NeverMet
     | ServerGated(..)
     | IsCreature(..)
@@ -3036,6 +3052,11 @@ fn condition_decided(
     })
     TitleOwned(comparison:) -> #(rolls, case subject.first_unit {
       UnknownUnit -> NotRead(prerequisite_type: 288)
+      TheChecker | OtherPlayer -> asked(comparison:, holds: False)
+      NonPlayer(..) -> Fails
+    })
+    AmpUnlocked(comparison:) -> #(rolls, case subject.first_unit {
+      UnknownUnit -> NotRead(prerequisite_type: 231)
       TheChecker | OtherPlayer -> asked(comparison:, holds: False)
       NonPlayer(..) -> Fails
     })
@@ -3814,6 +3835,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "a player's owned titles (type 288): the checker reads an empty set while the character holds saved titles",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "a player's unlocked AMPs (type 231): the server grants no AMP and sends an empty list, so every AMP reads locked; whether a subclass overrides slot 0x1a0 of the prerequisite class is not read",
     ),
     gap.Entry(
       area: "Prerequisites",

@@ -71,7 +71,7 @@ pub fn every_type_231_prerequisite_row_reads_whole_test() -> Nil {
 }
 
 pub fn no_other_table_holds_a_231_gate_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.every_table()
@@ -105,7 +105,9 @@ fn gated_rows(
     tbl_file.records(client_tables.read(file))
     as { file <> " is a table file" }
   case tbl_file.fields(description) {
-    Error(_) -> []
+    Error(tbl_file.NoIdColumn) -> []
+    Error(tbl_file.NotPlaced(..)) ->
+      panic as { file <> " has columns that cannot be placed" }
     Ok(fields) -> {
       let columns =
         list.filter(fields, fn(field) {

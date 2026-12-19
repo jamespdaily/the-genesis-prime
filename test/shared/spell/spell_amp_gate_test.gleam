@@ -23,7 +23,7 @@ import tools/owned_test
 import unitest
 
 pub fn every_spell4_caster_cast_gate_with_231_passes_for_a_character_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.every_table()
@@ -87,7 +87,7 @@ pub fn an_amp_spell_casts_when_no_amp_is_unlocked_test() -> Nil {
 }
 
 pub fn the_type_231_gate_leaves_no_spell4_row_refused_as_not_read_for_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.every_table()
