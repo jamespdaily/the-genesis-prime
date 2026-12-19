@@ -2516,8 +2516,8 @@ pub fn type_38_is_handled_with_a_gap_that_names_the_rows_it_cannot_count_test() 
   assert gap.fact_key == "QuestObjective.type.38"
   assert string.contains(gap.reason, "named by no quest")
     as "the gap names the rows no quest holds"
-  assert string.contains(gap.reason, "no table or text picks")
-    as "and why: nothing picks the row of a type 31 slot"
+  assert string.contains(gap.reason, "place link of the quest's text")
+    as "and what picks the row of a type 31 slot"
   assert string.contains(gap.reason, "no TradeskillSchematic2 row")
     as "and the rows with no TradeskillSchematic2 row"
   assert coverage_support.has_record(

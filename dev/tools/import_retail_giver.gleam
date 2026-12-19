@@ -23,6 +23,7 @@
 
 import argv
 import envoy
+import genesis_prime/data/client_folder
 import genesis_prime/data/table/loader/store
 import genesis_prime/root/table_loader/table
 import gleam/list
@@ -78,7 +79,7 @@ fn run() -> Result(String, Failure) {
   use context <- result.try(
     retail_giver_import.read_context(
       tables:,
-      language_file: table_folder.language_path(),
+      language_file: client_folder.language_path(),
       folder: table_folder.terrain_path(),
     )
     |> result.map_error(ContextUnreadable),

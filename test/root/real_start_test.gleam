@@ -25,6 +25,7 @@
 import data/world/terrain_support
 import genesis_prime
 import genesis_prime/data/ascii
+import genesis_prime/data/client_folder
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -68,7 +69,6 @@ import support/world_support
 import support/world_watch_support
 import tools/import_world_data
 import tools/owned_test
-import tools/table_folder
 import unitest
 
 /// The spawns the tutorial's opening needs and a migrated database does not hold: the
@@ -142,7 +142,7 @@ fn with_node(
       #("PGDATABASE", database),
       #("GENESIS_TABLE_DIR", tables),
       #("GENESIS_TERRAIN_DIR", terrain),
-      #("GENESIS_CLIENT_FILES_DIR", table_folder.client_files_path()),
+      #("GENESIS_CLIENT_FILES_DIR", client_folder.client_files_path()),
       #("GENESIS_GAME_ADDRESS", "127.0.0.1"),
       #("GENESIS_REALM_NAME", "Boot"),
       ..environment

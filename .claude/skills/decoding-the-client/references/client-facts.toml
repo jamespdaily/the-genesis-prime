@@ -12611,6 +12611,48 @@ proof = "Saved C 0x14054f290.c stores the index of a type 31 objective; QuestObj
 grade = "guess"
 gap = "Its meaning is not read."
 
+["Quest2Reward.quest2RewardTypeId.4.work_order_tier"]
+statement = "Each slot quest of category 53 titled 'Work Order:' (240 quests) has exactly one fixed TradeSkillXp reward. Its objectId is a TradeskillTier row whose tradeSkillId is the subtype's tradeskill, and whose tier equals the title's rank (Novice 1, Apprentice 2, Journeyman 3, Artisan 4, Expert 5, Master 6) wherever the title has one. The tier and the title's kind word (Training, Prototype, Capstone, Complex, Datascape, Genetic) pick TradeskillSchematic2 rows by tradeSkillId, tier and the name's kind word: exactly 6 schematics (one per armor slot) for 236 of the 240. Exceptions: 10245 and 10255 (outfitter Master Genetic) match 0, since outfitter tier 6 has no schematic named Genetic and 24 rows sit under Complex; 10289 and 10322 (tailor Master Complex) match 5. The other 17 slot quests of category 53 are older quests: 14 have no TradeSkillXp reward, and 6292-6294 (tier 4, no kind word) match 18."
+proof = "Dumps of Quest2Reward, TradeskillTier 1-5, 9-13, 15-19, 66-70, 73-75, 77 and TradeskillSchematic2 (`gleam run -m tools/table_rows -- <Table>`), joined by scratchpad/wo/b6.py. Example: quest 10148 'Work Order: Journeyman Training Armor' has reward objectId 11 (armorer tier 3) and gets schematics 5743-5748 'Journeyman's Training Hauberk/Cruisers/...'."
+grade = "fairly sure"
+gap = "The join is read from the tables and titles; no client code makes it. Which of the six the player is offered is not in the client; the server takes the lowest row id among the rows whose text links the row's own schematic, the same row every time, and that choice is its guess. Jabbithole holds no objective for these quests."
+
+["QuestObjective.type.38.place_link"]
+statement = "A type 38 row's full text reads 'Obtain <Schematic:N> to be delivered to <Location:L>Name', and a work-order quest's own text carries the same Location link. Among the type 38 rows whose data is a schematic picked by the tradeskill, tier and kind word of the quest (record Quest2Reward.quest2RewardTypeId.4.work_order_tier), the rows whose Location link equals the quest text's Location link number 238 of the 240 'Work Order:' slot quests with at least 1 row each, and 229 of the 243 slot quests with a TradeSkillXp reward have exactly 6. Picking the row by the receiver nearest the row's indicator agreed for 142 of 243 and found no row for 86. 10245 and 10255 match no row. Five rows' texts link another schematic than their data names: 11440 (text Schematic:425, data 426), 19949 (5958, data 5952), 20134 and 20152 (6017, data 6023) and 20484 (5655, data 5637). Rows 20134 and 20152 sit in the sets of quests 10302 and 10332 as their lowest id; row 19949 sits in the set of quest 10326; row 11440's data has no TradeskillSchematic2 row and row 20484 is in no set. The server leaves these rows out of every set (picking one would tell the player to obtain one item while the slot counts another, so the quest could never complete); the other rows of each set stay, and the 238 quests still take a row."
+proof = "Joins of QuestObjective type=38, TradeskillSchematic2, TradeskillTier and Quest2Reward dumps with the texts read from en-US.bin (localizedTextIdFull of the row, localizedTextIdText of the quest), by the join script of the work-order step."
+grade = "fairly sure"
+gap = "That the client shows one row of the matching set to the player is not read. The choice of one row among the matches (the lowest row id) is the server's guess. Which of the two schematics a mismatched row means, the one its text links or the one its data names, is not read: the server trusts neither and leaves the row out."
+
+["Quest2.quest2SubTypeId.work_order"]
+statement = "Quest2SubType 110 is weaponsmith (Tradeskill 1), 113 armorer (12), 120 outfitter (14) and 121 tailor (21). In every one of the 243 slot quests that have a TradeSkillXp reward, the reward's tradeskill equals this mapping. The client reads the subtype only through Lua Quest:GetSubType (0x140668360, which returns the row's subtype column). The shipped UI uses that only for contracts (Contracts.lua, ContractTracker.lua)."
+proof = "Saved C 0x140668360.c (hash 8eb22adb6de47956); method-table entry 0x140c5bc60 with name 0x140b2e168; scratchpad/wo/b6.py tradeskill check; quest texts."
+grade = "fairly sure"
+gap = "No C test of the values 110, 113, 120 or 121 was searched for beyond GetSubType."
+
+["QuestObjective.type.31.data"]
+statement = "A type 31 slot's data is a per-quest number (0 to 621). No two of the 243 work-order quests share one, even when they share tradeskill, tier and kind. The faction twins 10081 and 10082 share 356. It is not a TradeskillSchematic2, Tradeskill or TradeskillTier id."
+proof = "scratchpad/wo/b7.py: 74 groups by (tier, kind), every one with distinct data. QuestObjective 19181 and 19182 both have data 356."
+grade = "guess"
+gap = "No client reader was found, so its meaning stays unread. It looks like a key into a server-side list."
+
+["Creature2.work_order_board"]
+statement = "Work orders are given and received by 18 Creature2 units named 'Work Order Board' (for example 25393, 70362, 70363, 32273-32292). Each gives and receives 12 slot quests: 216 in all. 43 slot quests have no giver. These are the older titanium, xenocite and canvas quests (6216-7294, 8426, 8427, 9224), the capital 'Master' and other capital quests (10151, 10157, 10177 and others), and 10081 and 10082. All 260 slot quests are daily (questRepeatPeriodEnum 1). 259 are in periodic group 0, which falls back to group 1 and is always offered."
+proof = "Creature2 dump scanned by scratchpad/wo/a2.py (givrec.json); record 0x1405a7c90.periodic_quests."
+grade = "fairly sure"
+gap = "The client has no work-order board window: a search of UI for workorder, work order and commission found only the WorkOrderLocate handler."
+
+["QuestObjective.type.31.work_order_turn_in"]
+statement = "Turning in a work order needs only the Achieved state at a receiver (QuestGivesReceiverResponse 0x140553030). The client removes and checks no item. Each work order's fixed rewards are Vouchers (currency 4) and one TradeSkillXp row. So DialogCompleteQuest refuses the turn-in with 'Profession not known: %s' (text 60109) when the player has not learned that tradeskill. None of the 260 has a prerequisite item or pushed item."
+proof = "Records 0x140553030, opcode.0x35d, DialogCompleteQuest (statement at fact line 15117); Quest2Reward dump counted by scratchpad/wo/b5.py; CurrencyType 4 text 374373 'Vouchers'."
+grade = "fairly sure"
+gap = "Whether retail took the crafted items at turn-in is not in the client."
+
+["Quest2.6252_10081_10082"]
+statement = "Quests 6252, 10081 and 10082 have one objective each, a type 31 slot (9543 with data 41 and flags 0x84; 19181 and 19182 with data 356, flags 0 and empty texts 689331 and 689332). The client completes them only from the server's 0x361 for the row the server puts into the slot. 6252's text asks the player to deal with certain people in Graylight for Bako (Creature2 29031; receivers 29031 and 66252). 10081 (Exile, Dorian Walker 70762) and 10082 (Dominion, Artemis Zin 71030) ask for 'various odd jobs throughout Arcterra'. They have Quest2 flags 0x40008, so 0x8 lets them be turned in by communicator. No Creature2 gives them."
+proof = "rows.json from the Quest2 and QuestObjective dumps; texts 256325, 689314 and 689334 by client_files.py text; record Quest2.flags.0x8."
+grade = "fairly sure"
+gap = "Which objective rows fill these slots is in no client table or text. It is the server's choice, and only a retail record can settle it."
+
 # Zones, unit types, activation and loot
 
 ["opcode.0x262.type_data"]

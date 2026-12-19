@@ -230,9 +230,18 @@ pub fn body(scene scene: Scene) -> BitArray {
 
 /// What the scene's turn-in is taken as, with the shared tables.
 pub fn taken(scene scene: Scene, tables tables: table_store.Tables) -> Taken {
+  taken_by(scene:, asker: asker(scene:), tables:)
+}
+
+/// The same for a player whose log the test made (of rows the shared tables do not hold).
+pub fn taken_by(
+  scene scene: Scene,
+  asker asker: Asker,
+  tables tables: table_store.Tables,
+) -> Taken {
   quest_turn_in.take(
     message: character_intent_support.turn_in(body: body(scene:)),
-    asker: asker(scene:),
+    asker:,
     standing: interaction_player.Player(
       race_id: RaceId(3),
       faction: player_faction.Exile,
