@@ -248,7 +248,8 @@ pub const auto_complete_flag = 1
 /// Quest2 flags bit 3: the quest is one the communicator turns in.
 const communicable_flag = 8
 
-/// Quest2 flags bits 0 and 2: a quest the client completes through a call from the server.
+/// Quest2 flags bits 0 and 2: the quests the communicator turn-in declines when they are not
+/// Achieved, for a path the client has and the turn-in has no rule for.
 const completes_by_call_flags = 5
 
 /// The client's code for a request a dead player makes (Player_CantDoWhileDead).
@@ -798,8 +799,9 @@ fn state_allows(
 /// The log with the quest Completed, when the communicator turns it in: the quest is
 /// Achieved (2), as `0x14043c700` requires before it opens the dialog, and
 /// `communicator.turn_in` allows it. The communicator does not complete a quest that
-/// completes without being taken: the client's path for it needs a side-list entry only a
-/// call from the server makes, and the server sends no call.
+/// completes without being taken: for a quest that is not Achieved the client's
+/// `0x14043c700` opens the accept view, when the client holds the quest as Mentioned, and
+/// the turn-in has no rule for that path, so it declines any quest that is not Achieved.
 fn by_communicator_allows(
   turning turning: String,
   row row: Quest2,
@@ -821,7 +823,7 @@ fn by_communicator_allows(
         && int.bitwise_and(row.flags, completes_by_call_flags) != 0
       {
         True ->
-          ", and with flag 1 or 4 it completes over the communicator only through a side-list entry a call from the server makes, which the server does not send"
+          ", and with flag 1 or 4 the client opens the accept view for it from a Mentioned entry, a path the turn-in has no rule for"
         False -> ""
       },
     )),
@@ -1368,7 +1370,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Quest turn-in",
-      missing: "a communicator quest of flag 1 or 4 that completes without being taken: the client's path needs a side-list entry a call from the server makes, and the server sends no call",
+      missing: "a communicator quest of flag 1 or 4 that completes without being taken: for a quest that is not Achieved the client's communicator opens the accept view from a Mentioned side-list entry, and the turn-in has no rule for that path",
     ),
     gap.Entry(
       area: "Quest turn-in",

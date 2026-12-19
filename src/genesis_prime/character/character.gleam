@@ -243,6 +243,10 @@ pub type State {
     /// The challenges of the Challenge log the client holds, the one the player has started and
     /// the completions of the stay (genesis_prime/character/challenge/challenge).
     challenges: Book,
+    /// The zone the client last reported in this stay (its 0x63A or 0xF2), 0 before the first
+    /// report: the zone whose chain the communicator calls are rung for again after a level rise
+    /// or a quest state message (genesis_prime/character/quest/communicator_call).
+    reported_zone: Int,
   )
 }
 

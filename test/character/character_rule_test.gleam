@@ -27,7 +27,6 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_window
-import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_purchase
@@ -89,7 +88,7 @@ import gleam/set
 import gleam/string
 import map/map_support
 import support/character_intent_support
-import support/character_rule_driver_support.{type Player, Player, Seen} as driver
+import support/character_rule_driver_support.{type Player, Seen} as driver
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
@@ -2311,42 +2310,9 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
 
 const the_scientist = 26_037
 
-/// A player of level 3 who hunts for quest 5895 (kill the scientist, then his assistant),
-/// whose kill objective 8866 is in the kill table: an accepted log and the rule's content.
-fn a_hunter() -> #(Player, Rules) {
-  let rows = [quest_support.accepted(quest_id: 5895, progress: [0, 0])]
-  let #(entered, rules) = driver.a_player_with(quests: rows)
-  // The entry's own settle, with no kill table, counts a type 5 objective as a stand-in, so the
-  // log is the saved rows as they are.
-  let assert Ok(log) = quest_log.from_rows(rows:, tables: rules.tables)
-    as "the saved row is a quest of the tables"
-  let held =
-    character.State(
-      ..entered.character,
-      quests: log,
-      sent_quests: character.quests_copy(
-        quests: log,
-        buttons: entered.character.buttons,
-      ),
-    )
-  #(
-    Player(character: held, unit: entered.unit),
-    Rules(
-      ..rules,
-      quests: character_rule.QuestRules(
-        ..rules.quests,
-        script_rows: objective.ScriptRows(
-          ..objective.no_rows(),
-          kills: set.from_list([8866]),
-        ),
-      ),
-    ),
-  )
-}
-
 pub fn an_event_or_a_timer_during_a_character_ask_is_taken_after_the_answer_in_its_legal_order_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_hunter()
+  let #(entered, rules) = driver.a_hunter()
   let unit = entered.unit.address
   let place = entered.unit.entered_at
   // The shell takes no message during an ask, so the answer is taken first and the message
@@ -2771,7 +2737,7 @@ fn is_ask(out: Out) -> Bool {
 
 pub fn the_level_message_carries_the_kills_objective_frames_after_the_levels_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = a_hunter()
+  let #(entered, rules) = driver.a_hunter()
   // Level 3 is one point short of level 4 (XpPerLevel 2860), so the kill's experience rises it.
   let state = character.State(..entered.character, experience: 2859)
   let #(_, outs) =
