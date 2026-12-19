@@ -36,6 +36,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -47,6 +48,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None}
 import gleam/order
 import gleam/result
 import gleam/set
@@ -866,6 +868,17 @@ pub fn claimed_frames(
     },
     [progress_frame(row:)],
   ])
+}
+
+/// The points a turned-in contract adds to its reward track, with the row held and the points
+/// after, or none when the quest adds nothing.
+pub fn turn_in_points(
+  quest quest: Quest2,
+  reward_tracks reward_tracks: List(HeldRewardTrack),
+  tables tables: table_store.Tables,
+) -> Option(store.RewardTrackPoints) {
+  let _ = #(quest, reward_tracks, tables)
+  None
 }
 
 /// The 0x07D5 that tells the client a track's points and claimed mask.

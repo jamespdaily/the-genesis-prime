@@ -420,6 +420,7 @@ pub fn turn_in_request(
     account_currencies:,
     tradeskills:,
     achievements:,
+    track_points: None,
   ))
 }
 

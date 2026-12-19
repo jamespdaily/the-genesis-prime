@@ -3736,6 +3736,7 @@ fn turn_in_asked(
       currencies: state.currencies,
       standings: state.standings,
       tradeskills: state.tradeskills,
+      reward_tracks: state.reward_tracks,
       wearer:,
       life: facts.life,
       tables:,

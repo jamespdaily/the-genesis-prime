@@ -192,6 +192,12 @@ const repeats_flag = 0x20
 /// The Quest2 flag of a contract.
 pub const contract_flag = 0x80000
 
+/// Whether the creature is a Protostar Contract Dispenser: the one that receives contracts.
+pub fn is_contract_dispenser(creature creature: Creature2) -> Bool {
+  let _ = creature
+  False
+}
+
 /// The Episode flag that lets any of its quests be taken.
 const episode_open_flag = 0x10
 

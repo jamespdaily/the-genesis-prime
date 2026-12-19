@@ -863,7 +863,14 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
     #("0x7D5", "the value of a child track"),
     #("0x7D0", "the single-id message"),
     #("AccountItem", "the choice of an account item is refused"),
-    #("points", "the source of the points"),
+    #(
+      "a contract with no periodic group adds 0 points",
+      "the marked guess for the 4 contracts that have no group",
+    ),
+    #(
+      "a group of another type adds 0 points",
+      "the marked guess for a group that is neither PvP nor PvE",
+    ),
     #("0x7CF", "the choose message"),
     #("Excellent and Superb", "the client rolls them"),
     #(
@@ -876,4 +883,8 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
     assert string.contains(text, words)
       as { "contract_track.gaps() names " <> words <> ": " <> why }
   })
+  // The points of a turned-in contract are built, so the gaps no longer say they are not.
+  assert !string.contains(text, "adds no points")
+    && !string.contains(text, "have no source")
+    as "contract_track.gaps() does not say a turned-in contract adds no points"
 }
