@@ -2,14 +2,17 @@
 //// have bit 1 is taken by the client only from message 0x757 (handler `0x14043b7b0`; the
 //// rows without the bit the client fires itself, `0x14043d1f0`), so the server sends the row
 //// when the player enters its zone. With the check bit set the client runs the row's
-//// conditions (`0x14043d3d0`), the giver gate and CanAcceptQuest itself, so none is read
-//// here; a call for a quest the client has no state of marks it Mentioned and answers 0x0360
-//// (`0x14043c1a0`), which the quest rule already holds as Mentioned (check 11 then passes).
+//// conditions (`0x14043d3d0`) and CanAcceptQuest itself, so none is read here; the giver
+//// function (`0x14043bf30`) drops a call whose creature does not give the quest or whose
+//// quest lacks Quest2 flag 4, so the server sends neither. A call for a quest the client has
+//// no state of marks it Mentioned and answers 0x0360 (`0x14043c1a0`), which the quest rule
+//// already holds as Mentioned (check 11 then passes).
 ////
 //// ```
 //// zone report ─▶ calls_due ─▶ rows to ring (row ids)
 ////   zone chain    │             a row rings when: it delivers a quest, its creature
-////   quest log     │             gives that quest (`0x14043bf30`), its zone is in the
+////   quest log     │             gives that quest (`0x14043bf30`), the quest has Quest2
+////                 │             flag 4, its zone is in the
 ////   (state 0)     ▼             chain (`0x14043d7e0`), and the log holds no state of it
 //// ```
 ////
@@ -19,11 +22,13 @@
 //// - Marked guess: the calls of one entry are not spaced apart; the client marks the quest
 ////   Mentioned before it shows the call, which a live sitting is to check.
 //// - A second report of the zone before the client's 0x0360 arrives rings the row again;
-////   the client drops a call for a quest it already holds a state of (`0x14043c1a0`).
+////   the client queues a call for a quest once (`0x14043c1a0` returns when the quest is already
+////   in its call queue) and marks the quest Mentioned only while it holds no state of it.
 //// - **Built once**, when the tables load: every row with the bit that delivers a quest,
 ////   with the zone it rings in or the reason it never does.
 
 import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/gap
 import genesis_prime/data/table/communicator_messages.{type CommunicatorMessages}
@@ -32,6 +37,7 @@ import genesis_prime/data/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
 import gleam/result
@@ -53,6 +59,9 @@ pub type Silence {
   NoQuestRow
   /// The row's creature is not a giver of the quest (`0x14043bf30`).
   NotAGiver
+  /// The quest lacks Quest2 flag 4, which the same function requires of a quest the player
+  /// has no state of, so the client drops the call and never answers.
+  NotOffered
   /// Neither the row nor its quest names a zone.
   NoZone
 }
@@ -71,7 +80,7 @@ pub fn derivation() -> table_store.Derivation {
 fn build(tables tables: table_store.Tables) -> List(Call) {
   communicator_messages.all(tables)
   |> list.filter(fn(row) {
-    int.bitwise_and(row.flags, communicator.not_delivering_flag) != 0
+    int.bitwise_and(row.flags, communicator.server_started_flag) != 0
     && row.quest_id_delivered != 0
   })
   |> list.map(fn(row) {
@@ -93,9 +102,18 @@ fn outcome(
       case gives(tables:, creature_id: row.creature_id, quest:) {
         False -> Silent(NotAGiver)
         True ->
-          case zone_of(row:, quest:) {
-            0 -> Silent(NoZone)
-            zone_id -> Rings(zone_id:)
+          case
+            quest_row.has_flag(
+              flags: quest.flags,
+              flag: quest.communicator_flag,
+            )
+          {
+            False -> Silent(NotOffered)
+            True ->
+              case zone_of(row:, quest:) {
+                0 -> Silent(NoZone)
+                zone_id -> Rings(zone_id:)
+              }
           }
       }
   }
@@ -159,7 +177,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest communicator",
-      missing: "the delay of a call, which the client queues and the server sends at once, and the spacing of calls, which the server sends together",
+      missing: "the spacing of calls, which the server sends together; the client spaces none of them either, so a live sitting is to check what the player sees",
+    ),
+    gap.Entry(
+      area: "Quest communicator",
+      missing: "a quest whose flags need a mention (0x400) and that no call the server starts can ring: no CommunicatorMessages row delivers it, or its row and the quest name no zone, so check 11 refuses it",
     ),
   ]
 }

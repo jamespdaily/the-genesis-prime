@@ -81,8 +81,9 @@ const by_row_flag = 0x10000
 const by_receiver_flag = 8
 
 /// The CommunicatorMessages flag bit that keeps the client from firing a row itself
-/// (`0x14043d1f0`): such a row is taken only from the server's call.
-pub const not_delivering_flag = 1
+/// (`0x14043d1f0`): such a row is taken only from the server's call (0x757), and the quest
+/// it delivers is mentioned by that call.
+pub const server_started_flag = 1
 
 /// The rows of each quest they deliver and the receivers of each quest.
 type Communicator {
@@ -283,7 +284,7 @@ fn by_a_row(
   let verdicts =
     delivering_rows(tables:, quest_id: subject.id)
     |> list.filter(fn(row) {
-      int.bitwise_and(row.flags, not_delivering_flag) == 0
+      int.bitwise_and(row.flags, server_started_flag) == 0
     })
     |> list.map(fn(row) {
       #(row.id, verdict(row:, quest: subject, asker:, tables:, receivers:))

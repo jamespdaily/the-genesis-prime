@@ -6,8 +6,9 @@
 ////   from its own conditions (`0x14043d1f0`). With the check bit set it runs the row's
 ////   conditions (`0x14043d3d0`), so the server sends the row and reads none of them.
 //// - `0x14043c1a0` (`CommunicatorQueueQuest`): a call that delivers a quest the player has no
-////   state of marks the quest Mentioned and sends 0x0360; a quest the log holds a state of is
-////   dropped. The server's own rule for that is `quest_log.stored_state == 0`.
+////   state of marks the quest Mentioned and sends 0x0360; a quest the client already queued is
+////   dropped, and one it holds another state of is shown without the mark. The server's own
+////   rule for that is `quest_log.stored_state == 0`.
 //// - `0x14043bf30` (the giver gate, fairly sure): the call is shown for a quest only when the
 ////   row's creature gives it, a creature whose Creature2 questIdGiven00 to 24 name it.
 //// - `0x14043d7e0`: the row's zone holds when it is the player's zone or one of its parents

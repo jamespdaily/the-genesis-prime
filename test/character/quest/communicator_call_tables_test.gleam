@@ -9,7 +9,7 @@
 ////   the zone of the quest it delivers (marked guess).
 
 import genesis_prime/character/quest/communicator_call.{
-  Call, NoZone, NotAGiver, Rings, Silent,
+  Call, NoZone, NotAGiver, NotOffered, Rings, Silent,
 }
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/communicator_messages.{type CommunicatorMessages}
@@ -93,4 +93,39 @@ pub fn every_server_started_row_that_delivers_a_flag_0x400_quest_rings_or_names_
   assert list.sort(silent, fn(a, b) { int.compare(a.0, b.0) })
     == [#(2060, NoZone), #(5433, NotAGiver)]
     as "only the row with no zone anywhere and the row whose creature is no giver are silent"
+}
+
+/// Quests whose only calling rows (bit 1, a creature that gives the quest) deliver a quest
+/// without Quest2 flag 4, which the client's giver function refuses (`0x14043bf30`) and so
+/// never answers: read from the build 16042 rows.
+pub fn a_row_that_delivers_a_quest_without_the_communicator_flag_is_silent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let started = communicator_call.server_started(tables:)
+  let without_flag =
+    list.filter(started, fn(call) {
+      case quest2.get(tables:, id: Quest2Id(call.quest_id)) {
+        Ok(quest) -> int.bitwise_and(quest.flags, 4) == 0
+        Error(Nil) -> False
+      }
+    })
+  assert without_flag != []
+    as "build 16042 has calling rows for quests without flag 4"
+  list.each(without_flag, fn(call) {
+    case call.outcome {
+      Rings(..) ->
+        panic as "a row for a quest without Quest2 flag 4 rings, which the client drops"
+      Silent(..) -> Nil
+    }
+  })
+  let by_row = fn(row_id) {
+    let assert Ok(call) = list.find(started, fn(call) { call.row_id == row_id })
+    call.outcome
+  }
+  // Quest 4667 is delivered by a row that has the creature and a zone but no flag 4.
+  let assert Ok(call) =
+    list.find(without_flag, fn(call) { call.quest_id == 4667 })
+  assert by_row(call.row_id) == Silent(NotOffered)
+    as "a giver row for a quest without flag 4 is silent as not offered"
 }

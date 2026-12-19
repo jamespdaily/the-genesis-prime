@@ -3128,24 +3128,18 @@ fn event_taken(
       let #(state, told) = settled_by(state:, rules:, now:, facts:)
       event_outs(state:, told:)
     }
-    character_message.ZoneChanged(world_zone_id:) -> {
-      let #(chat, effects) =
-        chat.world_zone_reported(
+    character_message.ZoneChanged(world_zone_id:) ->
+      zone_reported(
+        state:,
+        rules:,
+        now:,
+        world_zone_id:,
+        chat_step: chat.world_zone_reported(
           chat: state.chat,
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
-        )
-      let #(state, challenged) =
-        challenge_entered(state:, rules:, now:, world_zone_id:)
-      let #(state, outs) =
-        chat_decided(
-          state: zones_owed_by(state:, rules:, world_zone_id:),
-          chat:,
-          effects:,
-        )
-      let #(state, rung) = calls_rung(state:, rules:, world_zone_id:)
-      #(state, list.flatten([challenged, outs, rung]))
-    }
+        ),
+      )
     // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
     // server stands the player up on death.
     character_message.Died ->
@@ -3153,24 +3147,18 @@ fn event_taken(
         Some(frame) -> writing(State(..state, seat: None), [frame])
         None -> #(state, [])
       }
-    character_message.TerrainReady(world_zone_id:) -> {
-      let #(chat, effects) =
-        chat.terrain_ready(
+    character_message.TerrainReady(world_zone_id:) ->
+      zone_reported(
+        state:,
+        rules:,
+        now:,
+        world_zone_id:,
+        chat_step: chat.terrain_ready(
           chat: state.chat,
           world_zone_id:,
           top_zones: top_zone.top_zones(rules.tables),
-        )
-      let #(state, challenged) =
-        challenge_entered(state:, rules:, now:, world_zone_id:)
-      let #(state, outs) =
-        chat_decided(
-          state: zones_owed_by(state:, rules:, world_zone_id:),
-          chat:,
-          effects:,
-        )
-      let #(state, rung) = calls_rung(state:, rules:, world_zone_id:)
-      #(state, list.flatten([challenged, outs, rung]))
-    }
+        ),
+      )
   }
 }
 
@@ -4069,6 +4057,29 @@ fn achievements_owed_by(
       achievement_earn.names(tables: rules.tables, subject:)
     })
   State(..state, achievements_owed: list.append(state.achievements_owed, named))
+}
+
+/// What a zone report (the 0x63a zone change or the 0xf2 terrain load) does after the chat has
+/// decided its part: the challenge entered, the zones owed, the chat's effects, then the
+/// communicator calls of the zone.
+fn zone_reported(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  world_zone_id world_zone_id: Int,
+  chat_step chat_step: #(chat.Chat, List(chat.Effect)),
+) -> #(State, List(Out)) {
+  let #(chat, effects) = chat_step
+  let #(state, challenged) =
+    challenge_entered(state:, rules:, now:, world_zone_id:)
+  let #(state, outs) =
+    chat_decided(
+      state: zones_owed_by(state:, rules:, world_zone_id:),
+      chat:,
+      effects:,
+    )
+  let #(state, rung) = calls_rung(state:, rules:, world_zone_id:)
+  #(state, list.flatten([challenged, outs, rung]))
 }
 
 /// The communicator calls the server starts for a player who reports a zone: one 0x0757 for
