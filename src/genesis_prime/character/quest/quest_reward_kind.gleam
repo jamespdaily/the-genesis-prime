@@ -64,6 +64,11 @@ pub fn kind_of(type_number type_number: Int, object_id object_id: Int) -> Kind {
   }
 }
 
+/// Whether the turn-in reads a reward of type `type_number`.
+pub fn is_read(type_number _type_number: Int) -> Bool {
+  False
+}
+
 /// The kind of a Quest2Reward row.
 pub fn of_row(row: Quest2Reward) -> Kind {
   kind_of(type_number: row.quest2_reward_type_id, object_id: row.object_id)
