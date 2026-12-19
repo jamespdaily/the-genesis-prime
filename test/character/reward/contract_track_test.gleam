@@ -13,8 +13,9 @@
 ////   number modulo the count of candidates.
 
 import genesis_prime/character/reward/contract_track.{
-  type TrackOwner, CostBelowThePrevious, MoreThanTenCosts, NoFirstCost,
-  TrackOwner,
+  type TrackOwner, AlreadyClaimed, ChoiceNotRead, Claim, CostBelowThePrevious,
+  CostNotReached, MoreThanTenCosts, NoFirstCost, NoSuchChoice, NoSuchReward,
+  NotSentToThisCharacter, TrackOwner,
 }
 import genesis_prime/data/gap
 import genesis_prime/data/message/reward_track_entry.{
@@ -444,6 +445,381 @@ pub fn held_rows_become_the_entries_test() -> Nil {
   Nil
 }
 
+/// The owner the claim rows use: character 1, class 1, Exile.
+fn claim_owner() -> TrackOwner {
+  TrackOwner(
+    character_number: 1,
+    class_id: 1,
+    faction_id: faction_level.exile_faction,
+  )
+}
+
+/// The reward id the server sends `claim_owner` for a milestone of a track.
+fn sent_reward(
+  tables tables: table_store.Tables,
+  track_id track_id: Int,
+  milestone milestone: Int,
+) -> Int {
+  let entries = entries_of(tables:, owner: claim_owner(), held: [])
+  let assert Ok(entry) =
+    list.find(entries, fn(entry) { entry.reward_track_id == track_id })
+    as "the entry of a contract track"
+  let assert Ok(reward_id) =
+    list.drop(entry.reward_ids, milestone) |> list.first
+    as "the reward id of the milestone"
+  reward_id
+}
+
+/// The final milestone of the PvE track (milestone 4, cost 5,000) and of the PvP track
+/// (milestone 2, cost 3,000) each have one row, RewardTrackRewards 69 and 270, with no
+/// prerequisite: three Item2 choices and 2,500,000 credits of currency 1, of which an empty
+/// purse keeps the 500,000 the cap (GameFormula 1115) allows.
+pub fn a_claim_with_the_cost_reached_gives_the_chosen_item_and_sets_the_bit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  assert sent_reward(tables:, track_id: pve_track, milestone: 4) == 69
+  assert sent_reward(tables:, track_id: pvp_track, milestone: 2) == 270
+  // The reward, the cost, the held row, the choice and the Item2 row it gives, and why.
+  let rows = [
+    #(69, 5000, pve_track, 0, 90_844, "PvE final, choice 0"),
+    #(69, 5000, pve_track, 1, 90_845, "PvE final, choice 1"),
+    #(69, 5000, pve_track, 2, 72_417, "PvE final, choice 2"),
+    #(270, 3000, pvp_track, 0, 91_013, "PvP final, choice 0"),
+    #(270, 3000, pvp_track, 1, 91_014, "PvP final, choice 1"),
+  ]
+  list.each(rows, fn(row) {
+    let #(reward_id, cost, track_id, choice_index, item2_id, why) = row
+    let held = [
+      HeldRewardTrack(reward_track_id: track_id, points: cost, claimed_mask: 0),
+    ]
+    let milestone = case track_id {
+      4 -> 2
+      _ -> 4
+    }
+    assert contract_track.claim(
+        tables:,
+        owner: claim_owner(),
+        held:,
+        reward_id:,
+        choice_index:,
+        credits_held: 0,
+      )
+      == Ok(Claim(
+        expected_mask: 0,
+        row: HeldRewardTrack(
+          reward_track_id: track_id,
+          points: cost,
+          claimed_mask: int.bitwise_shift_left(1, milestone),
+        ),
+        item2_id:,
+        amount: 1,
+        credits_after: 500_000,
+      ))
+      as why
+  })
+}
+
+pub fn a_claim_sets_only_the_bit_of_its_milestone_and_keeps_the_points_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // The track, the milestone, the claimed mask held, the points held, and the mask after.
+  let rows = [
+    #(pve_track, 0, 0, 1000, 1),
+    #(pve_track, 1, 1, 9000, 3),
+    #(pve_track, 2, 0b11, 4_294_967_295, 0b111),
+    #(pve_track, 3, 0b10111, 4000, 0b11111),
+    #(pvp_track, 1, 0b100, 2000, 0b110),
+  ]
+  list.each(rows, fn(row) {
+    let #(track_id, milestone, claimed_mask, points, after) = row
+    let reward_id = sent_reward(tables:, track_id:, milestone:)
+    let assert Ok(reward) =
+      reward_track_rewards.get(tables:, id: RewardTrackRewardsId(reward_id))
+      as "the committed row of a sent reward"
+    let assert Ok(claim) =
+      contract_track.claim(
+        tables:,
+        owner: claim_owner(),
+        held: [
+          HeldRewardTrack(reward_track_id: track_id, points:, claimed_mask:),
+        ],
+        reward_id:,
+        choice_index: 1,
+        credits_held: 7,
+      )
+      as "a milestone whose cost the points reach and whose bit is clear"
+    assert claim.row
+      == HeldRewardTrack(
+        reward_track_id: track_id,
+        points:,
+        claimed_mask: after,
+      )
+      as "the row keeps the points and gains the one bit of the milestone"
+    assert claim.expected_mask == claimed_mask
+      as "the store saves only over the mask this claim read"
+    assert claim.item2_id == reward.reward_choice_id01
+      as "choice 1 gives the Item2 of the second slot"
+    assert claim.amount == reward.reward_choice_count01
+      as "the amount is the count of the slot"
+    assert claim.credits_after == 7 as "a row with no currency pays no credits"
+  })
+}
+
+pub fn credits_of_a_claim_stop_at_the_cap_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // The credits held and the credits after the 2,500,000 of the final row, under the cap of
+  // 500,000 (GameFormula 1115, dataint0).
+  let rows = [
+    #(0, 500_000, "empty purse: the reward stops at the cap"),
+    #(123, 500_000, "a small purse: the reward stops at the cap"),
+    #(500_000, 500_000, "a purse at the cap stays"),
+  ]
+  list.each(rows, fn(row) {
+    let #(credits_held, credits_after, why) = row
+    let assert Ok(claim) =
+      contract_track.claim(
+        tables:,
+        owner: claim_owner(),
+        held: [
+          HeldRewardTrack(
+            reward_track_id: pve_track,
+            points: 5000,
+            claimed_mask: 0,
+          ),
+        ],
+        reward_id: 69,
+        choice_index: 0,
+        credits_held:,
+      )
+      as why
+    assert claim.credits_after == credits_after as why
+  })
+}
+
+pub fn a_final_milestone_pays_its_credits_with_the_chosen_item_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The credits come from the row's currency amount: under a cap changed to 3,000,000 (the
+  // GameFormula row 1115's dataint0) the whole 2,500,000 is added.
+  fixture_tables.changed(
+    table: "GameFormula",
+    id: 1115,
+    with: [#("dataint0", Integer(3_000_000))],
+    body: fn(tables) {
+      // The credits held and the credits after, under a cap of 3,000,000.
+      let rows = [#(0, 2_500_000), #(400_000, 2_900_000), #(600_000, 3_000_000)]
+      list.each(rows, fn(row) {
+        let #(credits_held, credits_after) = row
+        let assert Ok(claim) =
+          contract_track.claim(
+            tables:,
+            owner: claim_owner(),
+            held: [
+              HeldRewardTrack(
+                reward_track_id: pve_track,
+                points: 5000,
+                claimed_mask: 0,
+              ),
+            ],
+            reward_id: 69,
+            choice_index: 0,
+            credits_held:,
+          )
+        assert claim.credits_after == credits_after
+          as "the credits stop at the cap the table gives"
+      })
+    },
+  )
+}
+
+pub fn a_claim_the_client_would_not_send_is_refused_and_writes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let held_with = fn(points, claimed_mask) {
+    [HeldRewardTrack(reward_track_id: pve_track, points:, claimed_mask:)]
+  }
+  let another_track_row = case
+    list.find(reward_track_rewards.all(tables), fn(row) {
+      row.reward_track_id != pvp_track && row.reward_track_id != pve_track
+    })
+  {
+    Ok(row) -> row.id
+    Error(Nil) ->
+      panic as "a RewardTrackRewards row of a track that is not a contract one"
+  }
+  // The held rows, the reward id, the choice, the refusal, and why.
+  let rows = [
+    #(
+      held_with(5000, 0),
+      16_383,
+      0,
+      NoSuchReward(reward_id: 16_383),
+      "an id no row holds",
+    ),
+    #(
+      held_with(5000, 0),
+      another_track_row,
+      0,
+      NoSuchReward(reward_id: another_track_row),
+      "a row of a track that is not a contract one",
+    ),
+    #([], 69, 0, CostNotReached(points: 0, cost: 5000), "no row held: 0 points"),
+    #(
+      held_with(4999, 0),
+      69,
+      0,
+      CostNotReached(points: 4999, cost: 5000),
+      "one point below the cost",
+    ),
+    #(
+      held_with(5000, 16),
+      69,
+      0,
+      AlreadyClaimed(milestone: 4),
+      "the bit is set",
+    ),
+    #(
+      held_with(5000, 31),
+      69,
+      1,
+      AlreadyClaimed(milestone: 4),
+      "every bit is set",
+    ),
+    #(
+      held_with(5000, 0),
+      69,
+      3,
+      NoSuchChoice(choice_index: 3, choices: 3),
+      "an index past the three choices",
+    ),
+    #(
+      held_with(5000, 0),
+      69,
+      4_294_967_295,
+      NoSuchChoice(choice_index: 4_294_967_295, choices: 3),
+      "the client sends 0xFFFFFFFF only for a reward with no choices",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(held, reward_id, choice_index, refusal, why) = row
+    assert contract_track.claim(
+        tables:,
+        owner: claim_owner(),
+        held:,
+        reward_id:,
+        choice_index:,
+        credits_held: 0,
+      )
+      == Error(refusal)
+      as why
+  })
+  // The slot kind 1 is an AccountItem, which the server does not give.
+  fixture_tables.changed(
+    table: "RewardTrackRewards",
+    id: 69,
+    with: [#("rewardTrackRewardTypeEnum02", Integer(1))],
+    body: fn(tables) {
+      assert contract_track.claim(
+          tables:,
+          owner: claim_owner(),
+          held: held_with(5000, 0),
+          reward_id: 69,
+          choice_index: 2,
+          credits_held: 0,
+        )
+        == Error(ChoiceNotRead(kind: 1))
+        as "an AccountItem choice is refused"
+    },
+  )
+}
+
+pub fn a_claim_of_a_reward_id_the_server_did_not_send_this_character_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let owner = claim_owner()
+  let held = [
+    HeldRewardTrack(
+      reward_track_id: pve_track,
+      points: 4_294_967_295,
+      claimed_mask: 0,
+    ),
+    HeldRewardTrack(
+      reward_track_id: pvp_track,
+      points: 4_294_967_295,
+      claimed_mask: 0,
+    ),
+  ]
+  let unsent =
+    list.flat_map(
+      [#(pvp_track, [0, 1, 2]), #(pve_track, [0, 1, 2, 3, 4])],
+      fn(track) {
+        let #(track_id, milestones) = track
+        list.flat_map(milestones, fn(milestone) {
+          let sent = sent_reward(tables:, track_id:, milestone:)
+          expected_candidates(
+            tables:,
+            reward_track_id: track_id,
+            milestone:,
+            class_id: 1,
+            faction_id: faction_level.exile_faction,
+          )
+          |> list.filter(fn(id) { id != sent })
+          |> list.map(fn(id) { #(id, sent) })
+        })
+      },
+    )
+  assert unsent != [] as "some milestone has more than one candidate row"
+  list.each(unsent, fn(pair) {
+    let #(reward_id, sent) = pair
+    assert contract_track.claim(
+        tables:,
+        owner:,
+        held:,
+        reward_id:,
+        choice_index: 0,
+        credits_held: 0,
+      )
+      == Error(NotSentToThisCharacter(reward_id:))
+      as "a candidate row the pick did not choose is refused"
+    let assert Ok(_) =
+      contract_track.claim(
+        tables:,
+        owner:,
+        held:,
+        reward_id: sent,
+        choice_index: 0,
+        credits_held: 0,
+      )
+      as "the sent row is granted"
+  })
+  // Rows of a track for a class and faction the owner is not: the other faction's rows.
+  let other_faction =
+    reward_track_rewards.all(tables)
+    |> list.filter(fn(row) {
+      { row.reward_track_id == pve_track || row.reward_track_id == pvp_track }
+      && row.prerequisite_id != 0
+      && !passes(
+        tables:,
+        prerequisite_id: row.prerequisite_id,
+        class_id: 1,
+        faction_id: faction_level.exile_faction,
+      )
+    })
+  assert other_faction != [] as "some rows are for another class or faction"
+  list.each(other_faction, fn(row) {
+    assert contract_track.claim(
+        tables:,
+        owner:,
+        held:,
+        reward_id: row.id,
+        choice_index: 0,
+        credits_held: 0,
+      )
+      == Error(NotSentToThisCharacter(reward_id: row.id))
+      as "a row for another class or faction is refused"
+  })
+}
+
 pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("gaps")
@@ -486,7 +862,7 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
     #("0x7CD", "the value of a child track"),
     #("0x7D5", "the value of a child track"),
     #("0x7D0", "the single-id message"),
-    #("claim", "the claim of a milestone"),
+    #("AccountItem", "the choice of an account item is refused"),
     #("points", "the source of the points"),
     #("0x7CF", "the choose message"),
     #("Excellent and Superb", "the client rolls them"),

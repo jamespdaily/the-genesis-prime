@@ -1038,6 +1038,30 @@ pub fn entry_with_reward_tracks(
   list.append(before_the_map, effects)
 }
 
+/// The character the play builds for a character the store holds these reward track rows
+/// for: the state the entry keeps, with the rows the entry kept.
+pub fn entry_with_reward_tracks_played(
+  tables tables: table_store.Tables,
+  character character: Character,
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
+) -> character.State {
+  let #(joined, _) =
+    answered_holding_warned(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      quests: [],
+      currencies: [],
+      reputations: [],
+      reward_tracks:,
+      bind_point_id: 0,
+      account_currencies: [],
+      now: now(),
+    )
+  let Played(character: played, ..) = played_in(joined)
+  played
+}
+
 /// The play of a character the store holds these tradeskills and these TradeskillSchematic2 ids
 /// for: the entry's effects, in order, and the character the entry builds.
 pub fn entry_with_tradeskills(

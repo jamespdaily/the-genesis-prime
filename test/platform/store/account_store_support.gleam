@@ -27,6 +27,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/otp/factory_supervisor
 import gleam/otp/static_supervisor as supervisor
+import gleam/result
 import gleam/string
 import gleam/time/timestamp
 import platform/readiness_support
@@ -561,6 +562,13 @@ pub fn own_request(
       ChangePath(..request, account_id:, character_id:, session_epoch:)
     ClaimDailyLogin(..) ->
       ClaimDailyLogin(..request, account_id:, character_id:, session_epoch:)
+    store.ClaimRewardTrack(..) ->
+      store.ClaimRewardTrack(
+        ..request,
+        account_id:,
+        character_id:,
+        session_epoch:,
+      )
     store.OpenBag(..) ->
       store.OpenBag(..request, account_id:, character_id:, session_epoch:)
     store.CraftItem(..) ->
@@ -952,4 +960,38 @@ pub fn bought_state(
   let assert [store.HeldCurrency(currency_type_id: 1, amount:)] = currencies
     as "the character holds credits only"
   #(amount, items)
+}
+
+/// A placement that grows no stack and makes one stack of one `item2` at the bag slot.
+pub fn one_new_stack(
+  item2 item2: Int,
+  bag_index bag_index: Int,
+) -> store.Placed {
+  store.Placed(item2_id: Item2Id(item2), grow: [], make: [
+    store.NewStack(
+      location: 1,
+      bag_index:,
+      stack_count: 1,
+      words: store.plain_words,
+    ),
+  ])
+}
+
+/// A row planted in the reward track table, or the error the database gave.
+pub fn plant_reward_track(
+  store store: Store,
+  character_id character_id: Int,
+  reward_track_id reward_track_id: Int,
+  points points: Int,
+  claimed_mask claimed_mask: Int,
+) -> Result(Nil, pog.QueryError) {
+  pog.query(
+    "insert into character_reward_track (character_id, reward_track_id, points, claimed_mask) values ($1, $2, $3, $4)",
+  )
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(reward_track_id))
+  |> pog.parameter(pog.int(points))
+  |> pog.parameter(pog.int(claimed_mask))
+  |> pog.execute(store.pool)
+  |> result.replace(Nil)
 }

@@ -84,6 +84,9 @@ pub type Intent {
   Keys(asked: keys.Asked)
   /// 0x078F, the claim of the daily login rewards (its body is empty).
   DailyLogin
+  /// 0x07CE, the claim of one reward track milestone: the id of the reward the track holds for it
+  /// and the choice index.
+  RewardTrackClaim(reward_id: Int, choice_index: Int)
   /// 0x078E, the choice of the title the player shows (0 shows none).
   TitleShowRequest(title_id: Int)
   /// 0x0400, the use of the generic unlock of the held item at a place.

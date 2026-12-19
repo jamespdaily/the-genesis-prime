@@ -939,6 +939,8 @@ pub fn answered(
     | store.TurnedIn(..)
     | store.CurrencySet(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a purchase with Bought, ItemsNotSaved or SaveRefused"
   }

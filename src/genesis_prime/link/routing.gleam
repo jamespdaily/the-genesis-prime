@@ -123,6 +123,7 @@ import genesis_prime/data/message/rapid_transport_request
 import genesis_prime/data/message/rename_character
 import genesis_prime/data/message/replay_level_up
 import genesis_prime/data/message/reward_rotation_request
+import genesis_prime/data/message/reward_track_claim_request
 import genesis_prime/data/message/scanbot_request
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper
@@ -279,6 +280,9 @@ pub type Feature {
   /// The client's request for the reward rotation of one content type, 0x07CC
   /// (genesis_prime/character/reward/reward_rotation).
   RewardRotation
+  /// The client's claim of a reward track milestone, 0x07CE
+  /// (genesis_prime/character/reward/contract_track).
+  RewardTrackClaim
   /// The client's request for a random roll, 0x071B (genesis_prime/character/roll/roll).
   Roll
   /// The client's request to sit in the chair it clicked, 0x014E
@@ -873,6 +877,14 @@ const table = [
     reward_rotation_request.message_id,
     InsideWorldMessage,
     RewardRotation,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    reward_track_claim_request.message_id,
+    InsideWorldMessage,
+    RewardTrackClaim,
     Character,
     [],
     [AtWorld],

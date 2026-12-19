@@ -302,21 +302,12 @@ pub fn claimed_frames(
   unix_ms unix_ms: Int,
 ) -> List(Frame) {
   list.flatten([
-    list.map(made, fn(stack) {
-      item_frame.held_item_frame(
-        item: stack,
-        now_unix_ms: unix_ms,
-        reason: item_reason,
-      )
-    }),
-    list.flat_map(placed, fn(one) { one.grow })
-      |> list.map(fn(growth) {
-        item_frame.count_changed_frame(
-          guid: growth.item_guid,
-          count: growth.new_count,
-          reason: item_reason,
-        )
-      }),
+    item_frame.placed_frames(
+      made:,
+      grow: list.flat_map(placed, fn(one) { one.grow }),
+      now_unix_ms: unix_ms,
+      reason: item_reason,
+    ),
     [
       update_frame(update: update(held:, unix_ms:)),
       result_frame(operation: operation_request_rewards, result: result_ok),

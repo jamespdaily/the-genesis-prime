@@ -1509,6 +1509,27 @@ pub type ItemsRequest {
     placed: List(Placed),
     held_days: List(HeldDailyDay),
   )
+  /// A reward track milestone claimed, all or none, in one transaction that holds the character's
+  /// row lock: only while the login is the character's current one and the track's
+  /// `claimed_mask` is exactly `expected_claimed_mask` (a missing row reads as 0), the track's
+  /// row is set to `row`, each stack of `placed` is raised and made as `BuyFromVendor` does it,
+  /// and the character's credits are set to `credits_after` when they are held as
+  /// `credits_held` (a claim that pays none sends both equal and writes no credits). Answered by
+  /// `RewardTrackClaimed` with the rows made, the credits held after and the row stored, by
+  /// `RewardTrackAlreadyClaimed` with the stored row when the login is current and the stored
+  /// mask holds the bit `row` adds to `expected_claimed_mask` (nothing is changed), and by
+  /// `ItemsNotSaved` when the login is no longer current, another milestone's bit moved the mask,
+  /// or a stack or the credits were not as held.
+  ClaimRewardTrack(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    expected_claimed_mask: Int,
+    row: HeldRewardTrack,
+    placed: Placed,
+    credits_held: Int,
+    credits_after: Int,
+  )
   /// A loot bag opened, all or none, in one statement: only while the login is the character's
   /// current one and the row of `bag` is held as `bag` holds it (and each stack of `placed.grow`
   /// as its `held_count` holds it), the bag's row is deleted when `bag_after` is 0 or else set to
@@ -2018,6 +2039,13 @@ pub type ItemsAnswer {
   /// A daily login claim found the account's `claimed_through` moved since the request's
   /// `expected_claimed_through`: nothing was changed, and `daily_login` is the row stored.
   DailyLoginAlreadyClaimed(daily_login: HeldDailyLogin)
+  /// A reward track claim's rows are saved: `made` the new stacks, each with the guid the database
+  /// gave it, `credits` what the character holds of credits after the claim, and `row` the
+  /// track's row after it.
+  RewardTrackClaimed(made: List(HeldItem), credits: Int, row: HeldRewardTrack)
+  /// A reward track claim found the bit it adds already stored by the character's current login:
+  /// nothing was changed, and `row` is the row stored.
+  RewardTrackAlreadyClaimed(row: HeldRewardTrack)
   /// A currency's total is set: `amount` is what the character (`SetCurrency`) or the account
   /// (`SetAccountCurrency`, `UnlockPath`, a paid `ChangePath`) holds of the request's currency after it.
   CurrencySet(amount: Int)

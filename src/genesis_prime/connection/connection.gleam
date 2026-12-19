@@ -704,6 +704,15 @@ fn character_intent(
         now:,
         message: character_message.DailyLoginRequested,
       )
+    intent_character.RewardTrackClaim(reward_id:, choice_index:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.RewardTrackClaimRequested(
+          reward_id:,
+          choice_index:,
+        ),
+      )
     intent_character.TitleShowRequest(title_id:) ->
       connection_character.taken(
         session:,

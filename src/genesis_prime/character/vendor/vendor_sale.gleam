@@ -870,6 +870,8 @@ pub fn answered_within(
     | store.TurnedIn(..)
     | store.CurrencySet(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a sale with Sold, ItemsNotSaved or SaveRefused"
   }

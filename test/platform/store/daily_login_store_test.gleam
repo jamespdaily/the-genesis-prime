@@ -15,8 +15,8 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type AccountId, type HeldDailyLogin, AccountId, CharacterLoaded,
   ClaimDailyLogin, DailyLoginAlreadyClaimed, DailyLoginClaimed, ForItems,
-  ForMove, HeldDailyDay, HeldDailyLogin, Items, ItemsNotSaved, Move, NewStack,
-  PlaceSaved, Placed, SavePlace, StackGrowth,
+  ForMove, HeldDailyDay, HeldDailyLogin, Items, ItemsNotSaved, Move, PlaceSaved,
+  Placed, SavePlace, StackGrowth,
 }
 import gleam/dynamic/decode
 import gleam/list
@@ -176,12 +176,6 @@ fn claim(
   answer
 }
 
-fn a_new_stack_of(item2 item2: Int, bag_index bag_index: Int) -> store.Placed {
-  Placed(item2_id: Item2Id(item2), grow: [], make: [
-    NewStack(location: 1, bag_index:, stack_count: 1, words: store.plain_words),
-  ])
-}
-
 fn loaded_login(
   store store: Store,
   account account: AccountId,
@@ -228,7 +222,7 @@ pub fn claim_saves_through_day_and_items_in_one_transaction_test() -> Nil {
       epoch:,
       expected: 0,
       daily_login: after,
-      placed: [a_new_stack_of(item2: 83_615, bag_index: 0)],
+      placed: [account_store_support.one_new_stack(item2: 83_615, bag_index: 0)],
       held_days: [HeldDailyDay(login_day: 2, account_item_id: 187)],
     )
     as "the claim is saved and gives the stack it made"
@@ -309,7 +303,7 @@ pub fn two_characters_of_an_account_claim_once_test() -> Nil {
       epoch: my_epoch,
       expected: 0,
       daily_login: after,
-      placed: [a_new_stack_of(item2: 83_615, bag_index: 0)],
+      placed: [account_store_support.one_new_stack(item2: 83_615, bag_index: 0)],
       held_days: [],
     )
   let second =
@@ -320,7 +314,7 @@ pub fn two_characters_of_an_account_claim_once_test() -> Nil {
       epoch: their_epoch,
       expected: 0,
       daily_login: after,
-      placed: [a_new_stack_of(item2: 83_615, bag_index: 0)],
+      placed: [account_store_support.one_new_stack(item2: 83_615, bag_index: 0)],
       held_days: [],
     )
   let assert DailyLoginClaimed(made: [_], daily_login: _) = first
