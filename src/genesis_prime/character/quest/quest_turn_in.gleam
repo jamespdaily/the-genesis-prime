@@ -64,7 +64,9 @@
 ////   once and gives nothing. The reputation is the quest's type 2 rows and Quest2 reputation columns
 ////   (`genesis_prime/character/reputation_standing`), saved in the same transaction; a faction
 ////   with no Faction2 row is logged once and gives nothing. The account currencies are the type 7
-////   rows of a currency the client's AccountCurrencyType table has a row for, each currency's
+////   rows of a currency the client's AccountCurrencyType table has a row for (the client keeps a type 7
+////   row only when its currency's row names an AccountItem row, which the currencies of all six
+////   quests with a type 7 reward do: `0x1405a7c90.rewards`), each currency's
 ////   rows added into one amount to add to the account's total
 ////   (`genesis_prime/character/quest/quest_account_currency_reward`); the total is shared by every
 ////   character of the account, so the store adds the amount to the total it holds and answers
@@ -1384,11 +1386,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
+      missing: "a type 7 reward the client drops at load: it keeps a row only when its currency's AccountCurrencyType row names an AccountItem row (`0x1405a7c90`), and every currency the six quests with a type 7 reward pay does, so the client drops none and the server gives every one",
+    ),
+    gap.Entry(
+      area: "Quest turn-in",
       missing: "a quest reward of a currency the client's currency table has no row for (types 0, 8 and 15 or more): the client keeps only types 1 to 14, so the server logs the reward once and gives nothing",
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the Signature and essence parts of an account currency gain: the 0x967 carries 0 in both bonus words, which the client reads as none, so its \"You receive\" line never names a Signature or an essence part; and the second bonus word's meaning on its own is unread",
+      missing: "the Signature and essence parts of an account currency gain: the 0x967 carries 0 in both bonus words, which is right while the server does not send the player's reward property 39 (AccountCurrency), the only source of an essence bonus, and the Signature word changes only the client's chat line, so the \"You receive\" line names no part; the second bonus word's meaning on its own is unread. The client's RewardPropertyPremiumModifier rows 227 to 230 (system 1, tier 1, the tier the server tells every player) give property 39 a 0.5 bonus for currencies 15 to 18, a 50% essence bonus the server neither pays nor tells.",
     ),
     gap.Entry(
       area: "Quest turn-in",

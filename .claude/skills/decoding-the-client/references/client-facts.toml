@@ -14136,6 +14136,12 @@ proof = "Listing of 0x1405a7c90: 0x1405a7fe9 cmp dword [rax+0x1b4], 0 (questRepe
 grade = "sure"
 
 
+["0x1405a7c90.rewards"]
+statement = "After the quests, LoadQuests walks Quest2Reward in row order and attaches each row to the quest object of its quest2Id, appended to that quest's reward list. A row is attached only when its target row exists: type 1 Item2, 2 Faction2, 3 CurrencyType, 4 TradeskillTier, 5 Tradeskill, 6 AccountItem, 8 and 9 GenericUnlockEntry, by objectId; type 7 needs the AccountCurrencyType row of objectId and the AccountItem row that row names in accountItemId; type 10 is always attached; any other type is not. A row whose quest2Id has no quest object (no Quest2 row, or one whose quest object failed to build) is skipped with no error and no fault: the hash lookup finds no node and the loop goes on to the next row."
+proof = "Saved C 0x1405a7c90.c (b94a1e3e5c2b3902) lines 288 to 436: loop over 'Quest2Reward' rows; switch on row +8 (type); cases 1 to 6, 8, 9 look up the named table by row +0xc and go to the attach only when found; case 7 looks up 'AccountCurrencyType' by row +0xc, then 'AccountItem' by that row's +0x10 (accountItemId, offset 16 by table_rows --columns), else next row; case 10 is the attach label. Attach: hash of row +4 (quest2Id) into the map DAT_140c65b80 filled at lines 166 to 182 (key the Quest2 ID, value the quest object, only when BuildQuestObject returns >= 0); empty bucket or no match falls to the next row with no call; a match appends the row to the list at quest object +0x50."
+grade = "fairly sure"
+gap = "Read from the saved C only; the listing was not read (the Ghidra holder was not used). Which Quest2 rows BuildQuestObject refuses is not read."
+
 ["0x1406111a0"]
 statement = "Makes a quest log entry for a quest: one objective record per objective, then sets the entry's state. When the state becomes 1 (Accepted) the entry's timers start: the quest timer start is the frame clock, a second deadline is clock + 10000 ms, and each objective IsQuestObjectiveReachable allows gets its timer start at the clock. Called by SetQuestState for a quest that becomes Accepted or Achieved with no entry."
 proof = "Saved C 0x1406111a0.c (6ba38d868f75acff): entry +0x4c quest timer start, +0x48 second deadline, +0x50 + 4i objective starts; AllocMemory(0x40) per objective row into param_1[2+i]; if param_1[1] != state: store it, and when state == 1: +0x4c = DAT_140c636a8, param_1[9] = DAT_140c636a8 + 10000, +0x50 + 4i = DAT_140c636a8 when IsQuestObjectiveReachable; FUN_140611710. Call from 0x1405fbdc0 at 0x1405fc133 (record 0x1405fbdc0)."
@@ -19891,6 +19897,12 @@ proof = "GetRewardData 0x140665c80 (record Quest2Reward.quest2RewardTypeId.10): 
 grade = "fairly sure"
 gap = "No recording or live sitting has shown the window with a 0x7ca the server sent; the float multiply of objectAmount is read from the saved C (record 0x140667790). What starts a Dialog redraw other than its own events, and whether the reward object's expiries start at 0 (it is made by AllocMemory with no explicit clear of them), are not read."
 
+["Quest2Reward.quest2RewardTypeId.10.multiplier_sources"]
+statement = "The multiplier on a quest's rotation essence lines is 1.0 unless the server sends one of two things. (1) On the zone rotation path (message 0x7ca), an unexpired kind 3 entry filed under the quest zone's content id: each multiplies by its RewardRotationModifier row's value (5.0 or 15.0; all 16 rows are property 38). (2) On the per-quest path (messages 0x7c8, 0x7cb, 0x7c9, 0x7c7, used only when an entry matches the quest), a reward property 38 (RotationEssences) entry in message 0x92c with value type 0 or 2 (a float), data 0 and/or data (content id << 16 | quest id low 16 bits); the two values multiply. No premium tier gives property 38: RewardPropertyPremiumModifier holds no row for it. The client only shows the amount; the server pays it."
+proof = "Records 0x140638ad0 (kind 3 product from 1.0 at 0x140638fe7 / 0x140638ff2; property map key 0x26 read as float on the per-quest path), opcode.0x7ca.row_id, opcode.0x92c (value types 0 and 2 are floats). gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=38 (no row)."
+grade = "fairly sure"
+gap = "Other writers of the player's reward property map (game UI 0x1bf8) besides the 0x92c handler 0x1403ab820 were not searched. When and for which content a retail server sent kind 3 entries (a bonus rotation) is not known from the client."
+
 ["0x140667790"]
 statement = "Adds the rotation essence rewards to a quest's reward list: for each essence id in the rotation list and each type 10 Quest2Reward row, one entry with idReward the row's id, eType 7, eAccountCurrencyType the essence id and nAmount the row's objectAmount times the multiplier, truncated to an integer."
 proof = "Saved C 0x140667790.c (8eb22adb6de47956): double loop; line 157 stores 0x401c000000000000 (7.0) as eType; nAmount = (double)(int)((float)row.objectAmount * multiplier); eAccountCurrencyType from the list."
@@ -21577,6 +21589,12 @@ statement = "AccountItem flags: bit 0, the item cannot be gifted (GetPendingAcco
 proof = "Bit 0: saved C 0x1404e2120.c lines 246-249. Bit 1: saved C 0x1404e34b0.c lines 41 and 60. Column at row offset 4 (AccountItem, 88-byte rows, 2,219 rows, raw table). Searched for other readers: the 40 saved C files that look up AccountItem (scratch ai_users.txt)."
 grade = "fairly sure"
 gap = "Both bits are read from Ghidra's decompile; the readers were searched only among saved C files that call the AccountItem lookup."
+
+["AccountItem.currency_grant_rows"]
+statement = "AccountItem rows 85, 2764, 2765, 2766 and 2767 each grant 1 of one account currency and nothing else: row 85 gives 1 of AccountCurrencyType 6 (OmniBits, flags 0), rows 2764 to 2767 give 1 of 15, 16, 17 and 18 (the red, blue, green and purple essences, flags 1: cannot be gifted). They are the rows AccountCurrencyType 6 and 15 to 18 name in accountItemId. The quest loader keeps a type 7 Quest2Reward row only when its currency names an AccountItem row, so all ten type 7 rows (currencies 6 and 15 to 18) are kept; currencies 1, 2 and 4 have accountItemId 0, and a type 7 reward of one of them would be dropped (no quest pays them)."
+proof = "gleam run -m tools/table_rows -- AccountItem 85 2764 2765 2766 2767 (item2Id 0, entitlementId 0, accountCurrencyEnum 6 / 15 / 16 / 17 / 18, accountCurrencyAmount 1; flags 0 on 85, 1 on the rest); gleam run -m tools/table_rows -- AccountCurrencyType 6 15 16 17 18 (accountItemId 85, 2764 to 2767; icons OmniBit, Essence_Red, _Blue, _Green, _Purple) and AccountCurrencyType 1 2 4 (accountItemId 0); --columns gives accountItemId at offset 16. Flags bit 0: record AccountItem.flags. The keep check: record 0x1405a7c90.rewards. Checked over the whole client table by test/character/quest/quest_account_currency_reward_test.gleam (every_type_7_row_names_a_currency_with_an_account_item_row_test)."
+grade = "fairly sure"
+gap = "The keep rule is read from the saved C of 0x1405a7c90 only (record 0x1405a7c90.rewards), not from the listing; the table rows themselves are exact."
 
 ["AccountItem.entitlementScopeEnum"]
 statement = "Where an AccountItem's entitlement is counted: 2 the account, any other value the character. No reader tells 1 from 0. Counts: 0 on 2,121 rows, 1 on 48 (2 of them with an entitlement), 2 on 50."
