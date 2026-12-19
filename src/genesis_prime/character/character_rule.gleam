@@ -6436,7 +6436,12 @@ fn reward_track_claim_requested(
         case why {
           contract_track.NotJudged(..) | contract_track.CurrencyNotRead(..) ->
             LogError
-          _ -> LogWarning
+          contract_track.NoSuchReward(..)
+          | contract_track.NotSentToThisCharacter(..)
+          | contract_track.AlreadyClaimed(..)
+          | contract_track.CostNotReached(..)
+          | contract_track.NoSuchChoice(..)
+          | contract_track.ChoiceNotRead(..) -> LogWarning
         },
         contract_track.refusal_text(refusal: why),
       )
