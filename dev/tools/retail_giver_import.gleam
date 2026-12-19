@@ -6,6 +6,7 @@
 //// text ─▶ pages with locations (tools/jabbithole_location)
 //// spawn rows not written by an import ─▶ the stored creatures
 //// the client's tables ─▶ quests with a creature giver, creatures, names, looks, factions
+//// the client's MapZone names and MapZoneWorldJoin rows ─▶ the worlds each map joins
 //// the worlds a map is tied to ─▶ their ground (the `grounds` callback)
 //// all of it ─▶ rule (tools/retail_giver_spawn): an outcome per quest, a stand per creature
 //// stands ─▶ writer, one transaction:
@@ -41,6 +42,8 @@
 import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/map_zone
+import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
@@ -58,7 +61,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 import pog
 import simplifile
@@ -90,6 +93,7 @@ pub type Context {
     quests: List(Quest),
     creatures: Dict(Int, Creature2),
     names: Dict(Int, String),
+    map_worlds: Dict(String, Set(Int)),
     looks: Looks,
     factions: Factions,
     grounds: fn(List(Int)) -> Dict(Int, Ground),
@@ -115,7 +119,8 @@ pub type Failure {
   PageFileChanged(read: Int, now: Int)
   /// The page file's size could not be read when the write started.
   PageFileUnreadable(file: String, error: simplifile.FileError)
-  /// The spawn table gave no stored row, so no map could be tied to a world.
+  /// The spawn table gave no row the import did not write, so every quest giver would look
+  /// unserved and be written beside the one the world database stands.
   NoStoredSpawns
   /// The import would write fewer rows than `read_size.smallest_read_percent` of the active rows.
   ReadTooSmall(writing: Int, active: Int)
@@ -200,9 +205,15 @@ pub fn read_context(
       ContextFailure(language_file.describe_failure(failure:))
     }),
   )
-  use zone_names <- result.map(texts_of(
+  use zone_names <- result.try(texts_of(
     language:,
     text_ids: list.map(world_zone.all(tables), fn(zone) {
+      #(zone.id, zone.localized_text_id_name)
+    }),
+  ))
+  use map_names <- result.map(texts_of(
+    language:,
+    text_ids: list.map(map_zone.all(tables), fn(zone) {
       #(zone.id, zone.localized_text_id_name)
     }),
   ))
@@ -218,6 +229,12 @@ pub fn read_context(
     ),
     creatures:,
     names:,
+    map_worlds: retail_giver_spawn.map_worlds_of(
+      map_names:,
+      joins: list.map(map_zone_world_join.all(tables), fn(row) {
+        #(row.map_zone_id, row.world_id)
+      }),
+    ),
     looks: spawn.looks(tables:),
     // The load applies the table's chosen faction over a stored row's, so a stored row
     // holds its Creature2 row's own.
@@ -288,6 +305,7 @@ pub fn inputs(
       creatures: context.creatures,
       names: context.names,
       stored:,
+      map_worlds: context.map_worlds,
       pages:,
       grounds: dict.new(),
       looks: context.looks,
@@ -579,7 +597,7 @@ pub fn describe(failure failure: Failure) -> String {
       <> simplifile.describe_error(error)
       <> ": nothing was written"
     NoStoredSpawns ->
-      "the spawn table holds no row the import did not write, so no map can be tied to a world: run tools/import_world_data first; nothing was written"
+      "the spawn table holds no row the import did not write, so every quest giver would look unserved and be written beside the one the world database stands: run tools/import_world_data first; nothing was written"
     ReadTooSmall(writing:, active:) ->
       "the import would write "
       <> int.to_string(writing)
