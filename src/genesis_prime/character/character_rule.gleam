@@ -657,7 +657,13 @@ fn taken(
     character_message.DailyLoginRequested ->
       daily_login_requested(state:, rules:, now:)
     character_message.RewardTrackClaimRequested(reward_id:, choice_index:) ->
-      reward_track_claim_requested(state:, rules:, reward_id:, choice_index:)
+      reward_track_claim_requested(
+        state:,
+        rules:,
+        now:,
+        reward_id:,
+        choice_index:,
+      )
     character_message.ItemSalvageRequested(request:) ->
       loot_bag_requested(state:, rules:, request:)
     character_message.GenericUnlockRequested(request:) ->
@@ -6390,25 +6396,159 @@ fn daily_login_answered(
   }
 }
 
-/// The client's 0x7CE: the claim of a reward track milestone.
+/// The client's 0x7CE: the claim of a reward track milestone. `contract_track.claim` holds the
+/// client's own check (`RewardTrackCanClaim`) and what the tables give; a claim it refuses, or
+/// whose item the bags have no room for, is logged and answered with nothing, as the client
+/// sends no such claim. A claim it allows is saved by the store, the item and the credits with
+/// the milestone's bit, and the client is told when the store answers.
 fn reward_track_claim_requested(
   state state: State,
-  rules _rules: Rules,
-  reward_id _reward_id: Int,
-  choice_index _choice_index: Int,
+  rules rules: Rules,
+  now now: Now,
+  reward_id reward_id: Int,
+  choice_index choice_index: Int,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let refused = fn(text) {
+    #(state, [Log(level: LogWarning, text: "the reward track claim: " <> text)])
+  }
+  let credits_held = currency.credits(currencies: state.currencies)
+  case
+    contract_track.claim(
+      tables: rules.tables,
+      owner: track_owner(state:),
+      held: state.reward_tracks,
+      reward_id:,
+      choice_index:,
+      credits_held:,
+    )
+  {
+    Error(why) -> refused(contract_track.refusal_text(refusal: why))
+    Ok(claim) ->
+      case inventory.size(items: state.items, tables: rules.tables) {
+        Error(why) ->
+          refused("the bags are not read: " <> inventory.describe(refusal: why))
+        Ok(size) ->
+          case
+            item_placement.place(
+              tables: rules.tables,
+              items: state.items,
+              size:,
+              item2_id: Item2Id(claim.item2_id),
+              amount: claim.amount,
+              unix_ms: step.unix_milliseconds(now:),
+            )
+          {
+            Error(item_placement.NoRoom) ->
+              refused("the bags have no room for the item")
+            Error(item_placement.Unread(text:)) ->
+              refused("the item is not read: " <> text)
+            Ok(#(placed, _)) ->
+              asks_store(
+                state:,
+                request: store.Items(store.ClaimRewardTrack(
+                  account_id: rules.account_id,
+                  character_id: state.character_id,
+                  session_epoch: state.saves.session_epoch,
+                  expected_claimed_mask: claim.expected_mask,
+                  row: claim.row,
+                  placed:,
+                  credits_held:,
+                  credits_after: claim.credits_after,
+                )),
+                kind: character_ask.ClaimingRewardTrack(placed:, credits_held:),
+              )
+          }
+      }
+  }
 }
 
-/// The store answered a reward track claim.
+/// The store answered a reward track claim. Saved: the item joins the bags, the credits and the
+/// track's row are held as saved, and the client is told the item, the credits when they rose and
+/// the track's state. A bit another sitting stored first leaves the bags and the credits alone: the
+/// stored row is held and sent. A claim the store did not save ends the connection, the state kept.
 fn reward_track_claim_answered(
   state state: State,
-  now _now: Now,
-  placed _placed: store.Placed,
-  credits_held _credits_held: Int,
-  answer _answer: store.ItemsAnswer,
+  now now: Now,
+  placed placed: store.Placed,
+  credits_held credits_held: Int,
+  answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let with_row = fn(state: State, row: store.HeldRewardTrack) {
+    State(..state, reward_tracks: [
+      row,
+      ..list.filter(state.reward_tracks, fn(held) {
+        held.reward_track_id != row.reward_track_id
+      })
+    ])
+  }
+  case answer {
+    store.RewardTrackClaimed(made:, credits:, row:) -> {
+      let before = state.items
+      let items =
+        list.append(inventory.grown(items: before, grow: placed.grow), made)
+      let state =
+        State(
+          ..with_row(state, row),
+          items:,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: currency.credits_type,
+            total: credits,
+          ),
+        )
+      let #(state, copied) = case items != before {
+        True -> {
+          let #(state, out, _) = items_copied(state:, items:, before: [])
+          #(state, out)
+        }
+        False -> #(state, [])
+      }
+      let #(state, told) =
+        event_outs(
+          state:,
+          told: Told(
+            ..quiet,
+            frames: contract_track.claimed_frames(
+              placed:,
+              made:,
+              credits_before: credits_held,
+              credits_after: credits,
+              row:,
+              now_unix_ms: step.unix_milliseconds(now:),
+            ),
+          ),
+        )
+      #(
+        state,
+        list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+      )
+    }
+    store.RewardTrackAlreadyClaimed(row:) -> {
+      let #(state, told) =
+        event_outs(
+          state: with_row(state, row),
+          told: Told(..quiet, frames: [contract_track.progress_frame(row:)]),
+        )
+      #(state, told)
+    }
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
+      items_answer_ends(
+        state:,
+        named: "the claim of a reward track milestone",
+        answer:,
+        held: "the bags, the credits or the track's mask",
+        asked: "a reward track claim",
+      )
+  }
 }
 
 /// The client's 0x06B2 for a path, decided by `path_window.decide_change` against the combat

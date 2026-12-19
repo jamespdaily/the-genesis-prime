@@ -20,21 +20,27 @@
 ////   the character's number modulo the count of candidates, in id order.
 //// - The client drops a track whose reward id has no RewardTrackRewards row (`0x1404d1230`).
 
+import genesis_prime/character/item/currency
 import genesis_prime/character/reward/rotation.{type Rotation}
 import genesis_prime/data/gap
+import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/reward_track_entry.{
   type RewardTrackEntry, RewardTrackEntry,
 }
+import genesis_prime/data/message/reward_track_progress.{RewardTrackProgress}
 import genesis_prime/data/message/reward_track_update.{RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{RewardTracksReload}
-import genesis_prime/data/table/id.{PrerequisiteId, RewardTrackId}
+import genesis_prime/data/table/id.{
+  PrerequisiteId, RewardTrackId, RewardTrackRewardsId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store.{type HeldRewardTrack}
+import genesis_prime/platform/store/store.{type HeldRewardTrack, HeldRewardTrack}
+import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
 import gleam/bool
@@ -669,14 +675,119 @@ pub type Refusal {
 /// (`RewardTrackCanClaim`) must hold, the id must be the one the server sent this character for
 /// the milestone, and the chosen slot must be one the server gives.
 pub fn claim(
-  tables _tables: table_store.Tables,
-  owner _owner: TrackOwner,
-  held _held: List(HeldRewardTrack),
+  tables tables: table_store.Tables,
+  owner owner: TrackOwner,
+  held held: List(HeldRewardTrack),
   reward_id reward_id: Int,
-  choice_index _choice_index: Int,
-  credits_held _credits_held: Int,
+  choice_index choice_index: Int,
+  credits_held credits_held: Int,
 ) -> Result(Claim, Refusal) {
-  Error(NoSuchReward(reward_id:))
+  use reward <- result.try(
+    reward_track_rewards.get(tables:, id: RewardTrackRewardsId(reward_id))
+    |> result.replace_error(NoSuchReward(reward_id:)),
+  )
+  let track_id = reward.reward_track_id
+  use <- bool.guard(
+    !list.any(contract_tracks, fn(track) { track.0 == track_id }),
+    Error(NoSuchReward(reward_id:)),
+  )
+  let costs = milestone_costs(tables:, reward_track_id: track_id)
+  use sent <- result.try(
+    reward_ids_of(tables:, owner:, track_id:, costs:)
+    |> result.map_error(fn(unproven) { NotJudged(unproven:) }),
+  )
+  use milestone <- result.try(
+    list.index_map(sent, fn(id, milestone) { #(id, milestone) })
+    |> list.find(fn(pair) { pair.0 == reward_id })
+    |> result.map(fn(pair) { pair.1 })
+    |> result.replace_error(NotSentToThisCharacter(reward_id:)),
+  )
+  let #(points, claimed_mask) = case
+    list.find(held, fn(row) { row.reward_track_id == track_id })
+  {
+    Ok(row) -> #(row.points, row.claimed_mask)
+    Error(Nil) -> #(0, 0)
+  }
+  let bit = int.bitwise_shift_left(1, milestone)
+  use <- bool.guard(
+    int.bitwise_and(claimed_mask, bit) != 0,
+    Error(AlreadyClaimed(milestone:)),
+  )
+  let cost = list.drop(costs, milestone) |> list.first |> result.unwrap(0)
+  use <- bool.guard(points < cost, Error(CostNotReached(points:, cost:)))
+  let slots = choice_slots(reward)
+  use #(kind, item2_id, amount) <- result.try(
+    list.drop(slots, choice_index)
+    |> list.first
+    |> result.replace_error(NoSuchChoice(
+      choice_index:,
+      choices: list.length(slots),
+    )),
+  )
+  use <- bool.guard(kind != item2_kind, Error(ChoiceNotRead(kind:)))
+  use credits_after <- result.map(credits_after(tables:, reward:, credits_held:))
+  Claim(
+    expected_mask: claimed_mask,
+    row: HeldRewardTrack(
+      reward_track_id: track_id,
+      points:,
+      claimed_mask: int.bitwise_or(claimed_mask, bit),
+    ),
+    item2_id:,
+    amount:,
+    credits_after:,
+  )
+}
+
+/// The slot kind of an Item2 choice: 0 is an Item2 row and 1 an AccountItem row. The client's
+/// tables do not name the kinds of `rewardTrackRewardTypeEnum`, so this reading is a guess.
+const item2_kind = 0
+
+/// The choices of a reward in slot order, each its kind, id and count: a slot exists when its
+/// id is not 0 and its count is above 0, a guess, as the client's reader of the slots was not traced.
+fn choice_slots(
+  reward: reward_track_rewards.RewardTrackRewards,
+) -> List(#(Int, Int, Int)) {
+  [
+    #(
+      reward.reward_track_reward_type_enum00,
+      reward.reward_choice_id00,
+      reward.reward_choice_count00,
+    ),
+    #(
+      reward.reward_track_reward_type_enum01,
+      reward.reward_choice_id01,
+      reward.reward_choice_count01,
+    ),
+    #(
+      reward.reward_track_reward_type_enum02,
+      reward.reward_choice_id02,
+      reward.reward_choice_count02,
+    ),
+  ]
+  |> list.filter(fn(slot) { slot.1 != 0 && slot.2 > 0 })
+}
+
+/// The credits held after the reward's credits are added: only credits (currency 1) are paid
+/// with a claim, a guess from bezgelor's claim, which pays the reward's currency with the item.
+fn credits_after(
+  tables tables: table_store.Tables,
+  reward reward: reward_track_rewards.RewardTrackRewards,
+  credits_held credits_held: Int,
+) -> Result(Int, Refusal) {
+  case
+    reward.currency_amount > 0,
+    currency_kind.kind_of(number: reward.currency_type_id)
+  {
+    False, _ -> Ok(credits_held)
+    True, currency_kind.Credits ->
+      Ok(currency.added(
+        held: credits_held,
+        paid: reward.currency_amount,
+        cap: currency.cap(tables:, currency_type_id: currency.credits_type),
+      ))
+    True, _ -> Error(CurrencyNotRead(currency_type_id: reward.currency_type_id))
+  }
 }
 
 /// The words that name why a claim is refused.
@@ -712,9 +823,54 @@ pub fn refusal_text(refusal refusal: Refusal) -> String {
   }
 }
 
+/// The reason the claim's items are shown for: Item.CodeEnumItemUpdateReason 10, Script. A marked
+/// guess; the client's list of reasons has none for a reward track.
+const item_reason = 10
+
+/// The frames of a claim the store saved, in order: each stack made (0x111) and each stack that
+/// grew (0x17F), the credits when the claim raised them, and the 0x07D5 of the track's row.
+pub fn claimed_frames(
+  placed placed: store.Placed,
+  made made: List(store.HeldItem),
+  credits_before credits_before: Int,
+  credits_after credits_after: Int,
+  row row: HeldRewardTrack,
+  now_unix_ms now_unix_ms: Int,
+) -> List(Frame) {
+  list.flatten([
+    item_frame.placed_frames(
+      made:,
+      grow: placed.grow,
+      now_unix_ms:,
+      reason: item_reason,
+    ),
+    case credits_after == credits_before {
+      True -> []
+      False ->
+        currency.total_frames(
+          currency_type_id: currency.credits_type,
+          before: credits_before,
+          total: credits_after,
+        )
+    },
+    [progress_frame(row:)],
+  ])
+}
+
 /// The 0x07D5 that tells the client a track's points and claimed mask.
-pub fn progress_frame(row _row: HeldRewardTrack) -> Frame {
-  Frame(message_id: 0, body: <<>>)
+pub fn progress_frame(row row: HeldRewardTrack) -> Frame {
+  let body =
+    bit_stream.must(
+      RewardTrackProgress(
+        reward_track_id: row.reward_track_id,
+        points: row.points,
+        claimed_milestones: row.claimed_mask,
+        field_4: 0,
+        active: 1,
+      ),
+      reward_track_progress.encode,
+    )
+  Frame(message_id: reward_track_progress.message_id, body:)
 }
 
 /// What the server leaves undone about reward tracks.
@@ -722,11 +878,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Contracts window",
-      missing: "the reward tracks other than the two Contracts ones: the reload sends 2 of the 32 RewardTrack rows, so the 8 Loyalty and 1 Zone tracks are not sent, a Challenge track (one of the 21 Challenge tracks) is sent only as the entry of a completed challenge, a track's removal (0x7D0) and its progress update (0x7D5) are never sent, and the value a child track's IsUnlocked reads (0x7CD) is sent as 0",
+      missing: "the reward tracks other than the two Contracts ones: the reload sends 2 of the 32 RewardTrack rows, so the 8 Loyalty and 1 Zone tracks are not sent, a Challenge track (one of the 21 Challenge tracks) is sent only as the entry of a completed challenge, a track's removal (0x7D0) is never sent, the 0x7D5 is sent only as the answer of a claim of a Contracts track, and the value a child track's IsUnlocked reads (0x7CD) is sent as 0",
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "the points of a track have no source and the claim of a milestone is not answered: a turned-in contract adds no points, the claim message (0x7CE) gives no reward, and the choose message (0x7CF) is not read",
+      missing: "the points of a track have no source: a turned-in contract adds no points, so a claim is refused until the points are stored by other means; the choose message (0x7CF) is not read, a choice of an AccountItem is refused, and a reward with no item choice is refused",
     ),
     gap.Entry(
       area: "Contracts window",

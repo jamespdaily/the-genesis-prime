@@ -2069,7 +2069,27 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         placed:,
         held_days:,
       )
-    store.ClaimRewardTrack(..) -> Ok(ItemsNotSaved)
+    store.ClaimRewardTrack(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      expected_claimed_mask:,
+      row:,
+      placed:,
+      credits_held:,
+      credits_after:,
+    ) ->
+      claim_reward_track(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        expected_claimed_mask:,
+        row:,
+        placed:,
+        credits_held:,
+        credits_after:,
+      )
     store.OpenBag(
       account_id:,
       character_id:,
@@ -2777,6 +2797,115 @@ fn claim_daily_login(
           streak: row.streak,
           last_login_day: row.last_login_day,
           claimed_through: row.claimed_through,
+        ))
+      _ -> ItemsNotSaved
+    }
+  })
+}
+
+/// What a reward track claim's statement leaves: the rows of claim_reward_track.sql when it
+/// changed the track's row, or, when it changed nothing, the row the character holds now (none for
+/// a track with no row).
+type TrackClaimOutcome {
+  TrackClaimMade(rows: List(sql.ClaimRewardTrackRow))
+  TrackClaimRefused(stored: Option(sql.LoadCharacterRewardTracksRow))
+}
+
+/// A reward track claim: claim_reward_track.sql, in the character's row lock. When it changed
+/// nothing, load_character_reward_tracks.sql reads the character's rows in the same transaction: a
+/// `claimed_mask` of the track other than `expected_claimed_mask` means another claim moved first
+/// (`RewardTrackAlreadyClaimed` with that row), anything else (the login is no longer current, the
+/// credits or a stack to raise are no longer as held) is `ItemsNotSaved`.
+fn claim_reward_track(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  expected_claimed_mask expected_claimed_mask: Int,
+  row row: store.HeldRewardTrack,
+  placed placed: store.Placed,
+  credits_held credits_held: Int,
+  credits_after credits_after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let Item2Id(item2_number) = placed.item2_id
+  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    use claimed <- result.try(sql.claim_reward_track(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      row.reward_track_id,
+      expected_claimed_mask,
+      row.points,
+      row.claimed_mask,
+      credits_held,
+      credits_after,
+      list.map(placed.grow, fn(growth) { growth.item_guid }),
+      list.map(placed.grow, fn(_) { item2_number }),
+      list.map(placed.grow, fn(growth) { growth.held_count }),
+      list.map(placed.grow, fn(growth) { growth.new_count }),
+      list.map(placed.make, fn(_) { item2_number }),
+      list.map(placed.make, fn(stack) { stack.location }),
+      list.map(placed.make, fn(stack) { stack.bag_index }),
+      list.map(placed.make, fn(stack) { stack.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+    ))
+    case claimed.rows {
+      [_, ..] ->
+        Ok(pog.Returned(count: 1, rows: [TrackClaimMade(rows: claimed.rows)]))
+      [] -> {
+        use stored <- result.map(sql.load_character_reward_tracks(
+          connection,
+          character_id,
+        ))
+        pog.Returned(count: 1, rows: [
+          TrackClaimRefused(
+            stored: list.find(stored.rows, fn(held) {
+              held.reward_track_id == row.reward_track_id
+            })
+            |> option.from_result,
+          ),
+        ])
+      }
+    }
+  })
+  |> items_answer(saved: fn(outcomes) {
+    case outcomes {
+      [TrackClaimMade(rows: [first, ..] as rows)] ->
+        store.RewardTrackClaimed(
+          made: list.filter_map(rows, fn(made) {
+            made_item(
+              item_guid: made.item_guid,
+              item2_id: made.item2_id,
+              location: made.location,
+              bag_index: made.bag_index,
+              stack_count: made.stack_count,
+              random_stats: made.random_stats,
+              charges: made.charges,
+              item_flags: made.item_flags,
+              expires_at_unix_ms: made.expires_at_unix_ms,
+            )
+          }),
+          credits: first.credits,
+          row: store.HeldRewardTrack(
+            reward_track_id: row.reward_track_id,
+            points: first.points,
+            claimed_mask: first.claimed_mask,
+          ),
+        )
+      [TrackClaimRefused(stored: Some(stored))]
+        if stored.claimed_mask != expected_claimed_mask
+      ->
+        store.RewardTrackAlreadyClaimed(row: store.HeldRewardTrack(
+          reward_track_id: stored.reward_track_id,
+          points: stored.points,
+          claimed_mask: stored.claimed_mask,
         ))
       _ -> ItemsNotSaved
     }

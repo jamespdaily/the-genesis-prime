@@ -574,6 +574,7 @@ pub const unit_fact_features = [
   #("character/daily_login", [0x078F]),
   #("character/title_grant", [0x078E]),
   #("character/reward/reward_rotation", [0x07CC]),
+  #("character/reward/contract_track", [0x07CE]),
   #("character/roll/roll", [0x071B]),
   #("character/seat", [0x014E, 0x037E]),
   #("character/flight_purchase", [0x00FF]),

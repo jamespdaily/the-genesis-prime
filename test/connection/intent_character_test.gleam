@@ -29,6 +29,7 @@ import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{BugReport}
+import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/client_message
@@ -36,6 +37,7 @@ import genesis_prime/data/message/daily_login_rewards_request.{
   DailyLoginRewardsRequest,
 }
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
@@ -77,8 +79,6 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
-import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
-import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/reward_track_claim_request.{
@@ -216,6 +216,7 @@ fn rows() -> List(Row) {
   let change = PathChangeRequest(path: 3, pays_to_skip_cooldown: 1)
   let take = TakeLoot(owner_unit_id: 7, loot_id: 0xC000_0001, one_item: 0)
   let rotation = RewardRotationRequest(content_type: 2)
+  let claim = RewardTrackClaimRequest(reward_id: 69, choice_index: 1)
   let roll =
     RandomRollRequest(realm: 0, character_id: 0, min: 1, max: 100, result: 0)
   let flight = FlightPurchaseRequest(route_ids: [3, 4])
@@ -667,6 +668,13 @@ fn rows() -> List(Row) {
       character.RewardRotationAsked(content_type: 2),
       Refused,
       "0x07CC, the request for the rotation of content type 2",
+    ),
+    Row(
+      0x07CE,
+      bit_stream.must(claim, reward_track_claim_request.encode),
+      character.RewardTrackClaim(reward_id: 69, choice_index: 1),
+      Refused,
+      "0x07CE, the claim of reward 69 with choice 1",
     ),
     Row(
       0x071B,

@@ -1273,21 +1273,11 @@ pub fn answered(
         }),
         account_currencies:,
         rewards: list.map(
-          list.append(
-            list.map(made, fn(stack) {
-              item_frame.held_item_frame(
-                item: stack,
-                now_unix_ms:,
-                reason: quest_reason,
-              )
-            }),
-            list.map(grow, fn(growth) {
-              item_frame.count_changed_frame(
-                guid: growth.item_guid,
-                count: growth.new_count,
-                reason: quest_reason,
-              )
-            }),
+          item_frame.placed_frames(
+            made:,
+            grow:,
+            now_unix_ms:,
+            reason: quest_reason,
           ),
           Send,
         ),
