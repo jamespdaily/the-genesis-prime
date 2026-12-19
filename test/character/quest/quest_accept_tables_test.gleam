@@ -23,6 +23,7 @@ import genesis_prime/data/table/id.{
   PrerequisiteId, Quest2Id, QuestObjectiveId, TradeskillTierId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/quest_objective
@@ -275,8 +276,113 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
     string.ends_with(label, "type 19") || string.ends_with(label, "type 7")
   })
     as "no quest is left not read at type 19 or type 7"
+  assert !list.any(dict.keys(counts), fn(label) {
+    string.contains(label, "draw")
+  })
+    as "no quest is left not read at the draw of a periodic group"
   Nil
 }
+
+/// The mask that asks check 16 alone (bit 14, `0x4000`), and the one that asks 16 and 17.
+const periodic_check = 0x4000
+
+const periodic_and_contract = 0xc000
+
+/// The flag of a contract (`Quest2.flags`, check 17).
+const contract_flag = 0x80000
+
+const all_offered = 0xffffffff
+
+/// Whether the quest has a period and a weight and its group (`0x1405a7c90`: the one
+/// its `periodicQuestGroupId` names, else the lowest id from 1) offers some of its quests
+/// or limits how many a character holds, so that its check 16 needs the group's roll.
+fn draw_gated(
+  tables tables: table_store.Tables,
+  target target: Quest2,
+) -> Bool {
+  case
+    target.quest_repeat_period_enum != 0 && target.periodic_quest_weight != 0
+  {
+    False -> False
+    True -> {
+      let groups = periodic_quest_group.all(tables)
+      let assert Ok(group) = case
+        list.find(groups, fn(group) {
+          group.id == target.periodic_quest_group_id
+        })
+      {
+        Ok(group) -> Ok(group)
+        Error(Nil) -> list.find(groups, fn(group) { group.id >= 1 })
+      }
+        as "the table holds a group of id 1 or above"
+      group.periodic_quests_offered != all_offered
+      || group.max_periodic_quests_allowed != all_offered
+    }
+  }
+}
+
+pub fn every_draw_gated_quest_answers_acceptable_or_refused_16_for_a_character_who_passes_the_checks_before_16_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let gated =
+    list.filter(quest2.all(tables), fn(target) { draw_gated(tables:, target:) })
+  assert list.length(gated) == 189
+    as "189 quests of the shipped table have a period and a weight in a group that draws or limits"
+  list.each(gated, fn(target) {
+    let id = int.to_string(quest2.id(target).value)
+    let verdict =
+      verdict_as(tables:, target:, faction: exile, mask: periodic_check)
+    assert verdict == Acceptable || verdict == Refused(code: 16)
+      as {
+        "quest "
+        <> id
+        <> ": check 16 answers from the group's roll, never as not read"
+      }
+    let assert Ok(gaps) = quest.unread_gaps(tables:, quest: target)
+      as { "quest " <> id <> " has its group row" }
+    assert !list.any(gaps, fn(gap) {
+      string.contains(quest.describe_gap(gap:), "draw")
+    })
+      as { "quest " <> id <> " reaches no gap at a periodic draw" }
+  })
+}
+
+pub fn the_36_contract_quests_of_the_draw_groups_stay_not_read_as_contracts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let contracts =
+    list.filter(quest2.all(tables), fn(target) {
+      draw_gated(tables:, target:) && has_flag(target, contract_flag)
+    })
+  assert list.length(contracts) == 36
+    as "36 of the draw-gated quests carry flags 0x80000"
+  list.each(contracts, fn(target) {
+    let id = int.to_string(quest2.id(target).value)
+    assert verdict_as(tables:, target:, faction: exile, mask: contract_check)
+      == NotRead(gap: quest.Contract)
+      as { "quest " <> id <> ": check 17 is the contracts manager, not read" }
+    let both =
+      verdict_as(tables:, target:, faction: exile, mask: periodic_and_contract)
+    assert both == NotRead(gap: quest.Contract) || both == Refused(code: 16)
+      as {
+        "quest "
+        <> id
+        <> ": check 16 refuses it or passes it on to the contract, never a draw"
+      }
+    let assert Ok(gaps) = quest.unread_gaps(tables:, quest: target)
+      as "the contract quests name every row they read"
+    assert list.contains(gaps, quest.Contract)
+      && !list.any(gaps, fn(gap) {
+        string.contains(quest.describe_gap(gap:), "draw")
+      })
+      as { "quest " <> id <> " reaches the contract and no draw" }
+  })
+}
+
+/// The mask that asks check 17 alone (bit 15, `0x8000`).
+const contract_check = 0x8000
 
 /// `0x1403ac840` adds the supply satchel's count of an Item2 only when it is a TradeskillMaterial
 /// row's item (mask & 0x42 of `0x140552550` is set). So a character who holds no item in the

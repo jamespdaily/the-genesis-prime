@@ -15,6 +15,15 @@
 ////   Prerequisite 43306 holds type 288, whose set the client fills only from 0x018A and
 ////   0x018B (`opcode.0x18a`, `opcode.0x18b`), and type 109, which refuses Worlds 1537, 1634
 ////   and 3460.
+//// - `0x1405a7c90` and `0x1404895e0`: a quest with a repeat period joins its group and the
+////   group offers some of its quests, drawn from the reset time the client holds
+////   (0x035F, then 0x0362). The tests' tables hold PeriodicQuestGroup 34 (set 24 of category 22,
+////   which offer all their groups) with the communicator quests 1872 and 3886 (level 1, both
+////   daily, weight 1) and offer 1 of them, so one is outside the offers. The draw seeds with
+////   the group's id 34 plus the count 1 plus the reset time and takes the first of the two
+////   quests by weight: the reset 1745488800 (Thursday 2025-04-24 10:00 UTC, the entry's) offers
+////   3886, the next daily reset 1745575200 offers 1872 (worked with an independent
+////   transcription of the generator, for the seeds 1745488835 and 1745575235).
 //// - The saved rows are the log's: 0x35f's entry for an accepted quest is tracked with
 ////   no objective done (`opcode.0x35f`, flag word 2 on a new entry), so the next save
 ////   writes the quest in state 1, not completed, with that entry.
@@ -24,10 +33,15 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/quest_log as quest_log_message
 import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/quest_periodic_reset.{QuestPeriodicReset}
 import genesis_prime/data/message/quest_state.{QuestState}
-import genesis_prime/platform/socket/exchange.{AskStore}
-import genesis_prime/platform/step/step.{OwnEvent, TimerFired, TimerId}
+import genesis_prime/data/table/loader/store as store_tables
+import genesis_prime/platform/socket/exchange.{AskStore} as _
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, OwnEvent, TimerFired, TimerId,
+}
 import genesis_prime/platform/store/store.{Character, Move, SavePlace}
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -91,6 +105,101 @@ pub fn accepting_a_quest_answers_and_saves_it_test() -> Nil {
     && active.done_mask == 0
     && list.all(active.progress, fn(value) { value == 0 })
     as "opcode.0x35f: a new entry is tracked with no objective done and no progress"
+}
+
+/// The tests' tables with the communicator quests 1872 and 3886 made daily members of group
+/// 34, which offers 1 of its quests; 9578, the group's own quest, is left out by its weight.
+fn offering_one_of_two(body body: fn(store_tables.Tables) -> Nil) -> Nil {
+  fixture_tables.changes(
+    edits: [
+      #("Quest2", 1872, [
+        #("periodicQuestGroupId", Integer(34)),
+        #("questRepeatPeriodEnum", Integer(1)),
+      ]),
+      #("Quest2", 3886, [
+        #("periodicQuestGroupId", Integer(34)),
+        #("periodicQuestWeight", Integer(1)),
+        #("questRepeatPeriodEnum", Integer(1)),
+      ]),
+      #("Quest2", 9578, [#("periodicQuestWeight", Integer(0))]),
+      #("PeriodicQuestGroup", 34, [
+        #("periodicQuestsOffered", Integer(1)),
+        #("maxPeriodicQuestsAllowed", Integer(2)),
+      ]),
+    ],
+    body:,
+  )
+}
+
+/// The quests the step answers with 0x035C, in order.
+fn answered(taken taken: ConnectionStep(Request)) -> List(Int) {
+  game_connection_support.written(taken:)
+  |> list.filter(fn(frame) { frame.message_id == quest_state.message_id })
+  |> list.map(fn(frame) {
+    let assert Ok(answer) = quest_state.decode(frame.body) as "0x35c decodes"
+    assert answer.state == 1 as "an accepted quest is answered in state 1"
+    answer.quest_id
+  })
+}
+
+pub fn an_accept_0x35b_for_a_periodic_quest_outside_its_offers_is_declined_and_one_inside_is_answered_by_0x35c_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- offering_one_of_two
+  let #(state, _) =
+    game_connection_support.entered_with_quests_on(tables:, quests: [
+      quest_support.known(1872, 5),
+      quest_support.known(3886, 5),
+    ])
+  let #(state, taken) =
+    game_connection_support.read(state:, bytes: accept_message(1872))
+  assert game_connection_support.written(taken:) == []
+    as "CanAcceptQuest 0x140552e30 check 16: the group offers 3886 at the entry's reset, so 1872 is declined and the connection goes on"
+  let #(_, taken) =
+    game_connection_support.read(state:, bytes: accept_message(3886))
+  assert answered(taken:) == [3886]
+    as "opcode.0x35c: the quest the group offers is accepted and answered"
+}
+
+/// A FILETIME of 2025-04-25 10:00:00 UTC, the Friday daily reset.
+const friday_10 = 133_900_488_000_000_000
+
+pub fn a_reset_sent_in_0x362_changes_what_the_next_accept_of_a_periodic_quest_answers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- offering_one_of_two
+  let #(state, _) =
+    game_connection_support.entered_with_quests_on(tables:, quests: [
+      quest_support.known(1872, 5),
+      quest_support.known(3886, 5),
+    ])
+  let #(state, taken) =
+    game_connection_support.read(state:, bytes: accept_message(1872))
+  assert answered(taken:) == []
+    as "before the reset the group offers 3886, so 1872 is declined"
+  // The daily reset passes while the player is in the world: 0x0362 tells the client, and
+  // the group's offers are drawn again from the new reset time.
+  let #(state, taken) =
+    game_connection_support.feed_at(
+      state:,
+      filetime: friday_10,
+      event: OwnEvent(TimerFired(TimerId(10))),
+    )
+  let assert [reset] =
+    game_connection_support.written(taken:)
+    |> list.filter(fn(frame) {
+      frame.message_id == quest_periodic_reset.message_id
+    })
+    as "the reset sends 0x362 once"
+  assert quest_periodic_reset.decode(reset.body)
+    == Ok(QuestPeriodicReset(reset_time: 1_745_575_200, periods: 1))
+    as "opcode.0x362: the daily reset of Friday 2025-04-25 10:00 UTC"
+  let #(state, taken) =
+    game_connection_support.read(state:, bytes: accept_message(3886))
+  assert answered(taken:) == []
+    as "after the reset the group offers 1872, so 3886 is declined"
+  let #(_, taken) =
+    game_connection_support.read(state:, bytes: accept_message(1872))
+  assert answered(taken:) == [1872]
+    as "the quest the new reset offers is accepted and answered"
 }
 
 /// 0x035B of the dialog's place (location 300, bag index 0xFFFFFFFF) for this quest.

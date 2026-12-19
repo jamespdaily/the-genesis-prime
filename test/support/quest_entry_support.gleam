@@ -1,0 +1,23 @@
+//// The quest log of a character as it stands at the tests' world entry.
+
+import character/world_entry_support
+import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/platform/step/step.{Now}
+import genesis_prime/platform/store/store.{type QuestRow}
+import shared/creature/spawn_support
+import support/character_tables
+import support/quest_support
+
+/// The log of these rows as a character who enters the world at the tests' entry time holds
+/// it (`quest_log.login`): it remembers the reset time of that entry, Unix second 1745488800,
+/// the daily reset of Thursday 2025-04-24 10:00 UTC.
+pub fn log_at_entry(rows rows: List(QuestRow)) -> QuestLog {
+  let #(log, _) =
+    quest_log.login(
+      log: quest_support.log_of(rows:),
+      numbers: spawn_support.numbers,
+      tables: character_tables.shared(),
+      now: Now(monotonic_ms: 0, filetime: world_entry_support.filetime),
+    )
+  log
+}
