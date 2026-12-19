@@ -301,8 +301,12 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
 /// The ground read at a placed row's place, over the real tables, ground files and world
 /// database: the rows with no read there (a hole cell, a chunk with no layer) are the counts the
 /// gaps name (`objective_spawn.gaps`): of every placed row, and of the receiver, talk, use and
-/// choice stands outside World 3460 by world, and those in a world no stored spawn is in, whose
-/// ground files the terrain folder does not hold.
+/// choice stands outside World 3460 by world, and those in a world no stored spawn is in. The
+/// extractor takes the squares each quest circle's disc reaches, so a stand in World 51 has its
+/// file, and the stands in a world no stored spawn is in that have none are in squares the
+/// client's index lists no area file for: the 38 stands stand in 28 of the 37 squares the
+/// extractor's report names as the circles' centre squares with no area file (the pair of a world
+/// and a square of each, compared one by one against the report's list when these counts were made).
 pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -339,12 +343,17 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
     })
   }
   // The stands of a world no stored spawn is in: 252 receiver stands and 618 talk, use and
-  // choice stands stand outside World 3460; the ones in a world with no stored spawn read no
-  // ground at all.
+  // choice stands stand outside World 3460; 323 of them are in worlds with no stored spawn.
   let in_no_stored_world =
     list.filter(receivers, fn(row: Row) {
       !set.contains(stored_worlds, row.world_id)
     })
+  let squares_without_file =
+    list.filter(in_no_stored_world, has_no_file)
+    |> list.map(fn(row: Row) {
+      #(row.world_id, terrain.square_of(x: row.x, z: row.z))
+    })
+    |> list.unique
   assert [
       list.length(rows),
       list.count(rows, has_no_read),
@@ -355,10 +364,12 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       receivers_without_file_in(51),
       receivers_without_file_in(1061),
       list.length(in_no_stored_world),
+      list.count(in_no_stored_world, has_no_file),
       list.count(in_no_stored_world, has_no_read),
+      list.length(squares_without_file),
     ]
-    == [2965, 511, 870, 356, 29, 4, 27, 0, 323, 323]
-    as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, and those in a world no stored spawn is in, with no read among them"
+    == [2965, 178, 870, 104, 2, 4, 0, 0, 323, 38, 98, 28]
+    as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, and the squares the ones with no file stand in"
 }
 
 /// The 1 m two units of one creature keep apart is the server's marked guess: 260 of the 15,671

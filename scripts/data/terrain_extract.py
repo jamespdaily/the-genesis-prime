@@ -42,6 +42,7 @@ file's path and index SHA-1 and the SHA-1 of the file written) lets a second run
 
 import hashlib
 import json
+import math
 import os
 import shutil
 import struct
@@ -49,6 +50,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPOSITORY / ".claude" / "skills" / "decoding-the-client" / "scripts"))
@@ -79,6 +81,9 @@ DEFAULT_LAYER = struct.pack("<H", 0x1FFF) * (19 * 19)
 AREA_SIZE = 512
 AREA_ORIGIN = 64  # area_file.cell
 AREA_LIMIT = 0x80  # ParseAreaFileName 0x1402dca80: each digit pair at most 0x80
+CIRCLE_PAD = 32.0
+CIRCLE_OBJECTIVE_TYPES = (3, 12, 23)
+INDICATORS = ["worldLocationsIdIndicator0%d" % number for number in range(4)]
 DEFAULT_DATABASE = "genesis_play"
 
 
@@ -239,6 +244,30 @@ def world_assets(table: bytes) -> dict[int, str]:
     return assets
 
 
+def table_rows(table: bytes, name: str, columns: dict[str, int]) -> list[dict[str, int | float | str]]:
+    raise NotImplementedError("table_rows is not written")
+
+
+class Circle(NamedTuple):
+    id: int
+    world_id: int
+    x: float
+    z: float
+    radius: float
+
+
+def quest_circles(objectives: bytes, quests: bytes, locations: bytes) -> tuple[list[Circle], list[int]]:
+    raise NotImplementedError("quest_circles is not written")
+
+
+def cell(x: float, z: float) -> tuple[int, int]:
+    raise NotImplementedError("cell is not written")
+
+
+def reach_squares(circle: Circle) -> set[tuple[int, int, int]]:
+    raise NotImplementedError("reach_squares is not written")
+
+
 def spawn_squares(database: str) -> set[tuple[int, int, int]]:
     """The distinct (world id, area row, area column) of the spawn table's rows (area_file.cell), by psql."""
     query = "select distinct world_id, 64 + floor(z / 512)::int, 64 + floor(x / 512)::int from spawn"
@@ -249,7 +278,10 @@ def spawn_squares(database: str) -> set[tuple[int, int, int]]:
 
 
 def wanted_files(
-    squares: set[tuple[int, int, int]], assets: dict[int, str], listed: dict[str, extract_tables.IndexedFile]
+    squares: set[tuple[int, int, int]],
+    circles: list[Circle],
+    assets: dict[int, str],
+    listed: dict[str, extract_tables.IndexedFile],
 ) -> tuple[dict[str, extract_tables.IndexedFile], dict[str, int]]:
     """The area files to read, keyed by their .heights path (`<name>/<rrcc>.heights`) with the area file's
     index entry, and the report's counts: the spawn squares with no area file in the index, and the worlds
@@ -364,7 +396,7 @@ def main() -> int:
         assets = world_assets(table_path.read_bytes())
         listed = {f.path: f for f in extract_tables.read_index(index) if f.path.startswith("Map/") and f.path.endswith(".area")}
         squares = spawn_squares(os.environ.get("GENESIS_TERRAIN_DATABASE", DEFAULT_DATABASE))
-        wanted, counts = wanted_files(squares, assets, listed)
+        wanted, counts = wanted_files(squares, [], assets, listed)
         if not wanted:
             raise Refused("the spawn table names no area file the index lists")
         build = extract_tables.TARGET_BUILD
