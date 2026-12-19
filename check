@@ -540,6 +540,7 @@ light_set_except=(
   "scripts/data/apply_migrations.sh|the migrations part runs it"
   "scripts/data/client_data.sh|the tools job runs its test, scripts/data/test_client_data.py"
   "scripts/data/database_settings.sh|the gleam-test shards and the bots set up their database with it, through test/support/database_support.gleam"
+  "scripts/data/terrain_extract.py|the tools job runs its test, scripts/data/test_terrain_extract.py"
   "scripts/data/test_*.py|the tools job runs it"
   "scripts/workflow/test_*.py|the tools job runs it"
 )

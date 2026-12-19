@@ -21,13 +21,16 @@ import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
+import gleam/dynamic/decode
 import gleam/float
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/result
 import gleam/set
 import gleam/string
 import gleam_community/maths
+import simplifile
 import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
@@ -98,6 +101,27 @@ type RealPlacement {
     grounds: Dict(Int, Ground),
     stored: List(Row),
   )
+}
+
+/// The (world id, row, column) of the circle centre squares the real folder's `state.json` names as
+/// having no area file in the client's index (`circle_squares_with_no_area_file`).
+fn circle_squares_with_no_area_file() -> List(#(Int, Int, Int)) {
+  let assert Ok(text) =
+    simplifile.read(terrain_support.real_folder() <> "/state.json")
+    as "the real folder holds the extractor's state.json"
+  let square = {
+    use world_id <- decode.field(0, decode.int)
+    use row <- decode.field(1, decode.int)
+    use column <- decode.field(2, decode.int)
+    decode.success(#(world_id, row, column))
+  }
+  let assert Ok(squares) =
+    json.parse(
+      text,
+      decode.at(["circle_squares_with_no_area_file"], decode.list(square)),
+    )
+    as "state.json names the circle squares with no area file"
+  squares
 }
 
 fn placed_over_the_real_ground() -> RealPlacement {
@@ -301,8 +325,12 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
 /// The ground read at a placed row's place, over the real tables, ground files and world
 /// database: the rows with no read there (a hole cell, a chunk with no layer) are the counts the
 /// gaps name (`objective_spawn.gaps`): of every placed row, and of the receiver, talk, use and
-/// choice stands outside World 3460 by world, and those in a world no stored spawn is in, whose
-/// ground files the terrain folder does not hold.
+/// choice stands outside World 3460 by world, and those in a world no stored spawn is in. The
+/// extractor takes the squares each quest circle's disc reaches, so a stand in World 51 has its
+/// file, and the stands in a world no stored spawn is in that have none are in squares the
+/// client's index lists no area file for: each of the 38 stands stands in a (world, square) that
+/// the extractor's `state.json` names among the circles' centre squares with no area file (28
+/// squares of the 37 it names).
 pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -339,12 +367,27 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
     })
   }
   // The stands of a world no stored spawn is in: 252 receiver stands and 618 talk, use and
-  // choice stands stand outside World 3460; the ones in a world with no stored spawn read no
-  // ground at all.
+  // choice stands stand outside World 3460; 323 of them are in worlds with no stored spawn.
   let in_no_stored_world =
     list.filter(receivers, fn(row: Row) {
       !set.contains(stored_worlds, row.world_id)
     })
+  let squares_without_file =
+    list.filter(in_no_stored_world, has_no_file)
+    |> list.map(fn(row: Row) {
+      #(row.world_id, terrain.square_of(x: row.x, z: row.z))
+    })
+    |> list.unique
+  let no_file_in_the_index = circle_squares_with_no_area_file()
+  assert list.length(no_file_in_the_index) == 37
+    as "the extractor's state.json names 37 circle centre squares the client's index holds no area file for"
+  assert list.all(squares_without_file, fn(place) {
+      let #(world_id, square) = place
+      let assert Ok(#(row, column)) = square
+        as "a placed row is in a ground square"
+      list.contains(no_file_in_the_index, #(world_id, row, column))
+    })
+    as "each stand with no area file in the folder is in a circle square the client's index holds no area file for, so the folder is not missing a file the index has"
   assert [
       list.length(rows),
       list.count(rows, has_no_read),
@@ -355,10 +398,12 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       receivers_without_file_in(51),
       receivers_without_file_in(1061),
       list.length(in_no_stored_world),
+      list.count(in_no_stored_world, has_no_file),
       list.count(in_no_stored_world, has_no_read),
+      list.length(squares_without_file),
     ]
-    == [2965, 511, 870, 356, 29, 4, 27, 0, 323, 323]
-    as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, and those in a world no stored spawn is in, with no read among them"
+    == [2965, 178, 870, 104, 2, 4, 0, 0, 323, 38, 98, 28]
+    as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, and the squares the ones with no file stand in"
 }
 
 /// The 1 m two units of one creature keep apart is the server's marked guess: 260 of the 15,671

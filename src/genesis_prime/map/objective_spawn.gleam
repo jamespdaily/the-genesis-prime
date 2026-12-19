@@ -2474,7 +2474,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the ground under a receiver whose circle has no ground file (27 stands in World 51) and under the 323 receiver and step stands in worlds that hold no stored spawn, whose ground the extractor (`scripts/data/terrain_extract.py` `spawn_squares`) does not extract, so these stands read no ground: each stands at the circle's own height, which may be off the ground the client draws",
+      missing: "the ground under a receiver or step stand whose square has no area file in the client's index (38 stands in 28 squares, in worlds that hold no stored spawn): the extractor (`scripts/data/terrain_extract.py`) takes the squares each circle's disc reaches, the circle's radius plus 32 m (a guess), and the client holds no ground file there, so these stands read no ground: each stands at the circle's own height, which may be off the ground the client draws",
     ),
     gap.Entry(
       area: "Objective creature placement",
@@ -2486,7 +2486,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (511 of the 2,965 placed rows have no read at their place; of the 870 receiver and step stands outside World 3460, 356 have no read at their place: 29 in World 51, 4 in World 1061 and the 323 in worlds that hold no stored spawn, which have no ground read)",
+      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (178 of the 2,965 placed rows have no read at their place; of the 870 receiver and step stands outside World 3460, 104 have no read at their place: 2 in World 51, 4 in World 1061 and 98 of the 323 in worlds that hold no stored spawn)",
     ),
     gap.Entry(
       area: "Objective creature placement",
