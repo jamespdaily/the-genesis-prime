@@ -53,6 +53,7 @@ pub fn a_decoded_type_reads_test() -> Nil {
   // 27, 30, 76, 142, 167, 193 and 203 the stub slot `0x140001ba0` that fails, 295 a constant answer,
   // 16 the first unit's distance to a WorldLocation2 row (`0x14049e490`),
   // 117 whether a public event is active (`0x1404a0540`), none ever is,
+  // 123 how many of a public event objective are counted (`0x1404a09d0`), 0 for every objective,
   // 194 and 195 whether a mount may be called where the player stands (`0x14049ced0`),
   // 232 whether the player's planes share a bit with the value (`0x14049e610`).
   [
@@ -70,6 +71,7 @@ pub fn a_decoded_type_reads_test() -> Nil {
     77,
     102,
     117,
+    123,
     129,
     142,
     167,

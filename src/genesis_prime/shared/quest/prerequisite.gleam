@@ -34,6 +34,8 @@
 //// - Type 143: the checker's world difficulty (`Prerequisite.prerequisiteTypeId.143`).
 //// - Type 118: an event objective's status, always 0 (`Prerequisite.prerequisiteTypeId.118`).
 //// - Type 117: a public event being active, never (`Prerequisite.prerequisiteTypeId.117`).
+//// - Type 123: how many of a public event objective are counted, always 0
+////   (`Prerequisite.prerequisiteTypeId.123`).
 //// - Types 125, 69 and 74: a challenge flag, always clear (`Prerequisite.prerequisiteTypeId.125`).
 //// - Type 288: in the owned-title set, which the checker is given empty (`Prerequisite.prerequisiteTypeId.288`).
 //// - Type 94: the checklist objective counts the creature (`Prerequisite.prerequisiteTypeId.94`).
@@ -354,6 +356,11 @@ type Condition {
   /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The objective is kept for
   /// the day the server holds public events.
   ObjectiveStatus(comparison: Comparison, objective: Int, value: Int)
+  /// Type 123: how many of the public event objective are counted, against the value, by the
+  /// six comparisons (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
+  /// The server holds no public event, so every objective counts 0; the objective is kept
+  /// for the day it does.
+  ObjectiveCount(relation: Relation, objective: Int, value: Int)
   /// Type 117: whether the public event in the objectId is active
   /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The server holds no public
   /// event, so none is active; the objectId and the value are not read.
@@ -1412,6 +1419,7 @@ pub fn live_cast_of(
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | ObjectiveCount(..)
     | PublicEventActive(..)
     | PlaneShared(..)
     | MountAllowedHere(..)
@@ -1781,6 +1789,12 @@ fn condition_of(
     269 ->
       HealthyGamingState(relation: relation_of(code: comparison), object_id:)
     117 -> PublicEventActive(comparison: comparison_of(comparison))
+    123 ->
+      ObjectiveCount(
+        relation: relation_of(code: comparison),
+        objective: object_id,
+        value:,
+      )
     232 -> PlaneShared(comparison: comparison_of(comparison), value:)
     194 | 195 ->
       MountAllowedHere(
@@ -1882,6 +1896,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | ObjectiveCount(..)
     | PublicEventActive(..)
     | PlaneShared(..)
     | MountAllowedHere(..)
@@ -1966,6 +1981,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | ObjectiveCount(..)
       | PublicEventActive(..)
       | PlaneShared(..)
       | MountAllowedHere(..)
@@ -2045,6 +2061,7 @@ pub fn objective_links(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | ObjectiveCount(..)
       | PublicEventActive(..)
       | PlaneShared(..)
       | MountAllowedHere(..)
@@ -2133,6 +2150,7 @@ pub fn press_unread_types(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | ObjectiveCount(..)
       | PublicEventActive(..)
       | PlaneShared(..)
       | MountAllowedHere(..)
@@ -2250,6 +2268,7 @@ fn unread_by(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | ObjectiveCount(..)
       | PublicEventActive(..)
       | PlaneShared(..)
       | MountAllowedHere(..)
@@ -2318,7 +2337,6 @@ pub fn prerequisite_type_reading(
       )
     107 -> open("The path mission's counted mask")
     113 -> open("What the map at word 0x38 of the object at the global holds")
-    123 -> open("the public event messages that fill the manager")
     128 -> open("Which faction the unit's word 0x118 object names")
     149 -> open("What the check returns for a missing unit")
     155 -> open("slot 0xd0's meaning is not read")
@@ -2458,6 +2476,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | ObjectiveCount(..)
     | PublicEventActive(..)
     | PlaneShared(..)
     | MountAllowedHere(..)
@@ -2650,6 +2669,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | ObjectiveCount(..)
     | PublicEventActive(..)
     | PlaneShared(..)
     | MountAllowedHere(..)
@@ -3125,6 +3145,16 @@ fn condition_decided(
     ObjectiveStatus(comparison:, value:, ..) -> #(
       rolls,
       equality_verdict(comparison:, equal: value == 0),
+    )
+    // The server holds no public event, so every objective counts 0, whoever the unit is; the
+    // value is compared as an unsigned 32-bit number by the six comparisons, any other code
+    // being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
+    // A marked guess: the public event manager exists in every session. The client's record
+    // says the check fails when the manager is absent; if it is absent in some sessions, the
+    // conditions that pass here fail there.
+    ObjectiveCount(relation:, value:, ..) -> #(
+      rolls,
+      verdict_of(compare(relation:, measured: 0, value:)),
     )
     // The server holds no public event, so none is active: comparison 1 fails and
     // comparison 2 passes, whoever the unit is (`Prerequisite.prerequisiteTypeId.117`).
@@ -3771,11 +3801,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the status of a public event objective (type 118): the server holds no public event, so every objective reads inactive",
-    ),
-    gap.Entry(
-      area: "Prerequisites",
-      missing: "whether a public event is active (type 117): the server holds no public event, so none is ever active, comparison 1 fails and comparison 2 passes",
+      missing: "a public event (types 117, 118 and 123): the server holds no public event, so none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",

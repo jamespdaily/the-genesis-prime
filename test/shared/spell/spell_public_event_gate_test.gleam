@@ -20,32 +20,17 @@
 ////   comparison 1 on objects 414 and 451); 134965 (Spell4 56564) is behind 14401
 ////   (`117, comparison 1, objectId 234`).
 
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
 import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import shared/quest/prerequisite_support
 import support/client_tables
 import support/spell_tables
 import support/whole_data
 import tools/owned_test
 import unitest
-
-fn caster() -> prerequisite.Subject {
-  prerequisite_support.holding(held: [], second_unit: None)
-  |> prerequisite_support.checked_by(items: [], book: [], world_difficulty: 0)
-}
-
-fn gate_of(
-  tables tables: table_store.Tables,
-  id id: Int,
-) -> prerequisite.Prerequisite {
-  let assert Ok(gate) = prerequisite_support.from_tables(tables:, row: id)
-    as "the client's Prerequisite row loads"
-  gate
-}
 
 pub fn type_117_caster_cast_gates_decide_by_the_comparison_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -66,9 +51,13 @@ pub fn type_117_caster_cast_gates_decide_by_the_comparison_test() -> Nil {
       as {
         label <> ": its CasterCast reads whole, a type 117 condition included"
       }
-    assert gate == gate_of(tables:, id: gate_id)
+    assert gate == prerequisite_support.gate_of(tables:, id: gate_id)
       as { label <> " is gated by Prerequisite " <> int.to_string(gate_id) }
-    assert prerequisite.check(prerequisite: gate, subject: caster()) == Fails
+    assert prerequisite.check(
+        prerequisite: gate,
+        subject: prerequisite_support.empty_handed_caster(),
+      )
+      == Fails
       as {
         label
         <> ": no public event is active, so the press is refused by the rule"
@@ -80,7 +69,7 @@ pub fn type_117_caster_cast_gates_decide_by_the_comparison_test() -> Nil {
     as "Spell4 26778 plans alone"
   let assert Some(gate) = planned.target_cast
     as "Spell4 26778 has a TargetCast gate"
-  assert gate == gate_of(tables:, id: 28_199)
+  assert gate == prerequisite_support.gate_of(tables:, id: 28_199)
     as "Spell4 26778 is gated by Prerequisite 28199"
   assert prerequisite.check(
       prerequisite: gate,
@@ -125,8 +114,8 @@ pub fn type_117_effect_rows_load_by_the_comparison_test() -> Nil {
       )
       as { label <> " loads: its gate is read" }
     assert prerequisite.check(
-        prerequisite: gate_of(tables:, id: gate_id),
-        subject: caster(),
+        prerequisite: prerequisite_support.gate_of(tables:, id: gate_id),
+        subject: prerequisite_support.empty_handed_caster(),
       )
       == expected
       as {
