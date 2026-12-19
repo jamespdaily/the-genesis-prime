@@ -10,7 +10,6 @@ import gleam/erlang/process.{type Monitor, type Subject}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
@@ -149,16 +148,25 @@ pub fn names_in(
       // Text id 0 is no text: the creature has no name by design.
       0 -> Ok(found)
       _ ->
-        case language_file.text(file: language, text_id:) {
+        case language_file.texts(file: language, ids: [text_id]) {
           Error(refusal) -> Error(Text(creature_id:, text_id:, refusal:))
-          Ok(None) ->
-            Ok(
-              Names(..found, lacking: [#(creature_id, text_id), ..found.lacking]),
-            )
-          Ok(Some(name)) ->
-            Ok(
-              Names(..found, named: dict.insert(found.named, creature_id, name)),
-            )
+          Ok(texts) ->
+            case dict.get(texts, text_id) {
+              Error(Nil) ->
+                Ok(
+                  Names(..found, lacking: [
+                    #(creature_id, text_id),
+                    ..found.lacking
+                  ]),
+                )
+              Ok(name) ->
+                Ok(
+                  Names(
+                    ..found,
+                    named: dict.insert(found.named, creature_id, name),
+                  ),
+                )
+            }
         }
     }
   })

@@ -1356,22 +1356,19 @@ fn started(
             max_time_ms: row.max_time_allowed_ms,
             now_ms:,
           )
-          |> with_work_order_row(quest:, tables:)
         Retrying ->
-          Ok(#(
-            quest_log.retry(
-              log: asker.log,
-              quest:,
-              max_time_ms: row.max_time_allowed_ms,
-              now_ms:,
-            ),
-            0,
-          ))
+          quest_log.retry(
+            log: asker.log,
+            quest:,
+            max_time_ms: row.max_time_allowed_ms,
+            now_ms:,
+          )
       }
+      |> with_work_order_row(quest:, tables:)
   }
 }
 
-/// The log of a quest just accepted, with the row the server picks for its type 31 slot
+/// The log of a quest just accepted or retried, with the row the server picks for its type 31 slot
 /// held as the slot, and that row's id (0 for a quest with no such slot). A quest whose
 /// slot the join gives no row is declined.
 fn with_work_order_row(

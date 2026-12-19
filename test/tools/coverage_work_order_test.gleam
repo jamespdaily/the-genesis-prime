@@ -39,8 +39,6 @@ pub fn the_coverage_measure_lists_the_refused_quests_and_the_type_31_38_guesses_
     as "type 38 has a partial entry"
   assert string.contains(rows.reason, "place link of the quest's text")
     as "the type 38 entry says what picks the row of a slot"
-  assert !string.contains(rows.reason, "no table or text picks")
-    as "and no longer says nothing picks it"
   coverage_support.assert_gaps_stated(
     declared:,
     gaps: [slot, rows],

@@ -16,6 +16,7 @@
 import genesis_prime/character/quest/quest.{type Asker, type Taken}
 import genesis_prime/character/quest/work_order
 import genesis_prime/data/message/quest_accept
+import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/root/table_loader/derivation
@@ -73,19 +74,70 @@ pub fn texts() -> Dict(Int, String) {
     #(880_003, "Novice Training Robe"),
     #(880_004, "Apprentice Training Hauberk"),
     #(880_005, "Novice Training Helm"),
-    #(881_001, "Obtain it for " <> linked(place: 99_999)),
-    #(881_002, "Obtain a hauberk for " <> linked(place:)),
-    #(881_003, "Obtain a helm for " <> linked(place:)),
-    #(881_005, "Obtain a prototype for " <> linked(place:)),
-    #(881_006, "Obtain a robe for " <> linked(place:)),
-    #(881_007, "Obtain an apprentice hauberk for " <> linked(place:)),
-    #(881_008, "Obtain a hauberk for " <> linked(place:)),
+    #(
+      881_001,
+      "Obtain "
+        <> schematic_linked(schematic: 990_001, name: "it")
+        <> " for "
+        <> linked(place: 99_999),
+    ),
+    #(
+      881_002,
+      "Obtain "
+        <> schematic_linked(schematic: 990_001, name: "a hauberk")
+        <> " for "
+        <> linked(place:),
+    ),
+    #(
+      881_003,
+      "Obtain "
+        <> schematic_linked(schematic: 990_005, name: "a helm")
+        <> " for "
+        <> linked(place:),
+    ),
+    #(
+      881_005,
+      "Obtain "
+        <> schematic_linked(schematic: 990_002, name: "a prototype")
+        <> " for "
+        <> linked(place:),
+    ),
+    #(
+      881_006,
+      "Obtain "
+        <> schematic_linked(schematic: 990_003, name: "a robe")
+        <> " for "
+        <> linked(place:),
+    ),
+    #(
+      881_007,
+      "Obtain "
+        <> schematic_linked(schematic: 990_004, name: "an apprentice hauberk")
+        <> " for "
+        <> linked(place:),
+    ),
+    #(
+      881_008,
+      "Obtain "
+        <> schematic_linked(schematic: 990_001, name: "a hauberk")
+        <> " for "
+        <> linked(place:),
+    ),
   ])
 }
 
 /// A place link as the client's texts carry it.
 pub fn linked(place place: Int) -> String {
   "<text Link=\"Location:" <> int.to_string(place) <> "\">the Hold</text>"
+}
+
+/// A schematic link as the client's row texts carry it.
+pub fn schematic_linked(schematic schematic: Int, name name: String) -> String {
+  "<text Link=\"Schematic:"
+  <> int.to_string(schematic)
+  <> "\">"
+  <> name
+  <> "</text>"
 }
 
 /// The client's texts as the map holds them: the texts of the ids asked for.
@@ -333,5 +385,23 @@ pub fn accepted(
     tables:,
     now_ms: 0,
     logged:,
+  )
+}
+
+/// The retry of the scenario's quest by a player who holds it Botched.
+pub fn retried(tables tables: table_store.Tables, asker asker: Asker) -> Taken {
+  let assert Ok(body) = quest_retry.encode(QuestRetry(quest_id:))
+    as "the request fits its fields"
+  quest.take(
+    asked: character_intent_support.quest(
+      message_id: quest_retry.message_id,
+      body:,
+    ),
+    asker:,
+    standing: quest_request_support.standing(),
+    facts: facts_support.none(),
+    tables:,
+    now_ms: 0,
+    logged: set.new(),
   )
 }

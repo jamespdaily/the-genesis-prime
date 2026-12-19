@@ -16,9 +16,7 @@
 //// (the held-item rule of `objective`). The server does not use type 31's own data, which no client
 //// code reads. A quest the join gives no row is refused at accept.
 
-import envoy
 import genesis_prime/data/kind/objective_kind
-import genesis_prime/data/language_file
 import genesis_prime/data/table/id.{TradeskillTierId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2.{type Quest2}
@@ -31,24 +29,14 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option
 import gleam/result
 import gleam/string
-
-/// Why the client's texts cannot be read.
-pub type Failure {
-  /// GENESIS_CLIENT_FILES_DIR is not set.
-  FolderNotSet
-  /// The text file is missing or the client's reader refuses it.
-  File(failure: language_file.ReadFailure)
-  /// The client's reader refuses the text of this id.
-  Text(text_id: Int, refusal: language_file.Refusal)
-}
 
 /// The client's texts by id: the texts of the ids asked for that the client has, or why the
 /// client's text file cannot be read.
 pub type Texts =
-  fn(List(Int)) -> Result(Dict(Int, String), Failure)
+  fn(List(Int)) -> Result(Dict(Int, String), String)
 
 /// The row of each slot quest that has one, and the slot quests that have none.
 pub opaque type Index {
@@ -82,9 +70,7 @@ pub fn derivation(texts texts: Texts) -> table_store.Derivation {
       |> list.flat_map(fn(pair) { text_ids(quest: pair.0, candidates: pair.1) })
     use found <- result.try(case wanted {
       [] -> Ok(dict.new())
-      _ ->
-        texts(list.unique(wanted))
-        |> result.map_error(describe)
+      _ -> texts(list.unique(wanted))
     })
     let picks =
       list.zip(slots, candidates)
@@ -103,37 +89,6 @@ pub fn derivation(texts texts: Texts) -> table_store.Derivation {
         }
       }),
     ))
-  })
-}
-
-fn describe(failure: Failure) -> String {
-  case failure {
-    FolderNotSet ->
-      "GENESIS_CLIENT_FILES_DIR is not set; the work order rows are joined by the texts of en-US.bin in the folder it names"
-    File(failure:) -> language_file.describe_failure(failure:)
-    Text(text_id:, refusal:) ->
-      "text "
-      <> int.to_string(text_id)
-      <> ": "
-      <> language_file.describe(refusal:)
-  }
-}
-
-/// The texts of the client's text file, in the folder GENESIS_CLIENT_FILES_DIR names.
-pub fn client_texts(ids: List(Int)) -> Result(Dict(Int, String), Failure) {
-  use folder <- result.try(
-    envoy.get("GENESIS_CLIENT_FILES_DIR") |> result.replace_error(FolderNotSet),
-  )
-  use file <- result.try(
-    language_file.read_file(file: folder <> "/en-US.bin")
-    |> result.map_error(File),
-  )
-  list.try_fold(ids, dict.new(), fn(found, text_id) {
-    case language_file.text(file:, text_id:) {
-      Ok(Some(text)) -> Ok(dict.insert(found, text_id, text))
-      Ok(None) -> Ok(found)
-      Error(refusal) -> Error(Text(text_id:, refusal:))
-    }
   })
 }
 

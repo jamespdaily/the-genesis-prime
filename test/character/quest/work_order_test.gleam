@@ -37,6 +37,7 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/set
 import gleam/string
+import support/fixture_tables
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
@@ -142,6 +143,19 @@ pub fn the_pick_follows_each_leg_of_the_join_test() -> Nil {
     ])
     == Ok(991_006)
     as "the reward's tradeskill picks the schematic of that tradeskill (TradeskillTier 15 is tradeskill 14)"
+  assert pick(
+      dict.insert(
+        base,
+        881_002,
+        "Obtain "
+          <> scenario.schematic_linked(schematic: 990_002, name: "a hauberk")
+          <> " for "
+          <> scenario.linked(place: scenario.place),
+      ),
+      [],
+    )
+    == Ok(scenario.other_matching_row)
+    as "a row whose text links another schematic than its data counts is not picked"
   assert pick(base, [
       #("QuestObjective", 991_002, [#("type", Integer(33))]),
       #("QuestObjective", 991_003, [#("type", Integer(33))]),
@@ -378,4 +392,36 @@ pub fn turn_in_without_the_tradeskill_is_refused_test() -> Nil {
   assert string.contains(text, "tradeskill 12,")
     as "the line names the tradeskill the reward needs"
   assert string.contains(text, "quest 2417")
+}
+
+pub fn a_failed_read_of_the_texts_fails_the_load_with_its_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert fixture_tables.load_deriving(rows: scenario.rows(), derivations: [
+      work_order.derivation(texts: fn(_ids) { Error("the text file is gone") }),
+    ])
+    == Error(table_store.DerivationFailed(
+      name: "WorkOrderRows",
+      reason: "the text file is gone",
+    ))
+    as "CLAUDE.md: a table the server cannot read fails the load; the rows of the quests are joined by the texts"
+}
+
+pub fn a_retry_of_a_botched_work_order_places_the_row_like_an_accept_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- scenario.on_tables
+  let taken =
+    scenario.retried(
+      tables:,
+      asker: scenario.asker(log: [quest_support.known(quest_id:, state: 4)]),
+    )
+  assert taken.effects
+    == [SendState(quest_id:, state: 1, objective_id: scenario.picked_row)]
+    as "the retry is answered with the picked row, as the accept is"
+  let assert [row] = quest_log.rows(log: taken.log, now_ms: 0)
+    as "the retry stores the one row"
+  let assert Some(store.ActiveQuest(placeholder_objective_id:, ..)) =
+    quest_support.active_of(row:)
+    as "the quest is active again"
+  assert placeholder_objective_id == scenario.picked_row
+    as "the stored placeholder is the picked row"
 }

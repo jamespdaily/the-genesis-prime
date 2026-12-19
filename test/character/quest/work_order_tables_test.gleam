@@ -13,6 +13,7 @@
 ////   own tables, worked by hand from the rows' text links.
 
 import genesis_prime/character/quest/work_order
+import genesis_prime/data/client_folder
 import genesis_prime/data/language_file
 import genesis_prime/data/table/id.{
   QuestObjectiveId, TradeskillSchematic2Id, TradeskillTierId,
@@ -32,7 +33,6 @@ import gleam/string
 import support/client_tables
 import support/work_order_support as scenario
 import tools/owned_test
-import tools/table_folder
 import unitest
 
 const kind_words = [
@@ -65,7 +65,7 @@ fn text_of(
 
 fn texts() -> language_file.LanguageFile {
   let assert Ok(file) =
-    language_file.read_file(file: table_folder.language_path())
+    language_file.read_file(file: client_folder.language_path())
     as "en-US.bin is in the client's files folder"
   file
 }
