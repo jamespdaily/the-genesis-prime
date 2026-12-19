@@ -9,13 +9,17 @@
 //// - The committed RewardTrackRewards row 69 (PvE track, final milestone, cost 5,000): three
 ////   Item2 choices (90844, 90845, 72417), 2,500,000 credits of currency 1, which the cap of
 ////   500,000 (GameFormula 1115) cuts short.
-//// - The reward item is told as a Script item (reason 10), a marked guess shared with the daily
-////   login's claim (`item_frame.placed_frames`).
+//// - The reward item is told with the reason RewardTrack (39, `Item.CodeEnumItemUpdateReason`
+////   read from the client's table at 0x140c33530).
+//// - A claim the bags have no room for is answered with the 0x106 code 27 and changes nothing: a
+////   marked guess, as the client's check (`RewardTrackCanClaim`) does not test the bags, so the
+////   client sends the claim and the server picks the quest turn-in's answer.
 
 import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
+import genesis_prime/character/character_frame
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
@@ -24,11 +28,13 @@ import genesis_prime/data/message/reward_track_progress.{
 }
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step
 
 import genesis_prime/platform/store/store.{
   type HeldRewardTrack, HeldItem, HeldRewardTrack, RewardTrackAlreadyClaimed,
   RewardTrackClaimed,
 }
+import genesis_prime/shared/item/item_frame
 import gleam/list
 import support/character_rule_driver_support
 import support/character_tables
@@ -36,6 +42,15 @@ import support/friendship_support
 import tools/owned_test
 
 const pve_track = 5
+
+/// A 14-bit reward id no RewardTrackRewards row holds: a value the client can send.
+const no_row_reward = 16_383
+
+/// 39 RewardTrack of Item.CodeEnumItemUpdateReason (the client's table at 0x140c33530, row 39).
+const reward_track_reason = 39
+
+/// 27 Item_InventoryFull, the code the client's list of generic errors holds for a full bag.
+const item_inventory_full = 27
 
 /// The reward id of the PvE track's final milestone: its cost is 5,000 points.
 const final_reward = 69
@@ -103,8 +118,9 @@ pub fn a_full_bag_refuses_the_claim_and_leaves_the_bit_clear_test() -> Nil {
     claiming(state:, rules:, at: 1000, reward_id: final_reward, choice_index: 0)
   assert friendship_support.asks_of(outs:) == []
     as "a claim with no room asks the store nothing"
-  assert character_rule_driver_support.written_ids(outs:) == []
-    as "and writes nothing to the client"
+  assert character_rule_driver_support.link_frames(outs:)
+    == [character_frame.generic_error_frame(code: item_inventory_full)]
+    as "and tells the client only the 0x106 with the code of a full bag, the answer a quest turn-in gives"
   assert after == state as "and changes nothing: the bit stays clear"
   // The control: with the bags free the same claim is asked of the store.
   let #(free, rules) = player_holding(tracks:)
@@ -232,7 +248,7 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
       as why
   })
   // The saved claim's item is held.
-  let #(after, _) =
+  let #(after, outs) =
     answered(
       state: asked,
       rules:,
@@ -240,6 +256,16 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
     )
   assert list.any(after.items, fn(item) { item.item_guid == 9001 })
     as "the item the store made is held"
+  let assert [item, ..] = made
+  assert list.first(character_rule_driver_support.link_frames(outs:))
+    == Ok(item_frame.held_item_frame(
+      item:,
+      now_unix_ms: step.unix_milliseconds(now: world_entry_support.after(
+        ms: 2000,
+      )),
+      reason: reward_track_reason,
+    ))
+    as "the item is told with the reason RewardTrack"
 }
 
 pub fn a_second_claim_of_the_same_bit_in_one_stay_is_refused_test() -> Nil {
@@ -301,7 +327,7 @@ pub fn a_second_claim_of_the_same_bit_in_one_stay_is_refused_test() -> Nil {
       state: after,
       rules:,
       at: 3000,
-      reward_id: 999_999,
+      reward_id: no_row_reward,
       choice_index: 0,
     )
   assert friendship_support.asks_of(outs:) == []

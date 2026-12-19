@@ -651,9 +651,9 @@ pub fn a_claim_the_client_would_not_send_is_refused_and_writes_nothing_test() ->
   let rows = [
     #(
       held_with(5000, 0),
-      999_999,
+      16_383,
       0,
-      NoSuchReward(reward_id: 999_999),
+      NoSuchReward(reward_id: 16_383),
       "an id no row holds",
     ),
     #(

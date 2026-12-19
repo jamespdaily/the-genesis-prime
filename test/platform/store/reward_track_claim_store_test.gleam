@@ -299,6 +299,32 @@ pub fn a_claim_of_a_bit_already_stored_changes_nothing_and_says_so_test() -> Nil
   assert stacks_of(store:, character_id: mine, item2: reward_item) == []
     as "no stack was made"
   assert credits_of(store:, character_id: mine) == 0 as "no credits were paid"
+  // The stored mask holds another milestone's bit (1) where the claim read 0 and sets bit 16:
+  // the milestone of this claim is not the one stored, so no claim is told as already made.
+  assert account_store_support.plant_reward_track(
+      store:,
+      character_id: mine,
+      reward_track_id: 4,
+      points: 1000,
+      claimed_mask: 1,
+    )
+    == Ok(Nil)
+  assert claim(
+      store:,
+      account:,
+      character_id: mine,
+      epoch:,
+      expected: 0,
+      row: HeldRewardTrack(reward_track_id: 4, points: 1000, claimed_mask: 16),
+      placed: account_store_support.one_new_stack(
+        item2: reward_item,
+        bag_index: 0,
+      ),
+      credits_held: 0,
+      credits_after: 0,
+    )
+    == ItemsNotSaved
+    as "a mask that moved by another milestone's bit is not an already made claim"
   account_store_support.stop(store)
 }
 
@@ -358,6 +384,34 @@ pub fn a_claim_after_the_login_is_not_current_is_not_saved_test() -> Nil {
   assert stacks_of(store:, character_id: mine, item2: reward_item) == []
     as "no stack was made"
   assert credits_of(store:, character_id: mine) == 0 as "no credits were paid"
+  // The newer login stored the same bit: the old login still saves nothing and is not told the
+  // bit was already claimed, as the stored mask is another login's and its own is stale.
+  let stored =
+    HeldRewardTrack(reward_track_id: 4, points: 1000, claimed_mask: 16)
+  assert account_store_support.plant_reward_track(
+      store:,
+      character_id: mine,
+      reward_track_id: 4,
+      points: 1000,
+      claimed_mask: 16,
+    )
+    == Ok(Nil)
+  assert claim(
+      store:,
+      account:,
+      character_id: mine,
+      epoch: old_epoch,
+      expected: 0,
+      row: stored,
+      placed: account_store_support.one_new_stack(
+        item2: reward_item,
+        bag_index: 0,
+      ),
+      credits_held: 0,
+      credits_after: 0,
+    )
+    == ItemsNotSaved
+    as "a login that is not the current one is not told the bit is claimed"
   // The control: the same claim under the current login is saved.
   let assert RewardTrackClaimed(made: [_], credits: 500_000, ..) =
     claim(
