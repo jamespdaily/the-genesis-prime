@@ -209,8 +209,10 @@ pub fn claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test() -> Nil
     spawns.claim_chair(state:, at_ms: 8000, connection: 9, chair_unit_id: chair)
   assert spawns.player_sends(stranger) == [#(9, refused(chair))]
     as "the unit is told it is refused"
-  let assert [line] = support.logs_of(step: stranger, level: LogError)
-    as "one error line"
+  assert support.logs_of(step: stranger, level: LogError) == []
+    as "no error line: a claim can follow its sender's camp"
+  let assert [line] = support.logs_of(step: stranger, level: LogInfo)
+    as "one info line"
   assert support.says(line:, words: "not in the map")
   let #(_, near) =
     spawns.claim_chair(state:, at_ms: 8100, connection: 1, chair_unit_id: chair)

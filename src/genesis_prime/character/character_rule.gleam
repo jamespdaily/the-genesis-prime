@@ -2684,7 +2684,15 @@ fn chair_claimed(
         seat.sit_frame(seat: taken),
       ])
     }
-    False -> #(state, [release_chair(state:, chair_unit_id:)])
+    False -> #(state, [
+      release_chair(state:, chair_unit_id:),
+      Log(
+        level: LogInfo,
+        text: "the map held the chair "
+          <> int.to_string(chair_unit_id)
+          <> " for the player, who is not asking for it, so it is released",
+      ),
+    ])
   }
 }
 

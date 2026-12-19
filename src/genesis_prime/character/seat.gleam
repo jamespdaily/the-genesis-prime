@@ -301,10 +301,6 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Chair",
-      missing: "that a player who comes into sight of a claimed creature chair is told it is in use: the map tells a late viewer of a static chair only, so that client may click the chair and the map answers it taken",
-    ),
-    gap.Entry(
-      area: "Chair",
       missing: "that other players see the sitter: the server tells the sitter's own client only",
     ),
     gap.Entry(

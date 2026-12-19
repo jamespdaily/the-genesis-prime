@@ -285,8 +285,9 @@ pub type Message {
   Say(from: UnitAddress, said: ChatSaid)
   /// The player of the unit `unit` asks to sit in the chair that is the unit `chair_unit_id`
   /// of its picture. A tell: the map answers the unit with one `Noticed`, `ChairClaimed` when
-  /// it records the claim and `ChairRefused` when it refuses it. Taken only from a connection
-  /// that is in the map. It reaches the map after every `Moved` the same unit told before it.
+  /// it records the claim and `ChairRefused` when it refuses it (a click can reach the map after
+  /// the player camped or the chair left its sight, which is refused at info level). Taken only
+  /// from a connection that is in the map. It reaches the map after every `Moved` the same unit told before it.
   ClaimChair(unit: UnitAddress, chair_unit_id: Int)
   /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A tell. A
   /// release from a unit that does not hold the claim changes nothing.
@@ -471,7 +472,8 @@ pub type Notice {
   /// id the map gave its spawn for the run, with the spawn's id, in spawn order:
   /// the connection writes each one its client does not show
   /// (genesis_prime/shared/creature/static_object). A chair among them that has a holder is
-  /// followed by its `ChairInUse` in the same step, since a chair the client creates starts free.
+  /// followed by its own `ChairInUse` notice in the same step, since a chair the client
+  /// creates starts free.
   ObjectsSeen(units: List(#(SpawnId, static_object.Created)))
   /// The player no longer sees the static objects of these unit ids: the
   /// connection writes a 0x355 for each one its client shows.

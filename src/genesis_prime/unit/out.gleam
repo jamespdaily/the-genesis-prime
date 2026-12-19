@@ -12,7 +12,7 @@
 ////
 //// - The unit asks nothing and waits for nothing: a tell is the whole of what it sends another
 ////   process, and no state holds a wait. `TellMap` holds a `Request` of genesis_prime/unit/exchange
-////   so the map's twelve tells are listed once; only its `Tell…` constructors may be built, and
+////   so the map's thirteen tells are listed once; only its `Tell…` constructors may be built, and
 ////   the host turns a `TellMap` of any other into `End`.
 //// - The unit tells the run of its map (`TellMap`: its moves, readiness, stealth, life,
 ////   visibility, broadcasts, snapshots, landings, chat lines and creature tells) and a

@@ -792,8 +792,9 @@
 //// | the holder of a chair leaves, camps or its connection ends | its claims end with it: each chair it held is free, and each connection that still shows the chair is told `ChairInUse` False, in ascending unit id (`camp_frees_held_chairs_and_notifies_test`, `ended_watch_frees_held_chairs_and_notifies_test`) |
 //// | a chair leaves the map by a use (`released_objects`) | the claim of a static chair ends with it, silently: the chair is shown again at the return with its bit 0 (`chair_released_from_the_map_frees_its_claim_test`) |
 //// | the holder's own `ReleaseChair`, or one from a player that is not the holder, or for a chair nobody holds | the holder's frees the chair and tells each viewer; the others change nothing and send nothing (`release_by_holder_frees_and_notifies_each_viewer_test`, `release_carries_the_sender_and_a_non_holder_release_changes_nothing_test`) |
-//// | a `ClaimChair` for a chair the map holds, or one the claimer does not show, or one from a unit not in the map | `ChairRefused` to the claimer only, with an error line for the unit not in the map (`claim_taken_chair_tells_taken_and_keeps_holder_test`, `claim_by_the_holder_is_taken_test`, `claim_of_a_chair_not_shown_to_the_claimer_is_taken_test`, `claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test`) |
-//// | a player comes into sight of a claimed static chair | its `ObjectsSeen` names the claimed spawn and the unit writes the 0x262 then the 0x755 (`late_viewer_of_a_claimed_chair_is_told_in_use_test`) |
+//// | a `ClaimChair` for a chair the map holds, or one the claimer does not show (its camp or its `ObjectsUnseen` came first), or one from a unit not in the map | `ChairRefused` to the claimer only; the held chair logs nothing, the others one info line, never an error, since the click can outrun the map (`claim_taken_chair_tells_taken_and_keeps_holder_test`, `claim_by_the_holder_is_taken_test`, `claim_of_a_chair_not_shown_to_the_claimer_is_taken_test`, `claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test`, `claim_arriving_after_camp_or_unseen_is_refused_at_info_level_test`) |
+//// | a player comes into sight of a claimed static chair, or of a claimed creature chair | the step that shows the chair ends with `ChairInUse(chair, True)` to that player alone: for a static chair right after its `ObjectsSeen`, for a creature chair right after its snapshot burst (`late_viewer_of_a_claimed_chair_is_told_in_use_after_objects_seen_test`, `late_viewer_of_a_held_creature_chair_is_told_in_use_after_the_burst_test`) |
+//// | a creature that is a claimed chair ends (`waiting_for_restart`, a run-only end) or expires | its claim ends with it, silently: its viewers get `Gone` or already lost the unit, and a next life of the spawn is a new chair at bit 0, so a claim in flight finds none and is refused (`creature_ending_frees_its_claim_test`) |
 //// | the map crashes and restarts while a chair is claimed | the claims are held in the map's state and never saved, so a restarted map starts with none; every connection of the run ended with it, and a player enters again with its seat cleared (`map_lost_rejoin_clears_seat_and_claiming_test`) |
 
 import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
@@ -826,9 +827,9 @@ import genesis_prime/platform/step/step.{
   type QuietServiceInput, type QuietServiceRule, type QuietServiceStep,
   type RingMember, type ServiceEffect, type TimerId, type WatchId, Asked,
   CancelServiceTimer, ConnectionId, CreatureStart, Effects, Log, LogError,
-  LogLine, OwnEffect, OwnEvent, Reply, RingMember, Send, ServiceTimerFired,
-  StartCreature, StartServiceTimer, StartUnit, Started, Stop, Stopping, TimerId,
-  Told, Unit, Unwatch, WatchEnded, WatchId,
+  LogInfo, LogLine, OwnEffect, OwnEvent, Reply, RingMember, Send,
+  ServiceTimerFired, StartCreature, StartServiceTimer, StartUnit, Started, Stop,
+  Stopping, TimerId, Told, Unit, Unwatch, WatchEnded, WatchId,
 }
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/chat/chat_tell.{type Said as ChatSaid}
@@ -914,7 +915,7 @@ pub opaque type State {
     unit_of_spawn: Dict(SpawnId, Int),
     captives: Dict(SpawnId, List(SpawnId)),
     released_objects: Set(SpawnId),
-    chairs: Dict(Chair, Claim),
+    chairs: Dict(Int, UnitAddress),
     run_spawns: Dict(SpawnId, Spawn),
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
@@ -925,19 +926,6 @@ pub opaque type State {
     next_generation: Generation,
     started_ms: Int,
   )
-}
-
-/// A chair a player holds: a static object by its spawn, which keeps its unit id for the run, or
-/// a creature by its unit id, which a next life of the spawn does not keep.
-type Chair {
-  ObjectChair(spawn: SpawnId)
-  CreatureChair(unit_id: Int)
-}
-
-/// The hold of a player on a chair: the player's unit and the chair's unit id for this run, kept
-/// so that a static chair, which is keyed by its spawn, needs no lookup to be named.
-type Claim {
-  Claim(holder: UnitAddress, chair_unit_id: Int)
 }
 
 /// What a spawn that is not dormant has: a creature running, a creature told to
@@ -1118,8 +1106,7 @@ pub fn chair_holder(
   state state: State,
   chair_unit_id chair_unit_id: Int,
 ) -> Result(UnitAddress, Nil) {
-  dict.get(state.chairs, chair_of(state:, unit_id: chair_unit_id))
-  |> result.map(fn(claim) { claim.holder })
+  dict.get(state.chairs, chair_unit_id)
 }
 
 /// The map's rule, as its service shell runs it.
@@ -1728,7 +1715,8 @@ fn line_said(
 /// A creature's snapshot of the sight `generation` of the unit `by`: when the creature
 /// `unit_id` of life `life` is running, `by` is a unit of this run and holds a relation
 /// with it of exactly that generation that awaits its snapshot, the burst is relayed to
-/// the unit in the order the creature built it, each item as `Relayed(News(item))`, and the
+/// the unit in the order the creature built it, each item as `Relayed(News(item))`, then
+/// `ChairInUse(unit_id, True)` when a player holds the creature as its chair, and the
 /// relation is `Relaying`. Any other snapshot is dropped: one of an earlier generation
 /// (the pair left and came back), one taken twice, one after the player's `Unseen`, one
 /// of an earlier life, one for an address that is no unit of this run.
@@ -1771,7 +1759,20 @@ fn snapshot_taken(
           ),
         ),
       ),
-      Effects(list.map(burst, news_relayed(to: by, news: _))),
+      Effects(
+        list.append(
+          list.map(burst, news_relayed(to: by, news: _)),
+          case dict.has_key(state.chairs, unit_id) {
+            True -> [
+              notice_to(
+                address: by,
+                notice: ChairInUse(chair_unit_id: unit_id, in_use: True),
+              ),
+            ]
+            False -> []
+          },
+        ),
+      ),
     )
     Error(Nil) -> #(state, Effects([]))
   }
@@ -2110,6 +2111,7 @@ fn expired(
       State(
         ..state,
         spawns: dict.insert(state.spawns, spawn, Respawning(unit_id:, life:)),
+        chairs: dict.delete(state.chairs, unit_id),
       ),
       Effects([]),
     )
@@ -2262,6 +2264,10 @@ fn summon_not_started(
 fn without_run_spawn(state state: State, spawn spawn: SpawnId) -> State {
   State(
     ..state,
+    chairs: case dict.get(state.unit_of_spawn, spawn) {
+      Ok(unit_id) -> dict.delete(state.chairs, unit_id)
+      Error(Nil) -> state.chairs
+    },
     run_spawns: dict.delete(state.run_spawns, spawn),
     spawns: dict.delete(state.spawns, spawn),
     unit_of_spawn: dict.delete(state.unit_of_spawn, spawn),
@@ -2533,7 +2539,10 @@ fn released(
             set.insert,
           ),
           chairs: list.fold(objects, state.chairs, fn(chairs, spawn) {
-            dict.delete(chairs, ObjectChair(spawn:))
+            case dict.get(state.unit_of_spawn, spawn) {
+              Ok(unit_id) -> dict.delete(chairs, unit_id)
+              Error(Nil) -> chairs
+            }
           }),
         )
       let #(state, unseen) = case objects {
@@ -2571,56 +2580,54 @@ fn released(
 /// The claim is recorded and the unit is sent `ChairClaimed`, then each player that shows the
 /// chair, the holder included, `ChairInUse(chair_unit_id, True)` in the order of their addresses.
 /// The unit is sent `ChairRefused` and nothing else when the chair is not shown to it (a use that
-/// released a static chair took it from every player's sight) or has a holder, the unit itself
-/// too; a unit that is not a player of the map is sent it as well, and an error line is logged.
-/// The claim is for a static chair by its spawn and for a creature chair by its unit id.
+/// released a static chair took it from every player's sight, and a camp or an unseen can reach
+/// the map after the click) or has a holder, the unit itself too. A unit that is not a player of
+/// the map is sent it as well. A refusal for a chair that is not shown or a unit that is not in
+/// the map is logged at info level: the client's click can outrun the map's own answer, so these
+/// are no fault of either side. A refusal for a held chair is the ordinary answer and logs nothing.
 fn chair_claimed(
   state state: State,
   unit unit: UnitAddress,
   chair_unit_id chair_unit_id: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let taken = notice_to(address: unit, notice: ChairRefused(chair_unit_id:))
+  let refused = notice_to(address: unit, notice: ChairRefused(chair_unit_id:))
   case dict.get(state.players, unit) {
     Error(Nil) -> #(
       state,
       Effects([
-        log_error(
+        log_info(
           state:,
           about: about_unit(state:, address: unit),
           text: "a unit claimed a chair, but it is not in the map",
         ),
-        taken,
+        refused,
       ]),
     )
-    Ok(player) -> {
-      let chair = chair_of(state:, unit_id: chair_unit_id)
-      use <- bool.guard(
-        when: !shows_chair(state:, player:, chair:)
-          || dict.has_key(state.chairs, chair),
-        return: #(state, Effects([taken])),
-      )
-      let state =
-        State(
-          ..state,
-          chairs: dict.insert(
-            state.chairs,
-            chair,
-            Claim(holder: unit, chair_unit_id:),
-          ),
+    Ok(player) ->
+      case
+        shows_chair(state:, player:, chair_unit_id:),
+        dict.has_key(state.chairs, chair_unit_id)
+      {
+        False, _ -> #(
+          state,
+          Effects([
+            log_info(
+              state:,
+              about: about_unit(state:, address: unit),
+              text: "a unit claimed a chair that is not shown to it",
+            ),
+            refused,
+          ]),
         )
-      #(
-        state,
-        Effects([
-          notice_to(address: unit, notice: ChairClaimed(chair_unit_id:)),
-          ..chair_in_use_to_viewers(
-            state:,
-            chair:,
-            chair_unit_id:,
-            in_use: True,
-          )
-        ]),
-      )
-    }
+        True, True -> #(state, Effects([refused]))
+        True, False -> #(
+          State(..state, chairs: dict.insert(state.chairs, chair_unit_id, unit)),
+          Effects([
+            notice_to(address: unit, notice: ChairClaimed(chair_unit_id:)),
+            ..chair_in_use_to_viewers(state:, chair_unit_id:, in_use: True)
+          ]),
+        )
+      }
   }
 }
 
@@ -2634,60 +2641,38 @@ fn chair_released(
   unit unit: UnitAddress,
   chair_unit_id chair_unit_id: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let chair = chair_of(state:, unit_id: chair_unit_id)
-  case dict.get(state.chairs, chair) {
-    Ok(Claim(holder:, ..)) if holder == unit -> #(
-      State(..state, chairs: dict.delete(state.chairs, chair)),
-      Effects(chair_in_use_to_viewers(
-        state:,
-        chair:,
-        chair_unit_id:,
-        in_use: False,
-      )),
+  case dict.get(state.chairs, chair_unit_id) {
+    Ok(holder) if holder == unit -> #(
+      State(..state, chairs: dict.delete(state.chairs, chair_unit_id)),
+      Effects(chair_in_use_to_viewers(state:, chair_unit_id:, in_use: False)),
     )
     Ok(_) | Error(Nil) -> #(state, Effects([]))
   }
 }
 
-/// The claim key of the chair that is the unit `unit_id`: a static object's chair is held by its
-/// spawn, any other unit's by its unit id.
-fn chair_of(state state: State, unit_id unit_id: Int) -> Chair {
-  case spawn_of_unit(state:, unit_id:) {
-    Ok(spawn) ->
-      case dict.has_key(state.settings.spawns.objects, spawn) {
-        True -> ObjectChair(spawn:)
-        False -> CreatureChair(unit_id:)
-      }
-    Error(Nil) -> CreatureChair(unit_id:)
-  }
-}
-
-/// Whether the player's client shows the chair: a static chair when it is among the player's
-/// objects, a creature chair when its spawn is among the spawns the player sees.
+/// Whether the player's client shows the chair that is the unit `chair_unit_id`: its spawn is
+/// among the static objects the player shows or the creature spawns the player sees. A unit
+/// that is no spawn of the map is shown to nobody.
 fn shows_chair(
   state state: State,
   player player: Player,
-  chair chair: Chair,
+  chair_unit_id chair_unit_id: Int,
 ) -> Bool {
-  case chair {
-    ObjectChair(spawn:) -> set.contains(player.objects, spawn)
-    CreatureChair(unit_id:) ->
-      case spawn_of_unit(state:, unit_id:) {
-        Ok(spawn) -> set.contains(player.seen, spawn)
-        Error(Nil) -> False
-      }
+  case spawn_of_unit(state:, unit_id: chair_unit_id) {
+    Ok(spawn) ->
+      set.contains(player.objects, spawn) || set.contains(player.seen, spawn)
+    Error(Nil) -> False
   }
 }
 
 /// `ChairInUse` to each player that shows the chair, in the order of their addresses.
 fn chair_in_use_to_viewers(
   state state: State,
-  chair chair: Chair,
   chair_unit_id chair_unit_id: Int,
   in_use in_use: Bool,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
   list.filter_map(players_in_order(state), fn(entry) {
-    case shows_chair(state:, player: entry.1, chair:) {
+    case shows_chair(state:, player: entry.1, chair_unit_id:) {
       True -> Ok(notify(to: entry, notice: ChairInUse(chair_unit_id:, in_use:)))
       False -> Error(Nil)
     }
@@ -2703,25 +2688,14 @@ fn chairs_freed_of(
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let held =
     dict.to_list(state.chairs)
-    |> list.filter(fn(entry) { { entry.1 }.holder == address })
-    |> list.map(fn(entry) { #(entry.0, { entry.1 }.chair_unit_id) })
-    |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
-  let state =
-    State(
-      ..state,
-      chairs: list.fold(held, state.chairs, fn(chairs, entry) {
-        dict.delete(chairs, entry.0)
-      }),
-    )
+    |> list.filter(fn(entry) { entry.1 == address })
+    |> list.map(fn(entry) { entry.0 })
+    |> list.sort(int.compare)
+  let state = State(..state, chairs: list.fold(held, state.chairs, dict.delete))
   #(
     state,
-    list.flat_map(held, fn(entry) {
-      chair_in_use_to_viewers(
-        state:,
-        chair: entry.0,
-        chair_unit_id: entry.1,
-        in_use: False,
-      )
+    list.flat_map(held, fn(chair_unit_id) {
+      chair_in_use_to_viewers(state:, chair_unit_id:, in_use: False)
     }),
   )
 }
@@ -2817,6 +2791,7 @@ fn waiting_for_restart(
       ..state,
       spawns: dict.insert(state.spawns, spawn, WaitingForRestart),
       unit_of_spawn: dict.delete(state.unit_of_spawn, spawn),
+      chairs: dict.delete(state.chairs, unit_id),
     ),
     Effects(
       list.append(gone_to_every_player(state:, unit_id:), [
@@ -3131,6 +3106,22 @@ fn objects_decided(
         ),
       )
     })
+  let held =
+    list.filter_map(entered, fn(entry) {
+      let #(spawn, _) = entry
+      case dict.get(state.unit_of_spawn, spawn) {
+        Ok(unit_id) ->
+          case dict.has_key(state.chairs, unit_id) {
+            True ->
+              Ok(notify(
+                to: player,
+                notice: ChairInUse(chair_unit_id: unit_id, in_use: True),
+              ))
+            False -> Error(Nil)
+          }
+        Error(Nil) -> Error(Nil)
+      }
+    })
   let left =
     list.map(in_order(set.difference(was, now)), fn(spawn) {
       let assert Ok(unit_id) = dict.get(state.unit_of_spawn, spawn)
@@ -3142,9 +3133,7 @@ fn objects_decided(
     list.flatten([
       case entered {
         [] -> []
-        units -> [
-          notify(to: player, notice: ObjectsSeen(units:)),
-        ]
+        units -> [notify(to: player, notice: ObjectsSeen(units:)), ..held]
       },
       case left {
         [] -> []
@@ -4488,6 +4477,19 @@ fn log_error(
 ) -> Effect(ServiceEffect(Outgoing)) {
   Log(LogLine(
     level: LogError,
+    text:,
+    about: step.About(..about, map: Some(state.settings.map)),
+  ))
+}
+
+/// An info line about the map, and what `about` adds.
+fn log_info(
+  state state: State,
+  about about: step.About,
+  text text: String,
+) -> Effect(ServiceEffect(Outgoing)) {
+  Log(LogLine(
+    level: LogInfo,
     text:,
     about: step.About(..about, map: Some(state.settings.map)),
   ))
