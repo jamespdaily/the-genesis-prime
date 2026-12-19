@@ -44,7 +44,7 @@ exactly). A file holding a chunk the client's reader would refuse, at any layer 
 naming it; the run fails and the folder is as it was.
 
 The report gives the file count, the bytes written and the time. state.json (build, and per file the area
-file's path and index SHA-1 and the SHA-1 of the file written) lets a second run with nothing changed print
+file's path and index SHA-1 and the SHA-1 of the file written, and the circle squares with no area file) lets a second run with nothing changed print
 "current" and write nothing: it compares the wanted files with state.json and hashes each file in the folder.
 """
 
@@ -88,7 +88,10 @@ FILE_SIZE = MASK_SIZE + SLOTS * LAYER_SIZE
 DEFAULT_LAYER = struct.pack("<H", 0x1FFF) * (19 * 19)
 AREA_SIZE = 512
 AREA_ORIGIN = 64  # area_file.cell
-AREA_LIMIT = 0x80  # ParseAreaFileName 0x1402dca80: each digit pair at most 0x80
+# ParseAreaFileName 0x1402dca80 takes each digit pair up to 0x80 (0x1402dcb7a `< 0x81`), but the server's ground
+# holds rows and columns 0 to 0x7f (data/world/terrain: key row * 128 + column) and its folder reader refuses
+# a name past it, and the client's index lists no area file past 0x7f (15,051 under Map/), so the one bound is 0x7f.
+AREA_LIMIT = 0x7F
 CIRCLE_PAD = 32.0  # a marked guess, reach_squares
 CIRCLE_OBJECTIVE_TYPES = (3, 12, 23)  # QuestObjective types whose markers a creature stands at, quest_circles
 INDICATORS = ["worldLocationsIdIndicator0%d" % number for number in range(4)]
@@ -309,7 +312,7 @@ def cell(x: float, z: float) -> tuple[int, int]:
 
 def reach_squares(circle: Circle) -> set[tuple[int, int, int]]:
     """The (world id, area row, area column) of every square the circle's disc reaches, rows and columns 0 to
-    0x80 only (ParseAreaFileName 0x1402dca80): the squares the box of its radius plus CIRCLE_PAD around its
+    AREA_LIMIT only: the squares the box of its radius plus CIRCLE_PAD around its
     centre covers. The pad is a marked guess: the creatures of a circle stand up to half its radius from the
     centre (objective_spawn.ring_radius), and one 32-unit chunk covers the ring's widening for many units; a
     stand outside it reads no ground and keeps the circle's own height."""
@@ -337,12 +340,14 @@ def wanted_files(
     circles: list[Circle],
     assets: dict[int, str],
     listed: dict[str, extract_tables.IndexedFile],
-) -> tuple[dict[str, extract_tables.IndexedFile], dict[str, int]]:
+) -> tuple[dict[str, extract_tables.IndexedFile], dict[str, int], list[tuple[int, int, int]]]:
     """The area files to read, keyed by their .heights path (`<name>/<rrcc>.heights`) with the area file's
     index entry: those of each spawn square and its 8 neighbours, and of the squares each circle's disc
     reaches (reach_squares, not the 8 neighbours). Also the report's counts: the spawn squares and the circles'
     centre squares with no area file in the index (each square once, in a world with an asset row), and the
-    worlds with no asset row or no area file at all."""
+    worlds with no asset row or no area file at all. Also the (world id, area row, area column) of each circle
+    centre square with no area file in the index that is no spawn square, sorted: the same squares the count
+    holds, which state.json keeps so a test can tell a stand with no file from a square the extractor missed."""
     by_lower = {path.lower(): file for path, file in listed.items()}
     near: set[tuple[int, int, int]] = set()
     for world_id, row, column in squares:
@@ -354,7 +359,8 @@ def wanted_files(
     reached = near.union(*(reach_squares(circle) for circle in circles))
     centres = {(circle.world_id, *cell(circle.x, circle.z)) for circle in circles}
     wanted: dict[str, extract_tables.IndexedFile] = {}
-    without_file = {"spawn squares": 0, "circle squares": 0}
+    without_file = {"spawn squares": 0}
+    circles_without_file: list[tuple[int, int, int]] = []
     worlds_without_file = 0
     for world_id in sorted({world for world, _, _ in reached | squares | centres}):
         asset = assets.get(world_id)
@@ -374,19 +380,23 @@ def wanted_files(
                 found = True
             elif area is None:
                 without_file["spawn squares"] += square in squares
-                without_file["circle squares"] += square in centres and square not in squares
+                if square in centres and square not in squares:
+                    circles_without_file.append(square)
         worlds_without_file += not found
     return wanted, {
         "spawn squares with no area file": without_file["spawn squares"],
-        "circle squares with no area file": without_file["circle squares"],
+        "circle squares with no area file": len(circles_without_file),
         "worlds with no area file": worlds_without_file,
-    }
+    }, circles_without_file
 
 
-def _state(build: int, wanted: dict[str, extract_tables.IndexedFile], written: dict[str, str]) -> dict:
+def _state(
+    build: int, wanted: dict[str, extract_tables.IndexedFile], no_file: list[tuple[int, int, int]], written: dict[str, str]
+) -> dict:
     return {
         "format": FORMAT_VERSION,
         "build": build,
+        "circle_squares_with_no_area_file": [list(square) for square in no_file],
         "files": {key: {"area": wanted[key].path, "sha1": wanted[key].sha1.hex(), "content_sha1": written[key]} for key in sorted(wanted)},
     }
 
@@ -409,10 +419,15 @@ def load_state(folder: Path) -> dict | None:
     return saved
 
 
-def is_current(folder: Path, build: int, wanted: dict[str, extract_tables.IndexedFile]) -> bool:
-    """Whether state.json and the folder hold exactly the wanted files, from the index's SHA-1s, as written."""
+def is_current(
+    folder: Path, build: int, wanted: dict[str, extract_tables.IndexedFile], no_file: list[tuple[int, int, int]]
+) -> bool:
+    """Whether state.json and the folder hold exactly the wanted files, from the index's SHA-1s, as written, and
+    state.json names the same circle squares with no area file (one written before it did is not current)."""
     saved = load_state(folder)
     if saved is None or saved["build"] != build or saved["files"].keys() != wanted.keys():
+        return False
+    if saved.get("circle_squares_with_no_area_file") != [list(square) for square in no_file]:
         return False
     for key, file in wanted.items():
         entry = saved["files"][key]
@@ -425,7 +440,13 @@ def is_current(folder: Path, build: int, wanted: dict[str, extract_tables.Indexe
     return True
 
 
-def extract(patch: Path, folder: Path, wanted: dict[str, extract_tables.IndexedFile], build: int) -> int:
+def extract(
+    patch: Path,
+    folder: Path,
+    wanted: dict[str, extract_tables.IndexedFile],
+    no_file: list[tuple[int, int, int]],
+    build: int,
+) -> int:
     """Writes the wanted files into folder as a whole (extract_tables' staging and swap); returns the bytes
     written. Raises Corrupt naming the area file that fails, or Refused for a folder this tool did not make;
     the folder is as it was after any failure."""
@@ -445,7 +466,7 @@ def extract(patch: Path, folder: Path, wanted: dict[str, extract_tables.IndexedF
             target.write_bytes(heights)
             written[key] = hashlib.sha1(heights).hexdigest()
             total += len(heights)
-        (staging / STATE_FILE).write_text(json.dumps(_state(build, wanted, written), indent=0) + "\n")
+        (staging / STATE_FILE).write_text(json.dumps(_state(build, wanted, no_file, written), indent=0) + "\n")
         extract_tables.swap_whole(staging, folder)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -472,16 +493,16 @@ def main() -> int:
         circles, circles_without_row = quest_circles(tables["QuestObjective"], tables["Quest2"], tables["WorldLocation2"])
         listed = {f.path: f for f in extract_tables.read_index(index) if f.path.startswith("Map/") and f.path.endswith(".area")}
         squares = spawn_squares(os.environ.get("GENESIS_TERRAIN_DATABASE", DEFAULT_DATABASE))
-        wanted, counts = wanted_files(squares, circles, assets, listed)
+        wanted, counts, no_file = wanted_files(squares, circles, assets, listed)
         if not wanted:
             raise Refused("the spawn table and the quest circles name no area file the index lists")
         build = extract_tables.TARGET_BUILD
         counts["circle ids with no WorldLocation2 row"] = len(circles_without_row)
         left_out = ", ".join("%s: %d" % item for item in counts.items())
-        if is_current(folder, build, wanted):
+        if is_current(folder, build, wanted, no_file):
             print("current: %d files in %s (%s)" % (len(wanted), folder, left_out))
             return 0
-        written = extract(patch, folder, wanted, build)
+        written = extract(patch, folder, wanted, no_file, build)
     except (Refused, extract_tables.Corrupt) as refused:
         print("refused: %s" % refused)
         return 1
