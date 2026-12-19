@@ -10,7 +10,7 @@
 ////   tradeskill; a type 5 row is not refused (the server's choice, `quest_turn_in`'s own rule).
 ////   The tradeskill rewards themselves are tested in `quest_tradeskill_reward_rule_test`.
 //// - The lines a turn-in leaves out are the server's own text, one per kind, in the order
-////   reputation, currency, rotation, tradeskill, contract, each saying the server does not
+////   reputation, currency, rotation, tradeskill, each saying the server does not
 ////   give that reward.
 //// - Quest 10520 is the quest Dorian Walker receives: no Quest2Reward row, difficulty 6
 ////   whose cashRewardMultiplier is 0, so it pays no credits of its own; its rows are
@@ -413,15 +413,6 @@ pub fn each_reward_kind_the_turn_in_leaves_out_is_worded_without_an_issue_and_ke
       "quest 10520 has a reward of type 6, which the client's tables do not name for the server; the turn-in goes on without it",
     ]
     as "one line for each kind in the order currency, rotation, tradeskill, and the unknown type last, whatever the order of the rows"
-  use tables <- support.with_changes(changes: [
-    #("Quest2", quest_id, [#("flags", Integer(0x80000))]),
-  ])
-  let assert quest_turn_in.Asks(effects:, logged:, ..) =
-    support.taken(scene: support.scene(quest_id:), tables:)
-    as "a contract quest is turned in"
-  assert effects == [Log(level: LogWarning, text: said("a contract reward"))]
-    as "Quest2 flag 0x80000 is a contract, whose reward is left out"
-  assert set.to_list(logged) == ["contract reward"]
 }
 
 /// Item2 12078 holds flags 0x4000, a deprecated item; Item2 179 is an ordinary item the other

@@ -2383,6 +2383,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       account_currencies:,
       tradeskills:,
       achievements:,
+      track_points: _,
     ) ->
       turn_in_quest(
         pool:,

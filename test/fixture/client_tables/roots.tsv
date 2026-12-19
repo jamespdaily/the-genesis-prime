@@ -2897,3 +2897,4 @@ Creature2	54754	creature of CommunicatorMessages 5433, not a giver of quest 9171
 Creature2	65328	giver of quest 9171	communicator_call_test, communicator_call_tables_test
 Creature2	22759	creature of CommunicatorMessages 2291, giver of quest 8857	communicator_call_test, communicator_call_tables_test
 Creature2	17404	creature of CommunicatorMessages 2032	communicator_call_test, communicator_call_tables_test
+Creature2	69721	Protostar Contract Dispenser (activationFlags 0x8000000, the only creature with the contract mark)	contract_turn_in_test

@@ -132,6 +132,7 @@ import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_tradeskill_reward
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/reputation_standing.{type Standings}
+import genesis_prime/character/reward/contract_track
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
@@ -276,6 +277,7 @@ pub type TurnIn {
     account_currencies: List(store.AccountCurrencyChange),
     tradeskills: List(store.HeldTradeskill),
     achievements: List(store.HeldAchievement),
+    track_points: Option(store.RewardTrackPoints),
   )
 }
 
@@ -322,6 +324,7 @@ pub fn take(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   life life: OwnLife,
   tables tables: table_store.Tables,
@@ -340,6 +343,7 @@ pub fn take(
       currencies:,
       standings:,
       tradeskills:,
+      reward_tracks:,
       wearer:,
       tables:,
       unix_seconds:,
@@ -434,6 +438,7 @@ pub fn completed_by_server(
         currencies:,
         standings:,
         tradeskills:,
+        reward_tracks: [],
         wearer:,
         tables:,
         unix_ms:,
@@ -481,6 +486,7 @@ fn checked(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_seconds unix_seconds: Int,
@@ -532,6 +538,7 @@ fn checked(
     currencies:,
     standings:,
     tradeskills:,
+    reward_tracks:,
     wearer:,
     tables:,
     unix_ms:,
@@ -596,6 +603,7 @@ fn rewarded(
   currencies currencies: Currencies,
   standings standings: Standings,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  reward_tracks reward_tracks: List(store.HeldRewardTrack),
   wearer wearer: Wearer,
   tables tables: table_store.Tables,
   unix_ms unix_ms: Int,
@@ -686,6 +694,11 @@ fn rewarded(
       account_currencies: account_currencies.changes,
       tradeskills: tradeskill_rewards.changes,
       achievements: [],
+      track_points: contract_track.turn_in_points(
+        quest: row,
+        reward_tracks:,
+        tables:,
+      ),
     ),
     list.append(
       left_out(
@@ -1230,6 +1243,7 @@ pub fn request(
     }),
     tradeskills: turn_in.tradeskills,
     achievements: turn_in.achievements,
+    track_points: turn_in.track_points,
   ))
 }
 

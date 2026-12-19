@@ -1705,6 +1705,7 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       account_currencies: [],
       tradeskills: [],
       achievements: [],
+      track_points: None,
     )
   let turning =
     character_ask.TurningIn(turn_in:, facts: facts_support.none(), seq: Some(3))
