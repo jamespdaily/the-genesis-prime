@@ -80,6 +80,9 @@ pub type Unevaluated {
   /// The prerequisite nests a row with a type 19 condition naming a TradeskillTier row the
   /// client's table lacks.
   NoTradeskillTierRow(spell4_effects_id: Int, tradeskill_tier_id: Int)
+  /// The prerequisite nests a row with a type 245 condition whose DyeColorRamp row or unlock
+  /// entry the client's table lacks: `reason` is the load's own sentence.
+  NoDyeRow(spell4_effects_id: Int, reason: String)
   /// The damage effect holds a tickTime, so it strikes every tick for its duration
   /// (`Spell4Effects.tickTime`), which a creature's attack, one blow per effect, does
   /// not do.
@@ -726,6 +729,12 @@ fn loaded(
           spell4_effects_id: effect.id,
           tradeskill_tier_id: tier_id,
         )
+      game_prerequisite.NoDyeColorRampRow(..)
+      | game_prerequisite.NoDyeUnlockEntry(..) ->
+        NoDyeRow(
+          spell4_effects_id: effect.id,
+          reason: game_prerequisite.describe_load_error(error:),
+        )
     }
   })
 }
@@ -770,6 +779,11 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> " has a caster prerequisite with a type 19 condition naming TradeskillTier "
       <> int.to_string(tradeskill_tier_id)
       <> ", which the client's table does not hold"
+    NoDyeRow(spell4_effects_id:, reason:) ->
+      "Spell4Effects "
+      <> int.to_string(spell4_effects_id)
+      <> " has a caster prerequisite with a type 245 condition: "
+      <> reason
     PeriodicDamage(spell4_effects_id:, tick_ms:) ->
       "Spell4Effects "
       <> int.to_string(spell4_effects_id)

@@ -516,6 +516,7 @@ fn start_or_fault(
       quests:,
       action_sets:,
       schematics:,
+      generic_unlocks:,
       residence:,
       bind_point_id:,
       entry:,
@@ -565,6 +566,7 @@ fn start_or_fault(
         quests: character.quests_copy(quests:, buttons: set.new()),
         items:,
         schematics:,
+        generic_unlocks: set.from_list(generic_unlocks),
         worn: gear.of_items(tables:, items:, level: character.level),
         origin:,
       ))
@@ -618,6 +620,7 @@ fn unit_start_of(
   quests quests: copy.Quests,
   items items: List(store.HeldItem),
   schematics schematics: Set(Int),
+  generic_unlocks generic_unlocks: Set(Int),
   worn worn: gear.Gear,
   origin origin: Origin,
 ) -> UnitStart {
@@ -640,6 +643,7 @@ fn unit_start_of(
     quests:,
     items:,
     schematics:,
+    generic_unlocks:,
     gear: worn,
     path: character.path,
     revisions:,
@@ -1531,6 +1535,7 @@ pub fn joined(
               quests: loaded_quests,
               items:,
               schematics:,
+              generic_unlocks: set.from_list(generic_unlocks),
               worn:,
               origin:,
             )

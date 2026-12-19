@@ -79,6 +79,7 @@ fn caster_of(
         bar: None,
         achievements: None,
         materials: [],
+        generic_unlocks: None,
       ),
     )
   #(caster, bag)

@@ -11,6 +11,7 @@ import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character
 import genesis_prime/character/world_entry
+import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
@@ -339,4 +340,82 @@ pub fn a_map_rejoin_keeps_the_saved_title_test() -> Nil {
     }
   })
     as "a character that saved no title joins with none"
+}
+
+/// The play of a Spellslinger whose account holds the entries 101 and 7, at its join.
+fn joining_with_entries() -> #(
+  world_entry.State,
+  store.Character,
+  store_tables.Tables,
+) {
+  let tables = character_tables.shared()
+  let saved = world_entry_support.character(class: 4, faction: 166, level: 1)
+  let #(_, loaded) =
+    world_entry_support.loaded_unlocking(
+      tables:,
+      character: saved,
+      items: world_entry_support.novice_items(character: saved),
+      generic_unlocks: [101, 7],
+    )
+  let assert world_entry.Join(state: holding, ..) = loaded
+    as "the store holds the character, its place and its level's row"
+  #(holding, saved, tables)
+}
+
+// The unit decides a dye-gated spell by the entries its start holds, so each start of a unit
+// carries the account's GenericUnlockEntry ids the character holds.
+pub fn a_plays_start_carries_the_accounts_generic_unlocks_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(holding, _, tables) = joining_with_entries()
+  let assert Ok(start) =
+    world_entry.start_at_join(state: holding, tables:, origin: origin())
+  assert start.generic_unlocks == set.from_list([7, 101])
+    as "a play's start carries the entries the store held"
+}
+
+pub fn the_maps_answer_carries_the_accounts_generic_unlocks_in_its_start_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(holding, saved, tables) = joining_with_entries()
+  let assert world_entry.InTheWorld(start: carried, ..) =
+    world_entry_support.joined_state_at(
+      state: holding,
+      tables:,
+      character: saved,
+      place: world_entry_support.join_place(),
+      now: world_entry_support.now(),
+      address: 1,
+    )
+    as "the map's answer puts the character in the world"
+  assert carried.generic_unlocks == set.from_list([7, 101])
+    as "the start the answer carries holds the entries the store held"
+}
+
+pub fn a_rejoin_starts_the_unit_with_the_entries_the_character_holds_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = character_tables.shared()
+  let played =
+    character.State(..world_entry_support.a_character(), generic_unlocks: [101])
+  let assert Ok(#(rejoining, _)) =
+    world_entry.rejoining(
+      character: played,
+      moving: True,
+      place: place_support.at(
+        world_id: 426,
+        world_zone_id: 648,
+        x: 4098.0,
+        y: -665.0,
+        z: -5165.0,
+      ),
+      health: None,
+      told: None,
+      connection: ConnectionId(1),
+      tables:,
+      visibility: dict.new(),
+      origin: origin(),
+    )
+    as "the character entered this world once"
+  let assert Ok(rejoined) =
+    world_entry.start_at_join(state: rejoining, tables:, origin: origin())
+  assert rejoined.generic_unlocks == set.from_list([101])
+    as "a join from inside the world starts the unit with the entries the character holds"
 }
