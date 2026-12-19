@@ -267,9 +267,13 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
   // with code 12. Type 117 is decided too (no public event is ever active): of the 10 quests
   // that reach it, 3 (10115, 10116 and 10117 behind Prerequisite 39049) ask for an active event
   // and are refused with code 12, and 1 more passes every check, so 876 are acceptable and 408
-  // refused with code 12.
-  assert dict.get(counts, "acceptable") == Ok(876)
-    as "873 quests acceptable before type 7 was read, plus 9022 and 9023, plus 1 that was not read at type 117"
+  // refused with code 12. Check 16 is answered from the client's roll at the reset time 0 of a
+  // log that was never sent: of the 21 quests that were not read at the draw of their group
+  // and passed every check before 16, 14 are offered and 7 are refused with code 16.
+  assert dict.get(counts, "acceptable") == Ok(890)
+    as "873 quests acceptable before type 7 was read, plus 9022 and 9023, plus 1 that was not read at type 117, plus 14 that the roll offers"
+  assert dict.get(counts, "refused 16") == Ok(7)
+    as "the 7 quests the roll does not offer"
   assert dict.get(counts, "refused 12") == Ok(408)
     as "91 quests refused by check 12 before plus the 313 that were not read at type 19, plus 9438 that was not read at type 7, plus the 3 refused at type 117"
   assert !list.any(dict.keys(counts), fn(label) {

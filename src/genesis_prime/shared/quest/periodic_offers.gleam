@@ -5,7 +5,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/periodic_quest_set
 import genesis_prime/data/table/periodic_quest_set_category
-import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/shared/mersenne_twister
 import gleam/dict.{type Dict}
 import gleam/float
@@ -229,29 +229,41 @@ pub fn tree(tables tables: table_store.Tables) -> Tree {
   )
 }
 
+/// The group a periodic quest joins: the one its periodicQuestGroupId names or, when no
+/// group has that id (0 among them), the group with the lowest id at or above 1
+/// (`0x1405a7c90`).
+pub fn group_of(
+  groups groups: List(periodic_quest_group.PeriodicQuestGroup),
+  quest quest: Quest2,
+) -> Result(periodic_quest_group.PeriodicQuestGroup, Nil) {
+  case
+    list.find(groups, fn(group) { group.id == quest.periodic_quest_group_id })
+  {
+    Ok(group) -> Ok(group)
+    Error(Nil) -> list.find(groups, fn(group) { group.id >= 1 })
+  }
+}
+
 /// The quests of each group in Quest2 row order: a quest with a repeat period and a weight
-/// joins the group its column names or, when no group has that id, the group of the lowest
-/// id from 1 (`0x1405a7c90`).
+/// joins its group (`group_of`).
 fn quests_by_group(
   tables tables: table_store.Tables,
   groups groups: List(periodic_quest_group.PeriodicQuestGroup),
 ) -> Dict(Int, List(Child)) {
-  let ids = list.map(groups, fn(group) { group.id })
-  let lowest = list.find(ids, fn(id) { id >= 1 })
   list.fold(quest2.all(tables), dict.new(), fn(found, quest) {
-    let group_id = case list.contains(ids, quest.periodic_quest_group_id) {
-      True -> Ok(quest.periodic_quest_group_id)
-      False -> lowest
-    }
-    case quest.quest_repeat_period_enum, quest.periodic_quest_weight, group_id {
-      0, _, _ | _, 0, _ | _, _, Error(Nil) -> found
-      _, weight, Ok(id) ->
-        dict.upsert(found, id, fn(before) {
-          [
-            Child(id: quest2.id(quest).value, weight:),
-            ..option.unwrap(before, [])
-          ]
-        })
+    case quest.quest_repeat_period_enum, quest.periodic_quest_weight {
+      0, _ | _, 0 -> found
+      _, weight ->
+        case group_of(groups:, quest:) {
+          Error(Nil) -> found
+          Ok(group) ->
+            dict.upsert(found, group.id, fn(before) {
+              [
+                Child(id: quest2.id(quest).value, weight:),
+                ..option.unwrap(before, [])
+              ]
+            })
+        }
     }
   })
   |> dict.map_values(fn(_, children) { list.reverse(children) })

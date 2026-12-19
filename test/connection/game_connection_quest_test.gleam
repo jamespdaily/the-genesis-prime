@@ -109,6 +109,8 @@ pub fn accepting_a_quest_answers_and_saves_it_test() -> Nil {
 
 /// The tests' tables with the communicator quests 1872 and 3886 made daily members of group
 /// 34, which offers 1 of its quests; 9578, the group's own quest, is left out by its weight.
+/// 3886 is made a quest for either faction (`questPlayerFactionEnum` 2), as the tests' character
+/// would else be refused it by check 14.
 fn offering_one_of_two(body body: fn(store_tables.Tables) -> Nil) -> Nil {
   fixture_tables.changes(
     edits: [
@@ -120,6 +122,7 @@ fn offering_one_of_two(body body: fn(store_tables.Tables) -> Nil) -> Nil {
         #("periodicQuestGroupId", Integer(34)),
         #("periodicQuestWeight", Integer(1)),
         #("questRepeatPeriodEnum", Integer(1)),
+        #("questPlayerFactionEnum", Integer(2)),
       ]),
       #("Quest2", 9578, [#("periodicQuestWeight", Integer(0))]),
       #("PeriodicQuestGroup", 34, [

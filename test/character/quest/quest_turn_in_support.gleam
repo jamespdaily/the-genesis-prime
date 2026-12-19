@@ -34,6 +34,7 @@ import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{type Cell, Integer}
+import support/quest_entry_support
 import support/quest_support
 import support/quest_walker_support
 import support/vendor_support
@@ -203,7 +204,7 @@ pub fn asker(scene scene: Scene) -> Asker {
       race_id: scene.race_id,
     ),
     factions: scene.factions,
-    log: quest_support.log_of(rows: scene.log),
+    log: quest_entry_support.log_at_entry(rows: scene.log),
     standings: reputation_standing.from_held(held: scene.reputations),
     checker: prerequisite.Checker(
       ..prerequisite_support.empty_checker(),
