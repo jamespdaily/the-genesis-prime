@@ -2883,3 +2883,17 @@ Spell4	49922	tier 5 of base 21806, Tremor: 2 charges, a step of 7500 ms giving 1
 Spell4	40653	a tier of base 24867, named by type 90 rows, with no charge data	ability_charges_give_test
 Spell4	54342	a tier of base 35468, Jolt, with no charge data	ability_charges_give_test
 Spell4	59080	a tier of base 38445, Bum Rush, with no charge data	ability_charges_give_test
+CommunicatorMessages	2083	bit-1 row of quest 4536 whose creature 16661 gives it and that names no zone: rings in the quest's zone 459	communicator_call_test, communicator_call_tables_test
+CommunicatorMessages	2060	bit-1 row of quest 4922 with no zone in the row or the quest: never rings	communicator_call_test, communicator_call_tables_test
+CommunicatorMessages	5433	bit-1 row of quest 9171 whose creature 54754 is not a giver of it	communicator_call_test, communicator_call_tables_test
+CommunicatorMessages	2291	bit-1 row of quest 8857 with its own zone 455, creature 22759 a giver of the quest	communicator_call_test, communicator_call_tables_test
+CommunicatorMessages	2032	bit-1 row of creature 17404 that delivers no quest	communicator_call_test, communicator_call_tables_test
+Quest2	4922	quest with flags 0x424 and no zone, delivered by CommunicatorMessages 2060	communicator_call_test, communicator_call_tables_test
+Quest2	9171	quest with flags 0x200404 in zone 2228 whose giver is creature 65328, delivered by CommunicatorMessages 5433	communicator_call_test, communicator_call_tables_test
+Quest2	8857	quest with flags 0x200404 in zone 455, delivered by CommunicatorMessages 2291	communicator_call_test, communicator_call_tables_test
+Creature2	16661	creature of CommunicatorMessages 2083, giver of quest 4536	communicator_call_test, communicator_call_tables_test
+Creature2	18547	creature of CommunicatorMessages 2060, giver of quest 4922	communicator_call_test, communicator_call_tables_test
+Creature2	54754	creature of CommunicatorMessages 5433, not a giver of quest 9171	communicator_call_test, communicator_call_tables_test
+Creature2	65328	giver of quest 9171	communicator_call_test, communicator_call_tables_test
+Creature2	22759	creature of CommunicatorMessages 2291, giver of quest 8857	communicator_call_test, communicator_call_tables_test
+Creature2	17404	creature of CommunicatorMessages 2032	communicator_call_test, communicator_call_tables_test
