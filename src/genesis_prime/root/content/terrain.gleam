@@ -22,7 +22,8 @@
 ////   talk, use or choice creature's (`objective_spawn.stand_circles`), is asked of the
 ////   reader too, in any world, but is not needed: a circle whose file does not exist is no
 ////   refusal, and its creature stands at the circle's own height. A world with circles and
-////   no spawn holds what the read gives, or an empty ground when its asset cannot be read.
+////   no spawn holds what the read gives, or an empty ground when its folder does not exist; any other
+////   failure to read it refuses the load.
 //// - **The term.** One `Ground` for each row of the client's World table, as the spawns'
 ////   terms are, so a reader of a world with no term is a bug and crashes. Worlds that
 ////   share an asset share its files' binaries, which live off the heap: a term holds
@@ -173,7 +174,7 @@ pub fn grounds(
   let results =
     list.map(worlds, fn(world) {
       case dict.get(needed, world.id) {
-        Error(Nil) -> #(world.id, Ok(circle_ground(world:, reads:)))
+        Error(Nil) -> #(world.id, circle_ground(world:, reads:))
         Ok(squares) -> #(world.id, ground_of(world:, squares:, reads:))
       }
     })
@@ -192,14 +193,27 @@ pub fn grounds(
 
 /// The ground of a world no spawn stands in: what the asset's read holds, for the squares of
 /// the circles the placement stands a creature at, and an empty ground when the world has no
-/// circle, the asset was not read or the read failed. No circle's square is needed.
+/// circle, the asset was not asked for or its folder does not exist (the extractor wrote none
+/// for it). Any other failure to read refuses the load. No circle's square is needed.
 fn circle_ground(
   world world: World,
   reads reads: Dict(String, Result(Ground, ReadError)),
-) -> Ground {
+) -> Result(Ground, List(Refusal)) {
   case dict.get(reads, asset(world:)) {
-    Ok(Ok(ground)) -> ground
-    Ok(Error(_)) | Error(Nil) -> terrain.empty()
+    Ok(Ok(ground)) -> Ok(ground)
+    Ok(Error(FolderUnreadable(reason: simplifile.Enoent, ..))) | Error(Nil) ->
+      Ok(terrain.empty())
+    Ok(Error(error)) ->
+      Error([
+        Refusal(
+          table:,
+          row: RowId(world.id),
+          rule: "the ground files of the asset "
+            <> asset(world:)
+            <> " were not read: "
+            <> describe_read(error:),
+        ),
+      ])
   }
 }
 
