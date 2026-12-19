@@ -14,8 +14,7 @@
 import genesis_prime/data/gap
 import genesis_prime/shared/column_reading.{Reads}
 import genesis_prime/shared/quest/prerequisite.{
-  type Verdict, Fails, NonPlayer, NotRead, OtherPlayer, Passes, TheChecker,
-  UnknownUnit,
+  Fails, NonPlayer, NotRead, OtherPlayer, Passes, TheChecker, UnknownUnit,
 }
 import gleam/int
 import gleam/list
@@ -114,11 +113,9 @@ pub fn an_amp_condition_reads_the_clients_unlocked_list_test() -> Nil {
     ]
     list.each(subjects, fn(subject) {
       list.each([#(30, 0), #(13, 7), #(936, 100)], fn(asked) {
-        assert verdict_of(
+        assert prerequisite_support.verdict(
+            condition: #(231, comparison, asked.0, asked.1),
             subject: prerequisite_support.of_unit(subject:, unit:),
-            comparison:,
-            object_id: asked.0,
-            value: asked.1,
           )
           == expected
           as {
@@ -150,13 +147,24 @@ pub fn comparisons_1_and_2_are_opposite_for_any_amp_test() -> Nil {
             subject: prerequisite_support.holding(held: [], second_unit: None),
             unit:,
           )
-        let found = verdict_of(subject:, comparison: 1, object_id:, value:)
-        let not_found = verdict_of(subject:, comparison: 2, object_id:, value:)
+        let found =
+          prerequisite_support.verdict(
+            condition: #(231, 1, object_id, value),
+            subject:,
+          )
+        let not_found =
+          prerequisite_support.verdict(
+            condition: #(231, 2, object_id, value),
+            subject:,
+          )
         assert found != not_found
           as "comparison 1 and comparison 2 give opposite verdicts"
         assert [found, not_found] == [Fails, Passes]
           as "the list is empty, so no AMP is found"
-        assert verdict_of(subject:, comparison: other, object_id:, value:)
+        assert prerequisite_support.verdict(
+            condition: #(231, other, object_id, value),
+            subject:,
+          )
           == Fails
           as "any other comparison fails"
       })
@@ -207,16 +215,4 @@ pub fn an_amp_row_with_another_unread_type_stays_not_read_test() -> Nil {
     )
     == Fails
     as "comparison 1 fails, which decides before the unread type"
-}
-
-fn verdict_of(
-  subject subject: prerequisite.Subject,
-  comparison comparison: Int,
-  object_id object_id: Int,
-  value value: Int,
-) -> Verdict {
-  prerequisite_support.verdict(
-    condition: #(231, comparison, object_id, value),
-    subject:,
-  )
 }
