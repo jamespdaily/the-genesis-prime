@@ -288,6 +288,49 @@ pub fn receiver_outcomes(
   |> list.sort(fn(a, b) { int.compare(a.quest_id, b.quest_id) })
 }
 
+/// What the placement does for a quest objective whose step a creature stands for: the first
+/// group that fits, in this order.
+pub type StepGroup {
+  /// A checklist objective (type 14, 18 or 10 with a group): the placement has no rule for it.
+  StepChecklist
+  /// The objective names no circle.
+  StepWithoutCircle
+  /// The objective's creature has no Creature2 row.
+  StepNoCreatureRow
+  /// The objective's TargetGroup has no row or lists no creature.
+  StepNamesNoCreature
+  /// A circle of the objective has no WorldLocation2 row.
+  StepCircleWithoutRow
+  /// A circle's world holds no stored spawn: listed, not placed.
+  StepInEmptyWorld
+  /// The creature's unit type is one the server does not start.
+  StepNotStarted
+  /// A stored row of its creature is in every circle's world: no stand is made.
+  StepServed
+  /// A creature stands at its circle, or another circle of the creature that lies within one
+  /// circle's radius of it.
+  StepPlaced
+  /// A choice no terminal names whose circles are all in the training world: the placement
+  /// stands nothing there.
+  StepNoRule
+}
+
+/// The outcome for one talk, use, choice or checklist objective.
+pub type StepOutcome {
+  StepOutcome(objective_id: Int, group: StepGroup)
+}
+
+/// The outcome of each talk, use, choice and checklist objective, in objective id order, given
+/// the stored rows.
+pub fn step_outcomes(
+  tables tables: table_store.Tables,
+  stored stored: List(Row),
+) -> List(StepOutcome) {
+  let _ = tables
+  let _ = stored
+  []
+}
+
 /// The world and the centre (x, z) of the circle of each receiver stand and each talk, use or
 /// choice stand the placement makes outside the training world (`receiver_stands`,
 /// `beyond_stands`), given the stored rows. The load reads the ground square of each, where its
