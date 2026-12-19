@@ -802,8 +802,9 @@ pub fn is_checklist(
 }
 
 /// Whether a rule of the server advances an objective of this type: the coverage
-/// measure's "handled". Types 13, 15 and 31 decode but advance no objective (the progress
-/// of 13 comes only from the server, no kill advances 15, 31 is not shown). Type 10 is
+/// measure's "handled". Types 13 and 15 decode but advance no objective (the progress
+/// of 13 comes only from the server, no kill advances 15). Type 31 is the slot the server
+/// gives a type 38 row, whose held count advances it. Type 10 is
 /// asked with data that names a group, as its rows with data 0 advance none; the measure's
 /// gap says so. Type 46 counts a kill by the unit's rank and hostility.
 /// Types 27 and 28 both count a use of the creature of their
@@ -828,11 +829,8 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | CraftItem(_)
     | ObtainSchematic(_)
     | ChecklistActivate(_)
-    | KillByDifficulty(_) -> True
-    Unconditional
-    | ServerChecklist
-    | KillByCluster(_)
     | Placeholder
-    | Unread(_) -> False
+    | KillByDifficulty(_) -> True
+    Unconditional | ServerChecklist | KillByCluster(_) | Unread(_) -> False
   }
 }

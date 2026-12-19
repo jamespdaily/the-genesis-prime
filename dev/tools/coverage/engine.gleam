@@ -262,8 +262,13 @@ fn quest_objectives() -> EngineDeclaration {
       ),
       Missing(
         type_number: 38,
-        reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess (Jabbithole's \"Creates\" item equals the table's output for each schematic a row names); 108 rows are named by a quest and count that way; 1440 rows with a TradeskillSchematic2 row are named by no quest, and no table or text picks the row of a type 31 slot, so no quest holds them; 972 rows with no TradeskillSchematic2 row are named by no quest either and count nothing",
+        reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess (Jabbithole's \"Creates\" item equals the table's output for each schematic a row names); 108 rows are named by a quest and count that way; 1440 rows with a TradeskillSchematic2 row are named by no quest slot, and the place link of the quest's text picks the row of a type 31 slot (see type 31), so the rows no pick reaches are held by no quest; 972 rows with no TradeskillSchematic2 row are named by no quest either and count nothing",
         fact_key: "QuestObjective.type.38",
+      ),
+      Missing(
+        type_number: 31,
+        reason: "the server gives the one slot of a Work Order quest a type 38 row and counts the row's schematic output item held, which is a guess; the row is the one whose Location link in its text is the quest's, of a schematic of the tier the quest's TradeSkillXp reward names whose name holds the quest title's kind word (Training, Prototype, Capstone, Complex, Datascape or Genetic), and the lowest row id among the matching rows is the pick, which is a guess; the slot is done at the count of the row's output item held, a guess the client does not state; type 31's data is not used, as the client reads no meaning in it; 238 of the 260 quests with a type 31 slot take a row and 22 have none the join derives (10245, 10255, 6292, 6293, 6294, 6216, 6217, 6218, 6383, 7236, 7237, 7238, 7270, 7292, 7293, 7294, 8426, 8427, 9224, 6252, 10081, 10082), so an accept of one is refused and logged",
+        fact_key: "QuestObjective.type.31",
       ),
       Missing(
         type_number: 46,
