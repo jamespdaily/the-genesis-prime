@@ -166,14 +166,19 @@ pub fn tradeskill_material_stack_limit(
   )
 }
 
-/// The most contracts of one type a character holds at the tier (reward property 37).
+/// The most contracts of one type a character holds at the tier: reward property 37, the
+/// value the 0x92C carries, which the client's `ContractCanAccept` (`0x14048a2b0`) reads as
+/// the limit. The server is fairly sure of it, but no live run has confirmed it.
 pub fn contract_slots(
-  tables _tables: table_store.Tables,
-  system _system: Int,
-  tier _tier: Int,
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
 ) -> Int {
-  0
+  value_of(tables:, system:, tier:, property_id: contract_slots_property)
 }
+
+/// The reward property whose value is the contract slots.
+const contract_slots_property = 37
 
 /// The sum of the tier's values of one property, 0 when no row gives one.
 fn value_of(

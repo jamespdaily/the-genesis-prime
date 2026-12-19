@@ -360,7 +360,11 @@ pub fn a_held_contract_is_in_the_active_list_of_the_login_0x35f_after_a_relogin_
   let assert [QuestActive(quest_id:, state:, ..)] = message.active
     as "the contract is the one entry of the active list"
   assert quest_id == scripted
-  assert state == 1
+  // The entry's settle completes a scripted objective that no row of the script tables takes
+  // (`objective.stand_in_scripts`, a server choice), so the loaded contract is Achieved (2)
+  // where the accept stored it Accepted (1).
+  assert state == 2
+    as "the saved contract is in the active list, Achieved by the entry's stand-in"
   assert message.completed == [] && message.known == []
     as "and it is in no other list"
 }

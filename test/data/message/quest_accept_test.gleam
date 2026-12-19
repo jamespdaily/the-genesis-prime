@@ -38,7 +38,7 @@
 
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/quest/quest.{
-  type Asker, type Taken, type Verdict, Acceptable, Asker, NotRead, Refused,
+  type Asker, type Taken, type Verdict, Acceptable, Asker, Refused,
 }
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
@@ -879,8 +879,8 @@ pub fn accept_refuses_a_full_log_but_not_a_contract_count_test() -> Nil {
     )
   assert verdict_of(1806, with_contracts) == Acceptable
     as "39 plain quests and two contracts: contracts do not count (flags 0x80000)"
-  assert verdict_of(9880, at_level(full, 50)) == NotRead(gap: quest.Contract)
-    as "a contract needs no room, and the contracts manager is not read"
+  assert verdict_of(9880, at_level(full, 50)) != Refused(code: 15)
+    as "a contract needs no room in the active list: 40 plain quests do not refuse it"
 }
 
 pub fn accept_offers_a_periodic_quest_of_a_group_that_offers_all_test() -> Nil {
@@ -904,13 +904,13 @@ pub fn accept_offers_a_periodic_quest_of_a_group_that_offers_all_test() -> Nil {
     as "a repeating quest of weight 0 joins no group"
 }
 
-pub fn accept_names_a_contract_as_not_read_test() -> Nil {
+pub fn accept_refuses_a_contract_the_contracts_manager_does_not_hold_test() -> Nil {
   use <- owned_test.run(10_000)
+  // `ContractCanAccept` (0x14048a2b0): a quest with no repeat period joins no group, so the
+  // manager has no entry for it and the client refuses it with code 17.
   let contract = Quest2(..row(1806), flags: 0x80000)
   assert verdict(quest: contract, asker: quest_request_support.asker(log: []))
-    == NotRead(gap: quest.Contract)
-  assert verdict_of(9880, at_level(quest_request_support.asker(log: []), 50))
-    == NotRead(gap: quest.Contract)
+    == Refused(code: 17)
 }
 
 /// A Quest2 row with one column changed, for a check no client row fails by itself.
@@ -1257,7 +1257,7 @@ fn order_16_17() -> Order {
     later: alone(
       quest: contract,
       asker: quest_request_support.asker(log: []),
-      verdict: NotRead(gap: quest.Contract),
+      verdict: Refused(code: 17),
     ),
   )
 }
@@ -1521,9 +1521,8 @@ pub fn retry_takes_only_a_botched_quest_test() -> Nil {
 /// Quest 2417 is Botched in the log and its item is in a bag, so a retry reaches the
 /// accept's checks (`retry_takes_only_a_botched_quest_test`). Each row changes one column of
 /// its Quest2 row so that a check needs what the server does not read: a Prerequisite with a
-/// condition of type 188 (Prerequisite 39049, whose type 117 condition is replaced) and a
-/// contract (flags 0x80000). The log's line
-/// says what the server does not read and names no issue. A reputation level
+/// condition of type 188 (Prerequisite 39049, whose type 117 condition is replaced). The
+/// log's line says what the server does not read and names no issue. A reputation level
 /// (factionIdPreq0 648 at level 6), a prerequisite item (preq_item 6873) and a tradeskill tier
 /// (Prerequisite 8252, which quest 5084 names: type 19 on TradeskillTier 1, tier 1 of
 /// tradeskill 1) are read, so the line says the client's check refuses with its code.
@@ -1539,11 +1538,6 @@ pub fn a_quest_the_server_cannot_check_logs_what_it_does_not_read_and_no_issue_t
         #("Quest2", 2417, [#("prerequisiteId", Integer(39_049))]),
       ],
       "a prerequisite condition of a type the server does not read, type 188",
-    ),
-    #(
-      "flags",
-      [#("Quest2", 2417, [#("flags", Integer(0x80000))])],
-      "a contract, which the contracts manager holds",
     ),
   ]
   let retried = fn(tables) {
@@ -1615,17 +1609,13 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
   use <- owned_test.run(5000)
   use <- unitest.tag("gaps")
   let sentence_of = fn(kind: quest.Gap) {
-    case kind {
-      quest.PrerequisiteType(..) ->
-        "a prerequisite condition of a type the server does not read"
-      quest.Contract -> "a contract, which the contracts manager holds"
-    }
+    let quest.PrerequisiteType(..) = kind
+    "a prerequisite condition of a type the server does not read"
   }
   let entries = quest.gaps()
   list.each(
     [
       quest.PrerequisiteType(prerequisite_type: 118),
-      quest.Contract,
     ],
     fn(kind) {
       let sentence = sentence_of(kind)
@@ -1653,8 +1643,8 @@ pub fn every_quest_gap_kind_has_its_static_sentence_in_the_quest_gaps_test() -> 
     fn(word) { string.contains(periodic_roll, word) },
   )
     as "the sentence says what is, not when"
-  assert list.length(entries) == 4
-    as "the two kinds, the locations 8 and 9 and the periodic roll"
+  assert list.length(entries) == 3
+    as "the one kind, the locations 8 and 9 and the periodic roll"
   assert quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 118))
     == quest.gap_kind(gap: quest.PrerequisiteType(prerequisite_type: 7))
     as "the sentence of a kind is the same for every id"

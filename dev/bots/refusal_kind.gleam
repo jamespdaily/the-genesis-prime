@@ -1,9 +1,7 @@
 //// Why the server's own check refuses a quest to the bot, as a closed value: one kind for each
-//// client code of `CanAcceptQuest` (`0x140552550`) the server returns (codes 2 to 16), and one
-//// for each check the server cannot decide. Code 1 (no player) cannot reach a bot. Code 17 (a
-//// contract the client's manager does not hold) has no kind: the server reports a contract as a
-//// check it does not read (`CheckNotRead`). The bot measure ranks the kinds by the rows each
-//// blocks.
+//// client code of `CanAcceptQuest` (`0x140552550`) the server returns (codes 2 to 17), and one
+//// for each check the server cannot decide. Code 1 (no player) cannot reach a bot. The bot
+//// measure ranks the kinds by the rows each blocks.
 ////
 //// ```
 //// quest_rule.can_accept ─▶ Declined(code) ─ of_code ─▶ kind ─▶ bot_measure.refused_by
@@ -54,6 +52,10 @@ pub type Kind {
   /// Code 16: a periodic quest the client refuses: one not in its group's offered set, or whose
   /// group is at its maximum. The server's only trigger is a weight of 0, which joins no group.
   PeriodicRefused
+  /// Code 17: a contract the client's contracts manager does not accept: one with no periodic
+  /// group, one its group's roll does not offer, a Good one that is not the day's, or one of a
+  /// type the bot already holds the slots of.
+  ContractRefused
   /// The server does not read a check the quest needs: not decided.
   CheckNotRead
   /// No creature that gives the quest has a spawn in the landing world.
@@ -78,6 +80,7 @@ pub fn all() -> List(Kind) {
     WrongFaction,
     LogFull,
     PeriodicRefused,
+    ContractRefused,
     CheckNotRead,
     NoGiverSpawn,
   ]
@@ -101,14 +104,14 @@ pub fn name(kind kind: Kind) -> String {
     WrongFaction -> "wrong_faction"
     LogFull -> "log_full"
     PeriodicRefused -> "periodic_refused"
+    ContractRefused -> "contract_refused"
     CheckNotRead -> "check_not_read"
     NoGiverSpawn -> "no_giver_spawn"
   }
 }
 
 /// The kind of a client code of `CanAcceptQuest` the server returns, or none for another number:
-/// 1 (no player) and 17 (a contract) are the client's, and the server does not return them to a
-/// bot.
+/// 1 (no player) is the client's, and the server does not return it to a bot.
 pub fn of_code(code code: Int) -> Result(Kind, Nil) {
   case code {
     2 -> Ok(AlreadyHeld)
@@ -126,6 +129,7 @@ pub fn of_code(code code: Int) -> Result(Kind, Nil) {
     14 -> Ok(WrongFaction)
     15 -> Ok(LogFull)
     16 -> Ok(PeriodicRefused)
+    17 -> Ok(ContractRefused)
     _ -> Error(Nil)
   }
 }

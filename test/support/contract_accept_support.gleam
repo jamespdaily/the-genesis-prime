@@ -10,9 +10,11 @@ import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/quest/prerequisite.{Player}
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/list
 import gleam/set
+import shared/quest/prerequisite_support
 import support/character_intent_support
 import support/facts_support
 import support/planted_table.{type Cell, Integer}
@@ -87,6 +89,7 @@ pub fn asker(
 ) -> quest.Asker {
   Asker(
     ..quest_request_support.asker(log: []),
+    player: Player(..prerequisite_support.player(), level: 50, true_level: 50),
     log: quest_entry_support.log_after_entry_on(rows:, days:, tables:),
   )
 }

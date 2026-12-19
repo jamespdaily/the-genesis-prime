@@ -36,6 +36,7 @@ import gleam/dict
 import gleam/list
 import gleam/result
 import support/character_tables
+import support/contract_accept_support
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 import support/quest_entry_support
@@ -62,14 +63,6 @@ fn group_edit(
   ])
 }
 
-/// The edit that names the group a quest belongs to.
-fn into_group(
-  quest quest_id: Int,
-  group group: Int,
-) -> #(String, Int, List(#(String, Cell))) {
-  #("Quest2", quest_id, [#("periodicQuestGroupId", Integer(group))])
-}
-
 /// Group 29 as it offers and limits, holding these quests besides its own 9713.
 fn group_29(
   offered offered: Int,
@@ -78,7 +71,7 @@ fn group_29(
 ) -> List(#(String, Int, List(#(String, Cell)))) {
   [
     group_edit(group: 29, offered:, max:),
-    ..list.map(members, fn(quest_id) { into_group(quest: quest_id, group: 29) })
+    ..list.map(members, fn(quest_id) { contract_accept_support.into_group(quest: quest_id, group: 29) })
   ]
 }
 
@@ -134,7 +127,7 @@ pub fn a_quest_with_no_period_passes_check_16_test() -> Nil {
   // 2347 repeats never (period 0). Put into a group that offers nothing it still passes,
   // while a quest with a period in that group is refused.
   use tables <- fixture_tables.changes(edits: [
-    into_group(quest: 2347, group: 29),
+    contract_accept_support.into_group(quest: 2347, group: 29),
     ..group_29(offered: 0, max: 0, with: [])
   ])
   assert answer(tables:, quest: 2347, holding: []) == Acceptable
@@ -274,7 +267,7 @@ pub fn a_quest_with_a_weight_of_zero_is_refused_and_one_in_no_group_row_joins_th
     as "the shipped group 1 offers every quest with no limit"
   use tables <- fixture_tables.changes(edits: [
     group_edit(group: 1, offered: 0, max: all),
-    into_group(quest: 3204, group: 999_999),
+    contract_accept_support.into_group(quest: 3204, group: 999_999),
   ])
   assert answer(tables:, quest: 1857, holding: []) == Refused(code: 16)
     as "group 0 has no row, so 1857 is in group 1, which offers none here"
