@@ -10,10 +10,11 @@ gleam_stdlib = ">= 1.3.2 and < 2.0.0"
 gleam_erlang = ">= 1.3.0 and < 2.0.0"
 gleam_otp = ">= 1.3.0 and < 2.0.0"
 pog = ">= 4.1.0 and < 5.0.0"
-# pog's driver, pgo 0.20.0, as a copy in vendor/pgo with two changes, each marked CHANGED
+# pog's driver, pgo 0.20.0, as a copy in vendor/pgo with three changes, each marked CHANGED
 # in its file: the pool drops a connection whose process ended instead of handing it out,
-# and a connection hears Postgres end it even before it has run a query. TCP only;
-# ssl_closed is not handled.
+# a connection hears Postgres end it even before it has run a query, and the pool holds the
+# password as a function that returns it, so no log prints it. TCP only; ssl_closed is not
+# handled.
 pgo = { path = "vendor/pgo" }
 simplifile = ">= 2.7.0 and < 3.0.0"
 envoy = ">= 1.2.0 and < 2.0.0"
