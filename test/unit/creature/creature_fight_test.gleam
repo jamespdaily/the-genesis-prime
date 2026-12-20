@@ -3148,7 +3148,7 @@ pub fn a_struck_creature_with_no_armor_holds_the_state_its_viewers_get_the_0x87f
     == [
       strike_tell.ControlLanded(
         tell: crowd_control_support.kick_knockdown(instance_id: 28_673),
-        ends_at_ms: 14_166,
+        ends_at_ms: lasts.EndsAtMs(ms: 14_166),
         interrupted: None,
       ),
     ]
@@ -3428,7 +3428,7 @@ pub fn armor_wears_down_by_the_rows_points_and_the_state_lands_once_it_is_0_test
     == [
       strike_tell.ControlLanded(
         tell: crowd_control_support.stagger_stun(instance_id: 28_675),
-        ends_at_ms: 15_500,
+        ends_at_ms: lasts.EndsAtMs(ms: 15_500),
         interrupted: None,
       ),
     ]

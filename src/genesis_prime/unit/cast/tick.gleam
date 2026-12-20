@@ -39,6 +39,7 @@ import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
@@ -1212,13 +1213,22 @@ pub fn cancel_nodes_end(
 
 /// The player left the world with casts live: every timer is cancelled and nothing is
 /// written; each change the casts hold on a creature or another player is told ended
-/// (`unit_end_told`), in cast id order.
+/// (`unit_end_told`), and each creature a live or lingering cast's node holds a state that
+/// lasts until removed on is told it ends (`cast_control.until_removed_ended`), in cast id
+/// order.
 pub fn left(cast cast: State) -> #(State, List(Effect)) {
   let on_units =
     dict.to_list(cast.on_units)
     |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
     |> list.flat_map(fn(entry) {
       list.map(entry.1, fn(on) { cast_state.unit_end_told(on:) })
+    })
+  let states =
+    list.flat_map(cast_state.holders(cast:), fn(entry) {
+      cast_control.until_removed_ended(
+        cast_id: entry.0,
+        nodes: { entry.1 }.nodes,
+      )
     })
   #(
     State(
@@ -1239,7 +1249,7 @@ pub fn left(cast cast: State) -> #(State, List(Effect)) {
     ),
     list.append(
       list.map(dict.keys(cast.timers), fn(timer) { CancelTimer(timer:) }),
-      on_units,
+      list.append(on_units, states),
     ),
   )
 }

@@ -2921,7 +2921,7 @@ pub fn casts_holding_only_a_node(
           life: lasting.EndsAt(ms: 4000),
           effects:,
           armed_ms: 1000,
-          held_until_ms: Some(4000),
+          held_until_ms: Some(lasts.EndsAtMs(ms: 4000)),
           struck: None,
         ),
       ),

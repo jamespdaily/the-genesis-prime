@@ -91,6 +91,7 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasts
 import gleam/option.{type Option}
 
 /// How long a round waits for its answers, in milliseconds. A creature's respawn time
@@ -146,7 +147,7 @@ pub type Gate {
 pub type ControlLanded {
   ControlLanded(
     tell: ControlTell,
-    ends_at_ms: Int,
+    ends_at_ms: lasts.Ends,
     interrupted: Option(Interrupted),
   )
 }

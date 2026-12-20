@@ -2243,9 +2243,9 @@ pub type LeftOutReason {
   /// A damage row whose phaseFlags is 0: no phase selects it (`spell_area` `phase`).
   InNoPhase
   /// A CCStateSet row aimed at another unit that holds its state until removed
-  /// (`Spell4Effects.flags` bit 2), which no rule of the server ends when its spell ends:
-  /// the plan drops the row, the rest of the spell plans, and the cast logs the drop
-  /// (`Spell.dropped_controls`).
+  /// (`Spell4Effects.flags` bit 2) in a spell that never ends (not an aura that ends), so
+  /// nothing ends the state: the plan drops the row, the rest of the spell plans, and the
+  /// cast logs the drop (`Spell.dropped_controls`).
   StateUntilRemovedNotRead
   /// A periodic Heal or HealShields row that lasts until removed (`Spell4Effects.flags`
   /// bit 2), which no schedule ends.
@@ -4804,11 +4804,13 @@ fn force_remove_counts_read(
 /// prerequisites `row_condition_of` reads. Its delayTime, durationTime,
 /// flags bit 2 (a state that never times out) and the armor it removes (dataBits03) are
 /// read as they are. A row that reaches a unit other than the caster and holds its state
-/// until removed (no rule ends a creature's state with its cast's node) is `None`, a row
-/// the plan drops,
-/// and one that keeps its state through a death or a leave by a caster persistence,
-/// target persistence or target suspend prerequisite is refused (no creature rule holds
-/// that); on the caster both are the cast's own (`cast.restrictions`).
+/// until removed is planned only in a spell that ends as an aura, whose node ends the
+/// state with a 0x880 (a guess: the client ends a state only by a 0x880, and nothing in
+/// its tables says when); in a spell that never ends nothing ends it, so the row is
+/// `None`, a row the plan drops. A planned row that keeps its state through a death or a
+/// leave by a caster persistence, target persistence or target suspend prerequisite is
+/// refused (no creature rule holds that); on the caster both are the cast's own
+/// (`cast.restrictions`).
 fn control_of(
   tables tables: table_store.Tables,
   sources sources: Sources,
@@ -4833,7 +4835,10 @@ fn control_of(
   let until_removed = spell_effect.has_flag(flags: effect.flags, bit: 2)
   let persists = behind_persistence(effect:)
   let past_the_caster = reaches_past_caster(aim:)
-  use <- bool.guard(when: until_removed && past_the_caster, return: Ok(None))
+  use <- bool.guard(
+    when: until_removed && past_the_caster,
+    return: Ok(None),
+  )
   use Nil <- result.try(case past_the_caster && persists {
     False -> Ok(Nil)
     True -> Error(ControlPersistenceNotRead(spell4_id:, effect_id: effect.id))

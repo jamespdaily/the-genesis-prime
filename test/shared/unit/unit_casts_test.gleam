@@ -506,7 +506,12 @@ pub fn an_entry_lists_the_target_a_node_makes_test() -> Nil {
       ),
       #(
         "a node only a crowd-control state holds (no effect, an end of its own) lists no target: the state takes hold on the 0x87f",
-        [Node(..node(effects: []), held_until_ms: Some(4000))],
+        [
+          Node(
+            ..node(effects: []),
+            held_until_ms: Some(lasts.EndsAtMs(ms: 4000)),
+          ),
+        ],
         [],
       ),
     ],

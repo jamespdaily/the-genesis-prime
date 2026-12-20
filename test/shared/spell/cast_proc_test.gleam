@@ -4162,7 +4162,11 @@ fn controlling(
     unit: support.first_life,
     descriptions: [blow(result: combat_result.Hit, killed: 0)],
     controls: [
-      strike_tell.ControlLanded(tell:, ends_at_ms: 6000, interrupted: None),
+      strike_tell.ControlLanded(
+        tell:,
+        ends_at_ms: lasts.EndsAtMs(ms: 6000),
+        interrupted: None,
+      ),
     ],
     armor_removed: 0,
     ticking: [],
@@ -5393,7 +5397,7 @@ fn other_kinds_of_a_fired_go() -> List(Int) {
         duration_ms: 5000,
         instance_id: 1,
       ),
-      ends_at_ms: 6000,
+      ends_at_ms: lasts.EndsAtMs(ms: 6000),
       interrupted: None,
     )
   let rows = [

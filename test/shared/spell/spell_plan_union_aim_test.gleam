@@ -873,7 +873,7 @@ pub fn until_removed_union_control_row_is_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
   assert read_client_row(id: 182_108, place: spell_tables.pressed)
     == Ok(spell_plan.LeftOut(why: spell_plan.StateUntilRemovedNotRead))
-    as "CCStateSet row 182108 has flags bit 2, so it lasts until removed: the server drops it, as it drops a flag 2 row of that kind, whatever its aim"
+    as "CCStateSet row 182108 has flags bit 2, so it lasts until removed, and `spell_tables.pressed` never ends: the server drops it, whatever its aim"
 }
 
 pub fn no_absorb_or_armor_row_aimed_by_flags_3_or_7_is_in_a_child_started_on_each_struck_unit_test() -> Nil {
