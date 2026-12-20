@@ -73,6 +73,7 @@ import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap,
 }
+import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/tell as unit_tell
 import gleam/bit_array
 import gleam/int
@@ -2790,13 +2791,15 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
   let payload = map_message.Despawn(delay_ms: 0, went_at_ms: 6000)
   assert unit_tell.creature(entered:, unit_id: 7, life: 3, payload:)
-    == connection_exchange.AskGame(
-      exchange.TellMap(told: map_message.TellCreature(
-        from: entered.address,
-        unit_id: 7,
-        life: 3,
-        payload:,
-      )),
+    == unit_out.TellMap(
+      request: connection_exchange.AskGame(
+        exchange.TellMap(told: map_message.TellCreature(
+          from: entered.address,
+          unit_id: 7,
+          life: 3,
+          payload:,
+        )),
+      ),
     )
     as "a tell to the run of the player's map, for its stay, naming the creature's unit and life and its sender"
 }

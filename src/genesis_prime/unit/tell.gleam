@@ -16,19 +16,14 @@ import genesis_prime/unit/exchange.{
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
-/// The request that carries `told` to the run of the unit's map: the one wrapper of every tell.
-fn request_of(told told: map_message.Told) -> Request {
-  AskGame(TellMap(told:))
-}
-
 /// The tell of `news` about the unit's own unit, which the map relays to each player whose
 /// relation with this one relays, in the map's order (genesis_prime/map/map
 /// `PlayerBroadcast`): the owner tells no viewer itself.
 pub fn broadcast(
   entered entered: unit_state.State,
   news news: unit_news.News,
-) -> Request {
-  request_of(told: map_message.PlayerBroadcast(
+) -> Out {
+  to_the_map(told: map_message.PlayerBroadcast(
     from: entered.address,
     news: unit_news.PeerNews(unit_id: entered.unit_id, news:),
   ))
@@ -41,8 +36,8 @@ pub fn landing(
   entered entered: unit_state.State,
   to to: UnitAddress,
   landing landing: Landing,
-) -> Request {
-  request_of(told: map_message.TellLanding(from: entered.address, to:, landing:))
+) -> Out {
+  to_the_map(told: map_message.TellLanding(from: entered.address, to:, landing:))
 }
 
 /// The tell of `payload` to the creature `unit_id` of life `life`, sent to the run of the
@@ -54,8 +49,8 @@ pub fn creature(
   unit_id unit_id: Int,
   life life: Int,
   payload payload: Inbound,
-) -> Request {
-  request_of(told: map_message.TellCreature(
+) -> Out {
+  to_the_map(told: map_message.TellCreature(
     from: entered.address,
     unit_id:,
     life:,
@@ -66,7 +61,7 @@ pub fn creature(
 /// What the unit does to tell the run of its map `told`: the one way a tell of the unit
 /// becomes an `Out` (genesis_prime/unit/out `TellMap`), whatever the tell is.
 pub fn to_the_map(told told: map_message.Told) -> Out {
-  out.TellMap(request: request_of(told:))
+  out.TellMap(request: AskGame(TellMap(told:)))
 }
 
 /// The tell a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is

@@ -158,10 +158,10 @@ fn titled(
           unit_id: held.unit_id,
           title_id:,
         )),
-        out.TellMap(unit_tell.broadcast(
+        unit_tell.broadcast(
           entered: state,
           news: unit_news.TitleChanged(title_id:),
-        )),
+        ),
       ],
     ]),
     standing: False,
@@ -239,10 +239,7 @@ fn leveled(
           ],
           list.map(after_stat, out.Write),
           [
-            out.TellMap(unit_tell.broadcast(
-              entered:,
-              news: unit_news.Level(level:),
-            )),
+            unit_tell.broadcast(entered:, news: unit_news.Level(level:)),
           ],
         ])
       let #(updated, followed) =

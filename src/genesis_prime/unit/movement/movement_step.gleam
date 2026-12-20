@@ -446,12 +446,12 @@ pub fn tells_a_fighter_the_place(
   seq seq: Int,
   hit_radius hit_radius: Float,
 ) -> Out {
-  out.TellMap(unit_tell.creature(
+  unit_tell.creature(
     entered:,
     unit_id: fighter.0,
     life: fighter.1,
     payload: map_message.TargetMoved(place:, seq:, hit_radius:),
-  ))
+  )
 }
 
 /// The move sent to each connection that sees the player, as chunks of at most 31
