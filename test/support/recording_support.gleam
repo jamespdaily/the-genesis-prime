@@ -59,17 +59,22 @@ fn writers_of(folder: String) -> List(Pid)
 @external(erlang, "recording_support_ffi", "forget")
 fn forget(folder: String) -> Nil
 
-/// Waits until each process registered for `folder` has ended, with no limit of its own (an
-/// end that never comes shows as the test's deadline), and removes the folder.
+/// Waits until `pid` has ended, with no limit of its own (an end that never comes shows as the
+/// test's deadline, naming `what`).
+fn wait_for_end(pid: Pid, what: String) -> Nil {
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(process.monitor(pid), fn(down) { down })
+    |> open_wait.selected(what)
+  Nil
+}
+
+/// Waits until each process registered for `folder` has ended, and removes the folder.
 fn remove_after_writers(folder: String) -> Result(Nil, simplifile.FileError) {
-  list.each(writers_of(folder), fn(writer) {
-    let _down =
-      process.new_selector()
-      |> process.select_specific_monitor(process.monitor(writer), fn(down) {
-        down
-      })
-      |> open_wait.selected("the end of a writer into " <> folder)
-  })
+  list.each(writers_of(folder), wait_for_end(
+    _,
+    "the end of a writer into " <> folder,
+  ))
   forget(folder)
   simplifile.delete(folder)
 }
@@ -81,12 +86,7 @@ fn remove_when_owner_ends(folder: String) -> Nil {
   let owner = process.self()
   let _guardian =
     process.spawn_unlinked(fn() {
-      let _down =
-        process.new_selector()
-        |> process.select_specific_monitor(process.monitor(owner), fn(down) {
-          down
-        })
-        |> process.selector_receive_forever
+      wait_for_end(owner, "the end of the test that owns " <> folder)
       let _removed = remove_after_writers(folder)
       Nil
     })
