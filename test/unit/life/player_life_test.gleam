@@ -1157,9 +1157,8 @@ pub fn the_regeneration_numbers_follow_the_properties_test() -> Nil {
 
 pub fn a_creatures_strike_leaves_a_players_interrupt_armor_test() -> Nil {
   use <- owned_test.run(5000)
-  // No creature's strike carries a crowd-control state today (`player_life.struck`
-  // answers `controls: []`), so nothing wears a player's Interrupt Armor down: the
-  // armor a type 52 row gave is held and shown (the gap is stated in `struck`).
+  // A strike's crowd-control state wears no player's Interrupt Armor down (the gap is
+  // stated in `player_life`): the armor a type 52 row gave is held and shown.
   let source =
     unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(199_192))
   // The maximum the row raises (property 44) comes first, as the connection does it.

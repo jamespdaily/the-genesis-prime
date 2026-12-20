@@ -2071,8 +2071,11 @@ fn timeline_of(
     Special -> dict.get(catalog.special_plans, spell4_id.value)
   }
   case plan {
-    Error(Nil) ->
-      Ok(#(
+    Error(Nil) -> {
+      use states <- result.map(
+        states_of_go(catalog:, creature_id:, spell4_id:, go: 0),
+      )
+      #(
         [
           creature_combat.Go(
             at_ms: cast_ms,
@@ -2080,18 +2083,19 @@ fn timeline_of(
               creature_combat.GoStrike(
                 spell4_effects_ids: list.map(applied, fn(row) { row.id }),
                 inside:,
-                states: [],
+                states:,
               ),
             ),
           ),
         ],
         0,
-      ))
+      )
+    }
     Ok(Error(error)) ->
       Error(SpecialNotPlanned(creature_id:, spell4_id: spell4_id.value, error:))
     Ok(Ok(spell)) -> {
       let times_ms = spell_plan.go_times_ms(spell:)
-      use shapes <- result.map(
+      use shapes <- result.try(
         spell_area.hit_shapes_by_go(
           tables: catalog.tables,
           spell4_id:,
@@ -2112,25 +2116,57 @@ fn timeline_of(
         |> list.fold(0, fn(held, delay) {
           held + delay.delay_ms + delay.duration_ms
         })
-      #(
+      use gos <- result.map(
         list.zip(times_ms, shapes)
-          |> list.index_map(fn(go, index) {
+          |> list.index_map(fn(go, index) { #(go, index) })
+          |> list.try_map(fn(found) {
+            let #(go, index) = found
+            use states <- result.map(
+              states_of_go(catalog:, creature_id:, spell4_id:, go: index),
+            )
             creature_combat.Go(
               at_ms: go.0,
-              strike: strike_of_go(applied:, go: index, inside: go.1),
+              strike: strike_of_go(
+                applied:,
+                states:,
+                go: index,
+                inside: go.1,
+              ),
             )
           }),
-        hold_ms,
       )
+      #(gos, hold_ms)
     }
   }
 }
 
-/// What go `go` of a special strikes with: the applied damage rows whose phase flags name it,
-/// inside the hit shapes the go's phase names that the client draws then (`inside`, `None` when
-/// the spell has hit rows and none is drawn). Nothing when no row or no shape is left.
+/// The crowd-control states go `go` of the spell puts on a struck unit
+/// (genesis_prime/shared/creature/creature_attack `states_named`); the first state row the
+/// load does not carry fails the load naming it.
+fn states_of_go(
+  catalog catalog: Catalog,
+  creature_id creature_id: Creature2Id,
+  spell4_id spell4_id: Spell4Id,
+  go go: Int,
+) -> Result(List(creature_combat.GoState), SpawnError) {
+  creature_attack.states_named(
+    tables: catalog.tables,
+    spell4_id: spell4_id.value,
+    go:,
+  )
+  |> result.map_error(fn(unevaluated) {
+    AttackNotEvaluated(creature_id:, unevaluated:)
+  })
+}
+
+/// What go `go` of a special strikes with: the applied damage rows whose phase flags name it
+/// and the states it puts on the struck unit (`states`), inside the hit shapes the go's phase
+/// names that the client draws then (`inside`, `None` when the spell has hit rows and none is
+/// drawn). A go with states and no damage row still strikes: its strike has no blow and
+/// carries the states. Nothing when no row, no state or no shape is left.
 fn strike_of_go(
   applied applied: List(spell4_effects.Spell4Effects),
+  states states: List(creature_combat.GoState),
   go go: Int,
   inside inside: Option(area.Inside),
 ) -> Option(creature_combat.GoStrike) {
@@ -2138,14 +2174,14 @@ fn strike_of_go(
     list.filter(applied, fn(row) {
       spell_effect.names_phase(phase_flags: row.phase_flags, phase: go)
     })
-  case named, inside {
-    [], _ | _, None -> None
-    rows, Some(inside) ->
+  case named, states, inside {
+    [], [], _ | _, _, None -> None
+    rows, states, Some(inside) ->
       Some(
         creature_combat.GoStrike(
           spell4_effects_ids: list.map(rows, fn(row) { row.id }),
           inside:,
-          states: [],
+          states:,
         ),
       )
   }

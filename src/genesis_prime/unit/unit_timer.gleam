@@ -80,6 +80,6 @@ pub fn fired(
     input.RegenerationTimer(timer:) ->
       connection_life.regeneration_due(entered:, unit_settings:, now:, timer:)
     input.DeparturesTimer -> connection_departures.due(entered:)
-    input.ControlTimer(timer:) -> connection_life.control_due(entered:, timer:)
+    input.ControlTimer(timer:) -> connection_life.control_due(entered:, now:, timer:)
   }
 }

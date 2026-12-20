@@ -17,7 +17,10 @@
 ////                                         viewers, then the answer goes to the creature
 //// Unlisted(key, ids) ─────────────────▶ `unlisted`: each Control of those instance ids ends now:
 ////                                         timer cancelled, 0x880 to the own client,
-////                                         CrowdControlEnded to the viewers
+////                                         CrowdControlEnded to the viewers (the creature
+////                                         sends it at every end of its round that wrote
+////                                         no go naming the id: the deadline, a leash, a
+////                                         broken charge and its death)
 //// ... a control's timer ───────────────▶ `fired`: the same end, at the control's time
 //// ... the player dies ─────────────────▶ `died`: every Control dropped, its timer cancelled
 //// ... the stay ends ───────────────────▶ `left`: every timer cancelled
@@ -40,28 +43,42 @@
 ////   death and a leave, writes the 0x880 of the one control.
 //// - **The length** is the row's durationTime scaled by the player's level, its CC Resilience
 ////   (property 64) and its CC Duration Modifier (property 165); a row with flag 2 keeps its
-////   full length (`GameFormula.1274`). A stun's breakout (0xC4) is not decoded, so a stun
-////   lasts its full time; the gap is stated where `proposed` is decided.
+////   full length (`GameFormula.1274`). The server sends no 0xC4, so the client shows no
+////   breakout window and a stun lasts its full time; the breakout rule is not in the client
+////   (`opcode.0xc4`), and the coverage measure lists it as a gap.
+//// - **What a held state refuses.** The states the player holds join the ones its own casts
+////   hold (`unit/state` `own_control`); the cast press refuses by them (`Caster.held`,
+////   `cast/cost` `restricted`) and the movement rule drops a held player's moves
+////   (`unit/movement/movement` `held`). Both are tested by test 20.
 //// - **A forced move on a player carries no throw**: the client moves its own unit.
 ////
-//// What happens at each deadline and process death:
+//// What happens at each deadline and process death (the test that shows each row is named):
 ////
-//// | Event | What happens |
-//// |-------|--------------|
-//// | A control's timer fires after its control ended (by `Unlisted`, a death or a leave) | `fired` finds no control of that number and changes nothing |
-//// | The creature's round passes its deadline before the player's answer | The creature sends `Unlisted` for the ids it sent; the player ends the controls of those ids |
-//// | `Unlisted` names an id the player holds no control for (the state ended, or the answer was a refusal) | Ignored |
-//// | The creature dies or leashes after the strike landed | The player's timer ends the control with its 0x880; no tell is needed |
-//// | The creature's process dies | The same: the player's timer ends the control |
-//// | The player dies | `died` drops every control and cancels every timer; no 0x880 (the client clears its states at death) |
-//// | The player leaves the map or the stay ends | `left` cancels every timer; the viewers' clients clear the states when the unit is removed |
-//// | The player's connection dies | Its timers die with it; nothing is stored |
+//// | Event | What happens | Test |
+//// |-------|--------------|------|
+//// | A control's timer fires after its control ended (by `Unlisted`, a death or a leave) | `fired` finds no control of that number and changes nothing | 15 |
+//// | The creature's round passes its deadline before the player's answer | The creature sends `Unlisted` for the ids it sent; the player ends the controls of those ids | 18 |
+//// | `Unlisted` names an id the player holds no control for (the state ended, or the answer was a refusal) | Ignored | 18 |
+//// | The creature dies, leashes or breaks its charge before the go that names an id is written | The creature sends `Unlisted` for each such id, answered or not; the player ends it at once | 23 |
+//// | The creature's go named the id, then the creature dies or leashes | The player's timer ends the control with its 0x880 | 15 |
+//// | Two creatures' states of one kind are held | Each ends by its own instance id | 19 |
+//// | The creature's process crashes | The player's timer ends the control; nothing is told | none (a crash is not run) |
+//// | The player is dead when the strike arrives | The answer lists no state; none is held | 24 |
+//// | The player dies | `died` drops every control and cancels every timer; no 0x880 (the client clears its states at death) | 17 |
+//// | The player leaves the map or the stay ends | `left` cancels every timer; the viewers' clients clear the states when the unit is removed | 22 |
+//// | The player's connection dies | Its timers die with it; nothing is stored | 22 |
+//// | A held stun, knockdown or root meets a cast press or a move | The press refuses with the client's result; the move is dropped | 20 |
+//// | A state lands on a player that is casting | Guess: the cast runs on and the state refuses only the next press. The client ends no cast when a state takes hold (`cast.cc_state_lands`); ending it with 0x7f9 or 0x7fa and 0x7fe is the server's and is not chosen (`cast.cc_interrupt_result`) | none |
+////
+//// The whole path (creature, map relay, player's connection, client bytes) is the one
+//// whole-server test of the step.
 
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/strike_tell.{
   type ControlLanded, type ControlTell,
 }
+import genesis_prime/shared/spell/held_controls
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties
 import gleam/list
@@ -74,24 +91,10 @@ const first_timer = 100
 /// the controls a player holds at once.
 const timer_count = 900
 
-/// One state the player holds: the state, the cast the strike came from (the strike's cast
-/// id, which its 0x880 names), the instance id the creature's go gave it, the monotonic
-/// time it ends at in milliseconds, and its number for the connection's life, which its timer
-/// is made from.
-pub type Control {
-  Control(
-    number: Int,
-    state: CrowdControlState,
-    cast_id: Int,
-    instance_id: Int,
-    ends_at_ms: Int,
-  )
-}
-
-/// The states the player holds from other units' strikes, and the number of its next
-/// control.
+/// The states the player holds from other units' strikes (the controls of
+/// genesis_prime/shared/spell/held_controls; the caster is not kept, so it is `Nil`).
 pub opaque type State {
-  State(controls: List(Control), next_number: Int)
+  State(held: held_controls.Held(Nil))
 }
 
 /// What the rule asks the connection to do, in order.
@@ -102,19 +105,21 @@ pub type Effect {
   OwnEnded(state: CrowdControlState, cast_id: Int, instance_id: Int)
   /// News of the player's unit for each viewer: `CrowdControlApplied` or `CrowdControlEnded`.
   ToViewers(news: News)
-  StartTimer(timer: TimerId, after_ms: Int)
+  /// The timer fires at this monotonic time in milliseconds: the control's own end time, the
+  /// one source of when it ends; the connection turns it into a delay with its clock.
+  StartTimer(timer: TimerId, ends_at_ms: Int)
   CancelTimer(timer: TimerId)
 }
 
 /// A player that holds no state of another unit's strike.
 pub fn new() -> State {
-  State(controls: [], next_number: 1)
+  State(held: held_controls.new())
 }
 
 /// The states the player holds from other units' strikes, for the checks of what a held
 /// state refuses (genesis_prime/unit/state `own_control`).
 pub fn states(state state: State) -> List(CrowdControlState) {
-  list.map(state.controls, fn(control) { control.state })
+  held_controls.states(state.held)
 }
 
 /// Whether the timer is one of this rule's.
@@ -131,7 +136,7 @@ pub fn timer_of(number number: Int) -> TimerId {
 /// The states `told` would put on a player of `level` with `properties`, each ending at its
 /// length after `now_ms`: the strike's `controls` as the answer lists them. Whether they
 /// land is the life's (a dead player and a killing blow land none), so this decides only
-/// how long each lasts. Not yet decided: it lists none.
+/// how long each lasts. Not decided: it lists none.
 pub fn proposed(
   told _told: List(ControlTell),
   properties _properties: unit_properties.Properties,
@@ -142,20 +147,21 @@ pub fn proposed(
 }
 
 /// The states of a strike of the cast `cast_id` that the answer listed as landed become
-/// controls, each with a timer, its 0x87f and its viewers' news, in the order listed. Not yet
+/// controls, each with a timer ending at the `ends_at_ms` the answer gave it (a state that
+/// ends until removed has none), its 0x87f and its viewers' news, in the order listed. Not
 /// decided: it holds none.
 pub fn hold(
   state state: State,
   cast_id _cast_id: Int,
   landed _landed: List(ControlLanded),
-  now_ms _now_ms: Int,
 ) -> #(State, List(Effect)) {
   #(state, [])
 }
 
-/// The creature's round passed its deadline without the player's answer, and it sent the
-/// instance ids `instance_ids`: each control of those ids ends now, in the order held. An id
-/// no control has is ignored. Not yet decided: none ends.
+/// The creature closed its round without a go that names the instance ids `instance_ids`
+/// (the deadline passed before the player's answer, or the creature left, broke its charge
+/// or died): each control of those ids ends now, in the order held. An id no control has is
+/// ignored. Not decided: none ends.
 pub fn unlisted(
   state state: State,
   instance_ids _instance_ids: List(Int),
@@ -164,7 +170,7 @@ pub fn unlisted(
 }
 
 /// The timer of a control fired: that control ends, as `unlisted` ends one. A timer whose
-/// control is gone does nothing. Not yet decided: none ends.
+/// control is gone does nothing. Not decided: none ends.
 pub fn fired(
   state state: State,
   timer _timer: TimerId,
@@ -173,12 +179,14 @@ pub fn fired(
 }
 
 /// The player died: every control is dropped and its timer cancelled, with no 0x880 (the
-/// client clears the states of a dead unit). Not yet decided: none is dropped.
+/// client clears the states of a dead unit). Not decided: none is dropped.
 pub fn died(state state: State) -> #(State, List(Effect)) {
   #(state, [])
 }
 
 /// The timers to cancel as the stay ends: the timer of each control held.
 pub fn left(state state: State) -> List(TimerId) {
-  list.map(state.controls, fn(control) { timer_of(number: control.number) })
+  held_controls.controls(state.held)
+  |> list.filter(held_controls.has_timer)
+  |> list.map(fn(control) { timer_of(number: control.number) })
 }

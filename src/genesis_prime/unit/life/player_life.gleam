@@ -132,15 +132,18 @@
 ////   "Interrupt Armor rises by 2", and as a creature's armor is (`creature_control`: none
 ////   worn is the maximum). Stat 21 follows the maximum up and down (`armor_followed`),
 ////   clamped by the client to 0 and the maximum when a 0x938 arrives
-////   (`opcode.0x938.interrupt_armor`). Nothing wears a player's armor down yet: a strike's
-////   state lands on a player whatever its armor (the client reads no Interrupt Armor in any
+////   (`opcode.0x938.interrupt_armor`). A strike's state wears no player's armor down: it lands
+////   on a player whatever its armor (the client reads no Interrupt Armor in any
 ////   crowd-control handler), and the rows' armor taken from a player is not decided, so the
 ////   armor worn is none, and whether a type 52 row's end takes its points back
 ////   (dataBits01) or keeps them matters only once armor is worn. An infinite maximum (-1)
 ////   shows 0.
 //// - **A strike's states** are `struck`'s `states`, listed with the answer: they land only
-////   while the player is alive after the blows, so a refusal for a dead player, a deflect
-////   and a killing blow answer with none. A strike with states and no blows runs no hit rule:
+////   while the player is alive after the blows, so a refusal for a dead player and a killing
+////   blow answer with none. A deflect answers with none too: a guess (no retail record or
+////   client rule says whether a deflected strike's state lands), chosen to match the creature
+////   side, whose states land only for a strike answered `Landed` or `Immune`
+////   (genesis_prime/unit/creature/creature `controls_after`). A strike with states and no blows runs no hit rule:
 ////   it draws no rolls, writes no health, shield or absorption, starts no shield reboot,
 ////   raises no `BlowTaken` and so puts no creature on the player's fight list and changes no
 ////   combat flag. `StatesLanded` comes before the answer, so the player holds a state before
@@ -730,7 +733,8 @@ pub fn defence(
 /// `states` are the strike's states as the player would take them
 /// (genesis_prime/unit/life/player_control `proposed`). They land, and the answer lists them,
 /// only when the player is alive after the blows: `StatesLanded` comes after the blows'
-/// news and before the answer. A refusal, a deflect and a killing blow carry none. A strike
+/// news and before the answer. A refusal and a killing blow carry none, and a deflect carries
+/// none by a guess that matches the creature side (`creature` `controls_after`). A strike
 /// with `states` and no blows runs no hit rule: no rolls are used, and nothing but
 /// `StatesLanded` and the answer comes out.
 pub fn struck(

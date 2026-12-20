@@ -32,6 +32,7 @@ import genesis_prime/platform/step/step.{type Now, LogInfo}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/server_clock
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/intent/unit as intent_unit
@@ -127,12 +128,23 @@ fn decided(
   now now: Now,
   movement movement: intent_unit.Movement,
 ) -> Taken {
+  let held_states = unit_state.own_control(entered:).held_states
+  let held =
+    held_states != []
+    && movement.held(
+      held: held_states,
+      stopped_by: crowd_control.stopping_mask(tables: unit_settings.tables),
+    )
   case movement, player_life.state(life: entered.life), entered.readiness {
     intent_unit.PlayerMoved(moves:), player_life.Dead, _
     | intent_unit.PlayerMoved(moves:),
       player_life.Alive,
       readiness.InWorldLoading
     | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.Placed(..)
+    -> dropped_moving(entered:, moves:)
+    intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientLoading
+    | intent_unit.PlayerMoved(moves:), player_life.Alive, readiness.ClientReady
+      if held
     -> dropped_moving(entered:, moves:)
     intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientLoading
     | intent_unit.PlayerMoved(..), player_life.Alive, readiness.ClientReady
@@ -403,8 +415,12 @@ fn changed_position(from from: Place, to to: Place) -> Bool {
 }
 
 /// A 0x637 that is not the body's to take: while the player is dead it moves its ghost,
-/// the client's controlled unit, and before the client has taken the server's move of
-/// its player (`readiness.Placed`) it comes from the old place. It is checked as the
+/// the client's controlled unit, before the client has taken the server's move of
+/// its player (`readiness.Placed`) it comes from the old place, and while the player holds
+/// a state that stops movement (`movement.held`) its client moves nothing, so a move that
+/// still arrives was sent before the state took hold (guess: it is dropped as a ghost's
+/// is, not refused with the connection ended; the client's own movement check is
+/// `0x14045e630`). It is checked as the
 /// body's and dropped (`movement.dropped_moved`), so the body's place,
 /// the map, the viewers and the fighters are told nothing and the move sequence number
 /// does not grow. A command its code never sends ends the connection.

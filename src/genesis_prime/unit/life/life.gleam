@@ -99,13 +99,15 @@ import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
+import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/result
 
 /// A creature's threat, release, strike or `Unlisted` on the player in the world; a strike
 /// that kills carries out the death (`life_carried`). A strike's rolls are drawn from the unit's
-/// own stream. `Unlisted` ends the states of those instance ids and touches no life.
+/// own stream. `Unlisted` ends the states of those instance ids and touches no life; its key
+/// names the round for the creature's own bookkeeping and is not used here.
 pub fn foe_taken(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -116,27 +118,9 @@ pub fn foe_taken(
     strike_tell.Unlisted(key: _, instance_ids:) ->
       control_carried(
         entered:,
+        now:,
         taken: player_control.unlisted(state: entered.controls, instance_ids:),
       )
-    strike_tell.Threatened(..)
-    | strike_tell.Released(..)
-    | strike_tell.Attacks(..) ->
-      life_fought(entered:, unit_settings:, now:, fight:)
-  }
-}
-
-/// A creature's threat, release or strike as the player's life takes it
-/// (genesis_prime/unit/life/player_life), carried out in order. A strike's states are taken
-/// by `proposed` before the life answers, land with `StatesLanded` (see `carried`) and are
-/// listed in the answer only while the player is alive after the blows.
-fn life_fought(
-  entered entered: unit_state.State,
-  unit_settings unit_settings: UnitSettings,
-  now now: Now,
-  fight fight: strike_tell.Fight,
-) -> #(unit_state.State, List(Out)) {
-  let #(random, life, effects) = case fight {
-    strike_tell.Unlisted(..) -> #(entered.random, entered.life, [])
     strike_tell.Threatened(unit_id:, life: creature_life) -> {
       let #(life, effects) =
         player_life.threatened(
@@ -145,37 +129,57 @@ fn life_fought(
           creature_life:,
           gone: entered.gone,
         )
-      #(entered.random, life, effects)
+      life_carried(
+        entered: unit_state.State(..entered, life:),
+        unit_settings:,
+        now:,
+        effects:,
+      )
     }
     strike_tell.Released(unit_id:) -> {
       let #(life, effects) = player_life.released(life: entered.life, unit_id:)
-      #(entered.random, life, effects)
+      life_carried(
+        entered: unit_state.State(..entered, life:),
+        unit_settings:,
+        now:,
+        effects:,
+      )
     }
-    strike_tell.Attacks(tell:) -> {
-      let #(random, entropy) = random.bytes(entered.random, hit.roll_bytes)
-      let assert Ok(rolls) = hit.rolls_of(bytes: entropy)
-        as "the seed gives 12 bytes for a strike's rolls"
-      let #(life, effects) =
-        player_life.struck(
-          life: entered.life,
-          defence: player_life.defence(
-            properties: entered.properties,
-            level: unit_state.level_of(entered:),
-            formulas: rating.formulas(tables: unit_settings.tables),
-          ),
-          strike: tell,
-          states: player_control.proposed(
-            told: tell.controls,
-            properties: entered.properties,
-            level: unit_state.level_of(entered:),
-            now_ms: now.monotonic_ms,
-          ),
-          rolls:,
-          place: movement.place(entered.movement),
-        )
-      #(random, life, effects)
-    }
+    strike_tell.Attacks(tell:) -> struck(entered:, unit_settings:, now:, tell:)
   }
+}
+
+/// A creature's strike as the player's life takes it (genesis_prime/unit/life/player_life),
+/// carried out in order. The strike's states are taken by `proposed` before the life
+/// answers, land with `StatesLanded` (see `carried`) and are listed in the answer only while
+/// the player is alive after the blows.
+fn struck(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  tell tell: strike_tell.Tell,
+) -> #(unit_state.State, List(Out)) {
+  let #(random, entropy) = random.bytes(entered.random, hit.roll_bytes)
+  let assert Ok(rolls) = hit.rolls_of(bytes: entropy)
+    as "the seed gives 12 bytes for a strike's rolls"
+  let #(life, effects) =
+    player_life.struck(
+      life: entered.life,
+      defence: player_life.defence(
+        properties: entered.properties,
+        level: unit_state.level_of(entered:),
+        formulas: rating.formulas(tables: unit_settings.tables),
+      ),
+      strike: tell,
+      states: player_control.proposed(
+        told: tell.controls,
+        properties: entered.properties,
+        level: unit_state.level_of(entered:),
+        now_ms: now.monotonic_ms,
+      ),
+      rolls:,
+      place: movement.place(entered.movement),
+    )
   life_carried(
     entered: unit_state.State(..entered, life:, random:),
     unit_settings:,
@@ -278,6 +282,7 @@ pub fn carried(
           let #(entered, dropped) =
             control_carried(
               entered:,
+              now:,
               taken: player_control.died(state: entered.controls),
             )
           #(
@@ -312,11 +317,11 @@ pub fn carried(
           let #(entered, more) =
             control_carried(
               entered:,
+              now:,
               taken: player_control.hold(
                 state: entered.controls,
                 cast_id:,
                 landed: states,
-                now_ms: now.monotonic_ms,
               ),
             )
           #(entered, list.append(written, more), to_the_holocrypt)
@@ -549,18 +554,22 @@ fn leaving_for_the_holocrypt(
 /// state is gone does nothing.
 pub fn control_due(
   entered entered: unit_state.State,
+  now now: Now,
   timer timer: TimerId,
 ) -> #(unit_state.State, List(Out)) {
   control_carried(
     entered:,
+    now:,
     taken: player_control.fired(state: entered.controls, timer:),
   )
 }
 
 /// What the states' rule decided, carried out in order: the player's own client's 0x87f and
-/// 0x880, the news to its viewers and the states' timers.
+/// 0x880, the news to its viewers and the states' timers, each started for the time left to
+/// its control's end at `now`.
 fn control_carried(
   entered entered: unit_state.State,
+  now now: Now,
   taken taken: #(player_control.State, List(player_control.Effect)),
 ) -> #(unit_state.State, List(Out)) {
   let #(controls, effects) = taken
@@ -582,8 +591,11 @@ fn control_carried(
             instance_id:,
           ))
         player_control.ToViewers(news:) -> unit_tell.broadcast(entered:, news:)
-        player_control.StartTimer(timer:, after_ms:) ->
-          out.StartTimer(timer:, after_ms:)
+        player_control.StartTimer(timer:, ends_at_ms:) ->
+          out.StartTimer(
+            timer:,
+            after_ms: int.max(0, ends_at_ms - now.monotonic_ms),
+          )
         player_control.CancelTimer(timer:) -> out.CancelTimer(timer:)
       }
     }),

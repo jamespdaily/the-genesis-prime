@@ -21,7 +21,9 @@
 ////   number them: `strike.controls_told` for the states on the creatures a player's strikes
 ////   select, `cast.restrictions_told` for the states on the caster itself, and
 ////   `creature_fight.State.controls_told` for the states a creature's strikes put on players.
-////   Each counts the states of one caster, whose unit id is the other half of the id.
+////   The first two number the states of different units, a creature's and the caster's own,
+////   so a player's two counts never meet on one unit; the third numbers the states a creature
+////   puts on players, and its ids are made from that creature's unit id.
 
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/cc_states

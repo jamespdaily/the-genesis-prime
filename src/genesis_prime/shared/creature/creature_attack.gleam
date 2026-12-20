@@ -170,7 +170,8 @@ pub type StateRefusal {
   /// The row's delayTime is above 0: the client never applies a state whose go effect has a
   /// delay (`opcode.0x87f.effect_delay`).
   StateDelayed(delay_ms: Int)
-  /// The row's durationTime is 0: the client's treatment of it is not read.
+  /// The row's durationTime is 0: the client holds the state until the server ends it, and
+  /// the server has not chosen when a creature's state of this kind ends.
   StateWithoutDuration
   /// The state is Tether (19) or PositionSwitch (20): no client rule for it is read.
   StateNotRead(state: Int)
@@ -476,13 +477,15 @@ fn only_damage_and_delay(
   })
 }
 
-/// The crowd-control state rows of the spell's effects that name the go `go`, as the strike
-/// of that go carries them: a row aimed at a foe, with no delay, no prerequisite and a
-/// duration, of a state the client's rules are read for. The first row the load does not
-/// carry is the refusal (`StateRowRefused`). Not yet decided: it reads none, so no strike
-/// carries a state.
+/// The crowd-control state rows of the spell's effects, of every type (the grouped rows of
+/// `spell_plan.effects_by_spell`, which the load builds once as it builds `damage_effects`),
+/// that name the go `go`, as the strike of that go carries them: a row aimed at a foe, with no
+/// delay, no prerequisite and a duration, of a state the client's rules are read for. The
+/// first row the load does not carry is the refusal (`StateRowRefused`). Not decided: it
+/// reads none, so no strike carries a state.
 pub fn states_named(
-  effects _effects: List(Spell4Effects),
+  tables _tables: table_store.Tables,
+  spell4_id _spell4_id: Int,
   go _go: Int,
 ) -> Result(List(creature_combat.GoState), Unevaluated) {
   Ok([])
@@ -961,7 +964,7 @@ fn state_refusal_sentence(why why: StateRefusal) -> String {
       <> int.to_string(delay_ms)
       <> " ms, and the client never applies a state whose go effect has a delay"
     StateWithoutDuration ->
-      "its durationTime is 0, which the client's rule is not read for"
+      "its durationTime is 0: the client holds such a state until the server ends it (Spell4Effects.effectType.4.zero_duration), and the server has not chosen when a creature's state of this kind ends"
     StateNotRead(state:) ->
       "its state, " <> int.to_string(state) <> ", has no client rule read"
     MoveAimedAtCaster -> "it is a forced move aimed at the caster"
