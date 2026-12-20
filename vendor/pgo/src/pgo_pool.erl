@@ -117,16 +117,17 @@ normalize_pool_config(PoolConfig) ->
 %%   does not change it.
 %% - A crash whose failing call is a function of the handshake
 %%   (`pgo_handler:setup_authenticate_password`, `pgo_scram:get_client_final`) prints that
-%%   function's arguments, which hold the password itself. Only a `function_clause` or `badarg`
-%%   error prints arguments, and no recorded crash shows one.
-%% - `pgo:start_pool` (`pgo_sup:start_child`) hands the settings on as given, so the password is
-%%   held as a function only in a pool started by `start_link/2`, which is how pog starts it.
+%%   function's arguments, which hold the password itself, when its error prints them (a
+%%   `function_clause` or `badarg`) or carries a value in its reason. No recorded crash shows
+%%   one. The one such error found, the password the scram check refuses, is changed in
+%%   `pgo_sasl_prep_profile.erl`.
+%% - `pgo:start_pool` goes through `pgo_sup`, which starts the pool by `start_link/2`, so the
+%%   pool holds the password as a function; the raw settings stay in `pgo_sup`'s child
+%%   arguments, which its report prints.
 normalize_pool_config_value(password, V) when is_function(V, 0) ->
     V;
-normalize_pool_config_value(password, V) when is_binary(V) ->
-    held(binary_to_list(V));
 normalize_pool_config_value(password, V) ->
-    held(V);
+    held(normalize_pool_config_value(value, V));
 normalize_pool_config_value(_, V) when is_binary(V) ->
     binary_to_list(V);
 normalize_pool_config_value(_, V) ->

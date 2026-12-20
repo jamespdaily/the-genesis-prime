@@ -1,6 +1,6 @@
 name = "pgo"
 version = "0.20.0"
-description = "pgo 0.20.0 from erleans/pgo, the Postgres client under pog, changed in pgo_pool.erl and pgo_connection.erl so the pool drops the connections Postgres ended, and in pgo_pool.erl and pgo_handler.erl so the pool holds the password as a function that returns it; each changed place is marked CHANGED."
+description = "pgo 0.20.0 from erleans/pgo, the Postgres client under pog, changed in pgo_pool.erl and pgo_connection.erl so the pool drops the connections Postgres ended, and in pgo_pool.erl and pgo_handler.erl so the pool holds the password as a function that returns it, and in pgo_sasl_prep_profile.erl so the error of a password the scram check refuses does not hold it; each changed place is marked CHANGED."
 licences = ["Apache-2.0"]
 repository = { type = "github", user = "erleans", repo = "pgo" }
 

@@ -19,6 +19,7 @@
 //// `pgo_password_log_ffi.erl`, each external with its exact type here.
 
 import gleam/erlang/process.{type Pid}
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -27,6 +28,7 @@ import root/ask_support
 import support/database_support
 import support/event_wait
 import tools/log_capture
+import tools/open_wait
 import tools/owned_test
 
 /// How a connection of the pool crashes: killed by a message it has no clause for, or by a
@@ -178,7 +180,12 @@ pub fn a_connection_answers_a_password_request_with_the_password_it_was_given_te
       |> pog.pool_size(1)
       |> pog.password(password)
       |> started
-    case first_verdict(port) {
+    let verdict =
+      open_wait.named(
+        "the verdict of the stand-in server at port " <> int.to_string(port),
+        fn() { first_verdict(port) },
+      )
+    case verdict {
       Verified -> Nil
       Wrong(answer:) ->
         panic as { "the answer is wrong, " <> reason <> ": " <> answer }
@@ -229,7 +236,7 @@ fn logged_forms_of_a_crash(how: Crash, password: String) -> List(String) {
 
 /// Reads log lines until each report of a crash is among them, each naming `crashed` (the
 /// crashed process, or its reason), and returns every line read. A report that does not come
-/// ends the test with what it waited for.
+/// ends the test, by its deadline, with what it waited for.
 fn lines_until_crash_reported(
   lines: process.Subject(#(String, String, List(#(String, String)))),
   crashed: String,
@@ -243,18 +250,11 @@ fn lines_until_crash_reported(
     })
   case reported {
     True -> read
-    False ->
-      case process.receive(lines, 10_000) {
-        Ok(#(_level, text, _metadata)) ->
-          lines_until_crash_reported(lines, crashed, [text, ..read])
-        Error(Nil) ->
-          panic as {
-            "no more log lines in 10 s, and the reports of the crash naming "
-            <> crashed
-            <> " are not all in: "
-            <> string.join(crash_labels(), ", ")
-          }
-      }
+    False -> {
+      let #(_level, text, _metadata) =
+        open_wait.received(lines, "the reports of the crash naming " <> crashed)
+      lines_until_crash_reported(lines, crashed, [text, ..read])
+    }
   }
 }
 
