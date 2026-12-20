@@ -50,6 +50,9 @@ pub fn writes_into(folder folder: String, writer writer: Pid) -> Nil {
   add_writer(folder, writer)
 }
 
+// The three externals below keep the registry in an ETS table that outlives every test process,
+// since the folder's guardian reads it after the test that registered a writer has ended.
+// No Gleam package covers it: `gleam_stdlib` and `gleam_erlang` hold no ETS table.
 @external(erlang, "recording_support_ffi", "add_writer")
 fn add_writer(folder: String, writer: Pid) -> Nil
 
