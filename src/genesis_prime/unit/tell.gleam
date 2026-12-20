@@ -15,6 +15,7 @@ import genesis_prime/unit/exchange.{
   TellMap, TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased,
   TellSay, TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
+import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
 /// The tell of `news` about the unit's own unit, which the map relays to each player whose
@@ -63,10 +64,10 @@ pub fn creature(
   ))
 }
 
-/// The request that tells the run of the unit's map `told`: the one way a unit's tell to the
-/// map becomes a request (genesis_prime/unit/out `TellMap`).
-pub fn to_the_map(told told: map_message.Told) -> Request {
-  AskGame(TellMap(told:))
+/// What the unit does to tell the run of its map `told`: the one way a tell of the unit
+/// becomes an `Out` (genesis_prime/unit/out `TellMap`), whatever the tell is.
+pub fn to_the_map(told told: map_message.Told) -> Out {
+  out.TellMap(request: AskGame(TellMap(told:)))
 }
 
 /// The tell a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
