@@ -67,6 +67,7 @@ fn suit_row(
     condition:,
     tag: spend.always,
     armor: option.None,
+    factor: option.None,
   )
 }
 

@@ -328,6 +328,7 @@ pub fn a_delayed_throw_is_cancelled_with_its_cast_node_test() -> Nil {
       condition: Always,
       tag: spend.always,
       armor: None,
+      factor: None,
     )
   let creatures = [hit(unit_id: 21, life: 3)]
   let holding = fn(delay_ms) {

@@ -482,7 +482,7 @@ fn spell_effects() -> EngineDeclaration {
       ),
       Missing(
         type_number: 11,
-        reason: "rows aimed at another player, which the cast applies to creatures only; rows behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses; rows with a parameter that has a factor, which the plan refuses (`ParameterNotRead`) because no rule reads a stat modifier's parameter factors into its amount (the work that builds that reading closes this gap)",
+        reason: "rows aimed at another player, which the cast applies to creatures only; rows behind an apply prerequisite whose conditions the plan cannot check, which the plan refuses; rows with a factor on a parameter that names the weapon or a unit's vital, or with a factor and a multiplier of 0, which the plan refuses (`ParameterNotRead`, `ModifierFactorOnZeroMultiplier`) because the client does not say what those add to the amount",
         fact_key: "Spell4Effects.effectType.11",
       ),
       Missing(

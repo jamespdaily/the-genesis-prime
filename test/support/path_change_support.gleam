@@ -19,6 +19,7 @@ import genesis_prime/data/message/path_current_episode
 import genesis_prime/data/message/path_episode_progress
 import genesis_prime/data/message/player_path.{PlayerPath}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now, Now}
@@ -292,10 +293,10 @@ pub fn pressed_for(
 pub fn told_hidden(outs outs: List(unit_out.Out)) -> List(List(Int)) {
   list.filter_map(outs, fn(out) {
     case out {
-      unit_out.TellMap(request: connection_exchange.AskGame(exchange.TellVisibilityChanged(
+      unit_out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told: map_message.VisibilityChanged(
         hidden:,
         ..,
-      ))) ->
+      )))) ->
         Ok(list.sort(
           list.map(set.to_list(hidden), fn(each) { each.value }),
           int.compare,

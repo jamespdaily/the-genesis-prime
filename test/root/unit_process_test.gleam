@@ -37,6 +37,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/character_address
 import genesis_prime/shared/player/departures
@@ -58,6 +59,7 @@ import genesis_prime/unit/stage
 import genesis_prime/unit/start.{type UnitLaunch, UnitLaunch}
 import genesis_prime/unit/supervisor as unit_supervisor
 import genesis_prime/unit/take
+import genesis_prime/unit/tell as unit_tell
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/atom
 import gleam/erlang/process.{type Subject}
@@ -68,6 +70,7 @@ import gleam/otp/static_supervisor as supervisor
 import gleam/otp/system
 import gleam/result
 import gleam/set
+import map/map_support
 import root/ask_support
 import root/unit_take_support
 import simplifile
@@ -78,6 +81,8 @@ import support/driven_time
 import support/event_wait
 import support/game_connection_support
 import support/mailbox_support
+import support/map_player_support
+import support/place_support
 import support/recording_support
 import tools/log_capture
 import tools/open_wait
@@ -755,7 +760,7 @@ fn the_sprint_start_reaches_the_map(
 ) -> Nil {
   list.each([1, 2, 3], fn(_) {
     let #(_, told) = process.receive_forever(sink)
-    let assert mail.ToMap(message: map_message.PlayerBroadcast(..)) = told
+    let assert mail.ToMap(told: map_message.PlayerBroadcast(..)) = told
       as "the unit's own sprint cast follows the burst, told to the map"
     Nil
   })
@@ -979,7 +984,7 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
   let address = launch().placement.address
   assert list.filter_map(sends(effects:), fn(sent) {
       case sent.1 {
-        mail.ToMap(message:) -> Ok(message)
+        mail.ToMap(told:) -> Ok(told)
         mail.ToLink(..) | mail.ToCharacter(..) | mail.ToUnit(..) -> Error(Nil)
       }
     })
@@ -1975,4 +1980,95 @@ pub fn a_killed_map_run_gives_its_unit_map_lost_with_no_wait_test() -> Nil {
       what: "the unit to stop after its last message",
     )
   Nil
+}
+
+/// Each of the thirteen tells a player's unit makes of itself leaves it as the one send to the
+/// run of its map, the map's `Told` unchanged, field for field, whichever tell it is.
+pub fn every_player_tell_leaves_the_unit_as_one_send_to_the_map_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_take_support.entered()
+  let from = unit.address
+  let other = map_support.address_for(incarnation: 1, number: 2, rank: 8)
+  let news =
+    unit_news.PeerNews(unit_id: 4, news: unit_news.Stealth(stealthed: True))
+  let rows = [
+    #(
+      "Moved",
+      map_message.Moved(
+        unit: from,
+        place: place_support.live_character_place(),
+        seq: 3,
+      ),
+    ),
+    #("Ready", map_message.Ready(unit: from, seq: 3)),
+    #("StealthChanged", map_message.StealthChanged(unit: from, stealthed: True)),
+    #("LifeChanged", map_message.LifeChanged(unit: from, alive: False)),
+    #(
+      "VisibilityChanged",
+      map_message.VisibilityChanged(unit: from, hidden: set.new()),
+    ),
+    #("Released", map_message.Released(unit_id: 6)),
+    #(
+      "TellCreature",
+      map_message.TellCreature(
+        from:,
+        unit_id: 12,
+        life: 2,
+        payload: map_message.ControlsEnd(cast_id: 9),
+      ),
+    ),
+    #("PlayerBroadcast", map_message.PlayerBroadcast(from:, news:)),
+    #(
+      "PlayerSnapshot",
+      map_message.PlayerSnapshot(
+        by: from,
+        viewer: other,
+        generation: generation.first(),
+        burst: [news],
+      ),
+    ),
+    #(
+      "TellLanding",
+      map_message.TellLanding(
+        from:,
+        to: other,
+        landing: map_message.CastWent(change: player_change.PlayerCastWent(
+          from:,
+          cast_id: 5,
+        )),
+      ),
+    ),
+    #(
+      "Say",
+      map_message.Say(
+        from:,
+        said: map_player_support.said_by(connection: 7, text: "hello"),
+      ),
+    ),
+    #("ClaimChair", map_message.ClaimChair(unit: from, chair_unit_id: 11)),
+    #("ReleaseChair", map_message.ReleaseChair(unit: from, chair_unit_id: 11)),
+  ]
+  assert list.length(rows) == 13
+    as "one row for each tell a player's unit makes"
+  list.each(rows, fn(row) {
+    assert sends(
+        effects: unit_process.effects_of(
+          unit:,
+          link:,
+          stamp: world_entry_support.now(),
+          burst: False,
+          held: [],
+          outs: [unit_tell.to_the_map(told: row.1)],
+        ),
+      )
+      == [
+        #(
+          Map(map: unit.map, incarnation: unit.incarnation),
+          mail.ToMap(told: row.1),
+        ),
+      ]
+      as {
+        row.0 <> ": one send to the unit's map run, the tell field for field"
+      }
+  })
 }

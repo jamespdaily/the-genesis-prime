@@ -287,6 +287,7 @@ fn split_modifier_spell() -> Spell {
       condition: spell_plan.Always,
       tag: spend.always,
       armor: None,
+      factor: None,
     )
   }
   support.with_effects(

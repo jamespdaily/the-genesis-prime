@@ -41,6 +41,7 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{type Spell4EffectsId}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -670,6 +671,7 @@ fn modifier_armed(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect), Option(PlayerAddress)) {
   let source = unit_properties.Source(cast_id:, effect_id: row.effect_id)
+  let row = factored(row:, caster:, passed_in:)
   case row.change {
     spell_plan.StruckChange(modifier:, ..) ->
       case player {
@@ -774,6 +776,44 @@ fn modifier_armed(
             change: HeldChange(pool),
           ))
       }
+    }
+  }
+}
+
+/// The row with the amount of its factor added to its change's flat amount, worked out at the
+/// go from the caster as it stood before the go's own effects, as an absorb pool is (the
+/// passed-in value is the cast's own when it has one). The amount is held as a 32-bit float,
+/// not rounded or clamped (the server's choice; `Spell4Effects.effectType.11.change`).
+fn factored(
+  row row: spell_plan.PropertyModifier,
+  caster caster: Caster,
+  passed_in passed_in: Option(Float),
+) -> spell_plan.PropertyModifier {
+  case row.factor {
+    None -> row
+    Some(factor) -> {
+      let amount =
+        damage.modifier_value(
+          factor:,
+          caster: cast_heal.on_caster_of(caster:, passed_in:),
+        )
+      let with_amount = fn(modifier) {
+        case modifier {
+          unit_properties.Change(flat:, ..) ->
+            unit_properties.Change(
+              ..modifier,
+              flat: float32.sum(left: flat, right: amount),
+            )
+          unit_properties.Conversion(..) -> modifier
+        }
+      }
+      spell_plan.PropertyModifier(..row, change: case row.change {
+        spell_plan.PropertyChange(modifier:) ->
+          spell_plan.PropertyChange(with_amount(modifier))
+        spell_plan.StruckChange(modifier:, aim:) ->
+          spell_plan.StruckChange(modifier: with_amount(modifier), aim:)
+        spell_plan.LookChange(..) | spell_plan.AbsorbChange(..) -> row.change
+      })
     }
   }
 }

@@ -167,6 +167,7 @@ pub fn a_databits02_display_is_a_timed_look_change_in_its_item_types_slot_test()
       condition: Always,
       tag: spend.AtLeast(value: 2),
       armor: None,
+      factor: None,
     ))
 }
 

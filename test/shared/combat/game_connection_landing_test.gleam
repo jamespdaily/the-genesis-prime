@@ -127,11 +127,13 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
   assert list.first(rule_support.effects_of(taken))
     == Ok(
       support.map_tell(
-        connection_exchange.AskGame(exchange.TellLanding(
-          unit: support.own_address(),
-          to: map_support.address(number: 3),
-          landing: map_message.HealAnswer(answered:),
-        )),
+        connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.TellLanding(
+            from: support.own_address(),
+            to: map_support.address(number: 3),
+            landing: map_message.HealAnswer(answered:),
+          )),
+        ),
       ),
     )
     as "the answer is the first effect, before the player's own news, as a creature's is"

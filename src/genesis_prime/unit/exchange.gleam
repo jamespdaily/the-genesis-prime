@@ -7,11 +7,8 @@
 //// `MessageModule`).
 
 import genesis_prime/character/message as character_message
-import genesis_prime/data/table/id.{type PrerequisiteId}
-import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/map/message.{type Inbound, type Landing} as map_message
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/account_session
-import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange
@@ -30,7 +27,6 @@ import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/unit/message.{type HostTold}
-import gleam/set.{type Set}
 
 /// What a connection rule asks, by the process asked: the platform's asks and the game's
 /// (`GameAsk`).
@@ -58,80 +54,17 @@ pub type GameAsk {
   /// (genesis_prime/platform/socket/registry `find_named`): the character's lookup of another
   /// character's online state. The directory answers it at once, with no process asked.
   AskPresence(folded_name: String)
-  /// What a `Tell` effect sends the run of a map (genesis_prime/platform/step/step): that the
-  /// player of the unit `unit` moved to `place`, the connection's move `seq`
-  /// (genesis_prime/map/map `Moved`), for the map to decide who sees whom
-  /// and whose ring the player stands in. A tell of a join or a leave cannot be
-  /// built. It is never asked: the directory answers an ask of it as no process
-  /// running.
-  TellMoved(unit: UnitAddress, place: Place, seq: Int)
-  /// What a `Tell` effect sends the run of a map: the player of `unit` is
-  /// ready, its client's first 0xF2 of the stay (genesis_prime/map/map
-  /// `Ready`) with the connection's move sequence number, so a creature may fight
-  /// it. Never asked.
-  TellReady(unit: UnitAddress, seq: Int)
-  /// What a `Tell` effect sends the run of a map: the player of `unit` entered
-  /// or left stealth, as its cast rule decided (genesis_prime/map/map
-  /// `StealthChanged`), so a creature's ring holds only a player that is not
-  /// stealthed. Told only on a change, once per change, after the player's own
-  /// 0x8f5 and the viewers' news; never asked.
-  TellStealthChanged(unit: UnitAddress, stealthed: Bool)
-  /// What a `Tell` effect sends the run of a map: the player of `unit` died or
-  /// woke where its body lies, as its life rule decided (genesis_prime/map/map
-  /// `LifeChanged`), so the map keeps a dead player out of every creature's ring and
-  /// tells the creatures it sees `PlayerDied`. Told only on a change, once per change,
-  /// before the death's `StealthChanged` and after a waking's frames and news; never asked.
-  TellLifeChanged(unit: UnitAddress, alive: Bool)
-  /// What a `Tell` effect sends the run of a map: the visibility prerequisites that
-  /// fail for the player of `unit` now, as its connection worked them out
-  /// (genesis_prime/map/map `VisibilityChanged`, genesis_prime/shared/quest/visibility),
-  /// so the map shows the player a unit with a prerequisite only while it does not
-  /// fail. Told only when the set changed, once per change, after the step's own
-  /// frames; never asked.
-  TellVisibilityChanged(unit: UnitAddress, hidden: Set(PrerequisiteId))
-  /// What a `Tell` effect sends the run of a map: a use of the unit `unit_id` by a
-  /// player counted a unit new to an objective that counts each unit once
-  /// (genesis_prime/map/map `Released`, genesis_prime/character/quest/objective
-  /// `ReleaseUnit`), so the map takes the unit out of every player's sight
-  /// until the release time has passed. Told once per such use, after the
-  /// use's own frames; never asked.
-  TellReleased(unit_id: Int)
-  /// What a `Tell` effect sends the run of a map: the player of `unit` asks to sit in the chair
-  /// `chair_unit_id` (genesis_prime/map/map `ClaimChair`). The map answers the unit with a
-  /// `ChairClaimed` or a `ChairRefused` notice. Never asked.
-  TellClaimChair(unit: UnitAddress, chair_unit_id: Int)
-  /// What a `Tell` effect sends the run of a map: the player of `unit` leaves the chair
-  /// `chair_unit_id` (genesis_prime/map/map `ReleaseChair`). Never asked.
-  TellReleaseChair(unit: UnitAddress, chair_unit_id: Int)
+  /// What a `Tell` effect sends the run of a map: one of the map's tells (genesis_prime/map/message
+  /// `Told`), which holds no join, leave, summon or look, so no ask can be built from it. The map
+  /// admits it by its own checks and relays it in the order the unit told it. Never asked: the
+  /// directory answers an ask of it as no process running.
+  TellMap(told: map_message.Told)
   /// What a `Tell` effect sends the connection of a player who sees this one
   /// (genesis_prime/platform/step/step `Unit`, the viewer's address): a chunk of this player's move,
   /// stamped with the generation of the relation, which the mover's copy of
   /// its viewers holds (genesis_prime/shared/unit/move_stamp). The only message of a player's
   /// move: no map carries one. Never asked, and never told to a map.
   TellMove(move: move_stamp.Move)
-  /// What a `Tell` effect sends the run of a map: news of the player's own unit, for the
-  /// map to relay to each viewer whose relation relays (genesis_prime/map/map
-  /// `PlayerBroadcast`), the player being the unit `unit`. Never asked.
-  TellBroadcast(unit: UnitAddress, news: PeerNews)
-  /// What a `Tell` effect sends the run of a map: the player's snapshot of the sight
-  /// `generation` that `viewer` has of it, built when it took the map's `SeenBy` of that
-  /// generation (genesis_prime/map/map `PlayerSnapshot`), for the map to relay when
-  /// the pair awaits it. Never asked.
-  TellSnapshot(
-    unit: UnitAddress,
-    viewer: UnitAddress,
-    generation: Generation,
-    burst: List(PeerNews),
-  )
-  /// What a `Tell` effect sends the run of a map: what the player's cast lands on the
-  /// unit `to`, or its answer to one
-  /// (genesis_prime/map/map `TellLanding`), for the map to admit by the kind's
-  /// checks and deliver. Never asked.
-  TellLanding(unit: UnitAddress, to: UnitAddress, landing: Landing)
-  /// What a `Tell` effect sends the run of a map: a local chat line of the player, for
-  /// the map to relay to each viewer whose relation relays (genesis_prime/map/map
-  /// `Say`). Never asked.
-  TellSay(unit: UnitAddress, said: ChatSaid)
   /// What a `Tell` effect sends the connection of another player, or every
   /// connection of a zone channel, or the connection that holds a character's
   /// name (genesis_prime/platform/step/step `Connection`, `ZoneChannel`, `CharacterNamed`): a
@@ -142,12 +75,6 @@ pub type GameAsk {
   /// character's name: a friend invite or a reply to one (genesis_prime/shared/friendship/friend_tell).
   /// Never asked, and never told to a map.
   TellFriend(tell: FriendTell)
-  /// What a `Tell` effect sends the run of a map (genesis_prime/platform/step/step `Map`): the player
-  /// of the unit `from` tells the creature `unit_id` of life `life`
-  /// `payload`, a strike, a move, an answer or an effect of its casts
-  /// (genesis_prime/map/map `TellCreature`), for the map to admit by the
-  /// creature's state and the payload's kind and send the creature. Never asked.
-  TellCreature(from: UnitAddress, unit_id: Int, life: Int, payload: Inbound)
   /// What a `Tell` effect sends the unit of the connection's own player, which is a process
   /// of its own: the link's, the character's or the decoded client message it takes
   /// (genesis_prime/unit/message `HostTold`), with the time `stamp` of the input the rule was

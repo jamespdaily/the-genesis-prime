@@ -279,6 +279,7 @@ pub fn the_amount_reads_the_caster_as_it_stood_before_the_gos_own_effects_test()
       condition: Always,
       tag: spend.always,
       armor: None,
+      factor: None,
     )
   let plans =
     support.plans_of([

@@ -72,14 +72,14 @@ pub fn struck(
       #(life, effects)
     })
   let answer =
-    out.TellMap(unit_tell.landing(
+    unit_tell.landing(
       entered:,
       to: strike.from,
       landing: map_message.HealAnswer(answered: strike_tell.PlayerAnswered(
         key: strike.key,
         outcome:,
       )),
-    ))
+    )
   #(entered, [answer, ..news])
 }
 
@@ -234,10 +234,10 @@ fn cast_went(
           now_ms: now.monotonic_ms,
         )
       [
-        out.TellMap(unit_tell.broadcast(
+        unit_tell.broadcast(
           entered:,
           news: unit_news.HeldCastStarted(start:, go:),
-        )),
+        ),
       ]
     }
     Error(Nil) -> []
@@ -295,16 +295,14 @@ pub fn events_told(
       list.filter(events, fn(event) { list.contains(triggers, event.trigger) })
     case dict.get(entered.viewers, caster), waited_for {
       Ok(_), [_, ..] ->
-        Ok(
-          out.TellMap(unit_tell.landing(
-            entered:,
-            to: caster,
-            landing: map_message.AllyEvent(event: strike_tell.PlayerEvent(
-              unit_id: entered.unit_id,
-              events: waited_for,
-            )),
+        Ok(unit_tell.landing(
+          entered:,
+          to: caster,
+          landing: map_message.AllyEvent(event: strike_tell.PlayerEvent(
+            unit_id: entered.unit_id,
+            events: waited_for,
           )),
-        )
+        ))
       Ok(_), [] | Error(Nil), _ -> Error(Nil)
     }
   })
@@ -362,10 +360,7 @@ fn viewers_told_ended(
   list.map(
     held_changes.casts_left(held: entered.held, released: sources),
     fn(cast_id) {
-      out.TellMap(unit_tell.broadcast(
-        entered:,
-        news: unit_news.HeldCastEnded(cast_id:),
-      ))
+      unit_tell.broadcast(entered:, news: unit_news.HeldCastEnded(cast_id:))
     },
   )
 }

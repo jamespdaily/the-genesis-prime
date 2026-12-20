@@ -598,6 +598,7 @@ pub fn heal_and_modifier_behind_target_gate_reach_only_passing_units_test() -> N
       )),
       tag: spend.always,
       armor: None,
+      factor: None,
     )
   let spell =
     support.with_effects(

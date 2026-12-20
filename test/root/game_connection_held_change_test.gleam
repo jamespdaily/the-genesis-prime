@@ -70,7 +70,7 @@ import genesis_prime/shared/unit/unit_news.{
 }
 import genesis_prime/shared/unit/unit_properties.{type Source, Change, Source}
 import genesis_prime/unit/exchange.{
-  type Answer, type Message, type Request, TellBroadcast,
+  type Answer, type Message, type Request, TellMap,
 }
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/sight/held_changes
@@ -317,7 +317,7 @@ fn tells_but_news(
   list.flat_map(steps, support.tells)
   |> list.filter(fn(told) {
     case told.1 {
-      AskGame(TellBroadcast(..)) -> False
+      AskGame(TellMap(told: map_message.PlayerBroadcast(..))) -> False
       _ -> True
     }
   })
@@ -1648,10 +1648,10 @@ fn tells_a_held_cast_ended(
 ) -> Bool {
   case effect {
     OwnEffect(step.Tell(
-      request: connection_exchange.AskGame(exchange.TellBroadcast(
+      request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
         news: unit_news.PeerNews(news: HeldCastEnded(..), ..),
         ..,
-      )),
+      ))),
       ..,
     )) -> True
     _ -> False
@@ -1958,11 +1958,11 @@ fn events_told(
     case told {
       #(
         _,
-        connection_exchange.AskGame(exchange.TellLanding(
+        connection_exchange.AskGame(exchange.TellMap(told: map_message.TellLanding(
           to:,
           landing: map_message.AllyEvent(event:),
           ..,
-        )),
+        ))),
       ) -> Ok(#(unit_address.number(address: to), event))
       _ -> Error(Nil)
     }
@@ -2221,10 +2221,10 @@ pub fn a_creatures_blow_on_a_player_tells_each_caster_among_its_viewers_the_even
     list.filter(rule_support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: connection_exchange.AskGame(exchange.TellLanding(
+          request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellLanding(
             landing: map_message.AllyEvent(..),
             ..,
-          )),
+          ))),
           ..,
         )) -> False
         _ -> True
