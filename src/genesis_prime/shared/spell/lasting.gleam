@@ -50,11 +50,14 @@
 ////   for all casters, a type 1 group one set for each caster; a new cast at the cap takes
 ////   the oldest off the unit with 0x811, as a removal does, and a cast of lower
 ////   `Spell4.stackPriority` than a cast of its group on the unit is refused with the cast
-////   result 148 or 149. A cap of 0 keeps one cast per spell and caster. The client reads the
+////   result 148 or 149. A cap of 0 keeps one cast per spell and caster, a guess (the fact says
+////   a cap of 0 sets no limit): so group 2124, of type 0 with cap 0, counts for each caster.
+////   No process applies this rule: the casts' processes apply `stack_pushed_off`, which counts
+////   only the caster's own casts for every type and reads no priority. The client reads the
 ////   group only at load and in tooltips, and the rows give the cap but no rule for a cast at
 ////   it (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`, `.stackTypeEnum`).
 ////   Guesses: a cast of equal priority replaces; a tie between the caster's own and another
-////   caster's strongest cast names the caster's own. Gaps: the types 2, 3, 5 and 6 count for
+////   caster's strongest cast names the caster's own. Gaps: the types 2 to 6 count for
 ////   each caster like type 1, their meaning being open, and the cast result 147 of a
 ////   replaced cast is not sent to the player.
 //// - **A cast left with no node** gets the finish 0x7fe after its 0x811 when its
@@ -359,7 +362,8 @@ pub type StackType {
 /// by its type), whose casts it counts together and the spell's rank in it
 /// (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`, `.stackTypeEnum`,
 /// `Spell4.stackPriority`). A spell with no group has group 0, cap 0 and `PerCaster`. A cap of 0
-/// keeps one cast per spell and caster.
+/// keeps one cast per spell and caster, a guess (the fact says a cap of 0 sets no limit),
+/// whatever the type: group 2124, of type 0 with cap 0, counts for each caster.
 pub type Stack {
   Stack(group_id: Int, cap: Int, kind: StackType, priority: Int)
 }
@@ -615,7 +619,8 @@ pub type StackVerdict {
 ///   room leaves; under the cap it lands.
 /// A cast of equal priority replaces (a guess, marked: the rows give no rule for a tie), and a
 /// tie between the caster's own and another's strongest cast names the caster's own (a guess).
-/// Gaps: the types 2, 3, 5 and 6 count for each caster like type 1, their meaning being
+/// A cap of 0 keeps one cast per spell and caster, also for a type 0 group (group 2124), a
+/// guess. Gaps: the types 2 to 6 count for each caster like type 1, their meaning being
 /// open; and the replaced cast's result 147 is not sent to the player.
 pub fn stack_verdict(
   casts casts: List(CasterCast),
