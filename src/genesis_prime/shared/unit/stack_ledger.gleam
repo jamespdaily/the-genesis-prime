@@ -48,7 +48,15 @@
 //// (bezgelor's `auras.ex` `add_application` is the lead).
 
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/shared/combat/strike_tell.{type StackAnswer, type StackTell}
+import genesis_prime/shared/combat/strike_tell.{
+  type StackAnswer, type StackTell, Declined, Lodged, StackTell,
+}
+import genesis_prime/shared/spell/lasting.{CasterCast, Lands, Refreshes, Refused}
+import genesis_prime/shared/unit/unit_casts.{EndsAt, UntilRemoved}
+
+import gleam/int
+import gleam/list
+import gleam/result
 
 /// The lasting casts of every caster on one creature, oldest first: each is the caster's unit
 /// address, which a push-off is told to, with the cast as the caster told it. Made by `new`,
@@ -80,33 +88,151 @@ pub fn new() -> Ledger {
 /// Calls `lasting.stack_verdict`; the cast of a caster already lodged under its cast id takes the
 /// later end time and keeps its start, answers `Lodged` and pushes nothing.
 pub fn lodge(
-  ledger _ledger: Ledger,
-  caster _caster: UnitAddress,
-  stack _stack: StackTell,
-  now_ms _now_ms: Int,
+  ledger ledger: Ledger,
+  caster caster: UnitAddress,
+  stack tell: StackTell,
+  now_ms now_ms: Int,
 ) -> Lodging {
-  // Stub: the step that builds the ledger fills it.
-  panic as "the creature's stack ledger is not built"
+  let Ledger(entries:) = counted_at(ledger, now_ms)
+  case list.any(entries, is_cast(_, caster, tell.cast.cast_id)) {
+    True ->
+      Lodging(
+        ledger: Ledger(
+          entries: list.map(entries, fn(entry) {
+            case is_cast(entry, caster, tell.cast.cast_id) {
+              True -> #(
+                entry.0,
+                StackTell(..entry.1, ends: later(entry.1.ends, tell.ends)),
+              )
+              False -> entry
+            }
+          }),
+        ),
+        answer: Lodged,
+        pushed: [],
+      )
+    False -> {
+      let casts =
+        list.map(entries, fn(entry) {
+          CasterCast(
+            caster: unit_address.number(entry.0),
+            cast: { entry.1 }.cast,
+          )
+        })
+      let verdict =
+        lasting.stack_verdict(
+          casts:,
+          caster: unit_address.number(caster),
+          spell4_id: tell.cast.spell4_id,
+          stack: tell.cast.stack,
+        )
+      case verdict {
+        Lands ->
+          Lodging(
+            ledger: Ledger(entries: list.append(entries, [#(caster, tell)])),
+            answer: Lodged,
+            pushed: [],
+          )
+        Refreshes(pushed_off:) -> {
+          let pushed_ids =
+            list.map(pushed_off, fn(held) { #(held.caster, held.cast.cast_id) })
+          let kept =
+            list.filter(entries, fn(entry) {
+              !list.contains(pushed_ids, #(
+                unit_address.number(entry.0),
+                { entry.1 }.cast.cast_id,
+              ))
+            })
+          Lodging(
+            ledger: Ledger(entries: list.append(kept, [#(caster, tell)])),
+            answer: Lodged,
+            pushed: pushed_casts(entries, pushed_ids),
+          )
+        }
+        Refused(result:) ->
+          Lodging(
+            ledger: Ledger(entries:),
+            answer: Declined(result:),
+            pushed: [],
+          )
+      }
+    }
+  }
 }
 
 /// The ledger without the entry of `caster`'s cast `cast_id`: the cast holds no node on the creature,
 /// because its node ended or its go never made one. It drops the entry whether or not the creature
 /// holds a view of the cast. An end for a cast the caster has no entry for changes nothing.
 pub fn view_ended(
-  ledger _ledger: Ledger,
-  caster _caster: UnitAddress,
-  cast_id _cast_id: Int,
+  ledger ledger: Ledger,
+  caster caster: UnitAddress,
+  cast_id cast_id: Int,
 ) -> Ledger {
-  // Stub: the step that builds the ledger fills it.
-  panic as "the creature's stack ledger is not built"
+  Ledger(
+    entries: list.filter(ledger.entries, fn(entry) {
+      !is_cast(entry, caster, cast_id)
+    }),
+  )
 }
 
 /// The ledger after `caster` left: its entries are dropped, except one that outlives its
 /// caster and has an end time, which stays to that time.
 pub fn caster_gone(
-  ledger _ledger: Ledger,
-  caster _caster: UnitAddress,
+  ledger ledger: Ledger,
+  caster caster: UnitAddress,
 ) -> Ledger {
-  // Stub: the step that builds the ledger fills it.
-  panic as "the creature's stack ledger is not built"
+  Ledger(
+    entries: list.filter(ledger.entries, fn(entry) {
+      let #(held_by, tell) = entry
+      held_by != caster || { tell.outlives_caster && tell.ends != UntilRemoved }
+    }),
+  )
+}
+
+fn is_cast(
+  entry: #(UnitAddress, StackTell),
+  caster: UnitAddress,
+  cast_id: Int,
+) {
+  entry.0 == caster && { entry.1 }.cast.cast_id == cast_id
+}
+
+/// The entries whose end time has not come at `now_ms`.
+fn counted_at(ledger: Ledger, now_ms: Int) -> Ledger {
+  Ledger(
+    entries: list.filter(ledger.entries, fn(entry) {
+      case { entry.1 }.ends {
+        EndsAt(ms) -> ms > now_ms
+        UntilRemoved -> True
+      }
+    }),
+  )
+}
+
+fn later(first: unit_casts.EffectEnd, second: unit_casts.EffectEnd) {
+  case first, second {
+    EndsAt(a), EndsAt(b) -> EndsAt(int.max(a, b))
+    _, _ -> UntilRemoved
+  }
+}
+
+/// The replaced casts grouped by caster, in the order the casters' oldest replaced cast comes.
+fn pushed_casts(
+  entries: List(#(UnitAddress, StackTell)),
+  pushed_ids: List(#(Int, Int)),
+) -> List(PushedCast) {
+  pushed_ids
+  |> list.filter_map(fn(id) {
+    list.find(entries, fn(entry) {
+      unit_address.number(entry.0) == id.0 && { entry.1 }.cast.cast_id == id.1
+    })
+    |> result.map(fn(entry) { #(entry.0, id.1) })
+  })
+  |> list.fold([], fn(grouped, pushed) {
+    case list.key_find(grouped, pushed.0) {
+      Ok(ids) -> list.key_set(grouped, pushed.0, list.append(ids, [pushed.1]))
+      Error(Nil) -> list.append(grouped, [#(pushed.0, [pushed.1])])
+    }
+  })
+  |> list.map(fn(grouped) { PushedCast(caster: grouped.0, cast_ids: grouped.1) })
 }
