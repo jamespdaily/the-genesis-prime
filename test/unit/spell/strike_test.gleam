@@ -2271,7 +2271,7 @@ pub fn a_state_aimed_at_the_primary_target_is_told_to_it_alone_test() -> Nil {
   let landed =
     strike_tell.ControlLanded(
       tell: crowd_control_support.gate_stun(instance_id: 28_673),
-      ends_at_ms: 4250,
+      ends_at_ms: lasts.EndsAtMs(ms: 4250),
       interrupted: None,
     )
   let #(_, closed) =

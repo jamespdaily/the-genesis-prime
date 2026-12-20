@@ -20,6 +20,7 @@ import genesis_prime/platform/store/store.{
   Select,
 }
 import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
@@ -341,7 +342,7 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
             life: lasting.EndsAt(ms: 9000),
             effects: [],
             armed_ms: 100,
-            held_until_ms: Some(9000),
+            held_until_ms: Some(lasts.EndsAtMs(ms: 9000)),
             struck: Some(lasting.StruckCreature(life: 3)),
           ),
         ),

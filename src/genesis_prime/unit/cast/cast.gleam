@@ -4474,6 +4474,7 @@ fn nodes_ended(
               cast_id:,
               unit_ids: cast_state.sorted_units(ended),
             )
+          let states = cast_control.until_removed_ended(cast_id:, nodes: ended)
           let #(cast, left) =
             cast_proc.nodes_left(
               cast:,
@@ -4491,6 +4492,7 @@ fn nodes_ended(
               healed,
               modifiers,
               on_units,
+              states,
               left,
             ]),
           )
@@ -4892,7 +4894,12 @@ fn live_ended(
   let #(cast, cancels) = cast_press.stop_pending(cast:, cast_id:)
   let #(cast, ticks) = cast_tick.ticks_all_dropped(cast:, cast_id:)
   let #(cast, ended) =
-    nodes_and_effects_ended(cast:, cast_id:, spell: live.spell)
+    nodes_and_effects_ended(
+      cast:,
+      cast_id:,
+      spell: live.spell,
+      nodes: live.nodes,
+    )
   let #(cast, finished) = case cast_press.open_charge_of(cast:, cast_id:) {
     Some(threshold) ->
       close_threshold(cast:, ability: threshold.ability, now_ms:)
@@ -4908,11 +4915,20 @@ fn nodes_and_effects_ended(
   cast cast: State,
   cast_id cast_id: Int,
   spell spell: Spell,
+  nodes nodes: Dict(Int, lasting.Node),
 ) -> #(State, List(Effect)) {
-  let #(cast, nodes) = cast_tick.cancel_nodes_end(cast:, cast_id:)
+  let #(cast, nodes_end) = cast_tick.cancel_nodes_end(cast:, cast_id:)
   let #(cast, ended) = cast_proc.effects_ended(cast:, cast_id:, spell:)
   let #(cast, on_units) = cast_control.all_units_ended(cast:, cast_id:)
-  #(cast, list.flatten([nodes, ended, on_units]))
+  #(
+    cast,
+    list.flatten([
+      nodes_end,
+      ended,
+      on_units,
+      cast_control.until_removed_ended(cast_id:, nodes: dict.to_list(nodes)),
+    ]),
+  )
 }
 
 /// A lingering cast ends before its nodes' time: its ticks stop, its timers are cancelled,
@@ -4925,7 +4941,12 @@ fn lingering_ended(
   let #(cast, ticks) = cast_tick.ticks_all_dropped(cast:, cast_id:)
   let cast = State(..cast, lingering: dict.delete(cast.lingering, cast_id))
   let #(cast, ended) =
-    nodes_and_effects_ended(cast:, cast_id:, spell: lingering.spell)
+    nodes_and_effects_ended(
+      cast:,
+      cast_id:,
+      spell: lingering.spell,
+      nodes: lingering.nodes,
+    )
   #(
     cast_proc.standing_cleared(cast:, cast_id:),
     list.flatten([
@@ -5260,6 +5281,17 @@ pub fn sprint_ended(
 fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
   let #(cast, aside) = cast_proc.standing_set_aside(cast:)
   let #(aside, fires_dropped) = cast_proc.proc_fires_dropped(aside:)
+  // The live casts' nodes go with their finish; the lingering casts' are told by
+  // `cast_tick.left`.
+  let states =
+    dict.to_list(cast.casts)
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    |> list.flat_map(fn(entry) {
+      cast_control.until_removed_ended(
+        cast_id: entry.0,
+        nodes: dict.to_list({ entry.1 }.nodes),
+      )
+    })
   let #(cast, ended) =
     dict.to_list(cast.casts)
     |> folded_by_cast_id(cast:, step: fn(cast, entry) {
@@ -5287,6 +5319,7 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
     cast_proc.standing_restored(cast:, aside:),
     list.flatten([
       fires_dropped,
+      states,
       ended,
       lingering_finished,
       modifiers_ended,

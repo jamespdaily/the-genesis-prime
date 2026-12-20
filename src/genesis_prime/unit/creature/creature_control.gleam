@@ -25,8 +25,12 @@
 ////   full follows it, worn is clamped; a change is sent as 0x938 (`maximum_changed`).
 //// - **How long** a state is held is the row's delay plus durationTime from the tell's
 ////   arrival, the server's choice (`cc_state.duration_on_creature`).
-//// - **A state ends only by the server's 0x880** when its timer fires (`cc_state.end`,
-////   `cc_state.instance_id`); a death sends none, the client clearing all states (`SetUnitDead`).
+//// - **A state that lasts until removed holds no timer** and ends when the creature is told
+////   its cast's node ended (`ended_by`) or its caster is gone (`caster_gone`): the server's
+////   choice, since the client never ends a state on time.
+//// - **A state ends only by the server's 0x880** when its timer fires or it is told ended
+////   (`cc_state.end`, `cc_state.instance_id`); a death sends none, the client clearing all
+////   states (`SetUnitDead`).
 //// - **A cast pushed off the creature takes its states with it** (`ended_by`): each ends with
 ////   its own 0x880, timer cancelled, the client's node destruction (0x811) ending no state.
 //// - **Knockdown is a stun for a creature**: the same flags; its only difference is a
@@ -65,7 +69,7 @@ pub type Control {
     cast_id: Int,
     instance_id: Int,
     caster: Address,
-    ends_at_ms: Int,
+    ends_at_ms: lasts.Ends,
   )
 }
 
@@ -218,9 +222,9 @@ fn held(state state: State, tell tell: Tell, now_ms now_ms: Int) -> Landing {
   let #(state, held) =
     list.map_fold(over: tell.controls, from: state, with: fn(state, told) {
       let hold_ms = case told.row.lasts {
-        lasts.For(duration_ms:) -> told.row.delay_ms + duration_ms
-        lasts.UntilRemoved ->
-          panic as "the plan drops a control row that lasts until removed (spell_plan.control_of)"
+        lasts.For(duration_ms:) ->
+          lasts.EndsAtMs(ms: now_ms + told.row.delay_ms + duration_ms)
+        lasts.UntilRemoved -> lasts.EndsUntilRemoved
       }
       let control =
         Control(
@@ -229,7 +233,7 @@ fn held(state state: State, tell tell: Tell, now_ms now_ms: Int) -> Landing {
           cast_id: tell.key.cast_id,
           instance_id: told.instance_id,
           caster: tell.from,
-          ends_at_ms: now_ms + hold_ms,
+          ends_at_ms: hold_ms,
         )
       #(
         State(
@@ -248,7 +252,12 @@ fn held(state state: State, tell tell: Tell, now_ms now_ms: Int) -> Landing {
               state: told.row.state,
               instance_id: told.instance_id,
             )),
-            StartTimer(control: control.number, after_ms: hold_ms),
+            ..case hold_ms {
+              lasts.EndsAtMs(ms:) -> [
+                StartTimer(control: control.number, after_ms: ms - now_ms),
+              ]
+              lasts.EndsUntilRemoved -> []
+            }
           ],
         ),
       )
@@ -366,14 +375,44 @@ pub fn ended_by(
   list.filter(state.controls, fn(control) {
     control.caster == caster && control.cast_id == cast_id
   })
-  |> list.fold(#(state, []), fn(so_far, control) {
+  |> ended_all(state:, controls: _)
+}
+
+/// The caster at `caster` is gone (its connection ended, so no node of its tells the creature
+/// again): each state of its that lasts until removed ends at once, as `ended_by` ends it. A
+/// state of its that has a timer ends at the timer, and no other caster's state ends.
+pub fn caster_gone(
+  state state: State,
+  caster caster: Address,
+) -> #(State, List(Effect)) {
+  list.filter(state.controls, fn(control) {
+    control.caster == caster && control.ends_at_ms == lasts.EndsUntilRemoved
+  })
+  |> ended_all(state:, controls: _)
+}
+
+/// Each of these controls ends, in the order given: its timer is cancelled when it has one
+/// and the viewers are sent its 0x880.
+fn ended_all(
+  state state: State,
+  controls controls: List(Control),
+) -> #(State, List(Effect)) {
+  list.fold(controls, #(state, []), fn(so_far, control) {
     let #(state, effects) = so_far
     let #(state, ending) = ended(state:, number: control.number)
     #(
       state,
-      list.append(effects, [CancelTimer(control: control.number), ..ending]),
+      list.append(effects, list.append(timer_cancelled(control:), ending)),
     )
   })
+}
+
+/// The cancel of a control's timer: a state with no timer has none.
+fn timer_cancelled(control control: Control) -> List(Effect) {
+  case control.ends_at_ms {
+    lasts.EndsAtMs(..) -> [CancelTimer(control: control.number)]
+    lasts.EndsUntilRemoved -> []
+  }
 }
 
 /// The creature died: every control is dropped and its timer cancelled, no 0x880 is sent
@@ -383,9 +422,7 @@ pub fn died(state state: State) -> #(State, List(Effect)) {
   #(
     State(..state, controls: [], armor: None),
     list.append(
-      list.map(state.controls, fn(control) {
-        CancelTimer(control: control.number)
-      }),
+      list.flat_map(state.controls, fn(control) { timer_cancelled(control:) }),
       case state.armor {
         Some(_) -> [CancelRefill]
         None -> []

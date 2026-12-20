@@ -115,7 +115,7 @@ pub type Node {
     life: Life,
     effects: List(NodeEffect),
     armed_ms: Int,
-    held_until_ms: Option(Int),
+    held_until_ms: Option(lasts.Ends),
     struck: Option(StruckCreature),
   )
 }
@@ -227,7 +227,7 @@ pub fn given(
   unit_id unit_id: Int,
   count count: Int,
   effects effects: List(NodeEffect),
-  held_until_ms held_until_ms: List(Int),
+  held_until_ms held_until_ms: List(lasts.Ends),
   longer_of_delay_and_duration longer_of_delay_and_duration: Bool,
   aura_ends_ms aura_ends_ms: Option(Int),
   go_ms go_ms: Int,
@@ -244,21 +244,43 @@ pub fn given(
     None -> []
   }
   let all = list.append(earlier, effects)
-  let held_until =
+  let held_ends =
     list.append(
       case held {
-        Some(Node(held_until_ms: Some(until), ..)) -> [until]
+        Some(Node(held_until_ms: Some(ends), ..)) -> [ends]
         Some(Node(held_until_ms: None, ..)) | None -> []
       },
       held_until_ms,
     )
-    |> list.filter(fn(ms) { ms > go_ms })
+    |> list.filter(fn(ends) {
+      case ends {
+        lasts.EndsAtMs(ms:) -> ms > go_ms
+        lasts.EndsUntilRemoved -> True
+      }
+    })
+  // A state with no timer is held until its node ends, like an effect row with flags bit 2.
+  let held_until_removed = list.contains(held_ends, lasts.EndsUntilRemoved)
+  let held_until =
+    list.filter_map(held_ends, fn(ends) {
+      case ends {
+        lasts.EndsAtMs(ms:) -> Ok(ms)
+        lasts.EndsUntilRemoved -> Error(Nil)
+      }
+    })
     |> list.reduce(int.max)
     |> option.from_result
+  let held_ends = case held_until_removed, held_until {
+    True, _ -> Some(lasts.EndsUntilRemoved)
+    False, Some(ms) -> Some(lasts.EndsAtMs(ms:))
+    False, None -> None
+  }
   let rows = list.map(all, fn(effect) { row_of(effect:) })
   let life = case
     life_under_aura(
-      life: life_of(effects: rows, longer_of_delay_and_duration:, go_ms:),
+      life: case held_until_removed {
+        True -> UntilRemoved
+        False -> life_of(effects: rows, longer_of_delay_and_duration:, go_ms:)
+      },
       aura_ends_ms:,
       go_ms:,
     ),
@@ -279,7 +301,7 @@ pub fn given(
           life:,
           effects: all,
           armed_ms: go_ms,
-          held_until_ms: held_until,
+          held_until_ms: held_ends,
           struck: case held {
             Some(Node(struck:, ..)) -> struck
             None -> None

@@ -60,8 +60,16 @@ pub fn gate_stun(instance_id instance_id: Int) -> strike_tell.ControlTell {
 pub fn kick_landed(ends_at_ms ends_at_ms: Int) -> strike_tell.ControlLanded {
   ControlLanded(
     tell: kick_knockdown(instance_id: 28_673),
-    ends_at_ms:,
+    ends_at_ms: lasts.EndsAtMs(ms: ends_at_ms),
     interrupted: None,
+  )
+}
+
+/// The same Knockdown held with no timer, until its cast's node ends.
+pub fn kick_landed_until_removed() -> strike_tell.ControlLanded {
+  ControlLanded(
+    ..kick_landed(ends_at_ms: 0),
+    ends_at_ms: lasts.EndsUntilRemoved,
   )
 }
 
@@ -84,4 +92,13 @@ pub fn holding(
     ),
     throw: None,
   )
+}
+
+/// The same state of any kind with a row that lasts until removed (no timer, flags bit 2).
+pub fn holding_until_removed(
+  state state: CrowdControlState,
+  instance_id instance_id: Int,
+) -> strike_tell.ControlTell {
+  let tell = holding(state:, duration_ms: 0, instance_id:)
+  ControlTell(..tell, row: Row(..tell.row, lasts: lasts.UntilRemoved))
 }

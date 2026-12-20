@@ -892,6 +892,11 @@ pub fn unit_removed(
     let nodes = dict.delete(holder.nodes, unit_id)
     let #(cast, ticks) = cast_tick.ticks_dropped(cast:, cast_id:, unit_id:)
     let #(cast, on_units) = cast_control.unit_unseen(cast:, cast_id:, unit_id:)
+    let states =
+      cast_control.until_removed_ended(
+        cast_id:,
+        nodes: dict.to_list(dict.take(holder.nodes, [unit_id])),
+      )
     let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
     let ends = case
       holder.phase == cast_state.LastGoGone && dict.is_empty(nodes)
@@ -899,7 +904,7 @@ pub fn unit_removed(
       True -> cast_tick.finished_effects(cast_id:)
       False -> []
     }
-    #(cast, list.flatten([effects, ticks, on_units, left, ends]))
+    #(cast, list.flatten([effects, ticks, on_units, states, left, ends]))
   })
 }
 
@@ -1468,12 +1473,20 @@ fn node_off(
         ])
       let #(cast, on_units) =
         cast_control.units_ended(cast:, cast_id:, unit_ids: [unit_id])
+      let states =
+        cast_control.until_removed_ended(
+          cast_id:,
+          nodes: dict.to_list(dict.take(holder.nodes, [unit_id])),
+        )
       let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
       let ends = case holder.phase == cast_state.LastGoGone && emptied && kept {
         True -> cast_tick.finished_effects(cast_id:)
         False -> []
       }
-      #(cast, list.flatten([ticks, removed, modifiers, on_units, left, ends]))
+      #(
+        cast,
+        list.flatten([ticks, removed, modifiers, on_units, states, left, ends]),
+      )
     }
   }
 }

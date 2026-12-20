@@ -2026,7 +2026,9 @@ pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_c
               row: snare.row,
               throw: None,
             ),
-            ends_at_ms: at_ms + snare.row.delay_ms + snare_duration_ms,
+            ends_at_ms: lasts.EndsAtMs(
+              ms: at_ms + snare.row.delay_ms + snare_duration_ms,
+            ),
             interrupted: None,
           ),
         ],

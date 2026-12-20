@@ -559,7 +559,8 @@ pub type Spell {
     /// `Spell4.stackPriority`).
     stack: lasting.Stack,
     /// The CCStateSet effects the plan drops: those aimed at another unit that hold their
-    /// state until removed, which no rule of the server ends when the spell ends.
+    /// state until removed, which no rule of the server ends when the spell ends, or that
+    /// sit behind an apply prerequisite the plan cannot read.
     /// The rest of the spell plans without them, and the cast logs each.
     dropped_controls: List(Spell4EffectsId),
     /// The target apply prerequisites of rows aimed only at units past the caster whose
@@ -2247,10 +2248,15 @@ pub type LeftOutReason {
   /// A damage row whose phaseFlags is 0: no phase selects it (`spell_area` `phase`).
   InNoPhase
   /// A CCStateSet row aimed at another unit that holds its state until removed
-  /// (`Spell4Effects.flags` bit 2), which no rule of the server ends when its spell ends:
-  /// the plan drops the row, the rest of the spell plans, and the cast logs the drop
-  /// (`Spell.dropped_controls`).
+  /// (`Spell4Effects.flags` bit 2) in a spell that never ends (not an aura that ends), so
+  /// nothing ends the state: the plan drops the row, the rest of the spell plans, and the
+  /// cast logs the drop (`Spell.dropped_controls`).
   StateUntilRemovedNotRead
+  /// A CCStateSet row aimed at another unit that holds its state until removed, in a spell
+  /// that ends as an aura, behind an apply prerequisite the plan cannot read
+  /// (`ApplyPrerequisiteNotRead`, `TargetPrerequisiteReadsStruckUnit`): the plan leaves the
+  /// row out, as it does a row in a spell that never ends, and the rest of the spell plans.
+  StateGateNotRead
   /// A periodic Heal or HealShields row that lasts until removed (`Spell4Effects.flags`
   /// bit 2), which no schedule ends.
   HealUntilRemoved
@@ -4808,18 +4814,22 @@ fn force_remove_counts_read(
 /// prerequisites `row_condition_of` reads. Its delayTime, durationTime,
 /// flags bit 2 (a state that never times out) and the armor it removes (dataBits03) are
 /// read as they are. A row that reaches a unit other than the caster and holds its state
-/// until removed (no rule ends a creature's state with its cast's node) is `None`, a row
-/// the plan drops,
-/// and one that keeps its state through a death or a leave by a caster persistence,
-/// target persistence or target suspend prerequisite is refused (no creature rule holds
-/// that); on the caster both are the cast's own (`cast.restrictions`).
+/// until removed is planned only in a spell that ends as an aura, whose node ends the
+/// state with a 0x880 (a guess: the client ends a state only by a 0x880, and nothing in
+/// its tables says when); in a spell that never ends nothing ends it, so the row is left
+/// out (`StateUntilRemovedNotRead`), and in an aura that ends the row is left out too when
+/// its apply prerequisite is one the plan cannot read (`StateGateNotRead`), where any other
+/// row behind such a prerequisite fails the load. A planned row that keeps its state through
+/// a death or a leave by a caster persistence, target persistence or target suspend
+/// prerequisite is refused (no creature rule holds that); on the caster both are the cast's
+/// own (`cast.restrictions`). The inner `Error` is the reason a row is left out.
 fn control_of(
   tables tables: table_store.Tables,
   sources sources: Sources,
   place place: RowPlace,
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
-) -> Result(Option(CrowdControl), PlanError) {
+) -> Result(Result(CrowdControl, LeftOutReason), PlanError) {
   use state <- result.try(case effect.data_bits00 {
     state if state >= 0 && state < 28 ->
       Ok(crowd_control_state.from_value(state))
@@ -4837,37 +4847,46 @@ fn control_of(
   let until_removed = spell_effect.has_flag(flags: effect.flags, bit: 2)
   let persists = behind_persistence(effect:)
   let past_the_caster = reaches_past_caster(aim:)
-  use <- bool.guard(when: until_removed && past_the_caster, return: Ok(None))
+  use <- bool.guard(
+    when: until_removed && past_the_caster && !place.ends_as_aura,
+    return: Ok(Error(StateUntilRemovedNotRead)),
+  )
   use Nil <- result.try(case past_the_caster && persists {
     False -> Ok(Nil)
     True -> Error(ControlPersistenceNotRead(spell4_id:, effect_id: effect.id))
   })
-  use condition <- result.try(applied_condition_of(
-    tables:,
-    effect:,
-    reach: reach_in_place(place:, aim:),
-  ))
-  use move <- result.map(helper_move_of(
-    tables:,
-    sources:,
-    place:,
-    state:,
-    effect:,
-  ))
-  Some(CrowdControl(
-    effect_id: Spell4EffectsId(effect.id),
-    phase_flags: effect.phase_flags,
-    aim:,
-    row: crowd_control.Row(
-      state:,
-      delay_ms: effect.delay_time,
-      lasts: lasts.of_row(until_removed:, duration_ms: effect.duration_time),
-      armor_removed: effect.data_bits03,
-    ),
-    condition:,
-    tag: tag_of(effect:),
-    move:,
-  ))
+  case
+    applied_condition_of(tables:, effect:, reach: reach_in_place(place:, aim:))
+  {
+    Error(ApplyPrerequisiteNotRead(..))
+      | Error(TargetPrerequisiteReadsStruckUnit(..))
+      if until_removed && past_the_caster
+    -> Ok(Error(StateGateNotRead))
+    Error(error) -> Error(error)
+    Ok(condition) -> {
+      use move <- result.map(helper_move_of(
+        tables:,
+        sources:,
+        place:,
+        state:,
+        effect:,
+      ))
+      Ok(CrowdControl(
+        effect_id: Spell4EffectsId(effect.id),
+        phase_flags: effect.phase_flags,
+        aim:,
+        row: crowd_control.Row(
+          state:,
+          delay_ms: effect.delay_time,
+          lasts: lasts.of_row(until_removed:, duration_ms: effect.duration_time),
+          armor_removed: effect.data_bits03,
+        ),
+        condition:,
+        tag: tag_of(effect:),
+        move:,
+      ))
+    }
+  }
 }
 
 /// Whether a row aims at a unit other than the caster: the primary target or the area
@@ -6181,14 +6200,15 @@ fn damage_left_out(effect effect: spell4_effects.Spell4Effects) -> Bool {
   == Error(ticking.UntilRemoved)
 }
 
-/// The CCStateSet rows the plan drops (`StateUntilRemovedNotRead`), in row order.
+/// The CCStateSet rows the plan drops (`StateUntilRemovedNotRead`, `StateGateNotRead`), in row
+/// order.
 fn dropped_controls_of(
   readings readings: List(#(spell4_effects.Spell4Effects, Reading)),
 ) -> List(Spell4EffectsId) {
   list.filter_map(readings, fn(row) {
     case row.1 {
-      Ok(LeftOut(why: StateUntilRemovedNotRead)) ->
-        Ok(Spell4EffectsId({ row.0 }.id))
+      Ok(LeftOut(why: StateUntilRemovedNotRead))
+      | Ok(LeftOut(why: StateGateNotRead)) -> Ok(Spell4EffectsId({ row.0 }.id))
       Ok(Applied(..))
       | Ok(Held(..))
       | Ok(LeftOut(..))
@@ -6299,8 +6319,8 @@ fn kind_reading(
       control_of(tables:, sources:, place:, spell4_id:, effect:)
       |> result.map(fn(control) {
         case control {
-          Some(control) -> Applied(read_as(ControlEffect(control:)))
-          None -> LeftOut(why: StateUntilRemovedNotRead)
+          Ok(control) -> Applied(read_as(ControlEffect(control:)))
+          Error(why) -> LeftOut(why:)
         }
       })
     effect_kind.PropertyModifier
@@ -9206,6 +9226,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Periodic Proxies",
       missing: "a Proxy with a tickTime aimed at the area casts its spell on the foes the connection finds inside the area at each tick, and one that names a beneficial spell (Spell4TargetMechanics flags bit 0 set) is refused with its ability until the allies in the area can be found; the primary-target bit of targetFlags 3, 6 and 7 is not read for a Proxy, a server choice, since the client runs no Proxy and no Proxy row of a Targeted beneficial root has them; a periodic Proxy behind a caster gate or a target gate that needs a roll (type 37) starts no child at a tick, since a tick draws no roll, and the dataBits03 to dataBits05 of a Proxy are read by no rule, since the client reads none; a periodic Proxy's row persistence (prerequisiteIdCasterPersistence) ends its whole cast when it fails, with the spell column's 0x7f9 (282) and 0x7fe, a guess since the client reads no effect row's persistence and no retail recording shows which message ends it; the check runs from the cast's start, so a cast still in its cast time ends on it before the row applies; a persistence of a type the server does not read (95) keeps the cast with one debug line for the spell: the plan reads 47 periodic Proxy rows that hold a caster persistence, 10 timed and 37 that last until removed, and 2 of them hold such a type (Spell4Effects ids 167327 and 231058) while the other 45 are decided, a type 40 one among them (192138, from the caster's health); the prerequisiteIdTargetPersistence of a periodic Proxy is read by no rule, and the plan reads the 14 rows that hold one and are not for allies, the 3 timed rows 119557, 167327 and 231058 and 11 that last until removed",
+    ),
+    gap.Entry(
+      area: "Crowd-control states",
+      missing: "a CCStateSet row aimed past the caster that holds its state until removed (flags bit 2) is left out of its spell's plan in two cases, and the rest of the spell plans: the spell never ends (the cast logs it), so nothing ends the state, and the spell ends as an aura but the row sits behind an apply prerequisite the plan cannot read (Spell4Effects 193886 of Spell4 75218, a target apply prerequisite of type 15, which reads the casts held on the creature it strikes, and 194303 of Spell4 75299, a prerequisite of type 128), which fails the load of a row with a duration; the plan leaves those two out so that two creature specials keep loading, a server choice and a guess, and the state of either is never put on a creature",
     ),
     gap.Entry(
       area: "Auras",
