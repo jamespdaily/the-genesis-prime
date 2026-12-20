@@ -72,6 +72,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/combat/ability_charges.{type Charges}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
@@ -6943,7 +6944,7 @@ fn products_made(
       case entry.effect.kind {
         spell_plan.HealEffect(heal: row) -> {
           let #(heal_roll, rolls) = case row, entry.unit_id == caster.unit_id {
-            spell_plan.Heal(..), True -> heal_roll_taken(rolls)
+            spell_plan.Heal(..), True -> hit.heal_roll_taken(rolls:)
             spell_plan.Heal(..), False
             | spell_plan.TickingHeal(..), True
             | spell_plan.TickingHeal(..), False
@@ -6995,14 +6996,6 @@ fn products_made(
     list.map(made, fn(entry) { entry.0 }),
     list.flat_map(made, fn(entry) { entry.1 }),
   )
-}
-
-/// The next critical roll of a go's heals, and those left.
-fn heal_roll_taken(rolls: List(Float)) -> #(Option(Float), List(Float)) {
-  case rolls {
-    [roll, ..rest] -> #(Some(roll), rest)
-    [] -> #(None, [])
-  }
 }
 
 /// What a go reaches: the effects it reaches (`reached_by`) with what the reach stage made

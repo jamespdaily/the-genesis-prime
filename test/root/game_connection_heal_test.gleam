@@ -699,6 +699,7 @@ fn heals_landed() -> strike_tell.PlayerOutcome {
       effect_id: Spell4EffectsId(62_019),
       vital: effect_kind.Health,
       split: heal_parts.Split(amount: 121, shield: 0, health: 100, overheal: 21),
+      critical: False,
     ),
   ])
 }
