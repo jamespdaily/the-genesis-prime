@@ -317,6 +317,10 @@ pub fn heal_description(healed healed: Healed) -> SpellDamageDescription {
 /// each heal row of the phase, an upper bound as `cast_gate.rolls_needed` is. One roll for
 /// each heal row, not one for the whole cast, is the server's guess: no client code is
 /// traced for it.
+///
+/// A shield heal on the caster rolls a critical like any other heal row, while a shield heal
+/// told to another player takes no roll: the two differ as a marked guess, since no client
+/// code is traced for either and only bezgelor's shield heal (no critical) is a lead.
 pub fn heal_rolls_needed(
   cast cast: State,
   cast_id cast_id: Int,
@@ -393,7 +397,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A heal of an activate cast takes no critical roll, so it is a plain heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced.",
+      missing: "A heal of an activate cast takes no critical roll, so it is a plain heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced. The caster's own shield heal does roll a critical, so a shield heal differs between the caster and another player: a guess for each.",
     ),
     gap.Entry(
       area: "Casting",
