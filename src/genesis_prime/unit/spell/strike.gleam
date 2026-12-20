@@ -1195,6 +1195,7 @@ fn tell_of(
     offence:,
     controls:,
     gates:,
+    stack: None,
   )
 }
 
@@ -1690,7 +1691,13 @@ fn filled(
   outcome outcome: strike_tell.Outcome,
 ) -> Place {
   case outcome {
-    strike_tell.Landed(descriptions:, controls:, armor_removed:, gates_passed:) ->
+    strike_tell.Landed(
+      descriptions:,
+      controls:,
+      armor_removed:,
+      gates_passed:,
+      ..,
+    ) ->
       Answered(
         struck: cast_state.Hit(
           unit_id:,
@@ -1702,7 +1709,7 @@ fn filled(
         ),
         gates_passed:,
       )
-    strike_tell.Immune(controls:, armor_removed:, gates_passed:) ->
+    strike_tell.Immune(controls:, armor_removed:, gates_passed:, ..) ->
       Answered(
         struck: cast_state.Immune(
           unit_id:,

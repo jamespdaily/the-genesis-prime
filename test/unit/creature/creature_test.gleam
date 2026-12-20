@@ -479,42 +479,41 @@ fn typed_strike(
   damage_type damage_type: Int,
   cast_id cast_id: Int,
 ) -> creature.Message {
-  creature.Strike(
-    tell: Strike(
-      key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
-      from: step.Unit(map_support.address(number: 2)),
-      offence: Offence(
-        blows: [
-          Blow(
-            spell4_effects_id: 1,
-            damage_type:,
-            damage: Worked(damage),
-            delay_ms: 0,
-            threat_multiplier: 1.0,
-          ),
-        ],
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
-      striker: strike_tell.PlayerStriker(
-        unit_id: 1,
-        place: place_support.at(
-          world_id: 3460,
-          world_zone_id: 5967,
-          x: 0.0,
-          y: 0.0,
-          z: 0.0,
+  creature.Strike(tell: Strike(
+    key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
+    from: step.Unit(map_support.address(number: 2)),
+    offence: Offence(
+      blows: [
+        Blow(
+          spell4_effects_id: 1,
+          damage_type:,
+          damage: Worked(damage),
+          delay_ms: 0,
+          threat_multiplier: 1.0,
         ),
-        seq: 1,
-        hit_radius: place_support.player_hit_radius,
-        dead: False,
-        rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
-      ),
-      controls: [],
-      gates: [],
+      ],
+      crit_chance: 0.0,
+      crit_severity: 1.5,
+      strikethrough: 0.0,
     ),
-  )
+    striker: strike_tell.PlayerStriker(
+      unit_id: 1,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+      seq: 1,
+      hit_radius: place_support.player_hit_radius,
+      dead: False,
+      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+    ),
+    controls: [],
+    gates: [],
+    stack: None,
+  ))
 }
 
 /// The creature started for the viewers 2 and 5, standing.
@@ -547,6 +546,8 @@ fn kinds_of(sent: List(#(Int, creature.Outgoing))) -> List(String) {
         "creation to " <> int.to_string(one.0)
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
         "credit to " <> int.to_string(one.0)
+      creature.Relay(payload: map_message.PushedOff(..), ..) ->
+        "push off to " <> int.to_string(one.0)
       creature.Broadcast(..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Expired(..)
@@ -593,6 +594,7 @@ fn credits(
     case one.1 {
       creature.Relay(payload: map_message.KillCredit(..), ..) -> True
       creature.Relay(payload: map_message.Struck(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
@@ -1659,6 +1661,7 @@ pub fn interrupt_armor_modifier_changes_maximum_test() -> Nil {
         creature.Relay(payload: map_message.Struck(..), ..)
         | creature.Relay(payload: map_message.Fight(..), ..)
         | creature.Relay(payload: map_message.KillCredit(..), ..)
+        | creature.Relay(payload: map_message.PushedOff(..), ..)
         | creature.Snapshot(..)
         | creature.Expired(..)
         | creature.Broadcast(..) -> []
@@ -2073,6 +2076,7 @@ pub fn strike_row_failing_its_gate_lands_nothing_test() -> Nil {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     )
     as "the blow of the failed row is dealt nothing and no gate passed"
   assert list.all(health_news(taken), fn(news) { news.1 == 52 })
@@ -2112,7 +2116,13 @@ pub fn strike_row_passing_its_gate_lands_as_before_test() -> Nil {
   let assert Landed(descriptions:, ..) = answer_of(ungated)
   assert list.length(descriptions) == 1 as "the strike has one blow"
   assert answer_of(taken)
-    == Landed(descriptions:, controls: [], armor_removed: 0, gates_passed: [1])
+    == Landed(
+      descriptions:,
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [1],
+      stack: None,
+    )
     as "level 1 is the Beast's: the gate passes and the blow lands as without it"
   assert health_news(taken) == health_news(ungated)
     as "the health news is the ungated strike's"
@@ -2288,6 +2298,7 @@ pub fn strike_with_every_gate_failed_does_not_pull_the_creature_test() -> Nil {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     )
     as "the creature is at home, so the one gated row fails and the answer lands nothing"
   assert health_news(first) == []
@@ -2372,6 +2383,7 @@ pub fn gate_of_a_type_the_creature_does_not_read_passes_nothing_test() -> Nil {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     )
     as "the row of an unread gate lands nothing"
 }
@@ -3044,7 +3056,12 @@ pub fn a_strike_with_blows_at_an_invulnerable_creature_is_answered_immune_test()
       ]),
     )
   assert answer_of(taken)
-    == strike_tell.Immune(controls: [], armor_removed: 0, gates_passed: [1])
+    == strike_tell.Immune(
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [1],
+      stack: None,
+    )
     as "the blow is answered immune, naming the gate that passed"
   assert health_news(taken) == [] as "no health is lost and no 0x937 is sent"
   let #(_, killing) =
@@ -3054,7 +3071,12 @@ pub fn a_strike_with_blows_at_an_invulnerable_creature_is_answered_immune_test()
       message: strike_of(damage: 60, cast_id: 2),
     )
   assert answer_of(killing)
-    == strike_tell.Immune(controls: [], armor_removed: 0, gates_passed: [])
+    == strike_tell.Immune(
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    )
     as "damage past the creature's health takes nothing too"
   let kinds = kinds_of(outgoing(killing))
   assert !list.contains(kinds, "credit to 2")
@@ -3072,7 +3094,12 @@ pub fn a_strike_with_only_states_at_an_invulnerable_creature_lands_none_test() -
       message: stunning_strike_without_blows(cast_id: 1),
     )
   assert answer_of(taken)
-    == strike_tell.Immune(controls: [], armor_removed: 0, gates_passed: [])
+    == strike_tell.Immune(
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    )
     as "the state is not taken"
   assert states_applied_to(taken) == [] as "no 0x87f is sent"
   assert armor_left(taken) == [] as "no armor is worn, so no 0x938"
@@ -3247,7 +3274,12 @@ pub fn a_guarded_creature_with_a_held_state_answers_one_immune_test() -> Nil {
     as "the guard alone takes the blow as immune and lets the state land"
   let #(_, both) = with_stun(holding_state_6(state: guarded))
   assert answer_of(both)
-    == strike_tell.Immune(controls: [], armor_removed: 0, gates_passed: [])
+    == strike_tell.Immune(
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    )
     as "with the state held the creature answers one immune and the state does not land"
 }
 

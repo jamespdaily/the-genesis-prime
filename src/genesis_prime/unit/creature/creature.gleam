@@ -66,6 +66,13 @@
 ////                                            Relay(c0, KillCredit(unit, creature row, faction, level)), once, for the blow that killed it
 ////                                    dead:  Relay(c0, Struck(Refused(Dead)))
 ////                                    walking home: Relay(c0, Struck(Refused(Returning)))
+////
+//// caster's connection c0, a Strike with a stack (`strike_tell.StackTell`: the cast gives the creature a node of a stack group)
+////                         alive: ledger.lodge(c0, stack) ─▶ Answered(Landed | Immune, stack: Lodged | Declined(148 | 149))
+////                                    Lodged and a cast replaced: Relay(its caster, PushedOff(Pushed)), after the answer, once for each caster
+////                                    Declined: nothing lodged, nobody told, the caster leaves the creature out of its go
+////                         dead, despawned, walking home: Refused, nothing lodged
+////                         deflected: nothing lodged
 //// Approached(c, unit, place, seq), Withdrew(c), PlayerDied(c) from the map,
 //// TargetMoved(c, place, seq), StrikeAnswered(answered) from a connection,
 //// the attack tick, the cast end of a charge, the strike deadline, the home timer ─▶ the fight (genesis_prime/unit/creature/creature_fight)
@@ -116,7 +123,7 @@
 ////                         views[cast id] = (c0, view), in place of that cast's earlier view
 ////                                    no news: the viewers have the 0x7f4 from the caster's broadcast
 //// CastViewEnds(c0, cast_id)
-////                         held by c0 ─▶ dropped
+////                         held by c0 ─▶ dropped, with its ledger entry
 ////                         else nothing
 //// caster's connection c0, its cast no longer holds a node on the creature (a push off by the stack rule)
 //// ControlsEnd(c0, cast_id)
@@ -124,7 +131,8 @@
 ////                                    Broadcast(News(0x880)); the fight acts again when it
 ////                                    was the last that kept the creature still
 ////                         no state of c0's cast held ─▶ nothing
-//// CasterGone(c0) ─────────────▶ every view and source of c0 dropped (no control)
+//// CasterGone(c0) ─────────────▶ every view and source of c0 dropped (no control); its ledger entries dropped
+////                                    except one that outlives its caster (propertyFlags 0x100) and has an end time
 //// a viewer's arrival (`Started`, `Seen`) ─▶ the 0x262 lists each view
 ////                                    (`unit_casts.entries_of`), with the tail's cast id 0
 //// ```
@@ -304,6 +312,7 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/unit_state
+import genesis_prime/shared/unit/stack_ledger
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news.{
@@ -604,6 +613,9 @@ pub type Outgoing {
 /// the modifiers started, and the monotonic time its pending despawn is due (none when
 /// none is pending). `views` holds what players' casts hold on it, by cast id with the
 /// caster's connection that told it; `CasterGone` drops them with the modifiers' sources.
+/// `ledger` holds the lasting casts of every caster on it for the stack groups' verdicts
+/// (genesis_prime/shared/unit/stack_ledger); a death keeps it, as it keeps the views, and a
+/// respawn is a new process with an empty one.
 pub opaque type State {
   State(
     settings: Settings,
@@ -617,6 +629,7 @@ pub opaque type State {
     properties: Properties,
     held: held_changes.Held,
     views: Dict(Int, #(UnitAddress, unit_casts.CastView)),
+    ledger: stack_ledger.Ledger,
     despawn_due_ms: Option(Int),
     unit_state: creature_unit_state.State,
     notice_armed: Option(Int),
@@ -662,6 +675,7 @@ pub fn new(settings: Settings) -> State {
     properties: base_properties(settings:),
     held: held_changes.new(),
     views: dict.new(),
+    ledger: stack_ledger.new(),
     despawn_due_ms: None,
     unit_state: creature_unit_state.new(),
     notice_armed: None,
@@ -1534,6 +1548,7 @@ fn struck(
                 controls: [],
                 armor_removed: 0,
                 gates_passed: [],
+                stack: None,
               ),
             ),
             news: [],
@@ -1549,6 +1564,7 @@ fn struck(
                 controls: [],
                 armor_removed: 0,
                 gates_passed: [],
+                stack: None,
               ),
             ),
             news: [],
@@ -1565,12 +1581,14 @@ fn struck(
                   controls: [],
                   armor_removed: 0,
                   gates_passed: [],
+                  stack: None,
                 )
               [_, ..] ->
                 strike_tell.Immune(
                   controls: [],
                   armor_removed: 0,
                   gates_passed: [],
+                  stack: None,
                 )
             }),
             news: [],
@@ -1850,15 +1868,16 @@ fn with_controls(
   armor_removed armor_removed: Int,
 ) -> strike_tell.Outcome {
   case outcome {
-    strike_tell.Landed(descriptions:, gates_passed:, ..) ->
+    strike_tell.Landed(descriptions:, gates_passed:, stack:, ..) ->
       strike_tell.Landed(
         descriptions:,
         controls:,
         armor_removed:,
         gates_passed:,
+        stack:,
       )
-    strike_tell.Immune(gates_passed:, ..) ->
-      strike_tell.Immune(controls:, armor_removed:, gates_passed:)
+    strike_tell.Immune(gates_passed:, stack:, ..) ->
+      strike_tell.Immune(controls:, armor_removed:, gates_passed:, stack:)
     strike_tell.Deflected(..) | strike_tell.Refused(..) -> outcome
   }
 }
@@ -1870,15 +1889,16 @@ fn with_gates_passed(
   gates_passed gates_passed: List(Int),
 ) -> strike_tell.Outcome {
   case outcome {
-    strike_tell.Landed(descriptions:, controls:, armor_removed:, ..) ->
+    strike_tell.Landed(descriptions:, controls:, armor_removed:, stack:, ..) ->
       strike_tell.Landed(
         descriptions:,
         controls:,
         armor_removed:,
         gates_passed:,
+        stack:,
       )
-    strike_tell.Immune(controls:, armor_removed:, ..) ->
-      strike_tell.Immune(controls:, armor_removed:, gates_passed:)
+    strike_tell.Immune(controls:, armor_removed:, stack:, ..) ->
+      strike_tell.Immune(controls:, armor_removed:, gates_passed:, stack:)
     strike_tell.Deflected(..) -> strike_tell.Deflected(gates_passed:)
     strike_tell.Refused(..) -> outcome
   }

@@ -68,6 +68,7 @@ fn attack(cast_id: Int) -> strike_tell.Tell {
     offence: spawn_support.beast_attack().offence,
     controls: [],
     gates: [],
+    stack: None,
   )
 }
 
@@ -303,6 +304,7 @@ pub fn a_creatures_hit_takes_the_shield_first_up_to_its_share_and_the_rest_from_
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
         ..,
       ),
@@ -353,6 +355,7 @@ pub fn health_is_floored_at_0_the_answer_is_landed_and_killed_and_a_later_strike
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
         ..,
       ),

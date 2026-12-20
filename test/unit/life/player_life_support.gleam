@@ -18,7 +18,7 @@ import genesis_prime/unit/life/player_life.{
   ToViewers,
 }
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import shared/creature/spawn_support
 import support/character_tables
 import support/properties_support
@@ -92,6 +92,7 @@ pub fn struck(
       offence:,
       controls: [],
       gates: [],
+      stack: None,
     ),
     rolls:,
     place: place(),

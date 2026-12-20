@@ -60,6 +60,7 @@ fn blow(cast_id cast_id: Int, damage damage: Int) -> strike_tell.Tell {
     ),
     controls: [],
     gates: [],
+    stack: None,
   )
 }
 

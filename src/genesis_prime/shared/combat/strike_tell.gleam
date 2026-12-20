@@ -70,6 +70,13 @@
 ////   no states: a go row that needs no gate sends none. No call, process or timer is added:
 ////   the check is the creature's own step of the strike it was told, and the round's one
 ////   deadline covers it.
+//// - **A strike carries the stack of a node it gives** (`StackTell`) when its cast's lasting
+////   row on the struck creature belongs to a stack group: a node-giving row with no blow also
+////   tells a strike, so the creature's ledger (genesis_prime/shared/unit/stack_ledger) decides
+////   the stack group's verdict (`lasting.stack_verdict`) in the round's one trip. `Landed` and
+////   `Immune` answer it with `stack`: `Lodged`, or `Declined` with the cast result the caster
+////   shows, which leaves the creature out of the cast's go. A cast the verdict replaces is not
+////   answered here: its caster is told `Pushed` through the map, after the answer.
 //// - **A strike told to another player carries heals only** (`PlayerStrike`): the rows that
 ////   passed the caster's gates and the caster's outgoing heal multiplier, and the healed
 ////   player's connection applies them to its own life and answers each row's split
@@ -78,6 +85,7 @@
 ////   creature it puts on a fight finds it, ordered with the moves its connection
 ////   tells (genesis_prime/unit/creature/creature_fight).
 
+import genesis_prime/data/message/cast_result.{type CastResult}
 import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -91,6 +99,8 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/unit/unit_casts
 import gleam/option.{type Option}
 
 /// How long a round waits for its answers, in milliseconds. A creature's respawn time
@@ -114,8 +124,9 @@ pub type Occasion {
 
 /// What a striker tells the unit it strikes: the strike's key, the striker's
 /// address, which the answer goes to, who the striker is, its offence, the
-/// crowd-control states its phase puts on the unit, and the gates of its rows
-/// that the unit checks against its own state.
+/// crowd-control states its phase puts on the unit, the gates of its rows
+/// that the unit checks against its own state, and the stack of the node the cast gives
+/// the unit (none when it gives none that belongs to a stack group).
 pub type Tell {
   Strike(
     key: Key,
@@ -124,7 +135,50 @@ pub type Tell {
     offence: Offence,
     controls: List(ControlTell),
     gates: List(Gate),
+    stack: Option(StackTell),
   )
+}
+
+/// The node a cast gives a creature, as the creature's ledger reads it
+/// (genesis_prime/shared/unit/stack_ledger): the cast with its stack and start
+/// (`lasting.StackedCast`), the caster's unit id, whether the cast stays when its caster
+/// leaves (`outlives_caster`, Spell4 propertyFlags 0x100: the client keeps such a cast when
+/// the caster's unit is removed, `cast.target_node_end`), and when the node ends, on the
+/// clock the creature and the caster's connection share.
+pub type StackTell {
+  StackTell(
+    cast: lasting.StackedCast,
+    caster_unit_id: Int,
+    outlives_caster: Bool,
+    ends: unit_casts.EffectEnd,
+  )
+}
+
+/// What the creature's ledger decided of a `StackTell`, told in the answer.
+pub type StackAnswer {
+  /// The ledger holds the cast, in a group with room or by replacing the oldest casts of the
+  /// group, whose casters are told `Pushed`.
+  Lodged
+  /// A cast of higher `Spell4.stackPriority` stays: the creature is left out of the cast's go
+  /// and the caster shows this result, 148 (the target's cast is stronger) or 149 (the caster's
+  /// own is), as a 0x7fc after the go's 0x7fd (`opcode.0x7fc.timing`).
+  Declined(result: CastResult)
+}
+
+/// What a creature tells the caster of casts its ledger replaced: the creature's unit id and
+/// life and the ids of the caster's casts whose node on it is over, which the caster ends with
+/// 0x811 and the states the node held (`opcode.0x811`). Told through the map to the caster's
+/// unit, once for each caster, after the answer of the strike that replaced them.
+///
+/// | If | Then |
+/// |---|---|
+/// | the tell is in flight when the creature or the map ends | dropped: the caster keeps a node the creature no longer counts, and it ends by its own time (a server choice) |
+/// | the caster's cast has no node on the unit yet (the round is open) | the caster holds the tell and ends the node once it is made |
+/// | the caster holds none of the casts, or a node of another life | it changes nothing |
+/// | the same cast is told twice | the second finds no node and changes nothing |
+/// | no reply is awaited | no deadline: the creature sends and goes on |
+pub type Pushed {
+  Pushed(unit_id: Int, life: Int, cast_ids: List(Int))
 }
 
 /// The target apply prerequisite of one row of a strike, which the struck creature
@@ -247,6 +301,7 @@ pub type Outcome {
     controls: List(ControlLanded),
     armor_removed: Int,
     gates_passed: List(Int),
+    stack: Option(StackAnswer),
   )
   /// A guarded creature (genesis_prime/unit/creature/creature_guard) took no damage from a
   /// strike that had blows: it keeps its health, the states it took of the strike's
@@ -257,6 +312,7 @@ pub type Outcome {
     controls: List(ControlLanded),
     armor_removed: Int,
     gates_passed: List(Int),
+    stack: Option(StackAnswer),
   )
   /// The creature deflected the whole strike. It still checked the strike's gates and
   /// carries the ids it passed as `Landed` does; whether the deflect itself stops a go row

@@ -1,0 +1,97 @@
+//// The casts of every caster that hold a lasting effect on one creature, and the stack group's
+//// verdict on each new one. A creature holds one ledger and applies it in the step of the
+//// strike that carries the cast (`strike_tell.StackTell`); the rule is pure and holds no process.
+////
+//// ```
+//// Strike(.., stack: Some(tell)) ─▶ creature ─▶ lodge(ledger, caster, tell, now_ms)
+////                                    Lodging(answer: Lodged, pushed)  ─▶ Answered(Landed{stack: Lodged})
+////                                                                        Relay(each pushed caster, Pushed) after it
+////                                    Lodging(answer: Declined(148 or 149)) ─▶ Answered(Landed{stack: Declined})
+//// CastViewEnds(c, cast_id) ─▶ view_ended      CasterGone(c) ─▶ caster_gone
+//// ```
+////
+//// - **The verdict** is `lasting.stack_verdict` over the entries still counted: a type 0 group is
+////   one set for all casters, any other stack is counted per caster (the server's rule,
+////   `Spell4StackGroup.server_rule`; the client reads a group at load and in tooltips only).
+//// - **An entry** is counted until its end time and not after: an end time that has passed
+////   drops it when the next verdict is made, with no timer. An `UntilRemoved` entry is counted
+////   until its caster's `view_ended` or `caster_gone`.
+//// - **A cast is lodged once**: the same cast id of the same caster told again (a later go of
+////   one cast) changes nothing and answers `Lodged`.
+//// - **A caster that leaves** drops every entry of its own except one that outlives it (Spell4
+////   propertyFlags 0x100, `cast.target_node_end`) with an end time, which stays to that time.
+//// - **A replaced cast** is named for its caster in `Lodging.pushed`; its entry is already
+////   gone from the ledger when the creature tells the caster.
+////
+//// What a failure does to the ledger:
+////
+//// | Step | Killed there | Twice at once | Timed out |
+//// |---|---|---|---|
+//// | a strike lodges | the creature crashes: the map starts a new unit with an empty ledger; the caster's round drops the creature at its deadline | two casters' strikes are handled in arrival order and the verdicts follow that order | the round's deadline is 1000 ms (`strike_tell.deadline_ms`): the caster leaves the creature out of the go and holds no node, while the entry stays until its end time or its caster's `caster_gone` (a guess: an `UntilRemoved` entry of a cast that never went is not dropped sooner) |
+//// | a caster leaves | `CasterGone` drops its entries | n/a | n/a |
+////
+//// Guesses: a refused or deflected strike lodges nothing; a death keeps the ledger as it keeps the
+//// views (a corpse keeps its nodes); a respawn is a new process as a new unit, with an empty ledger.
+
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/shared/combat/strike_tell.{type StackAnswer, type StackTell}
+
+/// The lasting casts of every caster on one creature, oldest first: each is the caster's unit
+/// address, which a push-off is told to, with the cast as the caster told it. Made by `new`,
+/// changed by `lodge`, `view_ended` and `caster_gone`.
+pub opaque type Ledger {
+  Ledger(entries: List(#(UnitAddress, StackTell)))
+}
+
+/// A caster whose casts a new cast replaced, with the ids of those casts.
+pub type PushedCast {
+  PushedCast(caster: UnitAddress, cast_ids: List(Int))
+}
+
+/// What `lodge` decided: the ledger after it, the answer for the new cast's caster, and the
+/// casters whose casts it replaced (none for a cast that `Lands`, for a refused one and for one
+/// lodged before).
+pub type Lodging {
+  Lodging(ledger: Ledger, answer: StackAnswer, pushed: List(PushedCast))
+}
+
+/// The ledger of a creature that holds no cast.
+pub fn new() -> Ledger {
+  Ledger(entries: [])
+}
+
+/// The verdict on a new cast of `caster` at `now_ms` and the ledger it leaves: entries past
+/// their end time are dropped first; the cast is lodged (`Lands`), lodged with the casts of its
+/// group it replaces dropped (`Refreshes`), or not lodged (`Refused`).
+/// Calls `lasting.stack_verdict`; the cast of a caster already lodged under its cast id changes
+/// nothing.
+pub fn lodge(
+  ledger _ledger: Ledger,
+  caster _caster: UnitAddress,
+  stack _stack: StackTell,
+  now_ms _now_ms: Int,
+) -> Lodging {
+  // Stub: the step that builds the ledger fills it.
+  panic as "the creature's stack ledger is not built"
+}
+
+/// The ledger without the entry of `caster`'s cast `cast_id`: its node on the creature is over.
+/// An end for a cast the caster has no entry for changes nothing.
+pub fn view_ended(
+  ledger _ledger: Ledger,
+  caster _caster: UnitAddress,
+  cast_id _cast_id: Int,
+) -> Ledger {
+  // Stub: the step that builds the ledger fills it.
+  panic as "the creature's stack ledger is not built"
+}
+
+/// The ledger after `caster` left: its entries are dropped, except one that outlives its
+/// caster and has an end time, which stays to that time.
+pub fn caster_gone(
+  ledger _ledger: Ledger,
+  caster _caster: UnitAddress,
+) -> Ledger {
+  // Stub: the step that builds the ledger fills it.
+  panic as "the creature's stack ledger is not built"
+}

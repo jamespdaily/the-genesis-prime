@@ -22,6 +22,7 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/creature/creature_control
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
 import support/fixture_tables
@@ -75,6 +76,7 @@ fn strike_by(
     ),
     controls:,
     gates: [],
+    stack: None,
   )
 }
 

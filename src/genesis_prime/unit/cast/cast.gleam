@@ -73,6 +73,7 @@ import genesis_prime/shared/combat/ability_charges.{type Charges}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
@@ -2648,6 +2649,22 @@ fn resource_triggers(
     True -> [spell_plan.ResourceCrosses, spell_plan.SuitPowerDrops]
     False -> [spell_plan.ResourceCrosses]
   }
+}
+
+/// A creature's ledger replaced casts of this caster (`strike_tell.Pushed`): the node each named
+/// cast holds on the creature of that life ends with 0x811, and the crowd-control states the node
+/// held end with it (`cast_control.creature_controls_ended`), as a push off by the caster's own
+/// stack did. A cast with no node on the unit yet (its round is open) holds the push and ends
+/// the node when it is made; a cast the caster no longer holds, one with a node of another life
+/// and a second push of one cast change nothing.
+pub fn pushed_off(
+  cast _cast: State,
+  caster _caster: Caster,
+  now _now: Now,
+  pushed _pushed: strike_tell.Pushed,
+) -> #(State, List(Effect)) {
+  // Stub: the step that builds the creature's ledger fills it.
+  panic as "a creature's push off is not built"
 }
 
 /// The events of a blow on the ally `unit_id`, told by its connection, appended to the pending

@@ -147,7 +147,7 @@ import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell.{
-  type Answered, type PlayerAnswered, type PlayerEvent,
+  type Answered, type PlayerAnswered, type PlayerEvent, type Pushed,
 }
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/quest/objective_event
@@ -892,6 +892,28 @@ pub fn player_taken(
   let #(updated, effects) =
     strike.player_answered(strike: entered.strike, answer: answered, now:)
   round_carried(entered:, unit_settings:, now:, updated:, effects:)
+}
+
+/// The casts of this player that a creature's ledger replaced (`SentByPushOff`): the cast rule
+/// ends their nodes on the creature, and the effects it asks for are carried out. A tell for a
+/// stay this unit has left is dropped by the stay fence (`connection.stay_sent`).
+pub fn pushed_off_taken(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  pushed pushed: Pushed,
+) -> #(unit_state.State, List(Out)) {
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.pushed_off(
+      cast: entered.cast,
+      caster: caster_of(tables: unit_settings.tables, entered:),
+      now:,
+      pushed:,
+    ),
+  )
 }
 
 /// The events of a blow on the ally `event.unit_id` that its connection told this caster

@@ -149,7 +149,13 @@ fn answer(
 }
 
 fn landed() -> strike_tell.Outcome {
-  Landed(descriptions: [], controls: [], armor_removed: 0, gates_passed: [])
+  Landed(
+    descriptions: [],
+    controls: [],
+    armor_removed: 0,
+    gates_passed: [],
+    stack: None,
+  )
 }
 
 fn tells(effects effects: List(Effect)) -> List(strike.Effect) {
@@ -2271,6 +2277,7 @@ pub fn a_state_aimed_at_the_primary_target_is_told_to_it_alone_test() -> Nil {
         controls: [landed],
         armor_removed: 0,
         gates_passed: [],
+        stack: None,
       ),
       now_ms: 1050,
     )
@@ -3117,6 +3124,7 @@ pub fn an_answer_after_the_deadline_that_broke_a_cast_logs_no_interrupt_test() -
         controls: [marked],
         armor_removed: 0,
         gates_passed: [],
+        stack: None,
       ),
       now_ms: 2500,
     )

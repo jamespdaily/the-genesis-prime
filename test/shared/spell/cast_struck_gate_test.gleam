@@ -71,7 +71,13 @@ fn answer(
 }
 
 fn passed(ids ids: List(Int)) -> strike_tell.Outcome {
-  Landed(descriptions: [], controls: [], armor_removed: 0, gates_passed: ids)
+  Landed(
+    descriptions: [],
+    controls: [],
+    armor_removed: 0,
+    gates_passed: ids,
+    stack: None,
+  )
 }
 
 /// The units each strike told, with the effect ids of the gates it carries.

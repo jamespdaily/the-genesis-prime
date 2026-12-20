@@ -785,6 +785,7 @@ pub fn struck(
                       controls: [],
                       armor_removed: 0,
                       gates_passed: [],
+                      stack: None,
                     ),
                   ),
                 ),
