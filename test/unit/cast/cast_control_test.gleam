@@ -1558,6 +1558,15 @@ fn snared_until_removed(
   spell spell: Spell,
   took took: List(strike_tell.ControlLanded),
 ) -> #(spell_plan.Plans, State, Int, List(Effect)) {
+  snared_until_removed_at(spell:, took:, go_ms: 1000)
+}
+
+/// `snared_until_removed` with the aura's go at `go_ms` instead of 1000.
+fn snared_until_removed_at(
+  spell spell: Spell,
+  took took: List(strike_tell.ControlLanded),
+  go_ms go_ms: Int,
+) -> #(spell_plan.Plans, State, Int, List(Effect)) {
   let plans = support.with_spells(plans: support.plans(), spells: [spell])
   let #(state, pressed) =
     support.pressed_raw_in(
@@ -1572,7 +1581,7 @@ fn snared_until_removed(
     support.answered_by(
       state:,
       effects: pressed,
-      at: 1000,
+      at: go_ms,
       struck: creature_20_took(controls: took),
     )
   #(plans, state, support.pressed_id(effects: pressed), went)
@@ -1599,6 +1608,30 @@ pub fn an_aura_node_holding_an_until_removed_state_tells_the_creature_when_it_en
   let #(_, ended) = support.fired(state:, timer: node_end, at: 6000)
   assert support.controls_ended(effects: ended) == end_told(cast_id:)
     as "when the node's life is over the creature is told its cast ended, so it sends 0x880 (opcode.0x880)"
+}
+
+pub fn a_state_that_lands_at_or_after_the_aura_end_keeps_the_node_until_removed_and_the_casts_own_end_tells_the_creature_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The aura started at 1000 for 5000 ms ends at 6000: a go at 6000 or later gives the node no
+  // end (`lasting.life_under_aura`), as the client reads an end that is not later than the go
+  // as none.
+  list.each([6000, 7500], fn(go_ms) {
+    let #(_, state, cast_id, went) =
+      snared_until_removed_at(spell: snaring_aura(), go_ms:, took: [
+        crowd_control_support.kick_landed_until_removed(),
+      ])
+    assert support.controls_ended(effects: went) == [] as "the go tells nothing"
+    assert support.started_timers(effects: went) == []
+      as "no timer waits for the aura's end: the node holds the state until removed"
+    let #(_, finished) =
+      cast.persisted(
+        cast: state,
+        caster: support.caster_in_combat(in_combat: False),
+        now: support.at(ms: go_ms + 500),
+      )
+    assert support.controls_ended(effects: finished) == end_told(cast_id:)
+      as "the cast's own end (its persistence failing) still tells the creature"
+  })
 }
 
 pub fn a_type_80_removal_of_a_node_holding_a_creature_state_tells_the_creature_test() -> Nil {

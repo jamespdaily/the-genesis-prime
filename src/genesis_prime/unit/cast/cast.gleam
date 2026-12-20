@@ -4473,11 +4473,7 @@ fn nodes_ended(
               cast_id:,
               unit_ids: cast_state.sorted_units(ended),
             )
-          let states =
-            cast_control.until_removed_ended(
-              cast_id:,
-              nodes: dict.from_list(ended),
-            )
+          let states = cast_control.until_removed_ended(cast_id:, nodes: ended)
           let #(cast, left) =
             cast_proc.nodes_left(
               cast:,
@@ -4929,7 +4925,7 @@ fn nodes_and_effects_ended(
       nodes_end,
       ended,
       on_units,
-      cast_control.until_removed_ended(cast_id:, nodes:),
+      cast_control.until_removed_ended(cast_id:, nodes: dict.to_list(nodes)),
     ]),
   )
 }
@@ -5292,7 +5288,7 @@ fn all_ended(cast cast: State, now now: Now) -> #(State, List(Effect)) {
     |> list.flat_map(fn(entry) {
       cast_control.until_removed_ended(
         cast_id: entry.0,
-        nodes: { entry.1 }.nodes,
+        nodes: dict.to_list({ entry.1 }.nodes),
       )
     })
   let #(cast, ended) =

@@ -28,32 +28,6 @@ import support/login_support
 import support/planted_table.{Integer}
 import tools/owned_test
 
-/// The frames read while the clock moves in 250 ms steps until a frame of the message arrives,
-/// or the steps run out.
-fn advanced_until(
-  time time: driven_time.Time,
-  game game: game_client.Game,
-  have have: BitArray,
-  id id: Int,
-  steps steps: Int,
-) -> #(List(Frame), BitArray) {
-  case steps {
-    0 -> #([], have)
-    _ -> {
-      driven_time.advance(time:, ms: 250)
-      let #(frames, have) = read_settled(time:, game:, have:)
-      case of_message(frames:, id:) {
-        [] -> {
-          let #(later, have) =
-            advanced_until(time:, game:, have:, id:, steps: steps - 1)
-          #(list.append(frames, later), have)
-        }
-        _ -> #(frames, have)
-      }
-    }
-  }
-}
-
 /// The frames of the message, in order.
 fn of_message(frames frames: List(Frame), id id: Int) -> List(Frame) {
   list.filter(frames, fn(frame) { frame.message_id == id })
@@ -125,9 +99,14 @@ pub fn an_aura_that_snares_a_creature_sends_0x87f_then_0x880_when_the_aura_ends_
   let #(before, have) = read_settled(time:, game:, have:)
   assert of_message(frames: before, id: 0x0880) == []
     as "nothing ends the state before the aura does (the client never ends one on time)"
-  let #(after, _) = advanced_until(time:, game:, have:, id: 0x0880, steps: 16)
+  driven_time.advance(time:, ms: 1750)
+  let #(just_before, have) = read_settled(time:, game:, have:)
+  assert of_message(frames: just_before, id: 0x0880) == []
+    as "6750 ms after the go, 250 ms before the aura's 7000 ms ends, the state is held"
+  driven_time.advance(time:, ms: 250)
+  let #(after, have) = read_settled(time:, game:, have:)
   let assert [ended] = of_message(frames: after, id: 0x0880)
-    as "opcode.0x880: the aura's end ends the state, once"
+    as "opcode.0x880: at the aura's 7000 ms, the aura's end ends the state, once"
   let assert Ok(ended) = unit_cc_state_ended.decode(ended.body)
   assert ended.unit_id == applied.unit_id
     && ended.state == applied.state
@@ -135,6 +114,10 @@ pub fn an_aura_that_snares_a_creature_sends_0x87f_then_0x880_when_the_aura_ends_
     as "the creature, the state and the instance the 0x87f gave"
   assert ended.cast_id != confirmed.server_cast_id
     as "the cast that landed it is the proxy's child, not the pressed cast"
+  driven_time.advance(time:, ms: 10_000)
+  let #(later, _) = read_settled(time:, game:, have:)
+  assert of_message(frames: later, id: 0x0880) == []
+    as "the state ends once: no second 0x880 follows"
   game_client.close(game:)
   login_support.stop(started)
 }

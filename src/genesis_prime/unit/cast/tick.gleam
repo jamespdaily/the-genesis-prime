@@ -1346,7 +1346,7 @@ pub fn left(cast cast: State) -> #(State, List(Effect)) {
     list.flat_map(cast_state.holders(cast:), fn(entry) {
       cast_control.until_removed_ended(
         cast_id: entry.0,
-        nodes: { entry.1 }.nodes,
+        nodes: dict.to_list({ entry.1 }.nodes),
       )
     })
   #(

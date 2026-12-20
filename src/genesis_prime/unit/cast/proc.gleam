@@ -895,7 +895,7 @@ pub fn unit_removed(
     let states =
       cast_control.until_removed_ended(
         cast_id:,
-        nodes: dict.take(holder.nodes, [unit_id]),
+        nodes: dict.to_list(dict.take(holder.nodes, [unit_id])),
       )
     let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
     let ends = case
@@ -1476,7 +1476,7 @@ fn node_off(
       let states =
         cast_control.until_removed_ended(
           cast_id:,
-          nodes: dict.take(holder.nodes, [unit_id]),
+          nodes: dict.to_list(dict.take(holder.nodes, [unit_id])),
         )
       let #(cast, left) = nodes_left(cast:, cast_id:, holder:, nodes:, now_ms:)
       let ends = case holder.phase == cast_state.LastGoGone && emptied && kept {

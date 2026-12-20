@@ -75,7 +75,7 @@ import genesis_prime/unit/cast/state.{
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/player_address.{type PlayerAddress}
 import gleam/bool
-import gleam/dict.{type Dict}
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -202,10 +202,9 @@ pub fn creature_controls_ended(
 /// caster's sight, and the end of the aura.
 pub fn until_removed_ended(
   cast_id cast_id: Int,
-  nodes nodes: Dict(Int, lasting.Node),
+  nodes nodes: List(#(Int, lasting.Node)),
 ) -> List(Effect) {
-  dict.to_list(nodes)
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  list.sort(nodes, fn(first, second) { int.compare(first.0, second.0) })
   |> list.filter_map(fn(entry) {
     case { entry.1 }.held_until_ms, { entry.1 }.struck {
       Some(lasts.EndsUntilRemoved), Some(lasting.StruckCreature(life:)) ->
