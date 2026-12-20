@@ -20,6 +20,7 @@
 ////   tests change.
 
 import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_effect
@@ -27,8 +28,10 @@ import genesis_prime/shared/spell/spell_plan.{
   type PlanError, type RowReading, Applied,
 }
 import genesis_prime/unit/spell/effect_row_read
+import gleam/dict
 import gleam/list
 import gleam/result
+import shared/quest/prerequisite_support
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -155,6 +158,101 @@ pub fn an_until_removed_state_row_behind_persistence_or_suspend_stays_refused_te
       == Ok(spell_plan.LeftOut(why: spell_plan.StateUntilRemovedNotRead))
       as "a row of a spell that never ends is dropped before the prerequisite is read, as it was"
   })
+}
+
+/// The row in Mind Burst (cast method 10, spellDuration 7000) behind the planted Prerequisite
+/// 99907 of one condition of this type, held in the column `gate` names.
+fn read_behind_gate(
+  row row: spell4_effects.Spell4Effects,
+  condition_type condition_type: Int,
+  gate gate: fn(spell4_effects.Spell4Effects) -> spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  let rows = fixture_tables.rows()
+  let table = prerequisite.schema.table
+  let held = dict.get(rows, table) |> result.unwrap(or: [])
+  let rows =
+    dict.insert(rows, table, [
+      spell_tables.prerequisite_row(id: 99_907, flags: 0, conditions: [
+        #(condition_type, 1, 0, 48_404),
+      ]),
+      ..held
+    ])
+  let assert Ok(rows) =
+    fixture_tables.change_all(rows:, edits: [
+      #("Spell4", spell4_id, [#("spellDuration", Integer(7000))]),
+      #("Spell4Base", 19_019, [#("castMethod", Integer(10))]),
+    ])
+    as "the fixture holds Mind Burst's rows"
+  fixture_tables.on_rows_deriving(
+    rows:,
+    reaching: [],
+    derivations: [],
+    body: fn(tables) {
+      let row = gate(spell4_effects.Spell4Effects(..row, spell_id: spell4_id))
+      let place = effect_row_read.places(tables:, effects: [row])(spell4_id)
+      spell_plan.read_row(
+        tables:,
+        sources: spell_plan.sources_of(tables:),
+        place:,
+        effect: row,
+      )
+    },
+  )
+}
+
+pub fn an_until_removed_state_row_in_an_aura_that_ends_behind_a_gate_the_plan_cannot_read_is_left_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let unread = prerequisite_support.unread_type()
+  list.each(
+    [
+      #("a caster apply gate of an undecoded type", unread, fn(row) {
+        spell4_effects.Spell4Effects(
+          ..row,
+          prerequisite_id_caster_apply: 99_907,
+        )
+      }),
+      #("a target apply gate of an undecoded type", unread, fn(row) {
+        spell4_effects.Spell4Effects(
+          ..row,
+          prerequisite_id_target_apply: 99_907,
+        )
+      }),
+      #("a target apply gate on the casts a struck unit holds", 15, fn(row) {
+        spell4_effects.Spell4Effects(
+          ..row,
+          prerequisite_id_target_apply: 99_907,
+        )
+      }),
+    ],
+    fn(gated) {
+      let #(why, condition_type, gate) = gated
+      assert read_behind_gate(
+          row: state_row(target_flags: 3),
+          condition_type:,
+          gate:,
+        )
+        == Ok(spell_plan.LeftOut(why: spell_plan.StateGateNotRead))
+        as {
+          "a state row until removed behind "
+          <> why
+          <> " is left out with its own reason"
+        }
+      assert result.is_error(read_behind_gate(
+        row: spell4_effects.Spell4Effects(
+          ..state_row(target_flags: 3),
+          flags: 0,
+          duration_time: 5000,
+        ),
+        condition_type:,
+        gate:,
+      ))
+        as {
+          "a state row with a duration behind "
+          <> why
+          <> " is still refused: only a state until removed is left out"
+        }
+    },
+  )
 }
 
 pub fn every_until_removed_state_row_past_the_caster_is_planned_refused_or_dropped_test() -> Nil {

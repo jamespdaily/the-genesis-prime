@@ -445,6 +445,7 @@ fn describe_proc_left_out(why why: spell_plan.LeftOutReason) -> String {
     | spell_plan.ProxyStartsTiersNoChoice
     | spell_plan.InNoPhase
     | spell_plan.StateUntilRemovedNotRead
+    | spell_plan.StateGateNotRead
     | spell_plan.HealUntilRemoved
     | spell_plan.DespawnDataNotRead(..)
     | spell_plan.DespawnAimedAtTheCasterOnly

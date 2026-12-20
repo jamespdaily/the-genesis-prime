@@ -2250,6 +2250,11 @@ pub type LeftOutReason {
   /// nothing ends the state: the plan drops the row, the rest of the spell plans, and the
   /// cast logs the drop (`Spell.dropped_controls`).
   StateUntilRemovedNotRead
+  /// A CCStateSet row aimed at another unit that holds its state until removed, in a spell
+  /// that ends as an aura, behind an apply prerequisite the plan cannot read
+  /// (`ApplyPrerequisiteNotRead`, `TargetPrerequisiteReadsStruckUnit`): the plan leaves the
+  /// row out, as it does a row in a spell that never ends, and the rest of the spell plans.
+  StateGateNotRead
   /// A periodic Heal or HealShields row that lasts until removed (`Spell4Effects.flags`
   /// bit 2), which no schedule ends.
   HealUntilRemoved
