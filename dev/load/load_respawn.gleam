@@ -116,7 +116,8 @@ fn of_notice(notice: Notice) -> Told {
     | map_message.UnseenBy(..)
     | map_message.ChairClaimed(..)
     | map_message.ChairRefused(..)
-    | map_message.ChairInUse(..) -> Unrelated
+    | map_message.ChairInUse(..)
+    | map_message.ForCharacter(..) -> Unrelated
   }
 }
 

@@ -328,6 +328,10 @@ fn from_character(
           unit_tell.to_the_map(told: map_message.Say(from: state.address, said:)),
         ])
       })
+    unit_message.TellMap(from:, told:) ->
+      attached(state:, from:, then: fn() {
+        #(state, [unit_tell.to_the_map(told:)])
+      })
     unit_message.Leave(from:) ->
       attached(state:, from:, then: fn() {
         case state.stage {

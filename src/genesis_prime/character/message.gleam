@@ -58,6 +58,7 @@ import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
+import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/rapid_transport
@@ -362,6 +363,9 @@ pub type Event {
   ChairClaimed(chair_unit_id: Int)
   /// The map refused the player's claim of the chair `chair_unit_id`: nothing is written.
   ChairRefused(chair_unit_id: Int)
+  /// The map answered a tell the character made through its unit: the unit adds the facts and
+  /// passes `answer` on as the map sent it.
+  MapAnswered(answer: Answer)
 }
 
 /// The timers the character owns.

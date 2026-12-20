@@ -28,6 +28,7 @@
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/chat/chat_tell.{type Said}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
@@ -67,6 +68,10 @@ pub type CharacterMessage {
   /// The player stands up, or died, or the claim is not wanted: the unit tells its map
   /// `ReleaseChair` for `chair_unit_id`.
   ReleaseChair(from: CharacterAddress, chair_unit_id: Int)
+  /// A tell for the unit's map that the character decided, built with the unit's address
+  /// (`told`): the unit sends it as it is, after the tells it made before, when `from` is the
+  /// character it is attached to. The map's answer comes back as a notice.
+  TellMap(from: CharacterAddress, told: map_message.Told)
   /// The unit leaves its stay: its viewers, casts, strikes, resource and life timers end (the
   /// chat groups and the stay's four timers are the character's, `connection/leave`), then the
   /// character asks the map to take the player out. A camp writes no frame of its own

@@ -34,6 +34,7 @@ import genesis_prime/shared/combat/strike_tell.{
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
@@ -498,4 +499,8 @@ pub type Notice {
   /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
   /// shows the chair, the holder included.
   ChairInUse(chair_unit_id: Int, in_use: Bool)
+  /// The map's answer to a tell of the player's character, sent to the asker's unit only: the
+  /// unit adds the facts it holds and hands `answer` to the character unchanged
+  /// (`character_message.MapAnswered`).
+  ForCharacter(answer: Answer)
 }

@@ -446,6 +446,14 @@ pub fn map_sent(
         event: character_message.ChairRefused(chair_unit_id:),
       ),
     ])
+    map_message.ForCharacter(answer:) -> #(entered, [
+      chair_answered(
+        entered:,
+        unit_settings:,
+        now:,
+        event: character_message.MapAnswered(answer:),
+      ),
+    ])
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) -> #(
       entered,

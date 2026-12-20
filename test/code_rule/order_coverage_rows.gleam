@@ -361,6 +361,14 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
+      variants: ["ForCharacter"],
+      cover: Owner(
+        "character/seat_rule_test.died_clears_claiming_and_a_late_claimed_notice_sends_release_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
       variants: ["ChairInUse"],
       cover: Owner(
         "root/game_connection_viewers_test.chair_in_use_after_objects_seen_writes_0x755_after_0x262_test",

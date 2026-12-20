@@ -253,6 +253,7 @@ import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/player/path_log
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/player/save_retry
@@ -3227,6 +3228,15 @@ fn event_taken(
       case seat.stood_by_death(seated: state.seat) {
         Some(frame) -> stood(state:, frame:)
         None -> #(State(..state, claiming: None), [])
+      }
+    character_message.MapAnswered(answer:) ->
+      case answer {
+        map_answer.ChairClaimed(chair_unit_id:) ->
+          chair_claimed(state:, facts:, chair_unit_id:)
+        map_answer.ChairRefused(chair_unit_id: _) -> #(
+          State(..state, claiming: None),
+          [],
+        )
       }
     character_message.ChairClaimed(chair_unit_id:) ->
       chair_claimed(state:, facts:, chair_unit_id:)
