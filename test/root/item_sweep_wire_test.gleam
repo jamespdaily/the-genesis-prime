@@ -278,6 +278,7 @@ pub fn a_no_target_use_shows_what_it_gave_on_the_real_server_test() -> Nil {
   assert count(fn(gave) { gave.buffs != [] })
     == agree.hidden_count(hidden: agree.LostBuff)
     - agree.gap_count(gap: agree.NoChildCast)
+    - agree.gap_count(gap: agree.NoChildCastBehindUnreadGate)
     - agree.gap_count(gap: agree.NoChildCastBehindGate)
     as "the rows that gave a buff are the Proxy rows less those with no child cast"
   assert count(fn(gave) { gave.schematics != [] })
@@ -287,6 +288,7 @@ pub fn a_no_target_use_shows_what_it_gave_on_the_real_server_test() -> Nil {
     == agree.hidden_count(hidden: agree.NoEffectRows)
     + agree.hidden_count(hidden: agree.OtherEffects)
     + agree.gap_count(gap: agree.NoChildCast)
+    + agree.gap_count(gap: agree.NoChildCastBehindUnreadGate)
     + agree.gap_count(gap: agree.NoChildCastBehindGate)
     as "the rows that gave nothing are those with no effect row or other effects, and the exception"
   assert list.length(no_target) == agree.hidden_total()

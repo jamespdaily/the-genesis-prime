@@ -5,6 +5,7 @@ import bots/item_sweep/expect.{type Expected}
 import bots/spell_sweep/answer as spell_answer
 import bots/spell_sweep/expect as spell_expect
 import genesis_prime/data/message/cast_result
+import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/target_mechanic
 import gleam/int
 import gleam/list
@@ -29,11 +30,15 @@ pub type Gap {
   /// 1: item 74063 holds a Proxy effect and the server started no child cast inside the reply
   /// window.
   NoChildCast
-  /// 11: eleven items (61514, 61735, 85543, 85663, 86549, 86550, 90286, 90291, 91768, 91771
-  /// and 91964) use a spell whose Proxy rows each sit behind a prerequisite on the caster or on
-  /// the target (types 115 and 71), and the server started no child cast inside the reply
-  /// window. Open question: whether each gate fails for the bot's character, which the sweep
-  /// does not read.
+  /// 6: six items (61514, 61735, 85543, 86550, 90286 and 91771) use a spell whose Proxy rows each
+  /// sit behind a prerequisite of type 115 (Spell4 83602, 83566 or 87369), a type the server
+  /// reads for no character, and the server started no child cast inside the reply window. A
+  /// missing prerequisite rule, not a question about the bot's character.
+  NoChildCastBehindUnreadGate
+  /// 5: five items (85663, 86549, 90291, 91768 and 91964) use a spell whose Proxy rows each sit
+  /// behind a prerequisite of type 71, the caster's or the target's vital percent (Spell4 83563
+  /// or 83609), and the server started no child cast inside the reply window. Open question:
+  /// whether each gate fails for the bot's character, which the sweep does not read.
   NoChildCastBehindGate
   /// The item is not in the bot's bag: the supply satchel took it, so there was nothing to use.
   NotInBag
@@ -67,7 +72,8 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(SchematicTaught, 1),
   #(NotInBag, 1),
   #(NoChildCast, 1),
-  #(NoChildCastBehindGate, 11),
+  #(NoChildCastBehindUnreadGate, 6),
+  #(NoChildCastBehindGate, 5),
 ]
 
 /// The number of "no target" answers of each class in the run.
@@ -218,9 +224,6 @@ fn other(
 /// (`support.slot` offsets it 12 yards in x).
 pub const distance = 12.0
 
-/// The effectType of a Proxy effect: it gives a buff the use's answer does not show.
-const proxy_effect = 26
-
 /// The effectType of a GiveSchematic effect.
 const schematic_effect = 38
 
@@ -233,7 +236,7 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
         [] -> NoEffectRows
         types ->
           case
-            list.contains(types, proxy_effect),
+            list.contains(types, expect.proxy_effect),
             list.contains(types, schematic_effect)
           {
             True, _ -> LostBuff
@@ -251,17 +254,14 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
 /// not; counted as `NoChildCast`.
 const no_child_items = [74_063]
 
-/// The items counted as `NoChildCastBehindGate`.
-const no_child_behind_gate_items = [
-  61_514, 61_735, 85_543, 85_663, 86_549, 86_550, 90_286, 90_291, 91_768, 91_771,
-  91_964,
-]
-
 /// Where what a "no target" use gave stands to the rows of its spell: a Proxy effect (26) gives
 /// a child cast, a GiveSchematic effect (38) teaches a recipe, and a use whose rows hold neither
 /// gives nothing. A buff or recipe the rows do not hold, or one the rows hold and the use did not
-/// give, differs; the Proxy of an item in `no_child_items` with no child cast is the counted exception. The rows
-/// name the effect, not the schematic, so which recipe is not held to them.
+/// give, differs. A Proxy with no child cast is a counted gap in two cases: the Proxy of an item
+/// in `no_child_items`, and a Proxy whose rows each sit behind an apply prerequisite
+/// (`NoChildCastBehindUnreadGate` when one of the gates' condition types is a type the server
+/// does not read, else `NoChildCastBehindGate`). The rows name the effect, not the schematic, so
+/// which recipe is not held to them.
 pub fn gave_agreement(
   row row: Expected,
   answer answer: Answer,
@@ -269,17 +269,27 @@ pub fn gave_agreement(
 ) -> Agreement {
   case answer {
     Used(cast: spell_answer.NoTargetInReach, ..) -> {
-      let wants_buff = list.contains(row.effect_types, proxy_effect)
+      let wants_buff = list.contains(row.effect_types, expect.proxy_effect)
       let wants_schematic = list.contains(row.effect_types, schematic_effect)
       let excepted = list.contains(no_child_items, row.item2_id)
-      let behind_gate = list.contains(no_child_behind_gate_items, row.item2_id)
       case wants_buff, gave.buffs, wants_schematic, gave.schematics {
         True, [], _, _ if excepted -> Gap(gap: NoChildCast)
-        True, [], _, _ if behind_gate -> Gap(gap: NoChildCastBehindGate)
         True, [], _, _ ->
-          Differs(
-            why: "the spell has a Proxy effect (26) and the server started no child cast",
-          )
+          case row.proxy_gate_types {
+            Some(types) ->
+              case
+                list.all(types, fn(type_id) {
+                  game_prerequisite.is_read(type_id:)
+                })
+              {
+                True -> Gap(gap: NoChildCastBehindGate)
+                False -> Gap(gap: NoChildCastBehindUnreadGate)
+              }
+            None ->
+              Differs(
+                why: "the spell has a Proxy effect (26) and the server started no child cast",
+              )
+          }
         _, _, True, [] ->
           Differs(
             why: "the spell has a GiveSchematic effect (38) and the server taught no recipe",

@@ -900,8 +900,9 @@ pub fn life_force_persists_while_the_casters_focus_meets_prerequisite_38318_and_
   use <- owned_test.run(5000)
   // Spell4 81977 (Life Force) holds prerequisiteIdCasterPersistence 38318: one type 71
   // condition on vital 15, comparison 4 (at least) of 30, so the cast lasts while the
-  // caster's Focus is at least 30 percent of its maximum. the planted spell holds the
-  // client's row as its CasterPersistence.
+  // caster's Focus is at least 30 percent of its maximum. The planted spell has a cast time
+  // of 1000 ms and holds the client's row 38318 as its CasterPersistence, so the cast is live
+  // after the press and the persistence check is all that is under test.
   let plans =
     support.plans_of([
       casting_for_a_second(

@@ -102,7 +102,22 @@ pub fn a_stat_modifier_amount_is_the_stat_part_plus_the_flat_part_with_no_row_pa
     tolerating: 0.001,
   )
     as "whole(0.19 x 500 + 0.19 x 400) + 16.59 x 20 = 171 + 331.8"
-  // The stat part is rounded alone, before the flat part joins it.
+  // The stat part is rounded alone, before the flat part joins it. Each part here has a
+  // fraction of 0.4: the stat part 0.3008 x 500 = 150.4 rounds to 150 and the flat part
+  // 0.52 x 20 = 10.4 is kept, so 150 + 10.4 = 160.4. An unrounded sum gives 160.8 and a sum
+  // rounded after the join gives 161 (the rounding is half away from zero, `0x140566d40`).
+  assert float.loosely_equals(
+    damage.modifier_value(
+      factor: factor_of(
+        parameters: [#(12, 0.3008), #(10, 0.52)],
+        value_per_point: 18.0,
+      ),
+      caster: powerful(level: 20),
+    ),
+    with: 150.0 +. 10.4,
+    tolerating: 0.001,
+  )
+    as "whole(0.3008 x 500) = 150, and 0.52 x 20 = 10.4: the stat part is rounded alone"
   assert float.loosely_equals(
     damage.modifier_value(
       factor: factor_of(
@@ -187,12 +202,17 @@ pub fn a_negative_factor_gives_a_negative_stat_modifier_amount_test() -> Nil {
   )
     as "whole(-0.2 x 400) = -80: neither rounded to 0 nor clamped"
   // Row 91519 (spell 40948, property 150): parameter 11 (Stamina) with -1.25, at the
-  // default Stamina.
-  let stamina =
+  // default Stamina of 1.0 (`damage.attacker_of`): whole(-1.25 x 1.0) = -1.
+  let caster = powerful(level: 1)
+  assert caster.attacker.attributes.stamina == 1.0
+    as "a player starts with Stamina 1.0"
+  assert float.loosely_equals(
     damage.modifier_value(
       factor: factor_of(parameters: [#(11, -1.25)], value_per_point: 0.0),
-      caster: powerful(level: 1),
-    )
-  assert stamina <. 0.0 as "a negative factor on an attribute stays negative"
-  Nil
+      caster:,
+    ),
+    with: -1.0,
+    tolerating: 0.001,
+  )
+    as "whole(-1.25 x 1.0) = -1: a negative factor on an attribute stays negative"
 }
