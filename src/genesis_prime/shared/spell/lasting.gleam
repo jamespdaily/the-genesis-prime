@@ -45,12 +45,18 @@
 ////   `opcode.0x813`, `Spell4Effects.effectType.80`). The oldest first and the
 ////   choice of 0x813 for a stack are the server's: no client code reads a type 80
 ////   row.
-//// - **Stacking is the server's rule** (a server choice): each caster keeps at most the
-////   stack group's cap of its own casts of the group on a unit, and a new cast at
-////   the cap takes that caster's oldest off the unit with 0x811, as a removal does;
-////   a cap of 0 keeps one cast per spell. The client reads the group only at load
-////   and in tooltips, and the rows give the cap but no rule for a cast at it
-////   (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`).
+//// - **Stacking is the server's rule** (a server choice, `Spell4StackGroup.server_rule`): a
+////   stack group holds at most its cap of instances on a unit. A type 0 group holds one set
+////   for all casters, a type 1 group one set for each caster; a new cast at the cap takes
+////   the oldest off the unit with 0x811, as a removal does, and a cast of lower
+////   `Spell4.stackPriority` than a cast of its group on the unit is refused with the cast
+////   result 148 or 149. A cap of 0 keeps one cast per spell and caster. The client reads the
+////   group only at load and in tooltips, and the rows give the cap but no rule for a cast at
+////   it (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`, `.stackTypeEnum`).
+////   Guesses: a cast of equal priority replaces; a tie between the caster's own and another
+////   caster's strongest cast names the caster's own. Gaps: the types 2, 3, 5 and 6 count for
+////   each caster like type 1, their meaning being open, and the cast result 147 of a
+////   replaced cast is not sent to the player.
 //// - **A cast left with no node** gets the finish 0x7fe after its 0x811 when its
 ////   cast method is 1, 3, 8 or 10, since the client keeps such a cast
 ////   (`opcode.0x811`).
@@ -541,23 +547,46 @@ pub fn stack_pushed_off(
   spell4_id spell4_id: Spell4Id,
   stack stack: Stack,
 ) -> List(Int) {
-  let #(matching, room) = case stack.cap >= 1 && stack.group_id != 0 {
-    True -> #(
-      fn(cast: StackedCast) { cast.stack.group_id == stack.group_id },
-      stack.cap - 1,
-    )
-    False -> #(fn(cast: StackedCast) { cast.spell4_id == spell4_id }, 0)
-  }
   let same =
-    list.filter(casts, matching)
-    |> list.sort(fn(first, second) {
-      older(first: #(first.started_ms, first.cast_id), second: #(
-        second.started_ms,
-        second.cast_id,
-      ))
-    })
-  list.take(same, int.max(0, list.length(same) - room))
+    list.filter(casts, counts_with(_, spell4_id:, stack:))
+    |> list.sort(by_age)
+  list.take(same, int.max(0, list.length(same) - room_of(stack)))
   |> list.map(fn(cast) { cast.cast_id })
+}
+
+/// Whether the stack is a group's cap: a group and a cap of 1 or more. Any other stack keeps
+/// one cast per spell.
+fn is_capped_group(stack: Stack) -> Bool {
+  stack.cap >= 1 && stack.group_id != 0
+}
+
+/// The casts a new cast leaves beside it: the cap less one for a capped group, else none.
+fn room_of(stack: Stack) -> Int {
+  case is_capped_group(stack) {
+    True -> stack.cap - 1
+    False -> 0
+  }
+}
+
+/// Whether `cast` is of the set the new cast competes with: the same group for a capped
+/// group, else the same spell.
+fn counts_with(
+  cast: StackedCast,
+  spell4_id spell4_id: Spell4Id,
+  stack stack: Stack,
+) -> Bool {
+  case is_capped_group(stack) {
+    True -> cast.stack.group_id == stack.group_id
+    False -> cast.spell4_id == spell4_id
+  }
+}
+
+/// Older first: by `started_ms`, then by cast id.
+fn by_age(first: StackedCast, second: StackedCast) -> order.Order {
+  older(first: #(first.started_ms, first.cast_id), second: #(
+    second.started_ms,
+    second.cast_id,
+  ))
 }
 
 /// A cast of one caster on a unit as the stack rule reads it across casters: the caster's
@@ -576,13 +605,56 @@ pub type StackVerdict {
   Refused(result: CastResult)
 }
 
-/// The verdict on a new cast.
+/// The verdict on a new cast of `spell4_id` with `stack` by `caster`, from `casts`, every
+/// cast on the unit that holds the lasting effects of its group or spell. The rule is the
+/// server's, a server choice (`Spell4StackGroup.server_rule`): the client reads none of it.
+/// - The casts compared are those `stack_pushed_off` compares (the group for a capped group,
+///   else the spell), of every caster for a type 0 group and of the casting caster only for
+///   any other stack.
+/// - A compared cast of higher `stackPriority` than the new cast's refuses it, at the cap or
+///   under it: result 149 when the caster's own cast is among the strongest, else 148.
+/// - Otherwise a cast beyond the cap's room takes off the oldest casts, one more than the
+///   room leaves; under the cap it lands.
+/// A cast of equal priority replaces (a guess, marked: the rows give no rule for a tie), and a
+/// tie between the caster's own and another's strongest cast names the caster's own (a guess).
+/// Gaps: the types 2, 3, 5 and 6 count for each caster like type 1, their meaning being
+/// open; and the replaced cast's result 147 is not sent to the player.
 pub fn stack_verdict(
   casts casts: List(CasterCast),
   caster caster: Int,
   spell4_id spell4_id: Spell4Id,
   stack stack: Stack,
 ) -> StackVerdict {
-  let _ = #(casts, caster, spell4_id, stack)
-  panic as "the stack-group rule is not built"
+  let across_casters = is_capped_group(stack) && stack.kind == SharedByCasters
+  let counted =
+    list.filter(casts, fn(held) {
+      counts_with(held.cast, spell4_id:, stack:)
+      && { across_casters || held.caster == caster }
+    })
+  let strongest =
+    list.fold(counted, stack.priority, fn(strongest, held) {
+      int.max(strongest, held.cast.stack.priority)
+    })
+  case strongest > stack.priority {
+    True ->
+      case
+        list.any(counted, fn(held) {
+          held.caster == caster && held.cast.stack.priority == strongest
+        })
+      {
+        True -> Refused(result: cast_result.StackingCasterHasMorePowerfulSpells)
+        False ->
+          Refused(result: cast_result.StackingTargetHasMorePowerfulSpells)
+      }
+    False ->
+      case list.length(counted) - room_of(stack) {
+        beyond if beyond > 0 ->
+          Refreshes(
+            pushed_off: counted
+            |> list.sort(fn(first, second) { by_age(first.cast, second.cast) })
+            |> list.take(beyond),
+          )
+        _ -> Lands
+      }
+  }
 }
