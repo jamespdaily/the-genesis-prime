@@ -27,10 +27,12 @@ import genesis_prime/shared/combat/hit.{
   type Defence, type Offence, type Rolls, Blow, Defence, Deflected, Landed,
   Offence, Rolls, Worked,
 }
+import genesis_prime/shared/combat/rating
 import genesis_prime/shared/unit/unit_properties
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import qcheck
 import tools/owned_test
 import unit/life/player_life_support
@@ -126,7 +128,11 @@ pub fn a_crit_lands_only_when_its_roll_is_below_the_crit_chance_test() -> Nil {
 pub fn a_heal_is_critical_only_when_its_roll_is_below_the_healers_crit_chance_test() -> Nil {
   use <- owned_test.run(5000)
   let rolled = fn(roll, chance) {
-    hit.heal_rolled(roll:, chance:, severity: 1.5, amount: 100)
+    hit.heal_rolled(
+      roll: Some(roll),
+      critical: rating.Critical(chance:, severity: 1.5),
+      amount: 100,
+    )
   }
   assert rolled(0.0999, 0.1).critical as "a roll just below the chance crits"
   assert !rolled(0.1, 0.1).critical
@@ -161,7 +167,11 @@ pub fn a_heal_is_critical_only_when_its_roll_is_below_the_healers_crit_chance_te
 pub fn a_critical_heal_is_its_amount_times_the_healers_severity_rounded_test() -> Nil {
   use <- owned_test.run(5000)
   let heal = fn(roll, severity, amount) {
-    hit.heal_rolled(roll:, chance: 0.25, severity:, amount:)
+    hit.heal_rolled(
+      roll: Some(roll),
+      critical: rating.Critical(chance: 0.25, severity:),
+      amount:,
+    )
   }
   assert heal(0.0, 1.5, 121) == hit.HealRoll(critical: True, amount: 182)
     as "121 x 1.5 = 181.5 rounds to 182"
@@ -169,6 +179,13 @@ pub fn a_critical_heal_is_its_amount_times_the_healers_severity_rounded_test() -
   assert heal(0.0, 1.25, 100) == hit.HealRoll(critical: True, amount: 125)
   assert heal(0.9, 1.5, 121) == hit.HealRoll(critical: False, amount: 121)
     as "a plain heal keeps its amount"
+  assert hit.heal_rolled(
+      roll: None,
+      critical: rating.Critical(chance: 1.0, severity: 1.5),
+      amount: 121,
+    )
+    == hit.HealRoll(critical: False, amount: 121)
+    as "a heal that took no roll is plain whatever the chance"
 }
 
 pub fn a_deflect_lands_when_its_roll_is_below_the_targets_chance_test() -> Nil {

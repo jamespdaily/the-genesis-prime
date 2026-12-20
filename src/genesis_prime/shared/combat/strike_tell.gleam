@@ -291,20 +291,7 @@ pub type HealTell {
 /// the caster's gates, in the plan's rank order, each already rolled for a critical. It
 /// carries heals only, so no blow, state or gate can reach a player.
 ///
-/// The sequence of a told heal, at a go or at a tick of the caster's periodic row:
-///
-/// ```text
-///   caster's connection C: draws one 4-byte word per heal row told (`strike.entropy_needed`,
-///     `strike.tick_entropy_needed`), rolls each row with the caster's chance and severity
-///     (`hit.heal_rolled`), tells the player T's connection `PlayerStrike` with each row's
-///     `critical` and severity-scaled `amount`
-///   T's connection: applies outgoing x incoming multipliers and the split to each row in
-///     order (`player_life.heals_taken`), answers C `PlayerAnswered(HealsLanded)` with each
-///     row's `critical` copied into its `HealLanded`; T asks nobody and rolls nothing
-///   C: files the answer as `HitOtherPlayer`; `cast_heal.applied` copies `critical`; the go's
-///     0x7f4 or the tick's 0x7f8 writes combat result 1 for a critical row, and T's client
-///     reads the same description
-/// ```
+/// The sequence of a told heal is drawn in the module diagram of `unit/spell/strike`.
 ///
 /// No deadline is added: the caster's round closes 1000 ms after the strike
 /// (`deadline_ms`) and drops a late answer. A player that is dead answers `PlayerDead`,

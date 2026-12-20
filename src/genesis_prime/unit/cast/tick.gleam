@@ -30,6 +30,7 @@ import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
@@ -572,11 +573,7 @@ fn tick_landed(
           caster: caster.unit_id,
         )
       {
-        True ->
-          case heal_rolls {
-            [roll, ..rest] -> #(Some(roll), rest)
-            [] -> #(None, [])
-          }
+        True -> hit.heal_roll_taken(rolls: heal_rolls)
         False -> #(None, heal_rolls)
       }
       let asking = fn(what) {
@@ -821,7 +818,7 @@ fn next_tick_armed(
 
 /// A heal tick on the caster: its 0x7f8 with the heal's description, told to the
 /// map, then the heal, the formula read for the caster as it is at the tick, made critical
-/// when `heal_roll` is below the caster's crit chance (`cast_heal.critical_rolled`), and
+/// when `heal_roll` is below the caster's crit chance (`hit.heal_rolled`), and
 /// split by the room its vitals have then (`cast_heal.split_of`); the caster comes back with the
 /// heal's split added to its vitals, for a heal tick due with it. A dead caster is healed
 /// nothing and shown nothing.
@@ -836,9 +833,9 @@ fn healed_by_tick(
 ) -> #(Caster, List(Effect)) {
   use <- bool.guard(when: caster.dead, return: #(caster, []))
   let rolled =
-    cast_heal.critical_rolled(
+    hit.heal_rolled(
       roll: heal_roll,
-      caster:,
+      critical: caster.critical,
       amount: damage.amount_on_caster(
         formula:,
         caster: cast_heal.on_caster_of(caster:, passed_in:),
