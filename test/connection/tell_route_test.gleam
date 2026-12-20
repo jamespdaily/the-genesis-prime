@@ -17,7 +17,7 @@ pub fn every_map_tell_is_other_kind_in_the_route_test() -> Nil {
   let unit = map_support.address(number: 7)
   let tells = [
     map_message.Ready(unit:, seq: 1),
-    map_message.Released(unit_id: 3),
+    map_message.FromCharacter(map_message.Released(unit_id: 3)),
     map_message.Expired(unit_id: 3, life: 1),
   ]
   list.each(tells, fn(told) {

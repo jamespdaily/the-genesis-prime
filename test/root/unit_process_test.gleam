@@ -974,9 +974,9 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
       state: started,
       event: Told(
         mail.FromHost(
-          unit_message.FromCharacterTold(unit_message.Release(
+          unit_message.FromCharacterTold(unit_message.TellMap(
             from: unit_take_support.the_character(),
-            unit_id: 3,
+            told: map_message.Released(unit_id: 3),
           )),
         ),
       ),
@@ -989,7 +989,7 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
       }
     })
     == [
-      map_message.Released(unit_id: 3),
+      map_message.FromCharacter(map_message.Released(unit_id: 3)),
       map_message.PlayerBroadcast(
         from: address,
         news: unit_news.PeerNews(
@@ -2007,7 +2007,7 @@ pub fn every_player_tell_leaves_the_unit_as_one_send_to_the_map_test() -> Nil {
       "VisibilityChanged",
       map_message.VisibilityChanged(unit: from, hidden: set.new()),
     ),
-    #("Released", map_message.Released(unit_id: 6)),
+    #("Released", map_message.FromCharacter(map_message.Released(unit_id: 6))),
     #(
       "TellCreature",
       map_message.TellCreature(
@@ -2040,13 +2040,25 @@ pub fn every_player_tell_leaves_the_unit_as_one_send_to_the_map_test() -> Nil {
     ),
     #(
       "Say",
-      map_message.Say(
+      map_message.FromCharacter(map_message.Say(
         from:,
         said: map_player_support.said_by(connection: 7, text: "hello"),
-      ),
+      )),
     ),
-    #("ClaimChair", map_message.ClaimChair(unit: from, chair_unit_id: 11)),
-    #("ReleaseChair", map_message.ReleaseChair(unit: from, chair_unit_id: 11)),
+    #(
+      "ClaimChair",
+      map_message.FromCharacter(map_message.ClaimChair(
+        unit: from,
+        chair_unit_id: 11,
+      )),
+    ),
+    #(
+      "ReleaseChair",
+      map_message.FromCharacter(map_message.ReleaseChair(
+        unit: from,
+        chair_unit_id: 11,
+      )),
+    ),
   ]
   assert list.length(rows) == 13
     as "one row for each tell a player's unit makes"

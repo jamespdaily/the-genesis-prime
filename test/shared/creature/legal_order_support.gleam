@@ -689,14 +689,11 @@ fn map_message_name(told: map_message.Told) -> String {
     | map_message.StealthChanged(..)
     | map_message.LifeChanged(..)
     | map_message.VisibilityChanged(..)
-    | map_message.Released(..)
-    | map_message.ClaimChair(..)
-    | map_message.ReleaseChair(..)
+    | map_message.FromCharacter(..)
     | map_message.TellCreature(..)
     | map_message.PlayerSnapshot(..)
     | map_message.PlayerBroadcast(..)
-    | map_message.TellLanding(..)
-    | map_message.Say(..) -> "another tell"
+    | map_message.TellLanding(..) -> "another tell"
   }
 }
 

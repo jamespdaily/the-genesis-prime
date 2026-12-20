@@ -253,6 +253,7 @@ import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/player/path_log
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/player/save_retry
@@ -2493,7 +2494,10 @@ fn chat_decided_now(
           }
         }
         chat.TellSay(said:) -> #(barrier, [
-          ToUnit(unit_message.Say(from: state.address, said:)),
+          tells_map(
+            state:,
+            told: map_message.Say(from: state.unit, said:),
+          ),
           ..outs
         ])
         chat.RunCommand(command:) -> #(barrier, [RunCommand(command:), ..outs])
@@ -2681,10 +2685,13 @@ fn chair_sit_asked(
         state: State(..state, claiming: Some(taken.chair_unit_id)),
         seq:,
         before: [
-          ToUnit(unit_message.ClaimChair(
-            from: state.address,
-            chair_unit_id: taken.chair_unit_id,
-          )),
+          tells_map(
+            state:,
+            told: map_message.ClaimChair(
+              unit: state.unit,
+              chair_unit_id: taken.chair_unit_id,
+            ),
+          ),
         ],
         frames: [],
         told: quiet,
@@ -2720,9 +2727,20 @@ fn chair_claimed(
   }
 }
 
-/// The unit message that gives the chair of unit `chair_unit_id` back to the map.
+/// The tell that gives the chair of unit `chair_unit_id` back to the map.
 fn release_chair(state state: State, chair_unit_id chair_unit_id: Int) -> Out {
-  ToUnit(unit_message.ReleaseChair(from: state.address, chair_unit_id:))
+  tells_map(
+    state:,
+    told: map_message.ReleaseChair(unit: state.unit, chair_unit_id:),
+  )
+}
+
+/// A tell of the character for its map, which its unit passes on as it is.
+fn tells_map(
+  state state: State,
+  told told: map_message.CharacterTold,
+) -> Out {
+  ToUnit(unit_message.TellMap(from: state.address, told:))
 }
 
 /// The client's 0x037E, read by `seat.emoted`: the stand-up of a seated player clears the seat
@@ -3060,7 +3078,7 @@ fn tail_outs(
   }
   let released =
     list.map(told.released, fn(unit_id) {
-      ToUnit(unit_message.Release(from: state.address, unit_id:))
+      tells_map(state:, told: map_message.Released(unit_id:))
     })
   #(state, list.flatten([moves, copied, released]), waits)
 }
@@ -3228,12 +3246,15 @@ fn event_taken(
         Some(frame) -> stood(state:, frame:)
         None -> #(State(..state, claiming: None), [])
       }
-    character_message.ChairClaimed(chair_unit_id:) ->
-      chair_claimed(state:, facts:, chair_unit_id:)
-    character_message.ChairRefused(chair_unit_id: _) -> #(
-      State(..state, claiming: None),
-      [],
-    )
+    character_message.MapAnswered(answer:) ->
+      case answer {
+        map_answer.ChairClaimed(chair_unit_id:) ->
+          chair_claimed(state:, facts:, chair_unit_id:)
+        map_answer.ChairRefused(chair_unit_id: _) -> #(
+          State(..state, claiming: None),
+          [],
+        )
+      }
     character_message.TerrainReady(world_zone_id:) ->
       zone_reported(
         state:,

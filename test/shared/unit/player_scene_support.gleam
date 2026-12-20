@@ -711,14 +711,17 @@ fn told_name(told told: map_message.Told) -> String {
       "TellBroadcast " <> unit_news_name(news: news.news)
     map_message.PlayerSnapshot(..) -> "TellSnapshot"
     map_message.TellLanding(..) -> "TellLanding"
-    map_message.Say(..) -> "TellSay"
+    map_message.FromCharacter(told:) ->
+      case told {
+        map_message.Say(..) -> "TellSay"
+        map_message.Released(..) -> "TellReleased"
+        map_message.ClaimChair(..) -> "TellClaimChair"
+        map_message.ReleaseChair(..) -> "TellReleaseChair"
+      }
     map_message.Ready(..) -> "TellReady"
     map_message.StealthChanged(..) -> "TellStealthChanged"
     map_message.LifeChanged(..) -> "TellLifeChanged"
     map_message.VisibilityChanged(..) -> "TellVisibilityChanged"
-    map_message.Released(..) -> "TellReleased"
-    map_message.ClaimChair(..) -> "TellClaimChair"
-    map_message.ReleaseChair(..) -> "TellReleaseChair"
     map_message.TellCreature(..) -> "TellCreature"
     map_message.Snapshot(..)
     | map_message.Broadcast(..)

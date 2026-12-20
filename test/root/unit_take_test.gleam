@@ -357,7 +357,6 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   let unit_settings = unit_take_support.the_unit_settings()
   let now = world_entry_support.now()
   let #(revision, change, before) = a_bars_copy(state: unit)
-  let said = Said(speaker: a_speaker(), line: a_line())
   let credit =
     Credit(
       unit_id: 77,
@@ -603,31 +602,18 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       report.pulled(entered: unit, request: 5),
     ),
     #(
-      "Release",
+      "TellMap",
       unit,
-      from_character(unit_message.Release(
+      from_character(unit_message.TellMap(
         from: unit_take_support.the_character(),
-        unit_id: 8,
+        told: map_message.Released(unit_id: 8),
       )),
       #(unit, [
         out.TellMap(
           request: connection_exchange.AskGame(
-            exchange.TellMap(told: map_message.Released(unit_id: 8)),
-          ),
-        ),
-      ]),
-    ),
-    #(
-      "Say",
-      unit,
-      from_character(unit_message.Say(
-        from: unit_take_support.the_character(),
-        said:,
-      )),
-      #(unit, [
-        out.TellMap(
-          request: connection_exchange.AskGame(
-            exchange.TellMap(told: map_message.Say(from: unit.address, said:)),
+            exchange.TellMap(
+              told: map_message.FromCharacter(map_message.Released(unit_id: 8)),
+            ),
           ),
         ),
       ]),
@@ -695,28 +681,53 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
     as "the rows' results are not all alike"
 }
 
-/// A local chat line the character hands the unit is told to the map from the unit's own address
-/// (the address the map issued for the join, the one the map keeps the player's sight under), not
-/// from the character's: the map relays the line to the viewers of that address. Its input and
-/// result repeat the "Say" row of `each_input_kind_reaches_the_leaf_of_its_kind_test`; it stays as
-/// the named test of the sender, which the issue's test list names.
-pub fn a_say_is_sent_from_the_units_own_address_test() -> Nil {
+/// Each tell the character makes for the map is sent by the unit as one `FromCharacter` send, the
+/// character's own value unchanged (`unit/take`: `attached(from)`, then the send), in each stage
+/// a unit takes it in. The address a tell names is the character's to fill: it is the unit's, as
+/// the map issued it (`a_character_tell_carries_the_units_address_the_character_holds_test`).
+pub fn every_character_tell_to_the_map_leaves_the_unit_as_one_send_unchanged_test() -> Nil {
   use <- owned_test.run(20_000)
   let unit = unit_take_support.entered()
   let said = Said(speaker: a_speaker(), line: a_line())
-  assert unit_take_support.take(
-      state: unit,
-      input: from_character(unit_message.Say(
-        from: unit_take_support.the_character(),
-        said:,
-      )),
-    )
-    == as_the_unit_ends(
-      leaf: #(unit, [
-        unit_tell.to_the_map(told: map_message.Say(from: unit.address, said:)),
-      ]),
-    )
-    as "the line is told to the map from the unit's address, whatever character handed it over"
+  list.each(character_tells(unit:, said:), fn(told) {
+    let #(kind, told) = told
+    list.each(stages, fn(name) {
+      let unit = in_stage(stage: name)
+      let #(after, outs) =
+        unit_take_support.take(
+          state: unit,
+          input: from_character(unit_message.TellMap(
+            from: unit_take_support.the_character(),
+            told:,
+          )),
+        )
+      assert after == unit as { kind <> " while " <> name <> ": no change" }
+      assert outs
+        == [
+          unit_tell.to_the_map(told: map_message.FromCharacter(told)),
+        ]
+        as { kind <> " while " <> name <> ": one send of the character's tell" }
+    })
+  })
+}
+
+/// The four tells a character makes for the map, each with the address of the unit it holds.
+fn character_tells(
+  unit unit: unit_state.State,
+  said said: chat_tell.Said,
+) -> List(#(String, map_message.CharacterTold)) {
+  [
+    #("Released", map_message.Released(unit_id: 8)),
+    #(
+      "ClaimChair",
+      map_message.ClaimChair(unit: unit.address, chair_unit_id: 9),
+    ),
+    #(
+      "ReleaseChair",
+      map_message.ReleaseChair(unit: unit.address, chair_unit_id: 9),
+    ),
+    #("Say", map_message.Say(from: unit.address, said:)),
+  ]
 }
 
 /// A 0x141 that names a node the tables do not hold is bytes the client never makes
@@ -1055,7 +1066,6 @@ fn the_matrix() -> List(
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
     )
-  let said = Said(speaker: a_speaker(), line: a_line())
   let camp_asked = intent_unit.CampAsked(request: CampRequest(start: 1))
   [
     #(
@@ -1149,34 +1159,19 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) { report.pulled(entered: unit, request: 6) },
     ),
     #(
-      "a release",
-      from_character(unit_message.Release(
+      "a tell for the map",
+      from_character(unit_message.TellMap(
         from: unit_take_support.the_character(),
-        unit_id: 8,
+        told: map_message.Released(unit_id: 8),
       )),
       Always,
       fn(unit: unit_state.State) {
         #(unit, [
           out.TellMap(
             request: connection_exchange.AskGame(
-              exchange.TellMap(told: map_message.Released(unit_id: 8)),
-            ),
-          ),
-        ])
-      },
-    ),
-    #(
-      "a line said",
-      from_character(unit_message.Say(
-        from: unit_take_support.the_character(),
-        said:,
-      )),
-      Always,
-      fn(unit: unit_state.State) {
-        #(unit, [
-          out.TellMap(
-            request: connection_exchange.AskGame(
-              exchange.TellMap(told: map_message.Say(from: unit.address, said:)),
+              exchange.TellMap(
+                told: map_message.FromCharacter(map_message.Released(unit_id: 8)),
+              ),
             ),
           ),
         ])
@@ -1553,22 +1548,19 @@ pub fn the_first_terrain_ready_of_each_stay_frames_the_creatures_again_test() ->
 
 // ---- the sender ----
 
-/// The six messages a character sends, from a character the unit is not attached to, in each
+/// The four messages a character sends, from a character the unit is not attached to, in each
 /// stage a unit takes them in: no change and one debug line (Design 4.2a; the link's `Client`
 /// names no character). `Begin` is the entry's own check (`unit_entry_test`) and is a row here
 /// because the taker is the one function every message goes through.
 pub fn a_message_from_an_unattached_character_is_dropped_by_the_unit_for_each_kind_test() -> Nil {
   use <- owned_test.run(20_000)
   let other = another_character()
-  let said = Said(speaker: a_speaker(), line: a_line())
   let #(revision, change, before) =
     a_bars_copy(state: unit_take_support.entered())
   let messages = [
     #("Copy", unit_message.Copy(from: other, revision:, change:, before:)),
     #("ReportNow", unit_message.ReportNow(from: other, request: 5)),
-    #("Release", unit_message.Release(from: other, unit_id: 8)),
     #("Leave", unit_message.Leave(from: other)),
-    #("Say", unit_message.Say(from: other, said:)),
     #(
       "Begin",
       unit_message.Begin(
@@ -1580,13 +1572,34 @@ pub fn a_message_from_an_unattached_character_is_dropped_by_the_unit_for_each_ki
   ]
   list.each(messages, fn(row) {
     let #(kind, message) = row
-    list.each(stages, fn(name) {
-      let unit = in_stage(stage: name)
-      let #(after, outs) =
-        unit_take_support.take(state: unit, input: from_character(message))
-      assert only_a_debug_line(outs:) as { kind <> " while " <> name }
-      assert after == unit as { kind <> " while " <> name }
-    })
+    assert_dropped_in_each_stage(kind:, message:)
+  })
+}
+
+/// A tell for the map from a character the unit is not attached to is dropped in each stage: no
+/// change, one debug line, and no send to the map.
+pub fn a_character_tell_from_a_stale_sender_is_dropped_by_the_unit_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let said = Said(speaker: a_speaker(), line: a_line())
+  list.each(character_tells(unit: unit_take_support.entered(), said:), fn(row) {
+    let #(kind, told) = row
+    assert_dropped_in_each_stage(
+      kind:,
+      message: unit_message.TellMap(from: another_character(), told:),
+    )
+  })
+}
+
+fn assert_dropped_in_each_stage(
+  kind kind: String,
+  message message: unit_message.CharacterMessage,
+) -> Nil {
+  list.each(stages, fn(name) {
+    let unit = in_stage(stage: name)
+    let #(after, outs) =
+      unit_take_support.take(state: unit, input: from_character(message))
+    assert only_a_debug_line(outs:) as { kind <> " while " <> name }
+    assert after == unit as { kind <> " while " <> name }
   })
 }
 

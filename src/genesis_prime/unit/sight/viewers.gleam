@@ -218,6 +218,7 @@ import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
@@ -256,12 +257,13 @@ import gleam/order
 import gleam/result
 import gleam/set
 
-/// The map's answer to the claim of a chair, handed to the character.
-fn chair_answered(
+/// The map's answer to a tell of the character, handed to the character as the map sent it,
+/// with the facts the unit holds now.
+fn map_answered(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
-  event event: character_message.Event,
+  answer answer: Answer,
 ) -> Out {
   out.ToCharacter(message: character_message.Event(
     from: entered.address,
@@ -270,7 +272,7 @@ fn chair_answered(
       tables: unit_settings.tables,
       now:,
     ),
-    event:,
+    event: character_message.MapAnswered(answer:),
   ))
 }
 
@@ -430,21 +432,8 @@ pub fn map_sent(
         ),
       )
     }
-    map_message.ChairClaimed(chair_unit_id:) -> #(entered, [
-      chair_answered(
-        entered:,
-        unit_settings:,
-        now:,
-        event: character_message.ChairClaimed(chair_unit_id:),
-      ),
-    ])
-    map_message.ChairRefused(chair_unit_id:) -> #(entered, [
-      chair_answered(
-        entered:,
-        unit_settings:,
-        now:,
-        event: character_message.ChairRefused(chair_unit_id:),
-      ),
+    map_message.ForCharacter(answer:) -> #(entered, [
+      map_answered(entered:, unit_settings:, now:, answer:),
     ])
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) -> #(
