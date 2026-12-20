@@ -185,9 +185,9 @@ import genesis_prime/unit/exchange.{
   AskPresence, FromMap, FromPresence, SentByChat, SentByFoe, SentByFriend,
   SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentBySessions,
   SentByTarget, SentToCharacter, SentToLink, TellBroadcast, TellChat,
-  TellCreature, TellFriend, TellLanding, TellLifeChanged, TellMove, TellMoved,
-  TellReady, TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
-  TellVisibilityChanged,
+  TellClaimChair, TellCreature, TellFriend, TellLanding, TellLifeChanged,
+  TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased, TellSay,
+  TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -504,6 +504,8 @@ pub fn directory(settings: Settings) -> Directory {
       | AskGame(TellLifeChanged(..))
       | AskGame(TellVisibilityChanged(..))
       | AskGame(TellReleased(..))
+      | AskGame(TellClaimChair(..))
+      | AskGame(TellReleaseChair(..))
       | AskGame(TellMove(..))
       | AskGame(TellChat(..))
       | AskGame(TellFriend(..))

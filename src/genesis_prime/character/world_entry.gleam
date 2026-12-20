@@ -1658,6 +1658,7 @@ pub fn joined(
               account_currencies:,
               window: None,
               seat: None,
+              claiming: None,
               buyback:,
               experience:,
               rest_experience:,

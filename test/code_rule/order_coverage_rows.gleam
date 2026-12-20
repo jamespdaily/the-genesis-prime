@@ -341,6 +341,30 @@ fn notice_rows() -> List(Row) {
       variants: ["ObjectsSeen", "ObjectsUnseen"],
       cover: Independent(only_the_map),
     ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["ChairClaimed"],
+      cover: Owner(
+        "character/seat_rule_test.died_clears_claiming_and_a_late_claimed_notice_sends_release_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["ChairRefused"],
+      cover: Owner(
+        "character/seat_rule_test.taken_notice_writes_nothing_and_clears_claiming_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["ChairInUse"],
+      cover: Owner(
+        "root/game_connection_viewers_test.chair_in_use_after_objects_seen_writes_0x755_after_0x262_test",
+      ),
+    ),
   ]
 }
 
@@ -574,6 +598,22 @@ fn map_message_rows() -> List(Row) {
       variants: ["Relay"],
       cover: Owner(
         "shared/creature/legal_order_test.a_strike_and_the_senders_move_out_of_sight_are_taken_in_the_order_the_sender_told_them_and_each_order_has_its_own_result_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Message",
+      variants: ["ClaimChair"],
+      cover: Order(
+        "map/map_chair_test.claim_arriving_after_camp_or_unseen_is_refused_at_info_level_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Message",
+      variants: ["ReleaseChair"],
+      cover: Order(
+        "map/map_chair_test.release_carries_the_sender_and_a_non_holder_release_changes_nothing_test",
       ),
     ),
     Row(

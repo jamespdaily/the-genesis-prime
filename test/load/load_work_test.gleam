@@ -208,9 +208,9 @@ fn message_variants() -> List(String) {
 pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
   use <- owned_test.run(10_000)
   let variants = message_variants()
-  assert list.length(variants) == 19
+  assert list.length(variants) == 21
     as {
-      "the Message type has 19 variants, found " <> string.join(variants, " ")
+      "the Message type has 21 variants, found " <> string.join(variants, " ")
     }
   let named =
     list.filter_map(load_work.rows(), fn(row: Row) {

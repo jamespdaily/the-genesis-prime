@@ -438,6 +438,46 @@ pub fn released(
   )
 }
 
+/// The player of connection `connection` asks to sit in the chair that is the unit `chair_unit_id`,
+/// at time `at_ms`.
+pub fn claim_chair(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  chair_unit_id chair_unit_id: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(message: map_message.ClaimChair(
+        unit: map_support.unit(state:, connection:),
+        chair_unit_id:,
+      )),
+    ),
+  )
+}
+
+/// The player of connection `connection` leaves the chair that is the unit `chair_unit_id`, at
+/// time `at_ms`.
+pub fn release_chair(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  chair_unit_id chair_unit_id: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(message: map_message.ReleaseChair(
+        unit: map_support.unit(state:, connection:),
+        chair_unit_id:,
+      )),
+    ),
+  )
+}
+
 /// The unit id and life of the creature of the spawn, in any state that runs one.
 pub fn creature_of(state state: State, spawn spawn: Int) -> #(Int, Int) {
   case map.spawn_state(state:, spawn: SpawnId(spawn)) {
@@ -652,6 +692,17 @@ pub fn said(message: map_message.Outgoing) -> String {
       "Objects unseen " <> string.join(list.map(unit_ids, int.to_string), " ")
     map_message.Noticed(notice: map_message.UnseenBy(by:, ..)) ->
       "Unwatched by " <> int.to_string(unit_address.rank(address: by))
+    map_message.Noticed(notice: map_message.ChairClaimed(chair_unit_id:)) ->
+      "Chair claimed " <> int.to_string(chair_unit_id)
+    map_message.Noticed(notice: map_message.ChairRefused(chair_unit_id:)) ->
+      "Chair refused " <> int.to_string(chair_unit_id)
+    map_message.Noticed(notice: map_message.ChairInUse(chair_unit_id:, in_use:)) ->
+      "Chair "
+      <> int.to_string(chair_unit_id)
+      <> case in_use {
+        True -> " in use"
+        False -> " free"
+      }
     map_message.Seen(by:, ..) ->
       "Seen by " <> int.to_string(unit_address.rank(address: by))
     map_message.Unseen(by:, ..) ->

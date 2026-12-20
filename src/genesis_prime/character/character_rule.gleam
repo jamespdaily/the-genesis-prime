@@ -2655,8 +2655,8 @@ fn forwarded(
 
 /// The client's 0x014E for the chair `request` names, judged by `seat.take_sit` against the
 /// picture, the place, the life and what controls the player: a sit the client would not send
-/// is logged and answered with nothing, and any other seats the player and answers with the
-/// seat set to the chair.
+/// is logged and answered with nothing, and any other asks the map for the chair and waits for
+/// its answer (`chair_answered`); nothing is written before it.
 fn chair_sit_asked(
   state state: State,
   rules rules: Rules,
@@ -2668,6 +2668,7 @@ fn chair_sit_asked(
     seat.take_sit(
       request:,
       seated: state.seat,
+      claiming: state.claiming,
       player: standing_of(state:, place: facts.place),
       facts:,
       tables: rules.tables,
@@ -2677,14 +2678,51 @@ fn chair_sit_asked(
       intent_dropped(state:, seq:, text: seat.describe(refusal:))
     Ok(taken) ->
       intent_settled(
-        state: State(..state, seat: Some(taken)),
+        state: State(..state, claiming: Some(taken.chair_unit_id)),
         seq:,
-        before: [],
-        frames: [seat.sit_frame(seat: taken)],
+        before: [
+          ToUnit(unit_message.ClaimChair(
+            from: state.address,
+            chair_unit_id: taken.chair_unit_id,
+          )),
+        ],
+        frames: [],
         told: quiet,
         copied: [],
       )
   }
+}
+
+/// The map's answer to a claim. A chair that is the player's seats the player and writes the
+/// seat set; an answer for a claim the player no longer waits on (the player died while it was
+/// out) gives the chair back and writes nothing.
+fn chair_claimed(
+  state state: State,
+  facts facts: unit_facts.Facts,
+  chair_unit_id chair_unit_id: Int,
+) -> #(State, List(Out)) {
+  case state.claiming == Some(chair_unit_id) {
+    True -> {
+      let taken = seat.Seat(unit_id: facts.own_unit_id, chair_unit_id:)
+      writing(State(..state, seat: Some(taken), claiming: None), [
+        seat.sit_frame(seat: taken),
+      ])
+    }
+    False -> #(state, [
+      release_chair(state:, chair_unit_id:),
+      Log(
+        level: LogInfo,
+        text: "the map held the chair "
+          <> int.to_string(chair_unit_id)
+          <> " for the player, who is not asking for it, so it is released",
+      ),
+    ])
+  }
+}
+
+/// The unit message that gives the chair of unit `chair_unit_id` back to the map.
+fn release_chair(state state: State, chair_unit_id chair_unit_id: Int) -> Out {
+  ToUnit(unit_message.ReleaseChair(from: state.address, chair_unit_id:))
 }
 
 /// The client's 0x037E, read by `seat.emoted`: the stand-up of a seated player clears the seat
@@ -2695,12 +2733,25 @@ fn emoted(
   request request: EmoteRequest,
 ) -> #(State, List(Out)) {
   case seat.emoted(request:, seated: state.seat) {
-    seat.Stands(frame:) -> writing(State(..state, seat: None), [frame])
+    seat.Stands(frame:) -> stood(state:, frame:)
     seat.Unanswered -> #(state, [])
     seat.Refused(refusal:) -> #(state, [
       Log(level: LogWarning, text: seat.describe(refusal:)),
     ])
   }
+}
+
+/// The seat of the player ends: the seat set to chair 0 is written and the chair goes back to
+/// the map, which tells every connection that shows it, the sitter's too.
+fn stood(state state: State, frame frame: Frame) -> #(State, List(Out)) {
+  let released = case state.seat {
+    Some(seat.Seat(chair_unit_id:, ..)) -> [
+      release_chair(state:, chair_unit_id:),
+    ]
+    None -> []
+  }
+  let #(state, written) = writing(State(..state, seat: None), [frame])
+  #(state, list.append(released, written))
 }
 
 /// The ability builder's save, judged against the level, the points, the book, and the life
@@ -3171,11 +3222,18 @@ fn event_taken(
       )
     // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
     // server stands the player up on death.
+    // A claim the map has not answered is dropped with it: its answer gives the chair back.
     character_message.Died ->
       case seat.stood_by_death(seated: state.seat) {
-        Some(frame) -> writing(State(..state, seat: None), [frame])
-        None -> #(state, [])
+        Some(frame) -> stood(state:, frame:)
+        None -> #(State(..state, claiming: None), [])
       }
+    character_message.ChairClaimed(chair_unit_id:) ->
+      chair_claimed(state:, facts:, chair_unit_id:)
+    character_message.ChairRefused(chair_unit_id: _) -> #(
+      State(..state, claiming: None),
+      [],
+    )
     character_message.TerrainReady(world_zone_id:) ->
       zone_reported(
         state:,

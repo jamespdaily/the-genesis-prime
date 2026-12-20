@@ -306,6 +306,28 @@ fn from_character(
           ),
         ])
       })
+    unit_message.ClaimChair(from:, chair_unit_id:) ->
+      attached(state:, from:, then: fn() {
+        #(state, [
+          out.TellMap(
+            request: connection_exchange.AskGame(exchange.TellClaimChair(
+              unit: state.address,
+              chair_unit_id:,
+            )),
+          ),
+        ])
+      })
+    unit_message.ReleaseChair(from:, chair_unit_id:) ->
+      attached(state:, from:, then: fn() {
+        #(state, [
+          out.TellMap(
+            request: connection_exchange.AskGame(exchange.TellReleaseChair(
+              unit: state.address,
+              chair_unit_id:,
+            )),
+          ),
+        ])
+      })
     unit_message.Say(from:, said:) ->
       attached(state:, from:, then: fn() {
         #(state, [

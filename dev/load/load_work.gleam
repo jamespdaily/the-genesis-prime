@@ -133,6 +133,8 @@ pub fn rows() -> List(Row) {
     message("TellLanding", [handler("landing_told", 4)]),
     message("Say", [handler("line_said", 3)]),
     message("Look", [handler("looked", 2)]),
+    message("ClaimChair", [handler("chair_claimed", 3)]),
+    message("ReleaseChair", [handler("chair_released", 3)]),
     event("Started", [handler("started", 1)]),
     event("Unit started", [handler("unit_started", 3)]),
     event("Unit not started", [handler("unit_not_started", 3)]),
