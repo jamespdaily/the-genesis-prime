@@ -141,7 +141,7 @@ pub fn an_until_removed_state_row_past_the_caster_in_a_spell_that_never_ends_sta
   )
 }
 
-pub fn an_until_removed_state_row_behind_persistence_or_suspend_stays_refused_test() -> Nil {
+pub fn an_until_removed_state_row_behind_persistence_or_suspend_stays_dropped_test() -> Nil {
   use <- owned_test.run(60_000)
   let gated = [
     spell4_effects.Spell4Effects(
