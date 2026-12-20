@@ -339,7 +339,7 @@ fn game_asks_off_the_list(file file: source.SourceFile) -> List(String) {
   )
 }
 
-pub fn the_game_requests_are_the_fixed_list_test() -> Nil {
+pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
   use <- owned_test.run(20_000)
   let planted_file =
     planted.file("src/genesis_prime/unit/exchange.gleam", [
