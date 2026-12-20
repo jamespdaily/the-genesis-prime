@@ -8,4 +8,5 @@ OTP plumbing (supervisors, registries, worker factories) makes no game decision 
 - Asking another process is an effect that ends the rule's step: the shell asks, waits up to the deadline and feeds back the outcome, which is the reply, not running, timed out or ended. Work the rule had not finished stays in its state.
 - Watching a process and starting a timer are effects, named by role or id, so the rule's types hold no process id, monitor or subject.
 - A rule's input and output types hold no function, so a recording and a test can build and compare them.
+- A tell to another process carries that process's own message type, built where the rule decides it and sent as it is; no layer between re-wraps it into a type of its own. The process's module owns the type, and the shell adds only what a rule may not hold (a reply address). Seen: a unit's request to the map crossed five types, and one new request touched 10 to 20 files.
 - A shell does the work its message needs and no more: it does not preload data a rule might read.
