@@ -342,7 +342,8 @@ fn tick_timers_cancelled(
 /// or none after its last (genesis_prime/shared/spell/ticking `next_tick`). Any tick timer of the
 /// cast fires every tick due with it, so ticks due together keep that order whichever
 /// timer fires first. A heal tick on the caster takes the next of `heal_rolls` for its
-/// critical roll, in that order; a tick with no roll left is a plain heal.
+/// critical roll, in that order (one roll for each heal tick is the server's guess); a tick
+/// with no roll left is a plain heal.
 pub fn ticks_due(
   cast cast: State,
   caster caster: Caster,
@@ -375,7 +376,8 @@ pub fn ticks_due(
 }
 
 /// How many critical rolls the timer may take when it fires at `now_ms`: one for each heal
-/// tick on the caster `caster` due with it, in the cast the timer ticks. A timer that ticks
+/// tick on the caster `caster` due with it, in the cast the timer ticks. One roll for each
+/// heal tick is the server's guess: no client code is traced for it. A timer that ticks
 /// no cast takes none.
 pub fn heal_rolls_needed(
   cast cast: State,

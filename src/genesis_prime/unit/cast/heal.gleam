@@ -211,8 +211,9 @@ pub fn healed_on(
 /// A heal of the formula's `amount` after the caster's critical roll: critical when the
 /// roll is below the caster's crit chance, at its severity, taken before the heal
 /// multipliers and the split of the vitals (a server's choice: the client's heal path is
-/// not traced, so where in it the severity comes is a guess). No target takes a critical
-/// deflect off the chance of a heal (text 449462). A heal that took no roll is plain.
+/// not traced, so where in it the severity comes is a guess). A shield heal rolls a critical
+/// like any other heal: a guess, since no client code is traced for it. No target takes a
+/// critical deflect off the chance of a heal (text 449462). A heal that took no roll is plain.
 pub fn critical_rolled(
   roll roll: Option(Float),
   caster caster: Caster,
@@ -333,7 +334,9 @@ pub fn heal_description(healed healed: Healed) -> SpellDamageDescription {
 }
 
 /// How many critical rolls the go of `phase` of the live cast `cast_id` may take: one for
-/// each heal row of the phase, an upper bound as `cast_gate.rolls_needed` is.
+/// each heal row of the phase, an upper bound as `cast_gate.rolls_needed` is. One roll for
+/// each heal row, not one for the whole cast, is the server's guess: no client code is
+/// traced for it.
 pub fn heal_rolls_needed(
   cast cast: State,
   cast_id cast_id: Int,
@@ -410,7 +413,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A heal takes a critical roll only as the caster's own heal of a go or of a tick: a heal another player applied is shown with the result its answer gave, and a heal of an activate cast takes none, so it is a plain heal.",
+      missing: "A heal takes a critical roll only as the caster's own heal of a go or of a tick: a heal the server tells another player to apply is never rolled a critical and is shown as a plain Hit, and a heal of an activate cast takes none, so it is a plain heal.",
     ),
     gap.Entry(
       area: "Casting",

@@ -686,7 +686,7 @@ pub type Trigger {
   /// own heal of a go or a tick, which is the one heal rolled a critical).
   LandsCriticalHeal
   /// 148: the holder receives a critical heal (raised with 147, since the caster's own heal
-  /// is the one the caster receives).
+  /// is the one the caster receives). A guess (`.fairly_sure`, texts 547393 and 581425).
   ReceivesCriticalHeal
   /// 10: the holder uses an ability: a press the rule accepts, or a stage of one. A
   /// guess: no client code reads a Proc row, and the texts say 'Using an ability',
