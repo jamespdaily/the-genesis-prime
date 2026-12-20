@@ -137,10 +137,10 @@ pub type Gate {
   Gate(effect_id: Int, prerequisite: Prerequisite)
 }
 
-/// A state the unit took: the effect as it was told, and the monotonic time in
-/// milliseconds the creature holds it until (its arrival plus delay plus duration,
-/// on the clock the creature and the caster's connection share), so the caster's
-/// node for the state lives exactly as long as the state does. `interrupted` names the
+/// A state the unit took: the effect as it was told, and when the creature's hold ends
+/// (`lasts.Ends`): at a monotonic time in milliseconds (its arrival plus delay plus
+/// duration, on the clock the creature and the caster's connection share), or when the
+/// caster's node for it is removed, so the node lives exactly as long as the state does. `interrupted` names the
 /// cast this state broke: the creature marks the first state that landed of the strike
 /// that broke an open charge or special, and no other, so the caster's combat log shows
 /// the interrupt once (`opcode.0x247.interrupted`).

@@ -197,6 +197,9 @@ pub fn creature_controls_ended(
 /// holds only timed states tells nothing, since the creature ends those at their own time
 /// (`creature_control.held`), and the push-off tells its own (`creature_controls_ended`).
 /// The client ends a state only with a 0x880, which the creature sends (`cc_state.end`).
+/// A state that lasts until removed ends with its node on each path that removes the node:
+/// a type 80 removal, the caster's death, the caster's leaving, the creature's leaving the
+/// caster's sight, and the end of the aura.
 pub fn until_removed_ended(
   cast_id cast_id: Int,
   nodes nodes: Dict(Int, lasting.Node),
@@ -1441,7 +1444,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A crowd-control state with a timer that a creature holds when its cast's node leaves it by a type 80 removal, the caster's death, the caster's leaving or the creature's leaving the caster's sight: the creature holds the state to its timer, as only a push off by the stack rule takes it with it. A state that lasts until removed ends with its node on each of those paths.",
+      missing: "A crowd-control state with a timer that a creature holds when its cast's node leaves it by a type 80 removal, the caster's death, the caster's leaving or the creature's leaving the caster's sight: the creature holds the state to its timer, as only a push off by the stack rule takes it with it.",
     ),
     gap.Entry(
       area: "Casting",
