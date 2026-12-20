@@ -63,11 +63,11 @@ pub fn creature(
   ))
 }
 
-/// The message a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
+/// The tell a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
 /// no tell of a map: an ask, or a tell to a connection.
 pub fn told_to_the_map(
   request request: Request,
-) -> Result(map_message.Message, Nil) {
+) -> Result(map_message.Told, Nil) {
   case request {
     AskGame(TellMoved(unit:, place:, seq:)) ->
       Ok(map_message.Moved(unit:, place:, seq:))

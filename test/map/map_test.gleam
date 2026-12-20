@@ -487,3 +487,65 @@ pub fn a_joined_unit_carries_the_body_of_its_look_and_no_worn_item_for_every_set
       }
   })
 }
+
+/// What the map's panic says when `event` reaches it.
+fn crash_of(
+  event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
+) -> String {
+  let assert Error(exception.Errored(panic_term)) =
+    exception.rescue(fn() { feed(started(), event) })
+    as "an input of the wrong kind crashes the map"
+  let assert Ok(message) =
+    decode.run(
+      panic_term,
+      decode.field(
+        atom.to_dynamic(atom.create("message")),
+        decode.string,
+        fn(message) { decode.success(message) },
+      ),
+    )
+    as "the crash names what the map takes"
+  message
+}
+
+pub fn a_tell_sent_as_an_ask_and_an_ask_sent_as_a_tell_panic_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let address = map_support.address_for(incarnation:, number: 1, rank: 7)
+  let tell = map_message.Tells(map_message.Ready(unit: address, seq: 0))
+  let join =
+    Join(
+      joiner: step.ConnectionId(7),
+      character: map_support.character(107),
+      place: place_support.live_character_place(),
+      alive: True,
+      hidden: set.new(),
+      start: join_support.start(),
+      ordinal: 1,
+      stamp: step.Now(monotonic_ms: 0, filetime: 0),
+      writer: None,
+    )
+  let rows = [
+    #("Asked(Tells)", OwnEvent(Asked(caller: CallerId(1), message: tell))),
+    #("Told(Join)", OwnEvent(step.Told(message: join))),
+    #("Told(Leave)", OwnEvent(step.Told(message: Leave(unit: address)))),
+    #(
+      "Told(Summon)",
+      OwnEvent(
+        step.Told(message: map_message.Summon(
+          unit: address,
+          creature_id: id.Creature2Id(1),
+          level: None,
+        )),
+      ),
+    ),
+    #("Told(Look)", OwnEvent(step.Told(message: map_message.Look))),
+  ]
+  list.each(rows, fn(row) {
+    assert crash_of(event: row.1)
+      == "a map is asked Join, Leave, Summon and Look and told Tells only"
+      as {
+        row.0
+        <> ": the map's panic arms refuse an ask sent as a tell and a tell sent as an ask"
+      }
+  })
+}

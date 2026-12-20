@@ -3668,21 +3668,23 @@ pub fn a_failed_write_while_a_viewer_takes_a_relayed_burst_ends_the_connection_a
       at_ms: 6200,
       event: OwnEvent(
         step.Told(
-          map_message.Snapshot(
-            unit_id:,
-            life:,
-            by: map_support.address(number: 1),
-            generation: held,
-            burst: [
-              PeerNews(
-                unit_id:,
-                news: unit_news.Health(health: 52, dead: False),
-              ),
-              PeerNews(
-                unit_id:,
-                news: unit_news.Health(health: 40, dead: False),
-              ),
-            ],
+          map_message.Tells(
+            map_message.Snapshot(
+              unit_id:,
+              life:,
+              by: map_support.address(number: 1),
+              generation: held,
+              burst: [
+                PeerNews(
+                  unit_id:,
+                  news: unit_news.Health(health: 52, dead: False),
+                ),
+                PeerNews(
+                  unit_id:,
+                  news: unit_news.Health(health: 40, dead: False),
+                ),
+              ],
+            ),
           ),
         ),
       ),

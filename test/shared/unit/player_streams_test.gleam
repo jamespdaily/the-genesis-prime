@@ -612,11 +612,13 @@ fn t_leaves_c_sight(pressed pressed: scene.Scene) -> scene.Scene {
     scene: pressed,
     from: scene.FromConnection(2),
     event: step.OwnEvent(
-      step.Told(message: map_message.Moved(
-        unit: map_support.unit(state: pressed.map, connection: 2),
-        place: scene.at(x: 1030.0),
-        seq: 1,
-      )),
+      step.Told(
+        message: map_message.Tells(map_message.Moved(
+          unit: map_support.unit(state: pressed.map, connection: 2),
+          place: scene.at(x: 1030.0),
+          seq: 1,
+        )),
+      ),
     ),
     name: "T moves out of C's sight",
   )
@@ -684,11 +686,13 @@ fn v_leaves_c_sight(pressed pressed: scene.Scene) -> scene.Scene {
     scene: pressed,
     from: scene.FromConnection(3),
     event: step.OwnEvent(
-      step.Told(message: map_message.Moved(
-        unit: map_support.unit(state: pressed.map, connection: 3),
-        place: scene.at(x: 1030.0),
-        seq: 1,
-      )),
+      step.Told(
+        message: map_message.Tells(map_message.Moved(
+          unit: map_support.unit(state: pressed.map, connection: 3),
+          place: scene.at(x: 1030.0),
+          seq: 1,
+        )),
+      ),
     ),
     name: "V moves out of C's sight",
   )
@@ -883,11 +887,11 @@ fn heal_pressed(
 fn heal_strikes_in_flight(scene scene: scene.Scene) -> List(Int) {
   list.filter_map(scene.mail, fn(mail) {
     case mail.input {
-      scene.ToMap(step.OwnEvent(step.Told(message: map_message.TellLanding(
+      scene.ToMap(step.OwnEvent(step.Told(message: map_message.Tells(map_message.TellLanding(
         to:,
         landing: map_message.HealStrike(..),
         ..,
-      )))) -> Ok(unit_address.number(address: to))
+      ))))) -> Ok(unit_address.number(address: to))
       _ -> Error(Nil)
     }
   })
@@ -1003,11 +1007,13 @@ pub fn an_unseen_ends_a_real_cast_the_departed_ally_is_relayed_nothing_after_it_
       scene: held,
       from: scene.FromConnection(2),
       event: step.OwnEvent(
-        step.Told(message: map_message.Moved(
-          unit: map_support.unit(state: held.map, connection: 2),
-          place: scene.at(x: 3000.0),
-          seq: 1,
-        )),
+        step.Told(
+          message: map_message.Tells(map_message.Moved(
+            unit: map_support.unit(state: held.map, connection: 2),
+            place: scene.at(x: 3000.0),
+            seq: 1,
+          )),
+        ),
       ),
       name: "T moves out of C's sight",
     )
@@ -1211,11 +1217,13 @@ pub fn at_the_ally_a_change_start_then_the_casters_unseen_ends_or_keeps_it_by_it
       scene: world,
       from: scene.FromConnection(1),
       event: step.OwnEvent(
-        step.Told(message: map_message.TellLanding(
-          from: map_support.unit(state: world.map, connection: 1),
-          to: map_support.unit(state: world.map, connection: 2),
-          landing: start(sight),
-        )),
+        step.Told(
+          message: map_message.Tells(map_message.TellLanding(
+            from: map_support.unit(state: world.map, connection: 1),
+            to: map_support.unit(state: world.map, connection: 2),
+            landing: start(sight),
+          )),
+        ),
       ),
       name: "C's start of its change on T",
     )
@@ -1282,27 +1290,29 @@ pub fn a_change_told_to_a_player_before_it_took_the_notice_of_its_caster_is_appl
       scene: entering,
       from: scene.FromConnection(1),
       event: step.OwnEvent(
-        step.Told(message: map_message.TellLanding(
-          from: map_support.unit(state: entering.map, connection: 1),
-          to: map_support.unit(state: entering.map, connection: 2),
-          landing: map_message.ChangeStart(
-            change: player_change.PlayerChangeStarts(
-              from: map_support.unit(state: entering.map, connection: 1),
-              source:,
-              change: player_change.Applies(player_change.Absorb(
-                amount: 300,
-                mask: 7,
-              )),
-              sight: player_change.EndsWhenUnseen,
-              spell4_id: Spell4Id(54_806),
-              effect: HeldEffect(
-                effect_id: Spell4EffectsId(62_024),
-                starts_ms: 1000,
-                ends: EndsAt(ms: 11_000),
+        step.Told(
+          message: map_message.Tells(map_message.TellLanding(
+            from: map_support.unit(state: entering.map, connection: 1),
+            to: map_support.unit(state: entering.map, connection: 2),
+            landing: map_message.ChangeStart(
+              change: player_change.PlayerChangeStarts(
+                from: map_support.unit(state: entering.map, connection: 1),
+                source:,
+                change: player_change.Applies(player_change.Absorb(
+                  amount: 300,
+                  mask: 7,
+                )),
+                sight: player_change.EndsWhenUnseen,
+                spell4_id: Spell4Id(54_806),
+                effect: HeldEffect(
+                  effect_id: Spell4EffectsId(62_024),
+                  starts_ms: 1000,
+                  ends: EndsAt(ms: 11_000),
+                ),
               ),
             ),
-          ),
-        )),
+          )),
+        ),
       ),
       name: "C's start of its change on T",
     )

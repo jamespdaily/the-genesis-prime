@@ -2671,8 +2671,8 @@ fn told_by_a_player(
 }
 
 /// What a creature's `Outgoing` means to its map: `Snapshot`, `Broadcast`, `Relay` and
-/// `Expired`, each as the map's message of the same name.
-pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Message {
+/// `Expired`, each as the map's tell of the same name.
+pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
   case outgoing {
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
       map_message.Snapshot(unit_id:, life:, by:, generation:, burst:)
