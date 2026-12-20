@@ -513,8 +513,8 @@ fn dropped_once(
 
 /// The log of the crowd-control rows the plan drops from a spell (`Spell.dropped_controls`),
 /// the first time a cast of the spell starts: each holds a state on another unit until
-/// removed, which no rule of the server ends when the spell ends, so the cast lands none
-/// of them.
+/// removed, which no rule of the server ends when the spell ends or which sits behind an apply
+/// prerequisite the plan cannot read, so the cast lands none of them.
 pub fn controls_dropped(
   cast cast: State,
   spell spell: Spell,
@@ -535,7 +535,7 @@ pub fn controls_dropped(
           }),
           ", ",
         )
-          <> ", each a state on another unit held until removed, which the server does not end with its spell",
+          <> ", each a state on another unit held until removed that the server leaves out: its spell never ends, or its apply prerequisite is one the plan cannot read",
       )
     },
   )

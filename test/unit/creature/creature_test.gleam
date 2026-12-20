@@ -21,6 +21,7 @@
 ////   server's reading (`genesis_prime/shared/spell/unit_state`); the rest of the rule is the doc
 ////   comment of `creature.UnitStates`.
 
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
@@ -1396,6 +1397,65 @@ pub fn run_watch_end_still_stops_creature_test() -> Nil {
 fn stunning_strike_from_the_caster(cast_id cast_id: Int) -> creature.Message {
   let assert creature.Strike(tell:) = stunning_strike(cast_id:)
   creature.Strike(tell: Strike(..tell, from: step.Unit(caster())))
+}
+
+/// A strike of the caster's connection whose Snare lasts until removed, then no timer.
+fn snaring_strike_from_the_caster(cast_id cast_id: Int) -> creature.Message {
+  let assert creature.Strike(tell: blow) = strike_of(damage: 1, cast_id:)
+  creature.Strike(
+    tell: Strike(..blow, from: step.Unit(caster()), controls: [
+      crowd_control_support.holding_until_removed(
+        state: crowd_control_state.Snare,
+        instance_id: 28_674,
+      ),
+    ]),
+  )
+}
+
+pub fn a_map_telling_caster_gone_makes_the_creature_end_that_casters_until_removed_states_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The caster's connection ended, so no node of it tells the creature `ControlsEnd` again: the
+  // map's `CasterGone` ends its state that lasts until removed and leaves its state with a
+  // timer to the timer (the failure table of `creature`).
+  let other = map_support.address(number: 10)
+  let #(state, landed) =
+    list.fold(
+      [
+        snaring_strike_from_the_caster(cast_id: 7),
+        stunning_strike_from_the_caster(cast_id: 8),
+      ],
+      #(watched_by_two(), []),
+      fn(held, message) {
+        let #(state, steps) = held
+        let #(state, taken) =
+          told(state:, at_ms: 6000 + 100 * list.length(steps), message:)
+        #(state, [taken, ..steps])
+      },
+    )
+  let controls =
+    list.filter(list.flat_map(landed, timers_started), fn(started) {
+      result.is_ok(creature.control_of(timer: started.0))
+    })
+  assert list.length(controls) == 1
+    as "the Stun holds a timer and the Snare that lasts until removed holds none"
+  let #(other_state, other_gone) =
+    told(state:, at_ms: 7000, message: creature.CasterGone(by: other))
+  assert ended_states(other_gone) == []
+    as "another connection's departure ends none of the caster's states"
+  assert other_state == state as "and changes nothing"
+  let #(gone_state, gone) =
+    told(state:, at_ms: 7000, message: creature.CasterGone(by: caster()))
+  assert ended_states(gone) == [2, 5]
+    as "the Snare ends with its 0x880 for each viewer, and the Stun, which has a timer, stands"
+  assert timers_started(gone) == [] as "no timer is started by the end"
+  let #(_, again) =
+    told(
+      state: gone_state,
+      at_ms: 7100,
+      message: creature.CasterGone(by: caster()),
+    )
+  assert ended_states(again) == []
+    as "a second word for the same caster ends nothing"
 }
 
 pub fn a_creature_drops_the_sources_and_views_of_a_gone_caster_keeps_its_controls_sends_the_property_news_once_and_watches_only_its_run_test() -> Nil {

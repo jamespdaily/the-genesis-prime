@@ -738,45 +738,61 @@ pub fn a_state_until_removed_on_another_unit_is_dropped_and_the_spell_plans_test
     as "a row on the caster is read, not dropped"
 }
 
-pub fn the_six_spells_held_only_by_an_until_removed_state_plan_as_they_did_test() -> Nil {
+pub fn the_six_spells_held_only_by_an_until_removed_state_plan_and_the_aura_among_them_keeps_its_row_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let sources = spell_plan.sources_of(tables:)
   // Each spell and its one CCStateSet row on another unit held until removed
   // (`table_rows -- Spell4Effects <id>`: flags bit 2, no prerequisite); the plan before the
   // held states were read held that row as a control and nothing else refused the spell.
+  // Five of the spells never end (Spell4Base castMethod 0, or 8 for Spell4 76102, with a
+  // spellDuration of 0) and drop the row; Spell4 41514 is an aura of 10000 ms (castMethod 10)
+  // and keeps its row, which the aura's node ends.
   list.each(
     [
-      #(35_436, 212_028),
-      #(39_059, 84_841),
-      #(41_514, 93_296),
-      #(29_217, 163_681),
-      #(34_212, 191_134),
-      #(76_102, 197_063),
+      #(35_436, 212_028, True),
+      #(39_059, 84_841, True),
+      #(41_514, 93_296, False),
+      #(29_217, 163_681, True),
+      #(34_212, 191_134, True),
+      #(76_102, 197_063, True),
     ],
     fn(spell) {
-      let #(spell4_id, effect_id) = spell
+      let #(spell4_id, effect_id, dropped) = spell
       let assert Ok(planned) =
         spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
         as {
           "Spell4 "
           <> int.to_string(spell4_id)
-          <> " plans: its only refusal was the until-removed row, which the plan drops"
+          <> " plans: its only refusal was the until-removed row"
         }
-      assert planned.dropped_controls == [Spell4EffectsId(effect_id)]
-        as {
-          "Spell4Effects "
-          <> int.to_string(effect_id)
-          <> " is the row Spell4 "
-          <> int.to_string(spell4_id)
-          <> " drops"
-        }
-      assert list.filter(
+      let held =
+        list.filter(
           spell_plan.payloads(spell: planned, as_kind: spell_plan.as_control),
           fn(control) { control.effect_id == Spell4EffectsId(effect_id) },
         )
-        == []
-        as "and no control of the plan holds it"
+      case dropped {
+        True -> {
+          assert planned.dropped_controls == [Spell4EffectsId(effect_id)]
+            as {
+              "Spell4Effects "
+              <> int.to_string(effect_id)
+              <> " is the row Spell4 "
+              <> int.to_string(spell4_id)
+              <> " drops"
+            }
+          assert held == [] as "and no control of the plan holds it"
+        }
+        False -> {
+          assert planned.dropped_controls == []
+            as "an aura that ends drops no row"
+          assert list.map(held, fn(control) {
+              lasts.is_until_removed(control.row.lasts)
+            })
+            == [True]
+            as "its row is planned as a state until removed"
+        }
+      }
     },
   )
 }

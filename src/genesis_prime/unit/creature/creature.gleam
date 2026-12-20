@@ -144,8 +144,11 @@
 ////                                    Broadcast(News(0x880)); the fight acts again when it
 ////                                    was the last that kept the creature still
 ////                         no state of c0's cast held ─▶ nothing
-//// CasterGone(c0) ─────────────▶ every view and source of c0 dropped (no control); its ledger entries dropped
-////                                    except one that outlives its caster (propertyFlags 0x100) and has an end time
+//// CasterGone(c0) ─────────────▶ every view and source of c0 dropped; each state of c0 that
+////                                    lasts until removed ended as ControlsEnd ends it, the
+////                                    states with a timer stand; its ledger entries dropped
+////                                    except one that outlives its caster (propertyFlags 0x100)
+////                                    and has an end time
 //// a viewer's arrival (`Started`, `Seen`) ─▶ the 0x262 lists each view
 ////                                    (`unit_casts.entries_of`), with the tail's cast id 0
 //// ```
@@ -270,6 +273,7 @@
 //// | a `ModifierStarts` reaches the creature while it is dead | dropped |
 //// | a `ModifierStarts` or `ModifierEnds` reaches a creature that has ended | dropped: the registry finds no process |
 //// | the caster's connection ends before a modifier's end | the map tells the creature `CasterGone`, and it removes every source and view of that caster |
+//// | the caster's connection ends while a state of its that lasts until removed is held | the map tells the creature `CasterGone`, and the state ends with its 0x880; a state with a timer stands |
 //// | a `ModifierEnds` comes twice, or for a source not held | it changes nothing |
 //// | the caster dies | its casts finish, and each modifier they hold on a creature ends |
 //// | the creature dies while it holds a modifier | the modifier stays held and no rule reads it; its end still removes it |
@@ -587,7 +591,8 @@ pub type Message {
   /// The map's word that the player of connection `by` is gone from it, by its leave or
   /// by its connection's end: every source and view of that connection ends (each source
   /// with its property news), whatever state the creature is in (live, dead, retiring or
-  /// releasing). A control stands until its own timer ends it. Told by the map once for
+  /// releasing). A control with a timer stands until its timer ends it; a control that lasts
+  /// until removed, which only its caster's cast ends, ends with its 0x880. Told by the map once for
   /// each running creature: the creature watches no caster's connection.
   CasterGone(by: UnitAddress)
 }
@@ -1457,9 +1462,10 @@ fn modifier_removed(
 }
 
 /// What the connection `by` holds on the creature has gone: every view it told is
-/// dropped, and every source of it is removed in the order they started, each as
-/// `modifier_ended` removes it. The views are dropped by their holder, not by cast id: a
-/// later holder of a cast id keeps its view. The one place that knows each kind of holding
+/// dropped, every source of it is removed in the order they started, each as
+/// `modifier_ended` removes it, and each state of its that lasts until removed ends with its
+/// 0x880 (a state with a timer ends at the timer). The views are dropped by their holder, not
+/// by cast id: a later holder of a cast id keeps its view. The one place that knows each kind of holding
 /// a connection has on the creature: told by `CasterGone`, the map's one word that the
 /// caster is gone.
 fn dropped_from(
@@ -1479,7 +1485,12 @@ fn dropped_from(
       let #(state, more) = modifier_removed(state:, source:, now_ms:)
       #(state, list.append(done, more))
     })
-  #(state, removed)
+  let #(state, ended) =
+    controls_ended_with(state:, now_ms:, ending: creature_control.caster_gone(
+      state: _,
+      caster: step.Unit(address: by),
+    ))
+  #(state, list.append(removed, ended))
 }
 
 /// The 0x93a of the entries a modifier's start or end changed, for every viewer;
@@ -2087,6 +2098,17 @@ fn controls_ended(
   ending ending: fn(creature_control.State) ->
     #(creature_control.State, List(creature_control.Effect)),
 ) -> #(State, QuietServiceStep(Outgoing)) {
+  let #(state, effects) = controls_ended_with(state:, now_ms:, ending:)
+  #(state, Effects(effects))
+}
+
+/// The effects of `controls_ended`.
+fn controls_ended_with(
+  state state: State,
+  now_ms now_ms: Int,
+  ending ending: fn(creature_control.State) ->
+    #(creature_control.State, List(creature_control.Effect)),
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let was_still = still(state:)
   let was_held = turn_held(state:)
   let #(control, effects) = ending(state.control)
@@ -2095,7 +2117,7 @@ fn controls_ended(
     True -> fought(state:, input: creature_fight.ControlEnded, now_ms:)
     False -> turn_reconsidered(state:, was_held:, now_ms:)
   }
-  #(state, Effects(list.append(carried(state:, effects:), resumed)))
+  #(state, list.append(carried(state:, effects:), resumed))
 }
 
 /// The answer to a strike, relayed through the map to the unit the strike named as its

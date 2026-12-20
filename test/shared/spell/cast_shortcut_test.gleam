@@ -1344,7 +1344,7 @@ pub fn a_press_that_drops_crowd_control_effects_logs_once_drops_them_and_goes_on
     && string.contains(line, "212028")
     && string.ends_with(
       line,
-      "each a state on another unit held until removed, which the server does not end with its spell",
+      "each a state on another unit held until removed that the server leaves out: its spell never ends, or its apply prerequisite is one the plan cannot read",
     )
     && !string.contains(line, "#")
     as "the log names the spell, the dropped row and what is missing, and names no issue"

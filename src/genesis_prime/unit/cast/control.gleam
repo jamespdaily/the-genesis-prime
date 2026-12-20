@@ -178,12 +178,41 @@ pub fn creature_controls_ended(
         list.find(holds, fn(hold) { hold.cast_id == cast_id })
         |> result.try(fn(hold) {
           case hold.node.held_until_ms, hold.node.struck {
-            Some(_), Some(lasting.StruckCreature(life:)) ->
+            Some(lasts.EndsAtMs(..)), Some(lasting.StruckCreature(life:)) ->
               Ok(CreatureControlsEnd(unit_id:, life:, cast_id:))
-            Some(_), None | None, _ -> Error(Nil)
+            Some(lasts.EndsAtMs(..)), None
+            | Some(lasts.EndsUntilRemoved), _
+            | None, _
+            -> Error(Nil)
           }
         })
       lasting.StackOff(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The tells that end the crowd-control states a strike landed on creatures, for the nodes
+/// of the cast `cast_id` that end: each node that holds a state that lasts until removed,
+/// on a creature, tells that creature its cast's states end, in unit id order. A node that
+/// holds only timed states tells nothing, since the creature ends those at their own time
+/// (`creature_control.held`), and the push-off tells its own (`creature_controls_ended`).
+/// The client ends a state only with a 0x880, which the creature sends (`cc_state.end`).
+/// A state that lasts until removed ends with its node on each path that removes the node:
+/// a type 80 removal, the caster's death, the caster's leaving, the creature's leaving the
+/// caster's sight, and the end of the aura.
+pub fn until_removed_ended(
+  cast_id cast_id: Int,
+  nodes nodes: List(#(Int, lasting.Node)),
+) -> List(Effect) {
+  list.sort(nodes, fn(first, second) { int.compare(first.0, second.0) })
+  |> list.filter_map(fn(entry) {
+    case { entry.1 }.held_until_ms, { entry.1 }.struck {
+      Some(lasts.EndsUntilRemoved), Some(lasting.StruckCreature(life:)) ->
+        Ok(CreatureControlsEnd(unit_id: entry.0, life:, cast_id:))
+      Some(lasts.EndsUntilRemoved), None
+      | Some(lasts.EndsAtMs(..)), _
+      | None, _
+      -> Error(Nil)
     }
   })
 }
@@ -1214,7 +1243,7 @@ pub fn despawns_told(
 /// | the go is cancelled during the round | `went` finds no live cast and writes and tells nothing: no tell |
 /// | the caster apply prerequisite or the target gate fails | the row is not in `reached`: no tell |
 /// | the row aims at the caster alone, or a player stands in its area | units are creatures only: no tell (the row is left out by the plan for the caster alone) |
-/// | the row lasts until removed, or is behind a persistence prerequisite | the plan leaves it out by name: no tell |
+/// | the row lasts until removed in a spell that never ends, or is behind a persistence prerequisite | the plan leaves it out by name: no tell |
 /// | the round answered the creature `Immune` | the creature is told the rows all the same, a server guess |
 /// | two rows of one go reach one creature | one tell with both rows, in row order |
 pub fn unit_states_told(
@@ -1414,7 +1443,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A crowd-control state a creature holds when its cast's node leaves it by a type 80 removal, the caster's death, the caster's leaving or the creature's leaving the caster's sight: the creature holds the state to its own end, as only a push off by the stack rule takes the states with it.",
+      missing: "A crowd-control state with a timer that a creature holds when its cast's node leaves it by a type 80 removal, the caster's death, the caster's leaving or the creature's leaving the caster's sight: the creature holds the state to its timer, as only a push off by the stack rule takes it with it.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "The combat-log line that tells the caster a crowd-control state that lasts until removed ended: it has no end time, so no end line is armed for it.",
     ),
     gap.Entry(
       area: "Casting",
