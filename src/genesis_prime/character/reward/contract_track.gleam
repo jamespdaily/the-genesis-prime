@@ -959,11 +959,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "the Excellent and Superb contracts are rolled by the client from the reset time, and the server does not repeat the roll, so it does not refuse the accept of a contract outside the roll",
+      missing: "the 4 contracts that no periodic group holds are refused with code 17 for every player, as the client's contracts manager refuses them (0x14048a2b0)",
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "the client accepts a Good contract only when its id equals the 0x252 word of its type (0x14048a2b0) and keeps the active contracts of a type under reward property 37, and the server's accept checks neither",
+      missing: "the slot limit of a contract accept is reward property 37 (4 at the Hybrid tier 1 the server sends), and a held Good contract takes no slot, as the client's code at 0x14048a2b0 reads; that is a guess for the second, since it was read in the code and not run live, and the first group the client's manager lists for a type is taken as the lowest id of the type, a guess",
     ),
     gap.Entry(
       area: "Contracts window",

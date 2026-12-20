@@ -853,11 +853,15 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
     ),
     #(
       "0x14048a2b0",
-      "the client accepts a Good contract only when its id equals the 0x252 word",
+      "the accept follows the client's contracts manager",
     ),
     #(
       "reward property 37",
-      "the client keeps the active contracts of a type under reward property 37",
+      "the slot limit is reward property 37, a marked guess for a held Good contract",
+    ),
+    #(
+      "the 4 contracts that no periodic group holds are refused with code 17",
+      "the contracts the client's manager refuses for every player",
     ),
     #("0x7CD", "the value of a child track"),
     #("0x7D5", "the value of a child track"),
@@ -872,7 +876,6 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
       "the marked guess for a group that is neither PvP nor PvE",
     ),
     #("0x7CF", "the choose message"),
-    #("Excellent and Superb", "the client rolls them"),
     #(
       "guess",
       "the pick among equal rows and the day's Good contract are the server's guesses",
@@ -883,6 +886,9 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
     assert string.contains(text, words)
       as { "contract_track.gaps() names " <> words <> ": " <> why }
   })
+  assert !string.contains(text, "Excellent and Superb")
+    && !string.contains(text, "does not refuse the accept of a contract outside the roll")
+    as "contract_track.gaps() no longer says the accept is not refused outside the roll"
   // The points of a turned-in contract are built, so the gaps no longer say they are not.
   assert !string.contains(text, "adds no points")
     && !string.contains(text, "have no source")

@@ -188,10 +188,6 @@ pub fn every_quest_runs_the_accept_check_and_counts_its_gaps_test() -> Nil {
   assert list.any(verdicts, fn(pair) { pair.1 == Refused(code: 7) })
     as "some quest is refused for its item"
   let reached = list.flat_map(stated, gaps_of)
-  // The gaps whose columns the table states directly, counted from the table.
-  assert list.count(reached, fn(gap) { gap == quest.Contract })
-    == list.count(stated, fn(target) { has_flag(target, 0x80000) })
-    as "a contract gap for each quest with flags 0x80000"
   let reached_counts =
     list.fold(reached, dict.new(), fn(counts, gap) {
       dict.upsert(counts, quest.describe_gap(gap:), fn(count) {
@@ -352,7 +348,7 @@ pub fn every_draw_gated_quest_answers_acceptable_or_refused_16_for_a_character_w
   })
 }
 
-pub fn the_36_contract_quests_of_the_draw_groups_stay_not_read_as_contracts_test() -> Nil {
+pub fn the_36_contract_quests_of_the_draw_groups_are_answered_by_the_contracts_manager_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -364,24 +360,25 @@ pub fn the_36_contract_quests_of_the_draw_groups_stay_not_read_as_contracts_test
     as "36 of the draw-gated quests carry flags 0x80000"
   list.each(contracts, fn(target) {
     let id = int.to_string(quest2.id(target).value)
-    assert verdict_as(tables:, target:, faction: exile, mask: contract_check)
-      == NotRead(gap: quest.Contract)
-      as { "quest " <> id <> ": check 17 is the contracts manager, not read" }
+    let alone =
+      verdict_as(tables:, target:, faction: exile, mask: contract_check)
+    assert alone == Acceptable || alone == Refused(code: 17)
+      as { "quest " <> id <> ": check 17 is the contracts manager's answer" }
     let both =
       verdict_as(tables:, target:, faction: exile, mask: periodic_and_contract)
-    assert both == NotRead(gap: quest.Contract) || both == Refused(code: 16)
+    assert both == Acceptable
+      || both == Refused(code: 16)
+      || both == Refused(code: 17)
       as {
-        "quest "
-        <> id
-        <> ": check 16 refuses it or passes it on to the contract, never a draw"
+        "quest " <> id <> ": checks 16 and 17 never leave a contract unread"
       }
     let assert Ok(gaps) = quest.unread_gaps(tables:, quest: target)
       as "the contract quests name every row they read"
-    assert list.contains(gaps, quest.Contract)
-      && !list.any(gaps, fn(gap) {
-        string.contains(quest.describe_gap(gap:), "draw")
-      })
-      as { "quest " <> id <> " reaches the contract and no draw" }
+    assert !list.any(gaps, fn(gap) {
+      string.contains(quest.describe_gap(gap:), "contract")
+      || string.contains(quest.describe_gap(gap:), "draw")
+    })
+      as { "quest " <> id <> " reaches no gap at a contract or a draw" }
   })
 }
 

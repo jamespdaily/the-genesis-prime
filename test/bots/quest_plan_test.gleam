@@ -53,6 +53,7 @@ import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
+import shared/quest/prerequisite_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_plan_support
@@ -3106,8 +3107,48 @@ pub fn a_not_read_quest_is_kept_with_its_gap_test() -> Nil {
   // deadline: 10 s measured: an edited row over the fixture tables
   use <- owned_test.run(60_000)
   // No Quest2 row of the 12 rows' zones is one the server cannot decide, so 3480 (flags 4,
-  // nothing else refuses it) is edited to hold the contract flag 0x80000, which the server
-  // does not read (`quest.contract`, `Gap` `Contract`).
+  // nothing else refuses it) is edited to name Prerequisite 4106, whose only condition is a
+  // type the server does not read (`quest.unread_gaps`, `Gap` `PrerequisiteType`).
+  let assert [unread, ..] = prerequisite_support.unread_types()
+    as "the client's Prerequisite types include some the server does not read"
+  fixture_tables.changes(
+    edits: [
+      #("Quest2", 3480, [#("prerequisiteId", Integer(4106))]),
+      #("Prerequisite", 4106, [
+        #("prerequisiteTypeId0", Integer(unread)),
+        #("prerequisiteTypeId1", Integer(0)),
+        #("prerequisiteTypeId2", Integer(0)),
+      ]),
+    ],
+    body: fn(tables) {
+      let sources =
+        quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: quest_plan_support.everyone_spawned(tables:),
+        )
+      let assert Ok(refusals) =
+        quest_plan.refused(sources:, log: departed_from_10528())
+        as "an unread type is a gap, not a missing row"
+      assert list.contains(
+        refusals.refused,
+        quest_plan.NotRead(
+          quest_id: 3480,
+          gap: quest_rule.PrerequisiteType(prerequisite_type: unread),
+        ),
+      )
+        as "3480 is kept with the gap it hit"
+      assert !list.contains(refusals.offered, 3480)
+        as "a quest the check cannot decide is not offered"
+    },
+  )
+}
+
+pub fn a_contract_the_contracts_manager_does_not_hold_is_declined_with_17_test() -> Nil {
+  // deadline: 10 s measured: an edited row over the fixture tables
+  use <- owned_test.run(60_000)
+  // 3480 (flags 4, nothing else refuses it) is edited to hold the contract flag 0x80000. The
+  // fixture has no periodic group for it, so the contracts manager does not list it and the
+  // client's ContractCanAccept refuses it: check 17 (`quest.contract`).
   fixture_tables.changed(
     table: "Quest2",
     id: 3480,
@@ -3120,14 +3161,14 @@ pub fn a_not_read_quest_is_kept_with_its_gap_test() -> Nil {
         )
       let assert Ok(refusals) =
         quest_plan.refused(sources:, log: departed_from_10528())
-        as "the contract flag is a gap, not a missing row"
+        as "a refused contract is a refusal, not a missing row"
       assert list.contains(
         refusals.refused,
-        quest_plan.NotRead(quest_id: 3480, gap: quest_rule.Contract),
+        quest_plan.Declined(quest_id: 3480, code: 17),
       )
-        as "3480 is kept with the gap it hit"
+        as "3480 is kept with the code 17 it hit"
       assert !list.contains(refusals.offered, 3480)
-        as "a quest the check cannot decide is not offered"
+        as "a refused contract is not offered"
     },
   )
 }
