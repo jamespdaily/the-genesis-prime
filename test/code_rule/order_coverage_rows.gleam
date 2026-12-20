@@ -48,6 +48,7 @@ pub fn told() -> List(#(String, String)) {
     #(map_message, "Landing"),
     #(creature, "Message"),
     #(map_message, "Told"),
+    #(map_message, "CharacterTold"),
     #(map_message, "Message"),
   ]
 }
@@ -345,25 +346,9 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
-      variants: ["ChairClaimed"],
-      cover: Owner(
-        "character/seat_rule_test.died_clears_claiming_and_a_late_claimed_notice_sends_release_test",
-      ),
-    ),
-    Row(
-      module: map_message,
-      type_name: "Notice",
-      variants: ["ChairRefused"],
-      cover: Owner(
-        "character/seat_rule_test.taken_notice_writes_nothing_and_clears_claiming_test",
-      ),
-    ),
-    Row(
-      module: map_message,
-      type_name: "Notice",
       variants: ["ForCharacter"],
       cover: Owner(
-        "character/seat_rule_test.died_clears_claiming_and_a_late_claimed_notice_sends_release_test",
+        "unit/sight/map_answer_test.the_unit_adds_the_facts_and_passes_the_maps_chair_answer_to_the_character_test",
       ),
     ),
     Row(
@@ -611,7 +596,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Told",
+      type_name: "CharacterTold",
       variants: ["ClaimChair"],
       cover: Order(
         "map/map_chair_test.claim_arriving_after_camp_or_unseen_is_refused_at_info_level_test",
@@ -619,7 +604,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Told",
+      type_name: "CharacterTold",
       variants: ["ReleaseChair"],
       cover: Order(
         "map/map_chair_test.release_carries_the_sender_and_a_non_holder_release_changes_nothing_test",
@@ -627,7 +612,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Told",
+      type_name: "CharacterTold",
       variants: ["Released"],
       cover: Owner(
         "map/map_release_test.a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_release_time_test",
@@ -659,7 +644,7 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
-      type_name: "Told",
+      type_name: "CharacterTold",
       variants: ["Say"],
       cover: Owner(
         "shared/unit/player_streams_test.a_players_line_is_relayed_to_its_relaying_viewers_with_their_stay_and_before_the_snapshot_a_viewer_is_told_nothing_test",
@@ -710,6 +695,14 @@ fn map_message_rows() -> List(Row) {
       type_name: "Message",
       variants: ["Look"],
       cover: Independent(a_read),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
+      variants: ["FromCharacter"],
+      cover: Independent(
+        "a wrapper the map unwraps into one of the rows of CharacterTold, so it orders nothing itself",
+      ),
     ),
     Row(
       module: map_message,

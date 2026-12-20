@@ -166,8 +166,6 @@ fn object_notices(
       | map_message.Noticed(notice: map_message.Gone(..))
       | map_message.Noticed(notice: map_message.UnitUnseen(..))
       | map_message.Noticed(notice: map_message.PlayerUnseen(..))
-      | map_message.Noticed(notice: map_message.ChairClaimed(..))
-      | map_message.Noticed(notice: map_message.ChairRefused(..))
       | map_message.Noticed(notice: map_message.ChairInUse(..))
       | map_message.Noticed(notice: map_message.ForCharacter(..))
       | map_message.Joined(..)

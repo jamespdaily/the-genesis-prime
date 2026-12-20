@@ -298,39 +298,9 @@ fn from_character(
             connection_report.pulled(entered: state, request:)
         }
       })
-    unit_message.Release(from:, unit_id:) ->
-      attached(state:, from:, then: fn() {
-        #(state, [
-          unit_tell.to_the_map(told: map_message.Released(unit_id:)),
-        ])
-      })
-    unit_message.ClaimChair(from:, chair_unit_id:) ->
-      attached(state:, from:, then: fn() {
-        #(state, [
-          unit_tell.to_the_map(told: map_message.ClaimChair(
-            unit: state.address,
-            chair_unit_id:,
-          )),
-        ])
-      })
-    unit_message.ReleaseChair(from:, chair_unit_id:) ->
-      attached(state:, from:, then: fn() {
-        #(state, [
-          unit_tell.to_the_map(told: map_message.ReleaseChair(
-            unit: state.address,
-            chair_unit_id:,
-          )),
-        ])
-      })
-    unit_message.Say(from:, said:) ->
-      attached(state:, from:, then: fn() {
-        #(state, [
-          unit_tell.to_the_map(told: map_message.Say(from: state.address, said:)),
-        ])
-      })
     unit_message.TellMap(from:, told:) ->
       attached(state:, from:, then: fn() {
-        #(state, [unit_tell.to_the_map(told:)])
+        #(state, [unit_tell.to_the_map(told: map_message.FromCharacter(told:))])
       })
     unit_message.Leave(from:) ->
       attached(state:, from:, then: fn() {

@@ -104,8 +104,9 @@ fn event(kind kind: String, handlers handlers: List(Handler)) -> Row {
   Row(kind:, variant: None, handlers:, parts: [])
 }
 
-/// The rows: a handler for each kind of the map's `Message` and of its `Told` (the map's `step`
-/// dispatches each: a `Tells` through `told_by`), the handlers of the events its shell gives it, the steps the handlers share, and the
+/// The rows: a handler for each kind of the map's `Message`, of its `Told` and of its
+/// `CharacterTold` (the map's `step` dispatches each: a `Tells` through `told_by`, a
+/// `FromCharacter` through `character_told`), the handlers of the events its shell gives it, the steps the handlers share, and the
 /// work of `step` itself. Pair decisions are called by `moved` only, so they print under it.
 pub fn rows() -> List(Row) {
   [

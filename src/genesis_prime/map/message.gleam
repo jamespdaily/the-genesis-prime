@@ -167,15 +167,6 @@ pub type Told {
   /// sent nothing. Taken only from a connection that is in the map, and a set equal
   /// to the one held changes nothing.
   VisibilityChanged(unit: UnitAddress, hidden: Set(PrerequisiteId))
-  /// A player's use of the unit `unit_id` counted a unit new to an objective that counts
-  /// each unit once (genesis_prime/character/quest/objective `ReleaseUnit`): the
-  /// spawn of that unit, and each spawn standing at its x and z (`spawn.captives`),
-  /// vanish for every player in the map and stand again after the release time
-  /// (`GameNumbers.used_object_release_ms`): a creature under a new unit id, a
-  /// static object under the one it had. A tell, with no answer. A unit with
-  /// neither a live creature nor an unreleased static object in the map changes
-  /// nothing (a second release of it, or a unit the map does not hold).
-  Released(unit_id: Int)
   /// A creature's answer to the map's `Seen`: the picture the creature `unit_id` of
   /// life `life` builds for the player of the unit `by` from its state when it took
   /// the `Seen` of `generation`, `burst` in the order the player's connection writes it
@@ -239,19 +230,39 @@ pub type Told {
   /// kind's checks (`relay.landing_kind_of`) and sends it as `Relayed(Landed(landing))` to
   /// `Unit(to)` (`landing_told`).
   TellLanding(from: UnitAddress, to: UnitAddress, landing: Landing)
-  /// A local chat line of the unit `from`, for every viewer whose relation relays. A tell,
-  /// from a connection. The map relays it as `Relayed(Said(said))` to `Unit(viewer)`, in the
+  /// A tell of a player's character, which its unit passes on as the character built it
+  /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
+  FromCharacter(told: CharacterTold)
+}
+
+/// What a player's character tells its map through its unit: the only tells a character may
+/// make, so a character cannot send a tell that belongs to a unit or a creature (`Told`). The
+/// character builds each with the address of its own unit (`character.State.unit`) and the unit
+/// passes it on unchanged, so the address a tell names is the one the map issued for that
+/// unit's join.
+pub type CharacterTold {
+  /// A player's use of the unit `unit_id` counted a unit new to an objective that counts
+  /// each unit once (genesis_prime/character/quest/objective `ReleaseUnit`): the
+  /// spawn of that unit, and each spawn standing at its x and z (`spawn.captives`),
+  /// vanish for every player in the map and stand again after the release time
+  /// (`GameNumbers.used_object_release_ms`): a creature under a new unit id, a
+  /// static object under the one it had. A tell, with no answer. A unit with
+  /// neither a live creature nor an unreleased static object in the map changes
+  /// nothing (a second release of it, or a unit the map does not hold).
+  Released(unit_id: Int)
+  /// A local chat line of the unit `from`, for every viewer whose relation relays. The map relays it as `Relayed(Said(said))` to `Unit(viewer)`, in the
   /// order of the viewers' addresses (`line_said`); a line from an address that is not a
   /// unit of this run is dropped, and one whose speaker names
   /// another unit than the sender's is dropped with an error line.
   Say(from: UnitAddress, said: ChatSaid)
   /// The player of the unit `unit` asks to sit in the chair that is the unit `chair_unit_id`
-  /// of its picture. A tell: the map answers the unit with one `Noticed`, `ChairClaimed` when
-  /// it records the claim and `ChairRefused` when it refuses it (a click can reach the map after
-  /// the player camped or the chair left its sight, which is refused at info level). Taken only
-  /// from a connection that is in the map. It reaches the map after every `Moved` the same unit told before it.
+  /// of its picture. The map answers the unit with one `Noticed(ForCharacter(answer))`,
+  /// `map_answer.ChairClaimed` when it records the claim and `map_answer.ChairRefused` when it
+  /// refuses it (a click can reach the map after the player camped or the chair left its
+  /// sight, which is refused at info level). Taken only from a connection that is in the map.
+  /// It reaches the map after every `Moved` the same unit told before it.
   ClaimChair(unit: UnitAddress, chair_unit_id: Int)
-  /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A tell. A
+  /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A
   /// release from a unit that does not hold the claim changes nothing.
   ReleaseChair(unit: UnitAddress, chair_unit_id: Int)
 }
@@ -488,19 +499,13 @@ pub type Notice {
   /// The player no longer sees the static objects of these unit ids: the
   /// connection writes a 0x355 for each one its client shows.
   ObjectsUnseen(unit_ids: List(Int))
-  /// The map recorded the player's claim of the chair `chair_unit_id`: the player sits in it.
-  /// Sent to the claimer only, before the `ChairInUse` of the same step.
-  ChairClaimed(chair_unit_id: Int)
-  /// The map refused the player's claim of the chair `chair_unit_id`: it has a holder, it is
-  /// not shown to the player, it is released, or the player is not in the map. Sent to the
-  /// claimer only.
-  ChairRefused(chair_unit_id: Int)
   /// The chair `chair_unit_id` is taken (`in_use` True) or free again (`in_use` False): the
   /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
   /// shows the chair, the holder included.
   ChairInUse(chair_unit_id: Int, in_use: Bool)
-  /// The map's answer to a tell of the player's character, sent to the asker's unit only: the
-  /// unit adds the facts it holds and hands `answer` to the character unchanged
+  /// The map's answer to a tell of the player's character, sent to the asker's unit only (a
+  /// chair claim's answer goes before the `ChairInUse` of the same step): the unit adds the
+  /// facts it holds and hands `answer` to the character unchanged
   /// (`character_message.MapAnswered`).
   ForCharacter(answer: Answer)
 }
