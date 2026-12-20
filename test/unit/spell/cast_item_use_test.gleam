@@ -1615,7 +1615,13 @@ pub fn a_consumables_use_is_decided_by_its_spell_test() -> Nil {
           assert list.map(support.caster_change_starts(effects:), fn(start) {
               start.1
             })
-            == [cast_state.Heal(vital: effect_kind.Health, amount:)]
+            == [
+              cast_state.Heal(
+                vital: effect_kind.Health,
+                amount:,
+                critical: False,
+              ),
+            ]
             as case_.why
           assert support.refusal_results(effects:) == [] as case_.why
           let assert [CastStarted(start: started)] =
@@ -1634,7 +1640,13 @@ pub fn a_consumables_use_is_decided_by_its_spell_test() -> Nil {
               first_tick_ms:,
               caster: drinker(level: case_.level),
             )
-            == [cast_state.Heal(vital: effect_kind.Health, amount:)]
+            == [
+              cast_state.Heal(
+                vital: effect_kind.Health,
+                amount:,
+                critical: False,
+              ),
+            ]
             as case_.why
         }
         Buffs -> {
@@ -1753,7 +1765,9 @@ pub fn a_heal_over_time_with_a_type_18_parameter_ticks_by_the_items_level_test()
       first_tick_ms: 4000,
       caster: drinker(level: 1),
     )
-    == [cast_state.Heal(vital: effect_kind.Health, amount: 1900)]
+    == [
+      cast_state.Heal(vital: effect_kind.Health, amount: 1900, critical: False),
+    ]
     as "each tick reads the passed-in value at the item's level, not the player's"
 }
 
@@ -1798,7 +1812,9 @@ pub fn a_child_an_items_cast_starts_heals_by_the_items_level_test() -> Nil {
     )
   let #(_, effects) = started(used:, before: cast_state.new(), case_:)
   assert list.map(support.caster_change_starts(effects:), fn(start) { start.1 })
-    == [cast_state.Heal(vital: effect_kind.Health, amount: 1900)]
+    == [
+      cast_state.Heal(vital: effect_kind.Health, amount: 1900, critical: False),
+    ]
     as "the Proxy's child reads the passed-in value at the item's level, as the item's own cast does"
   assert list.unique(
       list.map(

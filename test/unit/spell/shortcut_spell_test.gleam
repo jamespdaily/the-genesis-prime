@@ -283,7 +283,7 @@ pub fn the_six_healing_potions_and_brace_for_impact_are_played_on_the_user_and_g
       == []
       as "nothing lands on another unit"
     case gives, starts {
-      Heal, [cast_state.Heal(vital: effect_kind.Health, amount:)] -> {
+      Heal, [cast_state.Heal(vital: effect_kind.Health, amount:, ..)] -> {
         assert amount > 0 as "the potion heals the user"
       }
       Absorb, [cast_state.HeldChange(player_change.Absorb(amount:, ..))] -> {

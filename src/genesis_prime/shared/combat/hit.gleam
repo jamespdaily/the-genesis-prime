@@ -323,6 +323,29 @@ pub fn rolls_of(bytes bytes: BitArray) -> Result(Rolls, Nil) {
   }
 }
 
+/// A heal after its critical roll: whether it is critical and its amount.
+pub type HealRoll {
+  HealRoll(critical: Bool, amount: Int)
+}
+
+/// A heal of `amount` that rolled `roll`: critical when the roll is below the healer's
+/// `chance`, at `severity`.
+pub fn heal_rolled(
+  roll roll: Float,
+  chance chance: Float,
+  severity severity: Float,
+  amount amount: Int,
+) -> HealRoll {
+  case roll <. chance {
+    True ->
+      HealRoll(
+        critical: True,
+        amount: float.round(int.to_float(amount) *. severity),
+      )
+    False -> HealRoll(critical: False, amount:)
+  }
+}
+
 /// The hit rule: what `offence` does to a unit with `target` vitals, `absorbs` and
 /// `defence`, on `rolls`. A health of 0 is a dead unit, which no strike reaches
 /// (genesis_prime/unit/creature/creature_life and genesis_prime/unit/life/player_life refuse

@@ -321,7 +321,13 @@ fn fired_by(
   at ms: Int,
 ) -> #(State, List(Effect)) {
   let #(state, effects) =
-    cast.timer_fired(cast: state, timer:, caster:, now: support.at(ms:))
+    cast.timer_fired(
+      cast: state,
+      timer:,
+      caster:,
+      now: support.at(ms:),
+      heal_rolls: [],
+    )
   support.answered_as(caster:, state:, effects:, at: ms, struck: [], rolls: [])
 }
 
