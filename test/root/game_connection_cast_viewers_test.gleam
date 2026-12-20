@@ -156,10 +156,10 @@ fn told_in(
     list.flat_map(rule_support.effects_of(taken), fn(effect) {
       case effect {
         OwnEffect(step.Tell(
-          request: connection_exchange.AskGame(exchange.TellBroadcast(
+          request: connection_exchange.AskGame(exchange.TellMap(told: message.PlayerBroadcast(
             news: PeerNews(news:, ..),
             ..,
-          )),
+          ))),
           ..,
         )) -> [
           Broadcast(news: PeerNews(
@@ -168,11 +168,11 @@ fn told_in(
           )),
         ]
         OwnEffect(step.Tell(
-          request: connection_exchange.AskGame(exchange.TellSnapshot(
+          request: connection_exchange.AskGame(exchange.TellMap(told: message.PlayerSnapshot(
             viewer:,
             burst:,
             ..,
-          )),
+          ))),
           ..,
         )) ->
           list.map(burst, fn(item) {
@@ -185,11 +185,11 @@ fn told_in(
             )
           })
         OwnEffect(step.Tell(
-          request: connection_exchange.AskGame(exchange.TellLanding(
+          request: connection_exchange.AskGame(exchange.TellMap(told: message.TellLanding(
             to:,
             landing:,
             ..,
-          )),
+          ))),
           ..,
         )) -> [
           Change(

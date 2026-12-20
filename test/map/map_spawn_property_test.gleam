@@ -267,11 +267,13 @@ fn apply(play play: Play, op op: Op, fire_sweeps fire_sweeps: Bool) -> Play {
               players: dict.insert(play.players, connection, x_of(stop)),
             ),
             event: OwnEvent(
-              step.Told(message: map_message.Moved(
-                unit: map_support.unit(state: play.state, connection:),
-                place: map_spawn_support.at(x_of(stop)),
-                seq: stop,
-              )),
+              step.Told(
+                message: map_message.Tells(map_message.Moved(
+                  unit: map_support.unit(state: play.state, connection:),
+                  place: map_spawn_support.at(x_of(stop)),
+                  seq: stop,
+                )),
+              ),
             ),
             connection:,
             fire_sweeps:,

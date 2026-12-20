@@ -114,9 +114,9 @@ fn told(
       unit_id: entered.unit_id,
       item_visuals: visuals,
     )),
-    out.TellMap(unit_tell.broadcast(
+    unit_tell.broadcast(
       entered:,
       news: unit_news.LookChanged(item_visuals: visuals),
-    )),
+    ),
   ]
 }

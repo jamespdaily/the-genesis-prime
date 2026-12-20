@@ -200,10 +200,10 @@ fn told(
       )),
     ],
     [
-      out.TellMap(unit_tell.broadcast(
+      unit_tell.broadcast(
         entered:,
         news: unit_news.PropertiesChanged(properties: sent),
-      )),
+      ),
     ],
     life_effect.life_effects(
       entered:,

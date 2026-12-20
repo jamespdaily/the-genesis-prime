@@ -271,6 +271,8 @@ pub fn the_sessions_rule_and_the_contract_it_runs_under_hold_no_pid_monitor_or_s
       "src/genesis_prime/platform/step/step.gleam",
       "src/genesis_prime/platform/client_connection.gleam",
       "src/genesis_prime/unit/exchange.gleam",
+      "src/genesis_prime/unit/out.gleam",
+      "src/genesis_prime/unit/tell.gleam",
       "src/genesis_prime/connection/connection.gleam",
       "src/genesis_prime/link/link.gleam",
       "src/genesis_prime/unit/spell/casting.gleam",
@@ -286,4 +288,30 @@ pub fn the_sessions_rule_and_the_contract_it_runs_under_hold_no_pid_monitor_or_s
       "src/genesis_prime/connection/world.gleam",
     ])
   hold_no_process_handle(files)
+}
+
+pub fn told_holds_no_subject_pid_or_function_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let assert Ok(file) =
+    list.find(repository.sources(["src"]), fn(file) {
+      file.path == "src/genesis_prime/map/message.gleam"
+    })
+    as "the map's message module is among the files read"
+  let assert [_, after] = string.split(file.text, "\npub type Told {\n")
+    as "the Told type"
+  let assert [body, ..] = string.split(after, "\n}\n")
+  let code =
+    list.filter(string.split(body, "\n"), fn(line) {
+      !string.starts_with(string.trim(line), "///")
+    })
+    |> string.join("\n")
+  assert string.contains(code, "TellLanding(")
+    as "the scan reads the variants of Told"
+  // A tell is a plain value a sender that holds no map address can still build, so no field of it
+  // is a process's handle or a function that runs in the map.
+  list.each(["Subject", "Pid", "Monitor", "Writer", "fn("], fn(name) {
+    assert !string.contains(code, name)
+      as { "Told names " <> name <> ", which a tell must not hold" }
+  })
 }

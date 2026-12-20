@@ -11,7 +11,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper.{SendWhisper}
-import genesis_prime/map/message.{Left, SeenBy, Summoned} as _
+import genesis_prime/map/message.{Left, SeenBy, Summoned} as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange.{FromGame, FromStore} as connection_exchange
 import genesis_prime/platform/step/step.{
@@ -47,7 +47,10 @@ fn said_to_the_map(
     case effect {
       OwnEffect(step.Tell(
         to: step.Map(..),
-        request: connection_exchange.AskGame(exchange.TellSay(unit:, said:)),
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.Say(
+          from: unit,
+          said:,
+        ))),
       )) -> Ok(#(unit, said))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)

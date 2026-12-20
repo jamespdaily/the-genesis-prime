@@ -130,17 +130,19 @@ fn strike(damage damage: Int) -> Mail {
     from: FromCaster,
     input: ToMap(
       OwnEvent(
-        Told(map_message.TellCreature(
-          from: first_players_address(),
-          unit_id: beast_unit,
-          life: spawns.creature_of(state: standing().map, spawn: 1).1,
-          payload: map_message.Strike(
-            tell: strike_tell.Strike(
-              ..tell,
-              from: step.Unit(first_players_address()),
+        Told(
+          map_message.Tells(map_message.TellCreature(
+            from: first_players_address(),
+            unit_id: beast_unit,
+            life: spawns.creature_of(state: standing().map, spawn: 1).1,
+            payload: map_message.Strike(
+              tell: strike_tell.Strike(
+                ..tell,
+                from: step.Unit(first_players_address()),
+              ),
             ),
-          ),
-        )),
+          )),
+        ),
       ),
     ),
     name: "Strike",
@@ -182,11 +184,13 @@ fn moves(x x: Float, seq seq: Int, name name: String) -> Mail {
     from: FromConnection,
     input: ToMap(
       OwnEvent(
-        Told(map_message.Moved(
-          unit: viewers_address(),
-          place: spawns.at(x),
-          seq:,
-        )),
+        Told(
+          map_message.Tells(map_message.Moved(
+            unit: viewers_address(),
+            place: spawns.at(x),
+            seq:,
+          )),
+        ),
       ),
     ),
     name:,
@@ -619,11 +623,13 @@ fn first_player_moves_out(seq seq: Int) -> Mail {
     from: FromCaster,
     input: ToMap(
       OwnEvent(
-        Told(map_message.Moved(
-          unit: first_players_address(),
-          place: spawns.at(spawns.far),
-          seq:,
-        )),
+        Told(
+          map_message.Tells(map_message.Moved(
+            unit: first_players_address(),
+            place: spawns.at(spawns.far),
+            seq:,
+          )),
+        ),
       ),
     ),
     name: "Moved out",

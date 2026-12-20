@@ -104,11 +104,13 @@ fn told_to_the_ally(
   }
   OwnEffect(step.Tell(
     to: step.Map(map: entered().map, incarnation: entered().incarnation),
-    request: connection_exchange.AskGame(exchange.TellLanding(
-      unit: entered().address,
-      to: address().address,
-      landing:,
-    )),
+    request: connection_exchange.AskGame(
+      exchange.TellMap(told: map_message.TellLanding(
+        from: entered().address,
+        to: address().address,
+        landing:,
+      )),
+    ),
   ))
 }
 

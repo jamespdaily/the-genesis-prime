@@ -73,6 +73,7 @@ import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap,
 }
+import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/tell as unit_tell
 import gleam/bit_array
 import gleam/int
@@ -611,10 +612,12 @@ pub fn the_stays_first_0xf2_tells_the_map_the_player_is_ready_and_a_second_does_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: connection_exchange.AskGame(exchange.TellReady(
-          unit: game_connection_support.own_address(),
-          seq: 0,
-        )),
+        request: connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.Ready(
+            unit: game_connection_support.own_address(),
+            seq: 0,
+          )),
+        ),
       )),
     ]
     as "opcode.0xf2: the client's terrain is loaded; a creature may fight the player from now on"
@@ -780,10 +783,12 @@ pub fn a_stay_entered_again_before_any_move_tells_the_map_ready_with_the_connect
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: connection_exchange.AskGame(exchange.TellReady(
-          unit: game_connection_support.own_address(),
-          seq: 2,
-        )),
+        request: connection_exchange.AskGame(
+          exchange.TellMap(told: map_message.Ready(
+            unit: game_connection_support.own_address(),
+            seq: 2,
+          )),
+        ),
       )),
     ]
     as "no move yet in this stay: Ready carries move 2, the connection's last, so a creature holding move 2 of the earlier stay takes this one"
@@ -2786,12 +2791,16 @@ pub fn the_creature_tell_names_the_map_run_of_the_players_stay_with_its_sender_a
   let entered = world_entry_support.entered_after(clock_origin_ms: 600)
   let payload = map_message.Despawn(delay_ms: 0, went_at_ms: 6000)
   assert unit_tell.creature(entered:, unit_id: 7, life: 3, payload:)
-    == connection_exchange.AskGame(exchange.TellCreature(
-      from: entered.address,
-      unit_id: 7,
-      life: 3,
-      payload:,
-    ))
+    == unit_out.TellMap(
+      request: connection_exchange.AskGame(
+        exchange.TellMap(told: map_message.TellCreature(
+          from: entered.address,
+          unit_id: 7,
+          life: 3,
+          payload:,
+        )),
+      ),
+    )
     as "a tell to the run of the player's map, for its stay, naming the creature's unit and life and its sender"
 }
 

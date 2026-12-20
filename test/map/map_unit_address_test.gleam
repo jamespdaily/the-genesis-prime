@@ -227,12 +227,14 @@ pub fn a_creature_relay_is_sent_to_the_unit_address_it_names_test() -> Nil {
       state:,
       at_ms: 7000,
       event: OwnEvent(
-        Told(message: map_message.Relay(
-          unit_id:,
-          life:,
-          to: map_support.address_for(incarnation: 1, number: 1, rank: 7),
-          payload:,
-        )),
+        Told(
+          message: map_message.Tells(map_message.Relay(
+            unit_id:,
+            life:,
+            to: map_support.address_for(incarnation: 1, number: 1, rank: 7),
+            payload:,
+          )),
+        ),
       ),
     )
   assert support.sends(taken)

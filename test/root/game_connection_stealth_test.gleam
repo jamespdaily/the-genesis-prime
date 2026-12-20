@@ -110,10 +110,12 @@ fn stealth_told(
   stealthed stealthed: Bool,
 ) -> step.Effect(step.ConnectionEffect(Request)) {
   support.map_tell(
-    request: connection_exchange.AskGame(exchange.TellStealthChanged(
-      unit: support.own_address(),
-      stealthed:,
-    )),
+    request: connection_exchange.AskGame(
+      exchange.TellMap(told: message.StealthChanged(
+        unit: support.own_address(),
+        stealthed:,
+      )),
+    ),
   )
 }
 

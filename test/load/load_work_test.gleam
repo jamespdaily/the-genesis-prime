@@ -195,14 +195,26 @@ fn variant_of(line line: String) -> Result(String, Nil) {
   }
 }
 
-/// The variants of the map's `Message`, from its source.
-fn message_variants() -> List(String) {
+/// The variants of the map's type `type_name`, from its source.
+fn variants_of(type_name type_name: String) -> List(String) {
   let assert Ok(source) = simplifile.read("src/genesis_prime/map/message.gleam")
     as "the map's message module"
-  let assert [_, after] = string.split(source, "\npub type Message {\n")
-    as "the Message type"
+  let assert [_, after] =
+    string.split(source, "\npub type " <> type_name <> " {\n")
+    as { "the " <> type_name <> " type" }
   let assert [body, ..] = string.split(after, "\n}\n")
   list.filter_map(string.split(body, "\n"), fn(line) { variant_of(line:) })
+}
+
+/// The kinds of input the map handles: the variants of its `Message` but `Tells`, which holds
+/// the variants of `Told` and has no handler of its own.
+fn message_variants() -> List(String) {
+  list.append(
+    list.filter(variants_of(type_name: "Message"), fn(variant) {
+      variant != "Tells"
+    }),
+    variants_of(type_name: "Told"),
+  )
 }
 
 pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
@@ -210,8 +222,11 @@ pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
   let variants = message_variants()
   assert list.length(variants) == 21
     as {
-      "the Message type has 21 variants, found " <> string.join(variants, " ")
+      "the Message and Told types have 21 variants but Tells, found "
+      <> string.join(variants, " ")
     }
+  assert list.contains(variants_of(type_name: "Message"), "Tells")
+    as "the Message type holds the tells in Tells"
   let named =
     list.filter_map(load_work.rows(), fn(row: Row) {
       option.to_result(row.variant, Nil)

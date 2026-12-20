@@ -5,7 +5,7 @@
 //// ```
 //// world_entry (the Join)      ─▶ hidden_at_entry(world's prerequisites, character, place, quests)
 //// the end of each step        ─▶ hidden(world's prerequisites, the cast rule's subject)
-//// hidden changed since the last step ─▶ TellVisibilityChanged ─▶ the map's VisibilityChanged
+//// hidden changed since the last step ─▶ VisibilityChanged told to the map ─▶ the map's VisibilityChanged
 //// ```
 ////
 //// - **What hides a unit** is a verdict of `Fails` for the prerequisite named by

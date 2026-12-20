@@ -542,28 +542,34 @@ fn tells_of(
   [
     #(
       "a snapshot",
-      map_message.Snapshot(
-        unit_id:,
-        life:,
-        by: map_support.address(number: 1),
-        generation:,
-        burst: [
-          health_news(unit_id:),
-        ],
+      map_message.Tells(
+        map_message.Snapshot(
+          unit_id:,
+          life:,
+          by: map_support.address(number: 1),
+          generation:,
+          burst: [
+            health_news(unit_id:),
+          ],
+        ),
       ),
     ),
     #(
       "a broadcast",
-      map_message.Broadcast(unit_id:, life:, news: health_news(unit_id:)),
+      map_message.Tells(map_message.Broadcast(
+        unit_id:,
+        life:,
+        news: health_news(unit_id:),
+      )),
     ),
     #(
       "a relay",
-      map_message.Relay(
+      map_message.Tells(map_message.Relay(
         unit_id:,
         life:,
         to: map_support.address(number: 1),
         payload: map_message.Fight(told: strike_tell.Released(unit_id:)),
-      ),
+      )),
     ),
   ]
 }
@@ -637,14 +643,14 @@ pub fn the_erase_of_a_creature_that_is_removed_and_stands_again_is_not_written_o
   // next life starts is dropped with the life's other news (the life it carries is not the
   // spawn's), so the next life's creature is not shown an entry it never held.
   let erase = fn(unit_id, life) {
-    map_message.Broadcast(
+    map_message.Tells(map_message.Broadcast(
       unit_id:,
       life:,
       news: unit_news.PeerNews(
         unit_id:,
         news: unit_news.Threat(other_unit_id: 10, threat: 0),
       ),
-    )
+    ))
   }
   let relayed = fn(state, tells: List(map_message.Message), at_ms) {
     let #(_, relays) =
