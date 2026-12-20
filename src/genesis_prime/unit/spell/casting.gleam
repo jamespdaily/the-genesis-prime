@@ -99,6 +99,7 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/creature_view
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/gate as cast_gate
+import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/persist as cast_persist
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
@@ -958,12 +959,23 @@ pub fn cast_due(
   now now: Now,
   timer timer: TimerId,
 ) -> #(unit_state.State, List(Out)) {
+  let #(entered, heal_rolls) =
+    heal_rolls_drawn(
+      entered:,
+      count: cast_tick.heal_rolls_needed(
+        cast: entered.cast,
+        timer:,
+        caster: entered.unit_id,
+        now_ms: now.monotonic_ms,
+      ),
+    )
   let #(updated, effects) =
     cast.timer_fired(
       cast: entered.cast,
       timer:,
       caster: caster_of(tables: unit_settings.tables, entered:),
       now:,
+      heal_rolls:,
     )
   cast_effects(
     entered: with_cast(entered:, cast: updated),
@@ -1097,6 +1109,11 @@ pub fn caster_of(
     stats: stats_of(tables:, entered:),
     vitals: player_life.vitals(life:),
     heal_scaling: heal_split.scaling_of(properties: entered.properties),
+    critical: rating.critical_of(
+      formulas: rating.formulas(tables:),
+      level:,
+      properties: entered.properties,
+    ),
     quests: unit_state.quests_of(entered:),
     schematics: entered.copies.schematics,
     player: prerequisite_player.of(tables:, entered:),
@@ -1772,7 +1789,10 @@ fn effect_carried(
         source:,
         change: player_change.Applies(change:),
       )
-    cast_state.CasterChangeStarts(change: cast_state.Heal(vital:, amount:), ..) ->
+    cast_state.CasterChangeStarts(
+      change: cast_state.Heal(vital:, amount:, ..),
+      ..,
+    ) ->
       connection_healing.healed(entered:, unit_settings:, now:, vital:, amount:)
     cast_state.CasterChangeStarts(source:, change: cast_state.Look(disguise:)) ->
       connection_look.started(entered:, source:, disguise:)
@@ -1963,6 +1983,17 @@ fn drawn(
 
 /// The bytes of a chance draw: one 32-bit word (`random.words`).
 const proc_word_bytes = 4
+
+/// The unit with its stream moved on by `count` words, and the critical rolls they make: a
+/// fraction of 2^32 each (`random.fraction`). A count of 0 draws nothing, so a go or a timer
+/// with no heal to roll leaves the stream as it was.
+fn heal_rolls_drawn(
+  entered entered: unit_state.State,
+  count count: Int,
+) -> #(unit_state.State, List(Float)) {
+  let #(entered, bytes) = drawn(entered:, count: count * proc_word_bytes)
+  #(entered, list.map(random.words(bytes:), random.fraction))
+}
 
 /// The throw of the creature `unit_id` of `life`, told through the player's map as a
 /// strike's tell goes: the unit draws `forced_move.draw_bytes` from its stream, reads the two
@@ -2266,6 +2297,15 @@ fn strike_carried_out(
           )
         let #(entered, bytes) =
           drawn(entered:, count: needed * prerequisite.roll_bytes)
+        let #(entered, heal_rolls) =
+          heal_rolls_drawn(
+            entered:,
+            count: cast_heal.heal_rolls_needed(
+              cast: entered.cast,
+              cast_id: asked.cast_id,
+              phase: asked.phase,
+            ),
+          )
         // A row aimed at the primary target reaches it though no hit names it (it
         // deflected the strike), and its target apply prerequisite reads that unit too.
         let unit_ids =
@@ -2302,6 +2342,7 @@ fn strike_carried_out(
               caster_unit: entered.unit_id,
             ),
             rolls: prerequisite.rolls_of(bytes:),
+            heal_rolls:,
             fired: asked.fired,
           )
         carried_out(

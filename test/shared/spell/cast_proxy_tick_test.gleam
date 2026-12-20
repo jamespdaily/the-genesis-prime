@@ -1567,6 +1567,7 @@ pub fn the_last_tick_of_a_field_asks_while_its_node_end_is_due_and_the_node_wait
       rolls: [],
       poses: dict.new(),
       units: dict.new(),
+      heal_rolls: [],
       found_by: Some(found),
     )
   assert support.cast_lines(frames: support.writes(effects: answered))
@@ -1621,6 +1622,7 @@ pub fn an_answer_for_a_row_that_was_dropped_or_armed_again_starts_nothing_test()
       rolls: [],
       poses: dict.new(),
       units: dict.new(),
+      heal_rolls: [],
       found_by: Some(fn(_) { [21, 22] }),
     )
   }
@@ -1931,6 +1933,7 @@ pub fn a_late_timer_asks_once_for_each_due_tick_of_an_area_proxy_with_its_own_ti
       rolls: [],
       poses: dict.new(),
       units: dict.new(),
+      heal_rolls: [],
       found_by: Some(found_in(script: [#(1, [21]), #(2, [22, 23])])),
     )
   assert list.map(support.started_in(effects: answered), fn(start) {

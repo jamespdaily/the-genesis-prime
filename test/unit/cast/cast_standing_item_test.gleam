@@ -339,7 +339,7 @@ fn child_after_the_blow(
       struck: [],
       rolls: [],
     )
-  let assert [#(_, cast_state.Heal(vital: effect_kind.Health, amount:))] =
+  let assert [#(_, cast_state.Heal(vital: effect_kind.Health, amount:, ..))] =
     support.caster_change_starts(effects: gone)
     as "the child's go heals the caster's health"
   Child(level: child.caster_item_level, heal: amount)

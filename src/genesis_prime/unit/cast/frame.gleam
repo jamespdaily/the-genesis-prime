@@ -757,7 +757,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
 }
 
 /// One struck unit's info in a go: its place in the list, target flags 0
-/// (`opcode.0x7f4.target_info`), the combat result of the strike, and an effect
+/// (`opcode.0x7f4.target_info`), the combat result of the strike (Critical when a blow or a
+/// listed heal is a critical, a server's choice for the heal), and an effect
 /// info for each landed blow with its damage description and delay. The instance
 /// count and the effects' instance ids number from 1 (kept by the client, no reader
 /// traced), except a crowd-control state's, which is the id its tell gave
@@ -781,7 +782,16 @@ fn struck_target(
     index:,
     unit_id:,
     instance_count: 1,
-    combat_result: case list.any(descriptions, hit.is_critical) {
+    combat_result: case
+      list.any(descriptions, hit.is_critical)
+      || list.any(listed, fn(effect) {
+        case effect.damage {
+          Some(description) ->
+            description.combat_result == combat_result.Critical
+          None -> False
+        }
+      })
+    {
       True -> combat_result.Critical
       False -> combat_result.Hit
     },

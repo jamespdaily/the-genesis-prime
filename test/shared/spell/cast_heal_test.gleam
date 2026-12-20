@@ -30,6 +30,7 @@ import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug}
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/rating
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
@@ -37,10 +38,12 @@ import genesis_prime/shared/spell/spell_plan.{
   type Spell, AimsAtCaster, AimsAtPrimaryTarget, Always, GatedOnCaster,
 }
 import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
 import genesis_prime/shared/unit/unit_news.{CastWent}
 import genesis_prime/shared/unit/unit_properties.{type Source, Change}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/frame as cast_frame
+import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state
 import genesis_prime/unit/life/heal_split
 import gleam/list
@@ -144,7 +147,7 @@ fn healed(
     case effect {
       cast_state.CasterChangeStarts(
         source:,
-        change: cast_state.Heal(vital:, amount:),
+        change: cast_state.Heal(vital:, amount:, ..),
       ) -> Ok(#(source, vital, amount))
       _ -> Error(Nil)
     }
@@ -708,6 +711,191 @@ pub fn a_self_heal_go_describes_the_heal_and_starts_the_change_test() -> Nil {
       ),
     ]
     as "the health heal lands at go + 20 with the amount worked out at the go"
+}
+
+/// The caster with a crit chance of 0.25 and a severity of 1.5, which a roll below 0.25
+/// makes critical.
+fn with_crit(caster caster: Caster) -> Caster {
+  cast_state.Caster(
+    ..caster,
+    critical: rating.Critical(chance: 0.25, severity: 1.5),
+  )
+}
+
+/// The result of each effect the go lists on the caster, for a go that takes these rolls.
+fn described_rolling(
+  caster caster: Caster,
+  heals heals: List(spell_plan.Heal),
+  heal_rolls heal_rolls: List(Float),
+) {
+  let #(_, effects) =
+    support.press_rolling(
+      plans: support.plans_of([healer(heals:)]),
+      state: cast_state.new(),
+      caster:,
+      bag: bag_of_base_3,
+      at: 1000,
+      heal_rolls:,
+    )
+  list.map(listed(effects:), fn(info) { info.result })
+}
+
+pub fn a_critical_heal_is_described_with_combat_result_1_and_a_plain_one_with_2_test() -> Nil {
+  use <- owned_test.run(5000)
+  // FloatText.lua 769-781 and CombatLog.lua 806-829 show a heal by its description's
+  // result: Critical (1) as a critical heal, Hit (2) as a plain one.
+  let health = [health_heal(id: 62_019, delay_ms: 20, aim: AimsAtPrimaryTarget)]
+  let shield = [energize(delay_ms: 10)]
+  assert described_rolling(
+      caster: with_crit(caster: healing_caster(health: 500)),
+      heals: health,
+      heal_rolls: [0.01],
+    )
+    == [
+      support.critical_heal_result(
+        amount: 182,
+        kind: damage_type.Heal,
+        overkill: 0,
+      ),
+    ]
+    as "a Heal (4) whose roll is below the chance is Critical (1): 121 x 1.5 = 181.5 is 182"
+  assert described_rolling(
+      caster: with_crit(caster: healing_caster(health: 500)),
+      heals: health,
+      heal_rolls: [0.25],
+    )
+    == [support.heal_result(amount: 121, kind: damage_type.Heal, overkill: 0)]
+    as "a roll at the chance is a plain Hit (2) of the plain amount"
+  assert described_rolling(
+      caster: with_crit(caster: struck_caster()),
+      heals: shield,
+      heal_rolls: [0.01],
+    )
+    == [
+      support.critical_heal_result(
+        amount: 90,
+        kind: damage_type.HealShields,
+        overkill: 0,
+      ),
+    ]
+    as "a HealShields (5) crits too: 60 x 1.5 = 90"
+  assert described_rolling(
+      caster: with_crit(caster: struck_caster()),
+      heals: shield,
+      heal_rolls: [0.9],
+    )
+    == [
+      support.heal_result(
+        amount: 60,
+        kind: damage_type.HealShields,
+        overkill: 0,
+      ),
+    ]
+}
+
+pub fn a_self_heal_go_whose_roll_is_below_the_chance_lists_and_lands_the_severity_times_amount_test() -> Nil {
+  use <- owned_test.run(5000)
+  let plans =
+    support.plans_of([
+      healer(heals: [
+        health_heal(id: 62_019, delay_ms: 20, aim: AimsAtPrimaryTarget),
+      ]),
+    ])
+  let go = fn(heal_rolls) {
+    support.press_rolling(
+      plans:,
+      state: cast_state.new(),
+      caster: with_crit(caster: healing_caster(health: 500)),
+      bag: bag_of_base_3,
+      at: 1000,
+      heal_rolls:,
+    )
+  }
+  let landed = fn(heal_rolls) {
+    let #(state, effects) = go(heal_rolls)
+    let #(_, fired) = support.run_timers(state:, effects:, from_ms: 1000)
+    list.flat_map(fired, fn(step) {
+      list.filter_map(step.1, fn(effect) {
+        case effect {
+          cast_state.CasterChangeStarts(
+            change: cast_state.Heal(amount:, critical:, ..),
+            ..,
+          ) -> Ok(#(step.0, amount, critical))
+          _ -> Error(Nil)
+        }
+      })
+    })
+  }
+  assert landed([0.01]) == [#(1020, 182, True)]
+    as "the heal lands at go + 20 with 121 x 1.5 rounded, marked critical"
+  assert landed([0.25]) == [#(1020, 121, False)]
+    as "a roll at the chance lands the plain amount"
+  assert landed([]) == [#(1020, 121, False)]
+    as "a go that took no roll for its row heals plain"
+}
+
+pub fn the_heal_rolls_a_go_needs_are_the_heal_rows_of_its_phase_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The server's choice: the connection draws one critical roll for each heal row of
+  // the phase, an upper bound as `cast_gate.rolls_needed` is, so a go with no heal row
+  // moves no seed.
+  let needed = fn(heals) {
+    let #(state, raw) =
+      support.pressed_raw_in(
+        plans: support.plans_of([healer(heals:)]),
+        state: cast_state.new(),
+        caster: healing_caster(health: 500),
+        bag_index: bag_of_base_3,
+        target: 0,
+        at: 1000,
+      )
+    let assert [asked] = support.goes_asked(effects: raw)
+    #(
+      cast_heal.heal_rolls_needed(
+        cast: state,
+        cast_id: asked.cast_id,
+        phase: asked.phase,
+      ),
+      cast_heal.heal_rolls_needed(
+        cast: state,
+        cast_id: asked.cast_id + 100,
+        phase: asked.phase,
+      ),
+      asked.phase,
+    )
+  }
+  let one = needed([energize(delay_ms: 10)])
+  assert one.0 == 1 as "one heal row takes one roll"
+  assert one.1 == 0 as "a cast that is not live takes none"
+  assert needed([
+      energize(delay_ms: 10),
+      health_heal(id: 62_019, delay_ms: 20, aim: AimsAtPrimaryTarget),
+    ]).0
+    == 2
+    as "two heal rows take two"
+  assert needed([]).0 == 0 as "a go with no heal row takes none"
+  let assert spell_plan.Heal(..) as plain = energize(delay_ms: 10)
+  assert needed([spell_plan.Heal(..plain, phase_flags: 2)]).0 == 0
+    as "a heal row whose flags name another phase (bit 1; the go is phase 0) takes none"
+  assert needed([
+      spell_plan.TickingHeal(
+        effect_id: Spell4EffectsId(62_019),
+        vital: effect_kind.Health,
+        phase_flags: -1,
+        aim: AimsAtCaster,
+        condition: Always,
+        tag: spend.always,
+        formula: support.mind_over_body_formula(),
+        schedule: Schedule(
+          delay_ms: 0,
+          tick_ms: 1000,
+          duration_ms: 3000,
+          count: Ticks(3),
+        ),
+      ),
+    ]).0
+    == 0
+    as "a heal at each tick rolls at its ticks, not at the go"
 }
 
 pub fn a_heal_past_full_health_reports_the_overheal_test() -> Nil {

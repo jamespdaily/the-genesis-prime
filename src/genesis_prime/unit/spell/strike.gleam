@@ -1470,6 +1470,8 @@ fn offence_of(
   formulas formulas: Formulas,
 ) -> hit.Offence {
   let level = attacker.stats.level
+  let critical =
+    rating.critical_of(formulas:, level:, properties: attacker.properties)
   let caster =
     damage.OnCaster(attacker: attacker.stats, vitals: attacker.vitals)
   hit.Offence(
@@ -1493,30 +1495,8 @@ fn offence_of(
         threat_multiplier: effect.threat_multiplier,
       )
     }),
-    crit_chance: rating.to_fraction(
-      formula: formulas.crit_chance,
-      level:,
-      base: unit_properties.value(
-        properties: attacker.properties,
-        property: unit_properties.base_crit_chance,
-      ),
-      rating: unit_properties.value(
-        properties: attacker.properties,
-        property: unit_properties.crit_chance_rating,
-      ),
-    ),
-    crit_severity: rating.to_fraction(
-      formula: formulas.crit_severity,
-      level:,
-      base: unit_properties.value(
-        properties: attacker.properties,
-        property: unit_properties.critical_hit_severity_multiplier,
-      ),
-      rating: unit_properties.value(
-        properties: attacker.properties,
-        property: unit_properties.crit_severity_rating,
-      ),
-    ),
+    crit_chance: critical.chance,
+    crit_severity: critical.severity,
     strikethrough: rating.to_fraction(
       formula: formulas.strikethrough,
       level:,
