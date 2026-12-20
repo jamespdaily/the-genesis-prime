@@ -29,19 +29,42 @@ import support/event_wait
 import tools/log_capture
 import tools/owned_test
 
-/// The password the rows plant, each a form of value that prints differently: a short one, one
-/// of 97 characters that prints on a line of its own (capture c5b), one with a quote and a
-/// backslash that Erlang escapes, and one with a character outside Latin-1, which prints as
-/// numbers.
-fn planted_values() -> List(#(String, String)) {
+/// How a connection of the pool crashes: killed by a message it has no clause for, or by a
+/// scram handshake whose password the SASLprep check of RFC 4013 refuses.
+type Crash {
+  ConnectionKilled
+  ScramRefused
+}
+
+/// The rows of the crash test: the password each plants, each a form of value that prints
+/// differently: a short one, one of 97 characters that prints on a line of its own (capture
+/// c5b), one with a quote and a backslash that Erlang escapes, and one with a character outside
+/// Latin-1, which prints as numbers. The last two are refused by the scram check, one for a
+/// character outside Latin-1 (which the check reads as bytes) and one for a tab.
+fn planted_values() -> List(#(String, Crash, String)) {
   [
-    #("a short value", "ZZSECRETZZ"),
+    #("a short value", ConnectionKilled, "ZZSECRETZZ"),
     #(
       "a value of 97 characters",
+      ConnectionKilled,
       "ZZ" <> string.repeat("abcdefghij", 9) <> "abc" <> "ZZ",
     ),
-    #("a value with a quote and a backslash", "ZZ\"SECRET\\ZZ"),
-    #("a value with a character outside Latin-1", "ZZ€SECRETZZ"),
+    #(
+      "a value with a quote and a backslash",
+      ConnectionKilled,
+      "ZZ\"SECRET\\ZZ",
+    ),
+    #(
+      "a value with a character outside Latin-1",
+      ConnectionKilled,
+      "ZZ€SECRETZZ",
+    ),
+    #(
+      "a scram request for a value with a character outside Latin-1",
+      ScramRefused,
+      "ZZ€SECRETZZ",
+    ),
+    #("a scram request for a value with a tab", ScramRefused, "ZZ\tSECRETZZ"),
   ]
 }
 
@@ -72,8 +95,8 @@ fn crash_labels() -> List(String) {
 pub fn a_pool_connection_that_crashes_logs_no_password_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(planted_values(), fn(row) {
-    let #(reason, password) = row
-    let forms = logged_forms_of_a_crash(password)
+    let #(reason, how, password) = row
+    let forms = logged_forms_of_a_crash(how, password)
     assert forms == []
       as {
         "the log of a crashed connection holds the password, "
@@ -146,7 +169,7 @@ pub fn a_connection_answers_a_password_request_with_the_password_it_was_given_te
   list.each(rows, fn(row) {
     let #(reason, request, password) = row
     let port = start_server(request, "pgo_user", option.unwrap(password, ""))
-    let _pool =
+    let pool =
       pog.default_config(process.new_name("pgo_password_log_handshake_pool"))
       |> pog.host("127.0.0.1")
       |> pog.port(port)
@@ -160,55 +183,78 @@ pub fn a_connection_answers_a_password_request_with_the_password_it_was_given_te
       Wrong(answer:) ->
         panic as { "the answer is wrong, " <> reason <> ": " <> answer }
     }
+    process.kill(pool)
   })
 }
 
-/// The forms of the password the log of a crashed connection holds: a pool on a refused
-/// port, the connection crashed by a message it has no clause for, and the lines every
-/// process logged until the three reports of the crash are in.
-fn logged_forms_of_a_crash(password: String) -> List(String) {
+/// The forms of the password the log of a crashed connection holds. For `ConnectionKilled`: a
+/// pool on a refused port, and the connection crashed by a message it has no clause for. For
+/// `ScramRefused`: a pool on the stand-in server that asks for scram, whose connection crashes
+/// by itself. The lines every process logged are read until the three reports of the crash are
+/// in.
+fn logged_forms_of_a_crash(how: Crash, password: String) -> List(String) {
   let lines = process.new_subject()
   let capture = log_capture.start_all(into: lines)
+  let port = case how {
+    ConnectionKilled -> 1
+    ScramRefused -> start_server(ScramSha256, "u", password)
+  }
   let pool =
     pog.default_config(process.new_name("pgo_password_log_crash_pool"))
     |> pog.host("127.0.0.1")
-    |> pog.port(1)
+    |> pog.port(port)
     |> pog.user("u")
     |> pog.database("d")
     |> pog.pool_size(1)
     |> pog.password(Some(password))
     |> started
-  event_wait.until("the pool's connection is started", fn() {
-    list.length(pool_processes(pool)) == list.length(roles())
-  })
-  let assert Ok(connection) = list.key_find(pool_processes(pool), "connection")
-    as "the pool has a connection"
-  crash(connection)
-  let texts = lines_until_crash_reported(lines, pid_text(connection), [])
+  let crashed = case how {
+    ConnectionKilled -> {
+      event_wait.until("the pool's connection is started", fn() {
+        list.length(pool_processes(pool)) == list.length(roles())
+      })
+      let assert Ok(connection) =
+        list.key_find(pool_processes(pool), "connection")
+        as "the pool has a connection"
+      crash(connection)
+      pid_text(connection)
+    }
+    ScramRefused -> "non_valid_scram_password"
+  }
+  let texts = lines_until_crash_reported(lines, crashed, [])
   log_capture.stop(capture)
   process.kill(pool)
   list.flat_map(texts, leaked_forms(_, password)) |> list.unique
 }
 
-/// Reads log lines until each report of the crash of the process `pid_text` names is among
-/// them, and returns every line read.
+/// Reads log lines until each report of a crash is among them, each naming `crashed` (the
+/// crashed process, or its reason), and returns every line read. A report that does not come
+/// ends the test with what it waited for.
 fn lines_until_crash_reported(
   lines: process.Subject(#(String, String, List(#(String, String)))),
-  pid_text: String,
+  crashed: String,
   read: List(String),
 ) -> List(String) {
   let reported =
     list.all(crash_labels(), fn(label) {
       list.any(read, fn(text) {
-        string.contains(text, label) && string.contains(text, pid_text)
+        string.contains(text, label) && string.contains(text, crashed)
       })
     })
   case reported {
     True -> read
-    False -> {
-      let #(_level, text, _metadata) = process.receive_forever(lines)
-      lines_until_crash_reported(lines, pid_text, [text, ..read])
-    }
+    False ->
+      case process.receive(lines, 10_000) {
+        Ok(#(_level, text, _metadata)) ->
+          lines_until_crash_reported(lines, crashed, [text, ..read])
+        Error(Nil) ->
+          panic as {
+            "no more log lines in 10 s, and the reports of the crash naming "
+            <> crashed
+            <> " are not all in: "
+            <> string.join(crash_labels(), ", ")
+          }
+      }
   }
 }
 

@@ -204,7 +204,10 @@ error_response() ->
     Fields = <<"SFATAL", 0, "C28P01", 0, "Mthe stand-in server ends the connection", 0, 0>>,
     <<$E, (4 + byte_size(Fields)):32, Fields/binary>>.
 
-%% The verdict of the first handshake the server at `Port` finished.
+%% The verdict of the first handshake the server at `Port` finished; no verdict in 10 s ends
+%% the test with the port it waited on.
 -spec first_verdict(integer()) -> verified | {wrong, binary()}.
 first_verdict(Port) ->
-    receive {stand_in, Port, Verdict} -> Verdict end.
+    receive {stand_in, Port, Verdict} -> Verdict
+    after 10000 -> error({no_verdict_from_the_stand_in_server_in_10_s, Port})
+    end.
