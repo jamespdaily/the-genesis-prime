@@ -16,6 +16,10 @@
 ////   9) are the connection's own timers, started and cancelled by the rule's
 ////   effects, handed back to the rule as `regeneration_due`, and cancelled at the
 ////   leave of the stay (`effects.world_left`).
+//// - **A creature's states on the player** are player_control's: a strike's states land with
+////   `StatesLanded` before the answer lists them, `Unlisted` and the state's timer
+////   (`control_due`) end one with a 0x880, a death drops them with no 0x880 and the leave of
+////   the stay cancels their timers.
 //// - **Death and coming back** are player_life's (its module holds the sequence
 ////   and the failure table): a strike that leaves the player at 0 kills it; the
 ////   connection writes the death's frames, ends the player's casts
@@ -78,10 +82,12 @@ import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life_effect
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/life/resurrection
@@ -97,16 +103,40 @@ import gleam/list
 import gleam/option.{None}
 import gleam/result
 
-/// A creature's threat, release or strike on the player in the world; a strike
+/// A creature's threat, release, strike or `Unlisted` on the player in the world; a strike
 /// that kills carries out the death (`life_carried`). A strike's rolls are drawn from the unit's
-/// own stream.
+/// own stream. `Unlisted` ends the states of those instance ids and touches no life.
 pub fn foe_taken(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   fight fight: strike_tell.Fight,
 ) -> #(unit_state.State, List(Out)) {
+  case fight {
+    strike_tell.Unlisted(key: _, instance_ids:) ->
+      control_carried(
+        entered:,
+        taken: player_control.unlisted(state: entered.controls, instance_ids:),
+      )
+    strike_tell.Threatened(..)
+    | strike_tell.Released(..)
+    | strike_tell.Attacks(..) ->
+      life_fought(entered:, unit_settings:, now:, fight:)
+  }
+}
+
+/// A creature's threat, release or strike as the player's life takes it
+/// (genesis_prime/unit/life/player_life), carried out in order. A strike's states are taken
+/// by `proposed` before the life answers, land with `StatesLanded` (see `carried`) and are
+/// listed in the answer only while the player is alive after the blows.
+fn life_fought(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  fight fight: strike_tell.Fight,
+) -> #(unit_state.State, List(Out)) {
   let #(random, life, effects) = case fight {
+    strike_tell.Unlisted(..) -> #(entered.random, entered.life, [])
     strike_tell.Threatened(unit_id:, life: creature_life) -> {
       let #(life, effects) =
         player_life.threatened(
@@ -134,6 +164,12 @@ pub fn foe_taken(
             formulas: rating.formulas(tables: unit_settings.tables),
           ),
           strike: tell,
+          states: player_control.proposed(
+            told: tell.controls,
+            properties: entered.properties,
+            level: unit_state.level_of(entered:),
+            now_ms: now.monotonic_ms,
+          ),
           rolls:,
           place: movement.place(entered.movement),
         )
@@ -239,7 +275,16 @@ pub fn carried(
             )
           let #(entered, held) =
             connection_landing.ended_at_death(entered:, unit_settings:, now:)
-          #(entered, list.flatten([written, more, held]), to_the_holocrypt)
+          let #(entered, dropped) =
+            control_carried(
+              entered:,
+              taken: player_control.died(state: entered.controls),
+            )
+          #(
+            entered,
+            list.flatten([written, more, held, dropped]),
+            to_the_holocrypt,
+          )
         }
         player_life.CombatLeft -> {
           let #(entered, more) =
@@ -261,6 +306,19 @@ pub fn carried(
         player_life.BlowTaken(striker:, took:) -> {
           let #(entered, more) =
             blow_carried(entered:, unit_settings:, now:, striker:, took:)
+          #(entered, list.append(written, more), to_the_holocrypt)
+        }
+        player_life.StatesLanded(cast_id:, states:) -> {
+          let #(entered, more) =
+            control_carried(
+              entered:,
+              taken: player_control.hold(
+                state: entered.controls,
+                cast_id:,
+                landed: states,
+                now_ms: now.monotonic_ms,
+              ),
+            )
           #(entered, list.append(written, more), to_the_holocrypt)
         }
         player_life.GoToHolocrypt -> #(entered, written, True)
@@ -483,5 +541,51 @@ fn leaving_for_the_holocrypt(
         ),
       )),
     ]),
+  )
+}
+
+/// A state's timer fired: the state a creature's strike holds on the player ends, with its
+/// 0x880 and its viewers' news (genesis_prime/unit/life/player_control `fired`). A timer whose
+/// state is gone does nothing.
+pub fn control_due(
+  entered entered: unit_state.State,
+  timer timer: TimerId,
+) -> #(unit_state.State, List(Out)) {
+  control_carried(
+    entered:,
+    taken: player_control.fired(state: entered.controls, timer:),
+  )
+}
+
+/// What the states' rule decided, carried out in order: the player's own client's 0x87f and
+/// 0x880, the news to its viewers and the states' timers.
+fn control_carried(
+  entered entered: unit_state.State,
+  taken taken: #(player_control.State, List(player_control.Effect)),
+) -> #(unit_state.State, List(Out)) {
+  let #(controls, effects) = taken
+  #(
+    unit_state.State(..entered, controls:),
+    list.map(effects, fn(effect) {
+      case effect {
+        player_control.OwnHeld(state:, instance_id:) ->
+          out.Write(cast_frame.control_applied_frame(
+            unit_id: entered.unit_id,
+            state:,
+            instance_id:,
+          ))
+        player_control.OwnEnded(state:, cast_id:, instance_id:) ->
+          out.Write(cast_frame.control_ended_frame(
+            unit_id: entered.unit_id,
+            state:,
+            cast_id:,
+            instance_id:,
+          ))
+        player_control.ToViewers(news:) -> unit_tell.broadcast(entered:, news:)
+        player_control.StartTimer(timer:, after_ms:) ->
+          out.StartTimer(timer:, after_ms:)
+        player_control.CancelTimer(timer:) -> out.CancelTimer(timer:)
+      }
+    }),
   )
 }

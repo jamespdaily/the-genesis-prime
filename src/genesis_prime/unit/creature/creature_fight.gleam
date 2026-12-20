@@ -106,6 +106,29 @@
 ////                                                            and the mark on the first state landed (strike_tell `Interrupted`)
 //// ```
 ////
+//// A go whose rows include crowd-control states (`creature_combat.GoState`), and the states' end
+//// when the go's strike is never answered:
+////
+//// ```
+//// a strike go, for each fighter:
+////                                                         the strike carries a `ControlTell` for each state row, its
+////                                                            instance id from C's own counter (`controls_told`);
+////                                                            the entry's `Pending.told` keeps the ids by strike key
+//// ◀─ Attacks(Strike(.., controls, ..)) ─ the player's connection lands the states, then answers
+//// ─StrikeAnswered(Landed(.., controls))──▶                the answer leaves `told` for that key; each state landed is
+////                                                            written in the go's 0x7f4
+//// the go's deadline, a strike still awaited that carried states:
+////                                                         ─Unlisted(key, ids) via P's map─▶ the player's connection ends
+////                                                            the states it landed (genesis_prime/unit/life/player_control)
+////                                                         the go leaves P out, as for any strike unanswered
+//// C dies, leashes or crashes before the deadline:
+////                                                         no `Unlisted`; the player's own timer ends each state
+//// ```
+////
+//// - **A creature's states have their own counter.** `State.controls_told` numbers the instance ids of the
+////   states C puts on other units, and runs on across rounds, so no two states C told share an id
+////   (`crowd_control.instance_id`). A deadline that passes with a strike unanswered tells the
+////   struck unit only the ids of that strike (`Pending.told`); an answered strike is not told.
 //// - **Aggro** comes only from a viewer, by `Approached` while Resting: the map
 ////   sends it for a hostile creature (faction level 0 to 2) only. A Neutral creature
 ////   (3 to 7) enters a fight only by a player's strike (`0x1403ad540`). Any threat
@@ -567,30 +590,42 @@ pub type GoRound {
 
 /// The strikes of a go not answered yet. `Pending` holds the generation of the go's
 /// `StrikeDeadline` timer with the key of each strike not answered, each with the address it
-/// went to. It is built only by `pending` and `without_answer`, which give `Complete` for no
-/// key, so a go never awaits an answer with no deadline to end the wait, and a deadline is
-/// never held for a go that awaits nothing.
+/// went to, and the instance ids of the states each strike carried (`told`; a key with no
+/// states has no entry). It is built only by `pending` and `without_answer`, which give
+/// `Complete` for no key, so a go never awaits an answer with no deadline to end the wait, and
+/// a deadline is never held for a go that awaits nothing.
 pub type Awaiting {
   Complete
-  Pending(deadline: Int, keys: Dict(Key, UnitAddress))
+  Pending(
+    deadline: Int,
+    keys: Dict(Key, UnitAddress),
+    told: Dict(Key, List(Int)),
+  )
 }
 
-/// The go awaits the strikes of `keys` until its `StrikeDeadline` of `deadline`; no key is
-/// `Complete`.
+/// The go awaits the strikes of `keys` until its `StrikeDeadline` of `deadline`, `told` the
+/// instance ids of their states; no key is `Complete`.
 fn pending(
   deadline deadline: Int,
   keys keys: Dict(Key, UnitAddress),
+  told told: Dict(Key, List(Int)),
 ) -> Awaiting {
   use <- bool.guard(when: dict.is_empty(keys), return: Complete)
-  Pending(deadline:, keys:)
+  Pending(deadline:, keys:, told:)
 }
 
-/// `awaiting` after the answer of `key`: `Complete` when it was the last one awaited.
+/// `awaiting` after the answer of `key`: `Complete` when it was the last one awaited. The
+/// answer settles the key's states, whether it lists them or refuses them, so none is left to
+/// the deadline's `Unlisted`.
 fn without_answer(awaiting awaiting: Awaiting, key key: Key) -> Awaiting {
   case awaiting {
     Complete -> Complete
-    Pending(deadline:, keys:) ->
-      pending(deadline:, keys: dict.delete(keys, key))
+    Pending(deadline:, keys:, told:) ->
+      pending(
+        deadline:,
+        keys: dict.delete(keys, key),
+        told: dict.delete(told, key),
+      )
   }
 }
 
@@ -661,6 +696,9 @@ pub opaque type State {
     near: Set(UnitAddress),
     sightings: Dict(UnitAddress, Sighting),
     next_cast: Int,
+    /// How many states the creature has told in its strikes: the count of the next instance
+    /// id (`controls_of`).
+    controls_told: Int,
     next_generation: Int,
     flight: Option(Flight),
     ready_at: Dict(Int, Int),
@@ -827,6 +865,7 @@ pub fn new(home home: Place) -> State {
     near: set.new(),
     sightings: dict.new(),
     next_cast: 1,
+    controls_told: 0,
     next_generation: 1,
     flight: None,
     ready_at: dict.new(),
@@ -1126,11 +1165,12 @@ fn stepped(
         Fighting(round: Some(round), ..) ->
           case deadline_entry(round:, generation:) {
             Ok(entry) -> {
+              let unlisted = unlisted_of(entry:)
               let round =
                 with_entry(round:, entry: GoRound(..entry, awaiting: Complete))
               let #(state, written, ticking) =
                 settled(state:, fighter:, round:, now_ms:)
-              #(state, list.append(written, ticking))
+              #(state, list.flatten([unlisted, written, ticking]))
             }
             Error(Nil) -> #(state, [])
           }
@@ -1824,8 +1864,7 @@ fn threatened_told(fighter fighter: Fighter) -> Told {
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.WhoIndex
-    | step.WhoTable ->
-      panic as "a creature's address is a Creature address"
+    | step.WhoTable -> panic as "a creature's address is a Creature address"
   }
 }
 
@@ -2268,7 +2307,11 @@ fn strikes(
   let entry =
     GoRound(
       phase: 0,
-      awaiting: pending(deadline:, keys: dict.from_list([#(key, target)])),
+      awaiting: pending(
+        deadline:,
+        keys: dict.from_list([#(key, target)]),
+        told: dict.new(),
+      ),
       struck: [],
     )
   #(
@@ -2444,7 +2487,7 @@ fn answer_of(
 ) -> #(List(cast_state.Struck), Bool, Bool) {
   let unit_id = answered.key.unit_id
   case answered.outcome {
-    strike_tell.Landed(descriptions:, ..) -> {
+    strike_tell.Landed(descriptions:, controls:, ..) -> {
       let killed =
         list.any(descriptions, fn(description) {
           description.damage.killed == 1
@@ -2455,7 +2498,7 @@ fn answer_of(
             unit_id:,
             unit: cast_state.HitPlayer,
             descriptions:,
-            controls: [],
+            controls:,
             armor_removed: 0,
             ticking: [],
           ),
@@ -2761,16 +2804,22 @@ fn strikes_sent(
   struck struck: List(#(UnitAddress, Threat, Sighting)),
 ) -> #(State, GoRound, List(Effect)) {
   let #(state, deadline) = generation(state)
-  let keyed =
-    list.map(struck, fn(found) {
+  let #(state, keyed) =
+    list.map_fold(over: struck, from: state, with: fn(state, found) {
       let #(address, threat, sighting) = found
+      let #(state, controls) =
+        controls_of(state:, fighter:, states: strike.states)
       #(
-        address,
-        threat,
-        strike_tell.Key(
-          cast_id: round.cast_id,
-          occasion: strike_tell.AtGo(phase: go),
-          unit_id: sighting.unit_id,
+        state,
+        #(
+          address,
+          threat,
+          strike_tell.Key(
+            cast_id: round.cast_id,
+            occasion: strike_tell.AtGo(phase: go),
+            unit_id: sighting.unit_id,
+          ),
+          controls,
         ),
       )
     })
@@ -2780,6 +2829,18 @@ fn strikes_sent(
       awaiting: pending(
         deadline:,
         keys: dict.from_list(list.map(keyed, fn(found) { #(found.2, found.0) })),
+        told: dict.from_list(
+          list.filter_map(keyed, fn(found) {
+            case found.3 {
+              [] -> Error(Nil)
+              controls ->
+                Ok(#(
+                  found.2,
+                  list.map(controls, fn(control) { control.instance_id }),
+                ))
+            }
+          }),
+        ),
       ),
       struck: [],
     )
@@ -2797,7 +2858,7 @@ fn strikes_sent(
               spell4_id: attack.spell4_id,
             ),
             offence:,
-            controls: [],
+            controls: found.3,
             gates: [],
           ),
         ),
@@ -2813,6 +2874,30 @@ fn strikes_sent(
       ),
     ]),
   )
+}
+
+/// The states the go puts on one struck unit: a `ControlTell` for each of the go's state
+/// rows, its instance id `crowd_control.instance_id(creature unit id, count)` of the
+/// creature's own counter (`State.controls_told`), which runs on across rounds so no two
+/// states of the creature share an id. The tell carries the row as it was loaded; the struck
+/// unit decides the length. Not yet decided: it tells none.
+fn controls_of(
+  state state: State,
+  fighter _fighter: Fighter,
+  states _states: List(creature_combat.GoState),
+) -> #(State, List(strike_tell.ControlTell)) {
+  #(state, [])
+}
+
+/// What the creature tells when the deadline of `entry` passes: for each strike still
+/// awaited that carried states, `Unlisted` naming the instance ids it sent, told to the
+/// address the strike went to. The caster's go leaves the unit out, and the unit ends the
+/// states it landed (genesis_prime/unit/life/player_control `unlisted`). A strike answered
+/// has no entry in `told`, so it is not told. A creature that dies, leashes or crashes
+/// before its deadline sends none: the unit's timer ends the state. Not yet decided: it tells
+/// none.
+fn unlisted_of(entry _entry: GoRound) -> List(Effect) {
+  []
 }
 
 /// Where the creature points now: the creature that cannot move is a turret, which turns

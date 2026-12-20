@@ -9,7 +9,7 @@ import genesis_prime/platform/step/step.{
   OwnEffect, Send, Stop,
 }
 import genesis_prime/shared/combat/strike_tell.{
-  Answered, Attacks, Landed, Refused, Released, Threatened,
+  Answered, Attacks, Landed, Refused, Released, Threatened, Unlisted,
 }
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/unit/unit_news.{
@@ -164,6 +164,8 @@ pub fn said_to_the_map(
             <> int.to_string(number)
           map_message.Fight(told: Attacks(..)) ->
             "Attacks to " <> int.to_string(number)
+          map_message.Fight(told: Unlisted(key: _, instance_ids: _)) ->
+            "Unlisted to " <> int.to_string(number)
         }
       }
     }

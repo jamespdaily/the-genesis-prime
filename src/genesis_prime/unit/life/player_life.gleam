@@ -20,7 +20,12 @@
 ////                                the shield changed:                         ─▶ 0x938(P, 20, shield) to P and its viewers
 ////                                                                             ─▶ 0x92f(P, health) to P
 ////                                                                             ─▶ 0x937(P, health) to its viewers
-////                                Answer(C, Landed(descriptions) | Deflected)  ─▶ StrikeAnswered to C, via the map
+////                                StatesLanded(states), when P is alive and the strike carried states:
+////                                P's connection holds them (genesis_prime/unit/life/player_control) ─▶ 0x87f to P,
+////                                                                              CrowdControlApplied to its viewers
+////                                Answer(C, Landed(descriptions, states) | Deflected)  ─▶ StrikeAnswered to C, via the map
+//// Unlisted(key, ids) ──────────▶ the states of those instance ids end (player_control `unlisted`) ─▶ 0x880 to P,
+////                                                                              CrowdControlEnded to its viewers
 //// Released(C) ─────────────────▶ fighters - C; the last one:                  ─▶ 0x89a(P, 0) to P and its viewers
 ////                                                                              CombatLeft (the cast rule's `combat_left`)
 //// the map's Gone(C) ───────────▶ the same as Released(C), and C joins gone
@@ -127,11 +132,19 @@
 ////   "Interrupt Armor rises by 2", and as a creature's armor is (`creature_control`: none
 ////   worn is the maximum). Stat 21 follows the maximum up and down (`armor_followed`),
 ////   clamped by the client to 0 and the maximum when a 0x938 arrives
-////   (`opcode.0x938.interrupt_armor`). Nothing wears a player's armor down: no strike
-////   carries a crowd-control state onto a player (`struck` answers `controls: []`),
-////   so the armor worn is none, and whether a type 52 row's end takes its points back
+////   (`opcode.0x938.interrupt_armor`). Nothing wears a player's armor down yet: a strike's
+////   state lands on a player whatever its armor (the client reads no Interrupt Armor in any
+////   crowd-control handler), and the rows' armor taken from a player is not decided, so the
+////   armor worn is none, and whether a type 52 row's end takes its points back
 ////   (dataBits01) or keeps them matters only once armor is worn. An infinite maximum (-1)
 ////   shows 0.
+//// - **A strike's states** are `struck`'s `states`, listed with the answer: they land only
+////   while the player is alive after the blows, so a refusal for a dead player, a deflect
+////   and a killing blow answer with none. A strike with states and no blows runs no hit rule:
+////   it draws no rolls, writes no health, shield or absorption, starts no shield reboot,
+////   raises no `BlowTaken` and so puts no creature on the player's fight list and changes no
+////   combat flag. `StatesLanded` comes before the answer, so the player holds a state before
+////   the creature lists it (genesis_prime/unit/life/player_control).
 //// - **The absorbs** are this rule's state, in start order, one pool for each cast effect:
 ////   the client has no class for an Absorption effect, so the server keeps the pools and
 ////   sends their sum as stat 22 at each change (`Spell4Effects.effectType.29`,
@@ -205,6 +218,10 @@
 //// | C's strike reaches P after P's connection ended | dropped by the registry; C's deadline leaves P out | `a_message_to_an_address_that_ended_is_dropped_by_the_unit_registry_test`, `an_answer_after_the_deadline_is_left_out_of_the_go_test` |
 //// | P and C strike each other at one instant | each strike is a tell, each answered in its owner's own step | `a_medic_and_a_beast_striking_each_other_at_one_instant_both_get_their_answers_before_either_deadline_test` |
 //// | P camps and enters again while a move of its first stay is in flight | the move sequence number counts for the connection's life, so the old move is lower and the creature drops it | `the_move_sequence_number_counts_through_a_camp_and_the_next_entry_test` |
+//// | C's round for a strike that carried states passes its deadline before P's answer | C tells P `Unlisted` for the ids it sent; P ends the states of those ids with 0x880 | `an_answer_after_the_deadline_leaves_the_state_out_of_the_go_and_tells_the_player_test`, `a_state_the_creature_never_listed_ends_at_once_on_unlisted_test` |
+//// | a state's timer fires after P died, left the stay or the state ended | nothing: the state is gone, the timer finds no control of its number | `a_state_ends_with_the_connection_and_leaves_no_timer_test` |
+//// | C dies or leashes while P holds its state | no tell; P's own timer ends the state with its 0x880 | `a_creature_that_dies_before_its_answer_leaves_the_state_to_the_players_timer_test` |
+//// | P dies holding a state | the states drop with their timers cancelled; no 0x880 (the client clears them at death) | `a_player_that_dies_holding_a_state_clears_it_with_no_0x880_test` |
 //// | C's strike reaches P after P died | refused `Dead`; C's go leaves P out | `a_strike_on_a_dead_player_is_refused_dead_and_writes_nothing_test` |
 //// | 0x15a comes twice | the second finds P alive (also when it was sent while the Holocrypt's leave and join ran) and is refused unchanged | `a_second_choice_is_refused_unchanged_test`, `what_the_dead_client_sends_during_the_holocrypts_leave_and_join_is_taken_as_from_the_dead_test` |
 //// | the dead client's frames wait while the Holocrypt's leave and join are asked | taken after the join: a ghost's 0x637 is dropped, until the stay's first 0xF2; nothing the dead client may send ends the connection | `what_the_dead_client_sends_during_the_holocrypts_leave_and_join_is_taken_as_from_the_dead_test` |
@@ -336,6 +353,11 @@ pub type Effect {
   /// Tell the creature `unit_id` of life `life` the player's place now, with its
   /// move sequence number: the start of the stream.
   StreamTo(unit_id: Int, life: Int)
+  /// The states a creature's strike landed on the player (`struck`'s `states`): the
+  /// connection holds each (genesis_prime/unit/life/player_control `hold`), writes its 0x87f
+  /// and tells the viewers, and starts its timer. It comes after the blows' news and before
+  /// the answer that lists the states, and only for a player that is alive after the blows.
+  StatesLanded(cast_id: Int, states: List(strike_tell.ControlLanded))
   /// A creature's blow reached the player, landed or deflected, after the news of the
   /// shield and the health and before the answer and any death: the connection tells the
   /// cast rule (genesis_prime/unit/cast/cast `blow_taken`), which ends the stealth damage breaks
@@ -444,6 +466,7 @@ pub fn life_events(effects effects: List(Effect)) -> List(LifeEvent) {
       ToViewers(..)
       | Answer(..)
       | StreamTo(..)
+      | StatesLanded(..)
       | BlowTaken(..)
       | CombatLeft
       | EndCasts
@@ -703,10 +726,18 @@ pub fn defence(
 /// player's seed: the hit rule on its health and shield, the news of both, and the
 /// answer; a refusal for a dead player. A strike that leaves the player at 0 kills
 /// it: the death's messages follow the health's, and its ghost stands at `place`.
+///
+/// `states` are the strike's states as the player would take them
+/// (genesis_prime/unit/life/player_control `proposed`). They land, and the answer lists them,
+/// only when the player is alive after the blows: `StatesLanded` comes after the blows'
+/// news and before the answer. A refusal, a deflect and a killing blow carry none. A strike
+/// with `states` and no blows runs no hit rule: no rolls are used, and nothing but
+/// `StatesLanded` and the answer comes out.
 pub fn struck(
   life life: Life,
   defence defence: Defence,
   strike strike: Tell,
+  states states: List(strike_tell.ControlLanded),
   rolls rolls: Rolls,
   place place: Place,
 ) -> #(Life, List(Effect)) {
@@ -774,6 +805,10 @@ pub fn struck(
                   ),
                 ),
               ],
+              case left, states {
+                0, _ | _, [] -> []
+                _, _ -> [StatesLanded(cast_id: strike.key.cast_id, states:)]
+              },
               [
                 Answer(
                   unit_id: creature_unit_id,
@@ -782,7 +817,10 @@ pub fn struck(
                     key: strike.key,
                     outcome: strike_tell.Landed(
                       descriptions:,
-                      controls: [],
+                      controls: case left {
+                        0 -> []
+                        _ -> states
+                      },
                       armor_removed: 0,
                       gates_passed: [],
                     ),

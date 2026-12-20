@@ -47,6 +47,7 @@ import genesis_prime/shared/unit/unit_properties
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/combat_log_options
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/camp
@@ -132,6 +133,9 @@ pub type State {
     /// The changes other players' casts hold on the unit, by caster
     /// (genesis_prime/unit/sight/held_changes).
     held: held_changes.Held,
+    /// The crowd-control states creatures' strikes hold on the player, each with its timer
+    /// (genesis_prime/unit/life/player_control).
+    controls: player_control.State,
     resources: class_resource.Resources,
     /// The out-of-combat sprint (genesis_prime/shared/spell/sprint).
     sprint: sprint.State,
@@ -231,6 +235,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     properties: derived.properties,
     look: derived.look,
     held: held_changes.new(),
+    controls: player_control.new(),
     resources: derived.resources,
     sprint: sprint.starting(setting: start.sprint_setting),
     camp: camp.none(),
@@ -294,12 +299,16 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
 }
 
 /// What controls the player's own unit: whether the client moves it (the readiness holds
-/// `ClientReady`) and each crowd control state it is held in.
+/// `ClientReady`) and each crowd control state it is held in, by its own casts and by
+/// creatures' strikes.
 pub fn own_control(entered entered: State) -> unit_facts.OwnControl {
   unit_facts.OwnControl(
     client_moves: entered.readiness == readiness.ClientReady,
-    held_states: dict.values(entered.cast.restrictions)
-      |> list.map(fn(held) { held.state }),
+    held_states: list.append(
+      dict.values(entered.cast.restrictions)
+        |> list.map(fn(held) { held.state }),
+      player_control.states(state: entered.controls),
+    ),
   )
 }
 

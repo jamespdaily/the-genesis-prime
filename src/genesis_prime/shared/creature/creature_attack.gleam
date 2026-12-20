@@ -41,6 +41,7 @@ import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
@@ -151,6 +152,31 @@ pub type Unevaluated {
   DelayNamesAnotherGo(spell4_effects_id: Int, gos: List(Int), last_go: Int)
   /// An NpcExecutionDelay row behind a prerequisite, which no rule reads for a delay.
   DelayBehindPrerequisite(spell4_effects_id: Int, prerequisite_id: Int)
+  /// A crowd-control state row (type 4), or a forced-move row (type 3), that a special's
+  /// strike does not carry onto a player, for the reason `why`.
+  StateRowRefused(spell4_effects_id: Int, why: StateRefusal)
+}
+
+/// Why a state or forced-move row of a special is not carried onto a player: the decisions
+/// of the load, one each.
+pub type StateRefusal {
+  /// The row's targetFlags has bit 1: the state is aimed at a unit the strike does not name.
+  StateAimedElsewhere
+  /// The row's flags have bit 2: the state lasts until its cast's effects end, and a
+  /// creature's strike has no node for it on the player.
+  StateUntilRemoved
+  /// The row is behind a prerequisite the strike's gates do not carry for a player.
+  StateBehindPrerequisite(prerequisite_id: Int)
+  /// The row's delayTime is above 0: the client never applies a state whose go effect has a
+  /// delay (`opcode.0x87f.effect_delay`).
+  StateDelayed(delay_ms: Int)
+  /// The row's durationTime is 0: the client's treatment of it is not read.
+  StateWithoutDuration
+  /// The state is Tether (19) or PositionSwitch (20): no client rule for it is read.
+  StateNotRead(state: Int)
+  /// A forced-move row (type 3) aimed at the caster: the creature moves itself, which the
+  /// strike does not carry.
+  MoveAimedAtCaster
 }
 
 const damage_effects_key: table_store.DerivedKey(Dict(Int, List(Spell4Effects))) =
@@ -448,6 +474,18 @@ fn only_damage_and_delay(
         ))
     }
   })
+}
+
+/// The crowd-control state rows of the spell's effects that name the go `go`, as the strike
+/// of that go carries them: a row aimed at a foe, with no delay, no prerequisite and a
+/// duration, of a state the client's rules are read for. The first row the load does not
+/// carry is the refusal (`StateRowRefused`). Not yet decided: it reads none, so no strike
+/// carries a state.
+pub fn states_named(
+  effects _effects: List(Spell4Effects),
+  go _go: Int,
+) -> Result(List(creature_combat.GoState), Unevaluated) {
+  Ok([])
 }
 
 /// The spell has an area row its telegraph can be read from by the creature reading
@@ -895,12 +933,38 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> ", and the creature's hold follows the cast's last go, go "
       <> int.to_string(last_go)
       <> ", alone"
+    StateRowRefused(spell4_effects_id:, why:) ->
+      "Spell4Effects "
+      <> int.to_string(spell4_effects_id)
+      <> " is a state or move row a creature's strike does not carry onto a player: "
+      <> state_refusal_sentence(why:)
     DelayBehindPrerequisite(spell4_effects_id:, prerequisite_id:) ->
       "Spell4Effects "
       <> int.to_string(spell4_effects_id)
       <> " is an NpcExecutionDelay row behind prerequisite "
       <> int.to_string(prerequisite_id)
       <> ", which no creature rule reads for a hold"
+  }
+}
+
+/// The reason a state or move row is refused, as a sentence.
+fn state_refusal_sentence(why why: StateRefusal) -> String {
+  case why {
+    StateAimedElsewhere ->
+      "its targetFlags has bit 1, so it is aimed at another unit"
+    StateUntilRemoved ->
+      "its flags have bit 2, so it lasts until its cast's effects end"
+    StateBehindPrerequisite(prerequisite_id:) ->
+      "it is behind prerequisite " <> int.to_string(prerequisite_id)
+    StateDelayed(delay_ms:) ->
+      "its delayTime is "
+      <> int.to_string(delay_ms)
+      <> " ms, and the client never applies a state whose go effect has a delay"
+    StateWithoutDuration ->
+      "its durationTime is 0, which the client's rule is not read for"
+    StateNotRead(state:) ->
+      "its state, " <> int.to_string(state) <> ", has no client rule read"
+    MoveAimedAtCaster -> "it is a forced move aimed at the caster"
   }
 }
 

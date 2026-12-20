@@ -2076,10 +2076,13 @@ fn timeline_of(
         [
           creature_combat.Go(
             at_ms: cast_ms,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: list.map(applied, fn(row) { row.id }),
-              inside:,
-            )),
+            strike: Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: list.map(applied, fn(row) { row.id }),
+                inside:,
+                states: [],
+              ),
+            ),
           ),
         ],
         0,
@@ -2138,10 +2141,13 @@ fn strike_of_go(
   case named, inside {
     [], _ | _, None -> None
     rows, Some(inside) ->
-      Some(creature_combat.GoStrike(
-        spell4_effects_ids: list.map(rows, fn(row) { row.id }),
-        inside:,
-      ))
+      Some(
+        creature_combat.GoStrike(
+          spell4_effects_ids: list.map(rows, fn(row) { row.id }),
+          inside:,
+          states: [],
+        ),
+      )
   }
 }
 

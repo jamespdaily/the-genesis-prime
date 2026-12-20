@@ -93,6 +93,7 @@ pub fn struck(
       controls: [],
       gates: [],
     ),
+    states: [],
     rolls:,
     place: place(),
   )
@@ -120,6 +121,7 @@ pub fn timers(effects: List(Effect)) -> List(Effect) {
       | ToViewers(..)
       | player_life.Answer(..)
       | player_life.StreamTo(..)
+      | player_life.StatesLanded(..)
       | player_life.BlowTaken(..)
       | player_life.CombatLeft
       | player_life.EndCasts

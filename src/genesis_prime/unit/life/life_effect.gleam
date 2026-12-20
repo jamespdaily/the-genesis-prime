@@ -73,6 +73,7 @@ pub fn life_effects(
       | player_life.CombatLeft
       | player_life.EndCasts
       | player_life.GoToHolocrypt
+      | player_life.StatesLanded(..)
       | player_life.TellMap(..) -> []
     }
   })

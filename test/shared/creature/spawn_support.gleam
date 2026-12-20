@@ -1154,10 +1154,13 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
           creature_combat.Go(at_ms: 2500, strike: option.None),
           creature_combat.Go(
             at_ms: 3000,
-            strike: option.Some(creature_combat.GoStrike(
-              spell4_effects_ids: [131_967],
-              inside: roar_cone,
-            )),
+            strike: option.Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: [131_967],
+                inside: roar_cone,
+                states: [],
+              ),
+            ),
           ),
         ],
         hold_ms:,
@@ -1242,17 +1245,23 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
           creature_combat.Go(at_ms: 2600, strike: option.None),
           creature_combat.Go(
             at_ms: 3000,
-            strike: option.Some(creature_combat.GoStrike(
-              spell4_effects_ids: [132_757],
-              inside: ice_breath_cone(turn_degrees: 10.0),
-            )),
+            strike: option.Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: [132_757],
+                inside: ice_breath_cone(turn_degrees: 10.0),
+                states: [],
+              ),
+            ),
           ),
           creature_combat.Go(
             at_ms: 3500,
-            strike: option.Some(creature_combat.GoStrike(
-              spell4_effects_ids: [132_757],
-              inside: ice_breath_cone(turn_degrees: -10.0),
-            )),
+            strike: option.Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: [132_757],
+                inside: ice_breath_cone(turn_degrees: -10.0),
+                states: [],
+              ),
+            ),
           ),
           creature_combat.Go(at_ms: 3800, strike: option.None),
         ],

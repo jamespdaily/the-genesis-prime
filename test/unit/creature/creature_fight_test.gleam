@@ -56,7 +56,7 @@ import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
 import genesis_prime/shared/combat/strike_tell.{
   type Key, Answered, Attacks, CreatureStriker, Immune, Key, Landed,
-  PlayerStriker, Refused, Released, Strike, Threatened,
+  PlayerStriker, Refused, Released, Strike, Threatened, Unlisted,
 }
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds, Kind}
@@ -412,6 +412,8 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
         "Released(" <> int.to_string(unit_id) <> ")" <> to
       creature.Relay(payload: map_message.Fight(told: Attacks(..)), ..) ->
         "Attacks" <> to
+      creature.Relay(payload: map_message.Fight(told: Unlisted(..)), ..) ->
+        "Unlisted" <> to
       creature.Relay(
         payload: map_message.Struck(answered: Answered(outcome: Landed(..), ..)),
         ..,
@@ -7099,7 +7101,13 @@ fn roar_with_gos_at_0_and_1_ms() -> creature_combat.Special {
       let assert creature_combat.Charged(inside:, ..) = cast
         as "Earthen Roar is a charge"
       let strike =
-        Some(creature_combat.GoStrike(spell4_effects_ids: [131_967], inside:))
+        Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [131_967],
+            inside:,
+            states: [],
+          ),
+        )
       creature_combat.Charged(..cast, cast_ms: 0, gos: [
         creature_combat.Go(at_ms: 0, strike: None),
         creature_combat.Go(at_ms: 1, strike: None),
@@ -10034,17 +10042,23 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
       creature_combat.Go(at_ms: 2600, strike: None),
       creature_combat.Go(
         at_ms: 3000,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [132_757],
-          inside: first,
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [132_757],
+            inside: first,
+            states: [],
+          ),
+        ),
       ),
       creature_combat.Go(
         at_ms: 3500,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [132_757],
-          inside: second,
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [132_757],
+            inside: second,
+            states: [],
+          ),
+        ),
       ),
       creature_combat.Go(at_ms: 3800, strike: None),
     ])
@@ -10099,18 +10113,24 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
           creature_combat.Go(at_ms: 200, strike: None),
           creature_combat.Go(
             at_ms: 1000,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: [107_436],
-              inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
-            )),
+            strike: Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: [107_436],
+                inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
+                states: [],
+              ),
+            ),
           ),
           creature_combat.Go(at_ms: 1200, strike: None),
           creature_combat.Go(
             at_ms: 1800,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: [107_454],
-              inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
-            )),
+            strike: Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: [107_454],
+                inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
+                states: [],
+              ),
+            ),
           ),
         ])
       },
