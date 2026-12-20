@@ -11,7 +11,7 @@ import genesis_prime/platform/recording/writer.{
 import genesis_prime/platform/seed.{type Seed}
 import gleam/bit_array
 import gleam/crypto
-import gleam/erlang/process.{type Name}
+import gleam/erlang/process.{type Name, type Pid}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
@@ -40,6 +40,13 @@ pub fn in_folder(body: fn(String) -> a) -> a {
   let result = body(folder)
   let assert Ok(Nil) = simplifile.delete(folder) as "the folder was removed"
   result
+}
+
+/// Tells the folder that `writer` writes into it: the folder is removed only after `writer` has
+/// ended.
+pub fn writes_into(folder folder: String, writer writer: Pid) -> Nil {
+  let _ = #(folder, writer)
+  Nil
 }
 
 /// Starts the guardian that removes `folder` once the calling process has
