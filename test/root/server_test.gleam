@@ -291,7 +291,11 @@ pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent
       run,
       because: "tell_the_run ran in this process and sent to run",
     )
-    == Ok(service.TellCall(map_message.Moved(unit:, place:, seq: 4)))
+    == Ok(
+      service.TellCall(
+        map_message.Tells(map_message.Moved(unit:, place:, seq: 4)),
+      ),
+    )
     as "a move reaches the run as the map's own Moved, told with no reply"
   let logged = process.new_subject()
   let capture = log_capture.start(from: process.self(), into: logged)

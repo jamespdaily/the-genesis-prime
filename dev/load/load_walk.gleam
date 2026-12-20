@@ -292,7 +292,11 @@ fn walk_steps(
   let _sent =
     service.tell_subject(
       run.subject,
-      map_message.Moved(unit: address, place: place(x:, y:, z:), seq: step),
+      map_message.Tells(map_message.Moved(
+        unit: address,
+        place: place(x:, y:, z:),
+        seq: step,
+      )),
     )
   let deadline_us = sent_us + move_every_ms * 1000
   let arrived =

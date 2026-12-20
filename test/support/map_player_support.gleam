@@ -177,12 +177,14 @@ pub fn snapshot_as_told(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.PlayerSnapshot(
-        by: map_support.unit(state:, connection: owner),
-        viewer: map_support.unit(state:, connection: viewer),
-        generation:,
-        burst:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.PlayerSnapshot(
+          by: map_support.unit(state:, connection: owner),
+          viewer: map_support.unit(state:, connection: viewer),
+          generation:,
+          burst:,
+        )),
+      ),
     ),
   )
 }
@@ -198,10 +200,12 @@ pub fn broadcast(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.PlayerBroadcast(
-        from: map_support.unit(state:, connection: owner),
-        news:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.PlayerBroadcast(
+          from: map_support.unit(state:, connection: owner),
+          news:,
+        )),
+      ),
     ),
   )
 }
@@ -219,11 +223,13 @@ pub fn landing(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.TellLanding(
-        from: map_support.unit(state:, connection: from),
-        to: map_support.unit(state:, connection: to),
-        landing:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.TellLanding(
+          from: map_support.unit(state:, connection: from),
+          to: map_support.unit(state:, connection: to),
+          landing:,
+        )),
+      ),
     ),
   )
 }
@@ -261,10 +267,12 @@ pub fn say(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Say(
-        from: map_support.unit(state:, connection: speaker),
-        said:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.Say(
+          from: map_support.unit(state:, connection: speaker),
+          said:,
+        )),
+      ),
     ),
   )
 }

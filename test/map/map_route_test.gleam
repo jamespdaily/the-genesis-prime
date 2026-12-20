@@ -12,7 +12,7 @@ import genesis_prime/data/table/id.{type PrerequisiteId, PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
-import genesis_prime/map/message.{Moved} as map_message
+import genesis_prime/map/message.{Moved, Tells} as map_message
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, Started, Told, WatchId,
@@ -79,11 +79,13 @@ fn move(
     state:,
     at_ms: started_at_ms + elapsed_ms,
     event: OwnEvent(
-      Told(message: Moved(
-        unit: map_support.unit(state:, connection:),
-        place:,
-        seq: elapsed_ms,
-      )),
+      Told(
+        message: Tells(Moved(
+          unit: map_support.unit(state:, connection:),
+          place:,
+          seq: elapsed_ms,
+        )),
+      ),
     ),
   )
 }
@@ -896,17 +898,19 @@ fn snapshot(
   life life: Int,
   generation generation: Generation,
 ) -> map_message.Message {
-  map_message.Snapshot(
-    unit_id:,
-    life:,
-    by: map_support.address(number: 1),
-    generation:,
-    burst: [
-      unit_news.PeerNews(
-        unit_id:,
-        news: unit_news.Health(health: 52, dead: False),
-      ),
-    ],
+  map_message.Tells(
+    map_message.Snapshot(
+      unit_id:,
+      life:,
+      by: map_support.address(number: 1),
+      generation:,
+      burst: [
+        unit_news.PeerNews(
+          unit_id:,
+          news: unit_news.Health(health: 52, dead: False),
+        ),
+      ],
+    ),
   )
 }
 

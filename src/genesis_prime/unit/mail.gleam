@@ -54,7 +54,7 @@ pub type Outgoing {
   ToCharacter(stamp: Now, from: UnitAddress, message: character_message.Message)
   /// To the run of the unit's map, at `Map(map, incarnation)`: a tell the map admits by its own
   /// checks (genesis_prime/unit/tell).
-  ToMap(message: map_message.Message)
+  ToMap(told: map_message.Told)
   /// To the unit of a viewer, at `Unit(to)`: a chunk of the unit's move.
   ToUnit(move: Move)
 }

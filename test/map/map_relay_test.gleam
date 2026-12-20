@@ -284,7 +284,12 @@ pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> N
         told_by_a_creature(
           state:,
           at_ms: 7000,
-          message: map_message.Relay(unit_id:, life:, to: address, payload:),
+          message: map_message.Tells(map_message.Relay(
+            unit_id:,
+            life:,
+            to: address,
+            payload:,
+          )),
         )
       let expected = case delivered {
         True -> [
@@ -321,9 +326,11 @@ pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> N
       told_by_a_creature(
         state:,
         at_ms: 7100,
-        message: map_message.Snapshot(unit_id:, life:, by:, generation:, burst: [
-          news,
-        ]),
+        message: map_message.Tells(
+          map_message.Snapshot(unit_id:, life:, by:, generation:, burst: [
+            news,
+          ]),
+        ),
       )
     relayed(taken)
   }
@@ -445,12 +452,12 @@ pub fn a_relay_from_a_live_retiring_or_releasing_creature_is_admitted_and_one_fr
           told_by_a_creature(
             state: scene.state,
             at_ms: 80_000,
-            message: map_message.Relay(
+            message: map_message.Tells(map_message.Relay(
               unit_id:,
               life: relay_life,
               to: map_support.address(number: 1),
               payload: map_message.Fight(told: Released(unit_id:)),
-            ),
+            )),
           )
         assert result.is_ok(map.admitted(
             state: scene.state,
@@ -803,15 +810,17 @@ pub fn a_snapshot_in_the_maps_mailbox_when_its_creature_ends_is_relayed_and_gone
     told_by_a_creature(
       state:,
       at_ms: 7000,
-      message: map_message.Snapshot(
-        unit_id:,
-        life:,
-        by: map_support.address(number: 1),
-        generation:,
-        burst: [
-          health_news(unit_id:, health: 52),
-          health_news(unit_id:, health: 40),
-        ],
+      message: map_message.Tells(
+        map_message.Snapshot(
+          unit_id:,
+          life:,
+          by: map_support.address(number: 1),
+          generation:,
+          burst: [
+            health_news(unit_id:, health: 52),
+            health_news(unit_id:, health: 40),
+          ],
+        ),
       ),
     )
   assert relayed(snapshot)
@@ -962,20 +971,22 @@ pub fn a_broadcast_is_relayed_to_each_relaying_viewer_in_the_order_of_their_addr
       told_by_a_creature(
         state:,
         at_ms: 6400,
-        message: map_message.Snapshot(
-          unit_id:,
-          life:,
-          by: map_support.address_for(
-            incarnation: 1,
-            number: case connection {
-              3 -> 1
-              1 -> 2
-              _ -> 4
-            },
-            rank: connection,
+        message: map_message.Tells(
+          map_message.Snapshot(
+            unit_id:,
+            life:,
+            by: map_support.address_for(
+              incarnation: 1,
+              number: case connection {
+                3 -> 1
+                1 -> 2
+                _ -> 4
+              },
+              rank: connection,
+            ),
+            generation: spawns.generation_of(state:, spawn: 1, connection:),
+            burst: [],
           ),
-          generation: spawns.generation_of(state:, spawn: 1, connection:),
-          burst: [],
         ),
       ).0
     })
@@ -985,7 +996,7 @@ pub fn a_broadcast_is_relayed_to_each_relaying_viewer_in_the_order_of_their_addr
     told_by_a_creature(
       state:,
       at_ms: 6600,
-      message: map_message.Broadcast(unit_id:, life:, news:),
+      message: map_message.Tells(map_message.Broadcast(unit_id:, life:, news:)),
     )
   assert relayed(taken)
     == [
@@ -1000,16 +1011,18 @@ pub fn a_broadcast_is_relayed_to_each_relaying_viewer_in_the_order_of_their_addr
     told_by_a_creature(
       state: released,
       at_ms: 6800,
-      message: map_message.Snapshot(
-        unit_id:,
-        life:,
-        by: map_support.address_for(incarnation: 1, number: 3, rank: 2),
-        generation: spawns.generation_of(
-          state: released,
-          spawn: 1,
-          connection: 2,
+      message: map_message.Tells(
+        map_message.Snapshot(
+          unit_id:,
+          life:,
+          by: map_support.address_for(incarnation: 1, number: 3, rank: 2),
+          generation: spawns.generation_of(
+            state: released,
+            spawn: 1,
+            connection: 2,
+          ),
+          burst: [news],
         ),
-        burst: [news],
       ),
     )
   assert relayed(snapshot) == [#(2, map_message.News(news))]
@@ -1018,7 +1031,7 @@ pub fn a_broadcast_is_relayed_to_each_relaying_viewer_in_the_order_of_their_addr
     told_by_a_creature(
       state: released_with_snapshot,
       at_ms: 6900,
-      message: map_message.Broadcast(unit_id:, life:, news:),
+      message: map_message.Tells(map_message.Broadcast(unit_id:, life:, news:)),
     )
   assert relayed(broadcast_released)
     == [
@@ -1045,16 +1058,18 @@ pub fn a_broadcast_is_relayed_to_each_relaying_viewer_in_the_order_of_their_addr
     told_by_a_creature(
       state: rejoined,
       at_ms: 7200,
-      message: map_message.Snapshot(
-        unit_id:,
-        life:,
-        by: map_support.address_for(incarnation: 1, number: 3, rank: 2),
-        generation: spawns.generation_of(
-          state: released,
-          spawn: 1,
-          connection: 2,
+      message: map_message.Tells(
+        map_message.Snapshot(
+          unit_id:,
+          life:,
+          by: map_support.address_for(incarnation: 1, number: 3, rank: 2),
+          generation: spawns.generation_of(
+            state: released,
+            spawn: 1,
+            connection: 2,
+          ),
+          burst: [news],
         ),
-        burst: [news],
       ),
     )
   assert relayed(stale_snapshot) == []
@@ -1063,7 +1078,7 @@ pub fn a_broadcast_is_relayed_to_each_relaying_viewer_in_the_order_of_their_addr
     told_by_a_creature(
       state: rejoined,
       at_ms: 7300,
-      message: map_message.Broadcast(unit_id:, life:, news:),
+      message: map_message.Tells(map_message.Broadcast(unit_id:, life:, news:)),
     )
   assert relayed(broadcast_rejoined) == [#(3, map_message.News(news))]
     as "a broadcast is relayed to no viewer under a stay it has left, here 1 and 2, and still to the one that stayed"
@@ -1090,12 +1105,14 @@ pub fn a_snapshot_of_an_earlier_generation_relays_nothing_and_leaves_the_relatio
     told_by_a_creature(
       state:,
       at_ms: 6400,
-      message: map_message.Snapshot(
-        unit_id:,
-        life:,
-        by: map_support.address(number: 2),
-        generation: earlier,
-        burst: [news],
+      message: map_message.Tells(
+        map_message.Snapshot(
+          unit_id:,
+          life:,
+          by: map_support.address(number: 2),
+          generation: earlier,
+          burst: [news],
+        ),
       ),
     )
   assert relayed(stale) == []
@@ -1107,12 +1124,14 @@ pub fn a_snapshot_of_an_earlier_generation_relays_nothing_and_leaves_the_relatio
     told_by_a_creature(
       state:,
       at_ms: 6500,
-      message: map_message.Snapshot(
-        unit_id:,
-        life:,
-        by: map_support.address(number: 2),
-        generation: current,
-        burst: [news],
+      message: map_message.Tells(
+        map_message.Snapshot(
+          unit_id:,
+          life:,
+          by: map_support.address(number: 2),
+          generation: current,
+          burst: [news],
+        ),
       ),
     )
   assert relayed(own) == [#(2, map_message.News(news))]
