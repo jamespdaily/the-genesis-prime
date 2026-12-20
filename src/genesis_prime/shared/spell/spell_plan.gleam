@@ -3425,10 +3425,7 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
         ),
       )
     ModifierFactorOnZeroMultiplier(..) ->
-      left_out_asking(
-        fact: damage.modifier_fact,
-        marker: "a multiplier of 0",
-      )
+      left_out_asking(fact: damage.modifier_fact, marker: "a multiplier of 0")
     SpendComparisonNotRead(..) ->
       left_out_unexplained(fact: "Spell4Effects.emmComparison")
     StealthBreaksNotRead(..) ->
@@ -4951,7 +4948,8 @@ fn helper_row_move(
 /// property, which UnitProperty2 must have a row for, dataBits01 the mode, dataBits02 the
 /// multiplier, dataBits03 the flat amount and dataBits04 the amount for each level, all
 /// three as the 32-bit floats their columns hold, which must be finite; a parameter with a
-/// factor makes it `ParameterNotRead`. A type 145 row
+/// factor the amount does not read makes it `ParameterNotRead`, and one with a factor and a
+/// multiplier of 0 `ModifierFactorOnZeroMultiplier`. A type 145 row
 /// (`conversion_of`).
 pub fn modifier_of(
   tables tables: table_store.Tables,
@@ -4959,70 +4957,57 @@ pub fn modifier_of(
   effect effect: spell4_effects.Spell4Effects,
   condition condition: Condition,
 ) -> Result(PropertyModifier, PlanError) {
-  use #(change, factor) <- result.map(case effect_kind.kind_of(effect.effect_type) {
-    effect_kind.DisguiseOutfit ->
-      disguise_of(tables:, spell4_id:, effect:)
-      |> result.map(LookChange)
-      |> unfactored
-    effect_kind.Absorption ->
-      absorption_read(spell4_id:, effect:)
-      |> result.map(AbsorbChange)
-      |> unfactored
-    effect_kind.PropertyConversion ->
-      conversion_of(tables:, spell4_id:, effect:)
-      |> result.map(PropertyChange)
-      |> unfactored
-    effect_kind.PropertyModifier ->
-      {
-        use Nil <- result.try(modifier_parameters_read(spell4_id:, effect:))
+  use #(change, factor) <- result.map(
+    case effect_kind.kind_of(effect.effect_type) {
+      effect_kind.DisguiseOutfit ->
+        disguise_of(tables:, spell4_id:, effect:)
+        |> result.map(LookChange)
+        |> unfactored
+      effect_kind.Absorption ->
+        absorption_read(spell4_id:, effect:)
+        |> result.map(AbsorbChange)
+        |> unfactored
+      effect_kind.PropertyConversion ->
+        conversion_of(tables:, spell4_id:, effect:)
+        |> result.map(PropertyChange)
+        |> unfactored
+      effect_kind.PropertyModifier ->
+        property_modifier_read(tables:, spell4_id:, effect:)
+      effect_kind.Proxy
+      | effect_kind.Damage
+      | effect_kind.VitalModifier
+      | effect_kind.Fluff
+      | effect_kind.ForceRemove
+      | effect_kind.CrowdControl
+      | effect_kind.ForcedMove
+      | effect_kind.CooldownModifier
+      | effect_kind.Stealth
+      | effect_kind.RemoveStealth
+      | effect_kind.Heal(..)
+      | effect_kind.ShieldOverload
+      | effect_kind.InterruptArmor
+      | effect_kind.Proc
+      | effect_kind.Scale
+      | effect_kind.ItemVisualSwap
+      | effect_kind.RavelSignal
+      | effect_kind.FullScreenEffect
+      | effect_kind.Activate
+      | effect_kind.Immunity
+      | effect_kind.SummonPet
+      | effect_kind.GiveSchematic
+      | effect_kind.Despawn
+      | effect_kind.UnitState
+      | effect_kind.NpcExecutionDelay
+      | effect_kind.QuestAdvance
+      | effect_kind.ChargeChange
+      | effect_kind.Teleport
+      | effect_kind.RapidTransport
+      | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
-      }
-      |> result.map(fn(modifier) {
-        case spell_effect.has_flag(flags: effect.target_flags, bit: 1) {
-          True -> PropertyChange(modifier:)
-          False ->
-            StruckChange(
-              modifier:,
-              aim: aim_of(target_flags: effect.target_flags)
-                |> result.unwrap(AimsAtPrimaryTarget),
-            )
-        }
-      })
-      |> unfactored
-    effect_kind.Proxy
-    | effect_kind.Damage
-    | effect_kind.VitalModifier
-    | effect_kind.Fluff
-    | effect_kind.ForceRemove
-    | effect_kind.CrowdControl
-    | effect_kind.ForcedMove
-    | effect_kind.CooldownModifier
-    | effect_kind.Stealth
-    | effect_kind.RemoveStealth
-    | effect_kind.Heal(..)
-    | effect_kind.ShieldOverload
-    | effect_kind.InterruptArmor
-    | effect_kind.Proc
-    | effect_kind.Scale
-    | effect_kind.ItemVisualSwap
-    | effect_kind.RavelSignal
-    | effect_kind.FullScreenEffect
-    | effect_kind.Activate
-    | effect_kind.Immunity
-    | effect_kind.SummonPet
-    | effect_kind.GiveSchematic
-    | effect_kind.Despawn
-    | effect_kind.UnitState
-    | effect_kind.NpcExecutionDelay
-    | effect_kind.QuestAdvance
-    | effect_kind.ChargeChange
-    | effect_kind.Teleport
-    | effect_kind.RapidTransport
-    | effect_kind.Unread(..) ->
-      change_of(tables:, spell4_id:, effect:)
-      |> result.map(PropertyChange)
-      |> unfactored
-  })
+        |> result.map(PropertyChange)
+        |> unfactored
+    },
+  )
   PropertyModifier(
     effect_id: Spell4EffectsId(effect.id),
     phase_flags: effect.phase_flags,
@@ -5033,6 +5018,51 @@ pub fn modifier_of(
     armor: None,
     factor:,
   )
+}
+
+/// A UnitPropertyModifier row's change and factor part: the parameters must be ones the amount
+/// reads, and a row that holds a factor must have a multiplier other than 0, since how the
+/// amount joins a row whose x is dropped is open (`ModifierFactorOnZeroMultiplier`).
+fn property_modifier_read(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(#(Change, Option(damage.ModifierFactor)), PlanError) {
+  use Nil <- result.try(modifier_parameters_read(spell4_id:, effect:))
+  use modifier <- result.try(change_of(tables:, spell4_id:, effect:))
+  use property <- result.try(property_row_of(
+    tables:,
+    spell4_id:,
+    effect:,
+    id: effect.data_bits00,
+  ))
+  let factor =
+    damage.modifier_factor_of(
+      effect:,
+      value_per_point: property.value_per_point,
+    )
+  let factor_on_zero_multiplier = case modifier {
+    unit_properties.Change(multiplier:, ..) ->
+      multiplier == 0.0 && option.is_some(factor)
+    unit_properties.Conversion(..) -> False
+  }
+  case factor_on_zero_multiplier {
+    True ->
+      Error(ModifierFactorOnZeroMultiplier(spell4_id:, effect_id: effect.id))
+    False ->
+      Ok(#(
+        case spell_effect.has_flag(flags: effect.target_flags, bit: 1) {
+          True -> PropertyChange(modifier:)
+          False ->
+            StruckChange(
+              modifier:,
+              aim: aim_of(target_flags: effect.target_flags)
+                |> result.unwrap(AimsAtPrimaryTarget),
+            )
+        },
+        factor,
+      ))
+  }
 }
 
 /// A change with no factor part.
@@ -5323,8 +5353,8 @@ fn modifier_not_on_a_struck_unit(
   }
 }
 
-/// Whether a UnitPropertyModifier row has no parameter with a factor: the plan takes its
-/// amount from the data bits alone, so a row with one is `ParameterNotRead`.
+/// Whether a UnitPropertyModifier row's parameters with a factor are ones the amount reads
+/// (`damage.modifier_parameter_reading`); a row with another is `ParameterNotRead`.
 fn modifier_parameters_read(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
@@ -5411,6 +5441,21 @@ fn conversion_of(
   Ok(unit_properties.Conversion(from:, to:, share:))
 }
 
+/// The UnitProperty2 row a modifier row names, or the refusal for a table with none.
+fn property_row_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+  id id: Int,
+) -> Result(unit_property2.UnitProperty2, PlanError) {
+  unit_property2.get(tables:, id: UnitProperty2Id(id))
+  |> result.replace_error(ModifierPropertyHasNoRow(
+    spell4_id:,
+    effect_id: effect.id,
+    property: id,
+  ))
+}
+
 /// The UnitProperty2 id a modifier row names: the table must have a row for it, and the
 /// client must have a slot for it (below `unit_properties.client_property_slots`).
 fn property_of(
@@ -5419,17 +5464,9 @@ fn property_of(
   effect effect: spell4_effects.Spell4Effects,
   id id: Int,
 ) -> Result(UnitProperty2Id, PlanError) {
-  let property = UnitProperty2Id(id)
-  use _ <- result.try(
-    unit_property2.get(tables:, id: property)
-    |> result.replace_error(ModifierPropertyHasNoRow(
-      spell4_id:,
-      effect_id: effect.id,
-      property: id,
-    )),
-  )
+  use _ <- result.try(property_row_of(tables:, spell4_id:, effect:, id:))
   case id < unit_properties.client_property_slots {
-    True -> Ok(property)
+    True -> Ok(UnitProperty2Id(id))
     False ->
       Error(ModifierPropertyBeyondClientSlots(
         spell4_id:,
@@ -9139,7 +9176,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
-      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by missing health (Closest, Furthest, Random, MissingMostHealth; the lowest health, order 4, finds none): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach nobody, since the spell takes party members only), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`, no row has one); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the two planned rows, Emergency Reserves' 117293 and Soothe's 192394), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
+      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by missing health (Closest, Furthest, Random, MissingMostHealth; the lowest health, order 4, finds none): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach nobody, since the spell takes party members only), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the two planned rows, Emergency Reserves' 117293 and Soothe's 192394), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
     ),
     gap.Entry(
       area: "Spell areas",

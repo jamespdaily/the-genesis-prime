@@ -3,9 +3,10 @@
 //// question the fact file records, and none is left unexplained. Each test reads the
 //// client's files and passes only where they are on the machine.
 //// - The stat modifier's parameters: `table_rows -- Spell4Effects effectType=11`
-////   (`Spell4Effects.effectType.11.change`). The tables hold 270 rows, 259 read and 11
-////   refused: 3 with a weapon factor, 5 with a vital of the target and 3 with a factor and a
-////   multiplier of 0. Row 86849 holds the parameters 12, 13 and 10 with factors and is read;
+////   (`Spell4Effects.effectType.11.change`). The tables hold 270 rows with a factor on a
+////   named kind: 258 read, row 85275 refused by the allies gate (it is aimed at the area
+////   behind a target apply prerequisite) and 11 refused for their factor: 3 with a weapon
+////   factor, 5 with a vital of the target and 3 with a factor and a multiplier of 0. Row 86849 holds the parameters 12, 13 and 10 with factors and is read;
 ////   rows 128380 and 128381 (Spell4 54291) hold a factor of 0.1 on type 0, which names no
 ////   parameter.
 
@@ -71,6 +72,7 @@ pub fn every_stat_modifier_row_of_the_real_tables_reads_or_names_an_open_questio
   list.each(read, fn(found) {
     let #(row, reading) = found
     let label = "the stat modifier row " <> int.to_string(row.id)
+    let expected = first_kind_with_a_factor(row:)
     let verdict = damage.modifier_parameter_reading(effect: row)
     case verdict.verdict {
       column_reading.Open(question:) ->
@@ -100,16 +102,39 @@ pub fn every_stat_modifier_row_of_the_real_tables_reads_or_names_an_open_questio
         panic as {
           label <> " is one of the 11 refused, and is refused otherwise"
         }
-      Error(Nil), _ -> {
-        assert result.is_ok(reading)
+      Error(Nil), Ok(_) -> Nil
+      Error(Nil), Error(earlier) -> {
+        assert expected == None
+          || spell_plan.refusal_of(error: earlier).outcome
+          == spell_plan.LeavesOut
           as { label <> " is refused, and is not one of the 11" }
+        assert case earlier {
+          spell_plan.ParameterNotRead(row: spell_plan.ModifierRow, ..) -> False
+          _ -> True
+        }
+          as {
+            label <> " is refused for a parameter, and is not one of the 11"
+          }
       }
     }
   })
-  assert list.length(read) == 270 as "the tables hold 270 stat modifier rows"
-  assert list.count(read, fn(found) { result.is_ok(found.1) }) == 259
-    as "259 of them are read"
-  assert dict.size(refused) == 11 as "and 11 are refused"
+  let with_a_factor =
+    list.filter(read, fn(found) {
+      first_kind_with_a_factor(row: found.0) != None
+    })
+  assert list.length(with_a_factor) == 270
+    as "270 stat modifier rows hold a factor on a named kind"
+  assert list.count(with_a_factor, fn(found) { result.is_ok(found.1) }) == 258
+    as "258 of them are read"
+  assert dict.size(refused) == 11 as "11 are refused for their factor"
+  assert list.filter_map(with_a_factor, fn(found) {
+      case found.1 {
+        Error(spell_plan.AlliesModifierGateNotRead(..)) -> Ok({ found.0 }.id)
+        Ok(_) | Error(_) -> Error(Nil)
+      }
+    })
+    == [85_275]
+    as "and row 85275, aimed at the area behind a target apply prerequisite, is refused by the allies gate"
   let held = fn(id) {
     let assert Ok(#(row, _)) =
       list.find(read, fn(found) { { found.0 }.id == id })

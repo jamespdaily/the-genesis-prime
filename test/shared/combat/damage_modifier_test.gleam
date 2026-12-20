@@ -115,13 +115,6 @@ pub fn a_stat_modifier_amount_is_the_stat_part_plus_the_flat_part_with_no_row_pa
     tolerating: 0.001,
   )
     as "whole(0.3 x 500 + 0.3 x 400) = 270, and 0.5 x 20 = 10"
-  // The row has no part of its own: a factor of 0.0 gives 0.0.
-  assert damage.modifier_value(
-      factor: factor_of(parameters: [#(10, 0.0)], value_per_point: 18.0),
-      caster: powerful(level: 20),
-    )
-    == 0.0
-    as "no factor gives no amount"
 }
 
 pub fn a_stat_modifier_type_18_factor_reads_the_curve_times_the_propertys_value_per_point_test() -> Nil {

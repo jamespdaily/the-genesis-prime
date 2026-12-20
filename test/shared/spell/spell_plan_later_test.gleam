@@ -58,8 +58,7 @@ const later_row = 929
 const later_spell = 57_694
 
 /// Row 138014 is a damage row with two parameter factors; a case that makes it a type 11
-/// row zeroes them, since a modifier row with a parameter factor is not read
-/// (`ParameterNotRead`) and the case is about another refusal.
+/// row zeroes them, so the row is a plain modifier and the case is about another refusal.
 const later_effect = 138_014
 
 const level_one_spell = 32_078
@@ -1762,19 +1761,6 @@ type NamedDifference {
 
 fn named_differences() -> List(NamedDifference) {
   [
-    NamedDifference(
-      base: 23_468,
-      tier: 9,
-      reason: "the alternate spell is 49638 against 49637, spells that differ in tooltip and stackPriority only",
-      cleared: fn(held, played) {
-        assert held.spell4_id_mechanic_alternate_spell == 49_638
-        assert played.spell4_id_mechanic_alternate_spell == 49_637
-        #(
-          spell4.Spell4(..held, spell4_id_mechanic_alternate_spell: 0),
-          spell4.Spell4(..played, spell4_id_mechanic_alternate_spell: 0),
-        )
-      },
-    ),
     NamedDifference(
       base: 23_500,
       tier: 5,

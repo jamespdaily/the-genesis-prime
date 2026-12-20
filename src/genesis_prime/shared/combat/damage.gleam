@@ -860,44 +860,45 @@ pub type ParameterReading {
 /// The record whose gap holds the open questions of a stat modifier's parameters.
 pub const modifier_fact = "Spell4Effects.effectType.11.change"
 
-/// The verdict on a UnitPropertyModifier row's parameters, which the plan does not read
-/// (its amount comes from the data bits alone, `Spell4Effects.effectType.11.change`): the
-/// first parameter in column order with a factor and a type but 0. A row with none, or
-/// with a factor only on type 0, which names no parameter, is `Reads`. Any other type is
-/// `Open` with the question of what its meaning adds, or `Unexplained` when no case of the
-/// client's formula names it.
+/// The verdict on a UnitPropertyModifier row's parameters, which the amount reads beside
+/// the data bits (`Spell4Effects.effectType.11.change`): the first parameter in column order
+/// with a factor and a type but 0 that the amount does not read, else the first parameter
+/// with a factor (read). A row with none, or with a factor only on type 0, which names no
+/// parameter, is `Reads` with the kind 0. A type the amount does not read is `Open` with the
+/// question of what its meaning adds, or `Unexplained` when no case of the client's formula
+/// names it.
 pub fn modifier_parameter_reading(
   effect effect: spell4_effects.Spell4Effects,
 ) -> ParameterReading {
-  case
-    first_unread(parameters: parameters_of(effect:), is_read: fn(kind) {
-      kind == NoParameter
+  let readings =
+    list.filter(parameters_of(effect:), fn(parameter) {
+      parameter.value != 0.0 && parameter_kind(parameter.kind) != NoParameter
     })
-  {
-    None -> ParameterReading(kind: 0, verdict: Reads)
-    Some(Unread(parameter_kind: kind)) ->
-      ParameterReading(kind:, verdict: modifier_kind_reading(kind:))
+    |> list.map(fn(parameter) {
+      ParameterReading(
+        kind: parameter.kind,
+        verdict: modifier_kind_reading(kind: parameter.kind),
+      )
+    })
+  case list.find(readings, fn(reading) { reading.verdict != Reads }), readings {
+    Ok(unread), _ -> unread
+    Error(Nil), [first, ..] -> first
+    Error(Nil), [] -> ParameterReading(kind: 0, verdict: Reads)
   }
 }
 
 /// The verdict on one parameter type of a stat modifier row that carries a factor
-/// (`modifier_parameter_reading`).
+/// (`modifier_parameter_reading`): the stats, the level and the passed-in value are read by
+/// the amount (`0x140565600`, `0x140566d40`, `0x140566ad0`, `0x1404de840`); the weapon adds 0
+/// in the client's formula, and the server leaves the row out; a vital is read of the unit
+/// the client passes as caster and target, which the server does not hold for a row held on
+/// the caster.
 pub fn modifier_kind_reading(kind kind: Int) -> ColumnVerdict {
   let open = fn(marker) { Open(Question(fact: modifier_fact, marker:)) }
   case parameter_kind(kind) {
-    NoParameter -> Reads
-    Stat(AssaultPower) -> open("Assault Power")
-    Stat(SupportPower) -> open("Support Power")
-    Stat(Strength)
-    | Stat(Dexterity)
-    | Stat(Technology)
-    | Stat(Magic)
-    | Stat(Wisdom)
-    | Stat(Stamina) -> open("an attribute")
-    CasterLevel -> open("its level")
+    NoParameter | Stat(_) | CasterLevel | PassedIn -> Reads
     Weapon | WeaponDps -> open("the weapon")
     Vital(..) -> open("a unit's vital")
-    PassedIn -> open("the passed-in value")
     Other(_) -> Unexplained
   }
 }
@@ -913,17 +914,44 @@ pub type ModifierFactor {
 /// The factor part of a stat modifier row, or `None` when no parameter has a factor on a
 /// type that names a parameter.
 pub fn modifier_factor_of(
-  effect _effect: spell4_effects.Spell4Effects,
-  value_per_point _value_per_point: Float,
+  effect effect: spell4_effects.Spell4Effects,
+  value_per_point value_per_point: Float,
 ) -> Option(ModifierFactor) {
-  None
+  let parameters = parameters_of(effect:)
+  case
+    list.any(parameters, fn(parameter) {
+      parameter.value != 0.0 && parameter_kind(parameter.kind) != NoParameter
+    })
+  {
+    True ->
+      Some(ModifierFactor(
+        formula: Formula(multiplier: 1.0, base: 0.0, parameters:),
+        value_per_point:,
+      ))
+    False -> None
+  }
 }
 
 /// The amount a stat modifier's parameters give a caster that is also the unit it is
-/// shown for, in 32-bit floats and not rounded or clamped.
+/// shown for, in 32-bit floats and not rounded or clamped: the stat part (a whole number)
+/// plus each flat term (`value_on_caster` with the row's own part left out), where the
+/// passed-in value is the caster's times the property's valuePerPoint
+/// (`PassedInValueAtLevel`, `0x1404de840`).
 pub fn modifier_value(
-  factor _factor: ModifierFactor,
-  caster _caster: OnCaster,
+  factor factor: ModifierFactor,
+  caster caster: OnCaster,
 ) -> Float {
-  0.0
+  value_on_caster(
+    formula: factor.formula,
+    caster: OnCaster(
+      ..caster,
+      attacker: Attacker(
+        ..caster.attacker,
+        passed_in: float32.product(
+          left: caster.attacker.passed_in,
+          right: factor.value_per_point,
+        ),
+      ),
+    ),
+  )
 }
