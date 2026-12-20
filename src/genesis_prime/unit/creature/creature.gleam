@@ -2675,12 +2675,19 @@ fn told_by_a_player(
 pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Message {
   case outgoing {
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
-      map_message.Snapshot(unit_id:, life:, by:, generation:, burst:)
+      map_message.Tells(map_message.Snapshot(
+        unit_id:,
+        life:,
+        by:,
+        generation:,
+        burst:,
+      ))
     Broadcast(unit_id:, life:, news:) ->
-      map_message.Broadcast(unit_id:, life:, news:)
+      map_message.Tells(map_message.Broadcast(unit_id:, life:, news:))
     Relay(unit_id:, life:, to:, payload:) ->
-      map_message.Relay(unit_id:, life:, to:, payload:)
-    Expired(unit_id:, life:) -> map_message.Expired(unit_id:, life:)
+      map_message.Tells(map_message.Relay(unit_id:, life:, to:, payload:))
+    Expired(unit_id:, life:) ->
+      map_message.Tells(map_message.Expired(unit_id:, life:))
   }
 }
 

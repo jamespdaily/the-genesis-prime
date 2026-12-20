@@ -560,7 +560,7 @@ fn walker(
       let _sent =
         service.tell_subject(
           run.subject,
-          map_message.Ready(unit: address, seq: 0),
+          map_message.Tells(map_message.Ready(unit: address, seq: 0)),
         )
       let start_walking = process.new_subject()
       process.send(joined, start_walking)
@@ -657,7 +657,11 @@ fn walk(
     let _sent =
       service.tell_subject(
         run.subject,
-        map_message.Moved(unit: address, place: shown, seq: step),
+        map_message.Tells(map_message.Moved(
+          unit: address,
+          place: shown,
+          seq: step,
+        )),
       )
     let counts =
       struck_back(
@@ -1202,7 +1206,12 @@ fn tell_the_map(
 ) -> Bool {
   service.tell_subject(
     run.subject,
-    map_message.TellCreature(from: address, unit_id:, life:, payload:),
+    map_message.Tells(map_message.TellCreature(
+      from: address,
+      unit_id:,
+      life:,
+      payload:,
+    )),
   )
   |> result.is_ok
 }

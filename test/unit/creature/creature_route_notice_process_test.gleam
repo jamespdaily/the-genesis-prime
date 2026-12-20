@@ -148,10 +148,10 @@ pub fn a_still_player_is_struck_at_the_entry_millisecond_without_a_message_from_
   let _ready =
     service.tell_subject(
       run.subject,
-      map_message.Ready(
+      map_message.Tells(map_message.Ready(
         unit: world_watch_support.address_of(run:, connection: 1),
         seq: 0,
-      ),
+      )),
     )
   driven_time.wait_until_quiet(time)
   // The player sends nothing from here on. One millisecond before the entry no one is struck.

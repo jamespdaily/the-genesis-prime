@@ -252,7 +252,7 @@ pub fn moved_to(
   let _sent =
     service.tell_subject(
       run.subject,
-      map_message.Moved(
+      map_message.Tells(map_message.Moved(
         unit: address_of(run:, connection:),
         place: place_support.at(
           world_id: 3460,
@@ -262,7 +262,7 @@ pub fn moved_to(
           z:,
         ),
         seq:,
-      ),
+      )),
     )
   Nil
 }
@@ -640,12 +640,12 @@ pub fn told_creature_by(
   let _sent =
     service.tell_subject(
       run.subject,
-      map_message.TellCreature(
+      map_message.Tells(map_message.TellCreature(
         from: address_of(run:, connection:),
         unit_id:,
         life:,
         payload:,
-      ),
+      )),
     )
   Nil
 }

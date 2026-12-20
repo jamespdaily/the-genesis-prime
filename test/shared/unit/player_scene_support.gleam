@@ -419,11 +419,13 @@ pub fn tells_the_map_it_moved(
         from: FromConnection(connection),
         input: ToMap(
           OwnEvent(
-            Told(message: map_message.Moved(
-              unit: map_support.unit(state: scene.map, connection:),
-              place:,
-              seq:,
-            )),
+            Told(
+              message: map_message.Tells(map_message.Moved(
+                unit: map_support.unit(state: scene.map, connection:),
+                place:,
+                seq:,
+              )),
+            ),
           ),
         ),
         name: "Moved by " <> int_name(connection),

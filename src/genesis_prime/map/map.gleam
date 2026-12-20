@@ -804,17 +804,17 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type Inbound, type Landing, type Message, type NotJoined, type Notice,
-  type Outgoing, type Payload, type SpawnLookState, Approached, Broadcast,
-  CasterGone, ChairClaimed, ChairInUse, ChairRefused, ClaimChair,
+  type Outgoing, type Payload, type SpawnLookState, type Told, Approached,
+  Broadcast, CasterGone, ChairClaimed, ChairInUse, ChairRefused, ClaimChair,
   CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined, Leave, Left,
   LifeChanged, Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined,
   NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied,
   PlayerLook, PlayerSnapshot, PlayerUnseen, Ready, Relay, Relayed, ReleaseChair,
   Released, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
   SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon, Summoned,
-  TellCreature, TellLanding, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
-  UnseenBy, VisibilityChanged, Withdrew,
+  SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon, Summoned, Tells,
+  ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
+  VisibilityChanged, Withdrew,
 } as map_message
 import genesis_prime/map/relay
 import genesis_prime/platform/address/generation.{type Generation}
@@ -1226,70 +1226,32 @@ pub fn step(
       )
     OwnEvent(Asked(caller:, message: Leave(unit:))) ->
       left(state:, caller:, unit:, now_ms: input.now.monotonic_ms)
-    OwnEvent(Told(message: Moved(unit:, place:, seq:))) ->
-      moved(state:, unit:, place:, seq:, now_ms: input.now.monotonic_ms)
-    OwnEvent(Told(message: Ready(unit:, seq:))) -> ready(state:, unit:, seq:)
-    OwnEvent(Told(message: StealthChanged(unit:, stealthed:))) ->
-      stealth_changed(state:, unit:, stealthed:)
-    OwnEvent(Told(message: LifeChanged(unit:, alive:))) ->
-      life_changed(state:, unit:, alive:)
-    OwnEvent(Told(message: VisibilityChanged(unit:, hidden:))) ->
-      visibility_changed(state:, unit:, hidden:, now_ms: input.now.monotonic_ms)
-    OwnEvent(Told(message: Released(unit_id:))) ->
-      released(state:, unit_id:, now_ms: input.now.monotonic_ms)
-    OwnEvent(Told(message: ClaimChair(unit:, chair_unit_id:))) ->
-      chair_claimed(state:, unit:, chair_unit_id:)
-    OwnEvent(Told(message: ReleaseChair(unit:, chair_unit_id:))) ->
-      chair_released(state:, unit:, chair_unit_id:)
     OwnEvent(Asked(caller:, message: Summon(unit:, creature_id:, level:))) ->
       summoned(state:, caller:, unit:, creature_id:, level:)
-    OwnEvent(Told(message: Snapshot(unit_id:, life:, by:, generation:, burst:))) ->
-      snapshot_taken(state:, unit_id:, life:, by:, generation:, burst:)
-    OwnEvent(Told(message: Broadcast(unit_id:, life:, news:))) ->
-      broadcast(state:, unit_id:, life:, news:)
-    OwnEvent(Told(message: Relay(unit_id:, life:, to:, payload:))) ->
-      relayed(state:, unit_id:, life:, to:, payload:)
-    OwnEvent(Told(message: Expired(unit_id:, life:))) ->
-      expired(state:, unit_id:, life:)
-    OwnEvent(Told(message: TellCreature(from:, unit_id:, life:, payload:))) ->
-      told_creature(state:, from:, unit_id:, life:, payload:)
-    OwnEvent(Told(message: PlayerSnapshot(by:, viewer:, generation:, burst:))) ->
-      player_snapshot_taken(state:, by:, viewer:, generation:, burst:)
-    OwnEvent(Told(message: PlayerBroadcast(from:, news:))) ->
-      player_broadcast(state:, from:, news:)
-    OwnEvent(Told(message: TellLanding(from:, to:, landing:))) ->
-      landing_told(state:, from:, to:, landing:)
-    OwnEvent(Told(message: Say(from:, said:))) ->
-      line_said(state:, from:, said:)
     OwnEvent(Asked(caller:, message: Look)) -> looked(state:, caller:)
-    OwnEvent(Asked(message: Moved(..), ..))
-    | OwnEvent(Asked(message: PlayerSnapshot(..), ..))
-    | OwnEvent(Asked(message: PlayerBroadcast(..), ..))
-    | OwnEvent(Asked(message: TellLanding(..), ..))
-    | OwnEvent(Asked(message: Say(..), ..))
-    | OwnEvent(Asked(message: Snapshot(..), ..))
-    | OwnEvent(Asked(message: Broadcast(..), ..))
-    | OwnEvent(Asked(message: Relay(..), ..))
-    | OwnEvent(Asked(message: Expired(..), ..))
-    | OwnEvent(Asked(message: TellCreature(..), ..))
-    | OwnEvent(Asked(message: Ready(..), ..))
-    | OwnEvent(Asked(message: StealthChanged(..), ..))
-    | OwnEvent(Asked(message: LifeChanged(..), ..))
-    | OwnEvent(Asked(message: VisibilityChanged(..), ..))
-    | OwnEvent(Asked(message: Released(..), ..))
-    | OwnEvent(Asked(message: ClaimChair(..), ..))
-    | OwnEvent(Asked(message: ReleaseChair(..), ..))
+    OwnEvent(Told(message: Tells(told:))) ->
+      told_by(state:, told:, now_ms: input.now.monotonic_ms)
+    OwnEvent(Asked(message: Tells(..), ..))
     | OwnEvent(Told(message: Join(..)))
     | OwnEvent(Told(message: Leave(..)))
     | OwnEvent(Told(message: Summon(..)))
     | OwnEvent(Told(message: Look)) ->
-      panic as "a map is asked Join, Leave, Summon and Look and told Moved, Ready, StealthChanged, LifeChanged, VisibilityChanged, Released, ClaimChair, ReleaseChair, Snapshot, Broadcast, Relay, Expired, TellCreature, PlayerSnapshot, PlayerBroadcast, TellLanding and Say only"
+      panic as "a map is asked Join, Leave, Summon and Look and told Tells only"
     WatchEnded(watch:, ..) ->
       case dict.get(state.creature_watches, watch) {
         Ok(spawn) -> creature_ended(state:, spawn:, watch:)
         Error(Nil) -> ended(state:, watch:, now_ms: input.now.monotonic_ms)
       }
   }
+}
+
+/// A tell of the map's inbox, taken by the handler of its kind.
+fn told_by(
+  state state: State,
+  told told: Told,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  panic as "a tell is not yet taken by its handler"
 }
 
 /// A look: the map and the run it is, each player at the place its last move gave it, in the

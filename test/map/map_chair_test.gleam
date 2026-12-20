@@ -507,14 +507,19 @@ pub fn late_viewer_of_a_held_creature_chair_is_told_in_use_after_the_burst_test(
       at_ms: 8600,
       event: OwnEvent(
         Told(
-          message: map_message.Snapshot(
-            unit_id: creature,
-            life:,
-            by: map_support.unit(state:, connection: 2),
-            generation: spawns.generation_of(state:, spawn: 1, connection: 2),
-            burst: [
-              PeerNews(unit_id: creature, news: Health(health: 52, dead: False)),
-            ],
+          message: map_message.Tells(
+            map_message.Snapshot(
+              unit_id: creature,
+              life:,
+              by: map_support.unit(state:, connection: 2),
+              generation: spawns.generation_of(state:, spawn: 1, connection: 2),
+              burst: [
+                PeerNews(
+                  unit_id: creature,
+                  news: Health(health: 52, dead: False),
+                ),
+              ],
+            ),
           ),
         ),
       ),

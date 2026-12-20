@@ -7,7 +7,7 @@ import genesis_prime/data/table/id.{type PrerequisiteId, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
-import genesis_prime/map/message.{Join, Leave, Moved} as map_message
+import genesis_prime/map/message.{Join, Leave, Moved, Tells} as map_message
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -368,10 +368,12 @@ pub fn visibility_changed(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.VisibilityChanged(
-        unit: map_support.unit(state:, connection:),
-        hidden:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.VisibilityChanged(
+          unit: map_support.unit(state:, connection:),
+          hidden:,
+        )),
+      ),
     ),
   )
 }
@@ -387,11 +389,13 @@ pub fn move(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: Moved(
-        unit: map_support.unit(state:, connection:),
-        place: at(x),
-        seq: at_ms,
-      )),
+      Told(
+        message: Tells(Moved(
+          unit: map_support.unit(state:, connection:),
+          place: at(x),
+          seq: at_ms,
+        )),
+      ),
     ),
   )
 }
@@ -434,7 +438,9 @@ pub fn released(
   feed(
     state:,
     at_ms:,
-    event: OwnEvent(Told(message: map_message.Released(unit_id:))),
+    event: OwnEvent(
+      Told(message: map_message.Tells(map_message.Released(unit_id:))),
+    ),
   )
 }
 
@@ -450,10 +456,12 @@ pub fn claim_chair(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.ClaimChair(
-        unit: map_support.unit(state:, connection:),
-        chair_unit_id:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.ClaimChair(
+          unit: map_support.unit(state:, connection:),
+          chair_unit_id:,
+        )),
+      ),
     ),
   )
 }
@@ -470,10 +478,12 @@ pub fn release_chair(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.ReleaseChair(
-        unit: map_support.unit(state:, connection:),
-        chair_unit_id:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.ReleaseChair(
+          unit: map_support.unit(state:, connection:),
+          chair_unit_id:,
+        )),
+      ),
     ),
   )
 }
@@ -749,11 +759,13 @@ pub fn move_to(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: Moved(
-        unit: map_support.unit(state:, connection:),
-        place:,
-        seq: at_ms,
-      )),
+      Told(
+        message: Tells(Moved(
+          unit: map_support.unit(state:, connection:),
+          place:,
+          seq: at_ms,
+        )),
+      ),
     ),
   )
 }
@@ -768,10 +780,12 @@ pub fn ready(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Ready(
-        unit: map_support.unit(state:, connection:),
-        seq: 0,
-      )),
+      Told(
+        message: map_message.Tells(map_message.Ready(
+          unit: map_support.unit(state:, connection:),
+          seq: 0,
+        )),
+      ),
     ),
   )
 }
@@ -788,10 +802,12 @@ pub fn stealth(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.StealthChanged(
-        unit: map_support.unit(state:, connection:),
-        stealthed:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.StealthChanged(
+          unit: map_support.unit(state:, connection:),
+          stealthed:,
+        )),
+      ),
     ),
   )
 }
@@ -808,10 +824,12 @@ pub fn life(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.LifeChanged(
-        unit: map_support.unit(state:, connection:),
-        alive:,
-      )),
+      Told(
+        message: map_message.Tells(map_message.LifeChanged(
+          unit: map_support.unit(state:, connection:),
+          alive:,
+        )),
+      ),
     ),
   )
 }
@@ -909,7 +927,9 @@ pub fn expired(
   feed(
     state:,
     at_ms:,
-    event: OwnEvent(Told(message: map_message.Expired(unit_id:, life:))),
+    event: OwnEvent(
+      Told(message: map_message.Tells(map_message.Expired(unit_id:, life:))),
+    ),
   )
 }
 
@@ -963,7 +983,14 @@ pub fn tell_creature(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.TellCreature(from:, unit_id:, life:, payload:)),
+      Told(
+        message: map_message.Tells(map_message.TellCreature(
+          from:,
+          unit_id:,
+          life:,
+          payload:,
+        )),
+      ),
     ),
   )
 }
