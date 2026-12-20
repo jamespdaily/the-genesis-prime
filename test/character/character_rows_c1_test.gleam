@@ -180,7 +180,10 @@ pub fn chat_rows_2_test() -> Nil {
         as { text <> ": the line is answered before the ask" }
       assert list.all(outs, fn(out) {
         case out {
-          character_rule.ToUnit(unit_message.Say(..)) -> False
+          character_rule.ToUnit(unit_message.TellMap(
+            told: map_message.Say(..),
+            ..,
+          )) -> False
           _ -> True
         }
       })
@@ -302,7 +305,10 @@ pub fn chat_rows_2_test() -> Nil {
         as { text <> ": opcode.0x1c2, the speaker's own line" }
       assert list.count(outs, fn(out) {
           case out {
-            character_rule.ToUnit(unit_message.Say(..)) -> True
+            character_rule.ToUnit(unit_message.TellMap(
+              told: map_message.Say(..),
+              ..,
+            )) -> True
             _ -> False
           }
         })

@@ -1,0 +1,20 @@
+//// What a map answers a character, through the character's unit. It sits in `shared/player`, like
+//// `character_address`, because the map may import no character module (`code_rule/import_rule`)
+//// and the character's inbox (`character/message`) imports `character_ask`, which imports
+//// `map/message`. The map sends it as
+//// `map_message.ForCharacter`; the unit adds the facts it holds at that moment and hands it on as
+//// `character_message.MapAnswered`, unchanged. Types only.
+////
+//// ```
+//// character ─ TellMap(ClaimChair) ─▶ unit ─ ClaimChair ─▶ map
+//// map ─ Noticed(ForCharacter(Answer)) ─▶ unit ─ Event(from, facts, MapAnswered(Answer)) ─▶ character
+//// ```
+
+/// The map's answer to a tell the character made through its unit.
+pub type Answer {
+  /// The map recorded the player's claim of the chair `chair_unit_id`: the player sits in it.
+  ChairClaimed(chair_unit_id: Int)
+  /// The map refused the player's claim of the chair `chair_unit_id`: it has a holder, it is not
+  /// shown to the player, it is released, or the player is not in the map.
+  ChairRefused(chair_unit_id: Int)
+}

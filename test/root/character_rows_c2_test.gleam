@@ -1204,7 +1204,8 @@ fn used_creature(
       }),
       list.filter_map(outs, fn(out) {
         case out {
-          ToUnit(unit_message.Release(unit_id:, ..)) -> Ok(unit_id)
+          ToUnit(unit_message.TellMap(told: map_message.Released(unit_id:), ..)) ->
+            Ok(unit_id)
           _ -> Error(Nil)
         }
       }),
@@ -1435,7 +1436,10 @@ pub fn objective_rows_2_test() -> Nil {
     ])
   assert list.last(outs)
     == Ok(
-      ToUnit(unit_message.Release(from: entered.character.address, unit_id: 40)),
+      ToUnit(unit_message.TellMap(
+        from: entered.character.address,
+        told: map_message.Released(unit_id: 40),
+      )),
     )
     as "the use that sets a checklist bit releases the unit after its 0x361: the release is the last out"
 }

@@ -792,7 +792,7 @@
 //// | the holder of a chair leaves, camps or its connection ends | its claims end with it: each chair it held is free, and each connection that still shows the chair is told `ChairInUse` False, in ascending unit id (`camp_frees_held_chairs_and_notifies_test`, `ended_watch_frees_held_chairs_and_notifies_test`) |
 //// | a chair leaves the map by a use (`released_objects`) | the claim of a static chair ends with it, silently: the chair is shown again at the return with its bit 0 (`chair_released_from_the_map_frees_its_claim_test`) |
 //// | the holder's own `ReleaseChair`, or one from a player that is not the holder, or for a chair nobody holds | the holder's frees the chair and tells each viewer; the others change nothing and send nothing (`release_by_holder_frees_and_notifies_each_viewer_test`, `release_carries_the_sender_and_a_non_holder_release_changes_nothing_test`) |
-//// | a `ClaimChair` for a chair the map holds, or one the claimer does not show (its camp or its `ObjectsUnseen` came first), or one from a unit not in the map | `ChairRefused` to the claimer only; the held chair logs nothing, the others one info line, never an error, since the click can outrun the map (`claim_taken_chair_tells_taken_and_keeps_holder_test`, `claim_by_the_holder_is_taken_test`, `claim_of_a_chair_not_shown_to_the_claimer_is_taken_test`, `claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test`, `claim_arriving_after_camp_or_unseen_is_refused_at_info_level_test`) |
+//// | a `ClaimChair` for a chair the map holds, or one the claimer does not show (its camp or its `ObjectsUnseen` came first), or one from a unit not in the map | `ForCharacter(ChairRefused)` to the claimer only; the held chair logs nothing, the others one info line, never an error, since the click can outrun the map (`claim_taken_chair_tells_taken_and_keeps_holder_test`, `claim_by_the_holder_is_taken_test`, `claim_of_a_chair_not_shown_to_the_claimer_is_taken_test`, `claim_from_a_unit_not_in_the_map_is_refused_with_a_log_line_test`, `claim_arriving_after_camp_or_unseen_is_refused_at_info_level_test`) |
 //// | a player comes into sight of a claimed static chair, or of a claimed creature chair | the step that shows the chair ends with `ChairInUse(chair, True)` to that player alone: for a static chair right after its `ObjectsSeen`, for a creature chair right after its snapshot burst (`late_viewer_of_a_claimed_chair_is_told_in_use_after_objects_seen_test`, `late_viewer_of_a_held_creature_chair_is_told_in_use_after_the_burst_test`) |
 //// | a creature that is a claimed chair ends (`waiting_for_restart`, a run-only end) or expires | its claim ends with it, silently: its viewers get `Gone` or already lost the unit, and a next life of the spawn is a new chair at bit 0, so a claim in flight finds none and is refused (`creature_ending_frees_its_claim_test`) |
 //// | the map crashes and restarts while a chair is claimed | the claims are held in the map's state and never saved, so a restarted map starts with none; every connection of the run ended with it, and a player enters again with its seat cleared (`map_lost_rejoin_clears_seat_and_claiming_test`) |
@@ -803,18 +803,18 @@ import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
-  type Inbound, type Landing, type Message, type NotJoined, type Notice,
-  type Outgoing, type Payload, type SpawnLookState, type Told, Approached,
-  Broadcast, CasterGone, ChairClaimed, ChairInUse, ChairRefused, ClaimChair,
-  CreatureNotStarted, CreatureRefused, Expired, Gone, Join, Joined, Leave, Left,
-  LifeChanged, Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined,
-  NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied,
-  PlayerLook, PlayerSnapshot, PlayerUnseen, Ready, Relay, Relayed, ReleaseChair,
-  Released, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
-  SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon, Summoned,
-  TellCreature, TellLanding, Tells, ToldCreature, UnitFailedToStart, UnitUnseen,
-  Unseen, UnseenBy, VisibilityChanged, Withdrew,
+  type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
+  type Notice, type Outgoing, type Payload, type SpawnLookState, type Told,
+  Approached, Broadcast, CasterGone, ChairInUse, ClaimChair, CreatureNotStarted,
+  CreatureRefused, Expired, ForCharacter, FromCharacter, Gone, Join, Joined,
+  Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
+  NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
+  PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen, Ready,
+  Relay, Relayed, ReleaseChair, Released, Retire, Say, Seen, SeenBy, Snapshot,
+  SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
+  SpawnRetiring, SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon,
+  Summoned, TellCreature, TellLanding, Tells, ToldCreature, UnitFailedToStart,
+  UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew,
 } as map_message
 import genesis_prime/map/relay
 import genesis_prime/platform/address/generation.{type Generation}
@@ -843,6 +843,7 @@ import genesis_prime/shared/creature/spawn_cell
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_unit.{type PlayerUnit}
@@ -1259,11 +1260,6 @@ fn told_by(
     LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:)
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
-    Released(unit_id:) -> released(state:, unit_id:, now_ms:)
-    ClaimChair(unit:, chair_unit_id:) ->
-      chair_claimed(state:, unit:, chair_unit_id:)
-    ReleaseChair(unit:, chair_unit_id:) ->
-      chair_released(state:, unit:, chair_unit_id:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
       snapshot_taken(state:, unit_id:, life:, by:, generation:, burst:)
     Broadcast(unit_id:, life:, news:) ->
@@ -1278,6 +1274,22 @@ fn told_by(
     PlayerBroadcast(from:, news:) -> player_broadcast(state:, from:, news:)
     TellLanding(from:, to:, landing:) ->
       landing_told(state:, from:, to:, landing:)
+    FromCharacter(told:) -> character_told(state:, told:, now_ms:)
+  }
+}
+
+/// A tell of a player's character, taken by the handler of its kind.
+fn character_told(
+  state state: State,
+  told told: CharacterTold,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case told {
+    Released(unit_id:) -> released(state:, unit_id:, now_ms:)
+    ClaimChair(unit:, chair_unit_id:) ->
+      chair_claimed(state:, unit:, chair_unit_id:)
+    ReleaseChair(unit:, chair_unit_id:) ->
+      chair_released(state:, unit:, chair_unit_id:)
     Say(from:, said:) -> line_said(state:, from:, said:)
   }
 }
@@ -2567,9 +2579,9 @@ fn released(
 }
 
 /// The player of `unit` asks to sit in the chair that is the unit `chair_unit_id` (`ClaimChair`).
-/// The claim is recorded and the unit is sent `ChairClaimed`, then each player that shows the
+/// The claim is recorded and the unit is sent `ForCharacter(ChairClaimed)`, then each player that shows the
 /// chair, the holder included, `ChairInUse(chair_unit_id, True)` in the order of their addresses.
-/// The unit is sent `ChairRefused` and nothing else when the chair is not shown to it (a use that
+/// The unit is sent `ForCharacter(ChairRefused)` and nothing else when the chair is not shown to it (a use that
 /// released a static chair took it from every player's sight, and a camp or an unseen can reach
 /// the map after the click) or has a holder, the unit itself too. A unit that is not a player of
 /// the map is sent it as well. A refusal for a chair that is not shown or a unit that is not in
@@ -2580,7 +2592,11 @@ fn chair_claimed(
   unit unit: UnitAddress,
   chair_unit_id chair_unit_id: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let refused = notice_to(address: unit, notice: ChairRefused(chair_unit_id:))
+  let refused =
+    notice_to(
+      address: unit,
+      notice: ForCharacter(map_answer.ChairRefused(chair_unit_id:)),
+    )
   case dict.get(state.players, unit) {
     Error(Nil) -> #(
       state,
@@ -2613,7 +2629,10 @@ fn chair_claimed(
         True, False -> #(
           State(..state, chairs: dict.insert(state.chairs, chair_unit_id, unit)),
           Effects([
-            notice_to(address: unit, notice: ChairClaimed(chair_unit_id:)),
+            notice_to(
+              address: unit,
+              notice: ForCharacter(map_answer.ChairClaimed(chair_unit_id:)),
+            ),
             ..chair_in_use_to_viewers(state:, chair_unit_id:, in_use: True)
           ]),
         )

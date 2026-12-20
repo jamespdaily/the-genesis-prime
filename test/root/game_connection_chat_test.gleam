@@ -47,10 +47,9 @@ fn said_to_the_map(
     case effect {
       OwnEffect(step.Tell(
         to: step.Map(..),
-        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.Say(
-          from: unit,
-          said:,
-        ))),
+        request: connection_exchange.AskGame(exchange.TellMap(
+          told: map_message.FromCharacter(map_message.Say(from: unit, said:)),
+        )),
       )) -> Ok(#(unit, said))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)

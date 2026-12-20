@@ -3097,7 +3097,7 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
     let told =
       position(fn(out) {
         case out {
-          ToUnit(unit_message.Say(..)) -> True
+          ToUnit(unit_message.TellMap(told: map_message.Say(..), ..)) -> True
           character_rule.Chatted(effect: chat.Tell(..))
           | character_rule.Chatted(effect: chat.TellWatched(..)) -> True
           _ -> False

@@ -22,6 +22,7 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, LogError, LogInfo, OwnEvent, ServiceTimerFired, Told,
   WatchEnded,
 }
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_news.{Health, PeerNews}
 import gleam/int
 import gleam/list
@@ -147,6 +148,31 @@ pub fn claim_free_chair_records_holder_and_notifies_holder_test() -> Nil {
     )
   assert chair_notices(released) == [#(1, free(chair)), #(2, free(chair))]
     as "the claim was recorded for connection 1: its release frees the chair"
+}
+
+/// The answer to a claim is the character's own answer type, sent in one `ForCharacter` notice
+/// to the claimer: the claim of a free chair gives `ChairClaimed`, the claim of a held one
+/// `ChairRefused`, each with the chair's unit id.
+pub fn the_map_answers_a_chair_claim_with_the_characters_own_answer_type_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, chair) = three_players_one_chair()
+  let answers = fn(taken) {
+    list.filter_map(support.sends(taken), fn(sent) {
+      case sent.1 {
+        map_message.Noticed(notice: map_message.ForCharacter(answer:)) ->
+          Ok(#(sent.0, answer))
+        _ -> Error(Nil)
+      }
+    })
+  }
+  let #(state, claim) =
+    spawns.claim_chair(state:, at_ms: 8000, connection: 1, chair_unit_id: chair)
+  assert answers(claim) == [#(1, map_answer.ChairClaimed(chair_unit_id: chair))]
+    as "a free chair: the claimer alone is answered, with the claim"
+  let #(_, taken) =
+    spawns.claim_chair(state:, at_ms: 8100, connection: 2, chair_unit_id: chair)
+  assert answers(taken) == [#(2, map_answer.ChairRefused(chair_unit_id: chair))]
+    as "a held chair: the second claimer alone is answered, with the refusal"
 }
 
 pub fn claim_taken_chair_tells_taken_and_keeps_holder_test() -> Nil {

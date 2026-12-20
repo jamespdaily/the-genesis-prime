@@ -268,10 +268,12 @@ pub fn say(
     at_ms:,
     event: OwnEvent(
       Told(
-        message: map_message.Tells(map_message.Say(
-          from: map_support.unit(state:, connection: speaker),
-          said:,
-        )),
+        message: map_message.Tells(
+          map_message.FromCharacter(map_message.Say(
+            from: map_support.unit(state:, connection: speaker),
+            said:,
+          )),
+        ),
       ),
     ),
   )

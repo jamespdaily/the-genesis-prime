@@ -22,6 +22,7 @@ import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id
 import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -598,7 +599,8 @@ pub fn seen(outs: List(Out)) -> Seen {
     }),
     said: list.filter_map(outs, fn(out) {
       case out {
-        ToUnit(unit_message.Say(said:, ..)) -> Ok(said)
+        ToUnit(unit_message.TellMap(told: map_message.Say(said:, ..), ..)) ->
+          Ok(said)
         _ -> Error(Nil)
       }
     }),
