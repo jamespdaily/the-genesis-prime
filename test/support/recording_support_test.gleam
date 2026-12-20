@@ -1,6 +1,7 @@
 //// The folder of a test (`recording_support.in_folder`): it is removed after the processes
-//// that write into it have ended. The evidence is the failing CI log of #2501: `simplifile.delete`
-//// of a test's folder returned `eexist` while a process the test started still wrote into it.
+//// that write into it have ended. The evidence is the failing CI log of check run 50532081033:
+//// `simplifile.delete` of a test's folder returned `eexist` while a process the test started
+//// still wrote into it.
 
 import gleam/erlang/process
 import gleam/int
@@ -13,7 +14,7 @@ import tools/owned_test
 /// overtakes it.
 const files = 500
 
-/// Source: the failing CI log of #2501 (`in_folder`, "the folder was removed", `eexist`). The
+/// Source: the CI log of check run 50532081033 (`in_folder`, "the folder was removed", `eexist`). The
 /// writer starts writing when the body sends it the go-ahead, as the body's last act, so it
 /// is still running when the body ends. It tells whether every write succeeded, then ends; no
 /// clock is read. The folder removed under it would fail a write or the removal.

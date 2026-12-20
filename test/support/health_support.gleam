@@ -48,6 +48,9 @@ pub type Rig {
     counters: Counters,
     names: Names,
     settings: Settings,
+    /// The folder of the looker's file when the status supervisor runs a looker (`with_both`):
+    /// its writes go there, beside the sampler's into `folder`.
+    look_folder: Option(String),
   )
 }
 
@@ -85,6 +88,7 @@ pub fn rig(folder folder: String) -> Rig {
       count_bound_ms: 200,
       look: None,
     ),
+    look_folder: None,
   )
 }
 
@@ -286,7 +290,9 @@ pub fn with_both(body: fn(Rig, look_support.Rig) -> a) -> a {
   recording_support.in_folder(fn(health_folder) {
     recording_support.in_folder(fn(look_folder) {
       let look = look_support.rig(folder: look_folder)
-      body(rig(folder: health_folder) |> with_look(look.settings), look)
+      let rig =
+        Rig(..rig(folder: health_folder), look_folder: Some(look_folder))
+      body(rig |> with_look(look.settings), look)
     })
   })
 }
@@ -335,7 +341,9 @@ pub fn restarted(status: Pid, killed killed: Pid) -> #(Pid, Pid) {
 
 /// Starts the status supervisor as the child of a process of its own, which the test can end
 /// (the test's own process ends with the test, which also ends the parent). Returns that parent
-/// and the supervisor.
+/// and the supervisor. The test must end the parent before its folders are removed: they are
+/// removed only after the supervisor has ended, which is after its sampler and its looker have
+/// ended and so no longer write into them.
 pub fn start_under_own_parent(rig: Rig) -> #(Pid, Pid) {
   let started = process.new_subject()
   let parent =
@@ -344,7 +352,13 @@ pub fn start_under_own_parent(rig: Rig) -> #(Pid, Pid) {
       open_wait.received(process.new_subject(), "the end of the test")
     })
   ask_support.guard_with(parent, fn() { process.kill(parent) })
-  #(parent, open_wait.received(started, "the status supervisor's start"))
+  let status = open_wait.received(started, "the status supervisor's start")
+  recording_support.writes_into(folder: rig.folder, writer: status)
+  case rig.look_folder {
+    Some(folder) -> recording_support.writes_into(folder:, writer: status)
+    None -> Nil
+  }
+  #(parent, status)
 }
 
 /// A child that does nothing and tells the test its process id each time it starts, for the
