@@ -34,6 +34,7 @@
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place
+import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{LogDebug, Now}
 import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/combat/damage
@@ -725,7 +726,10 @@ pub fn a_heal_row_reaches_a_player_only_past_its_gates_and_the_rows_around_it_st
         begun(
           selection: chosen,
           gate: gate_of(caster: support.caster(), creatures: []),
-          entropy: entropy(rolls: [], gate: row.gate_rolls),
+          entropy: strike_support.with_heal_words(
+            seed: entropy(rolls: [], gate: row.gate_rolls),
+            selection: chosen,
+          ),
         )
       assert told_heals(effects:) == row.told as row.reason
       assert timers(effects:)
@@ -743,16 +747,18 @@ pub fn a_heal_row_reaches_a_player_only_past_its_gates_and_the_rows_around_it_st
         as "the player is never named before it answers"
     },
   )
+  let unread_selection =
+    heal_selection(heals: [
+      spell_area.InstantHeal(
+        ..heal_row(caster_apply: 0, target_apply: 0),
+        condition: GatedOnTarget(prerequisite: behind),
+      ),
+    ])
   let #(_, unread) =
     begun(
-      selection: heal_selection(heals: [
-        spell_area.InstantHeal(
-          ..heal_row(caster_apply: 0, target_apply: 0),
-          condition: GatedOnTarget(prerequisite: behind),
-        ),
-      ]),
+      selection: unread_selection,
       gate: gate_of(caster: support.caster(), creatures: []),
-      entropy: entropy(rolls: [], gate: []),
+      entropy: strike_support.seed_for(selection: unread_selection),
     )
   let assert [#(LogDebug, text)] = logs(effects: unread)
     as "one debug line says the row on the player is behind a prerequisite the server cannot tell"
@@ -805,7 +811,7 @@ pub fn a_heal_row_reaches_a_player_only_past_its_gates_and_the_rows_around_it_st
         ),
         creatures: [],
       ),
-      entropy: entropy(rolls: [], gate: []),
+      entropy: strike_support.seed_for(selection: pulse),
     )
   assert list.map(strike_support.players_told(effects: pulsed), fn(told) {
       #(
@@ -846,7 +852,10 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       caster_gated,
       unit_gated,
     ])
-  assert strike.entropy_needed(selection: chosen, caster: strike_support.caster_unit_id)
+  assert strike.entropy_needed(
+      selection: chosen,
+      caster: strike_support.caster_unit_id,
+    )
     == 2 * 12 + 3 * prerequisite.roll_bytes
     as "12 bytes for each unit, then one roll for the caster gate and one for each of the two units"
   let #(_, effects) =
@@ -891,22 +900,28 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       players: [ally()],
       heals: [heal_row(caster_apply: 3286, target_apply: 860)],
     )
-  assert strike.entropy_needed(selection: healing, caster: strike_support.caster_unit_id)
-    == 2 * 12 + 5 * prerequisite.roll_bytes
-    as "12 bytes for each of the two creatures, then the rolls of the states (one for the caster gate and one for each unit) and the heal row's one caster roll and one target roll for the player: none of the player's is a hit roll"
+  assert strike.entropy_needed(
+      selection: healing,
+      caster: strike_support.caster_unit_id,
+    )
+    == 2 * 12 + 5 * prerequisite.roll_bytes + random.word_bytes
+    as "12 bytes for each of the two creatures, then the rolls of the states (one for the caster gate and one for each unit) and the heal row's one caster roll and one target roll for the player (none of the player's is a hit roll), then the heal row's critical word for the player"
   let #(_, with_heal) =
     begun(
       selection: healing,
       gate: gate_of(caster: support.caster(), creatures: []),
-      entropy: entropy(
-        rolls: [#(1_073_741_824, 0, 0), #(2_147_483_648, 0, 3_221_225_472)],
-        gate: [
-          word_for(roll: 1),
-          word_for(roll: 5),
-          word_for(roll: 50),
-          word_for(roll: 1),
-          word_for(roll: 50),
-        ],
+      entropy: strike_support.with_heal_words(
+        seed: entropy(
+          rolls: [#(1_073_741_824, 0, 0), #(2_147_483_648, 0, 3_221_225_472)],
+          gate: [
+            word_for(roll: 1),
+            word_for(roll: 5),
+            word_for(roll: 50),
+            word_for(roll: 1),
+            word_for(roll: 50),
+          ],
+        ),
+        selection: healing,
       ),
     )
   assert told(effects: with_heal)
@@ -929,23 +944,29 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       area: [10, 11, 9, 12],
       heals: [area_heal],
     )
-  assert strike.entropy_needed(selection: healing_allies, caster: strike_support.caster_unit_id)
-    == 2 * 12 + 6 * prerequisite.roll_bytes
-    as "12 bytes for each of the two creatures, the states' three rolls, then the heal row's one caster roll and one target roll for each of the two allies"
+  assert strike.entropy_needed(
+      selection: healing_allies,
+      caster: strike_support.caster_unit_id,
+    )
+    == 2 * 12 + 6 * prerequisite.roll_bytes + 2 * random.word_bytes
+    as "12 bytes for each of the two creatures, the states' three rolls, then the heal row's one caster roll and one target roll for each of the two allies, then its critical word for each of the two"
   let #(_, with_allies) =
     begun(
       selection: healing_allies,
       gate: gate_of(caster: support.caster(), creatures: []),
-      entropy: entropy(
-        rolls: [#(1_073_741_824, 0, 0), #(2_147_483_648, 0, 3_221_225_472)],
-        gate: [
-          word_for(roll: 1),
-          word_for(roll: 5),
-          word_for(roll: 50),
-          word_for(roll: 1),
-          word_for(roll: 5),
-          word_for(roll: 50),
-        ],
+      entropy: strike_support.with_heal_words(
+        seed: entropy(
+          rolls: [#(1_073_741_824, 0, 0), #(2_147_483_648, 0, 3_221_225_472)],
+          gate: [
+            word_for(roll: 1),
+            word_for(roll: 5),
+            word_for(roll: 50),
+            word_for(roll: 1),
+            word_for(roll: 5),
+            word_for(roll: 50),
+          ],
+        ),
+        selection: healing_allies,
       ),
     )
   assert list.map(strike_support.players_told(effects: with_allies), fn(told) {
@@ -970,9 +991,12 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       area: [7, 9],
       heals: [at_the_area_alone],
     )
-  assert strike.entropy_needed(selection: with_the_caster, caster: strike_support.caster_unit_id)
-    == 3 * prerequisite.roll_bytes
-    as "one roll for the caster's side and one for each of the two units the row reaches, the caster among them"
+  assert strike.entropy_needed(
+      selection: with_the_caster,
+      caster: strike_support.caster_unit_id,
+    )
+    == 3 * prerequisite.roll_bytes + random.word_bytes
+    as "one roll for the caster's side and one for each of the two units the row reaches, the caster among them, then the row's critical word for the ally (the caster is told nothing)"
   list.each(
     [
       #(
@@ -994,7 +1018,10 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
         begun(
           selection: with_the_caster,
           gate: gate_of(caster: support.caster(), creatures: []),
-          entropy: entropy(rolls: [], gate: gate_rolls),
+          entropy: strike_support.with_heal_words(
+            seed: entropy(rolls: [], gate: gate_rolls),
+            selection: with_the_caster,
+          ),
         )
       assert told_heals(effects:) == told as reason
       assert list.map(strike_support.players_told(effects:), fn(told) {
