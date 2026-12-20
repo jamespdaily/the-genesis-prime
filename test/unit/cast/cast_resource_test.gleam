@@ -609,6 +609,7 @@ pub fn two_presses_accepted_in_one_step_cannot_spend_one_payment_test() -> Nil {
       timer: go_timer,
       caster:,
       now: support.at(ms: 2250),
+      heal_rolls: [],
     )
   let assert [cast_state.Strike(asked:)] = fired as "the go is asked"
   // The go's round closes and clears the current cast: the held press and then

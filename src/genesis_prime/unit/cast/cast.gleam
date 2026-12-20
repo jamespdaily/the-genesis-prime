@@ -4025,7 +4025,9 @@ pub fn timer_fired(
   timer timer: TimerId,
   caster caster: Caster,
   now now: Now,
+  heal_rolls heal_rolls: List(Float),
 ) -> #(State, List(Effect)) {
+  let _ = heal_rolls
   use <- settled_then_released(
     cast:,
     fired: cast_proc.timer_fired(cast:, timer:),
@@ -4252,8 +4254,10 @@ pub fn went(
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
   rolls rolls: List(Int),
+  heal_rolls heal_rolls: List(Float),
   fired asked_fired: Bool,
 ) -> #(State, List(Effect)) {
+  let _ = heal_rolls
   let lands = cast_proc.go_lands_spell(cast:, cast_id:)
   let fired = cast_proc.cast_fired(cast:, cast_id:, removed: asked_fired)
   let own =

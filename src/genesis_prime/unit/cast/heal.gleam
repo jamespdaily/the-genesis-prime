@@ -180,6 +180,7 @@ pub fn healed_on(
           delay_ms:,
           amount:,
           split: split_of(vital:, amount:, caster:),
+          critical: False,
         )),
         [],
       )
@@ -207,6 +208,7 @@ pub fn applied(landed landed: strike_tell.HealLanded) -> Healed {
     delay_ms: 0,
     amount: landed.split.amount,
     split: landed.split,
+    critical: False,
   )
 }
 
@@ -295,6 +297,17 @@ pub fn heal_description(healed healed: Healed) -> SpellDamageDescription {
   )
 }
 
+/// How many critical rolls the go of `phase` of the live cast `cast_id` may take: one for
+/// each heal row of the phase, an upper bound as `cast_gate.rolls_needed` is.
+pub fn heal_rolls_needed(
+  cast cast: State,
+  cast_id cast_id: Int,
+  phase phase: Int,
+) -> Int {
+  let _ = #(cast, cast_id, phase)
+  0
+}
+
 /// The heals a go applies: a heal with no delay lands in this step, after the go's
 /// 0x7f4, and any other on a timer of its delay (the client adds the delay before it
 /// applies a result, `0x1405d77a0`). Each go's heal is its own, so a later go of the cast
@@ -328,7 +341,8 @@ fn heal_armed(
   healed healed: Healed,
 ) -> #(State, List(Effect)) {
   let source = unit_properties.Source(cast_id:, effect_id: healed.effect_id)
-  let change = Heal(vital: healed.vital, amount: healed.amount)
+  let change =
+    Heal(vital: healed.vital, amount: healed.amount, critical: healed.critical)
   case healed.delay_ms > 0 {
     True -> {
       let #(cast, _, start) =

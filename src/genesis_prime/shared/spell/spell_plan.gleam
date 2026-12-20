@@ -685,6 +685,8 @@ pub type Trigger {
   /// 147: a heal of the holder's lands as a critical. No heal is rolled a critical,
   /// so a row of this kind is held and never fires.
   LandsCriticalHeal
+  /// 148: the holder receives a critical heal.
+  ReceivesCriticalHeal
   /// 10: the holder uses an ability: a press the rule accepts, or a stage of one. A
   /// guess: no client code reads a Proc row, and the texts say 'Using an ability',
   /// 'When casting a Support ability' and 'Activating'

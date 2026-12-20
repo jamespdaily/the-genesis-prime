@@ -123,6 +123,48 @@ pub fn a_crit_lands_only_when_its_roll_is_below_the_crit_chance_test() -> Nil {
   assert struck(0.1).raw_damage == 18
 }
 
+pub fn a_heal_is_critical_only_when_its_roll_is_below_the_healers_crit_chance_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rolled = fn(roll, chance) {
+    hit.heal_rolled(roll:, chance:, severity: 1.5, amount: 100)
+  }
+  assert rolled(0.0999, 0.1).critical as "a roll just below the chance crits"
+  assert !rolled(0.1, 0.1).critical
+    as "a roll equal to the chance does not crit"
+  assert !rolled(0.0, 0.0).critical as "a chance of 0 never crits"
+  assert !rolled(0.5, 0.1).critical as "a roll above the chance does not crit"
+  let by_a_damage_hit =
+    hit.apply(
+      target: vitals(health: 52, shield: 0),
+      absorbs: [],
+      offence: player_life_support.offence_of(
+        damage: 18,
+        damage_type: 3,
+        crit_chance: 0.1,
+      ),
+      defence: Defence(..hit.unprotected, crit_deflect_chance: 0.1),
+      rolls: Rolls(..no_luck, crit: 0.0),
+    )
+  let assert Landed(descriptions: [description], ..) = by_a_damage_hit
+  assert description.damage.combat_result == combat_result.Hit
+    as "a damage hit's crit is cut by the target's critical deflect"
+  assert rolled(0.0, 0.1).critical
+    as "a heal has no target: no critical deflect is taken off"
+}
+
+pub fn a_critical_heal_is_its_amount_times_the_healers_severity_rounded_test() -> Nil {
+  use <- owned_test.run(5000)
+  let heal = fn(roll, severity, amount) {
+    hit.heal_rolled(roll:, chance: 0.25, severity:, amount:)
+  }
+  assert heal(0.0, 1.5, 121) == hit.HealRoll(critical: True, amount: 182)
+    as "121 x 1.5 = 181.5 rounds to 182"
+  assert heal(0.0, 2.0, 60) == hit.HealRoll(critical: True, amount: 120)
+  assert heal(0.0, 1.25, 100) == hit.HealRoll(critical: True, amount: 125)
+  assert heal(0.9, 1.5, 121) == hit.HealRoll(critical: False, amount: 121)
+    as "a plain heal keeps its amount"
+}
+
 pub fn a_deflect_lands_when_its_roll_is_below_the_targets_chance_test() -> Nil {
   use <- owned_test.run(5000)
   let by = fn(roll) {

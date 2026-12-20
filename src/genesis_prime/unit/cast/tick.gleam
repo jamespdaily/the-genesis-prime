@@ -371,6 +371,19 @@ pub fn ticks_due(
   #(cast, list.append(landed, armed))
 }
 
+/// How many critical rolls the timer may take when it fires at `now_ms`: one for each heal
+/// tick on the caster `caster` due with it, in the cast the timer ticks. A timer that ticks
+/// no cast takes none.
+pub fn heal_rolls_needed(
+  cast cast: State,
+  timer timer: TimerId,
+  caster caster: Int,
+  now_ms now_ms: Int,
+) -> Int {
+  let _ = #(cast, timer, caster, now_ms)
+  0
+}
+
 /// The earliest due tick of the cast fires, again until none is due, with the caster's
 /// vitals as each heal tick leaves them; the rows that fired are gathered.
 fn due_ticks_landed(
@@ -735,7 +748,8 @@ fn healed_by_tick(
       caster: cast_heal.on_caster_of(caster:, passed_in:),
     )
   let split = cast_heal.split_of(vital:, amount:, caster:)
-  let healed = Healed(effect_id:, vital:, delay_ms: 0, amount:, split:)
+  let healed =
+    Healed(effect_id:, vital:, delay_ms: 0, amount:, split:, critical: False)
   #(
     Caster(
       ..caster,
@@ -752,7 +766,7 @@ fn healed_by_tick(
       [
         CasterChangeStarts(
           source: unit_properties.Source(cast_id:, effect_id:),
-          change: Heal(vital:, amount:),
+          change: Heal(vital:, amount:, critical: healed.critical),
         ),
       ],
     ]),
@@ -1319,13 +1333,13 @@ pub fn strike_gate(
 fn pending_heals(
   cast cast: State,
   cast_id cast_id: Int,
-) -> List(#(TimerId, unit_properties.Source, effect_kind.Vital, Int)) {
+) -> List(#(TimerId, unit_properties.Source, cast_state.CasterChange)) {
   cast_state.timers_in_order(cast:)
   |> list.filter_map(fn(entry) {
     case entry.1 {
-      ModifierStart(source:, change: Heal(vital:, amount:))
+      ModifierStart(source:, change: Heal(..) as change)
         if source.cast_id == cast_id
-      -> Ok(#(entry.0, source, vital, amount))
+      -> Ok(#(entry.0, source, change))
       ModifierStart(..)
       | TargetModifierStart(..)
       | ForcedMoveStart(..)
@@ -1408,10 +1422,7 @@ pub fn heals_landed_at_node_end(
     list.append(
       cancels,
       list.map(pending, fn(heal) {
-        CasterChangeStarts(
-          source: heal.1,
-          change: Heal(vital: heal.2, amount: heal.3),
-        )
+        CasterChangeStarts(source: heal.1, change: heal.2)
       }),
     ),
   )

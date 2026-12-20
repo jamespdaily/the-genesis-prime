@@ -34,6 +34,7 @@ import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/proc_event
+import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look
 import genesis_prime/shared/quest/objective_advance
@@ -148,6 +149,9 @@ pub type Caster {
     /// vital reads of it, with which the go works out the amount and overheal it tells
     /// the client (genesis_prime/unit/life/heal_split).
     heal_scaling: heal_split.Scaling,
+    /// The chance of a critical heal and its severity, from the player's critical
+    /// properties (genesis_prime/shared/combat/rating `critical_of`).
+    critical: rating.Critical,
     /// A snapshot of the player's quest log, which the quest conditions of a prerequisite
     /// (types 6, 68, 43 and 22 to 36) read: the client reads the checking player's own log.
     quests: QuestView,
@@ -199,8 +203,9 @@ pub type CasterChange {
   /// by `amount`, the formula's value worked out at the go, and the life applies the heal
   /// multipliers and the shield conversion to it and caps each vital at its maximum
   /// (genesis_prime/unit/life/player_life `healed`); the go's 0x7f4 shows the result of the
-  /// same split (genesis_prime/unit/life/heal_split).
-  Heal(vital: effect_kind.Vital, amount: Int)
+  /// same split (genesis_prime/unit/life/heal_split). `critical` is whether the heal rolled
+  /// a critical, whose severity `amount` already holds.
+  Heal(vital: effect_kind.Vital, amount: Int, critical: Bool)
 }
 
 /// What the rule asks the connection to do, in order.
@@ -2066,6 +2071,7 @@ pub type Healed {
     delay_ms: Int,
     amount: Int,
     split: heal_parts.Split,
+    critical: Bool,
   )
 }
 

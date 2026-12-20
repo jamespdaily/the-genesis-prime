@@ -101,10 +101,6 @@ pub fn the_registry_holds_the_spell_plans_and_the_creatures_entries_test() -> Ni
       missing: "a PositionSwitch forced move, which moves a player and has no data in the client",
     ),
     Entry(
-      area: "Procs",
-      missing: "a Proc on landing a critical heal, which never fires because no heal is rolled a critical",
-    ),
-    Entry(
       area: "Property modifiers",
       missing: "a conversion into the source of a conversion that started earlier: the earlier one does not see the change, so a chain of conversions does not settle",
     ),

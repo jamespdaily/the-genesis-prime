@@ -58,6 +58,7 @@ import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look.{type Disguise, Disguise}
 import genesis_prime/shared/item/worn_visual.{WornVisual}
@@ -630,6 +631,7 @@ pub fn caster() -> Caster {
     stats: attacker_support.fresh(),
     vitals: damage.Vitals(health: 0, max_health: 0, shield: 0, max_shield: 0),
     heal_scaling: heal_split.unscaled,
+    critical: rating.Critical(chance: 0.0, severity: 1.5),
     schematics: set.new(),
     quests: quest_support.view_of(rows: []),
     player: prerequisite.Player(
@@ -1377,6 +1379,31 @@ pub fn press_as(
   answered_as(caster:, state:, effects:, at: ms, struck: [], rolls: [])
 }
 
+/// The same, each go taking these critical rolls for its heal rows, in row order.
+pub fn press_rolling(
+  plans plans: Plans,
+  state state: State,
+  caster caster: Caster,
+  bag bag: Int,
+  at ms: Int,
+  heal_rolls heal_rolls: List(Float),
+) -> #(State, List(Effect)) {
+  let #(state, effects) =
+    pressed_raw_in(plans:, state:, caster:, bag_index: bag, target: 0, at: ms)
+  answered_finding(
+    caster:,
+    state:,
+    effects:,
+    at: ms,
+    struck_of: fn(_) { [] },
+    rolls: [],
+    poses: dict.new(),
+    units: dict.new(),
+    heal_rolls:,
+    found_by: None,
+  )
+}
+
 /// Prerequisite 903, type 28 comparison 1: the caster in combat.
 pub fn in_combat() -> prerequisite.Prerequisite {
   prerequisite_support.single(id: 903, condition: #(28, 1, 0, 0))
@@ -1782,7 +1809,18 @@ pub fn fired_raw_as(
   timer timer: TimerId,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  cast.timer_fired(cast: state, timer:, caster:, now: at(ms:))
+  fired_raw_rolling(caster:, state:, timer:, at: ms, heal_rolls: [])
+}
+
+/// The same, the timer taking these critical rolls for the heal ticks due with it.
+pub fn fired_raw_rolling(
+  caster caster: Caster,
+  state state: State,
+  timer timer: TimerId,
+  at ms: Int,
+  heal_rolls heal_rolls: List(Float),
+) -> #(State, List(Effect)) {
+  cast.timer_fired(cast: state, timer:, caster:, now: at(ms:), heal_rolls:)
   |> then_procs(caster:, at: ms)
 }
 
@@ -1869,6 +1907,7 @@ pub fn went_of_spell(
     indexes: dict.new(),
     units: dict.new(),
     rolls: [],
+    heal_rolls: [],
     gates_passed: dict.new(),
     fired:,
   )
@@ -1973,6 +2012,7 @@ pub fn answered_known(
     rolls:,
     poses:,
     units:,
+    heal_rolls: [],
     found_by: None,
   )
 }
@@ -1992,6 +2032,7 @@ pub fn answered_finding(
   rolls rolls: List(Int),
   poses poses: dict.Dict(Int, Pose),
   units units: dict.Dict(Int, prerequisite.FirstUnit),
+  heal_rolls heal_rolls: List(Float),
   found_by found_by: Option(fn(cast_state.ProxyTickAsked) -> List(Int)),
 ) -> #(State, List(Effect)) {
   list.fold(effects, #(state, []), fn(so_far, effect) {
@@ -2021,6 +2062,7 @@ pub fn answered_finding(
                 rolls:,
                 poses:,
                 units:,
+                heal_rolls:,
                 found_by:,
               )
             #(state, list.append(done, more))
@@ -2041,6 +2083,7 @@ pub fn answered_finding(
             indexes: dict.new(),
             units:,
             rolls:,
+            heal_rolls:,
             gates_passed: dict.new(),
             fired: asked.fired,
           )
@@ -2055,6 +2098,7 @@ pub fn answered_finding(
             rolls:,
             poses:,
             units:,
+            heal_rolls:,
             found_by:,
           )
         #(state, list.append(done, more))
@@ -2556,7 +2600,13 @@ fn run_pending(
       step: fn(caster, state, due, timer) {
         let caster = before(due, caster)
         let #(state, raw) =
-          cast.timer_fired(cast: state, timer:, caster:, now: at(ms: due))
+          cast.timer_fired(
+            cast: state,
+            timer:,
+            caster:,
+            now: at(ms: due),
+            heal_rolls: [],
+          )
         let spends = spends_pending(state:)
         let #(state, raw) = then_procs(step: #(state, raw), caster:, at: due)
         let #(state, answered) = case leaves_open(due) {
@@ -2571,6 +2621,7 @@ fn run_pending(
               rolls: [],
               poses:,
               units:,
+              heal_rolls: [],
               found_by:,
             )
         }
@@ -3028,14 +3079,32 @@ pub fn heal_result(
   kind kind: damage_type.DamageType,
   overkill overkill: Int,
 ) -> spell_effect_result.SpellEffectResult {
+  heal_result_as(amount:, kind:, overkill:, combat_result: combat_result.Hit)
+}
+
+/// The same for a heal that rolled a critical: the result is Critical (1).
+pub fn critical_heal_result(
+  amount amount: Int,
+  kind kind: damage_type.DamageType,
+  overkill overkill: Int,
+) -> spell_effect_result.SpellEffectResult {
+  heal_result_as(
+    amount:,
+    kind:,
+    overkill:,
+    combat_result: combat_result.Critical,
+  )
+}
+
+fn heal_result_as(
+  amount amount: Int,
+  kind kind: damage_type.DamageType,
+  overkill overkill: Int,
+  combat_result combat_result: combat_result.CombatResult,
+) -> spell_effect_result.SpellEffectResult {
   spell_effect_result.Damage(spell_effect_damage.SpellEffectDamage(
     description: SpellDamageDescription(
-      ..landed_damage(
-        amount:,
-        killed: 0,
-        combat_result: combat_result.Hit,
-        damage_type: kind,
-      ),
+      ..landed_damage(amount:, killed: 0, combat_result:, damage_type: kind),
       overkill:,
     ),
   ))

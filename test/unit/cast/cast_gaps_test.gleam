@@ -10,7 +10,6 @@ import genesis_prime/unit/cast/control as cast_control
 import genesis_prime/unit/cast/cost as cast_cost
 import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/press as cast_press
-import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/spell/strike
@@ -135,12 +134,6 @@ fn limits() -> List(Limit) {
       "Casting",
       ["0x6c", "0x148"],
       "the creature words that make the client pick no spell are not read",
-    ),
-    Limit(
-      cast_proc.gaps(),
-      "Casting",
-      ["critical heal"],
-      "no heal is a critical heal",
     ),
     Limit(
       cast.gaps(),

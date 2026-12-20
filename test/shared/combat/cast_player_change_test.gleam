@@ -2560,7 +2560,13 @@ fn run_of(course course: Course) -> Run {
   let step = fn(_, state, due, timer) {
     let caster = course.caster_at(due)
     let #(state, raw) =
-      cast.timer_fired(cast: state, timer:, caster:, now: support.at(ms: due))
+      cast.timer_fired(
+        cast: state,
+        timer:,
+        caster:,
+        now: support.at(ms: due),
+        heal_rolls: [],
+      )
     let #(state, answered) =
       support.answered_each(
         caster:,
