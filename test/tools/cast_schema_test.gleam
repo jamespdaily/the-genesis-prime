@@ -14,11 +14,13 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use
+import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import simplifile
 import support/fact_file
+import support/message_support
 import tools/message_schema.{type Field}
 import tools/owned_test
 
@@ -249,4 +251,116 @@ fn the_schema() -> message_schema.Schema {
     as "the schema file is read from the project folder"
   let assert Ok(schema) = message_schema.parse(text) as "the real schema parses"
   schema
+}
+
+pub fn cast_result_has_stacking_results_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `Spell.CodeEnumCastResult.stacking`: the client's names for the results a server gives a
+  // cast refused or replaced by its stack group, 147 to 149, in all four copies of the list.
+  let results = [
+    #(
+      147,
+      "stacking_refresh_existing_spell",
+      "147 StackingRefreshExistingSpell",
+    ),
+    #(
+      148,
+      "stacking_target_has_more_powerful_spells",
+      "148 StackingTargetHasMorePowerfulSpells",
+    ),
+    #(
+      149,
+      "stacking_caster_has_more_powerful_spells",
+      "149 StackingCasterHasMorePowerfulSpells",
+    ),
+  ]
+  let assert Ok(statement) =
+    fact_file.statement(record: "Spell.CodeEnumCastResult.stacking")
+    as "the evidence key is a record of the fact file"
+  list.each(results, fn(result) {
+    let #(value, name, in_statement) = result
+    list.each(cast_result_copies, fn(place) {
+      let #(owner, field_name) = place
+      let assert Ok(fields) =
+        message_schema.fields_of(schema: the_schema(), owner:)
+        as { "the schema holds the message or record " <> owner }
+      let assert Ok(message_schema.Field(
+        kind: message_schema.Unsigned(values: Some(named), ..),
+        ..,
+      )) = list.find(fields, fn(field) { field.name == field_name })
+        as { owner <> "." <> field_name <> " is a named list" }
+      assert list.find(named.values, fn(entry) { entry.value == value })
+        == Ok(message_schema.Value(
+          value,
+          name,
+          Some("Spell.CodeEnumCastResult.stacking"),
+        ))
+        as { owner <> "." <> field_name <> " names " <> name }
+    })
+    assert string.contains(statement, in_statement)
+      as "the record names the result the schema names"
+    assert cast_result.from_value(value) != cast_result.Other(value)
+      as "the generated codec reads the value as a name, not as a number it does not know"
+    assert cast_result.to_value(cast_result.from_value(value)) == value
+      as "the generated codec writes the value it read"
+  })
+  // Client vector of 0x7fc (`opcode.0x7fc`): the client cast id in 32 bits, the Spell4 id in 18
+  // and the result in 9, each from the lowest bit up. Worked by hand for cast id 42 and
+  // Spell4 42569 (0xA649): bytes 0 to 3 are 0x2A, 0, 0, 0; the Spell4 id from bit 32 fills
+  // bytes 4 and 5 (0x49, 0xA6) and its two high bits, both 0, are bits 48 and 49. The result
+  // starts at bit 50, so it is shifted up two bits within bytes 6 and 7: 147 << 2 is 0x24C,
+  // bytes 0x4C, 0x02; 148 << 2 is 0x250 and 149 << 2 is 0x254, bytes 0x50 and 0x54, 0x02.
+  assert message_support.packed([#(32, 42), #(18, 42_569), #(9, 147)])
+    == <<0x2A, 0, 0, 0, 0x49, 0xA6, 0x4C, 0x02>>
+    as "the hand-worked bytes of result 147"
+  assert message_support.packed([#(32, 42), #(18, 42_569), #(9, 148)])
+    == <<0x2A, 0, 0, 0, 0x49, 0xA6, 0x50, 0x02>>
+    as "the hand-worked bytes of result 148"
+  assert message_support.packed([#(32, 42), #(18, 42_569), #(9, 149)])
+    == <<0x2A, 0, 0, 0, 0x49, 0xA6, 0x54, 0x02>>
+    as "the hand-worked bytes of result 149"
+  list.each(
+    [
+      #(cast_result.from_value(147), <<
+        0x2A,
+        0,
+        0,
+        0,
+        0x49,
+        0xA6,
+        0x4C,
+        0x02,
+      >>),
+      #(cast_result.from_value(148), <<
+        0x2A,
+        0,
+        0,
+        0,
+        0x49,
+        0xA6,
+        0x50,
+        0x02,
+      >>),
+      #(cast_result.from_value(149), <<
+        0x2A,
+        0,
+        0,
+        0,
+        0x49,
+        0xA6,
+        0x54,
+        0x02,
+      >>),
+    ],
+    fn(case_) {
+      let #(result, body) = case_
+      message_support.assert_codec(
+        name: "0x7fc for cast id 42, Spell4 42569 and a stacking result",
+        body:,
+        value: SpellCastRefused(client_cast_id: 42, spell4_id: 42_569, result:),
+        encode: spell_cast_refused.encode,
+        decode: spell_cast_refused.decode,
+      )
+    },
+  )
 }

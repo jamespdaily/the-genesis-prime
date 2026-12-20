@@ -554,8 +554,9 @@ pub type Spell {
     /// The spell groups the spell belongs to (Spell4GroupList's spellGroupId values
     /// of `Spell4.spell4GroupListId`), which a type 80 row selects by.
     groups: List(Int),
-    /// The spell's stack group and its cap (`Spell4.spell4StackGroupId`,
-    /// `Spell4StackGroup.stackCap`).
+    /// The spell's stack group, its cap and type and the spell's rank in it
+    /// (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`, `.stackTypeEnum`,
+    /// `Spell4.stackPriority`).
     stack: lasting.Stack,
     /// The CCStateSet effects the plan drops: those aimed at another unit that hold their
     /// state until removed, which no rule of the server ends when the spell ends.
@@ -7475,17 +7476,30 @@ fn groups_of(
   }
 }
 
-/// The spell's stack group and its cap (Spell4StackGroup.stackCap): no group, cap 0
-/// for the id 0; a row the tables lack fails the load.
+/// The spell's stack group, its cap and type (Spell4StackGroup.stackCap, .stackTypeEnum) and the
+/// spell's stackPriority: no group, cap 0 for the id 0; a row the tables lack fails the load.
 fn stack_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,
 ) -> Result(lasting.Stack, PlanError) {
   case row.spell4_stack_group_id {
-    0 -> Ok(lasting.Stack(group_id: 0, cap: 0))
+    0 ->
+      Ok(lasting.Stack(
+        group_id: 0,
+        cap: 0,
+        kind: lasting.PerCaster,
+        priority: row.stack_priority,
+      ))
     group_id ->
       spell4_stack_group.get(tables:, id: Spell4StackGroupId(group_id))
-      |> result.map(fn(group) { lasting.Stack(group_id:, cap: group.stack_cap) })
+      |> result.map(fn(group) {
+        lasting.stack_of_group(
+          group_id:,
+          cap: group.stack_cap,
+          type_enum: group.stack_type_enum,
+          priority: row.stack_priority,
+        )
+      })
       |> result.replace_error(NoRow(table: "Spell4StackGroup", id: group_id))
   }
 }
@@ -9161,6 +9175,10 @@ pub fn group_ids_of(row row: spell4_group_list.Spell4GroupList) -> List(Int) {
 /// reasons and plan errors the coverage measure prints for each row.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Stacking",
+      missing: "the stack rule of a lasting effect (`lasting.stack_verdict`: a type 0 group shared by every caster, a cast of lower stack priority refused with cast result 148 or 149) is applied by no process, because the casts' processes apply `lasting.stack_pushed_off`, which counts only the caster's own casts for every type and reads no priority, so two casters whose spells share a group both apply and nothing is refused; the rule itself counts the types 2 to 6 for each caster like type 1, their meaning being open (a group of type 4 included, Spell4 70440); a cap of 0 keeps one cast per spell and caster, a guess, also for the type 0 group 2124; a cast of equal priority replaces, and a tie between the caster's own and another's strongest cast names the caster's own, both guesses; and the replaced cast's result 147 is not sent to the player",
+    ),
     gap.Entry(
       area: "Summons",
       missing: "a summon effect (type 98) is read by no rule, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; a summon in any other spell is dropped with its row left out and nothing else of the spell changes",

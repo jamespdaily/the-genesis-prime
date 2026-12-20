@@ -15,10 +15,12 @@
 ////   unit, and a new one at the cap takes the oldest off; a cap of 0 keeps one per
 ////   spell.
 
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/shared/spell/lasting.{
-  type Hold, Base, EndsAt, Group, Hold, LastingRow, NoLife, Node, NodeOff, Spell,
-  Stack, StackOff, UntilRemoved,
+  type CasterCast, type Hold, Base, CasterCast, EndsAt, Group, Hold, Lands,
+  LastingRow, NoLife, Node, NodeOff, OtherStackType, PerCaster, Refreshes,
+  Refused, SharedByCasters, Spell, Stack, StackOff, StackedCast, UntilRemoved,
 }
 import genesis_prime/shared/spell/lasts
 import gleam/int
@@ -248,7 +250,7 @@ fn hold(
     spell4_id: Spell4Id(42_569),
     base: Spell4BaseId(20_000),
     groups: [51],
-    stack: Stack(group_id: 1450, cap: 2),
+    stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
     started_ms:,
     node: Node(
       unit_id: 7,
@@ -411,7 +413,7 @@ fn stacked(
   Hold(
     ..hold(cast_id:, started: started_ms, count: 1),
     spell4_id: Spell4Id(spell),
-    stack: Stack(group_id: group, cap:),
+    stack: Stack(group_id: group, cap:, kind: PerCaster, priority: 100),
   )
 }
 
@@ -426,7 +428,7 @@ pub fn a_third_copy_of_a_cap_2_group_takes_the_oldest_off_test() -> Nil {
       holds:,
       kept: [],
       spell4_id: Spell4Id(42_569),
-      stack: Stack(group_id: 1450, cap: 2),
+      stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
     == [NodeOff(cast_id: 10, unit_id: 7)]
@@ -441,7 +443,7 @@ pub fn a_cast_below_the_cap_pushes_nothing_off_test() -> Nil {
       holds:,
       kept: [],
       spell4_id: Spell4Id(42_569),
-      stack: Stack(group_id: 1450, cap: 2),
+      stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
     == []
@@ -457,7 +459,7 @@ pub fn the_group_counts_the_casts_of_its_other_spells_too_test() -> Nil {
       holds:,
       kept: [],
       spell4_id: Spell4Id(3),
-      stack: Stack(group_id: 9, cap: 2),
+      stack: Stack(group_id: 9, cap: 2, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
     == [NodeOff(cast_id: 10, unit_id: 7)]
@@ -475,7 +477,7 @@ pub fn a_cap_of_0_keeps_one_cast_per_spell_test() -> Nil {
       holds:,
       kept: [],
       spell4_id: Spell4Id(34_718),
-      stack: Stack(group_id: 2, cap: 0),
+      stack: Stack(group_id: 2, cap: 0, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
     == [NodeOff(cast_id: 10, unit_id: 7)]
@@ -491,7 +493,7 @@ pub fn another_group_is_not_pushed_off_test() -> Nil {
       holds:,
       kept: [],
       spell4_id: Spell4Id(5),
-      stack: Stack(group_id: 77, cap: 2),
+      stack: Stack(group_id: 77, cap: 2, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
     == []
@@ -506,7 +508,7 @@ pub fn pushing_reads_only_the_holds_on_its_unit_test() -> Nil {
       holds:,
       kept: [],
       spell4_id: Spell4Id(42_569),
-      stack: Stack(group_id: 1450, cap: 1),
+      stack: Stack(group_id: 1450, cap: 1, kind: PerCaster, priority: 100),
       unit_id: 8,
     )
     == []
@@ -525,7 +527,7 @@ pub fn the_cast_ids_listed_are_the_ones_pushed_off_in_age_order_test() -> Nil {
         holds:,
         kept: [],
         spell4_id: Spell4Id(1),
-        stack: Stack(group_id: 4, cap: 1),
+        stack: Stack(group_id: 4, cap: 1, kind: PerCaster, priority: 100),
         unit_id: 7,
       ),
       fn(removal) {
@@ -568,7 +570,7 @@ pub fn the_casts_the_stack_rule_names_are_each_taken_off_by_their_node_or_ended_
       let #(with_a_node, kept, new_cast) = drawn
       let #(spell, group, cap) = new_cast
       let spell4_id = Spell4Id(spell)
-      let stack = Stack(group_id: group, cap:)
+      let stack = Stack(group_id: group, cap:, kind: PerCaster, priority: 100)
       let holds =
         list.index_map(with_a_node, fn(cast, index) {
           stacked(
@@ -584,7 +586,12 @@ pub fn the_casts_the_stack_rule_names_are_each_taken_off_by_their_node_or_ended_
           lasting.StackedCast(
             cast_id: 1000 + index,
             spell4_id: Spell4Id(cast.0),
-            stack: Stack(group_id: cast.1, cap: cast.2),
+            stack: Stack(
+              group_id: cast.1,
+              cap: cast.2,
+              kind: PerCaster,
+              priority: 100,
+            ),
             started_ms: cast.3,
           )
         })
@@ -1000,7 +1007,7 @@ pub fn a_kept_cast_counts_against_the_cap_but_is_not_taken_off_by_its_node_test(
       lasting.StackedCast(
         cast_id: 10,
         spell4_id: Spell4Id(42_569),
-        stack: Stack(group_id: 1450, cap: 2),
+        stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
         started_ms:,
       ),
     ]
@@ -1009,7 +1016,7 @@ pub fn a_kept_cast_counts_against_the_cap_but_is_not_taken_off_by_its_node_test(
       holds:,
       kept: kept_at(100),
       spell4_id: Spell4Id(42_569),
-      stack: Stack(group_id: 1450, cap: 2),
+      stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
     == []
@@ -1018,9 +1025,494 @@ pub fn a_kept_cast_counts_against_the_cap_but_is_not_taken_off_by_its_node_test(
       holds:,
       kept: kept_at(300),
       spell4_id: Spell4Id(42_569),
-      stack: Stack(group_id: 1450, cap: 2),
+      stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
     == [NodeOff(cast_id: 20, unit_id: 7)]
     as "a kept cast started after the cast with the node leaves that cast the oldest: its node is taken off"
+}
+
+// ---- what a new cast does to the casts of its stack group across casters ----
+
+fn caster_cast(
+  caster caster: Int,
+  cast_id cast_id: Int,
+  started started_ms: Int,
+  spell spell: Int,
+  stack stack: lasting.Stack,
+) -> CasterCast {
+  CasterCast(
+    caster:,
+    cast: StackedCast(cast_id:, spell4_id: Spell4Id(spell), stack:, started_ms:),
+  )
+}
+
+fn verdict(
+  casts casts: List(CasterCast),
+  caster caster: Int,
+  spell spell: Int,
+  stack stack: lasting.Stack,
+) -> lasting.StackVerdict {
+  lasting.stack_verdict(casts:, caster:, spell4_id: Spell4Id(spell), stack:)
+}
+
+pub fn type_0_group_counts_two_casters_together_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Group 143 holds one instance (cap 1, type 0): Spell4 41886 of one caster stands, and
+  // the same spell cast by a second caster takes it off. Type 0 is one set of instances on
+  // the unit, whoever cast them (`Spell4StackGroup.server_rule`).
+  let fissure =
+    Stack(group_id: 143, cap: 1, kind: SharedByCasters, priority: 100)
+  let first_casters =
+    caster_cast(
+      caster: 1,
+      cast_id: 10,
+      started: 100,
+      spell: 41_886,
+      stack: fissure,
+    )
+  assert verdict(
+      casts: [first_casters],
+      caster: 2,
+      spell: 41_886,
+      stack: fissure,
+    )
+    == Refreshes(pushed_off: [first_casters])
+    as "a second caster's Fissure replaces the first caster's: the group holds one instance"
+  // Group 431 holds three (cap 3, type 0): two casters' casts count together.
+  let three = Stack(group_id: 431, cap: 3, kind: SharedByCasters, priority: 100)
+  let by_one =
+    caster_cast(
+      caster: 1,
+      cast_id: 10,
+      started: 100,
+      spell: 32_855,
+      stack: three,
+    )
+  let by_two =
+    caster_cast(
+      caster: 2,
+      cast_id: 11,
+      started: 200,
+      spell: 32_855,
+      stack: three,
+    )
+  let by_one_again =
+    caster_cast(
+      caster: 1,
+      cast_id: 12,
+      started: 300,
+      spell: 32_855,
+      stack: three,
+    )
+  assert verdict(
+      casts: [by_one, by_two, by_one_again],
+      caster: 3,
+      spell: 32_855,
+      stack: three,
+    )
+    == Refreshes(pushed_off: [by_one])
+    as "a third caster's cast finds three casts of two other casters: the oldest is taken off"
+  assert verdict(
+      casts: [by_one, by_two],
+      caster: 3,
+      spell: 32_855,
+      stack: three,
+    )
+    == Lands
+    as "two casts of two casters leave room for a third: nothing is pushed off"
+  assert verdict(
+      casts: [by_one, by_two, by_one_again],
+      caster: 2,
+      spell: 32_855,
+      stack: three,
+    )
+    == Refreshes(pushed_off: [by_one])
+    as "a caster that holds one of the three counts the others' casts too: the oldest, another caster's, is taken off"
+  let other_group =
+    caster_cast(
+      caster: 1,
+      cast_id: 13,
+      started: 50,
+      spell: 41_886,
+      stack: fissure,
+    )
+  assert verdict(
+      casts: [other_group, by_one, by_two],
+      caster: 3,
+      spell: 32_855,
+      stack: three,
+    )
+    == Lands
+    as "a cast of another group does not count toward the cap"
+}
+
+pub fn type_1_group_counts_each_caster_apart_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Groups 799 and 1779 hold one instance for each caster (cap 1, type 1): a second caster's
+  // cast lands beside the first's, and a caster's own recast replaces its own.
+  list.each([#(799, 41_334), #(1779, 77_175)], fn(group) {
+    let #(group_id, spell) = group
+    let stack = Stack(group_id:, cap: 1, kind: PerCaster, priority: 100)
+    let first =
+      caster_cast(caster: 1, cast_id: 10, started: 100, spell:, stack:)
+    let second =
+      caster_cast(caster: 2, cast_id: 11, started: 200, spell:, stack:)
+    assert verdict(casts: [first], caster: 2, spell:, stack:) == Lands
+      as {
+        "group "
+        <> int.to_string(group_id)
+        <> ": a second caster's cast lands beside the first's"
+      }
+    assert verdict(casts: [first, second], caster: 1, spell:, stack:)
+      == Refreshes(pushed_off: [first])
+      as {
+        "group "
+        <> int.to_string(group_id)
+        <> ": a caster's recast takes off its own cast and not the other caster's"
+      }
+    assert verdict(casts: [first, second], caster: 2, spell:, stack:)
+      == Refreshes(pushed_off: [second])
+      as {
+        "group "
+        <> int.to_string(group_id)
+        <> ": the second caster's recast takes off the second caster's cast"
+      }
+  })
+}
+
+pub fn cast_at_cap_replaces_oldest_and_refreshes_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The oldest is by start time, then by cast id: the lowest cast id is not always the oldest.
+  let three = Stack(group_id: 431, cap: 3, kind: SharedByCasters, priority: 100)
+  let at = fn(cast_id, started) {
+    caster_cast(caster: 1, cast_id:, started:, spell: 32_855, stack: three)
+  }
+  assert verdict(
+      casts: [at(5, 300), at(30, 100), at(20, 200)],
+      caster: 1,
+      spell: 32_855,
+      stack: three,
+    )
+    == Refreshes(pushed_off: [at(30, 100)])
+    as "a cast at the cap of 3 takes off the one started first, though its cast id is the highest"
+  assert verdict(
+      casts: [at(8, 100), at(7, 100), at(9, 200)],
+      caster: 1,
+      spell: 32_855,
+      stack: three,
+    )
+    == Refreshes(pushed_off: [at(7, 100)])
+    as "two casts started together: the lower cast id goes"
+  // A caster that holds more than the cap leaves (held - cap + 1) to take off, oldest first.
+  let two = Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100)
+  let held = fn(cast_id, started) {
+    caster_cast(caster: 1, cast_id:, started:, spell: 42_569, stack: two)
+  }
+  assert verdict(
+      casts: [held(3, 300), held(1, 100), held(2, 200)],
+      caster: 1,
+      spell: 42_569,
+      stack: two,
+    )
+    == Refreshes(pushed_off: [held(1, 100), held(2, 200)])
+    as "three casts under a cap of 2 leave room for one: the two oldest are taken off, oldest first"
+}
+
+pub fn lower_priority_is_refused_with_148_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Group 549 (cap 1, type 0): Spell4 72427 has stackPriority 1000, 36676 and 39004 have 100.
+  let rank = fn(priority) {
+    Stack(group_id: 549, cap: 1, kind: SharedByCasters, priority:)
+  }
+  let strong =
+    caster_cast(
+      caster: 2,
+      cast_id: 10,
+      started: 100,
+      spell: 72_427,
+      stack: rank(1000),
+    )
+  assert verdict(casts: [strong], caster: 1, spell: 36_676, stack: rank(100))
+    == Refused(result: cast_result.from_value(148))
+    as "another caster's stronger spell stays: the weaker cast is refused with 148, Target has more powerful spells"
+  assert verdict(casts: [strong], caster: 1, spell: 39_004, stack: rank(100))
+    == Refused(result: cast_result.from_value(148))
+    as "the same for the other weak spell of the group"
+  // A group with room: the stronger cast is not displaced either.
+  let three = fn(priority) {
+    Stack(group_id: 431, cap: 3, kind: SharedByCasters, priority:)
+  }
+  let room_left =
+    caster_cast(
+      caster: 2,
+      cast_id: 11,
+      started: 100,
+      spell: 32_855,
+      stack: three(300),
+    )
+  assert verdict(
+      casts: [room_left],
+      caster: 1,
+      spell: 32_855,
+      stack: three(100),
+    )
+    == Refused(result: cast_result.from_value(148))
+    as "a weaker cast is refused when the group has room: `Spell4StackGroup.server_rule` ranks a spell below a stronger one of its group on the unit, at or under the cap"
+  // The stronger spell takes the weaker one's place.
+  let weak =
+    caster_cast(
+      caster: 2,
+      cast_id: 12,
+      started: 100,
+      spell: 36_676,
+      stack: rank(100),
+    )
+  assert verdict(casts: [weak], caster: 1, spell: 72_427, stack: rank(1000))
+    == Refreshes(pushed_off: [weak])
+    as "a stronger cast replaces the weaker one at the cap"
+}
+
+pub fn lower_priority_than_the_casters_own_is_refused_with_149_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Group 799 (cap 1, type 1): Spell4 60177 has stackPriority 900, 60173 has 500.
+  let rank = fn(priority) {
+    Stack(group_id: 799, cap: 1, kind: PerCaster, priority:)
+  }
+  let own_strong =
+    caster_cast(
+      caster: 1,
+      cast_id: 10,
+      started: 100,
+      spell: 60_177,
+      stack: rank(900),
+    )
+  assert verdict(
+      casts: [own_strong],
+      caster: 1,
+      spell: 60_173,
+      stack: rank(500),
+    )
+    == Refused(result: cast_result.from_value(149))
+    as "the caster's own stronger spell stays: the weaker cast is refused with 149, Caster has more powerful spells"
+  let other_strong =
+    caster_cast(
+      caster: 2,
+      cast_id: 11,
+      started: 100,
+      spell: 60_177,
+      stack: rank(900),
+    )
+  assert verdict(
+      casts: [other_strong],
+      caster: 1,
+      spell: 60_173,
+      stack: rank(500),
+    )
+    == Lands
+    as "a stronger spell of another caster does not count in a per-caster group"
+  // Group 549 (type 0): the strongest cast on the unit decides whose result it is. Where the
+  // caster's own and another caster's are equally strong, the own is named: a marked guess,
+  // the client giving no rule for it.
+  let shared = fn(priority) {
+    Stack(group_id: 549, cap: 1, kind: SharedByCasters, priority:)
+  }
+  let mine =
+    caster_cast(
+      caster: 1,
+      cast_id: 12,
+      started: 100,
+      spell: 72_427,
+      stack: shared(1000),
+    )
+  let theirs =
+    caster_cast(
+      caster: 2,
+      cast_id: 13,
+      started: 100,
+      spell: 72_427,
+      stack: shared(1000),
+    )
+  assert verdict(
+      casts: [theirs, mine],
+      caster: 1,
+      spell: 36_676,
+      stack: shared(100),
+    )
+    == Refused(result: cast_result.from_value(149))
+    as "the caster's own stack ties with another's: the result names the caster's own (marked guess)"
+  let theirs_stronger =
+    caster_cast(
+      caster: 2,
+      cast_id: 14,
+      started: 100,
+      spell: 72_427,
+      stack: shared(1000),
+    )
+  let mine_weaker =
+    caster_cast(
+      caster: 1,
+      cast_id: 15,
+      started: 100,
+      spell: 39_004,
+      stack: shared(500),
+    )
+  assert verdict(
+      casts: [mine_weaker, theirs_stronger],
+      caster: 1,
+      spell: 36_676,
+      stack: shared(100),
+    )
+    == Refused(result: cast_result.from_value(148))
+    as "another caster's cast is the strongest: the result names the target"
+}
+
+pub fn equal_priority_replaces_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Marked guess: the rows give no rule for equal stackPriority; a cast of equal rank takes
+  // the place of the old one, like a recast.
+  let fissure =
+    Stack(group_id: 143, cap: 1, kind: SharedByCasters, priority: 100)
+  let held =
+    caster_cast(
+      caster: 1,
+      cast_id: 10,
+      started: 100,
+      spell: 41_886,
+      stack: fissure,
+    )
+  assert verdict(casts: [held], caster: 2, spell: 41_886, stack: fissure)
+    == Refreshes(pushed_off: [held])
+    as "an equal priority replaces"
+  let tar = Stack(group_id: 549, cap: 1, kind: SharedByCasters, priority: 100)
+  let weak =
+    caster_cast(caster: 1, cast_id: 11, started: 100, spell: 36_676, stack: tar)
+  assert verdict(casts: [weak], caster: 2, spell: 39_004, stack: tar)
+    == Refreshes(pushed_off: [weak])
+    as "two spells of one group at equal priority: the new one replaces the old"
+}
+
+pub fn cap_zero_keeps_one_cast_per_spell_and_caster_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Group 2 (type 4, cap 0) is the default group of 26,698 spells; a cap of 0 keeps one cast
+  // of a spell for each caster, and the group's other spells and other casters' casts stay.
+  let group_2 =
+    Stack(
+      group_id: 2,
+      cap: 0,
+      kind: OtherStackType(type_enum: 4),
+      priority: 100,
+    )
+  let charged =
+    caster_cast(
+      caster: 1,
+      cast_id: 10,
+      started: 100,
+      spell: 34_718,
+      stack: group_2,
+    )
+  let discharge =
+    caster_cast(
+      caster: 1,
+      cast_id: 11,
+      started: 200,
+      spell: 80_383,
+      stack: group_2,
+    )
+  let others =
+    caster_cast(
+      caster: 2,
+      cast_id: 12,
+      started: 50,
+      spell: 34_718,
+      stack: group_2,
+    )
+  let held = [charged, discharge, others]
+  assert verdict(casts: held, caster: 1, spell: 34_718, stack: group_2)
+    == Refreshes(pushed_off: [charged])
+    as "a caster's recast of a spell takes off that cast only"
+  assert verdict(casts: held, caster: 1, spell: 80_383, stack: group_2)
+    == Refreshes(pushed_off: [discharge])
+    as "the other spell of the group is replaced by its own recast"
+  assert verdict(casts: held, caster: 3, spell: 34_718, stack: group_2) == Lands
+    as "a third caster's cast lands beside the others'"
+  assert verdict(
+      casts: [charged, discharge],
+      caster: 1,
+      spell: 41_886,
+      stack: group_2,
+    )
+    == Lands
+    as "a spell of the group the caster does not hold lands"
+  // A spell with no group (group 0, cap 0) and group 544 (type 5, cap 0) keep the same.
+  let none = Stack(group_id: 0, cap: 0, kind: PerCaster, priority: 100)
+  let strike =
+    caster_cast(
+      caster: 1,
+      cast_id: 20,
+      started: 100,
+      spell: 41_886,
+      stack: none,
+    )
+  assert verdict(casts: [strike], caster: 1, spell: 41_886, stack: none)
+    == Refreshes(pushed_off: [strike])
+    as "a spell with no group is replaced by its own recast"
+  assert verdict(casts: [strike], caster: 2, spell: 41_886, stack: none)
+    == Lands
+    as "and lands beside another caster's"
+  let tar =
+    lasting.stack_of_group(group_id: 544, cap: 0, type_enum: 5, priority: 100)
+  let thick =
+    caster_cast(caster: 1, cast_id: 21, started: 100, spell: 23_229, stack: tar)
+  assert verdict(casts: [thick], caster: 1, spell: 23_229, stack: tar)
+    == Refreshes(pushed_off: [thick])
+    as "group 544 of type 5 and cap 0 keeps one cast per spell"
+}
+
+pub fn types_2_3_5_6_count_per_caster_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Gap: the rows name no meaning for types 2, 3, 5 and 6; each counts for each caster like
+  // type 1 (`Spell4StackGroup.server_rule`). Real groups: 4 (type 2, cap 1), 44 (type 3,
+  // cap 1), 397 (type 2, cap 3), 212 (type 3, cap 10), 2474 (type 6, cap 3) and 544 (type 5,
+  // cap 0).
+  list.each(
+    [
+      #(4, 1, 2, 1452),
+      #(44, 1, 3, 6312),
+      #(397, 3, 2, 31_321),
+      #(212, 10, 3, 30_303),
+      #(2474, 3, 6, 88_405),
+      #(544, 0, 5, 23_229),
+    ],
+    fn(row) {
+      let #(group_id, cap, type_enum, spell) = row
+      let stack =
+        lasting.stack_of_group(group_id:, cap:, type_enum:, priority: 100)
+      let name =
+        "group "
+        <> int.to_string(group_id)
+        <> " of type "
+        <> int.to_string(type_enum)
+      assert stack.kind == OtherStackType(type_enum:)
+        as { name <> " is a type the rule counts per caster, not 0 or 1" }
+      let held_by = fn(caster) {
+        list.repeat(Nil, int.max(cap, 1))
+        |> list.index_map(fn(_, index) {
+          let number = index + 1
+          caster_cast(
+            caster:,
+            cast_id: caster * 1000 + number,
+            started: number * 100,
+            spell:,
+            stack:,
+          )
+        })
+      }
+      assert verdict(casts: held_by(2), caster: 1, spell:, stack:) == Lands
+        as { name <> ": another caster's casts do not count" }
+      assert verdict(casts: held_by(1), caster: 1, spell:, stack:)
+        == Refreshes(pushed_off: list.take(held_by(1), 1))
+        as { name <> ": the caster's own casts at the cap give up the oldest" }
+    },
+  )
 }
