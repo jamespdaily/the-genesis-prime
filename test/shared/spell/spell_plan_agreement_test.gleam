@@ -133,6 +133,7 @@ fn effect_row_of(error: PlanError) -> Refusal {
     | spell_plan.StealthTimedNotRead(effect_id:, ..)
     | spell_plan.StealthBreaksNotRead(effect_id:, ..)
     | spell_plan.ParameterNotRead(effect_id:, ..)
+    | spell_plan.ModifierFactorOnZeroMultiplier(effect_id:, ..)
     | spell_plan.HealNumberNotFinite(effect_id:, ..)
     | spell_plan.HealUntilRemovedNotRead(effect_id:, ..)
     | spell_plan.HealNoTick(effect_id:, ..)

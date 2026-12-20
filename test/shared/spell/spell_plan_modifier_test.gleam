@@ -27,7 +27,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4_effects.{Spell4Effects}
 import genesis_prime/shared/column_reading
-import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/damage.{Formula, ModifierFactor, Parameter}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting.{LastingRow}
@@ -38,7 +38,7 @@ import genesis_prime/shared/spell/spell_plan.{
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_properties.{Change}
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import support/client_tables
 import support/fixture_tables
@@ -107,6 +107,7 @@ pub fn a_row_aimed_at_the_caster_is_read_with_its_columns_test() -> Nil {
         condition: Always,
         tag: spend.EqualTo(value: 0),
         armor: None,
+        factor: None,
       ),
     ]
     as "0x3da3d70a is 0.07999999821186066; the row's emmComparison 0 and emmValue 0 are the tag"
@@ -344,6 +345,7 @@ pub fn row_aimed_at_struck_units_is_planned_test() -> Nil {
           condition: Always,
           tag: spend.EqualTo(value: 0),
           armor: None,
+          factor: None,
         ),
       ]
       as "a row aimed only at others is planned for the units a strike hits"
@@ -468,7 +470,9 @@ pub fn a_modifier_row_with_a_parameter_factor_is_not_read_and_one_without_still_
   // Row 86849's shape (`table_rows -- Spell4Effects 86849`): parameters 12, 13 and 10 with
   // factors. A parameter whose factor is 0.0 adds nothing to the amount, and a parameter
   // of type 0 names none (rows 128380 and 128381 hold a value of 0.1 with type 0), so
-  // neither is a parameter the plan must read.
+  // neither is a parameter the plan must read. The kinds the client's formula gives the
+  // caster an amount for (the attributes, the two powers, the level and the passed-in
+  // value) plan; the weapon, a unit's vital and a kind no case names are refused.
   let parameter = fn(slot, kind, value) {
     [
       #("parameterType0" <> slot, Integer(kind)),
@@ -496,14 +500,14 @@ pub fn a_modifier_row_with_a_parameter_factor_is_not_read_and_one_without_still_
       99_063,
       1,
       parameter("0", 12, 0.19),
-      Error(12),
+      Ok(Nil),
     ),
     #(
       "a stat parameter with a factor on a struck unit",
       99_064,
       2,
       parameter("0", 12, 0.19),
-      Error(12),
+      Ok(Nil),
     ),
     #(
       "the first of two factors, with a zero factor before it",
@@ -514,14 +518,14 @@ pub fn a_modifier_row_with_a_parameter_factor_is_not_read_and_one_without_still_
         parameter("1", 13, 0.19),
         parameter("3", 10, 16.59),
       ]),
-      Error(13),
+      Ok(Nil),
     ),
     #(
       "a flat parameter with a factor",
       99_066,
       1,
       parameter("3", 10, 16.59),
-      Error(10),
+      Ok(Nil),
     ),
     #(
       "a factor on a kind no case of the client's formula names (24)",
@@ -531,18 +535,39 @@ pub fn a_modifier_row_with_a_parameter_factor_is_not_read_and_one_without_still_
       Error(24),
     ),
     #(
-      "a factor on a kind the formula names and the plan leaves open (18)",
+      "a factor on the passed-in value (18)",
       99_069,
       1,
       parameter("2", 18, 0.5),
-      Error(18),
+      Ok(Nil),
     ),
     #(
       "a factor on kind 0 before a factor on a named kind",
       99_070,
       1,
       list.flatten([parameter("0", 0, 0.1), parameter("1", 18, 0.5)]),
-      Error(18),
+      Ok(Nil),
+    ),
+    #(
+      "a factor on the weapon (6), which the client's formula gives 0 and the plan leaves open",
+      99_071,
+      1,
+      parameter("0", 6, 2.0),
+      Error(6),
+    ),
+    #(
+      "a factor on a unit's shield (15)",
+      99_072,
+      1,
+      parameter("0", 15, 2.0),
+      Error(15),
+    ),
+    #(
+      "a read factor before a weapon factor: the row is refused for the weapon",
+      99_073,
+      1,
+      list.flatten([parameter("0", 12, 0.19), parameter("1", 9, 5.0)]),
+      Error(9),
     ),
   ]
   list.each(cases, fn(case_) {
@@ -581,7 +606,8 @@ pub fn a_stat_modifier_s_first_parameter_kind_reads_opens_a_named_question_or_is
   // The meaning of each kind is the client's formula's (`0x140566ad0`, sure): 12 and 13 the
   // Assault Power and Support Power, 1 to 5 and 11 an attribute, 10 the level, 6 and 9 the
   // weapon, 7, 8, 14 to 17, 19, 21 to 23, 25 and 26 a vital, 18 the passed-in value; 20, 24,
-  // a number above 26 and a negative number are named by no case.
+  // a number above 26 and a negative number are named by no case. The reading names the
+  // first kind that is not read, or the first with a factor when every one is.
   let open = fn(marker) {
     column_reading.Open(column_reading.Question(fact: modifier_fact, marker:))
   }
@@ -596,34 +622,55 @@ pub fn a_stat_modifier_s_first_parameter_kind_reads_opens_a_named_question_or_is
       0,
       column_reading.Reads,
     ),
-    #("the passed-in value", [#(18, 0.5)], 18, open("the passed-in value")),
-    #("Assault Power", [#(12, 0.19)], 12, open("Assault Power")),
-    #("Support Power", [#(13, 0.19)], 13, open("Support Power")),
-    #("Strength", [#(1, 1.0)], 1, open("an attribute")),
-    #("Wisdom", [#(5, 1.0)], 5, open("an attribute")),
-    #("Stamina", [#(11, 1.0)], 11, open("an attribute")),
-    #("the level", [#(10, 16.59)], 10, open("its level")),
+    #("the passed-in value", [#(18, 0.5)], 18, column_reading.Reads),
+    #("Assault Power", [#(12, 0.19)], 12, column_reading.Reads),
+    #("Support Power", [#(13, 0.19)], 13, column_reading.Reads),
+    #("Strength", [#(1, 1.0)], 1, column_reading.Reads),
+    #("Dexterity", [#(2, -1.0)], 2, column_reading.Reads),
+    #("Technology", [#(3, 1.5)], 3, column_reading.Reads),
+    #("Magic", [#(4, 1.0)], 4, column_reading.Reads),
+    #("Wisdom", [#(5, 1.0)], 5, column_reading.Reads),
+    #("Stamina", [#(11, -1.25)], 11, column_reading.Reads),
+    #("the level", [#(10, 16.59)], 10, column_reading.Reads),
     #("the weapon", [#(6, 2.25)], 6, open("the weapon")),
     #("the weapon's DPS", [#(9, 5.0)], 9, open("the weapon")),
     #("the target's shield", [#(15, 0.3)], 15, open("a unit's vital")),
     #("the caster's health", [#(23, 0.3)], 23, open("a unit's vital")),
     #(
-      "the first of a set, in column order (row 86849 holds 12, 13 and 10)",
+      "row 86849 holds 12, 13 and 10, each read",
       [#(12, 0.0656), #(13, 0.0656), #(10, 4.16)],
       12,
-      open("Assault Power"),
+      column_reading.Reads,
     ),
     #(
       "a zero factor before a factor",
       [#(12, 0.0), #(13, 0.19)],
       13,
-      open("Support Power"),
+      column_reading.Reads,
     ),
     #(
       "a kind 0 factor before a named kind",
       [#(0, 0.1), #(18, 0.5)],
       18,
-      open("the passed-in value"),
+      column_reading.Reads,
+    ),
+    #(
+      "a read kind before a weapon kind: the weapon is the one named",
+      [#(12, 0.19), #(6, 2.0)],
+      6,
+      open("the weapon"),
+    ),
+    #(
+      "a read kind before a vital: the vital is the one named",
+      [#(13, 0.19), #(15, 2.0)],
+      15,
+      open("a unit's vital"),
+    ),
+    #(
+      "a read kind before a kind no case names: that kind is the one named",
+      [#(18, 0.5), #(24, 1.0)],
+      24,
+      column_reading.Unexplained,
     ),
     #("kind 20, named by no case", [#(20, 1.0)], 20, column_reading.Unexplained),
     #("kind 24, named by no case", [#(24, 1.0)], 24, column_reading.Unexplained),
@@ -659,6 +706,179 @@ pub fn a_stat_modifier_s_first_parameter_kind_reads_opens_a_named_question_or_is
       == damage.ParameterReading(kind:, verdict:)
       as why
   })
+}
+
+/// The columns of one parameter of a planted row.
+fn parameter_columns(
+  slot slot: String,
+  kind kind: Int,
+  value value: Float,
+) -> List(#(String, Cell)) {
+  [
+    #("parameterType0" <> slot, Integer(kind)),
+    #("parameterValue0" <> slot, Float(value)),
+  ]
+}
+
+pub fn a_modifier_row_whose_factors_read_the_caster_holds_its_formula_and_value_per_point_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The shape of row 124310 (spell 52578: property 7, multiplier 1.0, parameter 18 with a
+  // factor, `table_rows -- Spell4Effects 124310`), with the factor 0.5. UnitProperty2 7
+  // (Base Health) has a valuePerPoint of 18.0 (0x41900000). The row's dataBits00 (the
+  // property) and dataBits01 (the mode) are not the formula's multiplier and base: the
+  // formula of the parameters alone has a multiplier of 1.0 and a base of 0.0.
+  let assert [row] =
+    modifiers_of(
+      row: modifier_row(id: 99_074, target_flags: 1, columns: [
+        #("dataBits00", Integer(7)),
+        ..parameter_columns(slot: "0", kind: 18, value: 0.5)
+      ]),
+    )
+  assert row.factor
+    == Some(ModifierFactor(
+      formula: Formula(multiplier: 1.0, base: 0.0, parameters: [
+        Parameter(kind: 18, value: 0.5),
+        Parameter(kind: 0, value: 0.0),
+        Parameter(kind: 0, value: 0.0),
+        Parameter(kind: 0, value: 0.0),
+      ]),
+      value_per_point: 18.0,
+    ))
+    as "the formula of the row's parameters and the property's valuePerPoint"
+  assert row.change
+    == spell_plan.PropertyChange(Change(
+      property: UnitProperty2Id(7),
+      mode: 3,
+      multiplier: 1.0,
+      flat: 0.0,
+      per_level: 0.0,
+    ))
+    as "the change keeps its own flat amount: the go adds the factor amount to it"
+  // A row with no factor holds none, a factor on parameter type 0 names none, and the
+  // stat rows of the client (row 86849's parameter 13) hold their factors the same way.
+  let held = fn(id, columns) {
+    let assert [row] =
+      modifiers_of(row: modifier_row(id:, target_flags: 1, columns:))
+    row.factor
+  }
+  assert held(99_075, []) == None as "no parameter"
+  assert held(99_076, parameter_columns(slot: "0", kind: 12, value: 0.0)) == None
+    as "a parameter with no factor"
+  assert held(99_077, parameter_columns(slot: "0", kind: 0, value: 0.1)) == None
+    as "a factor on kind 0, which names no parameter"
+  let assert Some(support) =
+    held(99_078, parameter_columns(slot: "1", kind: 13, value: -0.5))
+  assert support.formula.parameters
+    == [
+      Parameter(kind: 0, value: 0.0),
+      Parameter(kind: 13, value: -0.5),
+      Parameter(kind: 0, value: 0.0),
+      Parameter(kind: 0, value: 0.0),
+    ]
+    as "the parameters keep their columns"
+  assert support.value_per_point == 0.0
+    as "property 102 has a valuePerPoint of 0.0 in the planted tables"
+}
+
+pub fn a_modifier_row_whose_multiplier_is_0_and_holds_a_factor_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Rows 61177 (spell 32466, property 7, 0.5 of parameter 18), 86047 (spell 39353, property
+  // 7, 6.0 of parameter 13) and 161948 (spell 64954, property 6, 6.0 of parameter 18) hold
+  // a dataBits02 of 0.0 beside a factor (`table_rows -- Spell4Effects 61177`): what the
+  // amount of the parameters adds to a multiplier of 0 is an open question.
+  let cases = [
+    #(99_080, 7, parameter_columns(slot: "0", kind: 18, value: 0.5)),
+    #(99_081, 7, parameter_columns(slot: "0", kind: 13, value: 6.0)),
+    #(99_082, 6, parameter_columns(slot: "0", kind: 18, value: 6.0)),
+  ]
+  list.each(cases, fn(case_) {
+    let #(id, property, parameters) = case_
+    let planned =
+      spell_tables.planned_strike(
+        rows: spell_tables.rows_with_effect(effect: modifier_row(
+          id:,
+          target_flags: 1,
+          columns: [
+            #("dataBits00", Integer(property)),
+            #("dataBits02", Integer(0)),
+            ..parameters
+          ],
+        )),
+      )
+    let assert Error(error) = planned as "the row is refused"
+    assert error
+      == spell_plan.ModifierFactorOnZeroMultiplier(
+        spell4_id: strike,
+        effect_id: id,
+      )
+    assert spell_plan.refusal_of(error:)
+      == spell_plan.PlanRefusal(
+        outcome: spell_plan.LeavesOut,
+        basis: spell_plan.OpenQuestion(column_reading.Question(
+          fact: modifier_fact,
+          marker: "a multiplier of 0",
+        )),
+      )
+      as "it leaves the spell out and names its question"
+  })
+  // The controls: a multiplier of 0 with no factor plans (row 67777's shape), and a
+  // factor on a multiplier that is not 0 plans.
+  assert result.is_ok(
+      spell_tables.planned_strike(
+        rows: spell_tables.rows_with_effect(effect: modifier_row(
+          id: 99_083,
+          target_flags: 1,
+          columns: [#("dataBits02", Integer(0))],
+        )),
+      ),
+    )
+    as "a multiplier of 0 with no factor"
+  assert result.is_ok(
+      spell_tables.planned_strike(
+        rows: spell_tables.rows_with_effect(effect: modifier_row(
+          id: 99_084,
+          target_flags: 1,
+          columns: parameter_columns(slot: "0", kind: 18, value: 0.5),
+        )),
+      ),
+    )
+    as "a multiplier of 1.0 with a factor"
+}
+
+pub fn a_modifier_row_with_a_target_vital_factor_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Row 174762's shape (spell 69586: property 41, multiplier 2.0 = 0x40000000, parameter
+  // 15 with the factor 2.0, `table_rows -- Spell4Effects 174762`): the client's formula
+  // reads a shield of the unit the amount is shown for, which no rule of the server
+  // names for a modifier.
+  let planned =
+    spell_tables.planned_strike(
+      rows: spell_tables.rows_with_effect(effect: modifier_row(
+        id: 99_085,
+        target_flags: 1,
+        columns: [
+          #("dataBits00", Integer(41)),
+          #("dataBits02", Integer(1_073_741_824)),
+          ..parameter_columns(slot: "0", kind: 15, value: 2.0)
+        ],
+      )),
+    )
+  let assert Error(error) = planned as "the row is refused"
+  assert error
+    == spell_plan.ParameterNotRead(
+      spell4_id: strike,
+      effect_id: 99_085,
+      row: spell_plan.ModifierRow,
+      parameter_kind: 15,
+    )
+  assert spell_plan.refusal_of(error:)
+    == spell_plan.PlanRefusal(
+      outcome: spell_plan.LeavesOut,
+      basis: spell_plan.OpenQuestion(column_reading.Question(
+        fact: modifier_fact,
+        marker: "a unit's vital",
+      )),
+    )
 }
 
 pub fn the_kits_two_rows_are_read_from_the_clients_tables_test() -> Nil {

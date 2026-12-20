@@ -50,6 +50,7 @@ fn crit_row() -> spell_plan.PropertyModifier {
     condition: Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }
 
@@ -740,6 +741,7 @@ fn slowing_row() -> spell_plan.PropertyModifier {
     condition: Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }
 

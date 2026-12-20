@@ -3830,6 +3830,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
+      missing: "the rule of type 115, which the server reads for no character (what it checks is not read from the client): a cast or an effect behind one is not decided and is not started or applied, for any character, so the six items whose Proxy rows sit behind it (61514, 61735, 85543, 86550, 90286 and 91771, by Prerequisite rows 39856, 39857, 39839, 39840, 39841, 43594 and 43595 on the Proxy rows of Spell4 83602, 83566 and 87369) give no buff to any character",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
       missing: "a player's challenge records (types 125, 69 and 74): the server holds none, so every flag reads clear",
     ),
     gap.Entry(

@@ -13,7 +13,10 @@
 ////   point held, which gives each effect of the spell a tag the rule must read (0 or 1).
 //// The rows are planted on Telekinetic Strike's spell (`spell_tables`).
 
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/message/float32
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, SpellLevelId}
+import genesis_prime/data/table/spell_level
+import genesis_prime/shared/combat/damage.{Formula, ModifierFactor, Parameter}
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects.{
   type Spell4Effects, Spell4Effects,
@@ -25,7 +28,7 @@ import genesis_prime/shared/spell/spell_plan.{
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import support/client_tables
 import support/fixture_tables
@@ -400,23 +403,50 @@ pub fn a_row_no_phase_selects_is_held_and_a_damage_row_left_out_test() -> Nil {
 /// (`table_rows -- Spell4Effects 86849`).
 const spell_with_parameters = 39_566
 
-pub fn a_modifier_row_whose_parameters_have_factors_is_not_read_on_the_clients_spell_test() -> Nil {
+pub fn the_stalker_level_20_stim_drone_is_read_with_its_three_factors_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  assert spell_plan.spell_alone(
+  // SpellLevel 1265 gives the level-20 ability whose spell is 39565, and that spell's Proxy
+  // starts the spell 39566, which holds row 86849.
+  let assert Ok(level) = spell_level.get(tables:, id: SpellLevelId(1265))
+    as "SpellLevel 1265 is in the client's table"
+  assert level.spell4_id == 39_565
+  let sources = spell_plan.sources_of(tables:)
+  assert list.any(spell_plan.effects_of(sources:, spell4_id: 39_565), fn(effect) {
+      effect.effect_type == 26 && effect.data_bits00 == spell_with_parameters
+    })
+    as "spell 39565's Proxy starts spell 39566"
+  let assert Ok(spell) =
+    spell_plan.spell_alone(
       tables:,
-      sources: spell_plan.sources_of(tables:),
+      sources:,
       spell4_id: spell_with_parameters,
       chain: [],
     )
-    == Error(spell_plan.ParameterNotRead(
-      spell4_id: spell_with_parameters,
-      effect_id: 86_849,
-      row: spell_plan.ModifierRow,
-      parameter_kind: 12,
+    as "row 86849's parameters 12, 13 and 10 have factors, and the plan reads them"
+  let assert [row] =
+    list.filter_map(spell.effects, fn(planned) {
+      case planned.kind {
+        spell_plan.ModifierEffect(modifier:)
+          if modifier.effect_id == Spell4EffectsId(86_849)
+        -> Ok(modifier)
+        _ -> Error(Nil)
+      }
+    })
+    as "the spell holds row 86849 once"
+  // BaseHealth (property 7) has a valuePerPoint of 18.0 (`table_rows -- UnitProperty2 7`).
+  assert row.factor
+    == Some(ModifierFactor(
+      formula: Formula(multiplier: 1.0, base: 0.0, parameters: [
+        Parameter(kind: 12, value: float32.rounded(0.19)),
+        Parameter(kind: 13, value: float32.rounded(0.19)),
+        Parameter(kind: 10, value: float32.rounded(16.59)),
+        Parameter(kind: 0, value: 0.0),
+      ]),
+      value_per_point: 18.0,
     ))
-    as "row 86849's parameter 12 has the factor 0.19, and the plan does not read a stat modifier's parameter factors"
+    as "the three factors in their slots, and the property's valuePerPoint"
 }
 
 pub fn no_level_one_or_innate_ability_holds_a_modifier_row_with_a_parameter_factor_test() -> Nil {
