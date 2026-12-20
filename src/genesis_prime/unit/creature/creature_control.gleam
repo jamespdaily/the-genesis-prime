@@ -224,8 +224,7 @@ fn held(state state: State, tell tell: Tell, now_ms now_ms: Int) -> Landing {
       let hold_ms = case told.row.lasts {
         lasts.For(duration_ms:) ->
           lasts.EndsAtMs(ms: now_ms + told.row.delay_ms + duration_ms)
-        lasts.UntilRemoved ->
-          panic as "the plan drops a control row that lasts until removed (spell_plan.control_of)"
+        lasts.UntilRemoved -> lasts.EndsUntilRemoved
       }
       let control =
         Control(
@@ -384,9 +383,12 @@ pub fn ended_by(
 /// state of its that has a timer ends at the timer, and no other caster's state ends.
 pub fn caster_gone(
   state state: State,
-  caster _caster: Address,
+  caster caster: Address,
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  list.filter(state.controls, fn(control) {
+    control.caster == caster && control.ends_at_ms == lasts.EndsUntilRemoved
+  })
+  |> ended_all(state:, controls: _)
 }
 
 /// Each of these controls ends, in the order given: its timer is cancelled when it has one

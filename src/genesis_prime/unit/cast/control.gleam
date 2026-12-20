@@ -198,10 +198,21 @@ pub fn creature_controls_ended(
 /// (`creature_control.held`), and the push-off tells its own (`creature_controls_ended`).
 /// The client ends a state only with a 0x880, which the creature sends (`cc_state.end`).
 pub fn until_removed_ended(
-  cast_id _cast_id: Int,
-  nodes _nodes: Dict(Int, lasting.Node),
+  cast_id cast_id: Int,
+  nodes nodes: Dict(Int, lasting.Node),
 ) -> List(Effect) {
-  []
+  dict.to_list(nodes)
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  |> list.filter_map(fn(entry) {
+    case { entry.1 }.held_until_ms, { entry.1 }.struck {
+      Some(lasts.EndsUntilRemoved), Some(lasting.StruckCreature(life:)) ->
+        Ok(CreatureControlsEnd(unit_id: entry.0, life:, cast_id:))
+      Some(lasts.EndsUntilRemoved), None
+      | Some(lasts.EndsAtMs(..)), _
+      | None, _
+      -> Error(Nil)
+    }
+  })
 }
 
 /// Every change the cast `cast_id` holds on a unit ends, as a persistence that stops

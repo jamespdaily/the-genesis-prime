@@ -4836,7 +4836,7 @@ fn control_of(
   let persists = behind_persistence(effect:)
   let past_the_caster = reaches_past_caster(aim:)
   use <- bool.guard(
-    when: until_removed && past_the_caster,
+    when: until_removed && past_the_caster && !place.ends_as_aura,
     return: Ok(None),
   )
   use Nil <- result.try(case past_the_caster && persists {
