@@ -348,9 +348,9 @@ pub fn heal_rolls_needed(
         spent: live.spent,
       )
       |> list.count(fn(planned) {
-        case planned.kind {
-          spell_plan.HealEffect(heal: spell_plan.Heal(..)) -> True
-          _ -> False
+        case spell_plan.as_heal(kind: planned.kind) {
+          Ok(spell_plan.Heal(..)) -> True
+          Ok(spell_plan.TickingHeal(..)) | Error(Nil) -> False
         }
       })
   }

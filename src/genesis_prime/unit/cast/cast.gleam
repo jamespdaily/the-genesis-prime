@@ -6911,7 +6911,10 @@ fn products_made(
         spell_plan.HealEffect(heal: row) -> {
           let #(heal_roll, rolls) = case row, entry.unit_id == caster.unit_id {
             spell_plan.Heal(..), True -> heal_roll_taken(rolls)
-            _, _ -> #(None, rolls)
+            spell_plan.Heal(..), False
+            | spell_plan.TickingHeal(..), True
+            | spell_plan.TickingHeal(..), False
+            -> #(None, rolls)
           }
           let #(product, logs) =
             cast_heal.healed_on(
