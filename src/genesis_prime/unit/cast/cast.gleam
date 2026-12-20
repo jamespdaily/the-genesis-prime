@@ -4019,7 +4019,9 @@ fn end_live_cast(
 }
 
 /// A timer of the rule fired: a go, a finish, a child cast, the held press or a
-/// threshold's time.
+/// threshold's time. `heal_rolls` are the fractions of the critical rolls of the heal ticks
+/// on the caster that fall due with it (`cast_tick.heal_rolls_needed`), one for each in order;
+/// a tick with no roll left is a plain heal.
 pub fn timer_fired(
   cast cast: State,
   timer timer: TimerId,
@@ -4027,7 +4029,6 @@ pub fn timer_fired(
   now now: Now,
   heal_rolls heal_rolls: List(Float),
 ) -> #(State, List(Effect)) {
-  let _ = heal_rolls
   use <- settled_then_released(
     cast:,
     fired: cast_proc.timer_fired(cast:, timer:),
@@ -4035,7 +4036,7 @@ pub fn timer_fired(
     caster:,
     now_ms: now.monotonic_ms,
   )
-  fire(cast:, timer:, caster:, now:)
+  fire(cast:, timer:, caster:, now:, heal_rolls:)
 }
 
 /// A channel's finish timer fired: the cast ends, or, when a go's strike round is still
@@ -4107,6 +4108,7 @@ fn fire(
   timer timer: TimerId,
   caster caster: Caster,
   now now: Now,
+  heal_rolls heal_rolls: List(Float),
 ) -> #(State, List(Effect)) {
   case dict.get(cast.timers, timer) {
     Error(Nil) -> #(cast, [])
@@ -4122,6 +4124,7 @@ fn fire(
             now_ms:,
             cast_id:,
             start_child: tick_child_started(now_ms:),
+            heal_rolls:,
           )
         Finish(cast_id:) -> finish_fired(cast:, cast_id:, now_ms:)
         StartChild(
@@ -4157,6 +4160,7 @@ fn fire(
               now_ms:,
               cast_id:,
               start_child: tick_child_started(now_ms:),
+              heal_rolls:,
             )
           let #(cast, ended) = nodes_ended(cast:, cast_id:, now_ms:)
           #(cast, list.append(ticks, ended))
@@ -4240,7 +4244,9 @@ fn fire(
 /// row, whichever part of the row's aim names the unit, the primary target included, and
 /// whatever the round's outcome for it: a unit that deflected still has its entry, and a unit
 /// that refused or never answered has none, so a gated row applies on it never. A row with no
-/// gate is unaffected.
+/// gate is unaffected. `heal_rolls` are the fractions of the critical rolls of the go's
+/// heals on the caster (`cast_heal.heal_rolls_needed`), one for each such row in the order of
+/// its rows; a heal with no roll left is a plain heal.
 pub fn went(
   cast cast: State,
   caster caster: Caster,
@@ -4257,7 +4263,6 @@ pub fn went(
   heal_rolls heal_rolls: List(Float),
   fired asked_fired: Bool,
 ) -> #(State, List(Effect)) {
-  let _ = heal_rolls
   let lands = cast_proc.go_lands_spell(cast:, cast_id:)
   let fired = cast_proc.cast_fired(cast:, cast_id:, removed: asked_fired)
   let own =
@@ -4290,6 +4295,7 @@ pub fn went(
     indexes:,
     units:,
     rolls:,
+    heal_rolls:,
   )
 }
 
@@ -4392,6 +4398,7 @@ fn went_asked(
           indexes: dict.new(),
           units: dict.new(),
           rolls: [],
+          heal_rolls: [],
         )
       #(cast, list.append(cast_cost.paying(payments:), going))
     }
@@ -5960,6 +5967,7 @@ fn go(
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
   rolls rolls: List(Int),
+  heal_rolls heal_rolls: List(Float),
 ) -> #(State, List(Effect)) {
   case dict.get(cast.casts, cast_id) {
     Error(Nil) -> #(cast, [])
@@ -6047,6 +6055,7 @@ fn go(
             units:,
           ),
           rolls:,
+          heal_rolls:,
           now_ms:,
         )
       // A periodic Proxy ticks from this go, on the caster, on the player the press named or,
@@ -6893,12 +6902,17 @@ fn products_made(
   caster caster: Caster,
   passed_in passed_in: Option(Float),
   struck struck: List(Struck),
+  heal_rolls heal_rolls: List(Float),
   longer_of_delay_and_duration longer_of_delay_and_duration: Bool,
 ) -> #(List(Reached), List(Effect)) {
-  let made =
-    list.map(reached, fn(entry) {
+  let #(_, made) =
+    list.map_fold(reached, heal_rolls, fn(rolls, entry) {
       case entry.effect.kind {
         spell_plan.HealEffect(heal: row) -> {
+          let #(heal_roll, rolls) = case row, entry.unit_id == caster.unit_id {
+            spell_plan.Heal(..), True -> heal_roll_taken(rolls)
+            _, _ -> #(None, rolls)
+          }
           let #(product, logs) =
             cast_heal.healed_on(
               row:,
@@ -6906,18 +6920,22 @@ fn products_made(
               caster:,
               passed_in:,
               struck:,
+              heal_roll:,
             )
-          #(Reached(..entry, product:), logs)
+          #(rolls, #(Reached(..entry, product:), logs))
         }
         spell_plan.CooldownEffect(modifier: row) -> #(
-          Reached(
-            ..entry,
-            product: CooldownKept(kept: cast_control.cooldown_kept(
-              row:,
-              longer_of_delay_and_duration:,
-            )),
+          rolls,
+          #(
+            Reached(
+              ..entry,
+              product: CooldownKept(kept: cast_control.cooldown_kept(
+                row:,
+                longer_of_delay_and_duration:,
+              )),
+            ),
+            [],
           ),
-          [],
         )
         spell_plan.ProxyEffect(..)
         | spell_plan.GainEffect(..)
@@ -6934,13 +6952,21 @@ fn products_made(
         | spell_plan.UnitStateEffect(..)
         | spell_plan.DelayEffect(..)
         | spell_plan.QuestAdvanceEffect(..)
-        | spell_plan.ChargeGiveEffect(..) -> #(entry, [])
+        | spell_plan.ChargeGiveEffect(..) -> #(rolls, #(entry, []))
       }
     })
   #(
     list.map(made, fn(entry) { entry.0 }),
     list.flat_map(made, fn(entry) { entry.1 }),
   )
+}
+
+/// The next critical roll of a go's heals, and those left.
+fn heal_roll_taken(rolls: List(Float)) -> #(Option(Float), List(Float)) {
+  case rolls {
+    [roll, ..rest] -> #(Some(roll), rest)
+    [] -> #(None, [])
+  }
 }
 
 /// What a go reaches: the effects it reaches (`reached_by`) with what the reach stage made
@@ -6956,6 +6982,7 @@ pub fn aimed_at(
   restricting restricting: List(Restricting),
   target_verdict target_verdict: TargetVerdict,
   rolls rolls: List(Int),
+  heal_rolls heal_rolls: List(Float),
   now_ms now_ms: Int,
 ) -> Aimed {
   let walk =
@@ -6975,6 +7002,7 @@ pub fn aimed_at(
       caster:,
       passed_in: cast_state.passed_in_of(live:),
       struck:,
+      heal_rolls:,
       longer_of_delay_and_duration: live.spell.longer_of_delay_and_duration,
     )
   let rolls = walk.rolls

@@ -336,8 +336,14 @@ pub fn heal_rolled(
   severity severity: Float,
   amount amount: Int,
 ) -> HealRoll {
-  let _ = #(roll, chance, severity)
-  HealRoll(critical: False, amount:)
+  case roll <. chance {
+    True ->
+      HealRoll(
+        critical: True,
+        amount: float.round(int.to_float(amount) *. severity),
+      )
+    False -> HealRoll(critical: False, amount:)
+  }
 }
 
 /// The hit rule: what `offence` does to a unit with `target` vitals, `absorbs` and

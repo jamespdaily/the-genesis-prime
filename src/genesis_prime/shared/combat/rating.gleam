@@ -220,8 +220,32 @@ pub fn critical_of(
   level level: Int,
   properties properties: Properties,
 ) -> Critical {
-  let _ = #(formulas, level, properties)
-  Critical(chance: 0.0, severity: 1.0)
+  Critical(
+    chance: to_fraction(
+      formula: formulas.crit_chance,
+      level:,
+      base: unit_properties.value(
+        properties:,
+        property: unit_properties.base_crit_chance,
+      ),
+      rating: unit_properties.value(
+        properties:,
+        property: unit_properties.crit_chance_rating,
+      ),
+    ),
+    severity: to_fraction(
+      formula: formulas.crit_severity,
+      level:,
+      base: unit_properties.value(
+        properties:,
+        property: unit_properties.critical_hit_severity_multiplier,
+      ),
+      rating: unit_properties.value(
+        properties:,
+        property: unit_properties.crit_severity_rating,
+      ),
+    ),
+  )
 }
 
 /// The formulas the tables' load built.
