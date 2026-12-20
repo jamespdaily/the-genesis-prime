@@ -138,19 +138,24 @@ pub fn samples() -> List(Sample) {
       Unexplained(fact: "Spell4.spellCastStealthChange"),
     ),
     Sample(
-      spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 18),
+      spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 6),
       True,
-      modifier_question(marker: "the passed-in value"),
+      modifier_question(marker: "the weapon"),
     ),
     Sample(
-      spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 3),
+      spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 15),
       True,
-      modifier_question(marker: "an attribute"),
+      modifier_question(marker: "a unit's vital"),
     ),
     Sample(
       spell_plan.ParameterNotRead(1, 2, spell_plan.ModifierRow, 24),
       True,
       Unexplained(fact: "Spell4Effects.effectType.11.change"),
+    ),
+    Sample(
+      spell_plan.ModifierFactorOnZeroMultiplier(1, 2),
+      True,
+      modifier_question(marker: "a multiplier of 0"),
     ),
     Sample(
       spell_plan.ParameterNotRead(1, 2, spell_plan.HealRow, 3),

@@ -87,6 +87,7 @@ fn absorb_row(
     condition: Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }
 
@@ -357,6 +358,7 @@ pub fn the_absorb_amount_reads_the_caster_before_the_gos_own_effects_test() -> N
       condition: Always,
       tag: spend.always,
       armor: None,
+      factor: None,
     )
   let delayed =
     absorb_row(

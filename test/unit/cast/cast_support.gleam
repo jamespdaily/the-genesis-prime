@@ -539,6 +539,7 @@ pub fn standing_spell(spell4_id spell4_id: Int) -> Spell {
       condition: spell_plan.Always,
       tag: spend.always,
       armor: None,
+      factor: None,
     ),
   ])
 }
@@ -2730,6 +2731,7 @@ pub fn falling_row() -> spell_plan.PropertyModifier {
     condition: Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }
 
@@ -2784,6 +2786,7 @@ pub fn interrupt_armor_row(
     condition: spell_plan.Always,
     tag: spend.always,
     armor: Some(spell_plan.InterruptArmor(points:, takes_back:, aim:)),
+    factor: None,
   )
 }
 
@@ -3637,6 +3640,7 @@ pub fn armor_absorb_row(
     condition: spell_plan.Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }
 
@@ -3667,5 +3671,6 @@ pub fn armor_modifier_row(
     condition: spell_plan.Always,
     tag: spend.always,
     armor: None,
+    factor: None,
   )
 }

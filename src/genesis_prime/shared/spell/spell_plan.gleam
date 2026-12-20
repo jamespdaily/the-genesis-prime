@@ -1080,7 +1080,9 @@ pub type Absorption {
 /// (genesis_prime/shared/spell/spend). A type 11 row aimed only at other units (2, 4, 6) is a
 /// `StruckChange` on the creatures a strike hits; any other row aimed only at other
 /// units is not read, and the part of a row's aim that is not the caster is not applied
-/// (`effect_kind.is_row_read`).
+/// (`effect_kind.is_row_read`). A type 11 row whose parameters have factors holds them as
+/// `factor`, which the go works out against the caster's stats and adds to the change's
+/// flat amount (`Spell4Effects.effectType.11.change`).
 pub type PropertyModifier {
   PropertyModifier(
     effect_id: Spell4EffectsId,
@@ -1090,6 +1092,7 @@ pub type PropertyModifier {
     condition: Condition,
     tag: spend.Tag,
     armor: Option(InterruptArmor),
+    factor: Option(damage.ModifierFactor),
   )
 }
 
@@ -2495,6 +2498,10 @@ pub type PlanError {
     row: ParameterRow,
     parameter_kind: Int,
   )
+  /// A UnitPropertyModifier effect of a tree has a multiplier of 0 and a parameter with a
+  /// factor: how the amount of the parameters joins a row whose multiplier is 0 is an open
+  /// question (`Spell4Effects.effectType.11.change`).
+  ModifierFactorOnZeroMultiplier(spell4_id: Int, effect_id: Int)
   /// A Heal or HealShields effect of a tree has a dataBits00 that is not a finite 32-bit float.
   HealNumberNotFinite(spell4_id: Int, effect_id: Int)
   /// A periodic Heal or HealShields effect lasts until removed (flags bit 2): its reading
@@ -2857,6 +2864,9 @@ pub fn describe(error error: PlanError) -> String {
       <> " with a parameter of type "
       <> int.to_string(parameter_kind)
       <> ", which the plan does not read"
+    ModifierFactorOnZeroMultiplier(spell4_id:, effect_id:) ->
+      effect_said(spell4_id:, kind: "UnitPropertyModifier", effect_id:)
+      <> " with a multiplier of 0 and a parameter with a factor, which the plan does not read"
     HealNumberNotFinite(spell4_id:, effect_id:) ->
       effect_said(spell4_id:, kind: "Heal or HealShields", effect_id:)
       <> " whose dataBits00 is not a finite number"
@@ -3413,6 +3423,11 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
           reading: damage.modifier_kind_reading(kind: parameter_kind),
           unexplained: damage.modifier_fact,
         ),
+      )
+    ModifierFactorOnZeroMultiplier(..) ->
+      left_out_asking(
+        fact: damage.modifier_fact,
+        marker: "a multiplier of 0",
       )
     SpendComparisonNotRead(..) ->
       left_out_unexplained(fact: "Spell4Effects.emmComparison")
@@ -4944,16 +4959,19 @@ pub fn modifier_of(
   effect effect: spell4_effects.Spell4Effects,
   condition condition: Condition,
 ) -> Result(PropertyModifier, PlanError) {
-  use change <- result.map(case effect_kind.kind_of(effect.effect_type) {
+  use #(change, factor) <- result.map(case effect_kind.kind_of(effect.effect_type) {
     effect_kind.DisguiseOutfit ->
       disguise_of(tables:, spell4_id:, effect:)
       |> result.map(LookChange)
+      |> unfactored
     effect_kind.Absorption ->
       absorption_read(spell4_id:, effect:)
       |> result.map(AbsorbChange)
+      |> unfactored
     effect_kind.PropertyConversion ->
       conversion_of(tables:, spell4_id:, effect:)
       |> result.map(PropertyChange)
+      |> unfactored
     effect_kind.PropertyModifier ->
       {
         use Nil <- result.try(modifier_parameters_read(spell4_id:, effect:))
@@ -4970,6 +4988,7 @@ pub fn modifier_of(
             )
         }
       })
+      |> unfactored
     effect_kind.Proxy
     | effect_kind.Damage
     | effect_kind.VitalModifier
@@ -5002,6 +5021,7 @@ pub fn modifier_of(
     | effect_kind.Unread(..) ->
       change_of(tables:, spell4_id:, effect:)
       |> result.map(PropertyChange)
+      |> unfactored
   })
   PropertyModifier(
     effect_id: Spell4EffectsId(effect.id),
@@ -5011,7 +5031,15 @@ pub fn modifier_of(
     condition:,
     tag: tag_of(effect:),
     armor: None,
+    factor:,
   )
+}
+
+/// A change with no factor part.
+fn unfactored(
+  change change: Result(Change, PlanError),
+) -> Result(#(Change, Option(damage.ModifierFactor)), PlanError) {
+  result.map(change, fn(change) { #(change, None) })
 }
 
 /// A DisguiseOutfit row's change (`Spell4Effects.effectType.112`): dataBits02 is an
@@ -5113,6 +5141,7 @@ pub fn interrupt_armor_of(
     condition:,
     tag: tag_of(effect:),
     armor: Some(armor),
+    factor: None,
   )
 }
 

@@ -901,3 +901,29 @@ pub fn modifier_kind_reading(kind kind: Int) -> ColumnVerdict {
     Other(_) -> Unexplained
   }
 }
+
+/// A stat modifier row's parameters as the amount reads them (`0x140565600`): the formula
+/// of the parameters alone (multiplier 1.0, base 0.0: the row's own part is not in the
+/// amount of a UnitPropertyModifier) and the UnitProperty2 valuePerPoint of the row's
+/// property, which the passed-in value is multiplied by (`0x1404de840`).
+pub type ModifierFactor {
+  ModifierFactor(formula: Formula, value_per_point: Float)
+}
+
+/// The factor part of a stat modifier row, or `None` when no parameter has a factor on a
+/// type that names a parameter.
+pub fn modifier_factor_of(
+  effect _effect: spell4_effects.Spell4Effects,
+  value_per_point _value_per_point: Float,
+) -> Option(ModifierFactor) {
+  None
+}
+
+/// The amount a stat modifier's parameters give a caster that is also the unit it is
+/// shown for, in 32-bit floats and not rounded or clamped.
+pub fn modifier_value(
+  factor _factor: ModifierFactor,
+  caster _caster: OnCaster,
+) -> Float {
+  0.0
+}

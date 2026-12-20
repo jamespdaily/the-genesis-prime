@@ -147,6 +147,7 @@ pub fn an_absorption_row_aimed_at_the_caster_is_read_with_its_formula_mask_and_t
         condition: Always,
         tag: spend.EqualTo(value: 0),
         armor: None,
+        factor: None,
       ),
     ]
     as "row 178144: kinds 12 and 13 x 2.531, dataBits00 1.0, dataBits01 0.0, mask 7, 5000 ms, phase 1"
