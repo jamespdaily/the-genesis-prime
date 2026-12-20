@@ -15,7 +15,7 @@ import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
   AskPresence, Change, Event, SentByChat, SentByFriend, Strike, TellBroadcast,
   TellChat, TellClaimChair, TellCreature, TellFriend, TellLanding,
-  TellLifeChanged, TellMove, TellMoved, TellReady, TellReleaseChair,
+  TellLifeChanged, TellMap, TellMove, TellMoved, TellReady, TellReleaseChair,
   TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
   TellVisibilityChanged,
 }
@@ -44,6 +44,7 @@ pub fn kind_of(request request: Request) -> RequestKind {
     AskGame(AskMap(..))
     | AskGame(AskMapRun(..))
     | AskGame(AskPresence(..))
+    | AskGame(TellMap(..))
     | AskGame(TellMove(..))
     | AskGame(TellMoved(..))
     | AskGame(TellReady(..))

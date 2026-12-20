@@ -2050,6 +2050,7 @@ pub fn mapped_logging(
     AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
+    | connection_exchange.AskGame(exchange.TellMap(..))
     | AskGame(TellMoved(..))
     | connection_exchange.AskGame(exchange.TellReady(..))
     | connection_exchange.AskGame(exchange.TellStealthChanged(..))

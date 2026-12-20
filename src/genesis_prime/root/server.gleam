@@ -186,8 +186,8 @@ import genesis_prime/unit/exchange.{
   SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentBySessions,
   SentByTarget, SentToCharacter, SentToLink, TellBroadcast, TellChat,
   TellClaimChair, TellCreature, TellFriend, TellLanding, TellLifeChanged,
-  TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased, TellSay,
-  TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
+  TellMap, TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased,
+  TellSay, TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -498,7 +498,8 @@ pub fn directory(settings: Settings) -> Directory {
         reply(FromGame(FromPresence(online:)))
         Ok(service.ToService(pid: process.self()))
       }
-      AskGame(TellMoved(..))
+      AskGame(TellMap(..))
+      | AskGame(TellMoved(..))
       | AskGame(TellReady(..))
       | AskGame(TellStealthChanged(..))
       | AskGame(TellLifeChanged(..))

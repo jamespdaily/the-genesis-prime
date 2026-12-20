@@ -58,6 +58,11 @@ pub type GameAsk {
   /// (genesis_prime/platform/socket/registry `find_named`): the character's lookup of another
   /// character's online state. The directory answers it at once, with no process asked.
   AskPresence(folded_name: String)
+  /// What a `Tell` effect sends the run of a map: one of the map's tells (genesis_prime/map/message
+  /// `Told`), which holds no join, leave, summon or look, so no ask can be built from it. The map
+  /// admits it by its own checks and relays it in the order the unit told it. Never asked: the
+  /// directory answers an ask of it as no process running.
+  TellMap(told: map_message.Told)
   /// What a `Tell` effect sends the run of a map (genesis_prime/platform/step/step): that the
   /// player of the unit `unit` moved to `place`, the connection's move `seq`
   /// (genesis_prime/map/map `Moved`), for the map to decide who sees whom

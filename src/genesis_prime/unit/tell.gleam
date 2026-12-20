@@ -12,8 +12,8 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
   type Request, AskMap, AskMapRun, AskPresence, TellBroadcast, TellChat,
   TellClaimChair, TellCreature, TellFriend, TellLanding, TellLifeChanged,
-  TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased, TellSay,
-  TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
+  TellMap, TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased,
+  TellSay, TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
 }
 import genesis_prime/unit/state as unit_state
 
@@ -63,12 +63,19 @@ pub fn creature(
   ))
 }
 
+/// The request that tells the run of the unit's map `told`: the one way a unit's tell to the
+/// map becomes a request (genesis_prime/unit/out `TellMap`).
+pub fn to_the_map(told told: map_message.Told) -> Request {
+  AskGame(TellMap(told:))
+}
+
 /// The tell a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
 /// no tell of a map: an ask, or a tell to a connection.
 pub fn told_to_the_map(
   request request: Request,
 ) -> Result(map_message.Told, Nil) {
   case request {
+    AskGame(TellMap(told:)) -> Ok(told)
     AskGame(TellMoved(unit:, place:, seq:)) ->
       Ok(map_message.Moved(unit:, place:, seq:))
     AskGame(TellReady(unit:, seq:)) -> Ok(map_message.Ready(unit:, seq:))
