@@ -579,7 +579,7 @@ fn mail_of_the_creature_as(
         Ok(order_explorer.Mail(
           to: MapProcess,
           from: sender,
-          input: ToMap(OwnEvent(Told(told))),
+          input: ToMap(OwnEvent(Told(map_message.Tells(told)))),
           name: prefix <> map_message_name(told),
         ))
       }
@@ -669,38 +669,34 @@ fn creature_message_name(message: creature.Message) -> String {
   }
 }
 
-fn map_message_name(message: map_message.Message) -> String {
-  case message {
-    map_message.Tells(map_message.Snapshot(by:, ..)) ->
+fn map_message_name(told: map_message.Told) -> String {
+  case told {
+    map_message.Snapshot(by:, ..) ->
       "Snapshot for " <> int.to_string(unit_address.rank(address: by))
-    map_message.Tells(map_message.Broadcast(..)) -> "Broadcast"
-    map_message.Tells(map_message.Relay(
+    map_message.Broadcast(..) -> "Broadcast"
+    map_message.Relay(
       payload: map_message.Fight(told: strike_tell.Threatened(..)),
       ..,
-    )) -> "Relay Threatened"
-    map_message.Tells(map_message.Relay(
+    ) -> "Relay Threatened"
+    map_message.Relay(
       payload: map_message.Fight(told: strike_tell.Released(..)),
       ..,
-    )) -> "Relay Released"
-    map_message.Tells(map_message.Relay(..)) -> "Relay"
-    map_message.Tells(map_message.Expired(..)) -> "Expired"
-    map_message.Join(..)
-    | map_message.Leave(..)
-    | map_message.Tells(map_message.Moved(..))
-    | map_message.Tells(map_message.Ready(..))
-    | map_message.Tells(map_message.StealthChanged(..))
-    | map_message.Tells(map_message.LifeChanged(..))
-    | map_message.Tells(map_message.VisibilityChanged(..))
-    | map_message.Tells(map_message.Released(..))
-    | map_message.Tells(map_message.ClaimChair(..))
-    | map_message.Tells(map_message.ReleaseChair(..))
-    | map_message.Summon(..)
-    | map_message.Tells(map_message.TellCreature(..))
-    | map_message.Tells(map_message.PlayerSnapshot(..))
-    | map_message.Tells(map_message.PlayerBroadcast(..))
-    | map_message.Tells(map_message.TellLanding(..))
-    | map_message.Tells(map_message.Say(..))
-    | map_message.Look -> "another tell"
+    ) -> "Relay Released"
+    map_message.Relay(..) -> "Relay"
+    map_message.Expired(..) -> "Expired"
+    map_message.Moved(..)
+    | map_message.Ready(..)
+    | map_message.StealthChanged(..)
+    | map_message.LifeChanged(..)
+    | map_message.VisibilityChanged(..)
+    | map_message.Released(..)
+    | map_message.ClaimChair(..)
+    | map_message.ReleaseChair(..)
+    | map_message.TellCreature(..)
+    | map_message.PlayerSnapshot(..)
+    | map_message.PlayerBroadcast(..)
+    | map_message.TellLanding(..)
+    | map_message.Say(..) -> "another tell"
   }
 }
 

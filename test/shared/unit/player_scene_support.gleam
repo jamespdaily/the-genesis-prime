@@ -646,7 +646,7 @@ fn tells_of_the_connection(
           order_explorer.Mail(
             to: MapProcess,
             from: FromConnection(connection),
-            input: ToMap(OwnEvent(Told(message:))),
+            input: ToMap(OwnEvent(Told(message: map_message.Tells(message)))),
             name: "tell of "
               <> int_name(connection)
               <> " to the map: "

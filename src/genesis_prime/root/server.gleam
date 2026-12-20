@@ -641,8 +641,8 @@ pub fn tell_the_run(
   request request: Request,
 ) -> Nil {
   case unit_tell.told_to_the_map(request:) {
-    Ok(message) -> {
-      let _sent = service.tell_subject(subject, message)
+    Ok(told) -> {
+      let _sent = service.tell_subject(subject, map_message.Tells(told:))
       Nil
     }
     Error(Nil) ->
@@ -1291,8 +1291,11 @@ fn unit_reach(
       case outgoing, to {
         unit_mail.ToUnit(move:), step.Unit(address:) ->
           unit_told_by_move(units: world.units, address:, move:)
-        unit_mail.ToMap(message:), step.Map(..) -> {
-          group_registry.deliver_to(start.run, TellCall(message:))
+        unit_mail.ToMap(told:), step.Map(..) -> {
+          group_registry.deliver_to(
+            start.run,
+            TellCall(message: map_message.Tells(told:)),
+          )
           Ok(Nil)
         }
         unit_mail.ToLink(..), step.Connection(..)
@@ -1431,7 +1434,11 @@ fn creature_reach(
         ->
           Ok(group_registry.deliver_to(
             pid: start.run,
-            message: TellCall(message: creature.told_to_map(outgoing: news)),
+            message: TellCall(
+              message: map_message.Tells(told: creature.told_to_map(
+                outgoing: news,
+              )),
+            ),
           ))
         step.Sessions
         | step.HandOff

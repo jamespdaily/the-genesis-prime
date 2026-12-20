@@ -755,9 +755,7 @@ fn the_sprint_start_reaches_the_map(
 ) -> Nil {
   list.each([1, 2, 3], fn(_) {
     let #(_, told) = process.receive_forever(sink)
-    let assert mail.ToMap(message: map_message.Tells(
-      map_message.PlayerBroadcast(..),
-    )) = told
+    let assert mail.ToMap(told: map_message.PlayerBroadcast(..)) = told
       as "the unit's own sprint cast follows the burst, told to the map"
     Nil
   })
@@ -981,40 +979,34 @@ pub fn a_unit_that_has_not_begun_runs_the_settled_leaves_and_holds_their_writes_
   let address = launch().placement.address
   assert list.filter_map(sends(effects:), fn(sent) {
       case sent.1 {
-        mail.ToMap(message:) -> Ok(message)
+        mail.ToMap(told:) -> Ok(told)
         mail.ToLink(..) | mail.ToCharacter(..) | mail.ToUnit(..) -> Error(Nil)
       }
     })
     == [
-      map_message.Tells(map_message.Released(unit_id: 3)),
-      map_message.Tells(map_message.PlayerBroadcast(
+      map_message.Released(unit_id: 3),
+      map_message.PlayerBroadcast(
         from: address,
         news: unit_news.PeerNews(
           unit_id: entering.unit_id,
           news: unit_news.CastFinished(cast_id: buff),
         ),
-      )),
-      map_message.Tells(map_message.PlayerBroadcast(
+      ),
+      map_message.PlayerBroadcast(
         from: address,
         news: unit_news.PeerNews(
           unit_id: entering.unit_id,
           news: unit_news.Stealth(stealthed: False),
         ),
-      )),
-      map_message.Tells(map_message.StealthChanged(
-        unit: address,
-        stealthed: False,
-      )),
-      map_message.Tells(map_message.TellCreature(
+      ),
+      map_message.StealthChanged(unit: address, stealthed: False),
+      map_message.TellCreature(
         from: address,
         unit_id: unit_take_support.creature_told_of_the_cast,
         life: 1,
         payload: map_message.CastViewEnds(cast_id: buff),
-      )),
-      map_message.Tells(map_message.VisibilityChanged(
-        unit: address,
-        hidden: set.new(),
-      )),
+      ),
+      map_message.VisibilityChanged(unit: address, hidden: set.new()),
     ]
     as "the input's own tell, then what ending the cast tells the viewers and the map (the cast finished, the stealth left), then the creature told the view ended, then the sight rechecked"
   assert list.all(sends(effects:), fn(sent) {

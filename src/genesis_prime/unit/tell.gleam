@@ -63,52 +63,35 @@ pub fn creature(
   ))
 }
 
-/// The message a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
+/// The tell a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
 /// no tell of a map: an ask, or a tell to a connection.
 pub fn told_to_the_map(
   request request: Request,
-) -> Result(map_message.Message, Nil) {
+) -> Result(map_message.Told, Nil) {
   case request {
     AskGame(TellMoved(unit:, place:, seq:)) ->
-      Ok(map_message.Tells(map_message.Moved(unit:, place:, seq:)))
-    AskGame(TellReady(unit:, seq:)) ->
-      Ok(map_message.Tells(map_message.Ready(unit:, seq:)))
+      Ok(map_message.Moved(unit:, place:, seq:))
+    AskGame(TellReady(unit:, seq:)) -> Ok(map_message.Ready(unit:, seq:))
     AskGame(TellStealthChanged(unit:, stealthed:)) ->
-      Ok(map_message.Tells(map_message.StealthChanged(unit:, stealthed:)))
+      Ok(map_message.StealthChanged(unit:, stealthed:))
     AskGame(TellVisibilityChanged(unit:, hidden:)) ->
-      Ok(map_message.Tells(map_message.VisibilityChanged(unit:, hidden:)))
+      Ok(map_message.VisibilityChanged(unit:, hidden:))
     AskGame(TellLifeChanged(unit:, alive:)) ->
-      Ok(map_message.Tells(map_message.LifeChanged(unit:, alive:)))
-    AskGame(TellReleased(unit_id:)) ->
-      Ok(map_message.Tells(map_message.Released(unit_id:)))
+      Ok(map_message.LifeChanged(unit:, alive:))
+    AskGame(TellReleased(unit_id:)) -> Ok(map_message.Released(unit_id:))
     AskGame(TellClaimChair(unit:, chair_unit_id:)) ->
-      Ok(map_message.Tells(map_message.ClaimChair(unit:, chair_unit_id:)))
+      Ok(map_message.ClaimChair(unit:, chair_unit_id:))
     AskGame(TellReleaseChair(unit:, chair_unit_id:)) ->
-      Ok(map_message.Tells(map_message.ReleaseChair(unit:, chair_unit_id:)))
+      Ok(map_message.ReleaseChair(unit:, chair_unit_id:))
     AskGame(TellCreature(from:, unit_id:, life:, payload:)) ->
-      Ok(
-        map_message.Tells(map_message.TellCreature(
-          from:,
-          unit_id:,
-          life:,
-          payload:,
-        )),
-      )
+      Ok(map_message.TellCreature(from:, unit_id:, life:, payload:))
     AskGame(TellBroadcast(unit:, news:)) ->
-      Ok(map_message.Tells(map_message.PlayerBroadcast(from: unit, news:)))
+      Ok(map_message.PlayerBroadcast(from: unit, news:))
     AskGame(TellSnapshot(unit:, viewer:, generation:, burst:)) ->
-      Ok(
-        map_message.Tells(map_message.PlayerSnapshot(
-          by: unit,
-          viewer:,
-          generation:,
-          burst:,
-        )),
-      )
+      Ok(map_message.PlayerSnapshot(by: unit, viewer:, generation:, burst:))
     AskGame(TellLanding(unit:, to:, landing:)) ->
-      Ok(map_message.Tells(map_message.TellLanding(from: unit, to:, landing:)))
-    AskGame(TellSay(unit:, said:)) ->
-      Ok(map_message.Tells(map_message.Say(from: unit, said:)))
+      Ok(map_message.TellLanding(from: unit, to:, landing:))
+    AskGame(TellSay(unit:, said:)) -> Ok(map_message.Say(from: unit, said:))
     AskGame(TellMove(..))
     | AskGame(TellChat(..))
     | AskGame(TellFriend(..))

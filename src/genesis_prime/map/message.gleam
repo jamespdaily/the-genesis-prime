@@ -255,7 +255,7 @@ pub type Told {
   ReleaseChair(unit: UnitAddress, chair_unit_id: Int)
 }
 
-/// What a connection asks or tells a map: the four asks, each answered, and `Tell`.
+/// What a connection asks or tells a map: the four asks, each answered, and `Tells`.
 pub type Message {
   /// Put the character in the map as the connection's player, placed at
   /// `place`, the bounded place the client is told, as one unit the map issues an address

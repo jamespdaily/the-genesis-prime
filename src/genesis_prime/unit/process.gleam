@@ -492,10 +492,10 @@ fn effect_of(
     ]
     out.TellMap(request:) ->
       case unit_tell.told_to_the_map(request:) {
-        Ok(message) -> [
+        Ok(told) -> [
           OwnEffect(Send(
             to: step.Map(map: unit.map, incarnation: unit.incarnation),
-            message: mail.ToMap(message:),
+            message: mail.ToMap(told:),
           )),
         ]
         Error(Nil) -> [

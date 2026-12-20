@@ -812,9 +812,9 @@ import genesis_prime/map/message.{
   PlayerLook, PlayerSnapshot, PlayerUnseen, Ready, Relay, Relayed, ReleaseChair,
   Released, Retire, Say, Seen, SeenBy, Snapshot, SpawnFailed, SpawnLive,
   SpawnLook, SpawnReleasing, SpawnRespawning, SpawnRetiring,
-  SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon, Summoned, Tells,
-  ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
-  VisibilityChanged, Withdrew,
+  SpawnWaitingForRestart, StartsUnit, StealthChanged, Summon, Summoned,
+  TellCreature, TellLanding, Tells, ToldCreature, UnitFailedToStart, UnitUnseen,
+  Unseen, UnseenBy, VisibilityChanged, Withdrew,
 } as map_message
 import genesis_prime/map/relay
 import genesis_prime/platform/address/generation.{type Generation}
@@ -1251,7 +1251,35 @@ fn told_by(
   told told: Told,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  panic as "a tell is not yet taken by its handler"
+  case told {
+    Moved(unit:, place:, seq:) -> moved(state:, unit:, place:, seq:, now_ms:)
+    Ready(unit:, seq:) -> ready(state:, unit:, seq:)
+    StealthChanged(unit:, stealthed:) ->
+      stealth_changed(state:, unit:, stealthed:)
+    LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:)
+    VisibilityChanged(unit:, hidden:) ->
+      visibility_changed(state:, unit:, hidden:, now_ms:)
+    Released(unit_id:) -> released(state:, unit_id:, now_ms:)
+    ClaimChair(unit:, chair_unit_id:) ->
+      chair_claimed(state:, unit:, chair_unit_id:)
+    ReleaseChair(unit:, chair_unit_id:) ->
+      chair_released(state:, unit:, chair_unit_id:)
+    Snapshot(unit_id:, life:, by:, generation:, burst:) ->
+      snapshot_taken(state:, unit_id:, life:, by:, generation:, burst:)
+    Broadcast(unit_id:, life:, news:) ->
+      broadcast(state:, unit_id:, life:, news:)
+    Relay(unit_id:, life:, to:, payload:) ->
+      relayed(state:, unit_id:, life:, to:, payload:)
+    Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
+    TellCreature(from:, unit_id:, life:, payload:) ->
+      told_creature(state:, from:, unit_id:, life:, payload:)
+    PlayerSnapshot(by:, viewer:, generation:, burst:) ->
+      player_snapshot_taken(state:, by:, viewer:, generation:, burst:)
+    PlayerBroadcast(from:, news:) -> player_broadcast(state:, from:, news:)
+    TellLanding(from:, to:, landing:) ->
+      landing_told(state:, from:, to:, landing:)
+    Say(from:, said:) -> line_said(state:, from:, said:)
+  }
 }
 
 /// A look: the map and the run it is, each player at the place its last move gave it, in the
