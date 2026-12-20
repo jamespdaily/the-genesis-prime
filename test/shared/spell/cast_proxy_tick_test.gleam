@@ -697,10 +697,21 @@ pub fn a_child_that_holds_its_own_periodic_proxy_ticks_on_its_own_cast_test() ->
       )
     support.times_of(starts: support.starts_of(steps:, spell4_id: 71_373))
   }
-  assert first_ticks(lasting.Stack(group_id: 1, cap: 10))
+  assert first_ticks(lasting.Stack(
+      group_id: 1,
+      cap: 10,
+      kind: lasting.PerCaster,
+      priority: 100,
+    ))
     == [3500, 4500, 4500, 5500, 5500, 5500, 6500, 6500, 7500]
     as "children start at 2000, 3000 and 4000 and each ticks at 1500, 2500 and 3500 ms after its start: one child ticks once at 3500, two at 4500 and 5500, and so on, each on its own cast"
-  assert first_ticks(lasting.Stack(group_id: 1, cap: 1)) == [5500, 6500, 7500]
+  assert first_ticks(lasting.Stack(
+      group_id: 1,
+      cap: 1,
+      kind: lasting.PerCaster,
+      priority: 100,
+    ))
+    == [5500, 6500, 7500]
     as "at a cap of one each new child pushes the one before off the caster before its first tick: only the last child's ticks come, the others' cancelled with their nodes"
 }
 
@@ -1095,7 +1106,12 @@ pub fn each_stack_of_a_child_that_holds_an_open_proxy_keeps_one_tick_timer_and_t
         spell4_id: child_spell4_id,
         base: child_spell4_id,
       ),
-      stack: lasting.Stack(group_id: 1916, cap: 100),
+      stack: lasting.Stack(
+        group_id: 1916,
+        cap: 100,
+        kind: lasting.PerCaster,
+        priority: 100,
+      ),
     )
   let plans =
     support.plans_of([

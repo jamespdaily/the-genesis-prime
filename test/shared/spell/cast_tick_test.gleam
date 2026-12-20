@@ -2387,7 +2387,7 @@ fn child_times(run run: Run) -> List(Int) {
 }
 
 fn lasting_stack_of_one() -> lasting.Stack {
-  lasting.Stack(group_id: 1, cap: 1)
+  lasting.Stack(group_id: 1, cap: 1, kind: lasting.PerCaster, priority: 100)
 }
 
 fn cast_result_failed_id() -> Int {

@@ -331,8 +331,14 @@ pub fn a_spell_reads_its_spell_groups_and_its_stack_group_and_cap_test() -> Nil 
   assert spell.groups
     == [6, 8, 19, 21, 23, 26, 94, 47, 235, 179, 237, 246, 333, 337, 609]
     as "Spell4 32893 names Spell4GroupList 321, whose non-zero groups these are in column order"
-  assert spell.stack == Stack(group_id: 2, cap: 0)
-    as "Spell4 32893 names Spell4StackGroup 2, whose stackCap is 0"
+  assert spell.stack
+    == Stack(
+      group_id: 2,
+      cap: 0,
+      kind: lasting.OtherStackType(type_enum: 4),
+      priority: 100,
+    )
+    as "Spell4 32893 names Spell4StackGroup 2, whose stackCap is 0 and stackTypeEnum 4, and holds stackPriority 100"
 }
 
 pub fn a_spell_with_no_group_or_stack_row_ids_holds_none_test() -> Nil {
@@ -345,7 +351,9 @@ pub fn a_spell_with_no_group_or_stack_row_ids_holds_none_test() -> Nil {
       ]),
     )
   assert spell.groups == []
-  assert spell.stack == Stack(group_id: 0, cap: 0)
+  assert spell.stack
+    == Stack(group_id: 0, cap: 0, kind: lasting.PerCaster, priority: 100)
+    as "no group: cap 0, per caster; Spell4 32893's stackPriority is 100"
 }
 
 pub fn a_stack_group_the_tables_lack_fails_the_load_naming_it_test() -> Nil {
@@ -401,8 +409,9 @@ pub fn power_charge_holds_its_fluff_and_80383_removes_3_stacks_of_it_test() -> N
       ),
     ]
     as "Spell4Effects 96819: type 17, targetFlags 1, flags 2 (trace §4)"
-  assert power_charge.stack == Stack(group_id: 1450, cap: 2)
-    as "Spell4 42569 names stack group 1450, whose stackCap is 2 (Spell4StackGroup.stackCap)"
+  assert power_charge.stack
+    == Stack(group_id: 1450, cap: 2, kind: lasting.PerCaster, priority: 100)
+    as "Spell4 42569 names stack group 1450 (stackCap 2, stackTypeEnum 1) and holds stackPriority 100"
   let assert Ok(actuator_build) =
     list.find(tree, fn(spell) { spell.spell4_id == Spell4Id(80_383) })
     as "80383 is in Discharge's tree"
@@ -422,8 +431,14 @@ pub fn power_charge_holds_its_fluff_and_80383_removes_3_stacks_of_it_test() -> N
       ),
     ]
     as "Spell4Effects 212836: type 80, Spell4 42569, 3 stacks, aimed at the caster"
-  assert actuator_build.stack == Stack(group_id: 2, cap: 0)
-    as "Spell4 80383 is in stack group 2, cap 0"
+  assert actuator_build.stack
+    == Stack(
+      group_id: 2,
+      cap: 0,
+      kind: lasting.OtherStackType(type_enum: 4),
+      priority: 300,
+    )
+    as "Spell4 80383 names stack group 2 (cap 0, type 4) and holds stackPriority 300"
   Nil
 }
 
