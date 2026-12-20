@@ -412,6 +412,14 @@ fn payload_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Payload",
+      variants: ["PushedOff"],
+      cover: Owner(
+        "shared/spell/cast_modifier_test.a_push_off_that_comes_before_the_round_closes_never_makes_the_node_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Payload",
       variants: ["Fight"],
       cover: Owner(
         "map/map_relay_test.a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test",

@@ -188,11 +188,11 @@ pub fn a_second_join_unsees_each_creature_the_first_unit_saw_and_sees_those_in_s
     as "the new sight awaits the creature's snapshot"
 }
 
-pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> Nil {
-  use <- owned_test.run(5000)
-  // Addresses issued in join order: 1 is connection 1 (sees the creature), 2 the first join
-  // of connection 2 (ended when it joined again), 3 connection 3 (left), 4 the second join
-  // of connection 2 (in the map, out of the creature's sight, in its stay 2).
+/// The map of the relay tests. Addresses issued in join order: 1 is connection 1 (sees the
+/// creature), 2 the first join of connection 2 (ended when it joined again), 3 connection 3
+/// (left), 4 the second join of connection 2 (in the map, out of the creature's sight, in its
+/// stay 2). With the spawn 1's creature and its life.
+fn relay_world() -> #(State, Int, Int) {
   let state =
     spawns.started_with_spawns(spawns: [
       spawn_support.battle_beast(number: 1, x: 0.0),
@@ -213,29 +213,17 @@ pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> N
       hidden: set.new(),
     )
   let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
-  let payloads = [
-    #(
-      "Struck",
-      map_message.Struck(answered: Answered(
-        key: Key(cast_id: 1, occasion: strike_tell.AtGo(phase: 0), unit_id:),
-        outcome: Refused(why: strike_tell.Dead),
-      )),
-    ),
-    #(
-      "KillCredit",
-      map_message.KillCredit(credit: Credit(
-        unit_id:,
-        creature_id: Creature2Id(73_464),
-        faction_id: Faction2Id(1),
-        level: 1,
-        place: place_support.live_character_place(),
-        corpse_for_ms: 60_000,
-      )),
-    ),
-    #("Attacks", map_message.Fight(told: Attacks(tell: a_strike(unit_id:)))),
-    #("Threatened", map_message.Fight(told: Threatened(unit_id:, life:))),
-    #("Released", map_message.Fight(told: Released(unit_id:))),
-  ]
+  #(state, unit_id, life)
+}
+
+/// Each payload relayed by the creature to each kind of address: delivered to a unit of the
+/// run whatever the player sees, dropped for an address that ended, left or was never issued.
+fn each_relay_checked(
+  state state: State,
+  unit_id unit_id: Int,
+  life life: Int,
+  payloads payloads: List(#(String, map_message.Payload)),
+) -> Nil {
   // The address the relay names, the number of the address it is sent to, and whether it is
   // delivered.
   let destinations = [
@@ -318,6 +306,50 @@ pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> N
         as "the function the step admits a relay by agrees"
     })
   })
+}
+
+pub fn a_pushed_off_tell_reaches_the_casters_unit_through_the_map_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The creature's tell that a caster's casts were replaced goes the way a `Struck` goes
+  // (`map.admitted`): delivered to a unit of the run, dropped for one that ended.
+  let #(state, unit_id, life) = relay_world()
+  each_relay_checked(state:, unit_id:, life:, payloads: [
+    #(
+      "PushedOff",
+      map_message.PushedOff(
+        pushed: strike_tell.Pushed(unit_id:, life:, cast_ids: [4, 7]),
+      ),
+    ),
+  ])
+}
+
+pub fn a_relay_from_an_address_that_ended_is_not_admitted_by_the_map_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, unit_id, life) = relay_world()
+  let payloads = [
+    #(
+      "Struck",
+      map_message.Struck(answered: Answered(
+        key: Key(cast_id: 1, occasion: strike_tell.AtGo(phase: 0), unit_id:),
+        outcome: Refused(why: strike_tell.Dead),
+      )),
+    ),
+    #(
+      "KillCredit",
+      map_message.KillCredit(credit: Credit(
+        unit_id:,
+        creature_id: Creature2Id(73_464),
+        faction_id: Faction2Id(1),
+        level: 1,
+        place: place_support.live_character_place(),
+        corpse_for_ms: 60_000,
+      )),
+    ),
+    #("Attacks", map_message.Fight(told: Attacks(tell: a_strike(unit_id:)))),
+    #("Threatened", map_message.Fight(told: Threatened(unit_id:, life:))),
+    #("Released", map_message.Fight(told: Released(unit_id:))),
+  ]
+  each_relay_checked(state:, unit_id:, life:, payloads:)
   // A snapshot of the sight connection 1 holds, named by each address.
   let news = health_news(unit_id:, health: 52)
   let generation = spawns.generation_of(state:, spawn: 1, connection: 1)

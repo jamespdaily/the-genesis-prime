@@ -1217,6 +1217,44 @@ pub fn cast_at_cap_replaces_oldest_and_refreshes_test() -> Nil {
     )
     == Refreshes(pushed_off: [held(1, 100), held(2, 200)])
     as "three casts under a cap of 2 leave room for one: the two oldest are taken off, oldest first"
+  // The rows of the per-caster rule this table replaced, kept as verdict rows: a copy at a cap
+  // of 2 takes the oldest of two off; a copy under the cap takes none; the group's other
+  // spells count with it; a cast of another group takes nothing.
+  let pair = fn(cast_id, started, spell) {
+    caster_cast(caster: 1, cast_id:, started:, spell:, stack: two)
+  }
+  assert verdict(
+      casts: [pair(20, 200, 42_569), pair(10, 100, 42_569)],
+      caster: 1,
+      spell: 42_569,
+      stack: two,
+    )
+    == Refreshes(pushed_off: [pair(10, 100, 42_569)])
+    as "a third copy of a cap 2 group takes the oldest off"
+  assert verdict(
+      casts: [pair(10, 100, 42_569)],
+      caster: 1,
+      spell: 42_569,
+      stack: two,
+    )
+    == Lands
+    as "a cast below the cap pushes nothing off"
+  assert verdict(
+      casts: [pair(10, 100, 1), pair(20, 200, 2)],
+      caster: 1,
+      spell: 3,
+      stack: two,
+    )
+    == Refreshes(pushed_off: [pair(10, 100, 1)])
+    as "the group counts the casts of its other spells too"
+  assert verdict(
+      casts: [pair(10, 100, 42_569), pair(20, 200, 42_569)],
+      caster: 1,
+      spell: 5,
+      stack: Stack(group_id: 77, cap: 2, kind: PerCaster, priority: 100),
+    )
+    == Lands
+    as "another group's casts are not pushed off"
 }
 
 pub fn lower_priority_is_refused_with_148_test() -> Nil {

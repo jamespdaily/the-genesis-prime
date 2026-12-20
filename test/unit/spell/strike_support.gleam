@@ -246,6 +246,19 @@ pub fn rounds_closed(
   })
 }
 
+/// The rounds that closed with a go, each as the creatures whose node the go does not make
+/// (`Went.node_left_out`, by unit id) and the creatures whose entry the creature may hold
+/// (`Went.stack_lodged`, as unit id and life).
+pub fn rounds_closed_stacks(
+  effects effects: List(strike.Effect),
+) -> List(#(dict.Dict(Int, strike_tell.NodeLeftOut), List(#(Int, Int)))) {
+  list.map(only(effects:, kinds: [RoundClosed]), fn(effect) {
+    let assert strike.Went(node_left_out:, stack_lodged:, ..) = effect
+      as "only the closed rounds were kept"
+    #(node_left_out, stack_lodged)
+  })
+}
+
 /// The rounds that closed with a tick, each as the tick asked and the unit it struck.
 pub fn ticks_closed(
   effects effects: List(strike.Effect),

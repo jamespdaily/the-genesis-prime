@@ -4,10 +4,11 @@
 //// (`Spell4StackGroup.stackCap`, `Spell4StackGroup.stackTypeEnum`,
 //// `Spell4StackGroup.server_rule`).
 
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/spell4_stack_group
 import genesis_prime/shared/spell/lasting.{
-  type CasterCast, CasterCast, Lands, Refreshes, StackedCast,
+  type CasterCast, CasterCast, Lands, Refreshes, Refused, StackedCast,
 }
 import gleam/int
 import gleam/list
@@ -120,5 +121,39 @@ pub fn every_real_group_gets_a_verdict_test() -> Nil {
           as { group <> ": another caster's cast of the spell lands" }
       }
     }
+    // A holder of higher priority refuses the group's cast wherever it counts: the caster's
+    // own holder with 149 and, in a type 0 group at a cap, another caster's holder with 148;
+    // a group that counts only each caster's own casts lands another caster's.
+    let strong =
+      lasting.stack_of_group(
+        group_id: row.id,
+        cap: row.stack_cap,
+        type_enum: row.stack_type_enum,
+        priority: 200,
+      )
+    let held = casts_of(caster: 1, stack: strong, spell:, count: 1)
+    assert lasting.stack_verdict(
+        casts: held,
+        caster: 1,
+        spell4_id: Spell4Id(spell),
+        stack:,
+      )
+      == Refused(result: cast_result.StackingCasterHasMorePowerfulSpells)
+      as { group <> ": a stronger cast of the caster's own refuses with 149" }
+    assert lasting.stack_verdict(
+        casts: held,
+        caster: 2,
+        spell4_id: Spell4Id(spell),
+        stack:,
+      )
+      == case stack.kind, row.stack_cap >= 1 {
+        lasting.SharedByCasters, True ->
+          Refused(result: cast_result.StackingTargetHasMorePowerfulSpells)
+        _, _ -> Lands
+      }
+      as {
+        group
+        <> ": another caster's stronger cast refuses only in a capped type 0 group, with 148"
+      }
   })
 }

@@ -2407,6 +2407,91 @@ pub fn at_a_stack_cap_of_two_a_kept_cast_and_a_cast_with_a_node_count_together_t
     as "the third press pushes off the oldest cast on the ally, the kept one, and only that one: the second keeps its node and its changes"
 }
 
+pub fn a_casters_own_player_target_casts_take_a_refused_verdict_as_lands_as_a_guess_until_the_player_step_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A node on a player is pushed off by the verdict of the caster's own casts of the group
+  // (`lasting.stack_verdict`, every cast the caster's); a `Refused` verdict, which only the
+  // creature's ledger shows to the caster, lands the node here and pushes nothing off: a
+  // guess of this server (the `pushed_by` doc) until the player step.
+  let held_by = fn(priority) {
+    fn(base_spell: Spell, spell4_id: Int, base: Int, cap: Int) {
+      Spell(
+        ..base_spell,
+        spell4_id: Spell4Id(spell4_id),
+        spell4_base_id: Spell4BaseId(base),
+        stack: lasting.Stack(
+          group_id: 387,
+          cap:,
+          kind: lasting.PerCaster,
+          priority:,
+        ),
+      )
+    }
+  }
+  list.each(
+    [
+      #("a cast under the cap lands and pushes nothing", 2, 100, 100, False),
+      #("an equal priority at the cap replaces the first", 1, 100, 100, True),
+      #("a stronger cast at the cap replaces the first", 1, 100, 200, True),
+      #(
+        "a weaker cast at the cap is a Refused verdict, taken as Lands: its node is made and nothing is pushed off",
+        1,
+        200,
+        100,
+        False,
+      ),
+    ],
+    fn(row) {
+      let #(why, cap, first_priority, second_priority, pushes) = row
+      let armor = support.armor_spell(rows: support.armor_rows())
+      let first = held_by(first_priority)(armor, 54_806, 3, cap)
+      let second = held_by(second_priority)(armor, 54_807, 2, cap)
+      let plans =
+        support.with_spells(plans: support.plans(), spells: [first, second])
+      let seen = ally_press.esper_seeing(players: [ally])
+      let #(state, pressed, _) =
+        pressed_and_gone_in(
+          plans:,
+          bag: bag_of_base_3,
+          state: cast_state.new(),
+          at_press: seen,
+          at_go: seen,
+          rolls: [],
+          at: 1000,
+        )
+      let first_id = support.pressed_id(effects: pressed)
+      let #(_, pressed, went) =
+        pressed_and_gone_in(
+          plans:,
+          bag: 10,
+          state:,
+          at_press: seen,
+          at_go: seen,
+          rolls: [],
+          at: 2000,
+        )
+      let second_id = support.pressed_id(effects: pressed)
+      assert list.any(told(effects: went), fn(change) {
+          case change {
+            cast_state.OtherPlayerChangeEnds(source:, ..) ->
+              source.cast_id == first_id
+            _ -> False
+          }
+        })
+        == pushes
+        as why
+      assert list.any(told(effects: went), fn(change) {
+        case change {
+          cast_state.OtherPlayerChangeStarts(source:, ..) ->
+            source.cast_id == second_id
+          _ -> False
+        }
+      })
+        as { why <> ": the second cast's node is made" }
+    },
+  )
+}
+
 // ---- a periodic Proxy aimed at the primary target ----
 
 /// The ally's answer to a heal tick of Bolster's row 123122: a heal of 10, all of it health.

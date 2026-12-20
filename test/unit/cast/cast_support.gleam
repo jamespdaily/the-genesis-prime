@@ -1927,6 +1927,85 @@ pub fn went_of_spell(
   )
 }
 
+/// A press at the bag index, its one go answered at `ms` for a round that struck these units, with
+/// the strike round's account of the creatures whose node it left out (`node_left_out`) and of
+/// those whose ledger it may hold the cast in (`stack_lodged`): the cast id, the press's effects
+/// and the go's.
+pub fn pressed_stacked_in(
+  plans plans: Plans,
+  state state: State,
+  bag_index bag_index: Int,
+  struck struck: List(cast_state.Struck),
+  node_left_out node_left_out: dict.Dict(Int, strike_tell.NodeLeftOut),
+  stack_lodged stack_lodged: List(#(Int, Int)),
+  at ms: Int,
+) -> #(State, Int, List(Effect), List(Effect)) {
+  let #(state, pressed) =
+    pressed_raw_in(
+      plans:,
+      state:,
+      caster: caster(),
+      bag_index:,
+      target: 0,
+      at: ms,
+    )
+  let assert [asked, ..] =
+    list.filter_map(pressed, fn(effect) {
+      case effect {
+        cast_state.Strike(asked:) -> Ok(asked)
+        _ -> Error(Nil)
+      }
+    })
+    as "the press asks for its go"
+  let #(state, went) =
+    went_stacked(
+      cast: state,
+      cast_id: asked.cast_id,
+      phase: asked.phase,
+      fired: asked.fired,
+      spell: Error(Nil),
+      struck:,
+      node_left_out:,
+      stack_lodged:,
+      at: ms,
+    )
+  #(state, asked.cast_id, pressed, went)
+}
+
+/// A go of the cast `cast_id` at `ms` for a round that struck these units, with the strike
+/// round's account of the creatures whose node it left out and of those whose ledger may hold
+/// the cast, as `cast.went` takes them.
+pub fn went_stacked(
+  cast cast: State,
+  cast_id cast_id: Int,
+  phase phase: Int,
+  fired fired: Bool,
+  spell spell: Result(Spell, Nil),
+  struck struck: List(cast_state.Struck),
+  node_left_out node_left_out: dict.Dict(Int, strike_tell.NodeLeftOut),
+  stack_lodged stack_lodged: List(#(Int, Int)),
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  cast.went(
+    cast:,
+    caster: caster(),
+    now: at(ms:),
+    cast_id:,
+    phase:,
+    spell:,
+    struck:,
+    poses: dict.new(),
+    indexes: dict.new(),
+    units: dict.new(),
+    rolls: [],
+    heal_rolls: [],
+    gates_passed: dict.new(),
+    node_left_out:,
+    stack_lodged:,
+    fired:,
+  )
+}
+
 /// Each `Strike` effect replaced, in place, by what `went` gives for a round that struck
 /// these units; the effects it gives are answered the same way.
 pub fn answered_by(

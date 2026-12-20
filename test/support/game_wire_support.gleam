@@ -1024,15 +1024,33 @@ pub fn a_player_of_a_faction_at_the_marker_ring(
   level level: Int,
   saved_experience saved_experience: Option(Int),
 ) -> #(game_client.Game, List(Frame), BitArray, Int) {
+  a_numbered_player_at_the_marker_ring(
+    started:,
+    number: 1,
+    character_name: "Zed Qu",
+    class_id:,
+    faction_id:,
+    sixth:,
+    level:,
+    saved_experience:,
+  )
+}
+
+/// The same player as the account number and the character name given make it: a test of
+/// two players at the ring gives each its own account (`new_player_at_level`).
+pub fn a_numbered_player_at_the_marker_ring(
+  started started: login_support.Started,
+  number number: Int,
+  character_name character_name: String,
+  class_id class_id: Int,
+  faction_id faction_id: Int,
+  sixth sixth: Int,
+  level level: Int,
+  saved_experience saved_experience: Option(Int),
+) -> #(game_client.Game, List(Frame), BitArray, Int) {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
-    new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id:,
-      level:,
-    )
+    new_player_at_level(started:, number:, character_name:, class_id:, level:)
   case saved_experience {
     Some(experience) -> {
       let assert Ok(_) =
