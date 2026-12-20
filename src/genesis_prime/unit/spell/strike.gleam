@@ -690,7 +690,10 @@ fn caster_candidate_of(
 /// the offsets of the blows, gates and throws do not move. A
 /// gate the creature checks (`Selection.gates`) takes no roll but still tells its unit a
 /// strike, so a phase of such gates alone takes the 12 bytes.
-pub fn entropy_needed(selection selection: Selection) -> Int {
+pub fn entropy_needed(
+  selection selection: Selection,
+  caster caster: Int,
+) -> Int {
   let Selection(
     asked: _,
     units:,
@@ -713,7 +716,7 @@ pub fn entropy_needed(selection selection: Selection) -> Int {
       + list.length(throwing_rows(selection:))
       * list.length(units)
       * forced_move.draw_bytes
-      + heal_roll_bytes_needed(selection:)
+      + heal_roll_bytes_needed(selection:, caster:)
   }
 }
 
@@ -725,7 +728,10 @@ pub fn entropy_needed(selection selection: Selection) -> Int {
 /// never a unit of `Selection.units`, so no strike roll exists for it. One word for each
 /// row, not one for the player, is the guess of the caster's own heals (`cast_heal.heal_rolls_needed`).
 /// Stub for the build step: it answers 0.
-fn heal_roll_bytes_needed(selection _selection: Selection) -> Int {
+pub fn heal_roll_bytes_needed(
+  selection _selection: Selection,
+  caster _caster: Int,
+) -> Int {
   0
 }
 

@@ -240,7 +240,7 @@ pub fn applied(landed landed: strike_tell.HealLanded) -> Healed {
     delay_ms: 0,
     amount: landed.split.amount,
     split: landed.split,
-    critical: landed.critical,
+    critical: False,
   )
 }
 

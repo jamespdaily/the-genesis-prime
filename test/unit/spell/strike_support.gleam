@@ -27,10 +27,13 @@ import support/attacker_support
 import support/place_support
 import support/properties_support
 
+/// The unit id of the caster of `attacker`.
+pub const caster_unit_id = 7
+
 /// Player 7 on connection 2, a level 1 Exile at the origin of world 3460.
 pub fn attacker() -> Attacker {
   Attacker(
-    unit_id: 7,
+    unit_id: caster_unit_id,
     address: map_support.address(number: 2),
     pose: Pose(at: Point(x: 0.0, z: 0.0), yaw: 0.0),
     place: place_support.at(
@@ -62,13 +65,10 @@ pub fn heal_strike(
   outgoing outgoing: Float,
   heals heals: List(#(effect_kind.Vital, Int)),
 ) -> strike_tell.PlayerStrike {
-  strike_tell.PlayerStrike(
-    key: strike_tell.Key(
-      cast_id:,
-      occasion: strike_tell.AtGo(phase: 0),
-      unit_id:,
-    ),
+  heal_strike_of_rows(
     from:,
+    cast_id:,
+    unit_id:,
     outgoing:,
     heals: list.index_map(heals, fn(heal, index) {
       strike_tell.HealTell(
@@ -79,6 +79,41 @@ pub fn heal_strike(
       )
     }),
   )
+}
+
+/// The same strike with the heal rows `heals` as they are, each its own id and critical.
+pub fn heal_strike_of_rows(
+  from from: UnitAddress,
+  cast_id cast_id: Int,
+  unit_id unit_id: Int,
+  outgoing outgoing: Float,
+  heals heals: List(strike_tell.HealTell),
+) -> strike_tell.PlayerStrike {
+  strike_tell.PlayerStrike(
+    key: strike_tell.Key(
+      cast_id:,
+      occasion: strike_tell.AtGo(phase: 0),
+      unit_id:,
+    ),
+    from:,
+    outgoing:,
+    heals:,
+  )
+}
+
+/// The word of a roll that is below no chance: 2^32 - 1, a roll of 0.9999999998.
+pub const missing_word = 0xFFFFFFFF
+
+/// The seed a go of `selection` by the caster `attacker` takes (`strike.entropy_needed`):
+/// zeros for the strike rolls, the gates' and the throws' bytes, and `missing_word` for each
+/// word of the heal rows told to players, so no told heal is critical.
+pub fn seed_for(selection selection: strike.Selection) -> BitArray {
+  let total = strike.entropy_needed(selection:, caster: caster_unit_id)
+  let heals = strike.heal_roll_bytes_needed(selection:, caster: caster_unit_id)
+  list.repeat(Nil, heals / 4)
+  |> list.fold(<<0:size({ { total - heals } * 8 })>>, fn(seed, _) {
+    <<seed:bits, missing_word:size(32)>>
+  })
 }
 
 /// The pose a go's cast started at when a test is not about the start: the attacker's own.

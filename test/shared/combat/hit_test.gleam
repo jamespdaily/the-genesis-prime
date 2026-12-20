@@ -133,23 +133,29 @@ pub fn a_heal_is_critical_only_when_its_roll_is_below_the_healers_crit_chance_te
     as "a roll equal to the chance does not crit"
   assert !rolled(0.0, 0.0).critical as "a chance of 0 never crits"
   assert !rolled(0.5, 0.1).critical as "a roll above the chance does not crit"
-  let by_a_damage_hit =
-    hit.apply(
-      target: vitals(health: 52, shield: 0),
-      absorbs: [],
-      offence: player_life_support.offence_of(
-        damage: 18,
-        damage_type: 3,
-        crit_chance: 0.1,
-      ),
-      defence: Defence(..hit.unprotected, crit_deflect_chance: 0.1),
-      rolls: Rolls(..no_luck, crit: 0.0),
-    )
-  let assert Landed(descriptions: [description], ..) = by_a_damage_hit
-  assert description.damage.combat_result == combat_result.Hit
-    as "a damage hit's crit is cut by the target's critical deflect"
-  assert rolled(0.0, 0.1).critical
-    as "a heal has no target: no critical deflect is taken off"
+  // The same roll and the same chance on the damage path and on the heal path: only the
+  // damage path has a target whose critical deflect (text 449462) is taken off the chance.
+  let a_damage_hit = fn(deflect) {
+    let assert Landed(descriptions: [description], ..) =
+      hit.apply(
+        target: vitals(health: 52, shield: 0),
+        absorbs: [],
+        offence: player_life_support.offence_of(
+          damage: 18,
+          damage_type: 3,
+          crit_chance: 0.1,
+        ),
+        defence: Defence(..hit.unprotected, crit_deflect_chance: deflect),
+        rolls: Rolls(..no_luck, crit: 0.05),
+      )
+    description.damage.combat_result
+  }
+  assert a_damage_hit(0.0) == combat_result.Critical
+    as "a roll of 0.05 at a chance of 0.1 crits a damage hit with no deflect"
+  assert a_damage_hit(0.1) == combat_result.Hit
+    as "a damage hit's crit is cut by the target's critical deflect: 0.1 - 0.1 leaves no chance"
+  assert rolled(0.05, 0.1).critical
+    as "the same roll and chance crit a heal: a heal takes no deflect off its chance"
 }
 
 pub fn a_critical_heal_is_its_amount_times_the_healers_severity_rounded_test() -> Nil {

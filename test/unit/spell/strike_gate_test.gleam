@@ -846,7 +846,7 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       caster_gated,
       unit_gated,
     ])
-  assert strike.entropy_needed(selection: chosen)
+  assert strike.entropy_needed(selection: chosen, caster: strike_support.caster_unit_id)
     == 2 * 12 + 3 * prerequisite.roll_bytes
     as "12 bytes for each unit, then one roll for the caster gate and one for each of the two units"
   let #(_, effects) =
@@ -891,7 +891,7 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       players: [ally()],
       heals: [heal_row(caster_apply: 3286, target_apply: 860)],
     )
-  assert strike.entropy_needed(selection: healing)
+  assert strike.entropy_needed(selection: healing, caster: strike_support.caster_unit_id)
     == 2 * 12 + 5 * prerequisite.roll_bytes
     as "12 bytes for each of the two creatures, then the rolls of the states (one for the caster gate and one for each unit) and the heal row's one caster roll and one target roll for the player: none of the player's is a hit roll"
   let #(_, with_heal) =
@@ -929,7 +929,7 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       area: [10, 11, 9, 12],
       heals: [area_heal],
     )
-  assert strike.entropy_needed(selection: healing_allies)
+  assert strike.entropy_needed(selection: healing_allies, caster: strike_support.caster_unit_id)
     == 2 * 12 + 6 * prerequisite.roll_bytes
     as "12 bytes for each of the two creatures, the states' three rolls, then the heal row's one caster roll and one target roll for each of the two allies"
   let #(_, with_allies) =
@@ -970,7 +970,7 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       area: [7, 9],
       heals: [at_the_area_alone],
     )
-  assert strike.entropy_needed(selection: with_the_caster)
+  assert strike.entropy_needed(selection: with_the_caster, caster: strike_support.caster_unit_id)
     == 3 * prerequisite.roll_bytes
     as "one roll for the caster's side and one for each of the two units the row reaches, the caster among them"
   list.each(

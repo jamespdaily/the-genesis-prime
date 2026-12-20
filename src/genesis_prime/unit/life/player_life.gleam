@@ -1272,7 +1272,7 @@ pub fn heals_taken(
                 effect_id: row.effect_id,
                 vital: row.vital,
                 split:,
-                critical: row.critical,
+                critical: False,
               ),
               ..landed
             ],
