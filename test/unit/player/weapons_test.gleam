@@ -9,6 +9,7 @@
 ////   tells each viewer, never resets it itself, and a ghost's toggle changes nothing and tells nobody.
 
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/unit/unit_fields
@@ -43,10 +44,10 @@ fn stored(state state: unit_state.State) -> Result(Int, Nil) {
 fn told(outs outs: List(Out)) -> List(unit_news.News) {
   list.filter_map(outs, fn(out) {
     case out {
-      out.TellMap(request: connection_exchange.AskGame(exchange.TellBroadcast(
+      out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
         news:,
         ..,
-      ))) -> Ok(news.news)
+      )))) -> Ok(news.news)
       _ -> Error(Nil)
     }
   })

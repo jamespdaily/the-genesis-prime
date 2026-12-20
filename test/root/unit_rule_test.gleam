@@ -479,13 +479,13 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     )
   let assert [
     out.Write(frame),
-    out.TellMap(connection_exchange.AskGame(exchange.TellBroadcast(
+    out.TellMap(connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
       news: unit_news.PeerNews(
         news: unit_news.Health(health: 718, dead: False),
         ..,
       ),
       ..,
-    ))),
+    )))),
     out.StartTimer(timer: TimerId(8), after_ms: 500),
   ] = outs
     as "a hurt player's tick: its 0x092F, the health told to the viewers and the next tick"
@@ -652,7 +652,9 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       movement: intent_unit.TerrainReady(loaded: TerrainLoaded(world_zone_id: 2)),
     )
   let assert [
-    out.TellMap(connection_exchange.AskGame(exchange.TellReady(..))),
+    out.TellMap(connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.Ready(..),
+    ))),
     out.ToCharacter(character_message.Event(
       event: character_message.TerrainReady(world_zone_id: 2),
       ..,

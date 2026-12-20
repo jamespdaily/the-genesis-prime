@@ -56,8 +56,8 @@
 ////   connection (cast rule)                         map                           creature
 ////   a toggle press, a landed blow on 83834 or a death moves the stealth
 ////     StealthChanged(s) ─▶ 0x8f5 {owner, s}         ─▶ the owner's client
-////                       ─▶ Tell(map, TellBroadcast(Stealth(s)))
-////                       ─▶ Tell(map, TellStealthChanged(connection, s))
+////                       ─▶ Tell(map, PlayerBroadcast(Stealth(s)))
+////                       ─▶ Tell(map, StealthChanged(connection, s))
 ////                                                    ─▶ a change: Withdrew(connection) when s,
 ////                                                       Approached when not s ─────────────▶ near
 ////   ```
@@ -80,7 +80,6 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
@@ -106,7 +105,6 @@ import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/combat_log_options
-import genesis_prime/unit/exchange
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/healing as connection_healing
@@ -1830,12 +1828,10 @@ fn effect_carried(
       broadcast(entered:, news: unit_news.Stealth(stealthed:)),
       // The map keeps a stealthed player out of every creature's ring: the server's
       // choice. Told last, after the owner's 0x8f5 and the viewers' news.
-      out.TellMap(
-        request: connection_exchange.AskGame(exchange.TellStealthChanged(
-          unit: entered.address,
-          stealthed:,
-        )),
-      ),
+      unit_tell.to_the_map(told: map_message.StealthChanged(
+        unit: entered.address,
+        stealthed:,
+      )),
     ])
     cast_state.TargetChangeStarts(unit_id:, life:, source:, modifier:) -> #(
       entered,

@@ -12,6 +12,7 @@
 ////   flag of the stay it leaves, so a "started moving" proc does not fire on the first move.
 
 import character/world_entry_support
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{LogDebug, TimerId}
@@ -175,7 +176,9 @@ pub fn the_unit_holds_its_own_writes_while_entering_and_writes_them_after_the_bu
   let notice = marked(message_id: 0x0B1C, mark: 7)
   let tell =
     out.TellMap(
-      request: connection_exchange.AskGame(exchange.TellReleased(unit_id: 5)),
+      request: connection_exchange.AskGame(
+        exchange.TellMap(told: map_message.Released(unit_id: 5)),
+      ),
     )
   let timer = out.StartTimer(timer: TimerId(40), after_ms: 250)
   let unit =

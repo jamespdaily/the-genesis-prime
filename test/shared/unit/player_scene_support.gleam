@@ -687,27 +687,45 @@ fn tells_of_the_connection(
 /// The name of a request, as the mail's name says it.
 pub fn request_name(request request: exchange.Request) -> String {
   case request {
-    connection_exchange.AskGame(exchange.TellMoved(..)) -> "Moved"
+    connection_exchange.AskGame(exchange.TellMap(told: map_message.Moved(..))) ->
+      "Moved"
     connection_exchange.AskGame(exchange.TellMove(..)) -> "TellMove"
-    connection_exchange.AskGame(exchange.TellBroadcast(news:, ..)) ->
-      "TellBroadcast " <> unit_news_name(news: news.news)
-    connection_exchange.AskGame(exchange.TellSnapshot(..)) -> "TellSnapshot"
-    connection_exchange.AskGame(exchange.TellLanding(..)) -> "TellLanding"
-    connection_exchange.AskGame(exchange.TellSay(..)) -> "TellSay"
+    connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
+      news:,
+      ..,
+    ))) -> "TellBroadcast " <> unit_news_name(news: news.news)
+    connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.PlayerSnapshot(..),
+    )) -> "TellSnapshot"
+    connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.TellLanding(..),
+    )) -> "TellLanding"
+    connection_exchange.AskGame(exchange.TellMap(told: map_message.Say(..))) ->
+      "TellSay"
     connection_exchange.AskGame(exchange.TellChat(..)) -> "TellChat"
     connection_exchange.AskGame(exchange.TellFriend(..)) -> "TellFriend"
-    connection_exchange.AskGame(exchange.TellReady(..)) -> "TellReady"
-    connection_exchange.AskGame(exchange.TellStealthChanged(..)) ->
-      "TellStealthChanged"
-    connection_exchange.AskGame(exchange.TellLifeChanged(..)) ->
-      "TellLifeChanged"
-    connection_exchange.AskGame(exchange.TellVisibilityChanged(..)) ->
-      "TellVisibilityChanged"
-    connection_exchange.AskGame(exchange.TellReleased(..)) -> "TellReleased"
-    connection_exchange.AskGame(exchange.TellClaimChair(..)) -> "TellClaimChair"
-    connection_exchange.AskGame(exchange.TellReleaseChair(..)) ->
-      "TellReleaseChair"
-    connection_exchange.AskGame(exchange.TellCreature(..)) -> "TellCreature"
+    connection_exchange.AskGame(exchange.TellMap(told: map_message.Ready(..))) ->
+      "TellReady"
+    connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.StealthChanged(..),
+    )) -> "TellStealthChanged"
+    connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.LifeChanged(..),
+    )) -> "TellLifeChanged"
+    connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.VisibilityChanged(..),
+    )) -> "TellVisibilityChanged"
+    connection_exchange.AskGame(exchange.TellMap(told: map_message.Released(..))) ->
+      "TellReleased"
+    connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.ClaimChair(..),
+    )) -> "TellClaimChair"
+    connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.ReleaseChair(..),
+    )) -> "TellReleaseChair"
+    connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.TellCreature(..),
+    )) -> "TellCreature"
     connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
     connection_exchange.AskGame(exchange.TellMap(..)) -> "TellMap"
     connection_exchange.AskStore(..)

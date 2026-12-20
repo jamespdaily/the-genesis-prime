@@ -211,7 +211,7 @@ pub type Effect {
   /// the caster's combat log options hide it (genesis_prime/unit/combat_log_options).
   SendLogged(frame: Frame, kind: Int, unit_id: Int)
   /// Tell the news of a cast to the map once, which relays it to each player whose relation
-  /// with the caster relays (`exchange.TellBroadcast`).
+  /// with the caster relays (`map_message.PlayerBroadcast`).
   Broadcast(news: News)
   StartTimer(timer: TimerId, after_ms: Int)
   CancelTimer(timer: TimerId)

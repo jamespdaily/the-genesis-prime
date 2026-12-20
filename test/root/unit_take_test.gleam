@@ -611,7 +611,9 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       )),
       #(unit, [
         out.TellMap(
-          request: connection_exchange.AskGame(exchange.TellReleased(unit_id: 8)),
+          request: connection_exchange.AskGame(
+            exchange.TellMap(told: map_message.Released(unit_id: 8)),
+          ),
         ),
       ]),
     ),
@@ -624,10 +626,9 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       )),
       #(unit, [
         out.TellMap(
-          request: connection_exchange.AskGame(exchange.TellSay(
-            unit: unit.address,
-            said:,
-          )),
+          request: connection_exchange.AskGame(
+            exchange.TellMap(told: map_message.Say(from: unit.address, said:)),
+          ),
         ),
       ]),
     ),
@@ -1155,9 +1156,9 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) {
         #(unit, [
           out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellReleased(
-              unit_id: 8,
-            )),
+            request: connection_exchange.AskGame(
+              exchange.TellMap(told: map_message.Released(unit_id: 8)),
+            ),
           ),
         ])
       },
@@ -1172,10 +1173,9 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) {
         #(unit, [
           out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellSay(
-              unit: unit.address,
-              said:,
-            )),
+            request: connection_exchange.AskGame(
+              exchange.TellMap(told: map_message.Say(from: unit.address, said:)),
+            ),
           ),
         ])
       },
@@ -1902,15 +1902,15 @@ type Settled {
 fn settled_kind(out out: Out) -> Result(Settled, Nil) {
   case out {
     out.Write(frame:) -> Ok(FrameWritten(message_id: frame.message_id))
-    out.TellMap(request: connection_exchange.AskGame(exchange.TellCreature(
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellCreature(
       unit_id:,
       payload: map_message.CastViewEnds(cast_id:),
       ..,
-    ))) -> Ok(CreatureViewEnded(unit_id:, cast_id:))
-    out.TellMap(request: connection_exchange.AskGame(exchange.TellVisibilityChanged(
+    )))) -> Ok(CreatureViewEnded(unit_id:, cast_id:))
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told: map_message.VisibilityChanged(
       hidden:,
       ..,
-    ))) ->
+    )))) ->
       Ok(
         SightChanged(
           hidden: list.map(set.to_list(hidden), fn(each) { each.value }),

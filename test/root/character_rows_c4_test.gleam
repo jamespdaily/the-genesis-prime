@@ -645,10 +645,10 @@ fn properties_of_a_rise(
   let told =
     list.filter_map(done.outs, fn(out) {
       case out {
-        unit_out.TellMap(connection_exchange.AskGame(exchange.TellBroadcast(
+        unit_out.TellMap(connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
           news:,
           ..,
-        ))) -> Ok(news.news)
+        )))) -> Ok(news.news)
         _ -> Error(Nil)
       }
     })

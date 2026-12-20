@@ -9,7 +9,7 @@
 //// cast's go ─▶ link read (before the count) ─▶ the use counted ─▶ moved
 ////   moved ─ landing ─▶ placed_at
 ////         └ no landing ─▶ nothing
-////   placed_at ─▶ 0x83c, 0x639, 0x638, 0x636(echo); Tell(map, TellMoved(place, seq: echo))
+////   placed_at ─▶ 0x83c, 0x639, 0x638, 0x636(echo); Tell(map, Moved(place, seq: echo))
 ////                0x638 to each viewer; Tell(map, TellCreature(each fighter, TargetMoved(place, seq: echo)))
 //// ```
 ////
@@ -21,17 +21,17 @@
 
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/spell/activate.{type Link}
-import genesis_prime/unit/exchange
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/in_world_move
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/movement/projector
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 
@@ -84,13 +84,11 @@ pub fn placed_at(
     list.flatten([
       list.map(frames, out.Write),
       [
-        out.TellMap(
-          connection_exchange.AskGame(exchange.TellMoved(
-            unit: placed.address,
-            place:,
-            seq: echo_value,
-          )),
-        ),
+        unit_tell.to_the_map(told: map_message.Moved(
+          unit: placed.address,
+          place:,
+          seq: echo_value,
+        )),
       ],
       movement_step.sends_the_move_to_the_viewers(
         entered: placed,

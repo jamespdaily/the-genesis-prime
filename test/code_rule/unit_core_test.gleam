@@ -194,7 +194,13 @@ pub fn the_unit_never_asks_test() -> Nil {
         // The unit's exchange defines the connection's asks of the map, `AskMap` and
         // `AskMapRun`; it holds no other ask.
         let defined = module == "genesis_prime/unit/exchange" && ask == "AskMap"
-        case string.contains(text, ask) && !defined {
+        // `unit/tell` names the asks of the requests it turns away from the map's tells
+        // (`told_to_the_map`, whose match lists each other request so a new one is a compile
+        // error): it asks nothing.
+        let refused =
+          module == "genesis_prime/unit/tell"
+          && { ask == "AskStore" || ask == "AskMap" }
+        case string.contains(text, ask) && !defined && !refused {
           True -> Ok(module <> " says " <> ask)
           False -> Error(Nil)
         }

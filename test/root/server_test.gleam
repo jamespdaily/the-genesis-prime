@@ -30,7 +30,7 @@ import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/step/deadline
 import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_tell
-import genesis_prime/unit/exchange.{AskMap, TellChat, TellMap, TellMoved}
+import genesis_prime/unit/exchange.{AskMap, TellChat, TellMap}
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
@@ -288,7 +288,10 @@ pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent
   let run = process.new_subject()
   let unit = map_support.address(number: 7)
   let place = place_support.live_character_place()
-  server.tell_the_run(run, AskGame(TellMoved(unit:, place:, seq: 4)))
+  server.tell_the_run(
+    run,
+    AskGame(TellMap(told: map_message.Moved(unit:, place:, seq: 4))),
+  )
   assert already_there.look(
       run,
       because: "tell_the_run ran in this process and sent to run",
@@ -355,19 +358,4 @@ pub fn the_directory_has_no_process_for_a_map_tell_test() -> Nil {
     )
     == Error(Nil)
     as "and no answer comes back"
-}
-
-/// A map tell reaches the run as the map's own tell, through `tell_the_run`, whichever it is.
-pub fn a_map_tell_is_told_to_the_run_as_the_wrapped_tell_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let run = process.new_subject()
-  let unit = map_support.address(number: 7)
-  let told = map_message.StealthChanged(unit:, stealthed: True)
-  server.tell_the_run(run, AskGame(TellMap(told:)))
-  assert already_there.look(
-      run,
-      because: "tell_the_run ran in this process and sent to run",
-    )
-    == Ok(service.TellCall(map_message.Tells(told:)))
-    as "the wrapped tell reaches the run as the map's tell, told with no reply"
 }

@@ -14,7 +14,7 @@
 ////
 ////   ```
 ////   owner's connection (player in the world)           map                      viewer's connection             client
-////   SeenBy(v, unit, g) ─▶ TellSnapshot(v, g, [Appeared(0x262 at its place, g)]) ─▶ Relayed(News) ─▶ writes 0x262 if not shown ─▶ the unit is created
+////   SeenBy(v, unit, g) ─▶ PlayerSnapshot(by: owner, viewer: v, g, [Appeared(0x262 at its place, g)]) ─▶ Relayed(News) ─▶ writes 0x262 if not shown ─▶ the unit is created
 ////   0x637 accepted             ─▶ Tell(map, Moved(place)); Tell(each viewer, Move(0x638 chunk, its g)) ─▶ writes 0x638 if the sight is g ─▶ the unit moves
 ////   UnseenBy(v, g)             ─▶ the copy drops v: no more moves for it
 ////   the pair leaves sight, its camp (0xC0), its connection's end ─▶ PlayerUnseen(unit, g) ─▶ writes 0x355 if shown ─▶ the unit is removed
@@ -90,7 +90,7 @@
 ////   a go, a blow or the death moves the stealth
 ////     StealthChanged(s) ─▶ 0x8f5 {owner, s}  ─────────────────────────────────────▶ the owner's client
 ////                       ─▶ Tell(each viewer, Stealth(s)) ─▶ shown? 0x8f5 {owner, s}, 0x247 type 24 {owner, exiting = !s}
-////                       ─▶ Tell(the owner's map, TellStealthChanged(owner, s))  (genesis_prime/unit/spell/casting)
+////                       ─▶ Tell(the owner's map, StealthChanged(owner, s))  (genesis_prime/unit/spell/casting)
 ////   SeenBy(v) while stealthed ─▶ Tell(v, Appeared(0x262, flag 16)) ─▶ writes 0x262 if not shown
 ////   ```
 ////
@@ -212,7 +212,6 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
@@ -231,7 +230,6 @@ import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/combat_log_options
-import genesis_prime/unit/exchange
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life as connection_life
 import genesis_prime/unit/life/player_life
@@ -247,6 +245,7 @@ import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/client_casts
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -302,31 +301,29 @@ pub fn map_sent(
         player_address.Viewer(unit_id:, generation:),
       )),
       [
-        out.TellMap(
-          request: connection_exchange.AskGame(
-            exchange.TellSnapshot(
-              unit: entered.address,
-              viewer: by,
-              generation:,
-              burst: [
-                unit_news.PeerNews(
-                  unit_id: entered.unit_id,
-                  news: unit_news.Appeared(
-                    unit: appearance(entered:, now:),
-                    generation:,
-                  ),
+        unit_tell.to_the_map(
+          told: map_message.PlayerSnapshot(
+            by: entered.address,
+            viewer: by,
+            generation:,
+            burst: [
+              unit_news.PeerNews(
+                unit_id: entered.unit_id,
+                news: unit_news.Appeared(
+                  unit: appearance(entered:, now:),
+                  generation:,
                 ),
-                ..case player_life.in_combat(life: entered.life) {
-                  True -> [
-                    unit_news.PeerNews(
-                      unit_id: entered.unit_id,
-                      news: unit_news.CombatState(in_combat: True),
-                    ),
-                  ]
-                  False -> []
-                }
-              ],
-            ),
+              ),
+              ..case player_life.in_combat(life: entered.life) {
+                True -> [
+                  unit_news.PeerNews(
+                    unit_id: entered.unit_id,
+                    news: unit_news.CombatState(in_combat: True),
+                  ),
+                ]
+                False -> []
+              }
+            ],
           ),
         ),
       ],

@@ -28,14 +28,12 @@ import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type Now, LogInfo}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/combat_log_options
-import genesis_prime/unit/exchange
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/in_world_move
@@ -241,12 +239,10 @@ fn body_moving(
             readiness: readiness.terrain_loaded(readiness: moved.readiness),
           ),
           [
-            out.TellMap(
-              connection_exchange.AskGame(exchange.TellReady(
-                unit: entered.address,
-                seq: entered.move_seq,
-              )),
-            ),
+            unit_tell.to_the_map(told: map_message.Ready(
+              unit: entered.address,
+              seq: entered.move_seq,
+            )),
             ..list.map(
               frames.moving_creatures_framed(
                 entered: moved,
@@ -326,13 +322,11 @@ fn body_moving(
                   // The player's unit, the place the movement now keeps and the
                   // move's sequence number, for the map to decide who sees whom and
                   // whose ring the player stands in.
-                  out.TellMap(
-                    connection_exchange.AskGame(exchange.TellMoved(
-                      unit: entered.address,
-                      place:,
-                      seq: move_seq,
-                    )),
-                  ),
+                  unit_tell.to_the_map(told: map_message.Moved(
+                    unit: entered.address,
+                    place:,
+                    seq: move_seq,
+                  )),
                 ],
                 sends_the_move_to_the_viewers(entered:, now:, commands:),
                 list.map(player_life.fighters(life: entered.life), fn(fighter) {

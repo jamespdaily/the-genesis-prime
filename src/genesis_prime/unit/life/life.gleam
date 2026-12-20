@@ -48,13 +48,13 @@
 ////
 ////   ```
 ////   a strike leaves P at 0 ─▶ player_life `died`: the death's frames, in the client's order
-////                              TellMap(False) ─▶ Tell(map, TellLifeChanged(P, False))
+////                              TellMap(False) ─▶ Tell(map, LifeChanged(P, False))
 ////                              EndCasts ─▶ cast.died: 0x7fe, and last StealthChanged(False) when P
-////                                          was stealthed ─▶ Tell(map, TellStealthChanged(P, False))
+////                                          was stealthed ─▶ Tell(map, StealthChanged(P, False))
 ////   0x15a {P, 1, 0} (Wake Here) ─▶ the coming back's frames and news
-////                              TellMap(True) ─▶ Tell(map, TellLifeChanged(P, True))
+////                              TellMap(True) ─▶ Tell(map, LifeChanged(P, True))
 ////   0x15a {P, 2, 0} (Holocrypt) ─▶ the coming back's frames and news, GoToHolocrypt: Leave, then
-////                              the join with `alive` True; no TellLifeChanged
+////                              the join with `alive` True; no LifeChanged
 ////   an entry with saved health 0 ─▶ Join(.., alive: False) (`entry_health.saved_dead`); no tell
 ////   ```
 ////
@@ -69,8 +69,8 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
 import genesis_prime/data/world/start_place
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/random
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
@@ -80,7 +80,6 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
-import genesis_prime/unit/exchange
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
@@ -92,6 +91,7 @@ import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{None}
@@ -269,12 +269,10 @@ pub fn carried(
           list.flatten([
             written,
             [
-              out.TellMap(
-                request: connection_exchange.AskGame(exchange.TellLifeChanged(
-                  unit: entered.address,
-                  alive:,
-                )),
-              ),
+              unit_tell.to_the_map(told: map_message.LifeChanged(
+                unit: entered.address,
+                alive:,
+              )),
             ],
             died_told(entered:, unit_settings:, now:, alive:),
           ]),
