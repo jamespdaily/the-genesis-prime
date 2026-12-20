@@ -303,6 +303,11 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.RewardRotationAsked(
         content_type: asked.content_type,
       ))
+    client_message.RewardTrackClaimRequest(message: claim) ->
+      ByCharacter(character.RewardTrackClaim(
+        reward_id: claim.reward_id,
+        choice_index: claim.choice_index,
+      ))
     client_message.RandomRollRequest(message: request) ->
       ByCharacter(character.Roll(request:))
     client_message.ChairSitRequest(message: request) ->

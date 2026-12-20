@@ -4691,6 +4691,31 @@ fields = [
   { name = "entry", kind = "record", record = "reward_track_entry", evidence = "opcode.0x7cd", named_by = "opcode.0x7cd" },
 ]
 
+[[message]]
+id = 0x07CE
+name = "reward_track_claim_request"
+direction = "client_to_server"
+evidence = "opcode.0x7ce"
+summary = "the client claims one milestone of a reward track: the RewardTrackRewards id of the reward the track holds for that milestone and the choice index (0xFFFFFFFF when the reward has no choices, 0 when it has one, else the index the player picked); the client sends it only when RewardTrackCanClaim holds (opcode.0x7ce.answer), and shows its own error 0x8c for an index past the choices"
+fields = [
+  { name = "reward_id", kind = "unsigned", bits = 14, evidence = "opcode.0x7ce", named_by = "opcode.0x7ce" },
+  { name = "choice_index", kind = "unsigned", bits = 32, evidence = "opcode.0x7ce", named_by = "opcode.0x7ce" },
+]
+
+[[message]]
+id = 0x07D5
+name = "reward_track_progress"
+direction = "server_to_client"
+evidence = "opcode.0x7d5"
+summary = "the progress of a reward track the player already holds: the client stores the points, the claimed-milestones mask and the third value, raises RewardTrackUpdated, shows a points-gained floater when the points rose on a track that is not a Loyalty track, and with the active bit makes the track its type's active track; a track the player does not hold is ignored"
+fields = [
+  { name = "reward_track_id", kind = "unsigned", bits = 14, evidence = "opcode.0x7d5", named_by = "opcode.0x7d5" },
+  { name = "points", kind = "unsigned", bits = 32, evidence = "opcode.0x7d5", named_by = "opcode.0x7d5" },
+  { name = "claimed_milestones", kind = "unsigned", bits = 32, evidence = "opcode.0x7d5", named_by = "0x1404d2240" },
+  { name = "field_4", kind = "unsigned", bits = 32, evidence = "opcode.0x7d5", open = "What does a child reward track's IsUnlocked read in this value? Only a child track's IsUnlocked reads it (opcode.0x7cd); the Loyalty tracks that have a parent are not sent.", safe_by = "RewardTrack.contract_tracks_have_no_parent" },
+  { name = "active", kind = "unsigned", bits = 1, evidence = "opcode.0x7d5", named_by = "opcode.0x7d5" },
+]
+
 [[record]]
 name = "reward_rotation_entry"
 evidence = "0x1400a1e20"

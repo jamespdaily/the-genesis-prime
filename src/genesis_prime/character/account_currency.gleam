@@ -78,8 +78,9 @@ pub fn saved_total(
 
 /// The 0x0967 that tells the client an account currency's new total. The client stores the
 /// total and, for a greater one, raises its own loot event for the gain, so no 0xDD goes with
-/// it (`opcode.0x967`, `opcode.0xdd.account_currency`). Both bonus words are 0: no Signature or
-/// essence part is modelled, and the client reads 0 in both as none.
+/// it (`opcode.0x967`, `opcode.0xdd.account_currency`). Both bonus words are 0, which is right while
+/// the server does not send the player's reward property 39 (AccountCurrency): the client then names
+/// no part in its gain line.
 pub fn total_frame(
   account_currency_type_id account_currency_type_id: Int,
   total total: Int,

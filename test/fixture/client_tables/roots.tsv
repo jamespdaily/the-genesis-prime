@@ -2897,3 +2897,23 @@ Creature2	54754	creature of CommunicatorMessages 5433, not a giver of quest 9171
 Creature2	65328	giver of quest 9171	communicator_call_test, communicator_call_tables_test
 Creature2	22759	creature of CommunicatorMessages 2291, giver of quest 8857	communicator_call_test, communicator_call_tables_test
 Creature2	17404	creature of CommunicatorMessages 2032	communicator_call_test, communicator_call_tables_test
+Creature2	69721	Protostar Contract Dispenser (activationFlags 0x8000000, the only creature with the contract mark)	contract_turn_in_test
+Quest2	6922	quest whose one objective 12639 is a type 35 use of Spell4 36075 on pane 3789 (creatures 32647, 32648), count 10	spell_use_objective_test
+Quest2	6585	quest whose one objective 10231 is a type 36 use of Spell4 34169 on pane 3353, count 10	spell_use_objective_test
+Quest2	6334	quest whose first objective 9698 is a type 35 use of Spell4 30193 with pane 0, count 1	spell_use_objective_test
+Quest2	8893	quest whose one objective 15968 is a type 36 use of Spell4 47333 with pane 0, count 15	spell_use_objective_test
+Quest2	6624	quest whose second objective 10297 is a type 36 use of Spell4 34435 on the type 11 pane 10844, count 5	spell_use_objective_test
+Quest2	6975	quest whose first objective 12855 is a type 36 use of Spell4 69964 on the type 11 pane 3926, count 10	spell_use_objective_test
+Spell4	36075	spell of the type 35 objective 12639	spell_use_objective_test
+Spell4	34169	spell of the type 36 objective 10231	spell_use_objective_test
+Spell4	30193	spell of the type 35 objective 9698, pane 0	spell_use_objective_test
+Spell4	47333	spell of the type 36 objective 15968, pane 0	spell_use_objective_test
+Spell4	34435	spell of the type 36 objective 10297	spell_use_objective_test
+Spell4	69964	spell of the type 36 objective 12855	spell_use_objective_test
+Quest2	5026	quest whose reputation columns name factions 905 and 786 for an Exile (levels 5 and 8)	quest_reputation_test
+Quest2	7173	quest whose columns name factions 909 and 922, each visible to one player faction	quest_reputation_test
+Quest2	6241	quest with a type 2 reward row of faction 1135, which stands at level 0 for both player factions	quest_reputation_test
+Quest2	9512	quest with a type 2 row and a column naming faction 480	quest_reputation_test
+Quest2	4046	quest with a type 2 reward row of faction 703, which has flags bit 0	quest_reputation_test
+Quest2	3724	quest needing faction 609 at level 6	quest_reputation_test
+Quest2	3725	quest needing faction 609 at level 6	quest_reputation_test

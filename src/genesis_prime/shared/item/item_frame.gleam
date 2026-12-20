@@ -18,6 +18,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_refund
+import gleam/list
 import gleam/option.{type Option, None, Some}
 
 /// The kind of a refund entry that is an amount a in the currency type b (`0x140569d30.refund`).
@@ -141,6 +142,28 @@ pub fn count_changed_frame(
       item_count_changed.encode,
     )
   Frame(message_id: item_count_changed.message_id, body:)
+}
+
+/// The frames of a placement the store saved, for `reason`: the 0x111 of each stack made, then
+/// the 0x17F of each stack that grew.
+pub fn placed_frames(
+  made made: List(store.HeldItem),
+  grow grow: List(store.StackGrowth),
+  now_unix_ms now_unix_ms: Int,
+  reason reason: Int,
+) -> List(Frame) {
+  list.append(
+    list.map(made, fn(stack) {
+      held_item_frame(item: stack, now_unix_ms:, reason:)
+    }),
+    list.map(grow, fn(growth) {
+      count_changed_frame(
+        guid: growth.item_guid,
+        count: growth.new_count,
+        reason:,
+      )
+    }),
+  )
 }
 
 /// The 0xCA that gives a held item's charges their new count (`opcode.0xca`); the client

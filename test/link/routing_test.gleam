@@ -28,8 +28,8 @@ import genesis_prime/connection/intent
 import genesis_prime/link/intent/reader
 import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
-  ControlFact, InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact, PlaceFact,
-  Unit,
+  ControlFact, InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact,
+  PlaceFact, Unit,
 }
 import genesis_prime/platform/socket/client_refusal.{Unwritten}
 import gleam/int
@@ -504,8 +504,7 @@ pub fn the_chair_sit_and_emote_messages_are_taken_by_the_character_inside_the_wo
   assert routing.route(AtWorld, InsideWorldMessage, 0x014E)
     == Ok(routing.ChairSit)
     as "0x014E is the chair sit row in the world"
-  assert routing.route(AtWorld, InsideWorldMessage, 0x037E)
-    == Ok(routing.Emote)
+  assert routing.route(AtWorld, InsideWorldMessage, 0x037E) == Ok(routing.Emote)
     as "0x037E is the emote row in the world"
   let assert Ok(sit) =
     routing.placed(arrival: InsideWorldMessage, message_id: 0x014E)
@@ -646,6 +645,9 @@ const owners = [
   // The request for the reward rotation of a content type reads no unit fact: the character's
   // quest log and tables answer it.
   #(InsideWorldMessage, 0x07CC, Character, []),
+  // The claim of a reward track milestone reads no unit fact: the character's rows, the tables
+  // and the store answer it.
+  #(InsideWorldMessage, 0x07CE, Character, []),
   // The request for a random roll reads no unit fact: the character draws the number and writes
   // the answer under its own identity.
   #(InsideWorldMessage, 0x071B, Character, []),

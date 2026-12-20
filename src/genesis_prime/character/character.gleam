@@ -131,6 +131,10 @@ pub type State {
     /// The friend invites the character holds and has sent, as a map change keeps them and a
     /// camp closes them (genesis_prime/character/friendship/friend_invite).
     invites: Invites,
+    /// The reward track rows the character holds that the tables allow, as the store held them at
+    /// login and as a claim saved them since: the claim of a milestone judges against them
+    /// (genesis_prime/character/reward/contract_track).
+    reward_tracks: List(store.HeldRewardTrack),
     /// The account's daily login row: the days counted, the last day counted and the day the
     /// rewards were claimed through, as the store held them at login and as the rule counted
     /// them since (genesis_prime/character/daily_login).
@@ -247,6 +251,10 @@ pub type State {
     /// The challenges of the Challenge log the client holds, the one the player has started and
     /// the completions of the stay (genesis_prime/character/challenge/challenge).
     challenges: Book,
+    /// The zone the client last reported in this stay (its 0x63A or 0xF2), 0 before the first
+    /// report: the zone whose chain the communicator calls are rung for again after a level rise
+    /// or a quest state message (genesis_prime/character/quest/communicator_call).
+    reported_zone: Int,
   )
 }
 

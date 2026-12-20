@@ -2069,6 +2069,27 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         placed:,
         held_days:,
       )
+    store.ClaimRewardTrack(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      expected_claimed_mask:,
+      row:,
+      placed:,
+      credits_held:,
+      credits_after:,
+    ) ->
+      claim_reward_track(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        expected_claimed_mask:,
+        row:,
+        placed:,
+        credits_held:,
+        credits_after:,
+      )
     store.OpenBag(
       account_id:,
       character_id:,
@@ -2362,6 +2383,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       account_currencies:,
       tradeskills:,
       achievements:,
+      track_points:,
     ) ->
       turn_in_quest(
         pool:,
@@ -2386,6 +2408,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         account_currencies:,
         tradeskills:,
         achievements:,
+        track_points:,
       )
   }
 }
@@ -2394,8 +2417,8 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
 /// of `reputations` to its total, then set_currency.sql for each of `currencies`, then
 /// add_account_currency.sql for `account_currencies` when there are any, then
 /// save_character_tradeskills.sql for `tradeskills` and save_character_achievements.sql for
-/// `achievements` when there are any, in the one
-/// transaction of the character's row lock. The add, the tradeskills and the achievements run only after the
+/// `achievements` when there are any, then add_reward_track_points.sql for `track_points` when
+/// it is given, in the one transaction of the character's row lock. The add, the tradeskills and the achievements run only after the
 /// save and the rewards statement have each returned a row, so a stale, refused or repeated
 /// turn-in adds nothing; a tradeskill or achievement row that already holds its words is left as it is, and
 /// a check that refuses an entry rolls the whole turn-in back (`SaveRefused`).
@@ -2427,6 +2450,7 @@ fn turn_in_quest(
   account_currencies account_currencies: List(store.AccountCurrencyChange),
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
+  track_points track_points: Option(store.RewardTrackPoints),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
     SavePlace(
@@ -2544,6 +2568,25 @@ fn turn_in_quest(
         session_epoch:,
         achievements:,
       ))
+      use _ <- result.try(case track_points {
+        None -> Ok(Nil)
+        Some(store.RewardTrackPoints(held:, after:)) ->
+          case
+            sql.add_reward_track_points(
+              connection,
+              character_id,
+              account_id,
+              store.session_epoch_number(session_epoch),
+              held.reward_track_id,
+              held.points,
+              after,
+            )
+          {
+            Ok(pog.Returned(rows: [_, ..], ..)) -> Ok(Nil)
+            Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+            Error(error) -> Error(Failed(error))
+          }
+      })
       Ok(
         pog.Returned(..rewarded, rows: [
           TurnedInRows(rewards: rewarded.rows, account_totals: added),
@@ -2777,6 +2820,134 @@ fn claim_daily_login(
           last_login_day: row.last_login_day,
           claimed_through: row.claimed_through,
         ))
+      _ -> ItemsNotSaved
+    }
+  })
+}
+
+/// What a reward track claim's statement leaves: the rows of claim_reward_track.sql when it
+/// changed the track's row, or, when it changed nothing, whether the login is the character's
+/// current one and the row the character holds now (none for a track with no row).
+type TrackClaimOutcome {
+  TrackClaimMade(rows: List(sql.ClaimRewardTrackRow))
+  TrackClaimRefused(
+    login_is_current: Bool,
+    stored: Option(sql.LoadCharacterRewardTracksRow),
+  )
+}
+
+/// A reward track claim: claim_reward_track.sql, in the character's row lock. When it changed
+/// nothing, read_character_epoch.sql and load_character_reward_tracks.sql read the character's
+/// epoch and rows in the same transaction: for the current login, a stored `claimed_mask` that
+/// holds the bit the claim adds to `expected_claimed_mask` means another claim of the milestone
+/// moved first (`RewardTrackAlreadyClaimed` with that row); anything else (the login is no longer
+/// current, another milestone's bit moved the mask, the credits or a stack to raise are no longer
+/// as held) is `ItemsNotSaved`.
+fn claim_reward_track(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  expected_claimed_mask expected_claimed_mask: Int,
+  row row: store.HeldRewardTrack,
+  placed placed: store.Placed,
+  credits_held credits_held: Int,
+  credits_after credits_after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let Item2Id(item2_number) = placed.item2_id
+  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  // The bits the claim adds to the mask it expected.
+  let added_bits =
+    int.bitwise_exclusive_or(row.claimed_mask, expected_claimed_mask)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    use claimed <- result.try(sql.claim_reward_track(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      row.reward_track_id,
+      expected_claimed_mask,
+      row.points,
+      row.claimed_mask,
+      credits_held,
+      credits_after,
+      list.map(placed.grow, fn(growth) { growth.item_guid }),
+      list.map(placed.grow, fn(_) { item2_number }),
+      list.map(placed.grow, fn(growth) { growth.held_count }),
+      list.map(placed.grow, fn(growth) { growth.new_count }),
+      list.map(placed.make, fn(_) { item2_number }),
+      list.map(placed.make, fn(stack) { stack.location }),
+      list.map(placed.make, fn(stack) { stack.bag_index }),
+      list.map(placed.make, fn(stack) { stack.stack_count }),
+      made_words.random_stats,
+      made_words.charges,
+      made_words.item_flags,
+      made_words.expires_at_unix_ms,
+    ))
+    case claimed.rows {
+      [_, ..] ->
+        Ok(pog.Returned(count: 1, rows: [TrackClaimMade(rows: claimed.rows)]))
+      [] -> {
+        use epoch <- result.try(sql.read_character_epoch(
+          connection,
+          character_id,
+          account_id,
+        ))
+        use stored <- result.map(sql.load_character_reward_tracks(
+          connection,
+          character_id,
+        ))
+        pog.Returned(count: 1, rows: [
+          TrackClaimRefused(
+            login_is_current: list.map(epoch.rows, fn(held) {
+              held.session_epoch
+            })
+              == [store.session_epoch_number(session_epoch)],
+            stored: list.find(stored.rows, fn(held) {
+              held.reward_track_id == row.reward_track_id
+            })
+              |> option.from_result,
+          ),
+        ])
+      }
+    }
+  })
+  |> items_answer(saved: fn(outcomes) {
+    case outcomes {
+      [TrackClaimMade(rows: [first, ..] as rows)] ->
+        store.RewardTrackClaimed(
+          made: list.filter_map(rows, fn(made) {
+            made_item(
+              item_guid: made.item_guid,
+              item2_id: made.item2_id,
+              location: made.location,
+              bag_index: made.bag_index,
+              stack_count: made.stack_count,
+              random_stats: made.random_stats,
+              charges: made.charges,
+              item_flags: made.item_flags,
+              expires_at_unix_ms: made.expires_at_unix_ms,
+            )
+          }),
+          credits: first.credits,
+          row: store.HeldRewardTrack(
+            reward_track_id: row.reward_track_id,
+            points: first.points,
+            claimed_mask: first.claimed_mask,
+          ),
+        )
+      [TrackClaimRefused(login_is_current: True, stored: Some(stored))] ->
+        case int.bitwise_and(stored.claimed_mask, added_bits) {
+          0 -> ItemsNotSaved
+          _ ->
+            store.RewardTrackAlreadyClaimed(row: store.HeldRewardTrack(
+              reward_track_id: stored.reward_track_id,
+              points: stored.points,
+              claimed_mask: stored.claimed_mask,
+            ))
+        }
       _ -> ItemsNotSaved
     }
   })

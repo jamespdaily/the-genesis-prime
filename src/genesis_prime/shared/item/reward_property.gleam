@@ -166,6 +166,20 @@ pub fn tradeskill_material_stack_limit(
   )
 }
 
+/// The most contracts of one type a character holds at the tier: reward property 37, the
+/// value the 0x92C carries, which the client's `ContractCanAccept` (`0x14048a2b0`) reads as
+/// the limit. The server is fairly sure of it, but no live run has confirmed it.
+pub fn contract_slots(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> Int {
+  value_of(tables:, system:, tier:, property_id: contract_slots_property)
+}
+
+/// The reward property whose value is the contract slots.
+const contract_slots_property = 37
+
 /// The sum of the tier's values of one property, 0 when no row gives one.
 fn value_of(
   tables tables: table_store.Tables,
@@ -214,10 +228,16 @@ pub fn gaps() -> List(gap.Entry) {
       [
         "CurrencyType", "RewardTrackType", "OmniBits", "Reputation",
         "RestXpAccrual", "RestXpCap", "WakeHereCooldown", "OmnibitCap",
-        "WorldPvpPrestigeBonus", "AccountCurrency",
+        "WorldPvpPrestigeBonus",
       ],
       float_form,
     ),
+    [
+      gap.Entry(
+        area:,
+        missing: "AccountCurrency has a float value in the client's table, which the message does not write; the client reads it from the player's map as the essence bonus on a currency gain (`0x1403ac0e0`), so the Hybrid tier 1 rows 227 to 230 give a 50% bonus on currencies 15 to 18 that the server neither pays nor tells",
+      ),
+    ],
     list.map(
       ["CircleMembershipUnlimited", "CharacterSlots", "WorldPvpPrestigeCap"],
       unread,

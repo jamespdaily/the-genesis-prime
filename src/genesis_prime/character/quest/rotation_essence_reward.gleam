@@ -10,8 +10,10 @@
 //// - A type 10 row has `objectId` 0 on every row of the client's table and its amount in
 ////   `objectAmount` (`Quest2Reward.quest2RewardTypeId`). The client drops the row and shows, for
 ////   each essence of the rotation it is told, one account currency reward of
-////   `trunc(objectAmount x multiplier)` (`0x140667790`); the multiplier is 1.0 without a reward
-////   property 38, so the amount is the row's `objectAmount`. RewardRotationEssence holds no
+////   `trunc(objectAmount x multiplier)` (`0x140667790`); the multiplier is 1.0 without a kind 3
+////   entry in the 0x7CA or a reward property 38 in the 0x92C
+////   (`Quest2Reward.quest2RewardTypeId.10.multiplier_sources`), and the server sends neither, so
+////   the amount is the row's `objectAmount`. RewardRotationEssence holds no
 ////   amount.
 //// - RewardRotationEssence names each essence's AccountCurrencyType (`accountCurrencyTypeId`,
 ////   ids 15 to 18) and the level it needs (`minPlayerLevel`, 50 on every row). The client lists
@@ -145,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest turn-in",
-      missing: "the client's multiplier on a rotation essence reward (reward property 38 and the RewardRotationModifier rows): the server gives the row's amount, as the client shows it with no multiplier",
+      missing: "the multiplier on a rotation essence reward is 1.0 in the client unless the server sends a kind 3 entry in the 0x7CA or a reward property 38 in the 0x92C, and the server sends neither, so the row's amount is what the client shows; a change that sends either must apply it to the amount the grant pays",
     ),
     gap.Entry(
       area: "Quest turn-in",

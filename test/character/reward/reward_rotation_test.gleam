@@ -40,9 +40,12 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 import support/fixture_tables
 import support/planted_table.{Integer}
+import tools/coverage/gaps
 import tools/owned_test
+import unitest
 
 const day = 86_400
 
@@ -360,5 +363,39 @@ pub fn the_rotation_for_quest_7068_holds_one_essence_entry_for_its_zone_and_the_
         named
         <> ": the turn-in pays the currency of the entry's row, the amount the window lists"
       }
+  })
+}
+
+pub fn the_rotation_gap_names_items_only_as_unsent_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  let entries = reward_rotation.gaps()
+  assert gaps.breaches(entries) == []
+    as "the gap sentences hold no change-log word and are not blank"
+  let about = fn(word) {
+    list.filter_map(entries, fn(entry) {
+      case string.contains(entry.missing, word) {
+        True -> Ok(entry.missing)
+        False -> Error(Nil)
+      }
+    })
+  }
+  // Kind 1 (items) is what the server does not send.
+  let assert [items] = about("kind 1") as "exactly one entry speaks of kind 1"
+  assert string.contains(items, "item")
+    as "the kind 1 entry names the item the quest reward lists none of"
+  assert !string.contains(items, "kind 3")
+    && !string.contains(items, "modifier")
+    as "the kind 1 entry holds no omission of a multiplier"
+  // Kind 3 (a multiplier) is sent by no one, so every essence line is at 1.0.
+  let assert [multiplier] = about("kind 3")
+    as "exactly one entry speaks of kind 3"
+  assert string.contains(multiplier, "1.0")
+    as "the kind 3 entry says the client's multiplier is 1.0 while none is sent"
+  assert !string.contains(multiplier, "kind 1")
+    as "the kind 3 entry is its own sentence"
+  list.each(entries, fn(entry) {
+    assert !string.contains(entry.missing, "shows no multiplier")
+      as "no sentence says a quest reward shows no multiplier: it shows 1.0"
   })
 }

@@ -510,9 +510,9 @@ pub fn communicator_turn_in_of_an_accepted_quest_is_refused_test() -> Nil {
 
 pub fn communicator_turn_in_does_not_auto_complete_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Flags 9 (bits 0 and 3): communicable and auto-completing. The communicator's accept path
-  // for it needs a side-list entry that only a call (0x757) makes, which the server does not
-  // send, so a quest not in the log is not turned in over the communicator.
+  // Flags 9 (bits 0 and 3): communicable and auto-completing. The client's communicator
+  // opens the accept view for a quest not Achieved, and the turn-in has no rule for that
+  // path, so a quest not in the log is not turned in over the communicator.
   use tables <- support.with_changes(changes: [
     #("Quest2", 1806, [#("flags", Integer(9))]),
     support.receiving(1806),
@@ -526,7 +526,7 @@ pub fn communicator_turn_in_does_not_auto_complete_test() -> Nil {
     )
   assert string.contains(
     text,
-    "it completes over the communicator only through a side-list entry a call from the server makes, which the server does not send",
+    "the client opens the accept view for it from a Mentioned entry, a path the turn-in has no rule for",
   )
     as "the line says why the communicator does not complete it"
   assert !string.contains(text, "#") as "the line names no issue"

@@ -20,27 +20,37 @@
 ////   the character's number modulo the count of candidates, in id order.
 //// - The client drops a track whose reward id has no RewardTrackRewards row (`0x1404d1230`).
 
+import genesis_prime/character/item/currency
 import genesis_prime/character/reward/rotation.{type Rotation}
 import genesis_prime/data/gap
+import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/reward_track_entry.{
   type RewardTrackEntry, RewardTrackEntry,
 }
+import genesis_prime/data/message/reward_track_progress.{RewardTrackProgress}
 import genesis_prime/data/message/reward_track_update.{RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{RewardTracksReload}
-import genesis_prime/data/table/id.{PrerequisiteId, RewardTrackId}
+import genesis_prime/data/table/game_formula
+import genesis_prime/data/table/id.{
+  GameFormulaId, PrerequisiteId, RewardTrackId, RewardTrackRewardsId,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/reward_track
 import genesis_prime/data/table/reward_track_rewards
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/store/store.{type HeldRewardTrack}
+import genesis_prime/platform/store/store.{type HeldRewardTrack, HeldRewardTrack}
+import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set
@@ -454,16 +464,11 @@ pub fn entries(
       track_id:,
       costs: milestone_costs(tables:, reward_track_id: track_id),
     ))
-    let #(points, claimed_milestones) = case
-      list.find(held, fn(row) { row.reward_track_id == track_id })
-    {
-      Ok(row) -> #(row.points, row.claimed_mask)
-      Error(Nil) -> #(0, 0)
-    }
+    let row = held_row(held:, track_id:)
     RewardTrackEntry(
       reward_track_id: track_id,
-      points:,
-      claimed_milestones:,
+      points: row.points,
+      claimed_milestones: row.claimed_mask,
       field_5: 0,
       reward_ids:,
       active: 1,
@@ -574,7 +579,7 @@ fn fault_of(
   case reward_track.get(tables:, id: RewardTrackId(track_id)) {
     Error(_) -> Error(UnknownTrack(reward_track_id: track_id))
     Ok(_) ->
-      case list.any(contract_tracks, fn(track) { track.0 == track_id }) {
+      case is_contract_track(track_id:) {
         False -> Error(NotAContractTrack(reward_track_id: track_id))
         True -> {
           let milestones =
@@ -626,24 +631,339 @@ pub fn frame(entries entries: List(RewardTrackEntry)) -> Frame {
   )
 }
 
+/// A milestone claim the client's own check allows and the tables give: what the store is asked
+/// to save and what the client is told.
+pub type Claim {
+  Claim(
+    /// The claimed mask the track must hold for the claim to be saved.
+    expected_mask: Int,
+    /// The track's row after the claim: the same points, the milestone's bit set.
+    row: HeldRewardTrack,
+    /// The Item2 row of the chosen reward and how many of it.
+    item2_id: Int,
+    amount: Int,
+    /// The credits held after the reward's credits are added under the cap (the credits held
+    /// when the reward pays none).
+    credits_after: Int,
+  )
+}
+
+/// Why a claim is refused: nothing is sent and nothing is written.
+pub type Refusal {
+  /// No RewardTrackRewards row of a contract track has the id.
+  NoSuchReward(reward_id: Int)
+  /// The id is a reward of the track, but not the one the server sent this character for any
+  /// milestone.
+  NotSentToThisCharacter(reward_id: Int)
+  /// The milestone's bit is already claimed.
+  AlreadyClaimed(milestone: Int)
+  /// The track's points are below the milestone's cost.
+  CostNotReached(points: Int, cost: Int)
+  /// The reward has no choice at the index.
+  NoSuchChoice(choice_index: Int, choices: Int)
+  /// The reward kind of the chosen slot is one the server does not give.
+  ChoiceNotRead(kind: Int)
+  /// The reward's currency is one the server does not pay with a claim.
+  CurrencyNotRead(currency_type_id: Int)
+  /// The tables give this character no reward for the track.
+  NotJudged(unproven: Unproven)
+}
+
+/// The claim of the milestone whose reward is `reward_id`, with the choice `choice_index`,
+/// for a character holding `held` and `credits_held`: the client's own check
+/// (`RewardTrackCanClaim`) must hold, the id must be the one the server sent this character for
+/// the milestone, and the chosen slot must be one the server gives.
+pub fn claim(
+  tables tables: table_store.Tables,
+  owner owner: TrackOwner,
+  held held: List(HeldRewardTrack),
+  reward_id reward_id: Int,
+  choice_index choice_index: Int,
+  credits_held credits_held: Int,
+) -> Result(Claim, Refusal) {
+  use reward <- result.try(
+    reward_track_rewards.get(tables:, id: RewardTrackRewardsId(reward_id))
+    |> result.replace_error(NoSuchReward(reward_id:)),
+  )
+  let track_id = reward.reward_track_id
+  use <- bool.guard(
+    !is_contract_track(track_id:),
+    Error(NoSuchReward(reward_id:)),
+  )
+  let costs = milestone_costs(tables:, reward_track_id: track_id)
+  use sent <- result.try(
+    reward_ids_of(tables:, owner:, track_id:, costs:)
+    |> result.map_error(fn(unproven) { NotJudged(unproven:) }),
+  )
+  use milestone <- result.try(
+    list.index_map(sent, fn(id, milestone) { #(id, milestone) })
+    |> list.find(fn(pair) { pair.0 == reward_id })
+    |> result.map(fn(pair) { pair.1 })
+    |> result.replace_error(NotSentToThisCharacter(reward_id:)),
+  )
+  let HeldRewardTrack(points:, claimed_mask:, ..) = held_row(held:, track_id:)
+  let bit = int.bitwise_shift_left(1, milestone)
+  use <- bool.guard(
+    int.bitwise_and(claimed_mask, bit) != 0,
+    Error(AlreadyClaimed(milestone:)),
+  )
+  let cost = list.drop(costs, milestone) |> list.first |> result.unwrap(0)
+  use <- bool.guard(points < cost, Error(CostNotReached(points:, cost:)))
+  let slots = choice_slots(reward)
+  use #(kind, item2_id, amount) <- result.try(
+    list.drop(slots, choice_index)
+    |> list.first
+    |> result.replace_error(NoSuchChoice(
+      choice_index:,
+      choices: list.length(slots),
+    )),
+  )
+  use <- bool.guard(kind != item2_kind, Error(ChoiceNotRead(kind:)))
+  use credits_after <- result.map(credits_after(tables:, reward:, credits_held:))
+  Claim(
+    expected_mask: claimed_mask,
+    row: HeldRewardTrack(
+      reward_track_id: track_id,
+      points:,
+      claimed_mask: int.bitwise_or(claimed_mask, bit),
+    ),
+    item2_id:,
+    amount:,
+    credits_after:,
+  )
+}
+
+/// Whether the RewardTrack id is one of the two Contracts tracks.
+fn is_contract_track(track_id track_id: Int) -> Bool {
+  list.any(contract_tracks, fn(track) { track.0 == track_id })
+}
+
+/// The row the character holds for a track: its points and claimed mask, none and nothing
+/// claimed for a track with no row.
+fn held_row(
+  held held: List(HeldRewardTrack),
+  track_id track_id: Int,
+) -> HeldRewardTrack {
+  list.find(held, fn(row) { row.reward_track_id == track_id })
+  |> result.unwrap(HeldRewardTrack(
+    reward_track_id: track_id,
+    points: 0,
+    claimed_mask: 0,
+  ))
+}
+
+/// The slot kind of an Item2 choice: 0 is an Item2 row and 1 an AccountItem row. The client's
+/// tables do not name the kinds of `rewardTrackRewardTypeEnum`, so this reading is a guess.
+const item2_kind = 0
+
+/// The choices of a reward in slot order, each its kind, id and count: a slot exists when its
+/// id is not 0 and its count is above 0, a guess, as the client's reader of the slots was not traced.
+fn choice_slots(
+  reward: reward_track_rewards.RewardTrackRewards,
+) -> List(#(Int, Int, Int)) {
+  [
+    #(
+      reward.reward_track_reward_type_enum00,
+      reward.reward_choice_id00,
+      reward.reward_choice_count00,
+    ),
+    #(
+      reward.reward_track_reward_type_enum01,
+      reward.reward_choice_id01,
+      reward.reward_choice_count01,
+    ),
+    #(
+      reward.reward_track_reward_type_enum02,
+      reward.reward_choice_id02,
+      reward.reward_choice_count02,
+    ),
+  ]
+  |> list.filter(fn(slot) { slot.1 != 0 && slot.2 > 0 })
+}
+
+/// The credits held after the reward's credits are added: only credits (currency 1) are paid
+/// with a claim, a guess from the claim of bezgelor's `rewards/tracks.ex`, which pays the
+/// reward's currency with the item.
+fn credits_after(
+  tables tables: table_store.Tables,
+  reward reward: reward_track_rewards.RewardTrackRewards,
+  credits_held credits_held: Int,
+) -> Result(Int, Refusal) {
+  case
+    reward.currency_amount > 0,
+    currency_kind.kind_of(number: reward.currency_type_id)
+  {
+    False, _ -> Ok(credits_held)
+    True, currency_kind.Credits ->
+      Ok(currency.added(
+        held: credits_held,
+        paid: reward.currency_amount,
+        cap: currency.cap(tables:, currency_type_id: currency.credits_type),
+      ))
+    True, _ -> Error(CurrencyNotRead(currency_type_id: reward.currency_type_id))
+  }
+}
+
+/// The words that name why a claim is refused.
+pub fn refusal_text(refusal refusal: Refusal) -> String {
+  case refusal {
+    NoSuchReward(reward_id:) ->
+      "no reward track holds the reward " <> int.to_string(reward_id)
+    NotSentToThisCharacter(reward_id:) ->
+      "the reward "
+      <> int.to_string(reward_id)
+      <> " is not the one the server sent this character for any milestone"
+    AlreadyClaimed(milestone:) ->
+      "milestone " <> int.to_string(milestone) <> " is already claimed"
+    CostNotReached(points:, cost:) ->
+      "the track holds "
+      <> int.to_string(points)
+      <> " points and the milestone costs "
+      <> int.to_string(cost)
+    NoSuchChoice(choice_index:, choices:) ->
+      "the reward has "
+      <> int.to_string(choices)
+      <> " choices and the client chose "
+      <> int.to_string(choice_index)
+    ChoiceNotRead(kind:) ->
+      "the chosen reward is of kind "
+      <> int.to_string(kind)
+      <> ", which the server does not give"
+    CurrencyNotRead(currency_type_id:) ->
+      "the reward pays currency "
+      <> int.to_string(currency_type_id)
+      <> ", which the server does not pay with a claim"
+    NotJudged(unproven:) -> unproven_text(unproven)
+  }
+}
+
+/// The reason the claim's items are shown for: 39, RewardTrack in Item.CodeEnumItemUpdateReason
+/// (row 39 of the table at 0x140c33530, read with client_pe: LootForge 38, RewardTrack 39; the
+/// fact file's `Item.CodeEnumItemUpdateReason`).
+const item_reason = 39
+
+/// The frames of a claim the store saved, in order: each stack made (0x111) and each stack that
+/// grew (0x17F), the credits when the claim raised them, and the 0x07D5 of the track's row.
+pub fn claimed_frames(
+  placed placed: store.Placed,
+  made made: List(store.HeldItem),
+  credits_before credits_before: Int,
+  credits_after credits_after: Int,
+  row row: HeldRewardTrack,
+  now_unix_ms now_unix_ms: Int,
+) -> List(Frame) {
+  list.flatten([
+    item_frame.placed_frames(
+      made:,
+      grow: placed.grow,
+      now_unix_ms:,
+      reason: item_reason,
+    ),
+    case credits_after == credits_before {
+      True -> []
+      False ->
+        currency.total_frames(
+          currency_type_id: currency.credits_type,
+          before: credits_before,
+          total: credits_after,
+        )
+    },
+    [progress_frame(row:)],
+  ])
+}
+
+/// The GameFormula row whose dataint0 to dataint03 are the points of a contract of quality 1 to 4
+/// (Good, Excellent, Superb, Legendary), the client's table of what a contract is worth
+/// (`0x1406a3340`, Contract:GetRewardTrackValue). The client falls back to 20, 100, 200 and 500
+/// when the row is missing; the server's choice is to fail the load instead.
+pub const points_formula = 1193
+
+/// The most points a track's word holds: the client's word is 32 bits wide, so points stop at its
+/// last value (the server's choice; the client's own add is not read).
+const most_points = 4_294_967_295
+
+/// The points a turned-in contract adds to its reward track, with the row held and the points
+/// after, or none when the quest adds nothing. The quest's PeriodicQuestGroup gives the track
+/// (contract type 1 is the PvP track, 2 the PvE one: `0x1406a31e0` and `0x1406a3280`) and the
+/// quality that picks the points (`0x1406a3340`). A
+/// contract with no group and a group of another type or quality add 0 points: the client's
+/// tables name no track for them, so this is the server's guess.
+pub fn turn_in_points(
+  quest quest: Quest2,
+  reward_tracks reward_tracks: List(HeldRewardTrack),
+  tables tables: table_store.Tables,
+) -> Option(store.RewardTrackPoints) {
+  case
+    periodic_quest_group.get(tables:, id: quest2.periodic_quest_group_id(quest))
+  {
+    Error(Nil) -> None
+    Ok(group) -> {
+      let formula = case
+        game_formula.get(tables:, id: GameFormulaId(points_formula))
+      {
+        Ok(formula) -> formula
+        Error(Nil) -> panic as "the load requires GameFormula row 1193"
+      }
+      let points = case group.contract_quality_enum {
+        1 -> Ok(formula.dataint0)
+        2 -> Ok(formula.dataint01)
+        3 -> Ok(formula.dataint02)
+        4 -> Ok(formula.dataint03)
+        _ -> Error(Nil)
+      }
+      let track = case group.contract_type_enum {
+        1 -> Ok(pvp_track)
+        2 -> Ok(pve_track)
+        _ -> Error(Nil)
+      }
+      case points, track {
+        Ok(points), Ok(track) -> {
+          let held = held_row(held: reward_tracks, track_id: track)
+          Some(store.RewardTrackPoints(
+            held:,
+            after: int.min(held.points + points, most_points),
+          ))
+        }
+        _, _ -> None
+      }
+    }
+  }
+}
+
+/// The 0x07D5 that tells the client a track's points and claimed mask.
+pub fn progress_frame(row row: HeldRewardTrack) -> Frame {
+  let body =
+    bit_stream.must(
+      RewardTrackProgress(
+        reward_track_id: row.reward_track_id,
+        points: row.points,
+        claimed_milestones: row.claimed_mask,
+        field_4: 0,
+        active: 1,
+      ),
+      reward_track_progress.encode,
+    )
+  Frame(message_id: reward_track_progress.message_id, body:)
+}
+
 /// What the server leaves undone about reward tracks.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Contracts window",
-      missing: "the reward tracks other than the two Contracts ones: the reload sends 2 of the 32 RewardTrack rows, so the 8 Loyalty and 1 Zone tracks are not sent, a Challenge track (one of the 21 Challenge tracks) is sent only as the entry of a completed challenge, a track's removal (0x7D0) and its progress update (0x7D5) are never sent, and the value a child track's IsUnlocked reads (0x7CD) is sent as 0",
+      missing: "the reward tracks other than the two Contracts ones: the reload sends 2 of the 32 RewardTrack rows, so the 8 Loyalty and 1 Zone tracks are not sent, a Challenge track (one of the 21 Challenge tracks) is sent only as the entry of a completed challenge, a track's removal (0x7D0) is never sent, the 0x7D5 is sent only as the answer of a claim of a Contracts track, and the value a child track's IsUnlocked reads (0x7CD) is sent as 0",
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "the points of a track have no source and the claim of a milestone is not answered: a turned-in contract adds no points, the claim message (0x7CE) gives no reward, and the choose message (0x7CF) is not read",
+      missing: "a turned-in contract adds the points of its quality to its track, but a contract with no periodic group adds 0 points and a group of another type adds 0 points (both the server's guess, since the client's tables name no track for them); the choose message (0x7CF) is not read, a choice of an AccountItem is refused, a reward with no item choice is refused, and a claim of an item the bags have no room for is answered with the 0x106 code 27 as a guess, since the client's own check does not test the bags and holds no answer for it",
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "the Excellent and Superb contracts are rolled by the client from the reset time, and the server does not repeat the roll, so it does not refuse the accept of a contract outside the roll",
+      missing: "the 4 contracts that no periodic group holds are refused with code 17 for every player, as the client's contracts manager refuses them (0x14048a2b0)",
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "the client accepts a Good contract only when its id equals the 0x252 word of its type (0x14048a2b0) and keeps the active contracts of a type under reward property 37, and the server's accept checks neither",
+      missing: "the slot limit of a contract accept is reward property 37 (4 at the Hybrid tier 1 the server sends), and a held Good contract takes no slot, as the client's code at 0x14048a2b0 reads; that is a guess for the second, since it was read in the code and not run live, and the first group the client's manager lists for a type is taken as the lowest id of the type, a guess",
     ),
     gap.Entry(
       area: "Contracts window",

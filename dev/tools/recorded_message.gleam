@@ -785,6 +785,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.PathChangeRequest(..)
     | client_message.PathUnlockRequest(..)
     | client_message.RewardRotationRequest(..)
+    | client_message.RewardTrackClaimRequest(..)
     | client_message.RandomRollRequest(..)
     | client_message.ChairSitRequest(..)
     | client_message.EmoteRequest(..)

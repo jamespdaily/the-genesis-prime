@@ -3748,7 +3748,7 @@ proof = "Unit constructor 0x140454380 (called by HandleMessage0262 0x1403d9760):
 grade = "sure"
 
 ["0x1403d9a60"]
-statement = "Applies one stat change to a unit, given the stat, an integer value and a float value. For the player's unit and stat 10 (level) with the integer value: a level above the unit's level sets it, queues the level's Communicator messages for each level passed and, 2000 ms later, runs the level-up fanfare, which raises PlayerLevelChange; a lower level sets it and raises PlayerLevelChange at once. Message 0x935's case is its only direct caller and passes an integer of 0."
+statement = "Applies one stat change to a unit, given the stat, an integer value and a float value. For the player's unit and stat 10 (level) with the integer value: a level above the unit's level sets it, runs the level trigger of the communicator at once for each level passed below the new level and, 2000 ms later, runs the level-up fanfare, which runs it for the new level and raises PlayerLevelChange (see 0x1403d9a60.communicator); a lower level sets it and raises PlayerLevelChange at once. Message 0x935's case is its only direct caller and passes an integer of 0."
 proof = "0x1403d9add cmp r14d, 0x1a / 0x1403d9af9 jmp rcx (stats 0 to 26). Case 10: 0x1403d9e8a mov r14d, dword ptr [rbx+0x38] (the old level); 0x1403d9e96 call qword ptr [rax+0x30] (sets the level to the integer, kept in ebp from r9d at 0x1403d9a8e); 0x1403d9ec0 cmp r14d, ebp; 0x1403d9ec5 lea rax, [0x14045edd0]; 0x1403d9ede mov edx, 0x7d0; 0x1403d9ef6 call 0x140195960 (the timer); 0x1403d9f0a call 0x14043b4a0 per level; a fall: 0x1403d9f44 lea rdx, [0x140afc3f8] ('PlayerLevelChange'), 0x1403d9f56 call 0x1400ea3e0. Callers: a scan of every E8 and E9 call and every RIP-relative lea in .text finds one, 0x1403ed542 in message 0x935's case."
 grade = "fairly sure"
 gap = "A call through a pointer would not be found by the scan; another caller that passes a real integer level is not found, so how the server raises a player's level is not read."
@@ -11627,8 +11627,8 @@ proof = "Bytes at 0x140c36d50 read with client_pe: 16-byte rows (pointer to a UT
 grade = "sure"
 
 ["Item.CodeEnumItemUpdateReason"]
-statement = "The enum of why an item was added, removed or changed in count, the 6-bit reason of messages 0x148 and 0x17f: StackSplit 0, ConsumeCharge 1, SpellReagent 2, Transform 3, Cheat 4, Salvage 5, Extract 6, Vendor 7, Quest 8, SpellEffect 9, Script 10, PathReward 11, ResourceConversion 12, Auction 13, MaterialBagConversion 14, Loot 15, Buyback 16, Crafting 17, NewCharacter 18, PublicEvent 19, Mail 20, PlayerRequested 21, GuildBank 22, Trade 23, HousingCrate 24, GM 25, Expired 26, Gadget 27, AltSpell 28, Challenge 29, and 30 to 46 (SettlerImprovementConsumeResource to MTXChest 44 and two more). A removal with reason HousingCrate raises ItemSentToCrate instead of ItemRemoved; PlayerRequested also adds a client notice."
-proof = "Bytes at 0x140c33530 read with client_pe (16-byte rows, StackSplit 0 to MTXChest 44 read). Registered by 0x140415b2e lea of the table, 0x140415b35 lea of the name 'CodeEnumItemUpdateReason' (0x140af9df8), 0x140415b3f mov of the count 0x2f (47), in 0x140413a20, the registrar of the Item class's Lua methods (its name pairs from 0x140c58bd8). Use: 0x1403b8250 compares the reason with 0x18 (ItemSentToCrate) and 0x15."
+statement = "The enum of why an item was added, removed or changed in count, the 6-bit reason of messages 0x148 and 0x17f: StackSplit 0, ConsumeCharge 1, SpellReagent 2, Transform 3, Cheat 4, Salvage 5, Extract 6, Vendor 7, Quest 8, SpellEffect 9, Script 10, PathReward 11, ResourceConversion 12, Auction 13, MaterialBagConversion 14, Loot 15, Buyback 16, Crafting 17, NewCharacter 18, PublicEvent 19, Mail 20, PlayerRequested 21, GuildBank 22, Trade 23, HousingCrate 24, GM 25, Expired 26, Gadget 27, AltSpell 28, Challenge 29, and 30 to 46 (SettlerImprovementConsumeResource 30, LootForge 38, RewardTrack 39, MatchingReward 40 to MTXChest 44 and two more). A removal with reason HousingCrate raises ItemSentToCrate instead of ItemRemoved; PlayerRequested also adds a client notice."
+proof = "Bytes at 0x140c33530 read with client_pe (16-byte rows, StackSplit 0 to MTXChest 44 read). Registered by 0x140415b2e lea of the table, 0x140415b35 lea of the name 'CodeEnumItemUpdateReason' (0x140af9df8), 0x140415b3f mov of the count 0x2f (47), in 0x140413a20, the registrar of the Item class's Lua methods (its name pairs from 0x140c58bd8). Use: 0x1403b8250 compares the reason with 0x18 (ItemSentToCrate) and 0x15. Rows 30 to 44 read in the same way (UTF-16LE name pointer, 32-bit value): SettlerImprovementConsumeResource 30, LootForge 38, RewardTrack 39, MatchingReward 40, MTXChest 44."
 grade = "fairly sure"
 gap = "The global table the enum lands in is taken from the registrar's other enums (CodeEnumItemQuality, CodeEnumItemType), not read; values 45 and 46 not printed. Reading the registrar's table-name argument settles the key."
 
@@ -12219,8 +12219,8 @@ gap = "Read from the decompile and the disassembly; not run. The held-spell word
 # Quests: the communicator call
 
 ["opcode.0x757"]
-statement = "Message 0x757, world server to client: a communicator message. Body: CommunicatorMessages id, 15 bits, then a flag bit. The client accepts only rows whose flags have bit 1; a row with a delay is queued; when the flag bit is set and the client already shows it, nothing happens; otherwise it shows the call (Communicator_ShowSpamMsg or Communicator_ShowQuestMsg)."
-proof = "Reader 0x14007c0c0: 0x14007c0e5 mov r8d, 0xf; 0x14007c0ee call 0x14006c090 (read bits); 0x14007c0fb mov r8d, 0x1; 0x14007c104 call 0x14006c090. Handler 0x14043b7b0 (saved C): flags test against 1, delay test routes to 0x14043bd20, flag bit with 0x14043d3d0, then 0x14043cc10 and 0x14043bf30."
+statement = "Message 0x757, server to client: a communicator call. Body: CommunicatorMessages id (15 bits), then a check flag (1 bit). Dropped when the id has no row or its flags lack bit 1. A row with a delay is queued for that many ms, the flag ignored, and checked when it fires (FireDelayedCommunicatorCall). Otherwise, flag set: CheckCommunicatorMessageConditions must return 0 or the call is dropped; flag clear: no check. Then BuildCommunicatorCall and the gate 0x14043bf30. A drop is not stored. The triggers-live word 0x140c7cd60 is not read."
+proof = "Reader 0x14007c0c0: 0x14007c0e5 15 bits to +0; 0x14007c0f7 lea rdx,[rbx+4], 1 bit. HandleWorldMessage 0x1403ee6fa mov r9d,[rdi+4]; 0x1403ee6fe mov edx,[rdi]; 0x1403ee700 call 0x14043b7b0. Handler: 0x14043b7c2 call 0x1401f4fa0; 0x14043b7d3 test byte [rax+0xc],1; 0x14043b7dd cmp [rax+8],0 -> 0x14043b7f6 jmp 0x14043bd20; 0x14043b7fb test edi,edi; 0x14043b809 call 0x14043d3d0; 0x14043b841 call 0x14043cc10; 0x14043b856 call 0x14043bf30."
 grade = "sure"
 
 ["0x14007c0c0"]
@@ -12498,6 +12498,18 @@ proof = "`gleam run -m tools/table_rows -- QuestObjective type=11` and whole-tab
 grade = "fairly sure"
 gap = "The client never ties 0x176's spell to the objective's data, and no client code reads the data: that the server sends Spell4(data) as the shortcut and counts only that spell's casts on the right targets is read from the texts, a guess until a retail recording of quest 3915, 4832 or 7618 shows the 0x176 and 0x361 it sent. The button's press sends 0x9d with the shortcut's Spell4 id (QuestObjective.type.11.button). What rows with data 0 or 46171 count is the server's script."
 
+["QuestObjective.type.35"]
+statement = "QuestObjective type 35: hit a creature with a given spell until it dies (a killing blow with a tool). The data is a Spell4 id in all 10 rows, and the spell matches the text: 36075 Plasma Saw ('Give armored Marauders the killing blow with the Plasma Saw'), 36077 Flamethrower, 39797 Painting Target ('Use the $(vitem=386) to paint strike zones'), 40999 Detonate Servitor, 45764 Spider Pop, 61266 Bug Bomb, 30193 Acquiring Target ('Shoot down an Exile Attack Ship'). The client gives the type no rule: no reader of an objective's type tests 35. It counts no unit by the data, makes no kill result, shows the row's own text, and counts progress as a plain count. The only per-unit tie is targetGroupIdRewardPane, which marks the target creatures (9 of 10 rows; only 9698 has pane 0). Progress and completion come only from the server's 0x361. The spell button comes only from the server's 0x176 kind 2 with the objective id, as for type 11; its press sends 0x9d."
+proof = "Rows: `gleam run -m tools/table_rows -- QuestObjective type=35` (9698, 12639, 12641, 13649, 13680, 14242, 14497, 15851, 16601, 17647); Spell4 and Spell4Base dumps joined by scratch spellobj/look.py; names by `client_files.py text` (290329, 290341, 328870, 356146, 431345, 525161, 197972). Reward panes (TargetGroup dump): 3789 creatures 32647, 32648; 3949 32659; 4437 35981; 5107 40001; 6525 six Nightfang creatures; 9086 54765; the texts name 35981, 40001 and 54765. Saved C sweep: the 55 files that call IsQuestObjectiveDone, GetObjectiveNeeded, GetObjectiveProgress, IsQuestObjectiveReachable or IsChecklistObjective, or index a quest's objective array (`grep -E '\\+ 0x18 \\+ [^;]*\\* 8\\)'`), grepped for 0x23 and 0x24 as compares, cases, ranges and wide bit masks: the only hit is 0x1405512f0.c (e9b6b6af37d00314) line 75, a mask 0x500000010 for types 4, 32 and 34 under 'type < 0x23'. QuestObjectiveCountsUnit 0x140550c50.c (5c7a982a369b504f): no case, only the reward pane test. Objective text 0x140551d40.c (5c7a982a369b504f): the row's text at 0x14 or 0x2c first; its switch has no case 0x23. IsChecklistObjective 0x1405517a0: types 10, 13, 14, 18, 27, 28 only. GetObjectiveNeeded 0x140551840: percent set 0x400000018104 has no bit 35. UI Lua: grep of ObjectiveType finds only public events and challenges; GetVisibleObjectiveData gives no type. Button path: QuestObjective.type.5.button and .type.11.button records."
+grade = "fairly sure"
+gap = "An absence over a grep of the saved C and the UI Lua: a type test the decompiler wrote another way, or one outside the 55 objective readers, would be missed. That only the named spell counts, and only on the pane's creatures, and only on a killing blow, is read from the texts and the spell names; the server's rule is a guess until a retail recording of one of quests 6334, 6922, 6941, 7455, 7458, 7945, 8011, 8825, 9174, 9211 shows its 0x176 and 0x361."
+
+["QuestObjective.type.36"]
+statement = "QuestObjective type 36: hit creatures with a given spell a number of times (no kill needed: test, inject, throw). The data is a Spell4 id in all 6 rows, and the spell matches the text: 34169 Eldan EMP Proxy ('Test the Repurposed Weapon on Eldan Constructs'), 34435 Bloodbane Toxoid ('Inject Bonerazer Draken ... with the Bloodbane Toxoid'), 69964 GOOP Cannon ('Use the $(vitem=238) on Augmented Creatures'), 66920 Primal Element Blast ('Use Drusera's abilities to damage the $(creature=42070)', count 75), 42955 Toss Vial of Bio-Phage, 47333 Throw Elixir Flask. The client treats it exactly as type 35: no rule, a plain count, progress only from 0x361, a button only from 0x176 kind 2. Its reward panes: 3353 and 5455 and 5707 are creature lists (type 1; 5455 is creature 42070, the text's), 10844 and 3926 are type 11 TargetGroups; 15968 has none."
+proof = "Rows: `gleam run -m tools/table_rows -- QuestObjective type=36` (10231, 10297, 12855, 15042, 15255, 15968); Spell4/Spell4Base names by `client_files.py text` 258798, 263142, 568967, 554147, 394274, 445557; texts 259170, 265508, 295371, 387646, 394109, 445605; TargetGroup dump for the panes. The same sweep as QuestObjective.type.35 (no test of 0x24)."
+grade = "fairly sure"
+gap = "As type 35. What a type 11 TargetGroup (panes 10844, 3926) holds is TargetGroupContainsUnit 0x1403b4a20's case 11, not read. The 35 versus 36 split (kill versus hit) is read from texts only."
+
 ["QuestObjective.type.25"]
 statement = "QuestObjective type 25: win a Soldier event (a holdout, a defence and the like) run by the server. The data is a PathSoldierEvent id in 147 of the 152 rows; 2 rows have 0 (8562, 8563) and 3 name ids with no row (15000: 467, 15044: 471, 15097: 474). Every row has count 1. The named events' pathSoldierEventType: 0 in 105 rows, 1 in 28, 2 in 5, 8 in 4, 5 in 3, 7 in 2. The client gives the objective no rule: QuestObjectiveCountsUnit counts no unit for it, the objective text has no case for it, and no quest code reads PathSoldierEvent (its table loader 0x1402239a0 is called only from the startup builder 0x140616f80). The event's own screen comes from the server's message 0x67b, which raises SoldierHoldoutStatus. The client sends nothing for the objective and shows completion only from the server's 0x361. 151 rows in a quest; 4 in the start zones, all in world 426 and all with event type 0: 5281 (quest 4023, event 92, 'Defend the memorial service behind the Chronicle House'), 6751 and 6852 (quest 4853, events 97 and 98, 'Fend off Exo-Lab security measures while Belle repairs the fractured Caretaker'), 7084 (quest 4978, event 99, 'Defend the landing zone in Annihilator Silo 14')."
 proof = "`gleam run -m tools/table_rows -- QuestObjective type=25` and a whole-table PathSoldierEvent dump, joined by the scratch script 327-qo-types/data_check.py (147 hits, zeros, missing ids, event types); texts by `client_files.py text`. Start-zone count by 327-qo-types/start_counts.py (as for QuestObjective.type.11). Saved C 0x140550c50.c (hash e9b6b6af37d00314) and 0x140551d40.c have no case for 25; 0x1402239a0.c loads PathSoldierEvent. opcode.0x67b; opcode.0x361."
@@ -12598,6 +12610,48 @@ statement = "QuestObjective type 31: a hidden objective with count 0 and no text
 proof = "Saved C 0x14054f290.c stores the index of a type 31 objective; QuestObjective.tbl."
 grade = "guess"
 gap = "Its meaning is not read."
+
+["Quest2Reward.quest2RewardTypeId.4.work_order_tier"]
+statement = "Each slot quest of category 53 titled 'Work Order:' (240 quests) has exactly one fixed TradeSkillXp reward. Its objectId is a TradeskillTier row whose tradeSkillId is the subtype's tradeskill, and whose tier equals the title's rank (Novice 1, Apprentice 2, Journeyman 3, Artisan 4, Expert 5, Master 6) wherever the title has one. The tier and the title's kind word (Training, Prototype, Capstone, Complex, Datascape, Genetic) pick TradeskillSchematic2 rows by tradeSkillId, tier and the name's kind word: exactly 6 schematics (one per armor slot) for 236 of the 240. Exceptions: 10245 and 10255 (outfitter Master Genetic) match 0, since outfitter tier 6 has no schematic named Genetic and 24 rows sit under Complex; 10289 and 10322 (tailor Master Complex) match 5. The other 17 slot quests of category 53 are older quests: 14 have no TradeSkillXp reward, and 6292-6294 (tier 4, no kind word) match 18."
+proof = "Dumps of Quest2Reward, TradeskillTier 1-5, 9-13, 15-19, 66-70, 73-75, 77 and TradeskillSchematic2 (`gleam run -m tools/table_rows -- <Table>`), joined by scratchpad/wo/b6.py. Example: quest 10148 'Work Order: Journeyman Training Armor' has reward objectId 11 (armorer tier 3) and gets schematics 5743-5748 'Journeyman's Training Hauberk/Cruisers/...'."
+grade = "fairly sure"
+gap = "The join is read from the tables and titles; no client code makes it. Which of the six the player is offered is not in the client; the server takes the lowest row id among the rows whose text links the row's own schematic, the same row every time, and that choice is its guess. Jabbithole holds no objective for these quests."
+
+["QuestObjective.type.38.place_link"]
+statement = "A type 38 row's full text reads 'Obtain <Schematic:N> to be delivered to <Location:L>Name', and a work-order quest's own text carries the same Location link. Among the type 38 rows whose data is a schematic picked by the tradeskill, tier and kind word of the quest (record Quest2Reward.quest2RewardTypeId.4.work_order_tier), the rows whose Location link equals the quest text's Location link number 238 of the 240 'Work Order:' slot quests with at least 1 row each, and 229 of the 243 slot quests with a TradeSkillXp reward have exactly 6. Picking the row by the receiver nearest the row's indicator agreed for 142 of 243 and found no row for 86. 10245 and 10255 match no row. Five rows' texts link another schematic than their data names: 11440 (text Schematic:425, data 426), 19949 (5958, data 5952), 20134 and 20152 (6017, data 6023) and 20484 (5655, data 5637). Rows 20134 and 20152 sit in the sets of quests 10302 and 10332 as their lowest id; row 19949 sits in the set of quest 10326; row 11440's data has no TradeskillSchematic2 row and row 20484 is in no set. The server leaves these rows out of every set (picking one would tell the player to obtain one item while the slot counts another, so the quest could never complete); the other rows of each set stay, and the 238 quests still take a row."
+proof = "Joins of QuestObjective type=38, TradeskillSchematic2, TradeskillTier and Quest2Reward dumps with the texts read from en-US.bin (localizedTextIdFull of the row, localizedTextIdText of the quest), by the join script of the work-order step."
+grade = "fairly sure"
+gap = "That the client shows one row of the matching set to the player is not read. The choice of one row among the matches (the lowest row id) is the server's guess. Which of the two schematics a mismatched row means, the one its text links or the one its data names, is not read: the server trusts neither and leaves the row out."
+
+["Quest2.quest2SubTypeId.work_order"]
+statement = "Quest2SubType 110 is weaponsmith (Tradeskill 1), 113 armorer (12), 120 outfitter (14) and 121 tailor (21). In every one of the 243 slot quests that have a TradeSkillXp reward, the reward's tradeskill equals this mapping. The client reads the subtype only through Lua Quest:GetSubType (0x140668360, which returns the row's subtype column). The shipped UI uses that only for contracts (Contracts.lua, ContractTracker.lua)."
+proof = "Saved C 0x140668360.c (hash 8eb22adb6de47956); method-table entry 0x140c5bc60 with name 0x140b2e168; scratchpad/wo/b6.py tradeskill check; quest texts."
+grade = "fairly sure"
+gap = "No C test of the values 110, 113, 120 or 121 was searched for beyond GetSubType."
+
+["QuestObjective.type.31.data"]
+statement = "A type 31 slot's data is a per-quest number (0 to 621). No two of the 243 work-order quests share one, even when they share tradeskill, tier and kind. The faction twins 10081 and 10082 share 356. It is not a TradeskillSchematic2, Tradeskill or TradeskillTier id."
+proof = "scratchpad/wo/b7.py: 74 groups by (tier, kind), every one with distinct data. QuestObjective 19181 and 19182 both have data 356."
+grade = "guess"
+gap = "No client reader was found, so its meaning stays unread. It looks like a key into a server-side list."
+
+["Creature2.work_order_board"]
+statement = "Work orders are given and received by 18 Creature2 units named 'Work Order Board' (for example 25393, 70362, 70363, 32273-32292). Each gives and receives 12 slot quests: 216 in all. 43 slot quests have no giver. These are the older titanium, xenocite and canvas quests (6216-7294, 8426, 8427, 9224), the capital 'Master' and other capital quests (10151, 10157, 10177 and others), and 10081 and 10082. All 260 slot quests are daily (questRepeatPeriodEnum 1). 259 are in periodic group 0, which falls back to group 1 and is always offered."
+proof = "Creature2 dump scanned by scratchpad/wo/a2.py (givrec.json); record 0x1405a7c90.periodic_quests."
+grade = "fairly sure"
+gap = "The client has no work-order board window: a search of UI for workorder, work order and commission found only the WorkOrderLocate handler."
+
+["QuestObjective.type.31.work_order_turn_in"]
+statement = "Turning in a work order needs only the Achieved state at a receiver (QuestGivesReceiverResponse 0x140553030). The client removes and checks no item. Each work order's fixed rewards are Vouchers (currency 4) and one TradeSkillXp row. So DialogCompleteQuest refuses the turn-in with 'Profession not known: %s' (text 60109) when the player has not learned that tradeskill. None of the 260 has a prerequisite item or pushed item."
+proof = "Records 0x140553030, opcode.0x35d, DialogCompleteQuest (statement at fact line 15117); Quest2Reward dump counted by scratchpad/wo/b5.py; CurrencyType 4 text 374373 'Vouchers'."
+grade = "fairly sure"
+gap = "Whether retail took the crafted items at turn-in is not in the client."
+
+["Quest2.6252_10081_10082"]
+statement = "Quests 6252, 10081 and 10082 have one objective each, a type 31 slot (9543 with data 41 and flags 0x84; 19181 and 19182 with data 356, flags 0 and empty texts 689331 and 689332). The client completes them only from the server's 0x361 for the row the server puts into the slot. 6252's text asks the player to deal with certain people in Graylight for Bako (Creature2 29031; receivers 29031 and 66252). 10081 (Exile, Dorian Walker 70762) and 10082 (Dominion, Artemis Zin 71030) ask for 'various odd jobs throughout Arcterra'. They have Quest2 flags 0x40008, so 0x8 lets them be turned in by communicator. No Creature2 gives them."
+proof = "rows.json from the Quest2 and QuestObjective dumps; texts 256325, 689314 and 689334 by client_files.py text; record Quest2.flags.0x8."
+grade = "fairly sure"
+gap = "Which objective rows fill these slots is in no client table or text. It is the server's choice, and only a retail record can settle it."
 
 # Zones, unit types, activation and loot
 
@@ -14118,7 +14172,7 @@ gap = "Who raises PersonaUpdateCharacterStats was not found, so a 0x93a that red
 statement = "Builds the periodic quest manager once at client start: makes its MT19937 (DAT_140c65940, 0x1401ae3c0), then walks PeriodicQuestGroup in row order. For each group it makes the group's state (0x140488590), keyed by group id, and finds its set's node by periodicQuestSetId. A set seen for the first time is read from PeriodicQuestSet and gets a node (id, periodicGroupsOffered); its category is found or made (id, periodicSetsOffered) and the set joins the category's weight tree with key = the category's running total of PeriodicQuestSet.weight after adding it. Then the group gets a pick node (id, periodicQuestsOffered) that joins its set's weight tree with key = the set's running total of PeriodicQuestGroup.weight. So a set's children are its groups in row order, a category's children are its sets in the order their first group appears, and the first child's key is its own weight. Each group's pick node is also filed under contractTypeEnum * 5 + contractQualityEnum (groups 49 to 54 fill types 1 and 2, qualities 1 to 3). A group whose set row is missing is skipped. The quests join their groups in LoadQuests (record 0x1405a7c90.periodic_quests)."
 proof = "Saved C 0x140488fa0.c (8eb22adb6de47956): AllocMemory(0x9e0) and FUN_1401ae3c0 -> DAT_140c65940; loop over PeriodicQuestGroup rows by index (DAT_140c63848 with &PTR_u_PeriodicQuestGroup_140a6a050); FUN_140488590 -> map +8 keyed by row[0]; lookup of row[1] in map +0x48; missing: PeriodicQuestSet row (DAT_140c63840 with &PTR_u_PeriodicQuestSet_140a6a018), lookup of set[1] in map +0x28, missing: category row FUN_1401fb160 -> node {cat[0], count cat[1]} by FUN_140055f80(+0x28); set node {set[0], count set[2]} into +0x48; category +8 += set[3]; FUN_1400eedd0(category +0x18, running total); group node {row[0], count row[2]} into +0x68; set +8 += row[4]; FUN_1400eedd0(set +0x18, running total); param_1 + 0x88 + (row[5]*5 + row[6])*8 = group node. Columns by `gleam run -m tools/table_rows -- PeriodicQuestGroup --columns` (4 periodicQuestSetId, 8 periodicQuestsOffered, 16 weight, 20 contractTypeEnum, 24 contractQualityEnum), PeriodicQuestSet (4 periodicQuestSetCategoryId, 8 periodicGroupsOffered, 12 weight), PeriodicQuestSetCategory (4 periodicSetsOffered). Shipped rows (85 groups, 67 sets, 47 categories): no weight 0, no missing set or category, ids in row order."
 grade = "fairly sure"
-gap = "Read from the saved C; the instructions are not cited. A repeated key (a child of weight 0) would not be inserted by 0x1400eedd0; the shipped rows have none, so this was not followed further."
+gap = "Read from the saved C; the instructions are not cited. A repeated key (a child of weight 0) would not be inserted by 0x1400eedd0; the shipped rows have none, so this was not followed further. The client skips a group whose set row is missing and finds or makes a category; the server instead fails its load on a group with no set row or a set with no category row (the shipped rows have none), which no client behaviour backs."
 name = "BuildPeriodicQuestTree"
 
 
@@ -14135,6 +14189,12 @@ statement = "While loading quests (Quest2 in row order), each row with questRepe
 proof = "Listing of 0x1405a7c90: 0x1405a7fe9 cmp dword [rax+0x1b4], 0 (questRepeatPeriodEnum, offset 436); 0x1405a7ff6 mov r14d, [rsi+0x1b0] (periodicQuestWeight, 432); 0x1405a8000 jz 0x1405a8197 (weight 0: not added); 0x1405a8006 mov r9, [0x140c65930] (the periodic manager); 0x1405a800d mov edx, [rsi+0x1ac] (periodicQuestGroupId, 428); 0x1405a8013 mov r8, [r9+0x70] (head of the group-node map +0x68); 0x1405a8023..0x1405a8065 lookup by id; 0x1405a8076 cmp dword [rax+0x20], 1 .. 0x1405a80b3 lower bound of 1 as the fallback; 0x1405a80da add [rbx+8], r14; 0x1405a80f6 call 0x1400eedd0 (tree at rbx+0x18). Offsets by `gleam run -m tools/table_rows -- Quest2 --columns`; counts from `table_rows -- Quest2` and `-- PeriodicQuestGroup`."
 grade = "sure"
 
+
+["0x1405a7c90.rewards"]
+statement = "After the quests, LoadQuests walks Quest2Reward in row order and attaches each row to the quest object of its quest2Id, appended to that quest's reward list. A row is attached only when its target row exists: type 1 Item2, 2 Faction2, 3 CurrencyType, 4 TradeskillTier, 5 Tradeskill, 6 AccountItem, 8 and 9 GenericUnlockEntry, by objectId; type 7 needs the AccountCurrencyType row of objectId and the AccountItem row that row names in accountItemId; type 10 is always attached; any other type is not. A row whose quest2Id has no quest object (no Quest2 row, or one whose quest object failed to build) is skipped with no error and no fault: the hash lookup finds no node and the loop goes on to the next row."
+proof = "Saved C 0x1405a7c90.c (b94a1e3e5c2b3902) lines 288 to 436: loop over 'Quest2Reward' rows; switch on row +8 (type); cases 1 to 6, 8, 9 look up the named table by row +0xc and go to the attach only when found; case 7 looks up 'AccountCurrencyType' by row +0xc, then 'AccountItem' by that row's +0x10 (accountItemId, offset 16 by table_rows --columns), else next row; case 10 is the attach label. Attach: hash of row +4 (quest2Id) into the map DAT_140c65b80 filled at lines 166 to 182 (key the Quest2 ID, value the quest object, only when BuildQuestObject returns >= 0); empty bucket or no match falls to the next row with no call; a match appends the row to the list at quest object +0x50."
+grade = "fairly sure"
+gap = "Read from the saved C only; the listing was not read (the Ghidra holder was not used). Which Quest2 rows BuildQuestObject refuses is not read."
 
 ["0x1406111a0"]
 statement = "Makes a quest log entry for a quest: one objective record per objective, then sets the entry's state. When the state becomes 1 (Accepted) the entry's timers start: the quest timer start is the frame clock, a second deadline is clock + 10000 ms, and each objective IsQuestObjectiveReachable allows gets its timer start at the clock. Called by SetQuestState for a quest that becomes Accepted or Achieved with no entry."
@@ -15149,10 +15209,10 @@ grade = "fairly sure"
 gap = "Counted from the table by table_rows, with no client instruction cited for the counts; the client reads the type in the reward split of 0x140551ac0."
 
 ["0x140665c80"]
-statement = "Lua Quest:GetRewardData(): a table with arFixedRewards and arRewardChoices (each choice: idReward the Quest2Reward ID, eType its type; per-type fields itemReward, strFactionName, strTradeskill, tUnlockInfo, nAmount). Credits are a fixed entry with nAmount Quest2.reward_cashOverride when above 0, else trunc(0x1405542b0(conLevel, cashRewardMultiplier)), and no entry when 0. Reputation per nonzero faction2IdRewardReputation00/01 the player's reputation object accepts: rewardReputationOverride when above 0, else XpPerLevel[conLevel].baseRepRewardPerLevel x Quest2Difficulty.repRewardMultiplier, truncated, summed per faction, skipped when not above 0."
+statement = "Lua Quest:GetRewardData(): a table with arFixedRewards and arRewardChoices (each choice: idReward the Quest2Reward ID, eType its type; per-type fields itemReward, strFactionName, strTradeskill, tUnlockInfo, nAmount). Credits are a fixed entry with nAmount Quest2.reward_cashOverride when above 0, else trunc(0x1405542b0(conLevel, cashRewardMultiplier)), and no entry when 0. Reputation per nonzero faction2IdRewardReputation00/01 the client lists (record 0x140665c80.reputation_filter): rewardReputationOverride when above 0, else XpPerLevel[conLevel].baseRepRewardPerLevel x Quest2Difficulty.repRewardMultiplier, truncated, summed per faction, skipped when not above 0."
 proof = "Name pair at 0x140c5bc00: 0x140b2df78 'GetRewardData', 0x140665c80. Money: 0x140666545 mov edi,[rax+0x44]; 0x140666548 jg; 0x14066659f cashRewardMultiplier; 0x1406665a7 call 0x1405542b0; 0x1406665b2 jz skip. Reputation: 0x140667317 call [vtable+0x30] of unit+0x118; 0x140667322 override; 0x140667331 repRewardMultiplier; 0x140667346 baseRepRewardPerLevel. Saved C 0x140665c80.c (8eb22adb6de47956) lines 97, 196, 226, 384, 434, 1060."
 grade = "fairly sure"
-gap = "The money entry's eType and eCurrencyType values and the reputation object's slot 0x30 check are not read."
+gap = "The money entry's eType and eCurrencyType values are not read; the reputation listing is read in record 0x140665c80.reputation_filter."
 name = "LuaQuestGetRewardData"
 
 ["0x140665a90"]
@@ -15266,10 +15326,9 @@ gap = "Mode 1's caller passes only the first receiver; not run live."
 name = "CommunicatorDeliversQuestTurnIn"
 
 ["0x14043add0"]
-statement = "Indexes CommunicatorMessages at load. Each row with questIdDelivered nonzero goes into the tree at 0x140c7cd30 keyed by questIdDelivered, whatever its flags. Rows with flags bit 1 clear are also indexed by worldZoneId (0x140c7ccb0), minLevel (0x140c7ccd0), factionIdReputation (0x140c7ccf0) and quest00..02 (0x140c7cd10), which are the client-fired message triggers."
-proof = "query.py disassemble 0x14043add0: 0x14043aef7 mov r8d,[rbx+0x54]; 0x14043af02 lea r9,[0x140c7cd30]; 0x14043af09 call 0x14043b280."
-grade = "fairly sure"
-gap = "The four trigger trees' consumers are not traced, and only the questIdDelivered index is read from an instruction (0x14043aef7)."
+statement = "Indexes CommunicatorMessages at load into five lists keyed by one column each. Rows with flags bit 1 clear (the client-fired rows) go into the worldZoneId list (zone trigger), the minLevel list (level trigger), the factionIdReputation list (reputation trigger) and the quest list, once under each of quest00, quest01 and quest02 (quest trigger). Every row with questIdDelivered nonzero, whatever its flags, goes into the questIdDelivered list, which the world-load scan and the communicator answer read. Rows with flags bit 1 set are rung only by message 0x757."
+proof = "Disassembly 0x14043ae85 test byte [rax+0xc], 1 / jne 0x14043aef7; inserts by 0x14043b280: 0x14043ae8b [rax+0x18] -> 0x140c7ccb0; 0x14043ae9d [rbx+0x1c] -> 0x140c7ccd0; 0x14043aeaf [rbx+0x48] -> 0x140c7ccf0; 0x14043aec1 [rbx+0x24], 0x14043aed3 [rbx+0x28], 0x14043aee5 [rbx+0x2c] -> 0x140c7cd10; 0x14043aef7 [rbx+0x54] (nonzero) -> 0x140c7cd30. Offsets by `gleam run -m tools/table_rows -- CommunicatorMessages --columns`: 24 worldZoneId, 28 minLevel, 72 factionIdReputation, 36/40/44 quest00..02, 84 questIdDelivered. Consumers: 0x14043b3f0 (0x140c7ccb0), 0x14043b4a0 and 0x14045edd0 (0x140c7ccd0), 0x1403cae70 (0x140c7ccf0), 0x1405fb670 and 0x1405fb830 (0x140c7cd10), 0x14043aff0 and 0x14043d1f0 (0x140c7cd30)."
+grade = "sure"
 name = "IndexCommunicatorMessages"
 
 ["0x14043d3d0"]
@@ -15280,10 +15339,9 @@ gap = "0x14043d7e0 (zone test) and 0x14043d870 (quest state test) not decoded; b
 name = "CheckCommunicatorMessageConditions"
 
 ["0x14043d650"]
-statement = "Checks a quest against a creature for a communicator call; 0 on pass. Mode 0 only: 0xe when the quest is held in the side list and the communicator's word 0xf4 != 0, or held and 0x14054f3a0(quest) == 0. 0xf: in the log without flag 0x10000. 0x11: the creature is a receiver but the quest is Accepted. 0x10: in the log and the creature is not a receiver. 0x12: the creature is a giver but flags&4 is clear or CanAcceptQuest(0xfffffdff) fails. 0x13: neither giver nor receiver."
-proof = "Saved C 0x14043d650.c (cc54e920d5411539)."
-grade = "fairly sure"
-gap = "0x14054f3a0 and comm+0xf4 not decoded."
+statement = "Checks a quest against a creature for a communicator call; 0 on pass. Mode 0 only, the side-list test: after the world-load scan (word 0xf4 set) any side-list entry gives 0xe; during the scan only an Ignored (7) entry gives 0xe, so a Mentioned quest can ring again at each world load. 0xf: in the log without flag 0x10000. 0x11: the creature is a receiver but the quest is Accepted. 0x10: in the log and the creature is not a receiver. 0x12: the creature is a giver but flags&4 is clear or CanAcceptQuest(0xfffffdff) fails. 0x13: neither giver nor receiver."
+proof = "Saved C 0x14043d650.c (45db9ea8bc8ed260): HasQuestSideState; side entry and [comm+0xf4] != 0 -> 0xe; no entry and [comm+0xf4] != 0 -> log tests; [comm+0xf4] == 0 and side entry and QuestMentionIsHeld 0x14054f3a0 == 0 -> 0xe. comm is 0x140c7cc70, so word 0xf4 is 0x140c7cd64, written 1 only at 0x14043b192 (mov dword ptr [rip + 0x841bc8], 0x1, in 0x14043aff0), read at 0x14043d689 and 0x14043d6a6 (listing in the scan of every reference to 0x140c7cd60..67)."
+grade = "sure"
 name = "CheckCommunicatorQuestCreature"
 
 ["0x140757950"]
@@ -18600,10 +18658,10 @@ proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-
 grade = "sure"
 
 ["0x1403cae70"]
-statement = "Handles message 0x1a5, a faction's standing change (faction id, float change). It does nothing when the id is the player's own faction or the change is 0. Otherwise it adds the change to the standing the player holds for the faction (a faction with no entry starts at the value a virtual call returns, not decoded) and stores it with no limit. When the Faction2 row exists, its flags lack bit 0 and the whole-number part of the standing moved, it shows the change as a chat line and a floater and raises ReputationLevel or ReputationBoundryWarning by a level lookup. It always raises ReputationChanged, triggers tutorial 0xc4 and refreshes the mentioned quests."
+statement = "Handles message 0x1a5, a faction's standing change (faction id, float change). It does nothing when the id is the player's own faction or the change is 0. Otherwise it adds the change to the standing the player holds for the faction (a faction with no entry starts at FactionStandingTo 0x140787690) and stores it with no limit. When the Faction2 row exists, its flags lack bit 0 and the whole-number part of the standing moved, it shows the change as a chat line and a floater and raises ReputationLevel or ReputationBoundryWarning by a level lookup. It always refreshes the mentioned quests; when it raises ReputationChanged and triggers tutorial 0xc4 is read in record 0x1403cae70.events."
 proof = "Saved C of 0x1403cae70 (client_trace.py 0x1403cae70): the early returns, the map lookup keyed by the faction id with the insert of start value plus change or the add into the entry, the Faction2 row lookup 0x1401ff120 and its flags test, the whole-number comparison of the standing before and after, the strings L\"%.1g\", L\"%.0f\", L\"delta\", L\"total\", \"FactionFloater\", \"USiSi\", \"ReputationChanged\", \"ReputationLevel\" and \"ReputationBoundryWarning\", the call of 0x1403cada0 and TriggerTutorial 0xc4. No clamp of the sum appears."
 grade = "fairly sure"
-gap = "The start value for a faction with no entry (a virtual call on the player's reputation object, not decoded) and the levels at which ReputationLevel and ReputationBoundryWarning are raised are not read."
+gap = "The levels at which ReputationLevel and ReputationBoundryWarning are raised are read in record 0x1403cae70.events; the start value is read in record 0x140787690."
 name = "HandleReputationChanged"
 
 ["0x1403cada0"]
@@ -18957,6 +19015,12 @@ gap = "The removal of a single non-zero id (rest of 0x1404d1a40: whether it also
 statement = "Message 0x7ce, client to world server: claim a reward track milestone. Body: RewardTrackRewards ID, 14 bits (the reward the player's track holds for that milestone), then the choice index, 32 bits: 0xffffffff when the reward has no choices, 0 when it has one, else the index the player picked. Sent by RewardTrack:ClaimRewardPoint(milestone, choice) only when the milestone can be claimed (RewardTrackCanClaim); otherwise the client shows error 0x8b, and a choice index past the reward's choices shows 0x8c."
 proof = "Registration in 0x14006c290 line 421: 0x7ce, 8 bytes, writer 0x14007ab80 (saved C: WriteBitsSlow word 0 of 0xe bits, word 1 of 0x20 bits). Sender 0x1404d1490 (saved C 8eb22adb6de47956): FUN_1404d2240 == 0 -> FUN_1403cc530(0x8b); choices count 0 -> 0xffffffff, 1 -> 0, count <= choice -> 0x8c; SendWorldMessage(0x7ce, {row id, choice}). Lua 0x1406bb960 (method table 0x140c5e160, 'ClaimRewardPoint') -> FUN_1404d1b20 -> 0x1404d1490."
 grade = "sure"
+
+["opcode.0x7ce.answer"]
+statement = "The client expects no message made for the answer to a milestone claim (0x7ce): it learns a claim was granted when the claimed-milestones word of message 0x7d5 (or 0x7cd, 0x7d3) has the milestone's bit set, which raises RewardTrackUpdated and redraws the Contracts window. It shows claim errors itself before sending: it sends 0x7ce only when RewardTrackCanClaim holds: the milestone index is below the track's reward count, that milestone has a reward, its claimed bit is clear, and the points are at least the milestone's cost (an index past the cost list passes). So the server refuses a claim that fails those same checks (or names a RewardTrackRewards id that is not the held reward of an unclaimed reachable milestone) by sending nothing, and grants one by giving the reward and sending 0x7d5 with the same points and the bit set."
+proof = "Saved C 0x14006c290.c (449db29719070ab6) lines 422, 423, 573 to 576 and 982: in 0x7cc to 0x7d6 only 0x7cc, 0x7ce, 0x7cf (1999) are client-to-server and 0x7cd, 0x7d3, 0x7d5, 0x7d0 (2000) server-to-client; 0x7d1, 0x7d2, 0x7d4, 0x7d6 are not registered. Event strings 'RewardTrack*' across the saved C: RewardTrackActive, RewardTrackUpdated, RewardTracksLoaded and table names only. Saved C 0x1404d2240.c (73a2c399c3faf4ef) RewardTrackCanClaim: index < entry +0x18, reward pointer at +0x10[index] non-null, bit index of +0x20 clear, cost list (track +0x10, count +0x18) [index] <= points +0x24. Sender record opcode.0x7ce. UI/Contracts/Contracts.lua lines 78 and 280 (OnRewardTrackUpdated redraws), 1180 (ClaimRewardPoint)."
+grade = "fairly sure"
+gap = "A generic result message (outside the 0x7cc to 0x7d6 range) that some retail claim answer used was not searched for. How the item reward itself is delivered is the normal item path, not read here."
 
 ["0x1404d2240"]
 statement = "Whether a milestone of the player's reward track can be claimed: the track holds a reward for that milestone, the milestone's claimed bit is clear, and the points earned reach the milestone's cost (RewardTrack.rewardPointCost of that index). This is GetAllRewards' bCanClaim and the gate before message 0x7ce."
@@ -19505,10 +19569,10 @@ proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-
 grade = "sure"
 
 ["0x14048a2b0"]
-statement = "The check that the player may accept a periodic quest (a contract) of a given id: the quest has a periodic group with a contract type and a quality; the group has room for it (PeriodicGroupHasRoomFor); and a Good contract (quality 1) is acceptable only when its id equals the word of its contract type that message 0x252 stored (the second word for type 1 PvP, the third for type 2 PvE). The check never reads the first word: it runs only for a group whose contract type is not 0, so the first word of message 0x252 is the slot of contract type None, which no reader found uses. A quest that passes then counts the player's active contracts of the type against reward property 37 (read through 0x1403abfe0 with 0x25), less an amount taken from the first quest the manager lists for the type (not traced)."
-proof = "Saved C 0x14048a2b0 (cc54e920d5411539): iVar9 = group +0x14 (contract type), iVar6 = group +0x18 (quality); 'iVar9 != 0 && iVar6 != 0 && PeriodicGroupHasRoomFor'; '(iVar6 != 1) || (*(uint *)(DAT_140c65930 + 0x120 + iVar9 * 4) == param_2)'; FUN_1403abfe0(DAT_140c65898 + 0x1bf8, 0x25) compared with the active count; type 4 (Legendary) takes a separate branch. Readers of the words: this function and 0x140762620 (steps from +0x124)."
+statement = "The check that the player may accept a periodic quest (a contract) of a given id: the quest has a periodic group with a contract type and a quality; the group has room for it (PeriodicGroupHasRoomFor); and a Good contract (quality 1) is acceptable only when its id equals the word of its contract type that message 0x252 stored (the second word for type 1 PvP, the third for type 2 PvE). The check never reads the first word: it runs only for a group whose contract type is not 0, so the first word of message 0x252 is the slot of contract type None, which no reader found uses. A quest that passes then counts the player's active contracts of the type against reward property 37 (read through 0x1403abfe0 with 0x25), less the accepted count of the first group the manager lists for the type."
+proof = "Saved C 0x14048a2b0 (cc54e920d5411539): iVar9 = group +0x14 (contract type), iVar6 = group +0x18 (quality); 'iVar9 != 0 && iVar6 != 0 && PeriodicGroupHasRoomFor'; '(iVar6 != 1) || (*(uint *)(DAT_140c65930 + 0x120 + iVar9 * 4) == param_2)'; FUN_1403abfe0(DAT_140c65898 + 0x1bf8, 0x25) compared with the active count; type 4 (Legendary) takes a separate branch. Readers of the words: this function and 0x140762620 (steps from +0x124). The accepted count: the manager's list at +0xa8 goes through 0x140489580 to the accepted size at +0x38."
 grade = "fairly sure"
-gap = "Which reward property is number 37 (0x25) and what the server's accept check must count was not traced; the server's quest accept does not yet refuse a Good contract that is not the day's."
+gap = "Whether an abandoned or failed contract stays in the client's accepted set for the session is not traced; the server counts the log states 1 and 2."
 name = "ContractCanAccept"
 
 ["RewardTrack.contract_tracks_have_no_parent"]
@@ -19892,6 +19956,12 @@ statement = "For the reward window of a type 10 quest to list N of one essence, 
 proof = "GetRewardData 0x140665c80 (record Quest2Reward.quest2RewardTypeId.10): 0x140665d82 mov edx, [rax+0x24] (the zone's content id) / 0x140665da9 call 0x140638ad0. GetQuestRotationRewards 0x140638ad0 listing (record opcode.0x7ca.row_id): 0x140638def call 0x140636c40 (the content id's lists, record opcode.0x7ca.expiry); 0x140638e14 cmp qword ptr [r15 + rax + 0x8], r13 (end time after now) / 0x140638e1f call 0x1402303c0 / 0x140638e30 mov edi, dword ptr [rax + 0x4] (each unexpired essence row's accountCurrencyTypeId appended, no test for a repeat); 0x140638fe7 cmp dword ptr [rax + 0x4], 0x26 / 0x140638ff2 mulss xmm0, dword ptr [r15] (kind 3 product, from 1.0). 0x140667790 (record): one entry per essence id and type 10 row, nAmount (int)(objectAmount x multiplier). Items: saved C 0x140665c80.c (02ce70b035ab663d) lines 833 to 893: after the essence append, `if (local_f0 != 0)` (line 833) loops over the rotation item rows into the fixed rewards ('idReward' 0 at line 847, 'itemReward' at line 893), with no test of the quest's reward types. Per-quest list first: saved C 0x140638ad0.c (8eb22adb6de47956) line 54, the rotation is read only when no per-quest entry matched (`if (lVar10 == 0)`). UI/Dialog/Dialog.lua lines 169 and 566 call queCurr:GetRewardData(); grep -rn RewardRotationsUpdated over the extracted UI folder finds nothing. gleam run -m tools/table_rows -- Quest2 7068 (worldZoneId 1784); gleam run -m tools/table_rows -- WorldZone 1784 (rewardRotationContentId 41); gleam run -m tools/table_rows -- RewardRotationContent 41 42 43 44 (contentTypeEnum 2 each); gleam run -m tools/table_rows -- Quest2Reward quest2Id=7068 (one row: ID 9761, type 10, objectAmount 24); gleam run -m tools/table_rows -- RewardRotationEssence; gleam run -m tools/table_rows -- RewardRotationModifier."
 grade = "fairly sure"
 gap = "No recording or live sitting has shown the window with a 0x7ca the server sent; the float multiply of objectAmount is read from the saved C (record 0x140667790). What starts a Dialog redraw other than its own events, and whether the reward object's expiries start at 0 (it is made by AllocMemory with no explicit clear of them), are not read."
+
+["Quest2Reward.quest2RewardTypeId.10.multiplier_sources"]
+statement = "The multiplier on a quest's rotation essence lines is 1.0 unless the server sends one of two things. (1) On the zone rotation path (message 0x7ca), an unexpired kind 3 entry filed under the quest zone's content id: each multiplies by its RewardRotationModifier row's value (5.0 or 15.0; all 16 rows are property 38). (2) On the per-quest path (messages 0x7c8, 0x7cb, 0x7c9, 0x7c7, used only when an entry matches the quest), a reward property 38 (RotationEssences) entry in message 0x92c with value type 0 or 2 (a float), data 0 and/or data (content id << 16 | quest id low 16 bits); the two values multiply. No premium tier gives property 38: RewardPropertyPremiumModifier holds no row for it. The client only shows the amount; the server pays it."
+proof = "Records 0x140638ad0 (kind 3 product from 1.0 at 0x140638fe7 / 0x140638ff2; property map key 0x26 read as float on the per-quest path), opcode.0x7ca.row_id, opcode.0x92c (value types 0 and 2 are floats). gleam run -m tools/table_rows -- RewardPropertyPremiumModifier rewardPropertyId=38 (no row)."
+grade = "fairly sure"
+gap = "Other writers of the player's reward property map (game UI 0x1bf8) besides the 0x92c handler 0x1403ab820 were not searched. When and for which content a retail server sent kind 3 entries (a bonus rotation) is not known from the client."
 
 ["0x140667790"]
 statement = "Adds the rotation essence rewards to a quest's reward list: for each essence id in the rotation list and each type 10 Quest2Reward row, one entry with idReward the row's id, eType 7, eAccountCurrencyType the essence id and nAmount the row's objectAmount times the multiplier, truncated to an integer."
@@ -21579,6 +21649,12 @@ statement = "AccountItem flags: bit 0, the item cannot be gifted (GetPendingAcco
 proof = "Bit 0: saved C 0x1404e2120.c lines 246-249. Bit 1: saved C 0x1404e34b0.c lines 41 and 60. Column at row offset 4 (AccountItem, 88-byte rows, 2,219 rows, raw table). Searched for other readers: the 40 saved C files that look up AccountItem (scratch ai_users.txt)."
 grade = "fairly sure"
 gap = "Both bits are read from Ghidra's decompile; the readers were searched only among saved C files that call the AccountItem lookup."
+
+["AccountItem.currency_grant_rows"]
+statement = "AccountItem rows 85, 2764, 2765, 2766 and 2767 each grant 1 of one account currency and nothing else: row 85 gives 1 of AccountCurrencyType 6 (OmniBits, flags 0), rows 2764 to 2767 give 1 of 15, 16, 17 and 18 (the red, blue, green and purple essences, flags 1: cannot be gifted). They are the rows AccountCurrencyType 6 and 15 to 18 name in accountItemId. The quest loader keeps a type 7 Quest2Reward row only when its currency names an AccountItem row, so all ten type 7 rows (currencies 6 and 15 to 18) are kept; currencies 1, 2 and 4 have accountItemId 0, and a type 7 reward of one of them would be dropped (no quest pays them)."
+proof = "gleam run -m tools/table_rows -- AccountItem 85 2764 2765 2766 2767 (item2Id 0, entitlementId 0, accountCurrencyEnum 6 / 15 / 16 / 17 / 18, accountCurrencyAmount 1; flags 0 on 85, 1 on the rest); gleam run -m tools/table_rows -- AccountCurrencyType 6 15 16 17 18 (accountItemId 85, 2764 to 2767; icons OmniBit, Essence_Red, _Blue, _Green, _Purple) and AccountCurrencyType 1 2 4 (accountItemId 0); --columns gives accountItemId at offset 16. Flags bit 0: record AccountItem.flags. The keep check: record 0x1405a7c90.rewards. Checked over the whole client table by test/character/quest/quest_account_currency_reward_test.gleam (every_type_7_row_names_a_currency_with_an_account_item_row_test)."
+grade = "fairly sure"
+gap = "The keep rule is read from the saved C of 0x1405a7c90 only (record 0x1405a7c90.rewards), not from the listing; the table rows themselves are exact."
 
 ["AccountItem.entitlementScopeEnum"]
 statement = "Where an AccountItem's entitlement is counted: 2 the account, any other value the character. No reader tells 1 from 0. Counts: 0 on 2,121 rows, 1 on 48 (2 of them with an entitlement), 2 on 50."
@@ -24793,3 +24869,157 @@ statement = "The Lua function Quest:GetDistance: the straight-line distance in t
 proof = "Saved C 0x14066a040.c (hash e9b6b6af37d00314): no player (game + 0x78) or GetQuestState 0 pushes 0x47efffffe0000000 (3.4028234663852886e38 as a double); state 2 takes 0x14054f710, else 0x140553bd0; the WorldLocation2 row (0x14024b980), its worldId at + 0x28 against the game's current world; the square root of the summed squares of the player's position (unit + 0x11e0 to 0x11e8) minus the row's position (+ 0xc to + 0x14). Name: bytes at 0x140c5be00 are the pointers 0x140b2e1c0 ('GetDistance') and 0x14066a040 (query.py bytes)."
 grade = "sure"
 name = "LuaQuestGetDistance"
+
+["0x14043b4e0"]
+statement = "Runs one communicator trigger: given a key and one of the four trigger lists, takes the rows filed under exactly that key, in list order, and for each row that passes the trigger's own test, while the world-load scan has started, checks the row against the player (CheckCommunicatorMessageConditions); a passing row with a delay is queued for that many milliseconds, a row with no delay rings at once. Every passing row rings; there is no stop after the first. It does not test flags, because only flag-bit-1-clear rows are in these lists. The trigger's own test is always true except for reputation, where a row passes only when its reputationMin is above the value passed in."
+proof = "Disassembly 0x14043b4ee mov r10, [r8+8] (list head); 0x14043b501..0x14043b528 lower bound then equality on the key at node +0x20; per row 0x14043b5de call [rax] (test object in r9); 0x14043b5e8 cmp [0x140c7cd60], 0; 0x14043b5ff call 0x14043d3d0; 0x14043b608 cmp [rdi+8], 0 (delay) -> 0x14043b610 call 0x14043bd20, else 0x14043b644 call 0x14043cc10 / 0x14043b655 call 0x14043bf30; 0x14043b66b next row, no break. Test objects: 0x140b66f70 -> 0x14001d310 (mov eax, 1); 0x140b66f78 -> 0x14043db00 (cvtsi2ss row [+0x4c] reputationMin; comiss with the object's float; seta)."
+grade = "sure"
+name = "RunCommunicatorTrigger"
+
+["0x14043b4a0"]
+statement = "The level trigger: refreshes the mentioned quests, then runs the minLevel list for one level, so a client-fired row rings only when the player reaches exactly its minLevel (and then passes maxLevel and every other condition)."
+proof = "Disassembly 0x14043b4b6 call 0x1405fccb0 (RefreshMentionedQuests); 0x14043b4bb lea rax, [0x140b66f70] (always-true test); 0x14043b4c7 lea r8, [0x140c7ccd0]; 0x14043b4ce mov edx, ebx (the level); 0x14043b4d5 call 0x14043b4e0."
+grade = "sure"
+name = "RunCommunicatorLevelTrigger"
+
+["0x1403d9a60.communicator"]
+statement = "When the player's level rises from L to N by stat 10 of message 0x938 (0x935 sends 0, see opcode.0x935), the level trigger runs at once for each level L+1 to N-1 and, 2000 ms later in the level-up fanfare, for N. A one-level rise therefore rings its rows 2 seconds after the message. A level fall runs no trigger. Only the player's own unit runs them."
+proof = "Disassembly 0x1403d9e8a mov r14d, [rbx+0x38] (old level); 0x1403d9e96 call [rax+0x30] (sets the new level first); 0x1403d9eb2 cmp [rbx+8], player id; 0x1403d9ec0 cmp r14d, ebp / jae (no rise: no trigger); 0x1403d9ede mov edx, 0x7d0 / 0x1403d9ef6 call 0x140195960 (fanfare 0x14045edd0); 0x1403d9efb lea ebx, [r14+1]; 0x1403d9eff cmp rbx, rbp / jae; 0x1403d9f0a call 0x14043b4a0; loop while rbx < N. Fanfare: 0x14045ee9f mov ebx, [rsi+0x38]; 0x14045eeb9 lea r8, [0x140c7ccd0]; 0x14045eeca call 0x14043b4e0. 0x938 reaches the same call: jump table entry 0x1403ed54e jmp 0x1403ed532."
+grade = "sure"
+
+["0x14043b3f0"]
+statement = "The zone trigger: refreshes the mentioned quests, then runs the worldZoneId list for the new zone, then for its WorldZone.parentZoneId, and so on up the chain until a parent of 0 or a zone with no row. So rows for the innermost zone ring first, then rows of each enclosing zone. The per-frame zone update calls it when the player's zone changes from a nonzero zone (or a forced update), never for the first zone after a load (old zone 0)."
+proof = "Disassembly 0x14043b406 call 0x1405fccb0; 0x14043b418 lea rsi, [0x140b66f70]; WorldZone row by 0x140a6e3e8; 0x14043b472 lea r8, [0x140c7ccb0]; 0x14043b480 call 0x14043b4e0; then edx = row word +8 (WorldZone.parentZoneId) and loop; 0 returns. Caller 0x14053a990: 0x14053aa5b mov ebp, [rsi+0x74ec] (old zone); 0x14053aa6f store new; 0x14053aa85 test ebp, ebp / je skip; 0x14053aa8b call 0x14043b3f0 with the new zone."
+grade = "sure"
+name = "RunCommunicatorZoneTrigger"
+
+["0x1405fb670.communicator"]
+statement = "The quest trigger: after message 0x35c sets a quest's state (unless the old and new state are both Mentioned) and after message 0x361 stores an objective's progress, the client refreshes the mentioned quests and runs the quest list for that quest id: every client-fired row naming the quest in quest00, quest01 or quest02 is checked against the new state (CommunicatorQuestStateHolds) and the rest of its conditions."
+proof = "0x1405fb670: 0x1405fb726 mov ebx, [rdi] (quest id); 0x1405fb72b call 0x1405fccb0; 0x1405fb73c lea r8, [0x140c7cd10]; 0x1405fb74a call 0x14043b4e0 (after SetQuestState). 0x1405fb830 (HandleObjectiveProgress): 0x1405fb95a mov ebx, [r14]; 0x1405fb96e lea r8, [0x140c7cd10]; 0x1405fb97c call 0x14043b4e0 (after SetObjectiveProgress)."
+grade = "sure"
+
+["0x14043aff0"]
+statement = "The world-load scan, run each time CheckWorldLoaded finishes a world's load: marks the triggers live, then walks every quest-delivering row in ascending questIdDelivered order and, per delivered quest, rings the first row (in table order) that has flags bit 1 clear and passes CheckCommunicatorMessageConditions; the other rows for that quest are skipped. The row's delay is not applied: it rings at once. At the end it marks the scan done (the communicator's word 0xf4). While the scan runs, a quest already held as Mentioned may ring again (the not-held refusal 0xe applies only to an Ignored entry); after it, a quest held in the side list never rings from a client trigger."
+proof = "Disassembly 0x14043b002 mov [0x140c7cd60], 1 (word 0xf0); 0x14043affb list head [0x140c7cd38] (the questIdDelivered list 0x140c7cd30); 0x14043b09c test byte [rax+0xc], 1 / jne skip; 0x14043b0b5 call 0x14043d3d0; on 0: 0x14043b0f7 call 0x14043cc10, 0x14043b108 call 0x14043bf30, then jump to the next key (no delay test, no 0x14043bd20); 0x14043b192 mov [0x140c7cd64], 1 (word 0xf4). Caller CheckWorldLoaded 0x1403e8000 (saved C line 172, hash b94a1e3e5c2b3902). Both words are cleared together by the 8-byte stores 0x14043afc8 / 0x14043afda (0x14043af30, called by 0x1403e3350 and 0x14043aca0) and 0x14043ac6a (0x14043aaa0, init)."
+grade = "fairly sure"
+gap = "That 0x1403e3350 is the world teardown is read from its call to 0x1405543f0 only; the order inside the questIdDelivered list (table order) is from the inserts in row order, not run."
+name = "CommunicatorWorldLoadScan"
+
+["0x14043be50"]
+statement = "CommunicatorLib.QueueNextCall(id): when the shown message with that id is still held as live, takes its row's communicatorMessagesIdNext and rings that row if the triggers are live and it passes CheckCommunicatorMessageConditions (queued when it has a delay). Datachron calls it when a spam message's bubble fades or is closed. The next row's flags are not tested."
+proof = "Disassembly 0x14043be57 call 0x14043cf90 (the shown-list 0x140c7cc88 entry by id, live word +0x14); 0x14043be65 mov ecx, [rax+0x60] (communicatorMessagesIdNext, offset 96); 0x14043be78 call 0x1401f4fa0; 0x14043be7d cmp [0x140c7cd60], 0; 0x14043bea0 call 0x14043d3d0; 0x14043bea9 delay -> 0x14043bec0 jmp 0x14043bd20; else 0x14043bef4 call 0x14043cc10, 0x14043bf05 call 0x14043bf30. Lua table 0x140b75870 entry {'QueueNextCall', 0x1407579a0}; 0x1407579a0 calls it with LuaCheckInteger(1). UI/Datachron/Datachron.lua lines 274 and 284."
+grade = "sure"
+name = "CommunicatorQueueNextCall"
+
+["0x14043cc10"]
+statement = "Builds a call from a CommunicatorMessages row: the row id, the creatureId, the questIdDelivered, the voice of localizedTextIdMessage (the female variant when the player's setting picks it), displayDuration, communicatorBackgroundEnum, communicatorPortraitPlacementEnum, communicatorOverlayEnum, and the message text formatted with the creature's name and the player as 'target'."
+proof = "Saved C 0x14043cc10.c (8eb22adb6de47956): out[1] = row[0] ID; out[2] = row+0x10 creatureId; out[0xc] = row+0x54 questIdDelivered; out[0xe] = 0x140211280(row+4) word +4 or +8; out[0x10] = row+0x5c displayDuration; out[0x12] = row+0x6c background; out[0x13] = row+0x64 portrait; out[0x14] = row+0x68 overlay; text GetLocalizedText(row+4) with 0x1404dc400(creatureId) and L\"target\" (player unit). Offsets by table_rows --columns."
+grade = "fairly sure"
+gap = "That 0x140211280 returns the text's voice-over and that +0x1698 picks the female line are read from use only."
+name = "BuildCommunicatorCall"
+
+["0x14043b880"]
+statement = "Shows a server-built communicator call that has no CommunicatorMessages row, from the handler of message 0x73a (1850): text formatted by the message's arguments, the creature from the message or from the unit it names, and the text's voice. It marks the call as server-made while it is added."
+proof = "HandleWorldMessage jump table index 1753 (0x73a - 97) -> 0x1403ee6eb -> 0x140641fa0, which formats the text with 0x1406416d0 and calls 0x14043b880. Saved C 0x14043b880.c (8eb22adb6de47956): [0x140c7cd68] = 1 ... 0 around 0x14043bf30; creature param_2[1] or 0x140612e30 on unit param_2[6]."
+grade = "fairly sure"
+gap = "Message 0x73a's body layout is not read; not needed for table-driven calls."
+name = "ShowServerCommunicatorCall"
+
+["0x14043ba60"]
+statement = "Shows a communicator dialog's closing line as a call with no table row: the creature, the text and the dialog's duration (else the text's voice length)."
+proof = "Caller SayDialogClosingLine 0x140557c30: 0x140557d28 cmp [rdi+8], 0 (communicator dialog); 0x140557d31 call 0x1405564b0; 0x140557d3b [rdi+0x40] duration; 0x140557d42 call 0x14043ba60. Saved C 0x14043ba60.c (49fd5a78aaad3411)."
+grade = "fairly sure"
+gap = "What 0x1405564b0 returns (taken as the creature) is not read."
+name = "ShowDialogClosingCall"
+
+["0x14043bbc0"]
+statement = "Shows a path mission's communicator call with no table row, from the path mission update 0x14056f210 (states 1 and 6)."
+proof = "0x14056f33c..0x14056f348 call 0x14043bbc0 after the mission row's +0x44 (state 1) or +0x40 (state 6) text; creature from GameFormula 0x1c7..0x1cd in game modes 0xa6/0xa7."
+grade = "fairly sure"
+gap = "Which PathMission columns +0x40 and +0x44 are is not matched to table_rows; not needed for quest calls."
+name = "ShowPathMissionCall"
+
+["0x140c7cd60"]
+statement = "Communicator word 0xf0, triggers live. Set by the world-load scan; cleared at init and teardown. Read only by the scan, RunCommunicatorTrigger and CommunicatorQueueNextCall; message 0x757 and delayed calls never read it."
+proof = "objdump of all .text, rip-relative refs to 0x140c7cd60..67: writes 0x14043ac6a, 0x14043afc8, 0x14043afda, 0x14043b002, 0x14043b192 (+4); reads 0x14043b0a2, 0x14043b5e8, 0x14043be7d. 0x14043a000..0x14043e200 has no [reg+0xf0] read (only 0xf4 at 0x14043bfd7, 0x14043bfe3, 0x14043d689, 0x14043d6a6). Listing: scratchpad/comm3/refs_cd60.txt."
+grade = "sure"
+
+["0x1403e8000.communicator"]
+statement = "In stage 5 CheckWorldLoaded runs the world-load scan, setting triggers live and scan done, just before sending 0xf2. The 0x61 flags are tested only after that. A client 0xf2 means both words are set and the player unit exists."
+proof = "0x1403e8399 cmp [rbx+0x6420] (0xf1 seen); 0x1403e8455 call 0x14043aff0; 0x1403e847e mov edx,0xf2; 0x1403e8489 call 0x1403f4900; 0x1403e84a0 test al,0x20 / 0x1403e84a4 test al,0x40."
+grade = "sure"
+
+["0x14043c3f0"]
+statement = "Fires a delayed communicator call: drops it with no player unit or when CheckCommunicatorMessageConditions fails; otherwise builds and gates it. No retry."
+proof = "0x14043c413 cmp qword [game+0x78],0 (world's player, per HandleMessage019B); 0x14043c41a call 0x14043d3d0 (rcx comm, rdx row); then 0x14043cc10, 0x14043bf30. Saved C 0x14043c3f0.c (02ce70b035ab663d)."
+grade = "sure"
+name = "FireDelayedCommunicatorCall"
+
+["0x14043bd20"]
+statement = "Queues a communicator row on a timer of the row's delay in ms, reusing an idle timer in list 0x140c7cd58, callback FireDelayedCommunicatorCall."
+proof = "Saved C 0x14043bd20.c (8eb22adb6de47956): 0x140195960(timer, row+8, {1, 0x140c7cc70, 0x14043c3f0}, 4)."
+grade = "fairly sure"
+gap = "0x140195960 is taken as the timer start from its arguments; not read."
+name = "QueueDelayedCommunicatorCall"
+
+["0x14043c620"]
+statement = "Called by communicator teardown 0x14043af30: clears the shown lists and stops and frees every delayed-call timer, so a call queued before a world change is discarded."
+proof = "Saved C 0x14043c620.c (8eb22adb6de47956): 0x14043da00 on 0x140c7cc70 and 0x140c7cc80; per node of 0x140c7cd58, 0x140195d70(timer), unlink, free. Called at 0x14043af36."
+grade = "fairly sure"
+gap = "0x140195d70 is taken as the timer stop; not read."
+name = "ClearCommunicatorCalls"
+
+["0x14043b7b0"]
+statement = "Handles message 0x757: looks the row up and drops the call when the id has no row or the row's flags lack bit 1; a row with a delay is queued for that many milliseconds (the check flag ignored); otherwise, with the check flag set, the row's conditions must pass or the call is dropped; then it builds the call and runs the gate. It never reads the triggers-live word."
+proof = "0x14043b7c2 call 0x1401f4fa0; 0x14043b7d3 test byte ptr [rax + 0xc], 0x1; 0x14043b7dd cmp dword ptr [rax + 0x8], 0x0 then jmp 0x14043bd20; 0x14043b809 call 0x14043d3d0; 0x14043b841 call 0x14043cc10; 0x14043b856 call 0x14043bf30. Called from HandleWorldMessage at 0x1403ee700."
+grade = "sure"
+name = "HandleCommunicatorCall"
+
+["0x1406a3760"]
+statement = "Lua Contract:Accept: finds the quest by the id in Lua argument 1, then needs the player near a Protostar Contract Dispenser (interaction kind 85), else floater text 651166 and nothing sent. When CanAcceptQuest allows it with the mask 0xffffffff (every check, the not-yet-mentioned check included), it sends 0x365 (retry) when the quest's state is 4 (Botched) and 0x35b (accept, no item) otherwise. The gate is the same as Contract:Complete's."
+proof = "Saved C 0x1406a3760.c (hash 02ce70b035ab663d): FindQuestById 0x1405a8a40 at 0x1406a37a1, IsNearInteractionKind 0x1405a4850 with 0x55 at 0x1406a37c5, the floater text 0x9ef9e at 0x1406a3850, CanAcceptQuest 0x140552550 with 0xffffffff at 0x1406a390f, GetQuestState 0x1405fbc40 at 0x1406a3b02 compared with 4, SendWorldMessage 0x1403f4900 with 0x365 or 0x35b at 0x1406a3b57. The method table 0x140c5d6b8 points to it (client_trace); no function calls it."
+grade = "fairly sure"
+gap = "The refusal floaters shown after a failed CanAcceptQuest were not read. Not run live."
+name = "ContractAccept"
+
+["0x140c49938"]
+statement = "The kind 85 entry (Protostar Contract Dispenser, named ContractBoard) of the client's interaction table: range 6.0 metres, the walk-to flag set, the click handler that sends 0x7ea. The client marks a dispenser near when the player is within the entry's range of it, edge to edge, and uses 5.0 only when the range is 0 or less; so a contract is turned in or accepted within 6.0 metres of the gap between the two units' hit radii."
+proof = "Bytes at 0x140c49938 (entry 85 = 0x140c48150 + 0x48 x 85, read from the client file): kind 0x55, active byte 0, walk-to byte 1, a float 6.0 at offset 0x10, the name ContractBoard at offset 0x38, the handler 0x14039d5a0 at offset 0x40. Saved C 0x14045a640.c (hash 73a2c399c3faf4ef) lines 44 to 51: when the unit's byte 0x30fc (kind 85's active byte) is set, the range is the unit's float at 0x3108 (the entry's offset 0x10), taken as DAT_140b79ff8 (a float 5.0) when it is not above 0, and UnitsWithinRange 0x1403ad690 (minimum 0) records the unit in the near map that IsNearInteractionKind 0x1405a4850 reads."
+grade = "fairly sure"
+gap = "The unit's copy of the table (its entries are copied by 0x14046c300) was not read to confirm the copy keeps the range. Not run live."
+
+["0x140479560.contract_mark"]
+statement = "Creature2 activationFlags bit 0x8000000 makes the client offer interaction kind 85 (Protostar Contract Dispenser) on the unit. Only Creature2 row 69721 (Contract Board - Global - Contract Giver - JJ, name text 650237 Protostar Contract Dispenser) has the bit among 56,369 rows. The row's CreationTypeEnum, uiFlags, questAnimStateId and prerequisiteIdAnimState are 0, so none of the early leaves of the chooser (a unit of type 0x14, a unit with no creature data, a unit tagged by another player, uiFlags bit 0x4000, word 0x1900 equal to 1, the path lock) applies to a creature unit of type 0 (the server's unit type for every creature but a turret), and the mark needs no game state."
+proof = "Saved C 0x140479560.c (hash b94a1e3e5c2b3902) lines 417 to 419: `if ((*(uint *)((longlong)param_1 + 0x2c) & 0x8000000) != 0) { *(undefined1 *)((longlong)param_1 + 0x30fc) = 1; }`, the byte being 0x1914 + 85 x 0x48; the unit's word 0x2c is activationFlags (record 0x140479560). The returns of the function before line 417 are at lines 49 to 78, 85 to 97 and the lock at 178 (`grep return` of the saved C; no return lies between lines 195 and 417, only forward gotos). InteractionLockedToPath 0x14046c6a0 (hash cc54e920d5411539) locks a unit whose uiFlags lacks 0x80 only when its type is 0x1e and its word 0x1b8 is not 3. SetAnimStatePrerequisiteState 0x14046c4d0 leaves word 0x1900 at 0 for a creature with both anim columns 0. Rows: `gleam run -m tools/table_rows -- Creature2 69721` (CreationTypeEnum 0, flags 17, uiFlags 0, activationFlags 134217728, questAnimStateId 0, prerequisiteIdAnimState 0)."
+grade = "fairly sure"
+gap = "The unit type the world database gives the dispenser's two spawns (20565 and 70363) was not read; the server stands every creature as type 0 or 13, neither 0x1e or 0x14. The tagged test 0x140482450 was not re-read for this row. Not run live."
+
+["0x140665c80.reputation_filter"]
+statement = "Quest:GetRewardData lists a reputation reward for faction2IdRewardReputation00/01 (Quest2 offsets 404, 408) only when the slot is not 0, the player unit has a current-faction object, FactionDispositionFromLevel (slot 0x30) toward the faction is not 0 (the player's level toward it is 3 or more, standing above -8000), the Quest2Difficulty row of quest2DifficultyId exists, the amount is above 0 (rewardReputationOverride at 412/416 when above 0, else XpPerLevel[conLevel].baseRepRewardPerLevel x repRewardMultiplier), and the Faction2 row exists with flags bit 0 clear. Amounts for the same faction are summed. All 2,755 reward slots in Quest2 name an existing Faction2 row with flags bit 0 clear."
+proof = "Saved C 0x140665c80.c (b94a1e3e5c2b3902) lines 917-1019: FUN_14022aec0(row+0x11c); loop over row+0x194, 2 slots; plVar7 = player unit +0x118; (**(*plVar7+0x30))(plVar7, id) != 0; fVar25 = row word +8 (0x19c); else difficulty +0xc times FUN_14024dfc0(row+0x10) +0x14; listing loop FUN_1401ff120 and (flags & 1) == 0 before strFactionName. Vtable 0x140b77da0 slot 0x30 = 0x140787830 (scratch py/vt.py on the exe bytes). Offsets: table_rows -- Quest2 --columns. Counts: scratch py/f2.py over table_rows -- Quest2 and -- Faction2."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. That the unit at game+0x78 is the player rests on other records."
+
+["0x140b77da0"]
+statement = "The faction object's method table: slot 0x10 installs the reputation lookup (seed_140787630), 0x18 the faction's id (FactionObjectId 0x140787640), 0x20 FactionStandingTo 0x140787690, 0x28 GetFactionLevelTo 0x140787760, 0x30 FactionDispositionFromLevel 0x140787830. It is the only table holding these functions; FindFaction's builder 0x140716fa0 and 0x140787660 set it."
+proof = "Exe bytes at 0x140b77da0: 0x1401ae170, 0x140787660, 0x140787630, 0x140787640, 0x140787690, 0x140787760, 0x140787830, 0x140787550 (scratch py/vt.py, client_pe.py). Saved C 0x140716fa0.c and 0x140787660.c store &PTR_seed_1401ae170_140b77da0."
+grade = "sure"
+
+["0x140787690"]
+name = "FactionStandingTo"
+statement = "The player's standing toward a faction (float): with a reputation lookup installed, the lookup's value for the faction; else, for the faction and each parent in turn, the threshold of the first Faction2Relationship level (ReputationLevelThreshold); else 32000 when the faction is the object's own; else 0. A faction with no registry entry gives 0. HandleReputationChanged uses it as the start standing of a faction with no entry."
+proof = "Saved C 0x140787690.c (b94a1e3e5c2b3902): FindFactionEntry, param_1[3]/[4] callback, FindFactionRelationship, ReputationLevelThreshold, slot 0x18 compare, DAT_140b7a1a0 (32000.0). Slot 0x20 of 0x140b77da0. Called at 0x1403cae70.c (73a2c399c3faf4ef) line 85 on unit+0x110."
+grade = "fairly sure"
+gap = "The callback is read only at the first entry (no parent walk), unlike GetFactionLevelTo."
+
+["0x1403cae70.events"]
+statement = "Reads the raises of record 0x1403cae70 in full. After storing the standing, HandleReputationChanged shows nothing and raises no ReputationChanged, tutorial 0xc4 or note when the Faction2 row is missing, its flags have bit 0, its name text is 0, or the whole-number part of the standing did not move. Otherwise it shows the floater, raises ReputationLevel (new level's name) when the level changed, or ReputationBoundryWarning (next level's name) when a positive change crosses the level's warning mark: level 1 -20000, 2 -10000, 3 -5000, 4 -2500, 5 1000, 6 3500, 7 7000, 8 14000, 9 28000, 0 and 10 none; then notes the faction and raises ReputationChanged. It always refreshes the mentioned quests. A missing player unit returns 0x80004005."
+proof = "Saved C 0x1403cae70.c (73a2c399c3faf4ef): line 52, lines 96-98 goto LAB_1403cb661 past the raises; lines 283-310 ReputationToLevel before and after, FUN_1407a2aa0, FUN_140616130; LAB_1403cb661 RefreshMentionedQuests. Warning marks: exe bytes at 0x140c4dd08..0x140c4e588 (.data, scratch py/rd.py)."
+grade = "fairly sure"
+gap = "Read from the saved C, not run live."
+
+["0x140616130"]
+name = "ReputationLevelName"
+statement = "A reputation level's name, levels 0 to 10: texts 12345 to 12355, Reviled, Hated, Shunned, Disliked, Wary, Neutral, Liked, Accepted, Popular, Esteemed, Beloved; above 10 none."
+proof = "llvm-objdump: 0x140616130 cmp ecx, 0xa; 0x140616133 ja 0x1406161bd; 0x14061614f mov edx, 0x3039; 0x140616159 mov edx, 0x303a; 0x14061618b mov edx, 0x303f. Saved C 0x140616130.c (8eb22adb6de47956): GetLocalizedText 0x3039..0x3043. client_files.py text 12345..12355."
+grade = "sure"

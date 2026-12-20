@@ -101,6 +101,7 @@ import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/virtual_pane
+import genesis_prime/data/client_folder
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4Id}
@@ -915,7 +916,7 @@ pub fn giver_record(
   use context <- result.map(
     retail_giver_import.read_context(
       tables:,
-      language_file: table_folder.language_path(),
+      language_file: client_folder.language_path(),
       folder: table_folder.terrain_path(),
     )
     |> result.map_error(fn(failure) { ContextUnreadable(failure.reason) }),
@@ -1052,7 +1053,7 @@ fn spawn_coverage_kinds(
     objective_set.named_creatures(checked: objectives, tables:, stored: rows)
   case
     creature_names.read(
-      file: table_folder.language_path(),
+      file: client_folder.language_path(),
       tables:,
       named:,
       spawn_rows: rows,

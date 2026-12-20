@@ -20,6 +20,7 @@ import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/character_select_start.{CharacterSelectStart}
@@ -50,6 +51,7 @@ import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
+import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
 import genesis_prime/data/message/frame_time_report.{FrameTimeReport}
@@ -131,8 +133,6 @@ import genesis_prime/data/message/quest_mention.{QuestMention}
 import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
-import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
-import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
@@ -140,6 +140,9 @@ import genesis_prime/data/message/recall_action.{RecallDeath}
 import genesis_prime/data/message/rename_character.{RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
+import genesis_prime/data/message/reward_track_claim_request.{
+  RewardTrackClaimRequest,
+}
 import genesis_prime/data/message/scanbot_request.{ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
@@ -509,6 +512,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       0x07CC,
       client_message.RewardRotationRequest(message: RewardRotationRequest(
         content_type: 2,
+      )),
+    ),
+    #(
+      0x07CE,
+      client_message.RewardTrackClaimRequest(message: RewardTrackClaimRequest(
+        reward_id: 69,
+        choice_index: 1,
       )),
     ),
     #(

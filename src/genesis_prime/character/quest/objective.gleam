@@ -46,6 +46,11 @@
 ////   A cast at a unit counts only for a unit of the reward pane, and for any unit when the
 ////   objective names none (`0x140550c50`). The go is the moment a cast counts by a guess,
 ////   until a retail recording of quest 3915, 4832 or 7618 shows it.
+//// - A type 35 or 36 objective (`QuestObjective.type.35`, `.type.36`) is counted as a type
+////   11 one, with the same button, go and pane rule. The client has no rule of its own for
+////   them, so each of these is a guess: that a cast counts at all, that a type 35 (use a
+////   spell until a kill) and a type 36 (a hit) both count at the cast with no kill or hit
+////   needed, and that a self-aimed spell counts with no target.
 //// - A quest no creature receives (`communicator.completed_by_server`) is completed by the
 ////   server once it is Achieved: `CompleteByServer` follows the 0x35c that makes it
 ////   Achieved, and `server_completions` lists the quests a log already holds Achieved.
@@ -1002,7 +1007,12 @@ pub fn settle(
     quest_view.active_ids(view: quest_log.view(log: log)),
     Advanced(log:, effects: []),
     fn(so_far, quest_id) {
-      let quest = quest_view.quest_of(tables:, quest_id:)
+      // The quest as the log holds it, so a type 31 slot counts as the row picked for it.
+      let quest =
+        quest_view.as_logged(
+          view: quest_log.view(log: so_far.log),
+          quest: quest_view.quest_of(tables:, quest_id:),
+        )
       let before = quest_log.stored_state(log: so_far.log, quest_id:)
       let held =
         list.index_fold(

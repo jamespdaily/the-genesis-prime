@@ -1,12 +1,22 @@
 //// The communicator calls only the server starts. A CommunicatorMessages row whose flags
-//// have bit 1 is taken by the client only from message 0x757 (handler `0x14043b7b0`; the
-//// rows without the bit the client fires itself, `0x14043d1f0`), so the server sends the row
-//// when the player enters its zone. With the check bit set the client runs the row's
+//// have bit 1 is taken by the client only from message 0x757 (handler `0x14043b7b0`), so the
+//// server sends the row when the player enters its zone. The rows without the bit the client
+//// rings itself from its trigger lists (`0x14043add0`: zone, level, reputation, quest), so
+//// the server sends none. With the check bit set the client runs the row's
 //// conditions (`0x14043d3d0`) and CanAcceptQuest itself, so none is read here; the giver
 //// function (`0x14043bf30`) drops a call whose creature does not give the quest or whose
 //// quest lacks Quest2 flag 4, so the server sends neither. A call for a quest the client has
 //// no state of marks it Mentioned and answers 0x0360 (`0x14043c1a0`), which the quest rule
 //// already holds as Mentioned (check 11 then passes).
+////
+//// The client drops a call it cannot take and keeps none: the giver function's side-list test
+//// reads the scan-done word `0x140c7cd64` (`0x14043d650`), which only the world-load scan
+//// (`0x14043aff0`) sets, just before the client's first 0xf2 of the stay (`0x1403e8000`), so
+//// the server sends a call only after that report. The due rows ring again
+//// after a level rise and after a quest state message (0x35C), the moments the client's own
+//// triggers run (`0x1403d9a60`, `0x1405fb670`), so a row the client dropped meanwhile is
+//// offered again. Marked guess: one set of rings follows each step of the character rule,
+//// after the last 0x35C it writes, not one set per quest state frame.
 ////
 //// ```
 //// zone report ─▶ calls_due ─▶ rows to ring (row ids)
@@ -37,6 +47,7 @@ import genesis_prime/data/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
@@ -168,12 +179,27 @@ pub fn calls_due(
   })
 }
 
+/// The ids of the rows to ring for a player whose last reported zone is `world_zone_id`: those
+/// of `calls_due` over the zone and its parents (`top_zone.chain_or_zone`), a zone the tables
+/// do not hold being the one zone it is in.
+pub fn calls_in_zone(
+  tables tables: table_store.Tables,
+  log log: QuestLog,
+  world_zone_id world_zone_id: Int,
+) -> List(Int) {
+  calls_due(
+    tables:,
+    log:,
+    zone_chain: top_zone.chain_or_zone(tables:, world_zone_id:),
+  )
+}
+
 /// What the server does not do for the calls it starts.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Quest communicator",
-      missing: "the calls the client fires itself from its own conditions (a row without flags bit 1), which the client's code does not show, so a quest only such a row delivers is never mentioned by the server",
+      missing: "the rows without flags bit 1: the client rings them itself from its trigger lists (zone, level, reputation and quest), so the server sends none and reads none of their conditions",
     ),
     gap.Entry(
       area: "Quest communicator",
@@ -181,7 +207,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest communicator",
-      missing: "a quest whose flags need a mention (0x400) and that no call the server starts can ring: no CommunicatorMessages row delivers it, or its row and the quest name no zone, so check 11 refuses it",
+      missing: "a quest that no call can mention: 91 quests carry flag 0x400, are rung by no row with flags bit 1 that names a zone, and by no row without the bit whose creature gives the quest with Quest2 flag 4; 87 have no row at all and 4 have only rows whose creature gives no such quest, so check 11 refuses them",
     ),
   ]
 }

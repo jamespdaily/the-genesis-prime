@@ -9,7 +9,7 @@
 //// - The checklist types 10, 13, 14, 18 and, by their PathSoldierActivate row's
 ////   mode, 27 and 28: `0x1405517a0`.
 //// - The types the client's QuestObjective table uses, counted from the extracted
-////   table: 40 types, 23 of them with a variant.
+////   table: 40 types, 26 of them with a variant.
 
 import genesis_prime/data/kind/objective_kind.{
   type Kind, CastSpell, ChecklistActivate, ChecklistTalk, ChecklistUse,
@@ -66,6 +66,8 @@ pub fn objective_kind_decodes_each_handled_type_to_its_variant_test() -> Nil {
     #(31, Placeholder),
     #(32, CollectVirtualItem(VirtualItemId(data))),
     #(33, CraftItem(TradeskillSchematic2Id(data))),
+    #(35, CastSpell(Spell4Id(data))),
+    #(36, CastSpell(Spell4Id(data))),
     // QuestObjective row 9305: type 38, data 272 (a work order for a schematic).
     #(38, ObtainSchematic(TradeskillSchematic2Id(data))),
     #(46, KillByDifficulty(Creature2DifficultyId(data))),
@@ -193,10 +195,8 @@ pub fn objective_kind_checklist_kinds_are_10_13_14_18_and_the_path_soldier_pair_
 }
 
 /// The types of the client's QuestObjective table no rule reads (the table holds 40
-/// types; the other 23 have a variant).
-const unread_types = [
-  9, 19, 20, 21, 25, 29, 35, 36, 37, 39, 40, 41, 42, 44, 47, 48,
-]
+/// types; the other 26 have a variant).
+const unread_types = [9, 19, 20, 21, 25, 29, 37, 39, 40, 41, 42, 44, 47, 48]
 
 pub fn objective_kind_has_a_variant_for_every_type_the_real_tables_use_that_the_code_reads_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -281,13 +281,25 @@ pub fn objective_kind_visited_zone_is_type_17_test() -> Nil {
   )
 }
 
-pub fn objective_kind_cast_spell_is_type_11_test() -> Nil {
+pub fn objective_kind_cast_spell_covers_types_11_35_36_test() -> Nil {
   use <- owned_test.run(10_000)
   assert_answers(
     accessor: objective_kind.cast_spell,
-    yes: [#(11, Spell4Id(data))],
-    evidence: "QuestObjective.type.11 is a cast of the Spell4 its data names",
+    yes: [#(11, Spell4Id(data)), #(35, Spell4Id(data)), #(36, Spell4Id(data))],
+    evidence: "QuestObjective.type.11, .type.35 and .type.36 each name the Spell4 their data holds; the client has no rule of its own for 35 and 36, so they follow the cast objective",
   )
+}
+
+pub fn objective_kind_counts_types_35_36_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert objective_kind.is_counted(type_number: 35)
+    as "QuestObjective.type.35 is advanced by the cast rule"
+  assert objective_kind.is_counted(type_number: 36)
+    as "QuestObjective.type.36 is advanced by the cast rule"
+  assert !objective_kind.is_counted(type_number: 13)
+    as "type 13 stays uncounted: its progress comes only from the server"
+  assert !objective_kind.is_counted(type_number: 21)
+    as "type 21 stays uncounted: no variant reads it"
 }
 
 pub fn objective_kind_used_group_is_type_23_test() -> Nil {

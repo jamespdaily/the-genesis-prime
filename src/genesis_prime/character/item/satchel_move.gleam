@@ -392,6 +392,8 @@ pub fn answered(
     | store.TurnedIn(..)
     | store.CurrencySet(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       panic as "the store answers a move of material with ItemsSaved, Bought, ItemsNotSaved or SaveRefused"
   }

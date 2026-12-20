@@ -19,25 +19,6 @@ import platform/store/account_store_support.{type Store}
 import pog
 import tools/owned_test
 
-/// A row planted in the table, or the error the database gave.
-fn plant(
-  store store: Store,
-  character_id character_id: Int,
-  reward_track_id reward_track_id: Int,
-  points points: Int,
-  claimed_mask claimed_mask: Int,
-) -> Result(Nil, pog.QueryError) {
-  pog.query(
-    "insert into character_reward_track (character_id, reward_track_id, points, claimed_mask) values ($1, $2, $3, $4)",
-  )
-  |> pog.parameter(pog.int(character_id))
-  |> pog.parameter(pog.int(reward_track_id))
-  |> pog.parameter(pog.int(points))
-  |> pog.parameter(pog.int(claimed_mask))
-  |> pog.execute(store.pool)
-  |> result.replace(Nil)
-}
-
 /// The held tracks a load of the character gives.
 fn loaded(
   store store: Store,
@@ -99,7 +80,7 @@ pub fn the_reward_track_table_keeps_its_checks_test() -> Nil {
   list.each(refused, fn(row) {
     let #(track, points, mask, constraint, why) = row
     let assert Error(pog.ConstraintViolated(constraint: given, ..)) =
-      plant(
+      account_store_support.plant_reward_track(
         store:,
         character_id: mine,
         reward_track_id: track,
@@ -112,7 +93,7 @@ pub fn the_reward_track_table_keeps_its_checks_test() -> Nil {
   assert loaded(store:, account:, character_id: mine) == []
     as "a refused row stores nothing, and a character with no row loads an empty list"
   // The edges the checks allow.
-  assert plant(
+  assert account_store_support.plant_reward_track(
       store:,
       character_id: mine,
       reward_track_id: 16_383,
@@ -121,7 +102,7 @@ pub fn the_reward_track_table_keeps_its_checks_test() -> Nil {
     )
     == Ok(Nil)
     as "the most each number holds"
-  assert plant(
+  assert account_store_support.plant_reward_track(
       store:,
       character_id: theirs,
       reward_track_id: 4,
@@ -166,7 +147,7 @@ pub fn reward_tracks_load_with_the_character_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 1)
-  assert plant(
+  assert account_store_support.plant_reward_track(
       store:,
       character_id: mine,
       reward_track_id: 5,
@@ -174,7 +155,7 @@ pub fn reward_tracks_load_with_the_character_test() -> Nil {
       claimed_mask: 3,
     )
     == Ok(Nil)
-  assert plant(
+  assert account_store_support.plant_reward_track(
       store:,
       character_id: mine,
       reward_track_id: 4,

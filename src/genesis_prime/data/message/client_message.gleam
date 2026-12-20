@@ -159,6 +159,9 @@ import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/reward_rotation_request.{
   type RewardRotationRequest,
 }
+import genesis_prime/data/message/reward_track_claim_request.{
+  type RewardTrackClaimRequest,
+}
 import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
@@ -290,6 +293,7 @@ pub type ClientMessage {
   FriendshipSetNote(message: FriendshipSetNote)
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
   TitleShowRequest(message: TitleShowRequest)
+  RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
@@ -566,6 +570,13 @@ pub fn decode(
       )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
+    0x07CE ->
+      decoded(
+        body,
+        message_id,
+        reward_track_claim_request.decode,
+        RewardTrackClaimRequest,
+      )
     0x07CC ->
       decoded(
         body,
@@ -771,6 +782,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FriendshipAddByIdentity(message:) ->
       friendship_add_by_identity.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
+    RewardTrackClaimRequest(message:) ->
+      reward_track_claim_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
@@ -906,6 +919,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipSetNote(..) -> friendship_set_note.message_id
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
     TitleShowRequest(..) -> title_show_request.message_id
+    RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
@@ -1039,6 +1053,7 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipSetNote(..) -> "friendship_set_note"
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
     TitleShowRequest(..) -> "title_show_request"
+    RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"

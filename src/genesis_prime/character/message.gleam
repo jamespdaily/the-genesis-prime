@@ -213,6 +213,9 @@ pub type Message {
   DailyLoginEntered
   /// The client asked to claim the days waiting in the daily login window (0x078F).
   DailyLoginRequested
+  /// The client asked to claim the milestone of a reward track that holds the reward `reward_id`,
+  /// with the choice `choice_index` (0x07CE).
+  RewardTrackClaimRequested(reward_id: Int, choice_index: Int)
   /// The client asked to unlock what the item at `request.place` gives the account (0x0400).
   GenericUnlockRequested(request: GenericUnlockRequest)
   /// The client chose about challenge `challenge_id` (0x00C5): `choice` 1 activates it, 2

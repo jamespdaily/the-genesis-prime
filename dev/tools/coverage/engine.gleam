@@ -14,9 +14,11 @@ import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/prerequisite
-import genesis_prime/data/table/quest2_reward
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
@@ -36,6 +38,7 @@ import simplifile
 import tools/coverage/effect_row
 import tools/coverage/sent_message
 import tools/coverage/starting_ability
+import tools/coverage/type_count
 import tools/message_generator
 import tools/message_schema
 
@@ -77,6 +80,21 @@ pub type Missing {
   )
 }
 
+/// The rows of an engine's table that the client never reaches, found from the tables. They
+/// leave the counted rows and are named in one line of the checklist.
+pub type Unreachable {
+  Unreachable(
+    /// Why the client never reaches them, in plain words.
+    reason: String,
+    /// The fact file's key of the client's reading.
+    fact_key: String,
+    /// How many of the rows each type holds, by ascending type.
+    by_type: List(#(Int, Int)),
+    /// The ids of the rows' owners (for a quest's rewards, the quest ids), ascending.
+    owner_ids: List(Int),
+  )
+}
+
 /// One engine's declaration.
 pub type EngineDeclaration {
   EngineDeclaration(
@@ -92,6 +110,9 @@ pub type EngineDeclaration {
     /// are counted as not handled. `no_unread_rows` for an engine whose types leave no row
     /// out whole.
     unread_rows: fn(store.Tables) -> Dict(Int, Int),
+    /// The rows of the engine's table the client never reaches, which the counted rows leave
+    /// out; `no_unreachable_rows` for an engine whose every row is reached.
+    unreachable_rows: fn(store.Tables) -> Option(Unreachable),
     /// The same for the starting abilities' rows, which the starting abilities' column
     /// counts as not handled.
     unread_starting_rows: fn(store.Tables) ->
@@ -109,6 +130,11 @@ pub type EngineDeclaration {
 /// No row of a type is left out whole.
 fn no_unread_rows(_tables: store.Tables) -> Dict(Int, Int) {
   dict.new()
+}
+
+/// Every row of the engine's table is one the client reaches.
+fn no_unreachable_rows(_tables: store.Tables) -> Option(Unreachable) {
+  None
 }
 
 /// No row of the starting abilities is left out of a handled type.
@@ -160,6 +186,7 @@ fn prerequisites() -> EngineDeclaration {
     handled: Decoded(is_read: game_prerequisite.is_read),
     partial: [],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: Some(starting_ability.prerequisite_types),
@@ -199,7 +226,8 @@ fn quest_objectives() -> EngineDeclaration {
     // completion of the quest its data names, now or earlier in its repeat period. A cast
     // of the spell of a type 11 objective completes it (objective_test
     // a_cast_of_the_objective_spell_completes_it_test), which the partial list states the
-    // reasons of. A use or a kill of a unit of the TargetGroup of a type 10 objective sets
+    // reasons of; a cast of the spell of a type 35 or 36 objective counts the same way. A
+    // use or a kill of a unit of the TargetGroup of a type 10 objective sets
     // the unit's bit like a checklist's, and type 13 is not counted. A use of a unit of the
     // TargetGroup of a type 23 objective counts one for each unit, once (the once is the
     // server's choice),
@@ -219,6 +247,16 @@ fn quest_objectives() -> EngineDeclaration {
         fact_key: "QuestObjective.type.11",
       ),
       Missing(
+        type_number: 35,
+        reason: "the client has no rule for a type 35 objective (use a spell until a kill), so a cast of the spell its data names counts one at the cast's go like a type 11 objective, which is a guess, as is the choice not to wait for a kill; the cast counts when aimed at a unit of the reward pane, at any unit when the pane is 0, and with no target for a spell aimed at the caster, all taken from type 11; rows 13649 and 13680 (Spell4 39797) are gate-blocked: the cast gate of that spell holds Prerequisite 31553 of type 84, a cast condition the server cannot judge",
+        fact_key: "QuestObjective.type.35",
+      ),
+      Missing(
+        type_number: 36,
+        reason: "the client has no rule for a type 36 objective, so a cast of the spell its data names counts one at the cast's go like a type 11 objective, which is a guess, as is the choice not to wait for a hit; the cast counts when aimed at a unit of the reward pane (a type 11 TargetGroup counts the creatures of its sub-groups), at any unit when the pane is 0",
+        fact_key: "QuestObjective.type.36",
+      ),
+      Missing(
         type_number: 22,
         reason: "an arrival at a marker completes a place objective of count 1; the 43 with no marker and the 2 with a count above 1 (14205, 14577) are not counted, which nothing completes",
         fact_key: "QuestObjective.type.22",
@@ -235,8 +273,13 @@ fn quest_objectives() -> EngineDeclaration {
       ),
       Missing(
         type_number: 38,
-        reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess (Jabbithole's \"Creates\" item equals the table's output for each schematic a row names); 108 rows are named by a quest and count that way; 1440 rows with a TradeskillSchematic2 row are named by no quest, and no table or text picks the row of a type 31 slot, so no quest holds them; 972 rows with no TradeskillSchematic2 row are named by no quest either and count nothing",
+        reason: "the client does not say what raises a work-order objective, so the held count of its schematic's output item counts, which is a guess (Jabbithole's \"Creates\" item equals the table's output for each schematic a row names); 108 rows are named by a quest and count that way; 1440 rows with a TradeskillSchematic2 row are named by no quest slot, and the place link of the quest's text picks the row of a type 31 slot (see type 31), so the rows no pick reaches are held by no quest; 972 rows with no TradeskillSchematic2 row are named by no quest either and count nothing",
         fact_key: "QuestObjective.type.38",
+      ),
+      Missing(
+        type_number: 31,
+        reason: "the server gives the one slot of a Work Order quest a type 38 row and counts the row's schematic output item held, which is a guess; the row is the one whose Location link in its text is the quest's, of a schematic of the tier the quest's TradeSkillXp reward names whose name holds the quest title's kind word (Training, Prototype, Capstone, Complex, Datascape or Genetic), and the lowest row id among the matching rows is the pick, which is a guess; the slot is done at the count of the row's output item held, a guess the client does not state; type 31's data is not used, as the client reads no meaning in it; 238 of the 260 quests with a type 31 slot take a row and 22 have none the join derives (10245, 10255, 6292, 6293, 6294, 6216, 6217, 6218, 6383, 7236, 7237, 7238, 7270, 7292, 7293, 7294, 8426, 8427, 9224, 6252, 10081, 10082), so an accept of one is refused and logged",
+        fact_key: "QuestObjective.type.31",
       ),
       Missing(
         type_number: 46,
@@ -255,6 +298,7 @@ fn quest_objectives() -> EngineDeclaration {
       ),
     ],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: None,
@@ -271,7 +315,10 @@ const kill_set_gap =
 /// The quest reward engine: the `quest2RewardTypeId` column of Quest2Reward, the client's
 /// own column name (`game_table.schema`). The client reads the type when it splits a quest's
 /// rewards (`0x140551ac0`). A type is handled when `quest_reward_kind.is_read` says the turn-in
-/// reads it. Items (type 1), reputation (type 2) and money (type 3, every
+/// reads it. Only the rows the client reaches are counted: it attaches each row to the quest
+/// object of its quest2Id and skips a row whose quest2Id has no Quest2 row with no error
+/// (`0x1405a7c90.rewards`), so those rows are named in one line of the checklist and left
+/// out of every count. Items (type 1), reputation (type 2) and money (type 3, every
 /// currency the CurrencyType table has a row for) are given by the turn-in
 /// (genesis_prime/character/quest/quest_turn_in), as are tradeskill experience (type 4) and a new
 /// tradeskill (type 5) (genesis_prime/character/quest/quest_tradeskill_reward). The turn-in saves an account currency (type 7,
@@ -289,9 +336,8 @@ fn quest_rewards() -> EngineDeclaration {
       columns: ["quest2RewardTypeId"],
       evidence: "the client's column name in Quest2Reward.tbl (game_table.schema); the client reads the type in the reward split of 0x140551ac0",
       values: fn(tables) {
-        list.map(quest2_reward.all(tables), fn(row) {
-          row.quest2_reward_type_id
-        })
+        let #(reached, _) = split_by_quest_row(tables)
+        list.map(reached, fn(row) { row.quest2_reward_type_id })
       },
     ),
     handled: Decoded(is_read: quest_reward_kind.is_read),
@@ -308,7 +354,7 @@ fn quest_rewards() -> EngineDeclaration {
       ),
       reward_type(
         7,
-        "an account currency reward is told to the client as the new total with 0 in both bonus words (0x967, and 0x966 on each list reply): no Signature or essence part is modelled, so the client's gain line never names one",
+        "an account currency reward is told to the client as the new total with 0 in both bonus words (0x967, and 0x966 on each list reply): 0 is right while the server does not send the player's reward property 39 (AccountCurrency), the only source of an essence bonus, and the Signature word changes only the client's chat line, so the client names no part. The client's RewardPropertyPremiumModifier rows 227 to 230 (system 1, tier 1, the tier the server tells every player) give property 39 a 0.5 bonus for currencies 15 to 18, a 50% essence bonus the server neither pays nor tells.",
       ),
       reward_type(
         10,
@@ -316,10 +362,44 @@ fn quest_rewards() -> EngineDeclaration {
       ),
     ],
     unread_rows: no_unread_rows,
+    unreachable_rows: unreachable_reward_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: None,
   )
+}
+
+/// The rows of Quest2Reward the client reaches and the rows it does not: the client skips a
+/// row whose quest2Id has no quest object (`0x1405a7c90.rewards`), and a quest object exists
+/// for each Quest2 row (which Quest2 rows the client refuses to build is not read).
+fn split_by_quest_row(
+  tables: store.Tables,
+) -> #(List(Quest2Reward), List(Quest2Reward)) {
+  list.partition(quest2_reward.all(tables), fn(row) {
+    result.is_ok(quest2.get(tables:, id: Quest2Id(row.quest2_id)))
+  })
+}
+
+/// The rows of Quest2Reward whose quest2Id no Quest2 row has, by type and by quest id.
+fn unreachable_reward_rows(tables: store.Tables) -> Option(Unreachable) {
+  let #(_, skipped) = split_by_quest_row(tables)
+  case skipped {
+    [] -> None
+    _ ->
+      Some(Unreachable(
+        reason: "no Quest2 row",
+        fact_key: "0x1405a7c90.rewards",
+        by_type: type_count.count(
+          values: list.map(skipped, fn(row) { row.quest2_reward_type_id }),
+          zero: type_count.ATypeLikeAnyOther,
+        ).types
+          |> list.map(fn(line) { #(line.type_number, line.rows) })
+          |> list.sort(fn(a, b) { int.compare(a.0, b.0) }),
+        owner_ids: list.map(skipped, fn(row) { row.quest2_id })
+          |> list.unique
+          |> list.sort(int.compare),
+      ))
+  }
 }
 
 /// How many rows of each effect type the plan does not read, by the plan's own decision
@@ -372,6 +452,7 @@ fn spell_effects() -> EngineDeclaration {
     ),
     handled: Decoded(is_read: effect_kind.is_read),
     unread_rows: unread_effect_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: starting_ability.unread_effect_rows,
     partial: [
       Missing(
@@ -554,6 +635,7 @@ fn spend_scaled_costs() -> EngineDeclaration {
     handled: Decoded(is_read: spend.is_read),
     partial: [],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: list.map([2, 5, 9, 10, 11], unread),
     starting_abilities: Some(starting_ability.spend_ids),
@@ -585,6 +667,7 @@ fn unit_types() -> EngineDeclaration {
     handled: Listed(ids: [4, 8, 10, 11, 12, 13, 14]),
     partial: [],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: [],
     starting_abilities: None,
@@ -684,6 +767,7 @@ fn messages() -> EngineDeclaration {
       ),
     ],
     unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
     missing: never_asked(server_to_client_ids()),
     starting_abilities: None,

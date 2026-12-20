@@ -1521,7 +1521,7 @@ fn refusal_kinds_printed(refused: bot_measure.Refused) -> List(String) {
 
 pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test() -> Nil {
   use <- owned_test.run(5000)
-  // The client's `CanAcceptQuest` (0x140552550) answers the codes 2 to 16, and the server's
+  // The client's `CanAcceptQuest` (0x140552550) answers the codes 2 to 17, and the server's
   // names for them are the constants of `quest.gleam`. Each code is the kind of the
   // client's own refusal, and no two codes share a kind.
   let cases = [
@@ -1540,8 +1540,9 @@ pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test()
     #(14, refusal_kind.WrongFaction),
     #(15, refusal_kind.LogFull),
     #(16, refusal_kind.PeriodicRefused),
+    #(17, refusal_kind.ContractRefused),
   ]
-  assert list.length(cases) == 15 as "the codes 2 to 16"
+  assert list.length(cases) == 16 as "the codes 2 to 17"
   list.each(cases, fn(row) {
     let #(code, kind) = row
     let why = "code " <> int.to_string(code)
@@ -1557,7 +1558,7 @@ pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test()
       )
       as why
   })
-  assert list.length(list.unique(list.map(cases, fn(row) { row.1 }))) == 15
+  assert list.length(list.unique(list.map(cases, fn(row) { row.1 }))) == 16
     as "no two codes share a kind"
   // The two other ways a quest is not offered have a kind of their own, and every kind is
   // reached once: a run refused one quest for each of them.
@@ -1565,7 +1566,10 @@ pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test()
     list.append(
       list.map(cases, fn(row) { quest_plan.Declined(row.0 + 1000, row.0) }),
       [
-        quest_plan.NotRead(2001, quest_rule.Contract),
+        quest_plan.NotRead(
+          2001,
+          quest_rule.PrerequisiteType(prerequisite_type: 0),
+        ),
         quest_plan.GiverNotSpawned(2002, [7]),
       ],
     )
@@ -1601,10 +1605,9 @@ pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test()
     )
     as "no giver standing is its own kind"
   // A number the table has no kind for is the error, with the refusal (the quest and the code),
-  // and the table does not guess a kind: 1 (no player) cannot reach a bot, 17 (a contract the
-  // client's manager does not hold) is read by the server as a gap, and the others are no code
-  // of the client.
-  list.each([0, 1, 17, 99, -1], fn(code) {
+  // and the table does not guess a kind: 1 (no player) cannot reach a bot, and the others are no
+  // code of the client.
+  list.each([0, 1, 99, -1], fn(code) {
     assert refusal_kind.of_code(code:) == Error(Nil)
       as { "code " <> int.to_string(code) <> " names no kind" }
   })

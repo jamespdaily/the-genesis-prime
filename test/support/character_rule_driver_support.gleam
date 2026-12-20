@@ -12,6 +12,8 @@ import genesis_prime/character/character_rule.{
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
@@ -73,6 +75,39 @@ pub fn a_character_of(
     world_entry_support.character_rules(
       character:,
       tables: character_tables.shared(),
+    ),
+  )
+}
+
+/// A player of level 3 who hunts for quest 5895 (kill the scientist, then his assistant),
+/// whose kill objective 8866 is in the kill table: an accepted log and the rule's content.
+pub fn a_hunter() -> #(Player, Rules) {
+  let rows = [quest_support.accepted(quest_id: 5895, progress: [0, 0])]
+  let #(entered, rules) = a_player_with(quests: rows)
+  // The entry's own settle, with no kill table, counts a type 5 objective as a stand-in, so the
+  // log is the saved rows as they are.
+  let assert Ok(log) = quest_log.from_rows(rows:, tables: rules.tables)
+    as "the saved row is a quest of the tables"
+  let held =
+    character.State(
+      ..entered.character,
+      quests: log,
+      sent_quests: character.quests_copy(
+        quests: log,
+        buttons: entered.character.buttons,
+      ),
+    )
+  #(
+    Player(character: held, unit: entered.unit),
+    character_rule.Rules(
+      ..rules,
+      quests: character_rule.QuestRules(
+        ..rules.quests,
+        script_rows: objective.ScriptRows(
+          ..objective.no_rows(),
+          kills: set.from_list([8866]),
+        ),
+      ),
     ),
   )
 }

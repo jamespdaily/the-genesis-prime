@@ -203,6 +203,7 @@ import genesis_prime/data/message/generic_unlock_request.{
 }
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
+import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
@@ -448,7 +449,10 @@ pub fn step(
       dropped(state:, what: "a message of the leaving unit")
     Some(_), _ | None, _ -> taken(state:, rules:, now:, message:)
   }
-  #(items_gained(before: state.items, state: after, rules:), outs)
+  #(
+    items_gained(before: state.items, state: after, rules:),
+    calls_after_quest_state(state: after, rules:, outs:),
+  )
 }
 
 /// The items a step added to the held ones, owed to the achievements whose type 9 slots list them:
@@ -524,6 +528,7 @@ fn sent_by(
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
+    | character_message.RewardTrackClaimRequested(..)
     | character_message.ChallengeChosen(..)
     | character_message.GenericUnlockRequested(..)
     | character_message.ItemSalvageRequested(..)
@@ -655,6 +660,14 @@ fn taken(
       daily_login_entered(state:, rules:, now:)
     character_message.DailyLoginRequested ->
       daily_login_requested(state:, rules:, now:)
+    character_message.RewardTrackClaimRequested(reward_id:, choice_index:) ->
+      reward_track_claim_requested(
+        state:,
+        rules:,
+        now:,
+        reward_id:,
+        choice_index:,
+      )
     character_message.ItemSalvageRequested(request:) ->
       loot_bag_requested(state:, rules:, request:)
     character_message.GenericUnlockRequested(request:) ->
@@ -857,7 +870,13 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
   let #(barrier, release) =
     barrier.reattached(barrier: state.barrier, revisions: state.barrier.sent)
   released_with_chat(
-    state: State(..state, barrier:, unit_ended: False, probing: []),
+    state: State(
+      ..state,
+      barrier:,
+      unit_ended: False,
+      probing: [],
+      reported_zone: 0,
+    ),
     release:,
   )
 }
@@ -1213,6 +1232,8 @@ fn read_store(
       unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
       daily_login_answered(state:, rules:, now:, placed:, answer:)
+    character_ask.ReadClaimingRewardTrack(placed:, credits_held:, answer:) ->
+      reward_track_claim_answered(state:, now:, placed:, credits_held:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(
         state:,
@@ -2064,6 +2085,7 @@ fn read_map(
     | character_ask.Tradeskilling(..)
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
+    | character_ask.ClaimingRewardTrack(..)
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
     | character_ask.Crafting(..)
@@ -2604,6 +2626,8 @@ fn forwarded(
       panic as "the key bindings request is the character's own and is not forwarded by the unit"
     intent_character.DailyLogin ->
       panic as "the daily login claim is the character's own and is not forwarded by the unit"
+    intent_character.RewardTrackClaim(..) ->
+      panic as "the reward track claim is the character's own and is not forwarded by the unit"
     intent_character.TitleShowRequest(..) ->
       panic as "the title show request is the character's own and is not forwarded by the unit"
     intent_character.GenericUnlock(..) ->
@@ -2908,7 +2932,12 @@ fn gained(
             level: progress.level,
             gear: worn,
             gear_revision:,
-            after_stat: list.flatten([after_stat, rotation, extra.frames]),
+            after_stat: list.flatten([
+              after_stat,
+              rotation,
+              extra.frames,
+              calls_due_in(state:, rules:),
+            ]),
           ),
           before: gains,
         )),
@@ -3765,6 +3794,7 @@ fn turn_in_asked(
       currencies: state.currencies,
       standings: state.standings,
       tradeskills: state.tradeskills,
+      reward_tracks: state.reward_tracks,
       wearer:,
       life: facts.life,
       tables:,
@@ -4136,32 +4166,115 @@ fn zone_reported(
       chat:,
       effects:,
     )
-  let #(state, rung) = calls_rung(state:, rules:, world_zone_id:)
+  let state = State(..state, reported_zone: world_zone_id)
+  let #(state, rung) = writing(state:, frames: calls_due_in(state:, rules:))
   #(state, list.flatten([challenged, outs, rung]))
 }
 
-/// The communicator calls the server starts for a player who reports a zone: one 0x0757 for
-/// each row that rings in the zone or a zone above it, for a quest the log holds no state of.
-fn calls_rung(
+/// The communicator calls the server starts for a player in the zone the client last reported:
+/// one 0x0757 for each row that rings in the zone or a zone above it, for a quest the log holds
+/// no state of. None before the first report of the stay: the client scans its zone triggers at
+/// the world load, just before the 0xf2 it sends, so a call sent earlier is read by no one.
+fn calls_due_in(state state: State, rules rules: Rules) -> List(Frame) {
+  case state.reported_zone {
+    0 -> []
+    world_zone_id ->
+      communicator_call.calls_in_zone(
+        tables: rules.tables,
+        log: state.quests,
+        world_zone_id:,
+      )
+      |> list.map(fn(row_id) {
+        frame.Frame(
+          message_id: communicator_message.message_id,
+          body: bit_stream.must(
+            CommunicatorMessage(row_id:, check: 1),
+            communicator_message.encode,
+          ),
+        )
+      })
+  }
+}
+
+/// The calls due again after the last quest state frame (0x35C) of a step: the client drops a call
+/// it cannot show and does not queue it, and runs its own quest trigger lists when it reads the
+/// state, so the calls go after that frame, inside the frames of the same write (a settled
+/// intent's or the character's own). One set follows the last 0x35C of a step: a marked guess,
+/// as the client's trigger list runs once for the frames it has read. The calls are worked out
+/// only for a step that holds such a frame.
+fn calls_after_quest_state(
   state state: State,
   rules rules: Rules,
-  world_zone_id world_zone_id: Int,
-) -> #(State, List(Out)) {
-  communicator_call.calls_due(
-    tables: rules.tables,
-    log: state.quests,
-    zone_chain: top_zone.chain_or_zone(tables: rules.tables, world_zone_id:),
-  )
-  |> list.map(fn(row_id) {
-    frame.Frame(
-      message_id: communicator_message.message_id,
-      body: bit_stream.must(
-        CommunicatorMessage(row_id:, check: 1),
-        communicator_message.encode,
-      ),
-    )
-  })
-  |> writing(state:, frames: _)
+  outs outs: List(Out),
+) -> List(Out) {
+  case list.any(outs, fn(out) { result.is_ok(quest_state_write(out:)) }) {
+    False -> outs
+    True ->
+      case calls_due_in(state:, rules:) {
+        [] -> outs
+        rung ->
+          list.fold(list.reverse(outs), #([], False), fn(so_far, out) {
+            let #(kept, placed) = so_far
+            case placed, quest_state_write(out:) {
+              False, Ok(with_frames) -> #([with_frames(rung), ..kept], True)
+              _, _ -> #([out, ..kept], placed)
+            }
+          }).0
+      }
+  }
+}
+
+/// For a write of the link that holds a quest state frame (0x35C), the function that gives the
+/// write with more frames at its end.
+fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
+  let when_carrying = fn(frames: List(Frame), grown: fn(List(Frame)) -> Out) {
+    case
+      list.any(frames, fn(sent) { sent.message_id == quest_state.message_id })
+    {
+      True -> Ok(grown)
+      False -> Error(Nil)
+    }
+  }
+  case out {
+    ToLink(link_message.Frames(frames:)) ->
+      when_carrying(frames, fn(more) {
+        ToLink(link_message.Frames(frames: list.append(frames, more)))
+      })
+    ToLink(link_message.Settled(seq:, frames:)) ->
+      when_carrying(frames, fn(more) {
+        ToLink(link_message.Settled(seq:, frames: list.append(frames, more)))
+      })
+    ToLink(link_message.ToSelect(..))
+    | ToLink(link_message.Refused(..))
+    | ToLink(link_message.Ended(..))
+    | ToLink(link_message.UnitNamed(..))
+    | ToUnit(..)
+    | Log(..)
+    | Draw(..)
+    | Ask(..)
+    | SaveDone(..)
+    | Ends(..)
+    | StopsWaiting
+    | WaitsForTheStop
+    | AskMap(..)
+    | Joins(..)
+    | CancelsStayTimers
+    | StartsSaveTimer
+    | StartsSaveRetry(..)
+    | CancelsSaveRetry
+    | StartsQuestResetTimer(..)
+    | StartsDailyLoginTimer(..)
+    | MovesDeadline(..)
+    | Chatted(..)
+    | Online(..)
+    | Invited(..)
+    | RunCommand(..)
+    | Goes(..)
+    | StartsReportDeadline(..)
+    | CancelsReportDeadline(..)
+    | Fails(..)
+    | Breaks(..) -> Error(Nil)
+  }
 }
 
 /// The zones a report of the zone owes: the zone and each zone above it, up to its top zone
@@ -4507,6 +4620,8 @@ fn cash_taken_answered(
     | store.Sold(..) as answer
     | store.TurnedIn(..) as answer
     | store.DailyLoginClaimed(..) as answer
+    | store.RewardTrackClaimed(..) as answer
+    | store.RewardTrackAlreadyClaimed(..) as answer
     | store.DailyLoginAlreadyClaimed(..) as answer ->
       currency_set_missed(state:, what:, answer:)
   }
@@ -4542,6 +4657,8 @@ fn currency_set_missed(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) -> #(state, [
       Ends(
         level: LogError,
@@ -4943,6 +5060,8 @@ fn fare_paid_answered(
     | store.Sold(..) as answer
     | store.TurnedIn(..) as answer
     | store.DailyLoginClaimed(..) as answer
+    | store.RewardTrackClaimed(..) as answer
+    | store.RewardTrackAlreadyClaimed(..) as answer
     | store.DailyLoginAlreadyClaimed(..) as answer ->
       currency_set_missed(state:, what:, answer:)
   }
@@ -5182,6 +5301,14 @@ fn turn_in_answered(
             changes: turn_in.tradeskills,
           ),
           quests: turn_in.log,
+          reward_tracks: case turn_in.track_points {
+            Some(store.RewardTrackPoints(held:, after:)) ->
+              with_reward_track(
+                tracks: state.reward_tracks,
+                row: store.HeldRewardTrack(..held, points: after),
+              )
+            None -> state.reward_tracks
+          },
         )
       let #(state, joined) = case turn_in.tradeskills {
         [] -> #(state, False)
@@ -6117,6 +6244,8 @@ fn unlock_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       items_answer_ends(
         state:,
@@ -6163,6 +6292,8 @@ fn items_answer_ends(
       | store.Sold(..)
       | store.TurnedIn(..)
       | store.DailyLoginClaimed(..)
+      | store.RewardTrackClaimed(..)
+      | store.RewardTrackAlreadyClaimed(..)
       | store.DailyLoginAlreadyClaimed(..) ->
         Ends(
           level: LogError,
@@ -6372,37 +6503,14 @@ fn daily_login_answered(
 ) -> #(State, List(Out)) {
   let unix_ms = step.unix_milliseconds(now:)
   case answer {
-    store.DailyLoginClaimed(made:, daily_login: held) -> {
-      let before = state.items
-      let items =
-        list.append(
-          inventory.grown(
-            items: before,
-            grow: list.flat_map(placed, fn(one) { one.grow }),
-          ),
-          made,
-        )
-      let state = State(..state, items:, daily_login: held)
-      let #(state, copied) = case items != before {
-        True -> {
-          let #(state, out, _) = items_copied(state:, items:, before: [])
-          #(state, out)
-        }
-        False -> #(state, [])
-      }
-      let #(state, told) =
-        event_outs(
-          state:,
-          told: Told(
-            ..quiet,
-            frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
-          ),
-        )
-      #(
-        state,
-        list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+    store.DailyLoginClaimed(made:, daily_login: held) ->
+      claim_saved(
+        state: State(..state, daily_login: held),
+        now:,
+        grow: list.flat_map(placed, fn(one) { one.grow }),
+        made:,
+        frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
       )
-    }
     store.DailyLoginAlreadyClaimed(daily_login: stored) -> {
       // The stored row is counted for today as the character's own row is, with the cap of the
       // last reward day, not the character's own count.
@@ -6417,6 +6525,8 @@ fn daily_login_answered(
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.CurrencySet(..) ->
       items_answer_ends(
         state:,
@@ -6424,6 +6534,210 @@ fn daily_login_answered(
         answer:,
         held: "the account's daily login or the bags",
         asked: "a daily login claim",
+      )
+  }
+}
+
+/// A claim of items the store saved: the stacks that grew and the stacks made join the bags, the
+/// client's copy of them is made, `frames` are told and the items' timer is set for what the bags
+/// now hold.
+fn claim_saved(
+  state state: State,
+  now now: Now,
+  grow grow: List(store.StackGrowth),
+  made made: List(store.HeldItem),
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  let before = state.items
+  let items = list.append(inventory.grown(items: before, grow:), made)
+  let state = State(..state, items:)
+  let #(state, copied) = case items != before {
+    True -> {
+      let #(state, out, _) = items_copied(state:, items:, before: [])
+      #(state, out)
+    }
+    False -> #(state, [])
+  }
+  let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
+  #(
+    state,
+    list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+  )
+}
+
+/// The client's 0x7CE: the claim of a reward track milestone. `contract_track.claim` holds the
+/// client's own check (`RewardTrackCanClaim`) and what the tables give; a claim it refuses is
+/// logged and answered with nothing, as the client sends no such claim. The client's check does
+/// not test the bags, so a claim of an item the bags have no room for is sent: it is answered
+/// with the 0x106 code 27 (a full bag) as a quest turn-in is, a marked guess, as the client holds
+/// no answer for it, and nothing changes. A claim that passes is saved by the store, the item and
+/// the credits with the milestone's bit, and the client is told when the store answers. A fault
+/// of the server's own data (bags or an item it does not read, a track the tables give no reward
+/// for, a currency it does not pay) is logged as an error; the bags not read end the connection
+/// as the daily login's claim does.
+fn reward_track_claim_requested(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reward_id reward_id: Int,
+  choice_index choice_index: Int,
+) -> #(State, List(Out)) {
+  let refused = fn(level, text) {
+    #(state, [Log(level:, text: "the reward track claim: " <> text)])
+  }
+  let credits_held = currency.credits(currencies: state.currencies)
+  case
+    contract_track.claim(
+      tables: rules.tables,
+      owner: track_owner(state:),
+      held: state.reward_tracks,
+      reward_id:,
+      choice_index:,
+      credits_held:,
+    )
+  {
+    Error(why) ->
+      refused(
+        case why {
+          contract_track.NotJudged(..) | contract_track.CurrencyNotRead(..) ->
+            LogError
+          contract_track.NoSuchReward(..)
+          | contract_track.NotSentToThisCharacter(..)
+          | contract_track.AlreadyClaimed(..)
+          | contract_track.CostNotReached(..)
+          | contract_track.NoSuchChoice(..)
+          | contract_track.ChoiceNotRead(..) -> LogWarning
+        },
+        contract_track.refusal_text(refusal: why),
+      )
+    Ok(claim) ->
+      case inventory.size(items: state.items, tables: rules.tables) {
+        Error(why) -> #(state, [
+          Ends(
+            level: LogError,
+            text: "the reward track claim, whose bags are not read: "
+              <> inventory.describe(refusal: why),
+          ),
+        ])
+        Ok(size) ->
+          case
+            item_placement.place(
+              tables: rules.tables,
+              items: state.items,
+              size:,
+              item2_id: Item2Id(claim.item2_id),
+              amount: claim.amount,
+              unix_ms: step.unix_milliseconds(now:),
+            )
+          {
+            Error(item_placement.NoRoom) ->
+              event_outs(
+                state:,
+                told: Told(..quiet, frames: [
+                  character_frame.generic_error_frame(
+                    code: inventory.inventory_full,
+                  ),
+                ]),
+              )
+            Error(item_placement.Unread(text:)) ->
+              refused(LogError, "the item is not read: " <> text)
+            Ok(#(placed, _)) ->
+              asks_store(
+                state:,
+                request: store.Items(store.ClaimRewardTrack(
+                  account_id: rules.account_id,
+                  character_id: state.character_id,
+                  session_epoch: state.saves.session_epoch,
+                  expected_claimed_mask: claim.expected_mask,
+                  row: claim.row,
+                  placed:,
+                  credits_held:,
+                  credits_after: claim.credits_after,
+                )),
+                kind: character_ask.ClaimingRewardTrack(placed:, credits_held:),
+              )
+          }
+      }
+  }
+}
+
+/// The tracks held with the row of its track put first in place of the one held.
+fn with_reward_track(
+  tracks tracks: List(store.HeldRewardTrack),
+  row row: store.HeldRewardTrack,
+) -> List(store.HeldRewardTrack) {
+  [
+    row,
+    ..list.filter(tracks, fn(held) {
+      held.reward_track_id != row.reward_track_id
+    })
+  ]
+}
+
+/// The store answered a reward track claim. Saved: the item joins the bags, the credits and the
+/// track's row are held as saved, and the client is told the item, the credits when they rose and
+/// the track's state. A bit another sitting stored first leaves the bags and the credits alone: the
+/// stored row is held and sent. A claim the store did not save ends the connection, the state kept.
+fn reward_track_claim_answered(
+  state state: State,
+  now now: Now,
+  placed placed: store.Placed,
+  credits_held credits_held: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let with_row = fn(state: State, row: store.HeldRewardTrack) {
+    State(
+      ..state,
+      reward_tracks: with_reward_track(tracks: state.reward_tracks, row:),
+    )
+  }
+  case answer {
+    store.RewardTrackClaimed(made:, credits:, row:) ->
+      claim_saved(
+        state: State(
+          ..with_row(state, row),
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: currency.credits_type,
+            total: credits,
+          ),
+        ),
+        now:,
+        grow: placed.grow,
+        made:,
+        frames: contract_track.claimed_frames(
+          placed:,
+          made:,
+          credits_before: credits_held,
+          credits_after: credits,
+          row:,
+          now_unix_ms: step.unix_milliseconds(now:),
+        ),
+      )
+    store.RewardTrackAlreadyClaimed(row:) -> {
+      let #(state, told) =
+        event_outs(
+          state: with_row(state, row),
+          told: Told(..quiet, frames: [contract_track.progress_frame(row:)]),
+        )
+      #(state, told)
+    }
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
+      items_answer_ends(
+        state:,
+        named: "the claim of a reward track milestone",
+        answer:,
+        held: "the bags, the credits or the track's mask",
+        asked: "a reward track claim",
       )
   }
 }
@@ -6585,6 +6899,8 @@ fn change_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) ->
       items_answer_ends(
         state:,
@@ -7580,6 +7896,8 @@ fn spend_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..)
     | store.CurrencySet(..) -> #(state, [
       Ends(
@@ -7736,6 +8054,8 @@ fn move_answered(
         | store.Sold(..)
         | store.TurnedIn(..)
         | store.DailyLoginClaimed(..)
+        | store.RewardTrackClaimed(..)
+        | store.RewardTrackAlreadyClaimed(..)
         | store.DailyLoginAlreadyClaimed(..)
         | store.CurrencySet(..) -> fn(_) {
           [
@@ -7975,6 +8295,8 @@ fn grant_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..) -> #(state, [
       Ends(
         level: LogError,
@@ -9020,6 +9342,8 @@ fn loot_bag_answered(
     | store.Sold(..), _
     | store.TurnedIn(..), _
     | store.DailyLoginClaimed(..), _
+    | store.RewardTrackClaimed(..), _
+    | store.RewardTrackAlreadyClaimed(..), _
     | store.DailyLoginAlreadyClaimed(..), _
     | store.CurrencySet(..), _
     ->
@@ -9244,6 +9568,8 @@ fn craft_answered(
     | store.Sold(..), _
     | store.TurnedIn(..), _
     | store.DailyLoginClaimed(..), _
+    | store.RewardTrackClaimed(..), _
+    | store.RewardTrackAlreadyClaimed(..), _
     | store.DailyLoginAlreadyClaimed(..), _
     | store.CurrencySet(..), _
     ->
@@ -9615,6 +9941,8 @@ fn generic_unlock_answered(
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..)
     | store.CurrencySet(..) ->
       items_answer_ends(
