@@ -213,7 +213,12 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     channel: None,
     effects: [],
     groups: [],
-    stack: lasting.Stack(group_id: 0, cap: 0),
+    stack: lasting.Stack(
+      group_id: 0,
+      cap: 0,
+      kind: lasting.PerCaster,
+      priority: 100,
+    ),
     cooldown_groups: [],
     dropped_controls: [],
     stealth_change: spell_plan.EndsStealthAtEachGo,
@@ -3668,7 +3673,12 @@ pub fn armor_spell(
       kinds: list.map(rows, spell_plan.ModifierEffect),
     ),
     outlives_caster: True,
-    stack: lasting.Stack(group_id: 387, cap: 1),
+    stack: lasting.Stack(
+      group_id: 387,
+      cap: 1,
+      kind: lasting.PerCaster,
+      priority: 100,
+    ),
   )
 }
 

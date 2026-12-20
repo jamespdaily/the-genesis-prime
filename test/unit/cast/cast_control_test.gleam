@@ -411,8 +411,10 @@ pub fn a_push_off_of_a_node_that_holds_a_state_tells_the_creature_to_end_that_ca
   // state; the stack rule is the server's (`lasting.pushed_off`; the group's cap is
   // `Spell4StackGroup.stackCap`, row 1771 of Restrictor's snare is 1).
   let kicked = [crowd_control_support.kick_landed(ends_at_ms: 4166)]
-  let stacking = lasting.Stack(group_id: 5, cap: 1)
-  let other_group = lasting.Stack(group_id: 6, cap: 1)
+  let stacking =
+    lasting.Stack(group_id: 5, cap: 1, kind: lasting.PerCaster, priority: 100)
+  let other_group =
+    lasting.Stack(group_id: 6, cap: 1, kind: lasting.PerCaster, priority: 100)
   let stacked = fn(spell4_id, base, stack) {
     spell_plan.Spell(..support.child(spell4_id:, base:), stack:)
   }

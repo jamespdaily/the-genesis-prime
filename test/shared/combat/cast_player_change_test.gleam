@@ -2336,7 +2336,12 @@ pub fn at_a_stack_cap_of_two_a_kept_cast_and_a_cast_with_a_node_count_together_t
   let spell =
     Spell(
       ..support.armor_spell(rows: support.armor_rows()),
-      stack: lasting.Stack(group_id: 387, cap: 2),
+      stack: lasting.Stack(
+        group_id: 387,
+        cap: 2,
+        kind: lasting.PerCaster,
+        priority: 100,
+      ),
     )
   let seen = ally_press.esper_seeing(players: [ally])
   let #(state, pressed, _) =
