@@ -34,12 +34,11 @@ import tools/owned_test
 /// backslash that Erlang escapes, and one with a character outside Latin-1, which prints as
 /// numbers.
 fn planted_values() -> List(#(String, String)) {
-  let letters = "0123456789abcdefghijklmnopqrstuvwxyz"
   [
     #("a short value", "ZZSECRETZZ"),
     #(
       "a value of 97 characters",
-      "ZZ" <> letters <> "QQ" <> letters <> "QQ" <> "0123456789abcdefg" <> "ZZ",
+      "ZZ" <> string.repeat("abcdefghij", 9) <> "abc" <> "ZZ",
     ),
     #("a value with a quote and a backslash", "ZZ\"SECRET\\ZZ"),
     #("a value with a character outside Latin-1", "ZZ€SECRETZZ"),
