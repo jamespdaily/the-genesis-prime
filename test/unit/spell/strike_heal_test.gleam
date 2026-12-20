@@ -1587,6 +1587,7 @@ fn closed_with(struck struck: List(cast_state.Struck)) -> List(Effect) {
       struck:,
       gates_passed: dict.new(),
       node_left_out: dict.new(),
+      stack_lodged: [],
     ),
   ]
 }
@@ -1748,6 +1749,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               struck: [creature_hit()],
               gates_passed: dict.new(),
               node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
         ],
@@ -1767,6 +1769,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               struck: [],
               gates_passed: dict.new(),
               node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
         ],
@@ -1791,6 +1794,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               struck: [],
               gates_passed: dict.new(),
               node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
           [],

@@ -2310,15 +2310,7 @@ fn strike_carried_out(
         out.StartTimer(timer:, after_ms:),
       ])
       strike.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
-      strike.TellViewEnds(unit_id:, life:, cast_id:) -> #(entered, [
-        unit_tell.creature(
-          entered:,
-          unit_id:,
-          life:,
-          payload: map_message.CastViewEnds(cast_id:),
-        ),
-      ])
-      strike.Went(asked:, struck:, gates_passed:, node_left_out:) -> {
+      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:) -> {
         let needed =
           cast_gate.rolls_needed(
             cast: entered.cast,
@@ -2359,6 +2351,7 @@ fn strike_carried_out(
             struck:,
             gates_passed:,
             node_left_out:,
+            stack_lodged:,
             poses: shown.poses_of(
               picture: entered.shown,
               unit_ids:,

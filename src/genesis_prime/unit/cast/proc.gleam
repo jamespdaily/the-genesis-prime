@@ -1387,7 +1387,11 @@ fn struck_by(
 /// (the server's choice, `lasting.pushed_off`); a unit the cast holds a node on already is a
 /// later go of the same cast, which pushes nothing. A pushed cast whose node holds
 /// crowd-control states on a creature takes them with it
-/// (`cast_control.creature_controls_ended`).
+/// (`cast_control.creature_controls_ended`). A node on a creature is decided by the creature's
+/// ledger instead (`cast.pushed_off`), so this rule serves player targets alone; when it moves
+/// onto `lasting.stack_verdict` over the caster's own casts, a `Refused` verdict is taken as
+/// `Lands` there (a guess of this server: the refusal is shown only for a creature's ledger until
+/// the player step).
 fn pushed_by(
   so_far so_far: #(State, List(Effect)),
   cast_id cast_id: Int,

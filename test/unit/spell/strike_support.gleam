@@ -158,7 +158,6 @@ pub fn creature_facing(
 /// What one effect of a strike is.
 pub type Kind {
   CreatureTold
-  ViewEndTold
   PlayerTold
   TimerStarted
   TimerCancelled
@@ -173,7 +172,6 @@ pub type Kind {
 pub fn kind_of(effect effect: strike.Effect) -> Kind {
   case effect {
     strike.TellStrike(..) -> CreatureTold
-    strike.TellViewEnds(..) -> ViewEndTold
     strike.TellPlayerStrike(..) -> PlayerTold
     strike.StartTimer(..) -> TimerStarted
     strike.CancelTimer(..) -> TimerCancelled

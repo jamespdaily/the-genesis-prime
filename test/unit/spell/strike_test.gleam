@@ -916,7 +916,6 @@ pub fn health_news_of_a_unit_of_an_open_round_is_held_until_the_rounds_go_test()
         strike.Released(unit_id:, ..) -> "released " <> unit_label(unit_id)
         strike.CancelTimer(..) -> "cancel"
         strike.TellStrike(..)
-        | strike.TellViewEnds(..)
         | strike.TellPlayerStrike(..)
         | strike.StartTimer(..)
         | strike.Log(..) -> "other"
@@ -975,7 +974,6 @@ fn effect_label(effect: Effect) -> String {
     strike.CancelTimer(..) -> "cancel"
     strike.StartTimer(..) -> "start"
     strike.TellStrike(..) -> "tell"
-    strike.TellViewEnds(..) -> "view ends"
     strike.TellPlayerStrike(..) -> "player tell"
     strike.Log(..) -> "log"
   }
@@ -1018,7 +1016,6 @@ pub fn the_news_held_for_a_unit_is_dropped_when_the_unit_is_forgotten_test() -> 
       case effect {
         strike.Released(unit_id:, ..) -> Ok(unit_id)
         strike.TellStrike(..)
-        | strike.TellViewEnds(..)
         | strike.TellPlayerStrike(..)
         | strike.StartTimer(..)
         | strike.CancelTimer(..)

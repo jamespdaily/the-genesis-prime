@@ -2111,6 +2111,7 @@ fn first_go_answered(
     fired: False,
     heal_rolls: [],
     node_left_out: dict.new(),
+    stack_lodged: [],
   )
 }
 

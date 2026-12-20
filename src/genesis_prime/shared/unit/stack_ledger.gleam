@@ -8,7 +8,7 @@
 ////                                                                        Relay(each pushed caster, Pushed) after it
 ////                                    Lodging(answer: Declined(148 or 149)) ─▶ Answered(Landed{stack: Declined})
 //// CastViewEnds(c, cast_id) ─▶ view_ended      CasterGone(c) ─▶ caster_gone
-//// round deadline, creature left out ─▶ the caster tells CastViewEnds(cast_id) ─▶ view_ended
+//// a go that lists the cast's lodged creature with no node of the cast ─▶ the caster tells CastViewEnds(cast_id) ─▶ view_ended
 //// ```
 ////
 //// - **The verdict** is `lasting.stack_verdict` over the entries still counted: a type 0 group is
@@ -25,16 +25,21 @@
 ////   propertyFlags 0x100, `cast.target_node_end`) with an end time, which stays to that time.
 ////   A caster that dies keeps its casts (`cast.target_node_end`): only its leave drops them.
 //// - **A replaced cast** is named for its caster in `Lodging.pushed`; its entry is already
-////   gone from the ledger when the creature tells the caster.
-//// - **A cast that never went** (its round timed out, so the caster left the creature out) is
-////   dropped by the caster's `CastViewEnds` at the round's deadline, which the creature takes
-////   with or without a view, so an `UntilRemoved` entry never outlives the round that made it.
+////   gone from the ledger when the creature tells the caster, and the creature ends that
+////   caster's states of the cast itself, whether or not the caster made the node.
+//// - **A cast whose node is never made** (the round timed out and the creature left out, the
+////   cast ended before its go, or the node row's gate failed) is dropped by the caster's
+////   `CastViewEnds`, which the caster's cast rule tells at the go only for a creature it lodged
+////   (or may have lodged, when the round timed out) and holds no node of the cast on, in that
+////   life. A cast that holds a node there from an earlier go tells nothing: the entry stands
+////   for that node, which ends it by its own `CastViewEnds`. The creature takes the end with or
+////   without a view, so an `UntilRemoved` entry never outlives the round that made it.
 ////
 //// What a failure does to the ledger:
 ////
 //// | Step | Killed there | Twice at once | Timed out |
 //// |---|---|---|---|
-//// | a strike lodges | the creature crashes: the map starts a new unit with an empty ledger; the caster's round drops the creature at its deadline | two casters' strikes are handled in arrival order and the verdicts follow that order | the round's deadline is 1000 ms (`strike_tell.deadline_ms`): the caster leaves the creature out of the go, holds no node and tells `CastViewEnds`, which drops the entry |
+//// | a strike lodges | the creature crashes: the map starts a new unit with an empty ledger; the caster's round drops the creature at its deadline | two casters' strikes are handled in arrival order and the verdicts follow that order | the round's deadline is 1000 ms (`strike_tell.deadline_ms`): the caster leaves the creature out of the go and, holding no node of the cast on it, tells `CastViewEnds`, which drops the entry; with an earlier go's node it tells nothing and the entry stays for that node |
 //// | a caster leaves | `CasterGone` drops its entries | n/a | n/a |
 ////
 //// Guesses: a refused or deflected strike lodges nothing; a death keeps the ledger as it keeps the
@@ -84,8 +89,8 @@ pub fn lodge(
   panic as "the creature's stack ledger is not built"
 }
 
-/// The ledger without the entry of `caster`'s cast `cast_id`: its node on the creature is over, or
-/// the round that would have made it timed out. It drops the entry whether or not the creature
+/// The ledger without the entry of `caster`'s cast `cast_id`: the cast holds no node on the creature,
+/// because its node ended or its go never made one. It drops the entry whether or not the creature
 /// holds a view of the cast. An end for a cast the caster has no entry for changes nothing.
 pub fn view_ended(
   ledger _ledger: Ledger,

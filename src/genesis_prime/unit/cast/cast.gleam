@@ -2656,7 +2656,10 @@ fn resource_triggers(
 /// held end with it (`cast_control.creature_controls_ended`), as a push off by the caster's own
 /// stack did, through the removal `cast_proc.pushed_off_removed` that push shares. A cast with no
 /// node on the unit yet changes nothing here: the strike rule filed the push in its open round
-/// first (genesis_prime/unit/spell/strike `pushed_off`), so the node is never made. A cast the
+/// first (genesis_prime/unit/spell/strike `pushed_off`), so the node is never made, and the
+/// creature ended the states of the cast when it replaced it, so no `ControlsEnd` is told for a
+/// node that was never made (for a made node the creature finds its states ended and changes
+/// nothing). A cast the
 /// caster no longer holds, one with a node of another life and a second push of one cast change
 /// nothing.
 pub fn pushed_off(
@@ -4270,6 +4273,16 @@ fn fire(
 /// with no effect info is left out of the go whole (a node with none still makes a buff,
 /// `opcode.0x7f4.first_start`), and each `StackRefused` result is written as a 0x7fc after the
 /// go's 0x7fd (`opcode.0x7fc.timing`).
+///
+/// `stack_lodged` is each creature, as unit id and life, whose ledger may hold this cast's entry
+/// (genesis_prime/unit/spell/strike `Went`). The cast rule, which knows the nodes it holds,
+/// decides for each: when the cast holds a node of `cast_id` on that unit in that life after the
+/// go (made by it, or by an earlier go), the entry stands for that node and nothing is told, and
+/// the node's own end tells `CastViewEnds`; when it holds none (the cast is no longer live at the
+/// go, the round timed out, the node row's gate failed or the node was never made), the cast
+/// tells that creature `CastViewEnds`, after the strike on the map's order, which drops the entry
+/// (`stack_ledger.view_ended`). So `CastViewEnds` means the cast holds no node on the creature,
+/// and a cast never leaves an entry the go did not back with a node.
 pub fn went(
   cast cast: State,
   caster caster: Caster,
@@ -4280,6 +4293,7 @@ pub fn went(
   struck struck: List(Struck),
   gates_passed gates_passed: Dict(Int, List(Int)),
   node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
+  stack_lodged stack_lodged: List(#(Int, Int)),
   poses poses: Dict(Int, area.Pose),
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
@@ -4287,10 +4301,11 @@ pub fn went(
   heal_rolls heal_rolls: List(Float),
   fired asked_fired: Bool,
 ) -> #(State, List(Effect)) {
-  // Stub: the step that builds the creature's ledger lists the units whose node is left out.
-  case dict.is_empty(node_left_out) {
-    True -> Nil
-    False -> panic as "a go with a node left out is not built"
+  // Stub: the step that builds the creature's ledger lists the units whose node is left out and
+  // records the lodged units that hold no node.
+  case dict.is_empty(node_left_out), stack_lodged {
+    True, [] -> Nil
+    _, _ -> panic as "a go with a node left out or a lodged stack is not built"
   }
   let lands = cast_proc.go_lands_spell(cast:, cast_id:)
   let fired = cast_proc.cast_fired(cast:, cast_id:, removed: asked_fired)

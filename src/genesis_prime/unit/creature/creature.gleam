@@ -75,12 +75,18 @@
 ////                                    1. the gates are checked (as above)
 ////                                    2. the hit rule: the blows land whatever the verdict (a guess of this server: a refused
 ////                                       cast's blows still land)
-////                                    3. ledger.lodge(c0, stack): `Lodged` or `Declined(148 | 149)`, before the states
+////                                    3. ledger.lodge(c0, stack): `Lodged` or `Declined(148 | 149)`, before the states,
+////                                       only when the node row's gate (`StackTell.effect_id` among the strike's gates)
+////                                       is passed or the row has none; a row whose gate failed lodges nothing and
+////                                       answers `stack: None`
 ////                                    4. controls_after: the states land only when the verdict is `Lodged`; a `Declined`
 ////                                       cast answers `controls: []` and applies no state (the caster never makes the node,
 ////                                       and no `ControlsEnd` would come)
 ////                                    Answered(Landed | Immune, stack: Lodged | Declined(148 | 149))
-////                                    Lodged and a cast replaced: Relay(its caster, PushedOff(Pushed)), after the answer, once for each caster
+////                                    Lodged and a cast replaced: each state its caster's cast landed on the creature ends as
+////                                       `ControlsEnd` ends it (dropped, timer cancelled, Broadcast(News(0x880))), whether the caster
+////                                       ever made the node or not, so a push before the round closes leaves no state behind; then
+////                                       Relay(its caster, PushedOff(Pushed)), after the answer, once for each caster
 ////                                    Declined: nothing lodged, nobody told; the caster lists the creature with its blows and no node
 ////                         dead, despawned, walking home: Refused, nothing lodged (a strike that carries only a stack and is refused
 ////                                    leaves the unit in the go as a unit no strike is told to is today)
@@ -134,10 +140,10 @@
 //// CastViewSet(c0, view)
 ////                         views[cast id] = (c0, view), in place of that cast's earlier view
 ////                                    no news: the viewers have the 0x7f4 from the caster's broadcast
-//// CastViewEnds(c0, cast_id)
+//// CastViewEnds(c0, cast_id)            (c0's cast holds no node on the creature: it ended, or its go never made one)
 ////                         held by c0 ─▶ view dropped
 ////                         the ledger entry of c0's cast dropped, with a view or without (the caster tells it
-////                                    for a creature its round left out at the deadline, which holds none)
+////                                    for a creature it lodged that its go made no node on, which holds no view)
 //// caster's connection c0, its cast no longer holds a node on the creature (a push off by the stack rule)
 //// ControlsEnd(c0, cast_id)
 ////                         each state c0's cast landed ─▶ dropped, its timer cancelled,

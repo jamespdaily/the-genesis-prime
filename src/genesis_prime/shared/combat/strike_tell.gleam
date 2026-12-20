@@ -147,7 +147,9 @@ pub type Tell {
 /// caster's unit is removed, `cast.target_node_end`), and when the node ends, on the clock the
 /// creature and the caster's connection share. The caster is the strike's `PlayerStriker`:
 /// only a player's strike carries a stack, and the ledger keeps the caster's unit address
-/// (`from`), which a push-off is told to.
+/// (`from`), which a push-off is told to. `effect_id` is the Spell4Effects id of the node-giving
+/// row, which names that row's gate among the strike's `gates`: the creature lodges only when the
+/// row has no gate or its gate is passed, since a row whose gate failed gives no node.
 ///
 /// A strike that carries only a stack (no blows, no states, no gates: the 417 spells whose
 /// node-giving lasting row has no strike row) is only lodged, a guess of this server: the
@@ -160,12 +162,14 @@ pub type StackTell {
     cast: lasting.StackedCast,
     outlives_caster: Bool,
     ends: unit_casts.EffectEnd,
+    effect_id: Int,
   )
 }
 
 /// What the creature's ledger decided of a `StackTell`, told in the answer. The creature
 /// lodges before it applies the strike's states (`creature` header): a `Declined` cast answers
-/// `controls: []` and no state is applied, whatever the strike asked.
+/// `controls: []` and no state is applied, whatever the strike asked. A creature whose node-row
+/// gate failed lodges nothing and answers no stack (`None`).
 pub type StackAnswer {
   /// The ledger holds the cast, in a group with room or by replacing the oldest casts of the
   /// group, whose casters are told `Pushed`.
@@ -186,19 +190,23 @@ pub type NodeLeftOut {
   /// node, and shows this result after the 0x7fd.
   StackRefused(result: CastResult)
   /// A creature's push off came while the round was open (`Pushed`): the node is never made and
-  /// nothing is shown.
+  /// nothing is shown. The creature ended the states of the cast it had applied when its ledger
+  /// replaced the cast (`Pushed`'s table), so the go lists the unit with its blows only.
   PushedBeforeClose
 }
 
 /// What a creature tells the caster of casts its ledger replaced: the creature's unit id and
 /// life and the ids of the caster's casts whose node on it is over, which the caster ends with
 /// 0x811 and the states the node held (`opcode.0x811`). Told through the map to the caster's
-/// unit, once for each caster, after the answer of the strike that replaced them.
+/// unit, once for each caster, after the answer of the strike that replaced them. The creature
+/// itself ends the states of each replaced cast that its caster's strike applied, when its ledger
+/// replaces the cast (as `ControlsEnd` ends them), whether the caster ever made the node or not.
 ///
 /// | If | Then |
 /// |---|---|
 /// | the tell is in flight when the creature or the map ends | dropped: the caster keeps a node the creature no longer counts, and it ends by its own time (a server choice) |
-/// | a round of the cast is open with the creature answered | the strike rule files it first (`strike.pushed_off`): the node is never made (`PushedBeforeClose`) |
+/// | a round of the cast is open with the creature answered | the strike rule files it first (`strike.pushed_off`): the node is never made (`PushedBeforeClose`); the states the strike applied ended with the replace, so no `ControlsEnd` is needed |
+/// | the ledger replaces a cast whose node the caster made | the creature ends the cast's states at the replace; the caster's own `ControlsEnd` then finds none and changes nothing |
 /// | the caster holds none of the casts, or a node of another life | it changes nothing |
 /// | the same cast is told twice | the second finds no node and changes nothing |
 /// | no reply is awaited | no deadline: the creature sends and goes on |
@@ -322,8 +330,8 @@ pub type Outcome {
   /// `gates_passed` is the effect ids of the strike's `gates` the unit passed (`[]` when
   /// it has none): the blows and states of a gated row that is not listed are in none of the
   /// rest. `stack` is the ledger's answer when the strike carried a stack (`None` when it
-  /// carried none); a strike that carried only a stack answers `Landed` with no description
-  /// (`StackTell`).
+  /// carried none, or when the creature lodged nothing because the node row's gate failed); a
+  /// strike that carried only a stack answers `Landed` with no description (`StackTell`).
   Landed(
     descriptions: List(Description),
     controls: List(ControlLanded),

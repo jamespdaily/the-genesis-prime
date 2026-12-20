@@ -11,7 +11,7 @@
 ////   select(asked, attacker, picture, areas) ─▶ Selection: the units, in the area row's order
 ////   the connection draws 12 bytes of its seed for each unit
 ////   begin: a round for (k, phase), its deadline now + 1 s
-////     for each unit in selection order, the spell having damage, states or a gated row:
+////     for each unit in selection order, the spell having damage, states, a gated row or a stack:
 ////       Strike(Ci, key, from, offence, rolls, controls, gates, stack), via the map ─────────▶ gates checked
 ////                                                                                        (of_creature), then
 ////                                                                                        the hit rule
@@ -26,7 +26,8 @@
 ////   ◀── PlayerAnswered(key, HealsLanded(splits) | PlayerDead) ◀── T
 ////   player_answered: the player's place in the round is filled, as a creature's is
 ////     the timer's effects (cancel, start) first, since the go may begin a round of its own
-////     Went(asked, struck, gates_passed) ─▶ the connection calls cast.went(k, phase, struck, gates_passed)
+////     Went(asked, struck, gates_passed, node_left_out, stack_lodged) ─▶ the connection calls
+////       cast.went(k, phase, struck, gates_passed, node_left_out, stack_lodged)
 ////     Released(unit, news) for the health news held for the round's units
 ////   forget(unit): the client's 0x355 for a unit drops the news held for it
 //// cast rule tick timer ─▶ Effect TickStrike(TickAsked k, row, unit, tick)
@@ -123,7 +124,7 @@
 ////   (`cast.Hit.ticking`), and the cast rule arms their ticks.
 //// - **A stack** (`Selection.stacks`, `strike_tell.StackTell`): a unit a node-giving lasting row
 ////   of a stack group reaches is told the node's stack with the strike, or alone when no blow,
-////   state or gate reaches it (a strike that is only lodged; it draws no seed bytes), and the
+////   state or gate reaches it (a strike that is only lodged; it reads no rolls), and the
 ////   creature's ledger answers `Lodged` or `Declined(148 | 149)` with the outcome. A tick's
 ////   strike carries none. The place of a declined unit stays in the go with its blows and no node
 ////   (`Place.Answered.node_left_out`, `Went.node_left_out`), and the cast rule shows the result as a
@@ -131,8 +132,11 @@
 ////   Failure rows:
 ////   - a creature that refuses a strike carrying only a stack leaves its place answered as a unit
 ////     no strike is told to is today, and lodges nothing;
-////   - a creature that does not answer a strike that carried a stack is left out at the deadline and
-////     told `CastViewEnds` (`TellViewEnds`), so the entry a late lodging made is dropped;
+////   - a creature that does not answer a strike that carried a stack is left out at the deadline
+////     (`LeftOut.lodging_life`) and listed in `Went.stack_lodged` with the creatures that answered
+////     `Lodged`; this rule decides nothing about the entry: the cast rule tells the creature
+////     `CastViewEnds` for each listed creature its go holds no node of the cast on (`cast.went`), and
+////     tells nothing where an earlier go's node stands;
 ////   - a push off of the creature (`pushed_off`) that comes while the round is open is filed here
 ////     first: the node is never made, nothing is shown for it, and the push goes on to the cast rule
 ////     whole for an earlier go's node;
@@ -312,22 +316,26 @@ pub type Effect {
   /// `node_left_out` is, by unit id, why a creature's node of the go is not made, for the units
   /// listed in `struck` whose node the creature's ledger declined (`StackRefused`) or a push off
   /// took while the round was open (`PushedBeforeClose`): the go lists such a unit with its blows
-  /// and no node (a unit left with no effect info is left out whole), and shows each
-  /// `StackRefused` result as a 0x7fc after the 0x7fd.
+  /// and the states it took, makes no node there (a unit left with no effect info is left out
+  /// whole), and shows each `StackRefused` result as a 0x7fc after the 0x7fd. A `Declined` cast
+  /// applied no state, and a push off ended the states the creature had applied.
+  ///
+  /// `stack_lodged` is, as unit id and life, each creature that was told a stack and whose ledger
+  /// may hold the cast's entry: one that answered `Lodged`, and one that did not answer by the
+  /// deadline (its late lodging may have made one). A creature that declined, whose push off took
+  /// the entry, that refused or deflected, or whose node-row gate failed holds none and is not
+  /// listed. The cast rule decides from it whether a node of the cast exists on each unit
+  /// (`cast.went`); this rule decides nothing about the entry.
   Went(
     asked: GoAsked,
     struck: List(Struck),
     gates_passed: Dict(Int, List(Int)),
     node_left_out: Dict(Int, NodeLeftOut),
+    stack_lodged: List(#(Int, Int)),
   )
   /// A tick's round closed: the connection answers the cast rule with `cast.ticked`.
   /// `None` when the unit refused or never answered.
   Ticked(asked: TickAsked, struck: Option(Struck))
-  /// The round's deadline passed with a creature that was told a stack not answered: the caster
-  /// tells it `CastViewEnds` for the cast (through the map, as the cast rule tells a view's end),
-  /// so the creature drops the ledger entry the strike may have made (`stack_ledger`). It follows
-  /// the strike on the map's order.
-  TellViewEnds(unit_id: Int, life: Int, cast_id: Int)
   /// A news of a unit of a round that closed, held until now: the connection takes it
   /// as it would have when it came.
   Released(unit_id: Int, news: News)
@@ -358,17 +366,21 @@ pub type Place {
   /// The unit has not answered the strike it was told.
   Waiting(unit_id: Int, awaits: Awaited)
   /// The creature answered, or the unit needed no strike: the strike's outcome as a hit,
-  /// the effect ids of the gates the creature passed (`[]` when none) and why its node is not
+  /// the effect ids of the gates the creature passed (`[]` when none), why its node is not
   /// made (`None` when it is): the creature's ledger declined the cast (`Landed` or `Immune`
   /// with `stack: Some(Declined(result))`), or a push off came while the round was open
-  /// (`pushed_off`).
+  /// (`pushed_off`), and whether the creature's ledger holds the cast's entry (`lodged`: it
+  /// answered `Lodged` and no push off took the entry).
   Answered(
     struck: Struck,
     gates_passed: List(Int),
     node_left_out: Option(NodeLeftOut),
+    lodged: Bool,
   )
   /// The creature refused, or the deadline passed: the unit is left out of the go.
-  LeftOut(unit_id: Int)
+  /// `lodging_life` is the life of a creature that was told a stack and did not answer, whose late
+  /// lodging may have made an entry (`Went.stack_lodged`); `None` for any other unit.
+  LeftOut(unit_id: Int, lodging_life: Option(Int))
 }
 
 /// Whether a strike told a creature a stack (`strike_tell.StackTell`), and with what.
@@ -376,12 +388,12 @@ pub type Told {
   /// No stack: the strike is as it was before ledgers.
   NoStack
   /// The stack rides a strike with blows, states or gates. At the deadline the creature is
-  /// left out and told `CastViewEnds`.
+  /// left out with its life in `LeftOut.lodging_life`.
   StackWithStrike
   /// A strike that carries only a stack (`StackTell`): the creature lodges it and answers
   /// `Landed` with no description. A creature that refuses it (`Refused`) leaves the unit
-  /// answered as a unit no strike is told to is, and one that never answers is left out and
-  /// told `CastViewEnds`.
+  /// answered as a unit no strike is told to is, and one that never answers is left out with its
+  /// life in `LeftOut.lodging_life`.
   StackAlone
 }
 
@@ -858,8 +870,8 @@ pub fn begin(
           [unstruck(unit_id:, life: aimed.life), ..places],
           tells,
         )
-        // A stack alone: the creature is told a strike that is only lodged (`StackTell`), with
-        // no seed bytes drawn (`entropy_needed` counts none for it) and rolls that are not read.
+        // A stack alone: the creature is told a strike that is only lodged (`StackTell`), which
+        // reads no rolls (`entropy_needed` still counts bytes for it once any unit has another row).
         [], [], [], [], Ok(_) ->
           panic as "a strike that carries only a stack is not built"
         _, _, _, _, _ ->
@@ -900,7 +912,7 @@ pub fn begin(
                 ..tells
               ],
             )
-            Error(Nil) -> #([LeftOut(unit_id:), ..places], [
+            Error(Nil) -> #([LeftOut(unit_id:, lodging_life: None), ..places], [
               no_seed_bytes,
               ..tells
             ])
@@ -954,6 +966,7 @@ fn players_told(
               ),
               gates_passed: [],
               node_left_out: None,
+              lodged: False,
             ),
             None,
           ))
@@ -973,6 +986,7 @@ fn players_told(
               ),
               gates_passed: [],
               node_left_out: None,
+              lodged: False,
             ),
             None,
           ))
@@ -1284,6 +1298,7 @@ fn unstruck(unit_id unit_id: Int, life life: Int) -> Place {
     ),
     gates_passed: [],
     node_left_out: None,
+    lodged: False,
   )
 }
 
@@ -1398,7 +1413,7 @@ pub fn begin_tick(
             ),
           ],
         )
-        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id), [no_seed_bytes])
+        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id, lodging_life: None), [no_seed_bytes])
       }
     cast_state.TellHeal(vital:, formula:, passed_in:) ->
       case dict.get(attacker.players_in_sight, asked.unit_id) {
@@ -1424,7 +1439,7 @@ pub fn begin_tick(
             ),
           ],
         )
-        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id), [
+        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id, lodging_life: None), [
           debug(
             "the heal tick "
             <> int.to_string(asked.tick)
@@ -1656,8 +1671,9 @@ pub fn player_answered(
             ),
             gates_passed: [],
             node_left_out: None,
+            lodged: False,
           )
-        strike_tell.PlayerDead -> LeftOut(unit_id:)
+        strike_tell.PlayerDead -> LeftOut(unit_id:, lodging_life: None)
       }
     }),
   )
@@ -1806,6 +1822,7 @@ fn filled(
         ),
         gates_passed:,
         node_left_out: left_out_by(answer:),
+        lodged: answer == Some(strike_tell.Lodged),
       )
     strike_tell.Immune(controls:, armor_removed:, gates_passed:, stack: answer) ->
       Answered(
@@ -1818,17 +1835,19 @@ fn filled(
         ),
         gates_passed:,
         node_left_out: left_out_by(answer:),
+        lodged: answer == Some(strike_tell.Lodged),
       )
     strike_tell.Deflected(gates_passed:) ->
       Answered(
         struck: cast_state.Deflected(unit_id:),
         gates_passed:,
         node_left_out: None,
+        lodged: False,
       )
     strike_tell.Refused(..) ->
       case stack {
         StackAlone -> unstruck(unit_id:, life:)
-        NoStack | StackWithStrike -> LeftOut(unit_id:)
+        NoStack | StackWithStrike -> LeftOut(unit_id:, lodging_life: None)
       }
   }
 }
@@ -1846,8 +1865,9 @@ fn left_out_by(
 
 /// The strike timer fired: each round whose deadline has passed closes with the
 /// units that answered, and the timer is set to the next open deadline. A creature that was told
-/// a stack (`Told`) and did not answer is left out and told `CastViewEnds` for the cast
-/// (`TellViewEnds`), so the entry its late lodging may have made is dropped at once.
+/// a stack (`Told`) and did not answer is left out with its life in `LeftOut.lodging_life`, so the
+/// round's `Went.stack_lodged` lists it and the cast rule drops the entry its late lodging may
+/// have made when the go holds no node of the cast there.
 pub fn timer_fired(
   strike strike: State,
   now now: Now,
@@ -1863,8 +1883,8 @@ pub fn timer_fired(
               case place {
                 Waiting(awaits: AwaitedCreature(stack: StackWithStrike, ..), ..)
                 | Waiting(awaits: AwaitedCreature(stack: StackAlone, ..), ..) ->
-                  panic as "the view end of a creature left out at the deadline is not built"
-                Waiting(unit_id:, ..) -> LeftOut(unit_id:)
+                  panic as "a creature told a stack that is left out at the deadline is not built"
+                Waiting(unit_id:, ..) -> LeftOut(unit_id:, lodging_life: None)
                 Answered(..) | LeftOut(..) -> place
               }
             }),
@@ -1892,7 +1912,7 @@ pub fn holds(strike strike: State, unit_id unit_id: Int) -> Bool {
 fn in_round(round round: Round, unit_id unit_id: Int) -> Bool {
   list.any(round.places, fn(place) {
     case place {
-      Waiting(unit_id: held, ..) | LeftOut(unit_id: held) -> held == unit_id
+      Waiting(unit_id: held, ..) | LeftOut(unit_id: held, ..) -> held == unit_id
       Answered(struck:, ..) -> unit_of(struck) == unit_id
     }
   })
@@ -1918,9 +1938,13 @@ pub fn forget(strike strike: State, unit_id unit_id: Int) -> State {
 
 /// A creature's push off (`strike_tell.Pushed`) filed in the rounds still open, before the cast
 /// rule takes it: in each open round of a named cast with an `Answered` place on `pushed.unit_id`
-/// in the life `pushed.life`, that place takes `node_left_out: Some(PushedBeforeClose)`, so the
-/// go never makes the node and shows nothing for it. The creature answers before it pushes and the
-/// map keeps their order, so such a place is already answered. The push is still handed on whole
+/// in the life `pushed.life`, that place takes `node_left_out: Some(PushedBeforeClose)` and
+/// `lodged: False` (the push took the entry), so the go never makes the node and shows nothing
+/// for it; the creature ended the states it had applied when it replaced the cast
+/// (`strike_tell.Pushed`). The creature answers before it pushes and the map keeps their order, so
+/// a push caused after c0's strike was lodged finds its place answered. A `Waiting` place means
+/// the push named an earlier go's entry: the strike of the later go reaches the creature after the
+/// push and lodges afresh, so the place is left as it is. The push is still handed on whole
 /// (`cast.pushed_off`), since an earlier go of the same cast may have made a node that the
 /// creature's one entry for the cast covered. A cast with no open round, a unit in another life
 /// and a place that is not answered change nothing.
@@ -1979,8 +2003,20 @@ fn settle(state state: State, now now: Now) -> #(State, List(Effect)) {
           }
         })
         |> dict.from_list
+      let stack_lodged =
+        list.filter_map(round.places, fn(place) {
+          case place {
+            Answered(struck:, lodged: True, ..) ->
+              cast_gate.creature_hit(struck: [struck], unit_id: unit_of(struck))
+              |> result.map(fn(life) { #(unit_of(struck), life) })
+            LeftOut(unit_id:, lodging_life: Some(life)) -> Ok(#(unit_id, life))
+            Answered(lodged: False, ..) | Waiting(..) | LeftOut(..) ->
+              Error(Nil)
+          }
+        })
       case round.asked {
-        ForGo(asked:) -> Went(asked:, struck:, gates_passed:, node_left_out:)
+        ForGo(asked:) ->
+          Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:)
         ForTick(asked:) ->
           Ticked(asked:, struck: list.first(struck) |> option.from_result)
       }
@@ -1989,7 +2025,7 @@ fn settle(state state: State, now now: Now) -> #(State, List(Effect)) {
     list.flat_map(closed, fn(round) {
       list.map(round.places, fn(place) {
         case place {
-          Waiting(unit_id:, ..) | LeftOut(unit_id:) -> unit_id
+          Waiting(unit_id:, ..) | LeftOut(unit_id:, ..) -> unit_id
           Answered(struck:, ..) -> unit_of(struck)
         }
       })
