@@ -49,6 +49,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/cast_refusal
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_info
 import genesis_prime/shared/spell/telegraph_entries.{type Opening}
@@ -144,12 +145,18 @@ pub fn states_logged(
     let #(cast, effects) = so_far
     let #(landed, unit_id) = entry
     let state = landed.tell.row.state
-    let #(cast, _, start) =
-      cast_state.armed(
-        cast:,
-        due: StateEnd(spell4_id:, unit_id:, state:),
-        after_ms: int.max(0, landed.ends_at_ms - now_ms),
-      )
+    let #(cast, start) = case landed.ends_at_ms {
+      lasts.EndsAtMs(ms:) -> {
+        let #(cast, _, start) =
+          cast_state.armed(
+            cast:,
+            due: StateEnd(spell4_id:, unit_id:, state:),
+            after_ms: int.max(0, ms - now_ms),
+          )
+        #(cast, [start])
+      }
+      lasts.EndsUntilRemoved -> #(cast, [])
+    }
     #(
       cast,
       list.flatten([
@@ -178,7 +185,7 @@ pub fn states_logged(
           ]
           None -> []
         },
-        [start],
+        start,
       ]),
     )
   })

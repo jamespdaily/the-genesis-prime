@@ -663,7 +663,7 @@ fn with_states(
     unit_id: 7,
     count: 1,
     effects:,
-    held_until_ms: until,
+    held_until_ms: list.map(until, fn(ms) { lasts.EndsAtMs(ms:) }),
     longer_of_delay_and_duration: False,
     aura_ends_ms: None,
     go_ms:,
