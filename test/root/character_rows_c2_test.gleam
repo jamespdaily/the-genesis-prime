@@ -644,20 +644,20 @@ pub fn inventory_rows_3_test() -> Nil {
     as "a player at full health, 736, is cut to the new maximum 586"
   assert list.contains(
     chest_told,
-    unit_out.TellMap(unit_tell.broadcast(
+    unit_tell.broadcast(
       entered: unit,
       news: unit_news.Health(health: 586, dead: False),
-    )),
+    ),
   )
     as "each viewer is told the capped health"
   assert list.contains(
     chest_told,
-    unit_out.TellMap(unit_tell.broadcast(
+    unit_tell.broadcast(
       entered: unit,
       news: unit_news.LookChanged(item_visuals: [
         game_connection_support.look(slot: 1, display: 0),
       ]),
-    )),
+    ),
   )
     as "and the look"
   // The boots (worn slot 4) are deleted: the same gear frames, the boots' slot emptied.

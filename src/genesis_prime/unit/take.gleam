@@ -34,7 +34,7 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
 import genesis_prime/shared/item/gear
@@ -44,7 +44,6 @@ import genesis_prime/shared/player/departures
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/entry
-import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/life as connection_life
@@ -70,6 +69,7 @@ import genesis_prime/unit/spell/level_up_step
 import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import genesis_prime/unit/unit_timer
 import gleam/bool
@@ -301,42 +301,31 @@ fn from_character(
     unit_message.Release(from:, unit_id:) ->
       attached(state:, from:, then: fn() {
         #(state, [
-          out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellReleased(unit_id:)),
-          ),
+          unit_tell.to_the_map(told: map_message.Released(unit_id:)),
         ])
       })
     unit_message.ClaimChair(from:, chair_unit_id:) ->
       attached(state:, from:, then: fn() {
         #(state, [
-          out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellClaimChair(
-              unit: state.address,
-              chair_unit_id:,
-            )),
-          ),
+          unit_tell.to_the_map(told: map_message.ClaimChair(
+            unit: state.address,
+            chair_unit_id:,
+          )),
         ])
       })
     unit_message.ReleaseChair(from:, chair_unit_id:) ->
       attached(state:, from:, then: fn() {
         #(state, [
-          out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellReleaseChair(
-              unit: state.address,
-              chair_unit_id:,
-            )),
-          ),
+          unit_tell.to_the_map(told: map_message.ReleaseChair(
+            unit: state.address,
+            chair_unit_id:,
+          )),
         ])
       })
     unit_message.Say(from:, said:) ->
       attached(state:, from:, then: fn() {
         #(state, [
-          out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellSay(
-              unit: state.address,
-              said:,
-            )),
-          ),
+          unit_tell.to_the_map(told: map_message.Say(from: state.address, said:)),
         ])
       })
     unit_message.Leave(from:) ->

@@ -56,8 +56,8 @@
 ////   connection (cast rule)                         map                           creature
 ////   a toggle press, a landed blow on 83834 or a death moves the stealth
 ////     StealthChanged(s) ─▶ 0x8f5 {owner, s}         ─▶ the owner's client
-////                       ─▶ Tell(map, TellBroadcast(Stealth(s)))
-////                       ─▶ Tell(map, TellStealthChanged(connection, s))
+////                       ─▶ Tell(map, PlayerBroadcast(Stealth(s)))
+////                       ─▶ Tell(map, StealthChanged(connection, s))
 ////                                                    ─▶ a change: Withdrew(connection) when s,
 ////                                                       Approached when not s ─────────────▶ near
 ////   ```
@@ -80,7 +80,6 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
@@ -106,7 +105,6 @@ import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/combat_log_options
-import genesis_prime/unit/exchange
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/healing as connection_healing
@@ -143,7 +141,6 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
-import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
 import genesis_prime/shared/combat/player_change
@@ -1014,14 +1011,14 @@ pub fn creatures_settled(
     list.map(changes, fn(change) {
       case change {
         creature_view.ViewSet(unit_id:, life:, view:) ->
-          tell_creature(
+          unit_tell.creature(
             entered:,
             unit_id:,
             life:,
             payload: map_message.CastViewSet(view:),
           )
         creature_view.ViewEnds(unit_id:, life:, cast_id:) ->
-          tell_creature(
+          unit_tell.creature(
             entered:,
             unit_id:,
             life:,
@@ -1685,7 +1682,9 @@ fn effect_carried(
         frame:,
       ),
     )
-    cast_state.Broadcast(news:) -> #(entered, [broadcast(entered:, news:)])
+    cast_state.Broadcast(news:) -> #(entered, [
+      unit_tell.broadcast(entered:, news:),
+    ])
     cast_state.StartTimer(timer:, after_ms:) -> #(entered, [
       out.StartTimer(timer:, after_ms:),
     ])
@@ -1787,7 +1786,7 @@ fn effect_carried(
       spell4_id:,
       effect:,
     ) -> #(entered, [
-      tell_landing(
+      unit_tell.landing(
         entered:,
         to: address.address,
         landing: map_message.ChangeStart(
@@ -1803,7 +1802,7 @@ fn effect_carried(
       ),
     ])
     cast_state.OtherPlayerChangeEnds(address:, source:) -> #(entered, [
-      tell_landing(
+      unit_tell.landing(
         entered:,
         to: address.address,
         landing: map_message.ChangeEnd(change: player_change.PlayerChangeEnds(
@@ -1813,7 +1812,7 @@ fn effect_carried(
       ),
     ])
     cast_state.OtherPlayerCastWent(address:, cast_id:) -> #(entered, [
-      tell_landing(
+      unit_tell.landing(
         entered:,
         to: address.address,
         landing: map_message.CastWent(change: player_change.PlayerCastWent(
@@ -1827,20 +1826,18 @@ fn effect_carried(
         unit_id: entered.unit_id,
         stealthed:,
       )),
-      broadcast(entered:, news: unit_news.Stealth(stealthed:)),
+      unit_tell.broadcast(entered:, news: unit_news.Stealth(stealthed:)),
       // The map keeps a stealthed player out of every creature's ring: the server's
       // choice. Told last, after the owner's 0x8f5 and the viewers' news.
-      out.TellMap(
-        request: connection_exchange.AskGame(exchange.TellStealthChanged(
-          unit: entered.address,
-          stealthed:,
-        )),
-      ),
+      unit_tell.to_the_map(told: map_message.StealthChanged(
+        unit: entered.address,
+        stealthed:,
+      )),
     ])
     cast_state.TargetChangeStarts(unit_id:, life:, source:, modifier:) -> #(
       entered,
       [
-        tell_creature(
+        unit_tell.creature(
           entered:,
           unit_id:,
           life:,
@@ -1849,7 +1846,7 @@ fn effect_carried(
       ],
     )
     cast_state.TargetChangeEnds(unit_id:, life:, source:) -> #(entered, [
-      tell_creature(
+      unit_tell.creature(
         entered:,
         unit_id:,
         life:,
@@ -1878,7 +1875,7 @@ fn effect_carried(
       ],
     )
     cast_state.CreatureControlsEnd(unit_id:, life:, cast_id:) -> #(entered, [
-      tell_creature(
+      unit_tell.creature(
         entered:,
         unit_id:,
         life:,
@@ -1886,34 +1883,6 @@ fn effect_carried(
       ),
     ])
   }
-}
-
-/// The tell of `news` about the unit's own unit, for the map to relay to its viewers.
-fn broadcast(
-  entered entered: unit_state.State,
-  news news: unit_news.News,
-) -> Out {
-  out.TellMap(request: unit_tell.broadcast(entered:, news:))
-}
-
-/// The tell of `landing` for the unit `to`, through the run of the player's map.
-fn tell_landing(
-  entered entered: unit_state.State,
-  to to: unit_address.UnitAddress,
-  landing landing: map_message.Landing,
-) -> Out {
-  out.TellMap(request: unit_tell.landing(entered:, to:, landing:))
-}
-
-/// The tell of `payload` to the creature `unit_id` of life `life`, through the run of the
-/// player's map.
-fn tell_creature(
-  entered entered: unit_state.State,
-  unit_id unit_id: Int,
-  life life: Int,
-  payload payload: map_message.Inbound,
-) -> Out {
-  out.TellMap(request: unit_tell.creature(entered:, unit_id:, life:, payload:))
 }
 
 /// The held procs fire for the events the input raised (genesis_prime/unit/cast/cast
@@ -2018,7 +1987,7 @@ fn creature_thrown(
     )
   #(
     entered,
-    tell_creature(
+    unit_tell.creature(
       entered:,
       unit_id:,
       life:,
@@ -2041,7 +2010,7 @@ fn creature_despawned(
   went_at_ms went_at_ms: Int,
   delay_ms delay_ms: Int,
 ) -> Out {
-  tell_creature(
+  unit_tell.creature(
     entered:,
     unit_id:,
     life:,
@@ -2059,7 +2028,7 @@ fn creature_holds_unit_states(
   went_at_ms went_at_ms: Int,
   rows rows: List(held_unit_state.Row),
 ) -> Out {
-  tell_creature(
+  unit_tell.creature(
     entered:,
     unit_id:,
     life:,
@@ -2268,7 +2237,7 @@ fn strike_carried_out(
     let #(entered, done) = so_far
     let #(entered, more) = case effect {
       strike.TellStrike(unit_id:, life:, tell:) -> #(entered, [
-        tell_creature(
+        unit_tell.creature(
           entered:,
           unit_id:,
           life:,
@@ -2276,7 +2245,7 @@ fn strike_carried_out(
         ),
       ])
       strike.TellPlayerStrike(address:, strike:) -> #(entered, [
-        tell_landing(
+        unit_tell.landing(
           entered:,
           to: address.address,
           landing: map_message.HealStrike(strike:),

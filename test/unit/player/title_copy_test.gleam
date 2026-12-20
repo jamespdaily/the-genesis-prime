@@ -72,11 +72,7 @@ pub fn a_title_copy_writes_0x189_and_tells_the_map_test() -> Nil {
   // (1) The outs in order: the 0x189 to the unit's own client, the broadcast to the map, then
   // the Applied that `take` answers.
   let #(titled, outs) = told_title(unit:, revision: 1, title_id: 3)
-  let assert [
-    unit_out.Write(frame),
-    unit_out.TellMap(told),
-    unit_out.ToCharacter(..),
-  ] = outs
+  let assert [unit_out.Write(frame), told, unit_out.ToCharacter(..)] = outs
     as "the frame, the tell to the map, then the answer to the character"
   assert frame
     == connection_frames.unit_title_frame(unit_id: unit.unit_id, title_id: 3)
@@ -103,10 +99,10 @@ pub fn a_title_copy_writes_0x189_and_tells_the_map_test() -> Nil {
   assert cleared.unit.title_id == 0
   assert list.contains(
     outs,
-    unit_out.TellMap(unit_tell.broadcast(
+    unit_tell.broadcast(
       entered: cleared,
       news: unit_news.TitleChanged(title_id: 0),
-    )),
+    ),
   )
     as "and told to the map as id 0"
   // (4) A repeated clear and successive different choices in revision order: the last stands.

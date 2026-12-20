@@ -43,15 +43,15 @@ pub fn life_effects(
         out.Write(connection_frames.own_unit_frame(entered:, now:, written:)),
       ]
       player_life.ToViewers(news:) -> [
-        out.TellMap(unit_tell.broadcast(entered:, news:)),
+        unit_tell.broadcast(entered:, news:),
       ]
       player_life.Answer(unit_id:, life:, answered:) -> [
-        out.TellMap(unit_tell.creature(
+        unit_tell.creature(
           entered:,
           unit_id:,
           life:,
           payload: map_message.StrikeAnswered(answered:),
-        )),
+        ),
       ]
       player_life.StreamTo(unit_id:, life:) -> [
         movement_step.tells_a_fighter_the_place(

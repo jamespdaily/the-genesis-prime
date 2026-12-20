@@ -13,11 +13,8 @@ import genesis_prime/shared/chat/chat_tell.{type Tell as ChatTell}
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
-  AskPresence, Change, Event, SentByChat, SentByFriend, Strike, TellBroadcast,
-  TellChat, TellClaimChair, TellCreature, TellFriend, TellLanding,
-  TellLifeChanged, TellMove, TellMoved, TellReady, TellReleaseChair,
-  TellReleased, TellSay, TellSnapshot, TellStealthChanged, TellUnit,
-  TellVisibilityChanged,
+  AskPresence, Change, Event, SentByChat, SentByFriend, Strike, TellChat,
+  TellFriend, TellMap, TellMove, TellUnit,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -44,20 +41,8 @@ pub fn kind_of(request request: Request) -> RequestKind {
     AskGame(AskMap(..))
     | AskGame(AskMapRun(..))
     | AskGame(AskPresence(..))
+    | AskGame(TellMap(..))
     | AskGame(TellMove(..))
-    | AskGame(TellMoved(..))
-    | AskGame(TellReady(..))
-    | AskGame(TellStealthChanged(..))
-    | AskGame(TellLifeChanged(..))
-    | AskGame(TellVisibilityChanged(..))
-    | AskGame(TellReleased(..))
-    | AskGame(TellClaimChair(..))
-    | AskGame(TellReleaseChair(..))
-    | AskGame(TellCreature(..))
-    | AskGame(TellBroadcast(..))
-    | AskGame(TellSnapshot(..))
-    | AskGame(TellLanding(..))
-    | AskGame(TellSay(..))
     | AskStore(..)
     | AskHandOff(..)
     | AskSessions(..) -> OtherKind

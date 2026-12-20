@@ -4,7 +4,7 @@
 //// holds (a type 13, 14 or 246 condition reads them), the hidden set is
 //// worked out again from the cast rule's subject (`cast_tick.subject_of`), and a set
 //// that differs from the one the entered player holds (`State.hidden`) is kept
-//// there and told to the map once (`TellVisibilityChanged`, the map's
+//// there and told to the map once (`VisibilityChanged`, the map's
 //// `VisibilityChanged`). A step that leaves the set as it was tells nothing. A move
 //// is checked as well as the steps that change the log, a cast or the faction: a
 //// move can change the zone the player stands in, and a type 26 condition reads the
@@ -15,16 +15,16 @@
 //// the unit after a step ─▶ checked ─▶ hidden(world's prerequisites, subject)
 ////                                     same as State.hidden: the unit as it was
 ////                                     different: State.hidden kept,
-////                                                Tell(map, TellVisibilityChanged(c, hidden))
+////                                                Tell(map, VisibilityChanged(c, hidden))
 //// ```
 
-import genesis_prime/platform/socket/exchange as connection_exchange
+import genesis_prime/map/message as map_message
 import genesis_prime/shared/quest/visibility
 import genesis_prime/unit/cast/tick as cast_tick
-import genesis_prime/unit/exchange
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
 import gleam/dict
@@ -54,11 +54,9 @@ pub fn checked(
     )
   use <- bool.guard(when: hidden == entered.hidden, return: #(entered, []))
   #(unit_state.State(..entered, hidden:), [
-    out.TellMap(
-      request: connection_exchange.AskGame(exchange.TellVisibilityChanged(
-        unit: entered.address,
-        hidden:,
-      )),
-    ),
+    unit_tell.to_the_map(told: map_message.VisibilityChanged(
+      unit: entered.address,
+      hidden:,
+    )),
   ])
 }

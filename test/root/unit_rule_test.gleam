@@ -19,6 +19,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/generation
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/random
 import genesis_prime/platform/socket/exchange as connection_exchange
@@ -478,13 +479,13 @@ pub fn each_unit_timer_family_is_taken_by_its_owner_test() -> Nil {
     )
   let assert [
     out.Write(frame),
-    out.TellMap(connection_exchange.AskGame(exchange.TellBroadcast(
+    out.TellMap(connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
       news: unit_news.PeerNews(
         news: unit_news.Health(health: 718, dead: False),
         ..,
       ),
       ..,
-    ))),
+    )))),
     out.StartTimer(timer: TimerId(8), after_ms: 500),
   ] = outs
     as "a hurt player's tick: its 0x092F, the health told to the viewers and the next tick"
@@ -651,7 +652,9 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
       movement: intent_unit.TerrainReady(loaded: TerrainLoaded(world_zone_id: 2)),
     )
   let assert [
-    out.TellMap(connection_exchange.AskGame(exchange.TellReady(..))),
+    out.TellMap(connection_exchange.AskGame(exchange.TellMap(
+      told: map_message.Ready(..),
+    ))),
     out.ToCharacter(character_message.Event(
       event: character_message.TerrainReady(world_zone_id: 2),
       ..,
@@ -1072,6 +1075,53 @@ pub fn a_send_to_an_earlier_units_address_is_dropped_and_one_to_its_own_is_taken
       )
     assert takes(after, outs) as { reason <> ": sent to its own address" }
   })
+}
+
+/// A viewer that the map says now sees the unit (`SeenBy`) gets the unit's snapshot of that sight:
+/// the snapshot is told by the unit's own address and names the viewer, never the other way
+/// round (`by` of `SeenBy` is the viewer, `by` of `PlayerSnapshot` is the owner).
+pub fn the_snapshot_told_for_a_viewer_names_the_unit_as_owner_and_the_viewer_as_viewer_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let entered = entered()
+  let viewer =
+    unit_address.issue(
+      map: entered.map,
+      incarnation: entered.incarnation,
+      number: unit_address.number(address: entered.address) + 1,
+      rank: unit_address.rank(address: entered.address),
+    )
+  let seen = generation.first()
+  let #(_, outs) =
+    unit_sent.taken(
+      entered:,
+      unit_settings: world_entry_support.unit_settings(),
+      now: world_entry_support.now(),
+      address: entered.address,
+      sent: exchange.SentByMap(notice: map_message.SeenBy(
+        by: viewer,
+        unit_id: 9,
+        generation: seen,
+      )),
+    )
+  let assert [
+    out.TellMap(connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerSnapshot(
+      by: owner,
+      viewer: named,
+      generation: told_generation,
+      ..,
+    )))),
+  ] =
+    list.filter(outs, fn(each) {
+      case each {
+        out.TellMap(..) -> True
+        _ -> False
+      }
+    })
+    as "the unit tells the map one snapshot of the sight"
+  assert owner == entered.address as "the unit is the owner of its snapshot"
+  assert named == viewer as "the viewer is the one the map named"
+  assert told_generation == seen
+    as "the snapshot is of the generation the map named"
 }
 
 /// The unit moves the player to another world by telling the character (`MapChange`), after its

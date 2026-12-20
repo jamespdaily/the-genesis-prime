@@ -184,10 +184,8 @@ import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
   AskPresence, FromMap, FromPresence, SentByChat, SentByFoe, SentByFriend,
   SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentBySessions,
-  SentByTarget, SentToCharacter, SentToLink, TellBroadcast, TellChat,
-  TellClaimChair, TellCreature, TellFriend, TellLanding, TellLifeChanged,
-  TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased, TellSay,
-  TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
+  SentByTarget, SentToCharacter, SentToLink, TellChat, TellFriend, TellMap,
+  TellMove, TellUnit,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -498,22 +496,10 @@ pub fn directory(settings: Settings) -> Directory {
         reply(FromGame(FromPresence(online:)))
         Ok(service.ToService(pid: process.self()))
       }
-      AskGame(TellMoved(..))
-      | AskGame(TellReady(..))
-      | AskGame(TellStealthChanged(..))
-      | AskGame(TellLifeChanged(..))
-      | AskGame(TellVisibilityChanged(..))
-      | AskGame(TellReleased(..))
-      | AskGame(TellClaimChair(..))
-      | AskGame(TellReleaseChair(..))
+      AskGame(TellMap(..))
       | AskGame(TellMove(..))
       | AskGame(TellChat(..))
       | AskGame(TellFriend(..))
-      | AskGame(TellCreature(..))
-      | AskGame(TellBroadcast(..))
-      | AskGame(TellSnapshot(..))
-      | AskGame(TellLanding(..))
-      | AskGame(TellSay(..))
       | AskGame(TellUnit(..)) -> Error(Nil)
     }
   }
@@ -574,7 +560,7 @@ fn find_run(
 
 /// How a game or login connection's shell finds the process a `Watch` names,
 /// with the way to tell it when the rule tells it: the run of a map is found
-/// once, and the way to tell it (`TellMoved`) comes with the pid the watch
+/// once, and the way to tell it (`TellMap` of a `Moved`) comes with the pid the watch
 /// monitors; the connection that holds a character's name is found in the
 /// registry, and told a chat tell (`TellChat`) through it. A zone channel is
 /// never watched, and any other address has no process that takes a tell.

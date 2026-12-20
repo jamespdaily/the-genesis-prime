@@ -7,14 +7,13 @@ import genesis_prime/map/message.{type Inbound, type Landing} as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore,
-} as connection_exchange
+} as _
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
-  type Request, AskMap, AskMapRun, AskPresence, TellBroadcast, TellChat,
-  TellClaimChair, TellCreature, TellFriend, TellLanding, TellLifeChanged,
-  TellMove, TellMoved, TellReady, TellReleaseChair, TellReleased, TellSay,
-  TellSnapshot, TellStealthChanged, TellUnit, TellVisibilityChanged,
+  type Request, AskMap, AskMapRun, AskPresence, TellChat, TellFriend, TellMap,
+  TellMove, TellUnit,
 }
+import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 
 /// The tell of `news` about the unit's own unit, which the map relays to each player whose
@@ -23,9 +22,9 @@ import genesis_prime/unit/state as unit_state
 pub fn broadcast(
   entered entered: unit_state.State,
   news news: unit_news.News,
-) -> Request {
-  connection_exchange.AskGame(exchange.TellBroadcast(
-    unit: entered.address,
+) -> Out {
+  to_the_map(told: map_message.PlayerBroadcast(
+    from: entered.address,
     news: unit_news.PeerNews(unit_id: entered.unit_id, news:),
   ))
 }
@@ -37,12 +36,8 @@ pub fn landing(
   entered entered: unit_state.State,
   to to: UnitAddress,
   landing landing: Landing,
-) -> Request {
-  connection_exchange.AskGame(exchange.TellLanding(
-    unit: entered.address,
-    to:,
-    landing:,
-  ))
+) -> Out {
+  to_the_map(told: map_message.TellLanding(from: entered.address, to:, landing:))
 }
 
 /// The tell of `payload` to the creature `unit_id` of life `life`, sent to the run of the
@@ -54,8 +49,8 @@ pub fn creature(
   unit_id unit_id: Int,
   life life: Int,
   payload payload: Inbound,
-) -> Request {
-  connection_exchange.AskGame(exchange.TellCreature(
+) -> Out {
+  to_the_map(told: map_message.TellCreature(
     from: entered.address,
     unit_id:,
     life:,
@@ -63,35 +58,19 @@ pub fn creature(
   ))
 }
 
+/// What the unit does to tell the run of its map `told`: the one way a tell of the unit
+/// becomes an `Out` (genesis_prime/unit/out `TellMap`), whatever the tell is.
+pub fn to_the_map(told told: map_message.Told) -> Out {
+  out.TellMap(request: AskGame(TellMap(told:)))
+}
+
 /// The tell a map takes a `Tell` effect's request as, or `Error(Nil)` for a request that is
-/// no tell of a map: an ask, or a tell to a connection.
+/// no tell of a map: an ask, or a tell to a connection or a unit.
 pub fn told_to_the_map(
   request request: Request,
 ) -> Result(map_message.Told, Nil) {
   case request {
-    AskGame(TellMoved(unit:, place:, seq:)) ->
-      Ok(map_message.Moved(unit:, place:, seq:))
-    AskGame(TellReady(unit:, seq:)) -> Ok(map_message.Ready(unit:, seq:))
-    AskGame(TellStealthChanged(unit:, stealthed:)) ->
-      Ok(map_message.StealthChanged(unit:, stealthed:))
-    AskGame(TellVisibilityChanged(unit:, hidden:)) ->
-      Ok(map_message.VisibilityChanged(unit:, hidden:))
-    AskGame(TellLifeChanged(unit:, alive:)) ->
-      Ok(map_message.LifeChanged(unit:, alive:))
-    AskGame(TellReleased(unit_id:)) -> Ok(map_message.Released(unit_id:))
-    AskGame(TellClaimChair(unit:, chair_unit_id:)) ->
-      Ok(map_message.ClaimChair(unit:, chair_unit_id:))
-    AskGame(TellReleaseChair(unit:, chair_unit_id:)) ->
-      Ok(map_message.ReleaseChair(unit:, chair_unit_id:))
-    AskGame(TellCreature(from:, unit_id:, life:, payload:)) ->
-      Ok(map_message.TellCreature(from:, unit_id:, life:, payload:))
-    AskGame(TellBroadcast(unit:, news:)) ->
-      Ok(map_message.PlayerBroadcast(from: unit, news:))
-    AskGame(TellSnapshot(unit:, viewer:, generation:, burst:)) ->
-      Ok(map_message.PlayerSnapshot(by: unit, viewer:, generation:, burst:))
-    AskGame(TellLanding(unit:, to:, landing:)) ->
-      Ok(map_message.TellLanding(from: unit, to:, landing:))
-    AskGame(TellSay(unit:, said:)) -> Ok(map_message.Say(from: unit, said:))
+    AskGame(TellMap(told:)) -> Ok(told)
     AskGame(TellMove(..))
     | AskGame(TellChat(..))
     | AskGame(TellFriend(..))

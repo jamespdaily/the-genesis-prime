@@ -133,7 +133,7 @@ import genesis_prime/shared/unit/unit_news.{
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, AskMap, AskMapRun, FromMap, SentByMap,
-  SentByPeer, SentBySessions, TellChat, TellMoved,
+  SentByPeer, SentBySessions, TellChat,
 }
 import genesis_prime/unit/state as unit_state
 import gleam/bit_array
@@ -1940,7 +1940,10 @@ pub fn snapshot_items(taken: ConnectionStep(Request)) -> List(PeerNews) {
   list.flat_map(told_the_map(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellSnapshot(burst:, ..)),
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerSnapshot(
+          burst:,
+          ..,
+        ))),
         ..,
       )) -> burst
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> []
@@ -2050,20 +2053,8 @@ pub fn mapped_logging(
     AskStore(..)
     | AskHandOff(..)
     | AskSessions(..)
-    | AskGame(TellMoved(..))
-    | connection_exchange.AskGame(exchange.TellReady(..))
-    | connection_exchange.AskGame(exchange.TellStealthChanged(..))
-    | connection_exchange.AskGame(exchange.TellVisibilityChanged(..))
-    | connection_exchange.AskGame(exchange.TellLifeChanged(..))
-    | connection_exchange.AskGame(exchange.TellReleased(..))
-    | connection_exchange.AskGame(exchange.TellClaimChair(..))
-    | connection_exchange.AskGame(exchange.TellReleaseChair(..))
+    | connection_exchange.AskGame(exchange.TellMap(..))
     | connection_exchange.AskGame(exchange.TellMove(..))
-    | connection_exchange.AskGame(exchange.TellCreature(..))
-    | connection_exchange.AskGame(exchange.TellBroadcast(..))
-    | connection_exchange.AskGame(exchange.TellSnapshot(..))
-    | connection_exchange.AskGame(exchange.TellLanding(..))
-    | connection_exchange.AskGame(exchange.TellSay(..))
     | connection_exchange.AskGame(exchange.TellUnit(..))
     | AskGame(TellChat(..))
     | AskGame(exchange.TellFriend(..))
@@ -2250,8 +2241,10 @@ pub fn sent_by_a_mover(
 pub fn move_order(taken taken: ConnectionStep(Request)) -> List(String) {
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: AskGame(TellMoved(..)), ..)) ->
-        Ok("the map's place")
+      OwnEffect(step.Tell(
+        request: AskGame(exchange.TellMap(told: map_message.Moved(..))),
+        ..,
+      )) -> Ok("the map's place")
       OwnEffect(step.Tell(
         request: connection_exchange.AskGame(exchange.TellMove(..)),
         ..,
@@ -2403,10 +2396,10 @@ pub fn broadcasts(
     case effect {
       OwnEffect(step.Tell(
         to: Map(..),
-        request: connection_exchange.AskGame(exchange.TellBroadcast(
-          unit:,
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
+          from: unit,
           news:,
-        )),
+        ))),
       )) -> Ok(#(unit, news))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -2608,7 +2601,9 @@ pub fn told_the_map_decisions(
   list.filter(told_the_map_but_creatures(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+        request: connection_exchange.AskGame(exchange.TellMap(
+          told: map_message.PlayerBroadcast(..),
+        )),
         ..,
       )) -> False
       _ -> True
@@ -2624,7 +2619,9 @@ pub fn told_the_map_but_creatures(
   list.filter(told_the_map(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellCreature(..)),
+        request: connection_exchange.AskGame(exchange.TellMap(
+          told: map_message.TellCreature(..),
+        )),
         ..,
       )) -> False
       _ -> True
@@ -2963,7 +2960,9 @@ fn is_the_map_tell(
   case effect {
     OwnEffect(step.Tell(
       to: Map(..),
-      request: connection_exchange.AskGame(exchange.TellBroadcast(..)),
+      request: connection_exchange.AskGame(exchange.TellMap(
+        told: map_message.PlayerBroadcast(..),
+      )),
     )) -> False
     OwnEffect(step.Tell(to: Map(..), ..)) -> True
     OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop -> False
@@ -3000,10 +2999,10 @@ pub fn news_told_after_the_map_tell(
     case effect {
       OwnEffect(step.Tell(
         to: Map(..),
-        request: connection_exchange.AskGame(exchange.TellBroadcast(
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.PlayerBroadcast(
           news: PeerNews(news:, ..),
           ..,
-        )),
+        ))),
       )) -> Ok(news)
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -3494,12 +3493,12 @@ pub fn creature_tells(
   list.filter_map(support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellCreature(
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellCreature(
           unit_id:,
           life:,
           payload:,
           ..,
-        )),
+        ))),
         ..,
       )) -> Ok(#(unit_id, life, payload))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
@@ -3512,7 +3511,10 @@ pub fn creature_tells(
 pub fn moves_told(taken: ConnectionStep(Request)) -> List(Int) {
   list.filter_map(told_the_map(taken), fn(effect) {
     case effect {
-      OwnEffect(step.Tell(request: AskGame(TellMoved(seq:, ..)), ..)) -> Ok(seq)
+      OwnEffect(step.Tell(
+        request: AskGame(exchange.TellMap(told: map_message.Moved(seq:, ..))),
+        ..,
+      )) -> Ok(seq)
       OwnEffect(_) | Watch(..) | step.Log(..) | step.Stop | Unwatch(..) ->
         Error(Nil)
     }
@@ -3630,11 +3632,11 @@ pub fn player_strikes(
 ) -> List(#(step.Address, strike_tell.PlayerStrike)) {
   list.filter_map(tells(taken), fn(told) {
     case told.1 {
-      connection_exchange.AskGame(exchange.TellLanding(
+      connection_exchange.AskGame(exchange.TellMap(told: map_message.TellLanding(
         to:,
         landing: map_message.HealStrike(strike:),
         ..,
-      )) -> Ok(#(step.Unit(to), strike))
+      ))) -> Ok(#(step.Unit(to), strike))
       _ -> Error(Nil)
     }
   })
@@ -3647,11 +3649,11 @@ pub fn player_answers(
 ) -> List(#(Int, strike_tell.PlayerAnswered)) {
   list.filter_map(tells(taken), fn(told) {
     case told.1 {
-      connection_exchange.AskGame(exchange.TellLanding(
+      connection_exchange.AskGame(exchange.TellMap(told: map_message.TellLanding(
         to:,
         landing: map_message.HealAnswer(answered:),
         ..,
-      )) -> Ok(#(unit_address.number(address: to), answered))
+      ))) -> Ok(#(unit_address.number(address: to), answered))
       _ -> Error(Nil)
     }
   })

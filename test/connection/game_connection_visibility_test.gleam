@@ -16,10 +16,11 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id.{ClassId, PrerequisiteId}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEffect}
 import genesis_prime/platform/store/store.{Character}
-import genesis_prime/unit/exchange.{TellVisibilityChanged}
+import genesis_prime/unit/exchange.{TellMap}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -52,7 +53,10 @@ fn visibility_told(
   list.filter_map(support.told_the_map(taken), fn(effect) {
     case effect {
       OwnEffect(step.Tell(
-        request: AskGame(TellVisibilityChanged(hidden:, ..)),
+        request: AskGame(TellMap(told: map_message.VisibilityChanged(
+          hidden:,
+          ..,
+        ))),
         ..,
       )) -> Ok(numbers(hidden:))
       OwnEffect(_)

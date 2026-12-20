@@ -3,6 +3,7 @@
 //// unit's own types (`unit/message`, `unit/intent/unit`) and the unit's folder (the unit
 //// level's modules) are the second source; the source of the unit's modules is read as text.
 
+import code_rule/planted
 import code_rule/repository
 import code_rule/source
 import code_rule/syntax
@@ -193,8 +194,9 @@ pub fn the_unit_never_asks_test() -> Nil {
         // The unit's exchange defines the connection's asks of the map, `AskMap` and
         // `AskMapRun`; it holds no other ask.
         let defined = module == "genesis_prime/unit/exchange" && ask == "AskMap"
-        // `unit/tell` names the asks of the requests it turns away from the map's messages
-        // (`told_to_the_map`): it asks nothing.
+        // `unit/tell` names the asks of the requests it turns away from the map's tells
+        // (`told_to_the_map`, whose match lists each other request so a new one is a compile
+        // error): it asks nothing.
         let refused =
           module == "genesis_prime/unit/tell"
           && { ask == "AskStore" || ask == "AskMap" }
@@ -236,4 +238,128 @@ pub fn the_unit_shell_and_rule_read_no_script_seed_test() -> Nil {
     )
   assert breaches == []
     as "a draw of the unit comes from the seed of its start whichever script its shell takes"
+}
+
+/// The map's asks (`map/message` `Message`), which a unit never builds: it tells its map.
+const map_asks = ["Join", "Leave", "Summon", "Look"]
+
+/// The tells only a creature makes (`map/message` `Told`): a creature's snapshot, its news, its
+/// tell to a player and its end. The unit of a player builds none of them.
+const creature_tells = ["Snapshot", "Broadcast", "Relay", "Expired"]
+
+/// The built constructors of `map/message` that `files` write, each as "path builds Name", for the
+/// names in `named`.
+fn builds_of(
+  files files: List(source.SourceFile),
+  named named: List(String),
+) -> List(String) {
+  list.flat_map(files, fn(file) {
+    syntax.references_to(
+      module: syntax.parse(file),
+      from: ["genesis_prime/map/message"],
+      named:,
+    )
+    |> list.map(fn(reference) {
+      let name = case reference {
+        syntax.Qualified(name:, ..) -> name
+        syntax.Unqualified(name:, ..) -> name
+      }
+      file.path <> " builds " <> name
+    })
+  })
+}
+
+/// The breaches of the unit level's modules: one that builds a map ask, and one outside the
+/// creature's folder that builds a tell only a creature makes.
+fn map_builds_by_the_unit(
+  files files: List(source.SourceFile),
+) -> List(String) {
+  let unit_files =
+    list.filter(files, fn(file) {
+      string.starts_with(file.path, "src/genesis_prime/unit/")
+    })
+  let player_files =
+    list.filter(unit_files, fn(file) {
+      !string.starts_with(file.path, "src/genesis_prime/unit/creature/")
+    })
+  list.append(
+    builds_of(files: unit_files, named: map_asks),
+    builds_of(files: player_files, named: creature_tells),
+  )
+}
+
+/// A unit tells its map and never asks it: no module of the unit level builds a join, a leave, a
+/// summon or a look, and none outside the creature's folder builds a snapshot, a broadcast, a
+/// relay or an expiry, the tells a creature alone makes.
+pub fn no_unit_module_builds_a_map_ask_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let planted_files = [
+    planted.file("src/genesis_prime/unit/planted.gleam", [
+      "import genesis_prime/map/message as map_message",
+      "fn a() { map_message.Leave(unit: x) }",
+      "fn b() { map_message.Look(unit: x) }",
+      "fn c() { map_message.Expired(unit_id: 1, life: 1) }",
+    ]),
+    planted.file("src/genesis_prime/unit/creature/planted.gleam", [
+      "import genesis_prime/map/message as map_message",
+      "fn a() { map_message.Expired(unit_id: 1, life: 1) }",
+      "fn b() { map_message.Summon(unit: x) }",
+    ]),
+    planted.file("src/genesis_prime/connection/planted.gleam", [
+      "import genesis_prime/map/message as map_message",
+      "fn a() { map_message.Leave(unit: x) }",
+    ]),
+  ]
+  assert map_builds_by_the_unit(files: planted_files)
+    == [
+      "src/genesis_prime/unit/planted.gleam builds Look",
+      "src/genesis_prime/unit/planted.gleam builds Leave",
+      "src/genesis_prime/unit/creature/planted.gleam builds Summon",
+      "src/genesis_prime/unit/planted.gleam builds Expired",
+    ]
+    as "the planted unit modules break the rule, the creature's own expiry and the connection's leave do not"
+  assert map_builds_by_the_unit(files: repository.sources(under: ["src"])) == []
+    as "a unit tells its map through genesis_prime/unit/tell and builds no ask of it"
+}
+
+/// The requests of the game a connection or a unit hands the platform
+/// (`unit/exchange` `GameAsk`), by name: a request to the map is one variant, `TellMap`, so a
+/// new tell of the map is a variant of the map's `Told`, never a new one here.
+const game_asks = [
+  "AskMap", "AskMapRun", "AskPresence", "TellMap", "TellMove", "TellChat",
+  "TellFriend", "TellUnit",
+]
+
+/// The variants of `GameAsk` that are not in the fixed list, and those of it that are missing.
+fn game_asks_off_the_list(file file: source.SourceFile) -> List(String) {
+  let found = syntax.variants_of(file:, type_names: ["GameAsk"])
+  list.append(
+    list.filter(found, fn(name) { !list.contains(game_asks, name) }),
+    list.filter(game_asks, fn(name) { !list.contains(found, name) }),
+  )
+}
+
+pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let planted_file =
+    planted.file("src/genesis_prime/unit/exchange.gleam", [
+      "pub type GameAsk {",
+      "  AskMap(map: Int)",
+      "  TellMap(told: Int)",
+      "  TellBroadcast(unit: Int)",
+      "}",
+    ])
+  assert game_asks_off_the_list(file: planted_file)
+    == [
+      "TellBroadcast", "AskMapRun", "AskPresence", "TellMove", "TellChat",
+      "TellFriend", "TellUnit",
+    ]
+    as "a request built like a map tell is off the list, and each missing one is reported"
+  let exchange =
+    source.SourceFile(
+      path: "src/genesis_prime/unit/exchange.gleam",
+      text: source.read("src/genesis_prime/unit/exchange.gleam"),
+    )
+  assert game_asks_off_the_list(file: exchange) == []
+    as "GameAsk holds the asks of a map, its run and the registry, the tell of a map, and the chat, friend, unit and move tells"
 }

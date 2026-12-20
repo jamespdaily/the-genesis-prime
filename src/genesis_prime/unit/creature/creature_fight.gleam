@@ -48,7 +48,7 @@
 //// P's connection                map                          creature C                      C's viewers
 //// StrikeAnswered(Landed, killed) ─▶ the map ─────────────────▶ P out of near; the entry is
 ////                                                            released (below)
-//// TellLifeChanged(False) ─LifeChanged(P, False)─▶ P Dead; `inside` emptied
+//// LifeChanged(False) told to the map ─LifeChanged(P, False)─▶ P Dead; `inside` emptied
 ////                          ─PlayerDied(P)─▶ C, and each Live spawn P sees
 ////                                                         P not near, not on the list: nothing
 //// C2 fighting P too, takes PlayerDied(P):

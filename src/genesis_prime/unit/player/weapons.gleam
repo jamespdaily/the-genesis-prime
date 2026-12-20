@@ -43,7 +43,7 @@ pub fn took(
         )
       let news = unit_news.Sheathed(sheathed: toggle.sheathe == 1)
       let next = unit_state.State(..entered, unit:)
-      #(next, [out.TellMap(request: tell.broadcast(entered: next, news:))])
+      #(next, [tell.broadcast(entered: next, news:)])
     }
   }
 }

@@ -51,7 +51,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{Move, SavePlace}
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/unit/exchange.{type Answer, type Request, AskMap, TellMoved}
+import genesis_prime/unit/exchange.{type Answer, type Request, AskMap, TellMap}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -523,11 +523,13 @@ pub fn a_go_in_the_same_world_places_the_player_at_once_and_tells_the_map_test()
       assert support.told_the_map_but_creatures(taken)
         == [
           support.map_tell(
-            AskGame(TellMoved(
-              unit: support.own_address(),
-              place: row.place,
-              seq: 1,
-            )),
+            AskGame(
+              TellMap(told: map_message.Moved(
+                unit: support.own_address(),
+                place: row.place,
+                seq: 1,
+              )),
+            ),
           ),
         ]
         as "the map is told the move with the echo's number"

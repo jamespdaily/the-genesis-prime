@@ -89,6 +89,7 @@ import genesis_prime/unit/stage
 import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import genesis_prime/unit/unit_timer
 import gleam/dict
@@ -610,7 +611,9 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       )),
       #(unit, [
         out.TellMap(
-          request: connection_exchange.AskGame(exchange.TellReleased(unit_id: 8)),
+          request: connection_exchange.AskGame(
+            exchange.TellMap(told: map_message.Released(unit_id: 8)),
+          ),
         ),
       ]),
     ),
@@ -623,10 +626,9 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       )),
       #(unit, [
         out.TellMap(
-          request: connection_exchange.AskGame(exchange.TellSay(
-            unit: unit.address,
-            said:,
-          )),
+          request: connection_exchange.AskGame(
+            exchange.TellMap(told: map_message.Say(from: unit.address, said:)),
+          ),
         ),
       ]),
     ),
@@ -691,6 +693,30 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   let results = list.map(rows, fn(row) { row.3 })
   assert list.length(list.unique(results)) > list.length(rows) / 2
     as "the rows' results are not all alike"
+}
+
+/// A local chat line the character hands the unit is told to the map from the unit's own address
+/// (the address the map issued for the join, the one the map keeps the player's sight under), not
+/// from the character's: the map relays the line to the viewers of that address. Its input and
+/// result repeat the "Say" row of `each_input_kind_reaches_the_leaf_of_its_kind_test`; it stays as
+/// the named test of the sender, which the issue's test list names.
+pub fn a_say_is_sent_from_the_units_own_address_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let unit = unit_take_support.entered()
+  let said = Said(speaker: a_speaker(), line: a_line())
+  assert unit_take_support.take(
+      state: unit,
+      input: from_character(unit_message.Say(
+        from: unit_take_support.the_character(),
+        said:,
+      )),
+    )
+    == as_the_unit_ends(
+      leaf: #(unit, [
+        unit_tell.to_the_map(told: map_message.Say(from: unit.address, said:)),
+      ]),
+    )
+    as "the line is told to the map from the unit's address, whatever character handed it over"
 }
 
 /// A 0x141 that names a node the tables do not hold is bytes the client never makes
@@ -1132,9 +1158,9 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) {
         #(unit, [
           out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellReleased(
-              unit_id: 8,
-            )),
+            request: connection_exchange.AskGame(
+              exchange.TellMap(told: map_message.Released(unit_id: 8)),
+            ),
           ),
         ])
       },
@@ -1149,10 +1175,9 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) {
         #(unit, [
           out.TellMap(
-            request: connection_exchange.AskGame(exchange.TellSay(
-              unit: unit.address,
-              said:,
-            )),
+            request: connection_exchange.AskGame(
+              exchange.TellMap(told: map_message.Say(from: unit.address, said:)),
+            ),
           ),
         ])
       },
@@ -1879,15 +1904,15 @@ type Settled {
 fn settled_kind(out out: Out) -> Result(Settled, Nil) {
   case out {
     out.Write(frame:) -> Ok(FrameWritten(message_id: frame.message_id))
-    out.TellMap(request: connection_exchange.AskGame(exchange.TellCreature(
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told: map_message.TellCreature(
       unit_id:,
       payload: map_message.CastViewEnds(cast_id:),
       ..,
-    ))) -> Ok(CreatureViewEnded(unit_id:, cast_id:))
-    out.TellMap(request: connection_exchange.AskGame(exchange.TellVisibilityChanged(
+    )))) -> Ok(CreatureViewEnded(unit_id:, cast_id:))
+    out.TellMap(request: connection_exchange.AskGame(exchange.TellMap(told: map_message.VisibilityChanged(
       hidden:,
       ..,
-    ))) ->
+    )))) ->
       Ok(
         SightChanged(
           hidden: list.map(set.to_list(hidden), fn(each) { each.value }),

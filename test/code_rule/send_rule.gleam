@@ -549,6 +549,33 @@ fn creature_sends(file file: SourceFile) -> List(#(Int, String)) {
   })
 }
 
+/// Whether a request is the map's `TellMap` of a `TellCreature` (`map/message` `Told`): a
+/// creature's tell is the map's tell, which the map relays to the creature.
+fn tells_a_creature_through_the_map(
+  request request: glance.Expression,
+) -> Bool {
+  case game_ask(expression: request) {
+    glance.Call(arguments:, ..) as wrapper ->
+      syntax.calls_variant(wrapper, qualifier: "exchange", name: "TellMap")
+      && case
+        syntax.argument(
+          arguments:,
+          label: "told",
+          position: syntax.FirstArgument,
+        )
+      {
+        Some(told) ->
+          syntax.calls_variant(
+            told,
+            qualifier: "map_message",
+            name: "TellCreature",
+          )
+        None -> False
+      }
+    _ -> False
+  }
+}
+
 fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
   syntax.calls(syntax.parse(file))
   |> list.filter_map(fn(call) {
@@ -576,12 +603,7 @@ fn creature_told(file file: SourceFile) -> List(#(Int, String)) {
         position: syntax.LastArgument,
       )
     {
-      Some(request) ->
-        syntax.calls_variant(
-          game_ask(expression: request),
-          qualifier: "exchange",
-          name: "TellCreature",
-        )
+      Some(request) -> tells_a_creature_through_the_map(request:)
       None -> False
     }
     case is_tell && { to_a_creature || { tells_the_creature && !to_a_map } } {

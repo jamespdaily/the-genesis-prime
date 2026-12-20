@@ -27,9 +27,10 @@ import genesis_prime/platform/health/report.{Reading}
 import genesis_prime/platform/health/tree
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/exchange.{AskGame} as _
+import genesis_prime/platform/step/deadline
 import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_tell
-import genesis_prime/unit/exchange.{AskMap, TellChat, TellMoved}
+import genesis_prime/unit/exchange.{AskMap, TellChat, TellMap}
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
@@ -37,6 +38,7 @@ import gleam/otp/static_supervisor
 import gleam/otp/supervision.{Permanent, Temporary}
 import gleam/result
 import map/map_support
+import pog
 import root/ask_support
 import root/supervisor_flags.{Flags}
 import support/already_there
@@ -286,7 +288,10 @@ pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent
   let run = process.new_subject()
   let unit = map_support.address(number: 7)
   let place = place_support.live_character_place()
-  server.tell_the_run(run, AskGame(TellMoved(unit:, place:, seq: 4)))
+  server.tell_the_run(
+    run,
+    AskGame(TellMap(told: map_message.Moved(unit:, place:, seq: 4))),
+  )
   assert already_there.look(
       run,
       because: "tell_the_run ran in this process and sent to run",
@@ -327,4 +332,30 @@ pub fn a_move_is_told_to_the_run_as_moved_and_any_other_request_is_an_error_sent
     )
     == Error(Nil)
     as "and nothing is sent to the map"
+}
+
+/// A tell of the map is never asked: the directory has no process for it, whichever tell it is,
+/// and nothing is sent or answered (a unit's tell goes through `tell_the_run`).
+pub fn the_directory_has_no_process_for_a_map_tell_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let settings =
+    login_support.settings(
+      pool: pog.default_config(process.new_name("pool")),
+      time: driven_time.new(),
+    )
+  let unit = map_support.address(number: 7)
+  let answered = process.new_subject()
+  assert server.directory(settings)(
+      AskGame(TellMap(told: map_message.Ready(unit:, seq: 4))),
+      deadline.ending_at(1000),
+      fn(answer) { process.send(answered, answer) },
+    )
+    == Error(Nil)
+    as "an ask of a map tell finds no process"
+  assert already_there.look(
+      answered,
+      because: "the directory ran in this process and answers an ask at once",
+    )
+    == Error(Nil)
+    as "and no answer comes back"
 }

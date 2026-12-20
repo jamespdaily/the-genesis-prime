@@ -271,6 +271,8 @@ pub fn the_sessions_rule_and_the_contract_it_runs_under_hold_no_pid_monitor_or_s
       "src/genesis_prime/platform/step/step.gleam",
       "src/genesis_prime/platform/client_connection.gleam",
       "src/genesis_prime/unit/exchange.gleam",
+      "src/genesis_prime/unit/out.gleam",
+      "src/genesis_prime/unit/tell.gleam",
       "src/genesis_prime/connection/connection.gleam",
       "src/genesis_prime/link/link.gleam",
       "src/genesis_prime/unit/spell/casting.gleam",

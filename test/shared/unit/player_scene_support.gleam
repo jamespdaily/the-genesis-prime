@@ -687,27 +687,10 @@ fn tells_of_the_connection(
 /// The name of a request, as the mail's name says it.
 pub fn request_name(request request: exchange.Request) -> String {
   case request {
-    connection_exchange.AskGame(exchange.TellMoved(..)) -> "Moved"
+    connection_exchange.AskGame(exchange.TellMap(told:)) -> told_name(told:)
     connection_exchange.AskGame(exchange.TellMove(..)) -> "TellMove"
-    connection_exchange.AskGame(exchange.TellBroadcast(news:, ..)) ->
-      "TellBroadcast " <> unit_news_name(news: news.news)
-    connection_exchange.AskGame(exchange.TellSnapshot(..)) -> "TellSnapshot"
-    connection_exchange.AskGame(exchange.TellLanding(..)) -> "TellLanding"
-    connection_exchange.AskGame(exchange.TellSay(..)) -> "TellSay"
     connection_exchange.AskGame(exchange.TellChat(..)) -> "TellChat"
     connection_exchange.AskGame(exchange.TellFriend(..)) -> "TellFriend"
-    connection_exchange.AskGame(exchange.TellReady(..)) -> "TellReady"
-    connection_exchange.AskGame(exchange.TellStealthChanged(..)) ->
-      "TellStealthChanged"
-    connection_exchange.AskGame(exchange.TellLifeChanged(..)) ->
-      "TellLifeChanged"
-    connection_exchange.AskGame(exchange.TellVisibilityChanged(..)) ->
-      "TellVisibilityChanged"
-    connection_exchange.AskGame(exchange.TellReleased(..)) -> "TellReleased"
-    connection_exchange.AskGame(exchange.TellClaimChair(..)) -> "TellClaimChair"
-    connection_exchange.AskGame(exchange.TellReleaseChair(..)) ->
-      "TellReleaseChair"
-    connection_exchange.AskGame(exchange.TellCreature(..)) -> "TellCreature"
     connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
     connection_exchange.AskStore(..)
     | connection_exchange.AskHandOff(..)
@@ -715,6 +698,32 @@ pub fn request_name(request request: exchange.Request) -> String {
     | connection_exchange.AskGame(exchange.AskMap(..))
     | connection_exchange.AskGame(exchange.AskMapRun(..))
     | connection_exchange.AskGame(exchange.AskPresence(..)) -> "an ask"
+  }
+}
+
+/// The name of a tell of the map, as the mail's name says it: one arm per `Told` variant, so a
+/// new tell does not compile here until it has its name. The creature's own tells to the map
+/// are not the unit's, and keep the name "TellMap".
+fn told_name(told told: map_message.Told) -> String {
+  case told {
+    map_message.Moved(..) -> "Moved"
+    map_message.PlayerBroadcast(news:, ..) ->
+      "TellBroadcast " <> unit_news_name(news: news.news)
+    map_message.PlayerSnapshot(..) -> "TellSnapshot"
+    map_message.TellLanding(..) -> "TellLanding"
+    map_message.Say(..) -> "TellSay"
+    map_message.Ready(..) -> "TellReady"
+    map_message.StealthChanged(..) -> "TellStealthChanged"
+    map_message.LifeChanged(..) -> "TellLifeChanged"
+    map_message.VisibilityChanged(..) -> "TellVisibilityChanged"
+    map_message.Released(..) -> "TellReleased"
+    map_message.ClaimChair(..) -> "TellClaimChair"
+    map_message.ReleaseChair(..) -> "TellReleaseChair"
+    map_message.TellCreature(..) -> "TellCreature"
+    map_message.Snapshot(..)
+    | map_message.Broadcast(..)
+    | map_message.Relay(..)
+    | map_message.Expired(..) -> "TellMap"
   }
 }
 

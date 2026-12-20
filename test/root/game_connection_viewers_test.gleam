@@ -84,7 +84,7 @@ import genesis_prime/shared/unit/unit_news.{
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_fight
-import genesis_prime/unit/exchange.{FromMap, SentByPeer, TellMoved}
+import genesis_prime/unit/exchange.{FromMap, SentByPeer, TellMap}
 import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/held_state
 import genesis_prime/unit/sight/player_address.{PlayerAddress, Viewer}
@@ -851,11 +851,13 @@ pub fn an_accepted_0x637_tells_the_map_the_place_the_movement_keeps_and_nothing_
           game_connection_support.camp_map(),
           game_connection_support.incarnation,
         ),
-        request: AskGame(TellMoved(
-          unit: game_connection_support.own_address(),
-          place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
-          seq: 1,
-        )),
+        request: AskGame(
+          TellMap(told: map_message.Moved(
+            unit: game_connection_support.own_address(),
+            place: game_connection_support.standing_at(x: 1.5, y: 2.5, z: 3.5),
+            seq: 1,
+          )),
+        ),
       )),
     ]
     as "the place is the movement's (the last position of the world's frame); the map decides sight and carries no move; the map is the run the connection watches; the first accepted 0x637 of the connection is its move 1"
