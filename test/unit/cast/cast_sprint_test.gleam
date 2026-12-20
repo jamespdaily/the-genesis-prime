@@ -229,7 +229,13 @@ pub fn sprint_cast_ends_with_0x7fe_and_leaves_no_lingering_node_test() -> Nil {
 
 pub fn sprint_cast_replaces_another_of_stack_group_26_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert sprint().stack == lasting.Stack(group_id: 26, cap: 1)
+  assert sprint().stack
+    == lasting.Stack(
+      group_id: 26,
+      cap: 1,
+      kind: lasting.SharedByCasters,
+      priority: 100,
+    )
     as "Spell4 80529's stack group is 26, whose cap is 1"
   let #(state, first) = started(state: cast_state.new(), at: 1000)
   let assert [first_start] = support.started_in(effects: first)
@@ -247,7 +253,13 @@ pub fn sprint_cast_replaces_another_of_stack_group_26_test() -> Nil {
   assert dict.size(state.casts) + dict.size(state.lingering) == 1
     as "one sprint cast stands"
   // Spell4 1316 stands in the same group: each replaces the other.
-  assert combat_sprint().stack == lasting.Stack(group_id: 26, cap: 1)
+  assert combat_sprint().stack
+    == lasting.Stack(
+      group_id: 26,
+      cap: 1,
+      kind: lasting.SharedByCasters,
+      priority: 100,
+    )
     as "Spell4 1316's stack group is 26 too"
   let #(free, _) = started(state: cast_state.new(), at: 1000)
   let #(combat, combat_effects) = combat_started(state: free, at: 2000)

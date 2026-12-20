@@ -70,6 +70,7 @@
 //// | The caster leaves | nothing is written: the viewers' 0x355 of the caster finishes its casts on their clients (`0x1404550d0`) | | |
 //// | A viewer leaves sight | the 0x7fe of each cast it wrote comes before the 0x355 | | |
 
+import genesis_prime/data/message/cast_result.{type CastResult}
 import genesis_prime/data/table/id.{
   type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
 }
@@ -335,11 +336,42 @@ pub type Selector {
   Base(spell4_base_id: Spell4BaseId)
 }
 
-/// A spell's stack group and the most casts of the group one caster keeps on a
-/// unit (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`). A cap of 0
-/// keeps one cast per spell.
+/// Whose casts a stack group counts together on a unit (`Spell4StackGroup.stackTypeEnum`).
+/// The client names no type and reads none: the meaning is the server's rule
+/// (`Spell4StackGroup.server_rule`).
+pub type StackType {
+  /// Type 0: the group holds one set of instances on a unit, whoever cast them.
+  SharedByCasters
+  /// Type 1: the group holds one set of instances for each caster.
+  PerCaster
+  /// Types 2 to 6: counted for each caster like type 1; what they mean is open, a gap the
+  /// coverage measure lists.
+  OtherStackType(type_enum: Int)
+}
+
+/// A spell's stack group on a unit: the group, the most instances it holds (a set of them,
+/// by its type), whose casts it counts together and the spell's rank in it
+/// (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`, `.stackTypeEnum`,
+/// `Spell4.stackPriority`). A spell with no group has group 0, cap 0 and `PerCaster`. A cap of 0
+/// keeps one cast per spell and caster.
 pub type Stack {
-  Stack(group_id: Int, cap: Int)
+  Stack(group_id: Int, cap: Int, kind: StackType, priority: Int)
+}
+
+/// The stack of a spell from its group's row: the group's number, cap and type and the
+/// spell's `stackPriority`.
+pub fn stack_of_group(
+  group_id group_id: Int,
+  cap cap: Int,
+  type_enum type_enum: Int,
+  priority priority: Int,
+) -> Stack {
+  let kind = case type_enum {
+    0 -> SharedByCasters
+    1 -> PerCaster
+    other -> OtherStackType(type_enum: other)
+  }
+  Stack(group_id:, cap:, kind:, priority:)
 }
 
 /// A cast's node on one unit as removals and stacking read it: the cast, the spell
@@ -526,4 +558,31 @@ pub fn stack_pushed_off(
     })
   list.take(same, int.max(0, list.length(same) - room))
   |> list.map(fn(cast) { cast.cast_id })
+}
+
+/// A cast of one caster on a unit as the stack rule reads it across casters: the caster's
+/// unit id and the cast.
+pub type CasterCast {
+  CasterCast(caster: Int, cast: StackedCast)
+}
+
+/// What a new lasting effect does on a unit that holds `casts`.
+pub type StackVerdict {
+  /// The group has room: the cast adds an instance and nothing is pushed off.
+  Lands
+  /// The group is at its cap: the cast replaces these casts, oldest first.
+  Refreshes(pushed_off: List(CasterCast))
+  /// A cast of higher `stackPriority` stays: the new cast is refused with this result.
+  Refused(result: CastResult)
+}
+
+/// The verdict on a new cast.
+pub fn stack_verdict(
+  casts casts: List(CasterCast),
+  caster caster: Int,
+  spell4_id spell4_id: Spell4Id,
+  stack stack: Stack,
+) -> StackVerdict {
+  let _ = #(casts, caster, spell4_id, stack)
+  panic as "the stack-group rule is not built"
 }

@@ -897,7 +897,16 @@ pub fn a_second_stealth_cast_at_the_stack_cap_takes_the_first_off_with_no_change
   use <- owned_test.run(60_000)
   // 38784 holds stack group 173 of cap 1 (Spell4StackGroup 173): a second cast pushes
   // the first off the caster.
-  let stacking = Spell(..broken(), stack: lasting.Stack(group_id: 173, cap: 1))
+  let stacking =
+    Spell(
+      ..broken(),
+      stack: lasting.Stack(
+        group_id: 173,
+        cap: 1,
+        kind: lasting.PerCaster,
+        priority: 100,
+      ),
+    )
   let plans =
     plans_of([stacking, cancelling(spell4_id: 38_783, base: 2, of: 38_784)])
   let #(state, first) =

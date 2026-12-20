@@ -554,8 +554,9 @@ pub type Spell {
     /// The spell groups the spell belongs to (Spell4GroupList's spellGroupId values
     /// of `Spell4.spell4GroupListId`), which a type 80 row selects by.
     groups: List(Int),
-    /// The spell's stack group and its cap (`Spell4.spell4StackGroupId`,
-    /// `Spell4StackGroup.stackCap`).
+    /// The spell's stack group, its cap and type and the spell's rank in it
+    /// (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`, `.stackTypeEnum`,
+    /// `Spell4.stackPriority`).
     stack: lasting.Stack,
     /// The CCStateSet effects the plan drops: those aimed at another unit that hold their
     /// state until removed, which no rule of the server ends when the spell ends.
@@ -7472,17 +7473,30 @@ fn groups_of(
   }
 }
 
-/// The spell's stack group and its cap (Spell4StackGroup.stackCap): no group, cap 0
-/// for the id 0; a row the tables lack fails the load.
+/// The spell's stack group, its cap and type (Spell4StackGroup.stackCap, .stackTypeEnum) and the
+/// spell's stackPriority: no group, cap 0 for the id 0; a row the tables lack fails the load.
 fn stack_of(
   tables tables: table_store.Tables,
   row row: spell4.Spell4,
 ) -> Result(lasting.Stack, PlanError) {
   case row.spell4_stack_group_id {
-    0 -> Ok(lasting.Stack(group_id: 0, cap: 0))
+    0 ->
+      Ok(lasting.Stack(
+        group_id: 0,
+        cap: 0,
+        kind: lasting.PerCaster,
+        priority: row.stack_priority,
+      ))
     group_id ->
       spell4_stack_group.get(tables:, id: Spell4StackGroupId(group_id))
-      |> result.map(fn(group) { lasting.Stack(group_id:, cap: group.stack_cap) })
+      |> result.map(fn(group) {
+        lasting.stack_of_group(
+          group_id:,
+          cap: group.stack_cap,
+          type_enum: group.stack_type_enum,
+          priority: row.stack_priority,
+        )
+      })
       |> result.replace_error(NoRow(table: "Spell4StackGroup", id: group_id))
   }
 }

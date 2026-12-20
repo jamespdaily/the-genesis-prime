@@ -1234,7 +1234,13 @@ pub fn augmented_blades_stack_removal_buff_ends_with_its_last_kinetic_rage_stack
     && proxy.spell.spell4_id.value == 82_838
   })
     as "57357 starts 82838 one millisecond after its go (row 217946)"
-  assert rage.stack == lasting.Stack(group_id: 1916, cap: 100)
+  assert rage.stack
+    == lasting.Stack(
+      group_id: 1916,
+      cap: 100,
+      kind: lasting.PerCaster,
+      priority: 100,
+    )
     && list.map(proxies_of(rage), fn(proxy) { proxy.effect_id })
     == [Spell4EffectsId(210_337)]
     as "Kinetic Rage stacks to 100 and holds the drain Proxy 210337"

@@ -31,7 +31,9 @@ import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
-import genesis_prime/shared/spell/lasting.{LastingRow, LifeOnly, Listed, Stack}
+import genesis_prime/shared/spell/lasting.{
+  LastingRow, LifeOnly, Listed, PerCaster, Stack,
+}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
@@ -602,7 +604,7 @@ fn stacked(
         lasts: lasts.UntilRemoved,
       ),
     ]),
-    stack: Stack(group_id: group, cap:),
+    stack: Stack(group_id: group, cap:, kind: PerCaster, priority: 100),
   )
 }
 

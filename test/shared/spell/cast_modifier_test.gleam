@@ -1040,7 +1040,8 @@ pub fn pushed_off_node_ends_creature_modifier_test() -> Nil {
   use <- owned_test.run(5000)
   // Two spells of the stack group 5 with a cap of 1: the second cast's node on the
   // creature pushes the first cast's off (`lasting.pushed_off`, the server's choice).
-  let stacking = lasting.Stack(group_id: 5, cap: 1)
+  let stacking =
+    lasting.Stack(group_id: 5, cap: 1, kind: lasting.PerCaster, priority: 100)
   let plans =
     support.plans_of([
       spell_plan.Spell(

@@ -180,7 +180,12 @@ pub fn cancel_buff_of_one_of_two_casts_keeps_the_other_test() -> Nil {
         class: spell_plan.BuffDispellable,
         method: spell_plan.Normal,
       ),
-      stack: lasting.Stack(group_id: 7, cap: 5),
+      stack: lasting.Stack(
+        group_id: 7,
+        cap: 5,
+        kind: lasting.PerCaster,
+        priority: 100,
+      ),
     )
   let plans = support.plans_of([spell])
   let #(state, first, first_id) = lingering(plans:, bag: bag_of_base_3)
