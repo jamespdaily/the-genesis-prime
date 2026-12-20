@@ -4407,7 +4407,8 @@ pub fn a_deflected_or_refused_strike_and_a_first_strike_that_kills_tag_nobody_te
 // `genesis_prime/unit/creature/creature` and `genesis_prime/shared/unit/stack_ledger` for the order
 // of the answer, the states and the push-off. The ledger is not readable from outside, so each test
 // reads what it holds by a probe: a cast of a third caster into a group of one, which replaces, and
-// so names, every cast still held.
+// so names, every cast still held; its priority is above any cast a test holds, since a
+// stronger held cast would refuse the probe instead.
 
 /// The second caster's unit.
 fn second_caster() -> UnitAddress {
@@ -4526,7 +4527,7 @@ fn held_in(state state: State) -> List(#(Int, List(Int))) {
       at_ms: 9000,
       message: stack_only(
         from: third_caster(),
-        stack: node(cast_id: 99, stack: fissure(cap: 1, priority: 100)),
+        stack: node(cast_id: 99, stack: fissure(cap: 1, priority: 10_000)),
       ),
     )
   list.map(pushes(taken), fn(push) { #(push.0, { push.1 }.cast_ids) })

@@ -1320,12 +1320,22 @@ fn view_set(
 }
 
 /// The caster of connection `by` tells the creature that its cast `cast_id` holds
-/// nothing on it: the view is dropped when `by` holds it. Any other end changes nothing.
+/// nothing on it: the cast's ledger entry is dropped, with a view or without one, and the view is
+/// dropped when `by` holds it. Any other end changes nothing.
 fn view_ended(
   state state: State,
   by by: UnitAddress,
   cast_id cast_id: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
+  let state =
+    State(
+      ..state,
+      ledger: stack_ledger.view_ended(
+        ledger: state.ledger,
+        caster: by,
+        cast_id:,
+      ),
+    )
   case dict.get(state.views, cast_id) {
     Ok(#(holder, _)) if holder == by -> #(
       State(..state, views: dict.delete(state.views, cast_id)),
@@ -1483,6 +1493,7 @@ fn dropped_from(
     State(
       ..state,
       views: dict.filter(state.views, fn(_, held) { held.0 != by }),
+      ledger: stack_ledger.caster_gone(ledger: state.ledger, caster: by),
     )
   let #(held, sources) = held_changes.released_by(held: state.held, by:)
   let #(state, removed) =
@@ -1540,198 +1551,337 @@ fn struck(
         answered: Answered(key: tell.key, outcome: Refused(why:)),
       )),
     )
-    Ok(Nil) -> {
-      // The gates are read before the hit rule, and not for a corpse, which the hit rule
-      // answers `Refused(Dead)`.
-      let #(tell, gates_passed) = case
-        tell.gates,
+    Ok(Nil) ->
+      case
+        carries_only_a_stack(tell:),
         creature_life.is_dead(life: state.life)
       {
-        [], _ | _, True -> #(tell, [])
-        [_, ..], False -> gates_checked(state:, tell:, now_ms:)
+        True, False -> lodged_alone(state:, tell:, now_ms:)
+        True, True | False, _ -> hit_by(state:, tell:, now_ms:)
       }
-      let nothing_reached =
-        tell.gates != []
-        && gates_passed == []
-        && tell.offence.blows == []
-        && tell.controls == []
-        && !creature_life.is_dead(life: state.life)
-      // A creature that holds a state that blocks hostile effects takes none of the strike's
-      // blows or states: the gates that passed are still carried. A strike of neither
-      // (a go row of gates only) is as for any creature.
-      let blocked =
-        creature_unit_state.blocks_hostile(state: state.unit_state, now_ms:)
-        && !creature_life.is_dead(life: state.life)
-        && { tell.offence.blows != [] || tell.controls != [] }
-      let reaction = case
-        nothing_reached,
-        blocked,
-        creature_guard.guarded(state: state.guard)
-      {
-        True, _, _ ->
-          creature_life.Reaction(
-            life: state.life,
-            answer: Answered(
-              key: tell.key,
-              outcome: strike_tell.Landed(
-                descriptions: [],
-                controls: [],
-                armor_removed: 0,
-                gates_passed: [],
-                stack: None,
-              ),
-            ),
-            news: [],
-            corpse_for_ms: None,
-            shield_timer: [],
-          )
-        False, True, _ ->
-          creature_life.Reaction(
-            life: state.life,
-            answer: Answered(
-              key: tell.key,
-              outcome: strike_tell.Immune(
-                controls: [],
-                armor_removed: 0,
-                gates_passed: [],
-                stack: None,
-              ),
-            ),
-            news: [],
-            corpse_for_ms: None,
-            shield_timer: [],
-          )
-        False, False, True ->
-          creature_life.Reaction(
-            life: state.life,
-            answer: Answered(key: tell.key, outcome: case tell.offence.blows {
-              [] ->
-                strike_tell.Landed(
-                  descriptions: [],
-                  controls: [],
-                  armor_removed: 0,
-                  gates_passed: [],
-                  stack: None,
-                )
-              [_, ..] ->
-                strike_tell.Immune(
-                  controls: [],
-                  armor_removed: 0,
-                  gates_passed: [],
-                  stack: None,
-                )
-            }),
-            news: [],
-            corpse_for_ms: None,
-            shield_timer: [],
-          )
-        False, False, False ->
-          creature_life.struck(life: state.life, body: state.body, strike: tell)
-      }
-      // A blocked strike lands no state and wears no armor, so no control is touched.
-      let #(state, answered, controlled) = case blocked {
-        True -> #(state, reaction.answer, [])
-        False -> controls_after(state:, tell:, reaction:, now_ms:)
-      }
-      let answered =
-        Answered(
-          key: answered.key,
-          outcome: with_gates_passed(outcome: answered.outcome, gates_passed:),
-        )
-      // The answer goes first: the caster's connection then knows the strike
-      // before it is told the health it left, one sender in one order.
-      let answer = answer_to(state:, tell:, answered:)
-      let news = shield_effects(state:, news: reaction.news, timers: [])
-      let shield_asked =
-        shield_effects(state:, news: [], timers: reaction.shield_timer)
-      let corpse = case reaction.corpse_for_ms {
-        Some(after_ms) -> [
-          OwnEffect(step.StartServiceTimer(timer: corpse_timer, after_ms:)),
-        ]
-        None -> []
-      }
-      let despawn_cancelled = case
-        reaction.corpse_for_ms,
-        state.despawn_due_ms
-      {
-        Some(..), Some(..) -> [
-          OwnEffect(step.CancelServiceTimer(timer: despawn_timer)),
-        ]
-        Some(..), None | None, _ -> []
-      }
-      let credit = credit_for(state:, tell:, reaction:, now_ms:)
-      let state =
-        State(
-          ..state,
-          life: reaction.life,
-          despawn_due_ms: case reaction.corpse_for_ms {
-            Some(..) -> None
-            None -> state.despawn_due_ms
-          },
-        )
-      // A strike that landed, or that the guard took no damage from, threatens the
-      // creature by the descriptions it left (none for a guarded one). A strike a held
-      // state blocked threatens it the same way: a server guess, since the client reads no
-      // row of the type and no retail record says whether a blocked strike angers a creature.
-      let landed = case nothing_reached, reaction.answer.outcome {
-        True, _ -> None
-        False, strike_tell.Landed(descriptions:, ..) -> Some(descriptions)
-        False, strike_tell.Immune(..) -> Some([])
-        False, strike_tell.Deflected(..) | False, strike_tell.Refused(..) ->
-          None
-      }
-      let input = case landed, tell.striker, tell.from, reaction.corpse_for_ms {
-        _, _, _, Some(..) -> Some(creature_fight.Killed)
-        Some(descriptions),
-          PlayerStriker(unit_id:, place:, seq:, hit_radius:, dead:, ..),
-          step.Unit(by),
-          None
-        ->
-          Some(creature_fight.StruckBy(
-            by:,
-            unit_id:,
-            place:,
-            seq:,
-            hit_radius:,
-            striker_dead: dead,
-            threat: creature_fight.threat_of(
-              offence: tell.offence,
-              descriptions:,
-            ),
-          ))
-        _, _, _, None -> None
-      }
-      let #(state, fought) = case input {
-        Some(input) -> fought(state:, input:, now_ms:)
-        None -> #(state, [])
-      }
-      let #(state, guarded) = case reaction.corpse_for_ms {
-        Some(..) -> guard_stepped(state:, input: creature_guard.Killed, now_ms:)
-        None -> #(state, [])
-      }
-      let #(state, unit_states) = case reaction.corpse_for_ms {
-        Some(..) -> unit_states_cleared(state:)
-        None -> #(state, [])
-      }
-      #(
-        state,
-        Effects(
-          list.flatten([
-            answer,
-            credit,
-            news,
-            despawn_cancelled,
-            corpse,
-            shield_asked,
-            fought,
-            guarded,
-            controlled,
-            unit_states,
-          ]),
-        ),
-      )
-    }
   }
+}
+
+/// A strike that carries a stack and nothing else: no blows, states or gates.
+fn carries_only_a_stack(tell tell: StrikeTell) -> Bool {
+  option.is_some(tell.stack)
+  && tell.offence.blows == []
+  && tell.controls == []
+  && tell.gates == []
+}
+
+/// A strike that carries only a stack, on a creature that takes strikes and is alive: it is
+/// only lodged. The creature rolls no deflect, takes no hit, feeds no fight and sends no health
+/// news; the answer is a landing of nothing with the verdict (a guess of this server).
+fn lodged_alone(
+  state state: State,
+  tell tell: StrikeTell,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let lodging = lodged(state:, tell:, gates_passed: [], now_ms:)
+  let answered =
+    Answered(
+      key: tell.key,
+      outcome: strike_tell.Landed(
+        descriptions: [],
+        controls: [],
+        armor_removed: 0,
+        gates_passed: [],
+        stack: lodging.answer,
+      ),
+    )
+  #(
+    lodging.state,
+    Effects(
+      list.flatten([
+        answer_to(state:, tell:, answered:),
+        lodging.ended,
+        lodging.pushes,
+      ]),
+    ),
+  )
+}
+
+/// What the ledger did with a strike's stack.
+type Lodging {
+  Lodging(
+    state: State,
+    answer: Option(strike_tell.StackAnswer),
+    ended: List(Effect(ServiceEffect(Outgoing))),
+    pushes: List(Effect(ServiceEffect(Outgoing))),
+  )
+}
+
+/// The strike's stack lodged in the creature's ledger when its caster is a player and the node
+/// row's gate (`StackTell.effect_id` among the strike's gates) is passed or the row has none.
+/// Each state a replaced cast's caster landed ends as `ControlsEnd` ends it, whether or not the
+/// caster made the node, and each replaced caster is then told `PushedOff`, once, in the effects
+/// `pushes`, to go after the answer. No answer (`None`) for a strike with no stack and for a
+/// row whose gate failed, which lodge nothing.
+fn lodged(
+  state state: State,
+  tell tell: StrikeTell,
+  gates_passed gates_passed: List(Int),
+  now_ms now_ms: Int,
+) -> Lodging {
+  let nothing = Lodging(state:, answer: None, ended: [], pushes: [])
+  case tell.stack, strike_tell.player_sender(tell:) {
+    Some(stack), Ok(caster) -> {
+      let gated =
+        list.any(tell.gates, fn(gate) { gate.effect_id == stack.effect_id })
+      case !gated || list.contains(gates_passed, stack.effect_id) {
+        False -> nothing
+        True -> {
+          let lodging =
+            stack_ledger.lodge(ledger: state.ledger, caster:, stack:, now_ms:)
+          let state = State(..state, ledger: lodging.ledger)
+          let #(state, ended) =
+            list.fold(lodging.pushed, #(state, []), fn(so_far, pushed) {
+              list.fold(pushed.cast_ids, so_far, fn(so_far, cast_id) {
+                let #(state, ended) = so_far
+                let #(state, more) =
+                  controls_ended_with(
+                    state:,
+                    now_ms:,
+                    ending: creature_control.ended_by(
+                      state: _,
+                      caster: step.Unit(address: pushed.caster),
+                      cast_id:,
+                    ),
+                  )
+                #(state, list.append(ended, more))
+              })
+            })
+          let creature = state.settings.creature
+          Lodging(
+            state:,
+            answer: Some(lodging.answer),
+            ended:,
+            pushes: list.map(lodging.pushed, fn(pushed) {
+              relayed(
+                state:,
+                to: pushed.caster,
+                payload: map_message.PushedOff(pushed: strike_tell.Pushed(
+                  unit_id: creature.unit_id,
+                  life: creature.life,
+                  cast_ids: pushed.cast_ids,
+                )),
+              )
+            }),
+          )
+        }
+      }
+    }
+    Some(..), Error(Nil) | None, _ -> nothing
+  }
+}
+
+/// The hit rule, the controls and the fight's part of a strike on a creature that takes it.
+fn hit_by(
+  state state: State,
+  tell tell: StrikeTell,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  // The gates are read before the hit rule, and not for a corpse, which the hit rule
+  // answers `Refused(Dead)`.
+  let #(tell, gates_passed) = case
+    tell.gates,
+    creature_life.is_dead(life: state.life)
+  {
+    [], _ | _, True -> #(tell, [])
+    [_, ..], False -> gates_checked(state:, tell:, now_ms:)
+  }
+  let nothing_reached =
+    tell.gates != []
+    && gates_passed == []
+    && tell.offence.blows == []
+    && tell.controls == []
+    && !creature_life.is_dead(life: state.life)
+  // A creature that holds a state that blocks hostile effects takes none of the strike's
+  // blows or states: the gates that passed are still carried. A strike of neither
+  // (a go row of gates only) is as for any creature.
+  let blocked =
+    creature_unit_state.blocks_hostile(state: state.unit_state, now_ms:)
+    && !creature_life.is_dead(life: state.life)
+    && { tell.offence.blows != [] || tell.controls != [] }
+  let reaction = case
+    nothing_reached,
+    blocked,
+    creature_guard.guarded(state: state.guard)
+  {
+    True, _, _ ->
+      creature_life.Reaction(
+        life: state.life,
+        answer: Answered(
+          key: tell.key,
+          outcome: strike_tell.Landed(
+            descriptions: [],
+            controls: [],
+            armor_removed: 0,
+            gates_passed: [],
+            stack: None,
+          ),
+        ),
+        news: [],
+        corpse_for_ms: None,
+        shield_timer: [],
+      )
+    False, True, _ ->
+      creature_life.Reaction(
+        life: state.life,
+        answer: Answered(
+          key: tell.key,
+          outcome: strike_tell.Immune(
+            controls: [],
+            armor_removed: 0,
+            gates_passed: [],
+            stack: None,
+          ),
+        ),
+        news: [],
+        corpse_for_ms: None,
+        shield_timer: [],
+      )
+    False, False, True ->
+      creature_life.Reaction(
+        life: state.life,
+        answer: Answered(key: tell.key, outcome: case tell.offence.blows {
+          [] ->
+            strike_tell.Landed(
+              descriptions: [],
+              controls: [],
+              armor_removed: 0,
+              gates_passed: [],
+              stack: None,
+            )
+          [_, ..] ->
+            strike_tell.Immune(
+              controls: [],
+              armor_removed: 0,
+              gates_passed: [],
+              stack: None,
+            )
+        }),
+        news: [],
+        corpse_for_ms: None,
+        shield_timer: [],
+      )
+    False, False, False ->
+      creature_life.struck(life: state.life, body: state.body, strike: tell)
+  }
+  // The stack is lodged after the hit rule and before the states: a cast the ledger declines
+  // lands no state, whatever the strike asked.
+  let lodging = case reaction.answer.outcome {
+    strike_tell.Landed(..) | strike_tell.Immune(..) ->
+      lodged(state:, tell:, gates_passed:, now_ms:)
+    strike_tell.Deflected(..) | strike_tell.Refused(..) ->
+      Lodging(state:, answer: None, ended: [], pushes: [])
+  }
+  let state = lodging.state
+  let stated = case lodging.answer {
+    Some(strike_tell.Declined(..)) -> strike_tell.Strike(..tell, controls: [])
+    Some(strike_tell.Lodged) | None -> tell
+  }
+  // A blocked strike lands no state and wears no armor, so no control is touched.
+  let #(state, answered, controlled) = case blocked {
+    True -> #(state, reaction.answer, [])
+    False -> controls_after(state:, tell: stated, reaction:, now_ms:)
+  }
+  let answered =
+    Answered(
+      key: answered.key,
+      outcome: with_stack(
+        outcome: with_gates_passed(outcome: answered.outcome, gates_passed:),
+        stack: lodging.answer,
+      ),
+    )
+  // The answer goes first: the caster's connection then knows the strike
+  // before it is told the health it left, one sender in one order.
+  let answer = answer_to(state:, tell:, answered:)
+  let news = shield_effects(state:, news: reaction.news, timers: [])
+  let shield_asked =
+    shield_effects(state:, news: [], timers: reaction.shield_timer)
+  let corpse = case reaction.corpse_for_ms {
+    Some(after_ms) -> [
+      OwnEffect(step.StartServiceTimer(timer: corpse_timer, after_ms:)),
+    ]
+    None -> []
+  }
+  let despawn_cancelled = case reaction.corpse_for_ms, state.despawn_due_ms {
+    Some(..), Some(..) -> [
+      OwnEffect(step.CancelServiceTimer(timer: despawn_timer)),
+    ]
+    Some(..), None | None, _ -> []
+  }
+  let credit = credit_for(state:, tell:, reaction:, now_ms:)
+  let state =
+    State(
+      ..state,
+      life: reaction.life,
+      despawn_due_ms: case reaction.corpse_for_ms {
+        Some(..) -> None
+        None -> state.despawn_due_ms
+      },
+    )
+  // A strike that landed, or that the guard took no damage from, threatens the
+  // creature by the descriptions it left (none for a guarded one). A strike a held
+  // state blocked threatens it the same way: a server guess, since the client reads no
+  // row of the type and no retail record says whether a blocked strike angers a creature.
+  let landed = case nothing_reached, reaction.answer.outcome {
+    True, _ -> None
+    False, strike_tell.Landed(descriptions:, ..) -> Some(descriptions)
+    False, strike_tell.Immune(..) -> Some([])
+    False, strike_tell.Deflected(..) | False, strike_tell.Refused(..) -> None
+  }
+  let input = case landed, tell.striker, tell.from, reaction.corpse_for_ms {
+    _, _, _, Some(..) -> Some(creature_fight.Killed)
+    Some(descriptions),
+      PlayerStriker(unit_id:, place:, seq:, hit_radius:, dead:, ..),
+      step.Unit(by),
+      None
+    ->
+      Some(creature_fight.StruckBy(
+        by:,
+        unit_id:,
+        place:,
+        seq:,
+        hit_radius:,
+        striker_dead: dead,
+        threat: creature_fight.threat_of(offence: tell.offence, descriptions:),
+      ))
+    _, _, _, None -> None
+  }
+  let #(state, fought) = case input {
+    Some(input) -> fought(state:, input:, now_ms:)
+    None -> #(state, [])
+  }
+  let #(state, guarded) = case reaction.corpse_for_ms {
+    Some(..) -> guard_stepped(state:, input: creature_guard.Killed, now_ms:)
+    None -> #(state, [])
+  }
+  let #(state, unit_states) = case reaction.corpse_for_ms {
+    Some(..) -> unit_states_cleared(state:)
+    None -> #(state, [])
+  }
+  #(
+    state,
+    Effects(
+      list.flatten([
+        answer,
+        credit,
+        news,
+        despawn_cancelled,
+        corpse,
+        shield_asked,
+        fought,
+        guarded,
+        lodging.ended,
+        controlled,
+        unit_states,
+        lodging.pushes,
+      ]),
+    ),
+  )
 }
 
 /// The kill credit for the blow that killed the creature: a player's strike that left
@@ -1907,6 +2057,33 @@ fn with_controls(
         stack:,
       )
     strike_tell.Immune(gates_passed:, stack:, ..) ->
+      strike_tell.Immune(controls:, armor_removed:, gates_passed:, stack:)
+    strike_tell.Deflected(..) | strike_tell.Refused(..) -> outcome
+  }
+}
+
+/// The outcome of a strike that landed or met the immunity, with the ledger's answer to the
+/// strike's stack.
+fn with_stack(
+  outcome outcome: strike_tell.Outcome,
+  stack stack: Option(strike_tell.StackAnswer),
+) -> strike_tell.Outcome {
+  case outcome {
+    strike_tell.Landed(
+      descriptions:,
+      controls:,
+      armor_removed:,
+      gates_passed:,
+      ..,
+    ) ->
+      strike_tell.Landed(
+        descriptions:,
+        controls:,
+        armor_removed:,
+        gates_passed:,
+        stack:,
+      )
+    strike_tell.Immune(controls:, armor_removed:, gates_passed:, ..) ->
       strike_tell.Immune(controls:, armor_removed:, gates_passed:, stack:)
     strike_tell.Deflected(..) | strike_tell.Refused(..) -> outcome
   }
