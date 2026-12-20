@@ -141,28 +141,52 @@ pub type Tell {
 
 /// The node a cast gives a creature, as the creature's ledger reads it
 /// (genesis_prime/shared/unit/stack_ledger): the cast with its stack and start
-/// (`lasting.StackedCast`), the caster's unit id, whether the cast stays when its caster
-/// leaves (`outlives_caster`, Spell4 propertyFlags 0x100: the client keeps such a cast when
-/// the caster's unit is removed, `cast.target_node_end`), and when the node ends, on the
-/// clock the creature and the caster's connection share.
+/// (`lasting.StackedCast`), whether the cast stays when its caster leaves
+/// (`outlives_caster`, Spell4 propertyFlags 0x100: the client keeps such a cast when the
+/// caster's unit is removed, `cast.target_node_end`), and when the node ends, on the clock the
+/// creature and the caster's connection share. The caster is the strike's `PlayerStriker`:
+/// only a player's strike carries a stack, and the ledger keeps the caster's unit address
+/// (`from`), which a push-off is told to.
+///
+/// A strike that carries only a stack (no blows, no states, no gates: the 417 spells whose
+/// node-giving lasting row has no strike row) is only lodged, a guess of this server: the
+/// creature answers `Landed` with no descriptions, no states and the verdict, rolls no
+/// deflect, takes no part in the fight and is not struck at; a creature that refuses it
+/// (dead, despawned, walking home) is answered as a unit no strike is told to is today and
+/// lodges nothing. A strike with blows, states or gates carries its stack besides them.
 pub type StackTell {
   StackTell(
     cast: lasting.StackedCast,
-    caster_unit_id: Int,
     outlives_caster: Bool,
     ends: unit_casts.EffectEnd,
   )
 }
 
-/// What the creature's ledger decided of a `StackTell`, told in the answer.
+/// What the creature's ledger decided of a `StackTell`, told in the answer. The creature
+/// lodges before it applies the strike's states (`creature` header): a `Declined` cast answers
+/// `controls: []` and no state is applied, whatever the strike asked.
 pub type StackAnswer {
   /// The ledger holds the cast, in a group with room or by replacing the oldest casts of the
   /// group, whose casters are told `Pushed`.
   Lodged
-  /// A cast of higher `Spell4.stackPriority` stays: the creature is left out of the cast's go
-  /// and the caster shows this result, 148 (the target's cast is stronger) or 149 (the caster's
-  /// own is), as a 0x7fc after the go's 0x7fd (`opcode.0x7fc.timing`).
+  /// A cast of higher `Spell4.stackPriority` stays: the cast's blows still land, but the cast
+  /// gives the creature no node and no state, and the caster shows this result, 148 (the
+  /// target's cast is stronger) or 149 (the caster's own is), as a 0x7fc after the go's 0x7fd
+  /// (`opcode.0x7fc.timing`). The caster keeps the creature in the go with its blows (a
+  /// creature left with no effect info is left out whole, since a node with none still makes a
+  /// buff, `opcode.0x7f4.first_start`): see `NodeLeftOut`.
   Declined(result: CastResult)
+}
+
+/// Why a creature's node of a go is not made, as the strike round carries it to the cast rule
+/// (genesis_prime/unit/spell/strike `Place.Answered`, `Went`).
+pub type NodeLeftOut {
+  /// The creature's ledger declined the cast: the go lists the creature with its blows and no
+  /// node, and shows this result after the 0x7fd.
+  StackRefused(result: CastResult)
+  /// A creature's push off came while the round was open (`Pushed`): the node is never made and
+  /// nothing is shown.
+  PushedBeforeClose
 }
 
 /// What a creature tells the caster of casts its ledger replaced: the creature's unit id and
@@ -173,10 +197,11 @@ pub type StackAnswer {
 /// | If | Then |
 /// |---|---|
 /// | the tell is in flight when the creature or the map ends | dropped: the caster keeps a node the creature no longer counts, and it ends by its own time (a server choice) |
-/// | the caster's cast has no node on the unit yet (the round is open) | the caster holds the tell and ends the node once it is made |
+/// | a round of the cast is open with the creature answered | the strike rule files it first (`strike.pushed_off`): the node is never made (`PushedBeforeClose`) |
 /// | the caster holds none of the casts, or a node of another life | it changes nothing |
 /// | the same cast is told twice | the second finds no node and changes nothing |
 /// | no reply is awaited | no deadline: the creature sends and goes on |
+/// | the caster's unit left or ended | the map drops the tell (a unit of this run); the creature already dropped the entry |
 pub type Pushed {
   Pushed(unit_id: Int, life: Int, cast_ids: List(Int))
 }
@@ -295,7 +320,9 @@ pub type Outcome {
   /// when none), which the striker's connection shows as a ModifyInterruptArmor line.
   /// `gates_passed` is the effect ids of the strike's `gates` the unit passed (`[]` when
   /// it has none): the blows and states of a gated row that is not listed are in none of the
-  /// rest.
+  /// rest. `stack` is the ledger's answer when the strike carried a stack (`None` when it
+  /// carried none); a strike that carried only a stack answers `Landed` with no description
+  /// (`StackTell`).
   Landed(
     descriptions: List(Description),
     controls: List(ControlLanded),
@@ -307,7 +334,7 @@ pub type Outcome {
   /// strike that had blows: it keeps its health, the states it took of the strike's
   /// `controls` still land, and the striker's connection shows the immunity
   /// (`opcode.0x247.immunity`). Its states can still wear down the creature's interrupt armor, so
-  /// it carries `armor_removed` and `gates_passed` as `Landed` does.
+  /// it carries `armor_removed`, `gates_passed` and `stack` as `Landed` does.
   Immune(
     controls: List(ControlLanded),
     armor_removed: Int,

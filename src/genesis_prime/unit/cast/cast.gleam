@@ -2654,12 +2654,13 @@ fn resource_triggers(
 /// A creature's ledger replaced casts of this caster (`strike_tell.Pushed`): the node each named
 /// cast holds on the creature of that life ends with 0x811, and the crowd-control states the node
 /// held end with it (`cast_control.creature_controls_ended`), as a push off by the caster's own
-/// stack did. A cast with no node on the unit yet (its round is open) holds the push and ends
-/// the node when it is made; a cast the caster no longer holds, one with a node of another life
-/// and a second push of one cast change nothing.
+/// stack did, through the removal `cast_proc.pushed_off_removed` that push shares. A cast with no
+/// node on the unit yet changes nothing here: the strike rule filed the push in its open round
+/// first (genesis_prime/unit/spell/strike `pushed_off`), so the node is never made. A cast the
+/// caster no longer holds, one with a node of another life and a second push of one cast change
+/// nothing.
 pub fn pushed_off(
   cast _cast: State,
-  caster _caster: Caster,
   now _now: Now,
   pushed _pushed: strike_tell.Pushed,
 ) -> #(State, List(Effect)) {
@@ -4263,7 +4264,12 @@ fn fire(
 /// that refused or never answered has none, so a gated row applies on it never. A row with no
 /// gate is unaffected. `heal_rolls` are the fractions of the critical rolls of the go's
 /// heals on the caster (`cast_heal.heal_rolls_needed`), one for each such row in the order of
-/// its rows; a heal with no roll left is a plain heal.
+/// its rows; a heal with no roll left is a plain heal. `node_left_out` is, by unit id, why a struck
+/// creature's node is not made (genesis_prime/unit/spell/strike `Went`): the go lists the unit with
+/// its blows and the states it took and makes no node there (no view, no modifier), a unit left
+/// with no effect info is left out of the go whole (a node with none still makes a buff,
+/// `opcode.0x7f4.first_start`), and each `StackRefused` result is written as a 0x7fc after the
+/// go's 0x7fd (`opcode.0x7fc.timing`).
 pub fn went(
   cast cast: State,
   caster caster: Caster,
@@ -4273,6 +4279,7 @@ pub fn went(
   spell asked_spell: Result(Spell, Nil),
   struck struck: List(Struck),
   gates_passed gates_passed: Dict(Int, List(Int)),
+  node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
   poses poses: Dict(Int, area.Pose),
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
@@ -4280,6 +4287,11 @@ pub fn went(
   heal_rolls heal_rolls: List(Float),
   fired asked_fired: Bool,
 ) -> #(State, List(Effect)) {
+  // Stub: the step that builds the creature's ledger lists the units whose node is left out.
+  case dict.is_empty(node_left_out) {
+    True -> Nil
+    False -> panic as "a go with a node left out is not built"
+  }
   let lands = cast_proc.go_lands_spell(cast:, cast_id:)
   let fired = cast_proc.cast_fired(cast:, cast_id:, removed: asked_fired)
   let own =

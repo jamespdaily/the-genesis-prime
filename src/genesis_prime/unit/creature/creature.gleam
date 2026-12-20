@@ -68,10 +68,22 @@
 ////                                    walking home: Relay(c0, Struck(Refused(Returning)))
 ////
 //// caster's connection c0, a Strike with a stack (`strike_tell.StackTell`: the cast gives the creature a node of a stack group)
-////                         alive: ledger.lodge(c0, stack) ─▶ Answered(Landed | Immune, stack: Lodged | Declined(148 | 149))
+////                         alive, with a stack and nothing else (no blows, states or gates): only lodged, a guess of this server
+////                                    ledger.lodge(c0, stack) ─▶ Answered(Landed(descriptions: [], stack: Lodged | Declined(148 | 149)))
+////                                    no deflect roll, no hit rule, no fight input, no health or shield news
+////                         alive, with a stack and blows, states or gates: the order of the steps
+////                                    1. the gates are checked (as above)
+////                                    2. the hit rule: the blows land whatever the verdict (a guess of this server: a refused
+////                                       cast's blows still land)
+////                                    3. ledger.lodge(c0, stack): `Lodged` or `Declined(148 | 149)`, before the states
+////                                    4. controls_after: the states land only when the verdict is `Lodged`; a `Declined`
+////                                       cast answers `controls: []` and applies no state (the caster never makes the node,
+////                                       and no `ControlsEnd` would come)
+////                                    Answered(Landed | Immune, stack: Lodged | Declined(148 | 149))
 ////                                    Lodged and a cast replaced: Relay(its caster, PushedOff(Pushed)), after the answer, once for each caster
-////                                    Declined: nothing lodged, nobody told, the caster leaves the creature out of its go
-////                         dead, despawned, walking home: Refused, nothing lodged
+////                                    Declined: nothing lodged, nobody told; the caster lists the creature with its blows and no node
+////                         dead, despawned, walking home: Refused, nothing lodged (a strike that carries only a stack and is refused
+////                                    leaves the unit in the go as a unit no strike is told to is today)
 ////                         deflected: nothing lodged
 //// Approached(c, unit, place, seq), Withdrew(c), PlayerDied(c) from the map,
 //// TargetMoved(c, place, seq), StrikeAnswered(answered) from a connection,
@@ -123,8 +135,9 @@
 ////                         views[cast id] = (c0, view), in place of that cast's earlier view
 ////                                    no news: the viewers have the 0x7f4 from the caster's broadcast
 //// CastViewEnds(c0, cast_id)
-////                         held by c0 ─▶ dropped, with its ledger entry
-////                         else nothing
+////                         held by c0 ─▶ view dropped
+////                         the ledger entry of c0's cast dropped, with a view or without (the caster tells it
+////                                    for a creature its round left out at the deadline, which holds none)
 //// caster's connection c0, its cast no longer holds a node on the creature (a push off by the stack rule)
 //// ControlsEnd(c0, cast_id)
 ////                         each state c0's cast landed ─▶ dropped, its timer cancelled,

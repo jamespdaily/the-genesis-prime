@@ -108,6 +108,7 @@ fn selection(
     players: [],
     acts_on_each_unit: False,
     heals: [],
+    stacks: [],
   )
 }
 
@@ -330,6 +331,7 @@ pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_a
         players: [],
         acts_on_each_unit: False,
         heals: [],
+        stacks: [],
       ),
       attacker: Attacker(..strike_support.attacker(), stats: novice),
       formulas: rating_support.formulas(),
@@ -914,6 +916,7 @@ pub fn health_news_of_a_unit_of_an_open_round_is_held_until_the_rounds_go_test()
         strike.Released(unit_id:, ..) -> "released " <> unit_label(unit_id)
         strike.CancelTimer(..) -> "cancel"
         strike.TellStrike(..)
+        | strike.TellViewEnds(..)
         | strike.TellPlayerStrike(..)
         | strike.StartTimer(..)
         | strike.Log(..) -> "other"
@@ -972,6 +975,7 @@ fn effect_label(effect: Effect) -> String {
     strike.CancelTimer(..) -> "cancel"
     strike.StartTimer(..) -> "start"
     strike.TellStrike(..) -> "tell"
+    strike.TellViewEnds(..) -> "view ends"
     strike.TellPlayerStrike(..) -> "player tell"
     strike.Log(..) -> "log"
   }
@@ -1014,6 +1018,7 @@ pub fn the_news_held_for_a_unit_is_dropped_when_the_unit_is_forgotten_test() -> 
       case effect {
         strike.Released(unit_id:, ..) -> Ok(unit_id)
         strike.TellStrike(..)
+        | strike.TellViewEnds(..)
         | strike.TellPlayerStrike(..)
         | strike.StartTimer(..)
         | strike.CancelTimer(..)
@@ -2365,6 +2370,7 @@ fn offence_of_player(
         players: [],
         acts_on_each_unit: False,
         heals: [],
+        stacks: [],
       ),
       attacker: Attacker(
         ..strike_support.attacker(),

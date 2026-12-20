@@ -158,6 +158,7 @@ pub fn creature_facing(
 /// What one effect of a strike is.
 pub type Kind {
   CreatureTold
+  ViewEndTold
   PlayerTold
   TimerStarted
   TimerCancelled
@@ -172,6 +173,7 @@ pub type Kind {
 pub fn kind_of(effect effect: strike.Effect) -> Kind {
   case effect {
     strike.TellStrike(..) -> CreatureTold
+    strike.TellViewEnds(..) -> ViewEndTold
     strike.TellPlayerStrike(..) -> PlayerTold
     strike.StartTimer(..) -> TimerStarted
     strike.CancelTimer(..) -> TimerCancelled
@@ -240,7 +242,7 @@ pub fn rounds_closed(
   #(cast_state.GoAsked, List(cast_state.Struck), dict.Dict(Int, List(Int))),
 ) {
   list.map(only(effects:, kinds: [RoundClosed]), fn(effect) {
-    let assert strike.Went(asked:, struck:, gates_passed:) = effect
+    let assert strike.Went(asked:, struck:, gates_passed:, ..) = effect
       as "only the closed rounds were kept"
     #(asked, struck, gates_passed)
   })

@@ -1405,14 +1405,25 @@ fn pushed_by(
       stack: live.spell.stack,
       unit_id: node.unit_id,
     )
+  let #(cast, more) = pushed_off_removed(cast:, holds:, removals:, now_ms:)
+  #(cast, list.append(effects, more))
+}
+
+/// The removals of a push off carried out on the casts: each node or stack that goes ends as
+/// `apply_removals` writes it, then the crowd-control states a removed node held on a creature
+/// end with it (`cast_control.creature_controls_ended`). The push of a caster's own stack
+/// (`pushed_by`) and the push a creature's ledger tells (genesis_prime/unit/cast/cast
+/// `pushed_off`) both end a node through this one function.
+pub fn pushed_off_removed(
+  cast cast: State,
+  holds holds: List(lasting.Hold),
+  removals removals: List(lasting.Removal),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
   let #(cast, more) = apply_removals(cast:, removals:, now_ms:)
   #(
     cast,
-    list.flatten([
-      effects,
-      more,
-      cast_control.creature_controls_ended(holds:, removals:),
-    ]),
+    list.append(more, cast_control.creature_controls_ended(holds:, removals:)),
   )
 }
 

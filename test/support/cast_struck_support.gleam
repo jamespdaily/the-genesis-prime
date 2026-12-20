@@ -109,6 +109,7 @@ pub fn selection_of(
     players: [],
     acts_on_each_unit: False,
     heals: [],
+    stacks: [],
   )
 }
 

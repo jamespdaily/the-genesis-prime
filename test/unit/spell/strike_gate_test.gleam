@@ -165,6 +165,7 @@ fn selection(
     players: [],
     acts_on_each_unit: False,
     heals: [],
+    stacks: [],
   )
 }
 

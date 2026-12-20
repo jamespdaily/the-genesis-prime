@@ -2110,6 +2110,7 @@ fn first_go_answered(
     gates_passed: dict.new(),
     fired: False,
     heal_rolls: [],
+    node_left_out: dict.new(),
   )
 }
 

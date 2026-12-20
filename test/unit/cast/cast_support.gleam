@@ -1921,6 +1921,7 @@ pub fn went_of_spell(
     rolls: [],
     heal_rolls: [],
     gates_passed: dict.new(),
+    node_left_out: dict.new(),
     fired:,
   )
 }
@@ -2097,6 +2098,7 @@ pub fn answered_finding(
             rolls:,
             heal_rolls:,
             gates_passed: dict.new(),
+            node_left_out: dict.new(),
             fired: asked.fired,
           )
           |> then_procs_known(caster:, at: ms, poses:, units:, drawn: None)

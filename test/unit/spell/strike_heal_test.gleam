@@ -1253,6 +1253,7 @@ fn selection_of(
     players: [ally(unit_id: 9)],
     acts_on_each_unit: False,
     heals:,
+    stacks: [],
   )
 }
 
@@ -1585,6 +1586,7 @@ fn closed_with(struck struck: List(cast_state.Struck)) -> List(Effect) {
       asked: go(primary_target: 9, spell4_id: mind_over_body),
       struck:,
       gates_passed: dict.new(),
+      node_left_out: dict.new(),
     ),
   ]
 }
@@ -1745,6 +1747,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [creature_hit()],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
             ),
           ],
         ],
@@ -1763,6 +1766,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
             ),
           ],
         ],
@@ -1786,6 +1790,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
             ),
           ],
           [],
