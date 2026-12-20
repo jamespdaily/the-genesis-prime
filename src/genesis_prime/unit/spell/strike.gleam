@@ -191,9 +191,11 @@ import genesis_prime/shared/combat/strike_tell.{
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_area.{type Areas}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
+import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties.{type Properties}
 import genesis_prime/unit/cast/gate as cast_gate
@@ -497,12 +499,14 @@ pub fn select(
             False -> []
           },
         )
-      Selection(
-        asked:,
-        units: list.filter_map(with_primary, fn(unit_id) {
+      let units =
+        list.filter_map(with_primary, fn(unit_id) {
           shown.life_of(picture:, unit_id:)
           |> result.map(fn(life) { Aimed(unit_id:, life:) })
-        }),
+        })
+      Selection(
+        asked:,
+        units:,
         area: from_area,
         blows: phase.damage,
         ticking: phase.ticking,
@@ -513,12 +517,98 @@ pub fn select(
           [] -> []
           [_, ..] -> phase.heals
         },
-        // The stacks of the nodes the phase gives are not built yet: no unit is told one.
-        stacks: [],
+        stacks: stacks_of(
+          spell: spell_area_found.spell,
+          nodes: phase.nodes,
+          units: list.map(units, fn(aimed) { aimed.unit_id }),
+          from_area:,
+          asked:,
+          now_ms:,
+        ),
         acts_on_each_unit: phase.acts_on_each_unit,
       )
     }
   }
+}
+
+/// The stack each selected unit is told: the go's cast, with the end of the longest-lived
+/// node row that reaches the unit (a row aimed at the area reaches the units the area
+/// selected, one aimed at the primary target reaches it). A cast counts from the go's
+/// time: the go does not carry the cast's start, so `started_ms` is a guess that orders
+/// two casts of one go's time as the ledger orders any two. A row gated on the caster is
+/// counted here as it is not read yet. A unit no node reaches, or whose rows have no life,
+/// is told nothing.
+fn stacks_of(
+  spell spell: spell_plan.Spell,
+  nodes nodes: List(spell_area.StackNode),
+  units units: List(Int),
+  from_area from_area: List(Int),
+  asked asked: GoAsked,
+  now_ms now_ms: Int,
+) -> List(#(Int, strike_tell.StackTell)) {
+  let aura_ends_ms = spell_plan.aura_ends_ms(spell:, started_ms: now_ms)
+  list.filter_map(units, fn(unit_id) {
+    let reaching =
+      list.filter(nodes, fn(node) {
+        {
+          spell_plan.reaches_area(aim: node.aim)
+          && list.contains(from_area, unit_id)
+        }
+        || {
+          spell_plan.reaches_primary_target(aim: node.aim)
+          && unit_id == asked.primary_target
+        }
+      })
+    let ended =
+      list.filter_map(reaching, fn(node) {
+        case
+          lasting.row_life(
+            row: node.row,
+            longer_of_delay_and_duration: spell.longer_of_delay_and_duration,
+            aura_ends_ms:,
+            go_ms: now_ms,
+          )
+        {
+          lasting.NoLife -> Error(Nil)
+          lasting.EndsAt(ms:) -> Ok(#(node.effect_id, unit_casts.EndsAt(ms:)))
+          lasting.UntilRemoved -> Ok(#(node.effect_id, unit_casts.UntilRemoved))
+        }
+      })
+    let latest = fn(
+      held: #(Int, unit_casts.EffectEnd),
+      next: #(Int, unit_casts.EffectEnd),
+    ) {
+      case held.1, next.1 {
+        unit_casts.UntilRemoved, _ -> held
+        _, unit_casts.UntilRemoved -> next
+        unit_casts.EndsAt(ms: held_ms), unit_casts.EndsAt(ms: next_ms) ->
+          case next_ms > held_ms {
+            True -> next
+            False -> held
+          }
+      }
+    }
+    case ended {
+      [] -> Error(Nil)
+      [first, ..rest] -> {
+        let #(effect_id, ends) = list.fold(rest, first, latest)
+        Ok(#(
+          unit_id,
+          strike_tell.StackTell(
+            cast: lasting.StackedCast(
+              cast_id: asked.cast_id,
+              spell4_id: asked.spell4_id,
+              stack: spell.stack,
+              started_ms: now_ms,
+            ),
+            outlives_caster: spell.outlives_caster,
+            ends:,
+            effect_id:,
+          ),
+        ))
+      }
+    }
+  })
 }
 
 /// The players a go tells its heal rows to or starts a child on, with the player the cast
@@ -870,12 +960,19 @@ pub fn begin(
           [unstruck(unit_id:, life: aimed.life), ..places],
           tells,
         )
-        // A stack alone: the creature is told a strike that is only lodged (`StackTell`), which
-        // reads no rolls (`entropy_needed` still counts bytes for it once any unit has another row).
-        [], [], [], [], Ok(_) ->
-          panic as "a strike that carries only a stack is not built"
-        _, _, _, _, _ ->
-          case rolls_at(entropy:, index:) {
+        // A stack alone is told as a strike with neutral rolls, since a creature that lodges
+        // only a cast reads none and `entropy_needed` counts no bytes for it.
+        _, _, _, _, _ -> {
+          let alone = case blows, ticking, controls, unit_gates, stack {
+            [], [], [], [], Ok(_) -> True
+            _, _, _, _, _ -> False
+          }
+          case
+            case alone {
+              True -> Ok(no_rolls)
+              False -> rolls_at(entropy:, index:)
+            }
+          {
             Ok(rolls) -> #(
               [
                 Waiting(
@@ -883,9 +980,10 @@ pub fn begin(
                   awaits: AwaitedCreature(
                     life: aimed.life,
                     ticking:,
-                    stack: case stack {
-                      Ok(_) -> StackWithStrike
-                      Error(Nil) -> NoStack
+                    stack: case stack, alone {
+                      Ok(_), True -> StackAlone
+                      Ok(_), False -> StackWithStrike
+                      Error(Nil), _ -> NoStack
                     },
                   ),
                 ),
@@ -917,6 +1015,7 @@ pub fn begin(
               ..tells
             ])
           }
+        }
       }
     })
   let #(player_places, player_tells) =
@@ -1395,7 +1494,11 @@ pub fn begin_tick(
         Ok(rolls) -> #(
           Waiting(
             unit_id: asked.unit_id,
-            awaits: AwaitedCreature(life: asked.life, ticking: [], stack: NoStack),
+            awaits: AwaitedCreature(
+              life: asked.life,
+              ticking: [],
+              stack: NoStack,
+            ),
           ),
           [
             TellStrike(
@@ -1413,7 +1516,9 @@ pub fn begin_tick(
             ),
           ],
         )
-        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id, lodging_life: None), [no_seed_bytes])
+        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id, lodging_life: None), [
+          no_seed_bytes,
+        ])
       }
     cast_state.TellHeal(vital:, formula:, passed_in:) ->
       case dict.get(attacker.players_in_sight, asked.unit_id) {
@@ -1616,6 +1721,9 @@ fn offence_of(
     ),
   )
 }
+
+/// The rolls of a strike that is only a stack: none triggers, as a roll of 1.0 never does.
+const no_rolls = hit.Rolls(crit: 1.0, deflect: 1.0, glance: 1.0)
 
 fn rolls_at(
   entropy entropy: BitArray,
@@ -1881,9 +1989,14 @@ pub fn timer_fired(
             ..round,
             places: list.map(round.places, fn(place) {
               case place {
-                Waiting(awaits: AwaitedCreature(stack: StackWithStrike, ..), ..)
-                | Waiting(awaits: AwaitedCreature(stack: StackAlone, ..), ..) ->
-                  panic as "a creature told a stack that is left out at the deadline is not built"
+                Waiting(
+                  unit_id:,
+                  awaits: AwaitedCreature(life:, stack: StackWithStrike, ..),
+                )
+                | Waiting(
+                    unit_id:,
+                    awaits: AwaitedCreature(life:, stack: StackAlone, ..),
+                  ) -> LeftOut(unit_id:, lodging_life: Some(life))
                 Waiting(unit_id:, ..) -> LeftOut(unit_id:, lodging_life: None)
                 Answered(..) | LeftOut(..) -> place
               }
@@ -1948,12 +2061,42 @@ pub fn forget(strike strike: State, unit_id unit_id: Int) -> State {
 /// (`cast.pushed_off`), since an earlier go of the same cast may have made a node that the
 /// creature's one entry for the cast covered. A cast with no open round, a unit in another life
 /// and a place that is not answered change nothing.
-pub fn pushed_off(
-  strike _strike: State,
-  pushed _pushed: Pushed,
-) -> State {
-  // Stub: the step that builds the creature's ledger fills it.
-  panic as "a push off is not filed in the open rounds yet"
+pub fn pushed_off(strike strike: State, pushed pushed: Pushed) -> State {
+  State(
+    ..strike,
+    rounds: list.map(strike.rounds, fn(round) {
+      case list.contains(pushed.cast_ids, cast_id_of(round.asked)) {
+        False -> round
+        True ->
+          Round(
+            ..round,
+            places: list.map(round.places, fn(place) {
+              case place {
+                Answered(struck:, lodged: True, gates_passed:, ..) ->
+                  case
+                    unit_of(struck) == pushed.unit_id
+                    && cast_gate.creature_hit(
+                      struck: [struck],
+                      unit_id: pushed.unit_id,
+                    )
+                    == Ok(pushed.life)
+                  {
+                    True ->
+                      Answered(
+                        struck:,
+                        gates_passed:,
+                        node_left_out: Some(strike_tell.PushedBeforeClose),
+                        lodged: False,
+                      )
+                    False -> place
+                  }
+                Answered(lodged: False, ..) | Waiting(..) | LeftOut(..) -> place
+              }
+            }),
+          )
+      }
+    }),
+  )
 }
 
 /// Holds a news of a unit of an open round until the round's go is written.

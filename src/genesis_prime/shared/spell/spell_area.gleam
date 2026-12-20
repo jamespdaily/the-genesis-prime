@@ -59,6 +59,7 @@ import genesis_prime/shared/combat/area.{
 }
 import genesis_prime/shared/combat/damage.{type Formula}
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Aim, type Spell, type Start}
 import genesis_prime/shared/spell/spend
@@ -174,7 +175,18 @@ pub type PhaseStrike {
     /// Whether the phase arms a periodic Proxy aimed at the area, which finds the units
     /// inside the area at each of its ticks and strikes nobody at the go.
     ticks_on_area: Bool,
+    /// The rows of the phase that give a unit past the caster a node, for a spell in a stack
+    /// group: a lasting row or a crowd-control state with a life. A phase with one selects
+    /// the units its aim names, whatever else it strikes, so a buff with no blow still
+    /// reaches the creature's ledger.
+    nodes: List(StackNode),
   )
+}
+
+/// A row that gives the units it reaches a node, which a stack group counts: its
+/// Spell4Effects id, its aim and the columns that give it a life.
+pub type StackNode {
+  StackNode(effect_id: Int, aim: Aim, row: lasting.LastingRow)
 }
 
 /// A spell's area: its row, the hit shapes of its telegraphs and the effects its
@@ -1466,8 +1478,55 @@ fn phase_of(
       spent:,
       as_kind: spell_plan.as_proxy,
     )
+  // A cast of a spell in no stack group is never counted by a creature, so its rows are no
+  // stack node.
+  let nodes = case spell.spell.stack.group_id {
+    0 -> []
+    _ ->
+      list.append(
+        list.filter_map(
+          spell_plan.in_phase(
+            spell: spell.spell,
+            phase:,
+            spent:,
+            as_kind: spell_plan.as_lasting,
+          ),
+          fn(row) {
+            case
+              lasting.has_life(row: row.row)
+              && spell_plan.reaches_past_caster(aim: row.aim)
+            {
+              True ->
+                Ok(StackNode(
+                  effect_id: row.effect_id.value,
+                  aim: row.aim,
+                  row: row.row,
+                ))
+              False -> Error(Nil)
+            }
+          },
+        ),
+        list.filter_map(controls, fn(control) {
+          let row =
+            lasting.LastingRow(
+              delay_ms: control.row.delay_ms,
+              lasts: control.row.lasts,
+            )
+          case lasting.has_life(row:) {
+            True ->
+              Ok(StackNode(
+                effect_id: control.effect_id.value,
+                aim: control.aim,
+                row:,
+              ))
+            False -> Error(Nil)
+          }
+        }),
+      )
+  }
   let strikes_without_changes = fn(reaches: fn(Aim) -> Bool) {
-    list.any(firing, fn(effect) { reaches(effect.aim) })
+    list.any(nodes, fn(node) { reaches(node.aim) })
+    || list.any(firing, fn(effect) { reaches(effect.aim) })
     || list.any(gates, fn(gate) { reaches(gate.aim) })
     || list.any(throws, reaches)
     || list.any(despawns, reaches)
@@ -1544,6 +1603,7 @@ fn phase_of(
     ticks_on_area: list.any(proxies, fn(proxy) {
       starts_on_each_unit(proxy:) && option.is_some(proxy.period)
     }),
+    nodes:,
   )
 }
 
