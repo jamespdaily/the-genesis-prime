@@ -11,12 +11,13 @@ import genesis_prime/platform/recording/writer.{
 import genesis_prime/platform/seed.{type Seed}
 import gleam/bit_array
 import gleam/crypto
-import gleam/erlang/process.{type Name}
+import gleam/erlang/process.{type Name, type Pid}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import simplifile
+import tools/open_wait
 
 /// A new folder under `build/` that no other test uses, made empty.
 pub fn new_folder() -> String {
@@ -28,18 +29,57 @@ pub fn new_folder() -> String {
   folder
 }
 
-/// Runs `body` with a new folder under `build/`, and removes the folder after.
-/// A test that fails an assertion ends its process before the removal, so a
-/// guardian process that monitors the caller removes the folder when the
-/// caller ends for any reason. What can remain is a folder of a test whose node
-/// was killed, with the guardian, and a `gleam` or other operating system
-/// process the test started, which goes on writing into it.
+/// Runs `body` with a new folder under `build/`, and removes the folder after the processes
+/// registered with `writes_into` have ended. A test that fails an assertion ends its process
+/// before the removal, so a guardian process that monitors the caller removes the folder, after
+/// the writers, when the caller ends for any reason. What can remain is a folder of a test
+/// whose node was killed, with the guardian, and a `gleam` or other operating system process
+/// the test started and did not register, which goes on writing into it.
 pub fn in_folder(body: fn(String) -> a) -> a {
   let folder = new_folder()
   remove_when_owner_ends(folder)
   let result = body(folder)
-  let assert Ok(Nil) = simplifile.delete(folder) as "the folder was removed"
+  let assert Ok(Nil) = remove_after_writers(folder) as "the folder was removed"
   result
+}
+
+/// Tells the folder that `writer` writes into it: the folder is removed only after `writer` has
+/// ended, so an end of the body that leaves `writer` running does not meet its next write. A
+/// supervisor stands for its children, which it ends before it ends itself.
+pub fn writes_into(folder folder: String, writer writer: Pid) -> Nil {
+  add_writer(folder, writer)
+}
+
+// The three externals below keep the registry in an ETS table that outlives every test process,
+// since the folder's guardian reads it after the test that registered a writer has ended.
+// No Gleam package covers it: `gleam_stdlib` and `gleam_erlang` hold no ETS table.
+@external(erlang, "recording_support_ffi", "add_writer")
+fn add_writer(folder: String, writer: Pid) -> Nil
+
+@external(erlang, "recording_support_ffi", "writers_of")
+fn writers_of(folder: String) -> List(Pid)
+
+@external(erlang, "recording_support_ffi", "forget")
+fn forget(folder: String) -> Nil
+
+/// Waits until `pid` has ended, with no limit of its own (an end that never comes shows as the
+/// test's deadline, naming `what`).
+fn wait_for_end(pid: Pid, what: String) -> Nil {
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(process.monitor(pid), fn(down) { down })
+    |> open_wait.selected(what)
+  Nil
+}
+
+/// Waits until each process registered for `folder` has ended, and removes the folder.
+fn remove_after_writers(folder: String) -> Result(Nil, simplifile.FileError) {
+  list.each(writers_of(folder), wait_for_end(
+    _,
+    "the end of a writer into " <> folder,
+  ))
+  forget(folder)
+  simplifile.delete(folder)
 }
 
 /// Starts the guardian that removes `folder` once the calling process has
@@ -49,13 +89,8 @@ fn remove_when_owner_ends(folder: String) -> Nil {
   let owner = process.self()
   let _guardian =
     process.spawn_unlinked(fn() {
-      let _down =
-        process.new_selector()
-        |> process.select_specific_monitor(process.monitor(owner), fn(down) {
-          down
-        })
-        |> process.selector_receive_forever
-      let _removed = simplifile.delete(folder)
+      wait_for_end(owner, "the end of the test that owns " <> folder)
+      let _removed = remove_after_writers(folder)
       Nil
     })
   Nil
