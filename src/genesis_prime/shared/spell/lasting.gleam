@@ -562,10 +562,8 @@ fn is_capped_group(stack: Stack) -> Bool {
 
 /// The casts a new cast leaves beside it: the cap less one for a capped group, else none.
 fn room_of(stack: Stack) -> Int {
-  case is_capped_group(stack) {
-    True -> stack.cap - 1
-    False -> 0
-  }
+  use <- bool.guard(when: !is_capped_group(stack), return: 0)
+  stack.cap - 1
 }
 
 /// Whether `cast` is of the set the new cast competes with: the same group for a capped
