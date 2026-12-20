@@ -1578,6 +1578,15 @@ fn shield_row() -> spell_area.InstantHeal {
   )
 }
 
+/// A second health row of the same go: the real one with another id and a flat formula of 50.
+fn second_row() -> spell_area.InstantHeal {
+  spell_area.InstantHeal(
+    ..health_row(),
+    effect_id: Spell4EffectsId(62_020),
+    formula: damage.Formula(multiplier: 1.0, base: 50.0, parameters: []),
+  )
+}
+
 /// A row as the connection tells it: the row `index` of the go (id 62019 + index).
 fn told_row(
   index index: Int,
@@ -1740,24 +1749,19 @@ pub fn a_heal_told_to_a_player_ignores_any_deflect_test() -> Nil {
     as "a roll of 0.2 meets the chance 0.25 whole"
 }
 
-pub fn a_shield_heal_told_to_a_player_can_be_critical_test() -> Nil {
+pub fn a_shield_heal_told_to_a_player_takes_no_critical_roll_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A marked guess: no client code is traced for a shield heal's critical, and it rolls
-  // as a health heal does (the caster's own shield heals do too, `cast_heal`): 50 x 1.5 =
-  // 75.
+  // A marked guess: no client code is traced for a shield heal's critical, and bezgelor's
+  // heal formula for a shield heal has none, so a shield row draws no word and is plain.
   let selection = selection_of(units: [], heals: [shield_row()])
   let attacker = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
+  assert strike.entropy_needed(
+      selection:,
+      caster: strike_support.caster_unit_id,
+    )
+    == 0
+    as "a shield row draws no seed word"
   assert told_to_the_ally(selection:, attacker:, words: [below_a_quarter])
-    == [
-      strike_tell.HealTell(
-        effect_id: Spell4EffectsId(62_020),
-        vital: effect_kind.Shield,
-        amount: 75,
-        critical: True,
-      ),
-    ]
-    as "a shield row whose roll is below the chance is critical: 75"
-  assert told_to_the_ally(selection:, attacker:, words: [a_quarter])
     == [
       strike_tell.HealTell(
         effect_id: Spell4EffectsId(62_020),
@@ -1766,36 +1770,62 @@ pub fn a_shield_heal_told_to_a_player_can_be_critical_test() -> Nil {
         critical: False,
       ),
     ]
-    as "a roll equal to the chance is a plain 50"
+    as "a shield row is a plain 50 even when a word below the chance is in the seed"
+  assert strike.tick_entropy_needed(
+      asked: cast_state.TickAsked(
+        ..heal_tick_asked(effect_id: 80_077, tick: 1, unit_id: 9),
+        what: cast_state.TellHeal(
+          vital: effect_kind.Shield,
+          formula: damage.Formula(multiplier: 1.0, base: 50.0, parameters: []),
+          passed_in: None,
+        ),
+      ),
+    )
+    == 0
+    as "a shield heal tick draws no seed word either"
 }
 
 pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
   use <- owned_test.run(60_000)
-  let selection = selection_of(units: [], heals: [health_row(), shield_row()])
   let attacker = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
+  // A health row and a shield row: only the health row takes a word.
+  let mixed = selection_of(units: [], heals: [health_row(), shield_row()])
+  assert strike.entropy_needed(
+      selection: mixed,
+      caster: strike_support.caster_unit_id,
+    )
+    == 4
+    as "one 4-byte word for the health row, none for the shield row"
+  let shield =
+    strike_tell.HealTell(
+      effect_id: Spell4EffectsId(62_020),
+      vital: effect_kind.Shield,
+      amount: 50,
+      critical: False,
+    )
+  assert told_to_the_ally(selection: mixed, attacker:, words: [below_a_quarter])
+    == [
+      told_row(index: 0, vital: effect_kind.Health, amount: 182, critical: True),
+      shield,
+    ]
+    as "the health row is critical and the shield row stays plain"
+  // Two health rows: the word of the first is the first word, of the second the second.
+  let selection = selection_of(units: [], heals: [health_row(), second_row()])
   assert strike.entropy_needed(
       selection:,
       caster: strike_support.caster_unit_id,
     )
     == 8
     as "one 4-byte word for each of the two rows"
-  let shield = fn(amount, critical) {
-    strike_tell.HealTell(
-      effect_id: Spell4EffectsId(62_020),
-      vital: effect_kind.Shield,
-      amount:,
-      critical:,
-    )
-  }
   assert told_to_the_ally(selection:, attacker:, words: [
       below_a_quarter,
       strike_support.missing_word,
     ])
     == [
       told_row(index: 0, vital: effect_kind.Health, amount: 182, critical: True),
-      shield(50, False),
+      told_row(index: 1, vital: effect_kind.Health, amount: 50, critical: False),
     ]
-    as "the first word is the first row's, the second the second's: the health row is critical and the shield row plain"
+    as "the first word is the first row's, the second the second's"
   assert told_to_the_ally(selection:, attacker:, words: [
       strike_support.missing_word,
       below_a_quarter,
@@ -1807,7 +1837,7 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
         amount: 121,
         critical: False,
       ),
-      shield(75, True),
+      told_row(index: 1, vital: effect_kind.Health, amount: 75, critical: True),
     ]
     as "the words swapped: the rows swap"
   // Two rows and two players: the word of a row and a player is at
@@ -1820,7 +1850,7 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
     Selection(
       ..selection_of(units: [], heals: [
         area(health_row()),
-        area(shield_row()),
+        area(second_row()),
       ]),
       players: [ally(unit_id: 9), ally(unit_id: 12)],
       area: [9, 12],
@@ -1849,7 +1879,12 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
             amount: 121,
             critical: False,
           ),
-          shield(75, True),
+          told_row(
+            index: 1,
+            vital: effect_kind.Health,
+            amount: 75,
+            critical: True,
+          ),
         ]),
       ),
       ToldPlayer(
@@ -1861,7 +1896,12 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
             amount: 182,
             critical: True,
           ),
-          shield(50, False),
+          told_row(
+            index: 1,
+            vital: effect_kind.Health,
+            amount: 50,
+            critical: False,
+          ),
         ]),
       ),
       Started(after_ms: 1000),

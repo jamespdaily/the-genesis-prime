@@ -393,7 +393,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A heal of an activate cast takes no critical roll, so it is a plain heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, the shield heal included, and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced.",
+      missing: "A heal of an activate cast takes no critical roll, so it is a plain heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced.",
     ),
     gap.Entry(
       area: "Casting",

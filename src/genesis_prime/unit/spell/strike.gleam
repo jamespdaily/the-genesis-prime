@@ -23,7 +23,7 @@
 ////   a heal aimed at the primary target when it is a player in sight, or at the allies a friendly
 ////   area selected (caster's connection C, healed T); an ally selected only to start a child on
 ////   (a Proxy at the area) is answered at once as a hit, with nothing told:
-////     C rolls each row's critical from its word (`heal_tell`, `hit.heal_rolled`): critical when
+////     C rolls each health row's critical from its word (`heal_tell`, `hit.heal_rolled`): critical when
 ////       the roll is below C's chance, the amount the severity times as much, before T's multipliers
 ////     TellPlayerStrike(T, PlayerStrike(key, C, stay, outgoing, heals: amount, critical)) ──▶ T applies
 ////       outgoing x incoming multipliers and the split to each row (`player_life.heals_taken`), answers
@@ -723,7 +723,8 @@ pub fn entropy_needed(
 }
 
 /// The seed bytes of the critical rolls of the heal rows a go tells players: one 4-byte word
-/// (`prerequisite.roll_bytes`) for each heal row and each selected player but the caster
+/// (`prerequisite.roll_bytes`) for each heal row that takes a roll (`takes_critical_roll`: not a
+/// shield heal) and each selected player but the caster
 /// (`HealSlots`), whether or not the row reaches the player (a bound, as the throws' is).
 /// The caster takes none: the rows that reach it are its own heals, which the cast rule
 /// rolls from its own draw (`cast_heal.heal_rolls_needed`) and the strike tells nothing.
@@ -760,7 +761,12 @@ fn heal_slots_of(
       + list.length(throws.rows)
       * throws.units
       * forced_move.draw_bytes,
-    rows: list.map(selection.heals, fn(row) { row.effect_id }),
+    rows: list.filter_map(selection.heals, fn(row) {
+      case takes_critical_roll(vital: row.vital) {
+        True -> Ok(row.effect_id)
+        False -> Error(Nil)
+      }
+    }),
     players: list.filter_map(selection.players, fn(address) {
       case address.unit_id == caster {
         True -> Error(Nil)
@@ -770,24 +776,40 @@ fn heal_slots_of(
   )
 }
 
-/// The critical roll of the heal row `effect_id` told to the player `unit_id` at a go: the
-/// fraction of 2^32 the word at the row's and the player's slot gives
-/// (`HealSlots`). The connection draws `entropy_needed` bytes, so a seed without the slot,
-/// a row the go does not hold or a player it does not tell is a fault of its caller and
-/// ends the strike's process, as for a throw (`throw_of`).
+/// The critical roll of the heal row `effect_id` of the vital `vital` told to the player
+/// `unit_id` at a go: the fraction of 2^32 the word at the row's and the player's slot gives
+/// (`HealSlots`), none for a row that takes no roll (`takes_critical_roll`). The connection
+/// draws `entropy_needed` bytes, so a seed without the slot, a row the go does not hold or a
+/// player it does not tell is a fault of its caller and ends the strike's process, as for a
+/// throw (`throw_of`).
 fn heal_roll_of(
   selection selection: Selection,
   entropy entropy: BitArray,
   caster caster: Int,
   effect_id effect_id: Spell4EffectsId,
+  vital vital: effect_kind.Vital,
   unit_id unit_id: Int,
-) -> Float {
+) -> Option(Float) {
+  use <- bool.guard(!takes_critical_roll(vital:), None)
   let slots = heal_slots_of(selection:, caster:)
   let slot =
     position_in(slots.rows, effect_id)
     * list.length(slots.players)
     + position_in(slots.players, unit_id)
-  word_roll(entropy:, at: slots.first_byte + slot * prerequisite.roll_bytes)
+  Some(word_roll(
+    entropy:,
+    at: slots.first_byte + slot * prerequisite.roll_bytes,
+  ))
+}
+
+/// Whether a heal row told to a player takes a critical roll: a health heal does, a shield
+/// heal does not, so it is never critical and draws no seed word. A marked guess: the client's
+/// heal path is not traced, and bezgelor's heal formula for a shield heal has no critical.
+fn takes_critical_roll(vital vital: effect_kind.Vital) -> Bool {
+  case vital {
+    effect_kind.Health -> True
+    effect_kind.Shield -> False
+  }
 }
 
 /// The place of `wanted` among `items`; the length of `items` when it is not there.
@@ -795,10 +817,15 @@ fn position_in(items items: List(a), wanted wanted: a) -> Int {
   list.length(list.take_while(items, fn(item) { item != wanted }))
 }
 
-/// The critical roll of the heal row a tick tells its player: the fraction of 2^32 the
-/// tick's one word gives (`tick_entropy_needed`), the first of its seed bytes.
-fn tick_heal_roll(entropy entropy: BitArray) -> Float {
-  word_roll(entropy:, at: 0)
+/// The critical roll of the heal row of the vital `vital` a tick tells its player: the
+/// fraction of 2^32 the tick's one word gives (`tick_entropy_needed`), the first of its seed
+/// bytes; none for a row that takes no roll (`takes_critical_roll`).
+fn tick_heal_roll(
+  entropy entropy: BitArray,
+  vital vital: effect_kind.Vital,
+) -> Option(Float) {
+  use <- bool.guard(!takes_critical_roll(vital:), None)
+  Some(word_roll(entropy:, at: 0))
 }
 
 /// The fraction of 2^32 the 4-byte word of the seed at byte `at` gives, a roll as the hit
@@ -852,13 +879,18 @@ fn throwing_rows(
 }
 
 /// The seed bytes a tick takes: one unit's rolls for a blow; for a heal told to a player one
-/// 4-byte word (`prerequisite.roll_bytes`), the critical roll of the row (`tick_heal_roll`),
+/// 4-byte word (`prerequisite.roll_bytes`), the critical roll of the row (`tick_heal_roll`; none
+/// for a shield heal, `takes_critical_roll`),
 /// as the caster's own heal tick takes one (`cast_tick.heal_rolls_needed`). A periodic heal
 /// row has no chance gate, so it takes no other roll.
 pub fn tick_entropy_needed(asked asked: TickAsked) -> Int {
   case asked.what {
     cast_state.StrikeWithBlow(..) -> bytes_per_unit
-    cast_state.TellHeal(..) -> prerequisite.roll_bytes
+    cast_state.TellHeal(vital:, ..) ->
+      case takes_critical_roll(vital:) {
+        True -> prerequisite.roll_bytes
+        False -> 0
+      }
   }
 }
 
@@ -1044,6 +1076,7 @@ fn players_told(
                       entropy:,
                       caster: attacker.unit_id,
                       effect_id: row.effect_id,
+                      vital: row.vital,
                       unit_id:,
                     ),
                   )
@@ -1062,7 +1095,8 @@ fn players_told(
 /// The tell of one heal row: the row, its vital and the amount its formula gives for the
 /// caster as it is now, with the item's passed-in value when the cast has one, rolled for a
 /// critical (`hit.heal_rolled`) with the caster's chance and severity (`rating.critical_of`)
-/// on `roll`, the word the go or the tick drew for the row: the amount told is the severity's
+/// on `roll`, the word the go or the tick drew for the row (none for a row that takes no roll,
+/// which is plain): the amount told is the severity's
 /// when critical, before the player's multipliers and split. No deflect of the player lowers
 /// the chance. The go and each tick tell their rows by this one function.
 fn heal_tell(
@@ -1072,11 +1106,11 @@ fn heal_tell(
   passed_in passed_in: Option(Float),
   attacker attacker: Attacker,
   formulas formulas: Formulas,
-  roll roll: Float,
+  roll roll: Option(Float),
 ) -> strike_tell.HealTell {
   let rolled =
     hit.heal_rolled(
-      roll: Some(roll),
+      roll:,
       critical: rating.critical_of(
         formulas:,
         level: attacker.stats.level,
@@ -1465,7 +1499,7 @@ pub fn begin_tick(
                     passed_in:,
                     attacker:,
                     formulas:,
-                    roll: tick_heal_roll(entropy:),
+                    roll: tick_heal_roll(entropy:, vital:),
                   ),
                 ],
               ),

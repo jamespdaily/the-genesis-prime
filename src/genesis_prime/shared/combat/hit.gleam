@@ -337,8 +337,8 @@ pub type HealRoll {
 /// server's choice). The chance is the client's critical chance (text 449461, GameFormula
 /// 1231, UnitProperty2 102 and 34) and the severity its critical severity (text 449466,
 /// GameFormula 1232, UnitProperty2 127 and 47), both from `rating.critical_of`; that a heal
-/// rolls them, the shield heal too, is the server's choice (the client's heal path is not
-/// traced: RaiseDamageOrHealingDone 0x140429630 reads a critical result, not its roll).
+/// rolls them is the server's choice (the client's heal path is not traced:
+/// RaiseDamageOrHealingDone 0x140429630 reads a critical result, not its roll).
 pub fn heal_rolled(
   roll roll: Option(Float),
   critical critical: rating.Critical,
