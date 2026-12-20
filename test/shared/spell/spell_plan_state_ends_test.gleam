@@ -23,6 +23,7 @@
 ////   tests change.
 
 import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/lasts
@@ -46,8 +47,23 @@ import unitest
 /// Mind Burst, the spell the planted columns stand in.
 const spell4_id = 32_809
 
-/// The row read in Mind Burst with this castMethod and spellDuration, in the place the spell's
-/// own rows and columns give it (`effect_row_read.places`).
+/// The row read in Mind Burst, in the place the spell's own rows and columns give it
+/// (`effect_row_read.places`).
+fn read_on(
+  tables tables: store.Tables,
+  row row: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  let row = spell4_effects.Spell4Effects(..row, spell_id: spell4_id)
+  let place = effect_row_read.places(tables:, effects: [row])(spell4_id)
+  spell_plan.read_row(
+    tables:,
+    sources: spell_plan.sources_of(tables:),
+    place:,
+    effect: row,
+  )
+}
+
+/// The row read in Mind Burst with this castMethod and spellDuration.
 fn read_in_mind_burst(
   row row: spell4_effects.Spell4Effects,
   cast_method cast_method: Int,
@@ -59,16 +75,7 @@ fn read_in_mind_burst(
       #("Spell4", spell4_id, [#("spellDuration", Integer(spell_duration))]),
       #("Spell4Base", 19_019, [#("castMethod", Integer(cast_method))]),
     ],
-    body: fn(tables) {
-      let row = spell4_effects.Spell4Effects(..row, spell_id: spell4_id)
-      let place = effect_row_read.places(tables:, effects: [row])(spell4_id)
-      spell_plan.read_row(
-        tables:,
-        sources: spell_plan.sources_of(tables:),
-        place:,
-        effect: row,
-      )
-    },
+    body: read_on(tables: _, row:),
   )
 }
 
@@ -190,16 +197,7 @@ fn read_behind_gate(
     rows:,
     reaching: [],
     derivations: [],
-    body: fn(tables) {
-      let row = gate(spell4_effects.Spell4Effects(..row, spell_id: spell4_id))
-      let place = effect_row_read.places(tables:, effects: [row])(spell4_id)
-      spell_plan.read_row(
-        tables:,
-        sources: spell_plan.sources_of(tables:),
-        place:,
-        effect: row,
-      )
-    },
+    body: fn(tables) { read_on(tables:, row: gate(row)) },
   )
 }
 
