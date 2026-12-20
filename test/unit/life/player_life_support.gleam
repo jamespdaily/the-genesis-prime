@@ -99,6 +99,46 @@ pub fn struck(
   )
 }
 
+/// The Beast's strike of cast `cast_id` on the player's `life` that carries these `states`
+/// as the player's rule proposed them (genesis_prime/unit/life/player_control `proposed`)
+/// and strikes with `offence`.
+pub fn struck_carrying(
+  life life: Life,
+  offence offence: Offence,
+  states states: List(strike_tell.ControlLanded),
+  cast_id cast_id: Int,
+) -> #(Life, List(Effect)) {
+  player_life.struck(
+    life:,
+    defence: defence(),
+    strike: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id:,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: own_unit,
+      ),
+      from: beast(),
+      striker: spawn_support.beast_striker(),
+      offence:,
+      controls: [],
+      gates: [],
+    ),
+    states:,
+    rolls:,
+    place: place(),
+  )
+}
+
+/// A strike with no blow: it carries states alone.
+pub fn without_blows() -> Offence {
+  hit.Offence(
+    blows: [],
+    crit_chance: 0.0,
+    crit_severity: 1.0,
+    strikethrough: 0.0,
+  )
+}
+
 /// A level 1 Dominion Warrior's defence, from the client's novice set.
 pub fn defence() -> hit.Defence {
   let tables = character_tables.shared()

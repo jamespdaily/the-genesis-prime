@@ -7305,7 +7305,15 @@ pub fn the_sim_turrets_charge_has_one_go_that_strikes_test() -> Nil {
 /// ahead of the creature, the cast open at 1500 ms and its first go gone at 4000 ms: the state
 /// and the timer of the strike go.
 fn roar_fought_by_two() -> #(State, step.TimerId) {
-  let #(state, aggro) = roar_fought(viewers: [2, 3])
+  special_fought_by_two(special: spawn_support.earthen_roar(hold_ms: 1000))
+}
+
+/// The same fight for any special.
+fn special_fought_by_two(
+  special special: creature_combat.Special,
+) -> #(State, step.TimerId) {
+  let #(state, aggro) =
+    turn_fought(state: rootbrute_with(special:, viewers: [2, 3]))
   let #(state, _) =
     tell(
       state:,
@@ -12240,4 +12248,398 @@ pub fn the_create_the_home_and_the_respawn_of_a_grounded_row_share_one_height_te
   let assert Running(to: home, ..) = path_sent(leashed)
     as "the leash is a run home"
   assert start_place.y(home) == ground_y as "the walk home ends on the ground"
+}
+
+// A special's state rows on the players it strikes. The rows are the client's:
+// - Spell4Effects 138106 (Spell4 57627): a Stun, durationTime 4500, dataBits03 1.
+// - Spell4Effects 164624 (Spell4 65982): a Knockdown, durationTime 2000, dataBits03 1.
+// The creature gives each struck player one tell per row, an instance id from its own
+// counter (`crowd_control.instance_id`), and ends a state no written go names
+// (`Fight.Unlisted`). What the player does with a tell is in `player_control_test`.
+
+fn stun_row() -> creature_combat.GoState {
+  creature_combat.GoState(
+    effect_id: 138_106,
+    row: crowd_control.Row(
+      state: crowd_control_state.Stun,
+      delay_ms: 0,
+      lasts: lasts.For(duration_ms: 4500),
+      armor_removed: 1,
+    ),
+  )
+}
+
+fn knockdown_row() -> creature_combat.GoState {
+  creature_combat.GoState(
+    effect_id: 164_624,
+    row: crowd_control.Row(
+      state: crowd_control_state.Knockdown,
+      delay_ms: 0,
+      lasts: lasts.For(duration_ms: 2000),
+      armor_removed: 1,
+    ),
+  )
+}
+
+/// The creature's `n`th state id.
+fn told_id(n: Int) -> Int {
+  crowd_control.instance_id(caster_unit_id: unit, count: n)
+}
+
+/// Earthen Roar whose strike go puts `states` on each unit it strikes, ready again at once
+/// after a cast (the cooldown is a server choice, so a test may set it).
+fn roar_with_states(
+  states states: List(creature_combat.GoState),
+) -> creature_combat.Special {
+  let special =
+    spawn_support.special_with_charged(
+      special: spawn_support.earthen_roar(hold_ms: 1000),
+      change: fn(cast) {
+        let assert creature_combat.Charged(gos:, ..) = cast
+          as "Earthen Roar is a charge"
+        creature_combat.Charged(
+          ..cast,
+          gos: list.map(gos, fn(go) {
+            case go.strike {
+              Some(strike) ->
+                creature_combat.Go(
+                  ..go,
+                  strike: Some(creature_combat.GoStrike(..strike, states:)),
+                )
+              None -> go
+            }
+          }),
+        )
+      },
+    )
+  creature_combat.Special(..special, cooldown_ms: 0)
+}
+
+/// The strike go reached with players 2 and 3 inside the cone: the state and the step of the
+/// strikes.
+fn states_struck(
+  states states: List(creature_combat.GoState),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states:))
+  strike_go_reached(state:, strike:)
+}
+
+/// What each strike of the step carries: the connection, the key and the controls, by connection.
+fn controls_told(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(#(Int, Key, List(strike_tell.ControlTell))) {
+  list.filter_map(fights_told(taken), fn(told) {
+    case told.1 {
+      Attacks(tell: Strike(key:, controls:, ..)) -> Ok(#(told.0, key, controls))
+      _ -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+}
+
+/// Player `number`'s answer to the strike `key`: it landed the states `controls` (each held
+/// until `ends_at_ms`) and no damage.
+fn landed_states(
+  key key: Key,
+  controls controls: List(strike_tell.ControlTell),
+  ends_at_ms ends_at_ms: Int,
+) -> creature.Message {
+  creature.StrikeAnswered(answered: Answered(
+    key:,
+    outcome: Landed(
+      descriptions: [],
+      controls: list.map(controls, fn(tell) {
+        strike_tell.ControlLanded(
+          tell:,
+          ends_at_ms: lasts.EndsAtMs(ms: ends_at_ms),
+          interrupted: None,
+        )
+      }),
+      armor_removed: 0,
+      gates_passed: [],
+    ),
+  ))
+}
+
+pub fn a_special_strike_carries_one_control_tell_per_state_row_with_a_fresh_instance_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, struck) = states_struck(states: [stun_row(), knockdown_row()])
+  let assert [#(2, key_2, told_2), #(3, key_3, told_3)] = controls_told(struck)
+    as "both players inside the cone are struck"
+  assert list.map(told_2, fn(tell) { #(tell.effect_id, tell.instance_id) })
+    == [#(138_106, told_id(1)), #(164_624, told_id(2))]
+    as "player 2: a tell per row, the ids the creature's counter gives in turn"
+  assert list.map(told_3, fn(tell) { #(tell.effect_id, tell.instance_id) })
+    == [#(138_106, told_id(3)), #(164_624, told_id(4))]
+    as "player 3: the next two numbers, so no two states of the creature share an id"
+  // The round closes and the special is cast again: the counter runs on.
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(state, closed) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_3, controls: told_3, ends_at_ms: 9100),
+    )
+  let #(state, again) =
+    fire(state:, at_ms: 5600, timer: timer_for(closed, 1000))
+  let #(state, passed) =
+    fire(state:, at_ms: 8100, timer: timer_for(again, 2500))
+  let #(_, second) = fire(state:, at_ms: 8600, timer: timer_for(passed, 500))
+  let assert [#(2, _, again_2), #(3, _, again_3)] = controls_told(second)
+    as "the second cast strikes both again"
+  assert list.map(again_2, fn(tell) { tell.instance_id })
+    == [told_id(5), told_id(6)]
+    && list.map(again_3, fn(tell) { tell.instance_id })
+    == [told_id(7), told_id(8)]
+    as "the counter ran on across the rounds"
+}
+
+pub fn a_control_tell_carries_the_row_state_flags_duration_and_armor_removed_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, struck) = states_struck(states: [stun_row(), knockdown_row()])
+  let assert [#(2, _, told), ..] = controls_told(struck)
+  assert told
+    == [
+      strike_tell.ControlTell(
+        effect_id: 138_106,
+        instance_id: told_id(1),
+        row: crowd_control.Row(
+          state: crowd_control_state.Stun,
+          delay_ms: 0,
+          lasts: lasts.For(duration_ms: 4500),
+          armor_removed: 1,
+        ),
+        throw: None,
+      ),
+      strike_tell.ControlTell(
+        effect_id: 164_624,
+        instance_id: told_id(2),
+        row: crowd_control.Row(
+          state: crowd_control_state.Knockdown,
+          delay_ms: 0,
+          lasts: lasts.For(duration_ms: 2000),
+          armor_removed: 1,
+        ),
+        throw: None,
+      ),
+    ]
+    as "Spell4 57627's Stun and 65982's Knockdown, as the load read them, and no throw"
+}
+
+pub fn a_landed_state_is_listed_in_the_go_for_the_player_with_its_instance_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, told_3)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(_, closed) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_3, controls: told_3, ends_at_ms: 9100),
+    )
+  let assert [CastWent(went), ..] = news_to(closed, 2)
+  assert list.map(went.targets, fn(target) {
+      #(
+        target.unit_id,
+        list.map(target.effects, fn(effect) {
+          #(effect.spell4_effects_id, effect.instance_id)
+        }),
+      )
+    })
+    == [#(20, [#(138_106, told_id(1))]), #(30, [#(138_106, told_id(2))])]
+    as "the go lists the effect for each player with the id its tell carried (client: a state shows when the go lists its id, `opcode.0x87f`)"
+}
+
+pub fn an_answer_after_the_deadline_leaves_the_state_out_of_the_go_and_tells_the_player_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, told_3)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(state, deadline) =
+    fire(state:, at_ms: 5500, timer: timer_for(struck, 1000))
+  assert fights_told(deadline)
+    == [#(3, Unlisted(key: key_3, instance_ids: [told_id(2)]))]
+    as "player 3's strike was not answered: only its states are told as ended; player 2's answered, and the go lists it"
+  let assert [CastWent(went), ..] = news_to(deadline, 2)
+  assert list.map(went.targets, fn(target) { target.unit_id }) == [20]
+    as "the go leaves player 3 out"
+  let #(_, late) =
+    tell(
+      state:,
+      at_ms: 5600,
+      message: landed_states(key: key_3, controls: told_3, ends_at_ms: 10_100),
+    )
+  assert said(late) == [] && fights_told(late) == []
+    as "the late answer finds no round and tells nothing again"
+}
+
+pub fn a_state_the_player_refused_dead_is_not_listed_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, _)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(_, refused) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: creature.StrikeAnswered(answered: Answered(
+        key: key_3,
+        outcome: Refused(why: strike_tell.Dead),
+      )),
+    )
+  assert list.all(fights_told(refused), fn(told) {
+    case told.1 {
+      Unlisted(..) -> False
+      _ -> True
+    }
+  })
+    as "a refused strike is answered: no state of it is told as unlisted"
+  let assert [CastWent(went), ..] = news_to(refused, 2)
+  assert list.map(went.targets, fn(target) {
+      list.map(target.effects, fn(effect) { effect.instance_id })
+    })
+    == [[told_id(1)]]
+    as "the go lists player 2's state and nothing for the dead player"
+}
+
+pub fn a_creature_that_dies_before_its_answer_tells_unlisted_for_every_state_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, _)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4550,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(_, killed) =
+    tell(
+      state:,
+      at_ms: 4560,
+      message: strike_of(number: 3, cast_id: 9, blows: [#(1, 1_000_000, 1.0)]),
+    )
+  assert list.filter(fights_told(killed), fn(told) {
+      case told.1 {
+        Unlisted(..) -> True
+        _ -> False
+      }
+    })
+    == [
+      #(2, Unlisted(key: key_2, instance_ids: [told_id(1)])),
+      #(3, Unlisted(key: key_3, instance_ids: [told_id(2)])),
+    ]
+    as "the death writes no go: the answered state and the unanswered one are both told as ended"
+  assert !list.contains(said(killed), "0x7f4 to 2")
+    as "no go is written, so no state of it is listed"
+}
+
+pub fn a_leash_unlists_the_states_of_the_entries_it_awaited_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, strike) =
+    special_fought_by_two(special: roar_with_states(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(2, key_2, told_2), #(3, key_3, _)] = controls_told(struck)
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4550,
+      message: landed_states(key: key_2, controls: told_2, ends_at_ms: 9100),
+    )
+  let #(state, _) =
+    tell(
+      state:,
+      at_ms: 4560,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  let #(_, leashed) =
+    tell(
+      state:,
+      at_ms: 4570,
+      message: creature_news_support.unseen(by: ConnectionId(3)),
+    )
+  assert list.filter(fights_told(leashed), fn(told) {
+      case told.1 {
+        Unlisted(..) -> True
+        _ -> False
+      }
+    })
+    == [#(3, Unlisted(key: key_3, instance_ids: [told_id(2)]))]
+    as "the leash writes the go with player 2's answered state; only the strike still awaited is told as ended"
+}
+
+/// Earthen Roar with two strike gos, 2500 and 3000 ms after its start, each putting a Stun on
+/// the units it strikes.
+fn roar_with_two_striking_gos() -> creature_combat.Special {
+  spawn_support.special_with_charged(
+    special: roar_with_states(states: [stun_row()]),
+    change: fn(cast) {
+      let assert creature_combat.Charged(gos: [_, second], ..) = cast
+        as "Earthen Roar has two gos"
+      creature_combat.Charged(..cast, gos: [
+        creature_combat.Go(..second, at_ms: 2500),
+        second,
+      ])
+    },
+  )
+}
+
+pub fn a_charge_break_unlists_the_states_of_the_entries_it_awaited_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, aggro) =
+    turn_fought(
+      state: rootbrute_with(special: roar_with_two_striking_gos(), viewers: [2]),
+    )
+  let #(state, _, go) = roar_opened(state:, aggro:)
+  let #(state, passed) = fire(state:, at_ms: 4000, timer: go)
+  let assert [#(2, _, told)] = controls_told(passed)
+    as "the first go strikes player 2 and the second is still to come"
+  let #(_, broken) = stunned_at(state:, at_ms: 4100)
+  assert list.map(
+      list.filter(fights_told(broken), fn(told) {
+        case told.1 {
+          Unlisted(..) -> True
+          _ -> False
+        }
+      }),
+      fn(told) { told.0 },
+    )
+    == [2]
+    as "the stun breaks the charge: the go of the first strike is written, its answer awaited, so its state is told as ended"
+  let assert [#(2, Unlisted(instance_ids:, ..))] =
+    list.filter(fights_told(broken), fn(told) {
+      case told.1 {
+        Unlisted(..) -> True
+        _ -> False
+      }
+    })
+  assert instance_ids == list.map(told, fn(tell) { tell.instance_id })
 }
