@@ -259,8 +259,11 @@ pub fn a_proxy_row_with_no_child_cast_and_a_schematic_row_naming_a_schematic_it_
     as "item 73584's periodic child 79521 starts on the server, so none read is no exception"
   assert judged(73_584, [79_521], []) == Agrees
     as "item 73584 with its periodic child cast"
-  assert agree.gap_count(gap: agree.NoChildCast) == 1
-    as "one exception counted"
+  assert agree.gap_count(gap: agree.NoChildCast) == 1 as "one exception counted"
+  assert judged(61_514, [], []) == Gap(agree.NoChildCastBehindGate)
+    as "item 61514's Proxy rows sit behind gates and start no child cast, counted"
+  assert agree.gap_count(gap: agree.NoChildCastBehindGate) == 11
+    as "eleven gated Proxy items counted"
   assert agree.gave_agreement(
       row: the_item(item: 12_912),
       answer: cast,

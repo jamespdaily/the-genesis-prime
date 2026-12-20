@@ -72,9 +72,9 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   })
 }
 
-// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 12 left out being refused as unknown or listed as not pressable
-/// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 156
-/// the plans hold, and the 12 they leave out, which are refused as an unknown spell (10) or
+// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 11 left out being refused as unknown or listed as not pressable
+/// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 157
+/// the plans hold, and the 11 they leave out, which are refused as an unknown spell (9) or
 /// listed as not pressable (2, the Ground abilities).
 pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -83,15 +83,15 @@ pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   let rows = rows_of(runs: spell_sweep_support.run_of(faction_id: dominion))
   assert list.length(rows) == 168
     as "168 rows: one for each of the 28 abilities of the 6 classes"
-  assert list.length(list.filter(rows, planned)) == 156
-    as "156 of the 168 abilities are planned"
+  assert list.length(list.filter(rows, planned)) == 157
+    as "157 of the 168 abilities are planned"
   let left_out = list.filter(rows, fn(row) { !planned(row) })
-  assert list.length(left_out) == 12 as "12 abilities are left out of the plans"
+  assert list.length(left_out) == 11 as "11 abilities are left out of the plans"
   assert list.length(
       list.filter(left_out, fn(row) { row.answer == Refused(result: 4) }),
     )
-    == 10
-    as "10 of them are refused SpellUnknown (4)"
+    == 9
+    as "9 of them are refused SpellUnknown (4)"
   assert list.length(
       list.filter(left_out, fn(row) { row.answer == NotPressable }),
     )

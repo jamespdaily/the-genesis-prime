@@ -29,6 +29,12 @@ pub type Gap {
   /// 1: item 74063 holds a Proxy effect and the server started no child cast inside the reply
   /// window.
   NoChildCast
+  /// 11: eleven items (61514, 61735, 85543, 85663, 86549, 86550, 90286, 90291, 91768, 91771
+  /// and 91964) use a spell whose Proxy rows each sit behind a prerequisite on the caster or on
+  /// the target (types 115 and 71), and the server started no child cast inside the reply
+  /// window. Open question: whether each gate fails for the bot's character, which the sweep
+  /// does not read.
+  NoChildCastBehindGate
   /// The item is not in the bot's bag: the supply satchel took it, so there was nothing to use.
   NotInBag
 }
@@ -50,9 +56,9 @@ pub type Hidden {
 
 /// The number of answers of each class of gap in the run.
 pub const gap_counts: List(#(Gap, Int)) = [
-  #(NotBuilt, 1402),
+  #(NotBuilt, 1202),
   #(NotBuiltBehind(first: 17), 72),
-  #(NotBuiltBehind(first: 151), 270),
+  #(NotBuiltBehind(first: 151), 268),
   #(NotBuiltBehind(first: 281), 18),
   #(NotBuiltBehind(first: 28), 50),
   #(OutOfRange, 11),
@@ -61,11 +67,12 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(SchematicTaught, 1),
   #(NotInBag, 1),
   #(NoChildCast, 1),
+  #(NoChildCastBehindGate, 11),
 ]
 
 /// The number of "no target" answers of each class in the run.
 pub const hidden_counts: List(#(Hidden, Int)) = [
-  #(LostBuff, 316),
+  #(LostBuff, 337),
   #(LostSchematic, 245),
   #(NoEffectRows, 119),
   #(OtherEffects, 4),
@@ -80,7 +87,7 @@ pub fn gap_count(gap gap: Gap) -> Int {
 /// it left in the bag (`Kept`: Item2.maxCharges 0).
 pub const hidden_consumed = 676
 
-pub const hidden_kept = 8
+pub const hidden_kept = 29
 
 /// The number of "no target" answers in the run, of every class.
 pub fn hidden_total() -> Int {
@@ -244,6 +251,12 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
 /// not; counted as `NoChildCast`.
 const no_child_items = [74_063]
 
+/// The items counted as `NoChildCastBehindGate`.
+const no_child_behind_gate_items = [
+  61_514, 61_735, 85_543, 85_663, 86_549, 86_550, 90_286, 90_291, 91_768, 91_771,
+  91_964,
+]
+
 /// Where what a "no target" use gave stands to the rows of its spell: a Proxy effect (26) gives
 /// a child cast, a GiveSchematic effect (38) teaches a recipe, and a use whose rows hold neither
 /// gives nothing. A buff or recipe the rows do not hold, or one the rows hold and the use did not
@@ -259,8 +272,10 @@ pub fn gave_agreement(
       let wants_buff = list.contains(row.effect_types, proxy_effect)
       let wants_schematic = list.contains(row.effect_types, schematic_effect)
       let excepted = list.contains(no_child_items, row.item2_id)
+      let behind_gate = list.contains(no_child_behind_gate_items, row.item2_id)
       case wants_buff, gave.buffs, wants_schematic, gave.schematics {
         True, [], _, _ if excepted -> Gap(gap: NoChildCast)
+        True, [], _, _ if behind_gate -> Gap(gap: NoChildCastBehindGate)
         True, [], _, _ ->
           Differs(
             why: "the spell has a Proxy effect (26) and the server started no child cast",

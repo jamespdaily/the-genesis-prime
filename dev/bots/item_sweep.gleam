@@ -495,11 +495,17 @@ pub fn gaps() -> List(gap.Entry) {
         <> " have a Proxy effect (type 26), of which "
         <> int.to_string(
         agree.hidden_count(hidden: agree.LostBuff)
-        - agree.gap_count(gap: agree.NoChildCast),
+        - agree.gap_count(gap: agree.NoChildCast)
+        - agree.gap_count(gap: agree.NoChildCastBehindGate),
       )
         <> " gave a child cast and "
-        <> int.to_string(agree.gap_count(gap: agree.NoChildCast))
-        <> " gave none inside the reply window (item 74063 with Spell4 79959: its Proxy row 211116 aims at the area and has no tickTime, and the server starts such a Proxy only when the go struck a unit, which a go at no one does not); "
+        <> int.to_string(
+        agree.gap_count(gap: agree.NoChildCast)
+        + agree.gap_count(gap: agree.NoChildCastBehindGate),
+      )
+        <> " gave none inside the reply window (item 74063 with Spell4 79959: its Proxy row 211116 aims at the area and has no tickTime, and the server starts such a Proxy only when the go struck a unit, which a go at no one does not; "
+        <> int.to_string(agree.gap_count(gap: agree.NoChildCastBehindGate))
+        <> " items, 61514, 61735, 85543, 85663, 86549, 86550, 90286, 90291, 91768, 91771 and 91964, use Spell4 83602, 83566, 83563, 83609 or 87369, whose Proxy rows sit behind prerequisites of types 115 and 71 on the caster or the target: whether each gate fails for the bot's character is open); "
         <> int.to_string(agree.hidden_count(hidden: agree.LostSchematic))
         <> " have a GiveSchematic effect (type 38), each read as the recipe its 0x85F teaches; "
         <> int.to_string(agree.hidden_count(hidden: agree.NoEffectRows))
