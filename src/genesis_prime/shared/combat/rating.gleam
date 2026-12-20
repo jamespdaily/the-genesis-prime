@@ -29,6 +29,7 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/unit/unit_properties.{type Properties}
 import gleam/bool
 import gleam/float
 import gleam/int
@@ -204,6 +205,46 @@ pub fn build(
     glance_chance:,
     glance_amount:,
     mitigation:,
+  )
+}
+
+/// A unit's chance of a critical hit or heal and the severity it multiplies by, as fractions
+/// (1.5 is a half again).
+pub type Critical {
+  Critical(chance: Float, severity: Float)
+}
+
+/// The chance and the severity of a unit of `level` that holds `properties`.
+pub fn critical_of(
+  formulas formulas: Formulas,
+  level level: Int,
+  properties properties: Properties,
+) -> Critical {
+  Critical(
+    chance: to_fraction(
+      formula: formulas.crit_chance,
+      level:,
+      base: unit_properties.value(
+        properties:,
+        property: unit_properties.base_crit_chance,
+      ),
+      rating: unit_properties.value(
+        properties:,
+        property: unit_properties.crit_chance_rating,
+      ),
+    ),
+    severity: to_fraction(
+      formula: formulas.crit_severity,
+      level:,
+      base: unit_properties.value(
+        properties:,
+        property: unit_properties.critical_hit_severity_multiplier,
+      ),
+      rating: unit_properties.value(
+        properties:,
+        property: unit_properties.crit_severity_rating,
+      ),
+    ),
   )
 }
 

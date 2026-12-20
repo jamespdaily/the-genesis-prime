@@ -19,7 +19,9 @@
 ////   and the severity default is 1.5 (`0x140463e80`).
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/combat/rating.{Formula}
+import genesis_prime/shared/unit/unit_properties
 import gleam/float
 import gleam/int
 import gleam/list
@@ -360,4 +362,46 @@ pub fn the_rating_formula_gives_the_clients_32_bit_value_test() -> Nil {
         <> float.to_string(chance)
       }
   })
+}
+
+pub fn a_players_crit_chance_and_severity_read_its_base_and_rating_properties_test() -> Nil {
+  use <- owned_test.run(5000)
+  let formulas = rating_support.formulas()
+  let critical_of = fn(
+    base_chance,
+    chance_rating,
+    base_severity,
+    severity_rating,
+  ) {
+    rating.critical_of(
+      formulas:,
+      level: 1,
+      properties: unit_properties.new(
+        defaults: [
+          #(UnitProperty2Id(102), base_chance),
+          #(UnitProperty2Id(34), chance_rating),
+          #(UnitProperty2Id(127), base_severity),
+          #(UnitProperty2Id(47), severity_rating),
+        ],
+        listed: [],
+        level: 1,
+      ),
+    )
+  }
+  let close = fn(got, want) {
+    float.loosely_equals(got, with: want, tolerating: 0.000001)
+  }
+  let first = critical_of(0.05, 64.125, 1.5, 250.0)
+  assert close(first.chance, 0.1301562488079071)
+    as "GameFormula 1231 on base 0.05 and rating 64.125 (UnitProperty2 102 and 34)"
+  assert close(first.severity, 2.75)
+    as "GameFormula 1232 on base 1.5 and rating 250 gives 1.5 + 1.25 (UnitProperty2 127 and 47)"
+  let second = critical_of(0.0, 120.0, 1.0, 250.0)
+  assert close(second.chance, 0.15)
+    as "the chance follows the base and the rating, not the severity's"
+  assert close(second.severity, 2.25)
+    as "the severity follows its own base and rating"
+  let third = critical_of(0.05, 0.0, 1.5, 0.0)
+  assert close(third.chance, 0.05) as "no rating leaves the base chance"
+  assert close(third.severity, 1.5) as "no rating leaves the base severity"
 }

@@ -1764,6 +1764,7 @@ fn kinds_read() -> List(#(Int, spell_plan.Trigger, String)) {
     #(1, Kills, ""),
     #(20, LandsHeal, ""),
     #(147, LandsCriticalHeal, ""),
+    #(148, spell_plan.ReceivesCriticalHeal, ".fairly_sure"),
     #(16, spell_plan.TakesDamage, ""),
     #(146, spell_plan.SuffersCritical, ""),
     #(51, spell_plan.DeflectsAttack, ""),
@@ -1814,7 +1815,6 @@ fn kinds_waiting() -> List(#(Int, String, String)) {
     ),
     with_record([46], "a crowd control on the holder ending", ".fairly_sure"),
     with_record([2], "the holder killing a player", ".fairly_sure"),
-    with_record([148], "the holder receiving a critical heal", ".fairly_sure"),
     with_record(
       [251, 253],
       "the holder landing a multi-hit strike or heal",

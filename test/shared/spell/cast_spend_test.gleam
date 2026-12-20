@@ -415,6 +415,7 @@ pub fn a_second_press_in_the_same_step_is_refused_51_after_a_spend_of_all_test()
       timer: go_timer,
       caster:,
       now: support.at(ms: 2250),
+      heal_rolls: [],
     )
   let assert [cast_state.Strike(asked:)] = fired as "the go is asked"
   let #(_, effects) =
@@ -476,6 +477,7 @@ pub fn a_held_press_chooses_by_the_points_held_when_it_starts_test() -> Nil {
       timer: go_timer,
       caster: at_the_go,
       now: support.at(ms: 2250),
+      heal_rolls: [],
     )
   let assert [cast_state.Strike(asked: first)] = fired as "the go is asked"
   let #(_, effects) =

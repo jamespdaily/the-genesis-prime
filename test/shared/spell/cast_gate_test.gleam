@@ -845,6 +845,7 @@ fn rolls_taken(
         cast_gate.checked(prerequisite: gate, subject:, rolls:)
       },
       rolls: left,
+      heal_rolls: [],
       now_ms: 1000,
     )
   #(

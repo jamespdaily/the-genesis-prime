@@ -683,9 +683,12 @@ pub type Trigger {
   Kills
   /// 20: a heal of the holder's lands.
   LandsHeal
-  /// 147: a heal of the holder's lands as a critical. No heal is rolled a critical,
-  /// so a row of this kind is held and never fires.
+  /// 147: a heal of the holder's lands as a critical (`proc_event`, raised for the caster's
+  /// own heal of a go or a tick, which is the one heal rolled a critical).
   LandsCriticalHeal
+  /// 148: the holder receives a critical heal (raised with 147, since the caster's own heal
+  /// is the one the caster receives). A guess (`.fairly_sure`, texts 547393 and 581425).
+  ReceivesCriticalHeal
   /// 10: the holder uses an ability: a press the rule accepts, or a stage of one. A
   /// guess: no client code reads a Proc row, and the texts say 'Using an ability',
   /// 'When casting a Support ability' and 'Activating'
@@ -5752,7 +5755,6 @@ fn proc_waits_on(kind kind: Int) -> Result(String, Nil) {
       )
     46 -> Ok("a crowd control on the holder ending")
     2 -> Ok("the holder killing a player")
-    148 -> Ok("the holder receiving a critical heal")
     251 | 253 -> Ok("the holder landing a multi-hit strike or heal")
     69 -> Ok("a cast of a spell ending")
     76 -> Ok("a spell of another unit landing on the holder")
@@ -5775,6 +5777,7 @@ fn proc_read_of_a_kind_to_read(
     1 -> Ok(Kills)
     20 -> Ok(LandsHeal)
     147 -> Ok(LandsCriticalHeal)
+    148 -> Ok(ReceivesCriticalHeal)
     10 -> Ok(UsesAbility)
     103 -> Ok(SpendsResource)
     21 -> Ok(ReceivesHeal)
@@ -9211,10 +9214,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Procs",
       missing: "a Proc on receiving a heal from another unit: it fires only for a heal the holder lands on itself",
-    ),
-    gap.Entry(
-      area: "Procs",
-      missing: "a Proc on landing a critical heal, which never fires because no heal is rolled a critical",
     ),
     gap.Entry(
       area: "Procs",

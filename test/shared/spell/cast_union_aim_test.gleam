@@ -385,7 +385,7 @@ fn heals_of(
 ) -> List(#(Int, Int)) {
   list.filter_map(starts, fn(start) {
     case start.2 {
-      cast_state.Heal(vital: effect_kind.Health, amount:) -> {
+      cast_state.Heal(vital: effect_kind.Health, amount:, ..) -> {
         assert amount > 0 as "a heal gives at least a point"
         Ok(#(start.0, start.1))
       }

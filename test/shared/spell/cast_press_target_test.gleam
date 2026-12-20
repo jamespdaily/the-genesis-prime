@@ -2109,6 +2109,7 @@ fn first_go_answered(
     rolls: [],
     gates_passed: dict.new(),
     fired: False,
+    heal_rolls: [],
   )
 }
 
