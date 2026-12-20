@@ -207,13 +207,19 @@ fn variants_of(type_name type_name: String) -> List(String) {
 }
 
 /// The kinds of input the map handles: the variants of its `Message` but `Tells`, which holds
-/// the variants of `Told` and has no handler of its own.
+/// the variants of `Told`, and of `Told` but `FromCharacter`, which holds the variants of
+/// `CharacterTold`; the two wrappers have no handler of their own.
 fn message_variants() -> List(String) {
   list.append(
     list.filter(variants_of(type_name: "Message"), fn(variant) {
       variant != "Tells"
     }),
-    variants_of(type_name: "Told"),
+    list.append(
+      list.filter(variants_of(type_name: "Told"), fn(variant) {
+        variant != "FromCharacter"
+      }),
+      variants_of(type_name: "CharacterTold"),
+    ),
   )
 }
 
@@ -222,11 +228,13 @@ pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
   let variants = message_variants()
   assert list.length(variants) == 21
     as {
-      "the Message and Told types have 21 variants but Tells, found "
+      "the Message, Told and CharacterTold types have 21 variants but Tells and FromCharacter, found "
       <> string.join(variants, " ")
     }
   assert list.contains(variants_of(type_name: "Message"), "Tells")
     as "the Message type holds the tells in Tells"
+  assert list.contains(variants_of(type_name: "Told"), "FromCharacter")
+    as "the Told type holds the character's tells in FromCharacter"
   let named =
     list.filter_map(load_work.rows(), fn(row: Row) {
       option.to_result(row.variant, Nil)

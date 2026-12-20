@@ -1316,6 +1316,7 @@ pub fn a_go_keeps_each_effect_with_its_kind_and_effect_id_on_the_node_test() -> 
                   health: 40,
                   overheal: 0,
                 ),
+                critical: False,
               )),
             ),
           ],

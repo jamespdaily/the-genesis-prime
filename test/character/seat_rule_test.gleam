@@ -37,8 +37,11 @@ import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{ConnectionId, LogInfo}
+import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
@@ -46,6 +49,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
@@ -178,7 +182,9 @@ fn claimed_notice(
   character_message.Event(
     from: entered.unit.address,
     facts: facts_with_the_chair(gap: 1.0),
-    event: character_message.ChairClaimed(chair_unit_id:),
+    event: character_message.MapAnswered(answer: map_answer.ChairClaimed(
+      chair_unit_id:,
+    )),
   )
 }
 
@@ -190,7 +196,9 @@ fn refused_notice(
   character_message.Event(
     from: entered.unit.address,
     facts: facts_with_the_chair(gap: 1.0),
-    event: character_message.ChairRefused(chair_unit_id:),
+    event: character_message.MapAnswered(answer: map_answer.ChairRefused(
+      chair_unit_id:,
+    )),
   )
 }
 
@@ -239,9 +247,12 @@ fn assert_claim_asked(
   let #(state, outs) = after
   assert unit_messages(outs:)
     == [
-      unit_message.ClaimChair(
+      unit_message.TellMap(
         from: entered.character.address,
-        chair_unit_id: chair_unit,
+        told: map_message.ClaimChair(
+          unit: entered.character.unit,
+          chair_unit_id: chair_unit,
+        ),
       ),
     ]
     as { why <> ": the map is asked for the chair" }
@@ -414,6 +425,65 @@ pub fn seat_stand_on_emote_all_zero_answers_chair_0_test() -> Nil {
   assert outs == [] as "the player stands once"
 }
 
+/// Each tell of the character to the map names the unit address the character holds
+/// (`State.unit`) and is sent under the character's own address: a claim and a release of a
+/// chair and a line said.
+pub fn a_character_tell_carries_the_units_address_the_character_holds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = player()
+  let sitting = seated(entered:, rules:)
+  let rows = [
+    #(
+      "a claim of a chair",
+      step(state: entered.character, rules:, message: sit_in_range()),
+      fn(told) {
+        case told {
+          map_message.ClaimChair(unit:, ..) -> Ok(unit)
+          _ -> Error(Nil)
+        }
+      },
+    ),
+    #(
+      "a release of a chair",
+      step(state: sitting, rules:, message: stand_asked()),
+      fn(told) {
+        case told {
+          map_message.ReleaseChair(unit:, ..) -> Ok(unit)
+          _ -> Error(Nil)
+        }
+      },
+    ),
+    #(
+      "a line said",
+      step(
+        state: entered.character,
+        rules:,
+        message: driver.said_by_the_player(chat_channel.Say, 0, "Hello"),
+      ),
+      fn(told) {
+        case told {
+          map_message.Say(from:, ..) -> Ok(from)
+          _ -> Error(Nil)
+        }
+      },
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(kind, after, address_of) = row
+    let #(_, outs) = after
+    let tells =
+      list.filter_map(outs, fn(out) {
+        case out {
+          ToUnit(unit_message.TellMap(from:, told:)) ->
+            result.map(address_of(told), fn(unit) { #(from, unit) })
+          _ -> Error(Nil)
+        }
+      })
+    assert tells == [#(entered.character.address, entered.character.unit)]
+      as { kind <> ": one tell, from the character, naming the unit it holds" }
+  })
+}
+
 pub fn stand_emits_release_chair_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(entered, rules) = player()
@@ -421,9 +491,12 @@ pub fn stand_emits_release_chair_test() -> Nil {
   let #(state, outs) = step(state: sitting, rules:, message: stand_asked())
   assert unit_messages(outs:)
     == [
-      unit_message.ReleaseChair(
+      unit_message.TellMap(
         from: entered.character.address,
-        chair_unit_id: chair_unit,
+        told: map_message.ReleaseChair(
+          unit: entered.character.unit,
+          chair_unit_id: chair_unit,
+        ),
       ),
     ]
     as "the stand frees the chair in the map, which writes the sitter's {chair, 0} too"
@@ -476,9 +549,12 @@ pub fn death_emits_release_chair_test() -> Nil {
   let #(state, outs) = step(state: sitting, rules:, message: died)
   assert unit_messages(outs:)
     == [
-      unit_message.ReleaseChair(
+      unit_message.TellMap(
         from: entered.character.address,
-        chair_unit_id: chair_unit,
+        told: map_message.ReleaseChair(
+          unit: entered.character.unit,
+          chair_unit_id: chair_unit,
+        ),
       ),
     ]
     as "a seated player that dies frees its chair in the map"
@@ -850,9 +926,12 @@ pub fn died_clears_claiming_and_a_late_claimed_notice_sends_release_test() -> Ni
     as "a player that is no longer asking is not seated"
   assert unit_messages(outs:)
     == [
-      unit_message.ReleaseChair(
+      unit_message.TellMap(
         from: entered.character.address,
-        chair_unit_id: chair_unit,
+        told: map_message.ReleaseChair(
+          unit: entered.character.unit,
+          chair_unit_id: chair_unit,
+        ),
       ),
     ]
     as "and the chair the map holds for it is freed"

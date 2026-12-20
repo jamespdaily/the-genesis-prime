@@ -21,6 +21,8 @@ import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/spell4_telegraph
+import genesis_prime/shared/combat/rating
+import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
@@ -217,6 +219,55 @@ fn smallest_delay_ms(node node: List(Told)) -> Int {
 
 fn holds_until_removed(node node: List(Told)) -> Bool {
   list.any(node, fn(told) { int.bitwise_and(told.row.flags, 2) != 0 })
+}
+
+/// The combat result each target of the go a self-heal press with these rolls writes is
+/// told, by unit.
+fn heal_goes_told(
+  rolls heal_rolls: List(Float),
+) -> List(#(Int, combat_result.CombatResult)) {
+  let healing =
+    support.with_effects(
+      spell: support.child(spell4_id: 69_450, base: 3),
+      kinds: [
+        spell_plan.HealEffect(support.heal_row(
+          id: 62_019,
+          vital: effect_kind.Health,
+          aim: spell_plan.AimsAtCaster,
+          delay_ms: 0,
+          condition: spell_plan.Always,
+          formula: support.mind_over_body_formula(),
+        )),
+      ],
+    )
+  let #(_, effects) =
+    support.press_rolling(
+      plans: support.plans_of([healing]),
+      state: cast_state.new(),
+      caster: cast_state.Caster(
+        ..support.healing_caster(health: 500),
+        critical: rating.Critical(chance: 0.25, severity: 1.5),
+      ),
+      bag: bag_of_base_3,
+      at: 1000,
+      heal_rolls:,
+    )
+  let assert [go] = support.frames_of(message_id: spell_go.message_id, effects:)
+  let assert Ok(decoded) = spell_go.decode(go.body)
+  list.map(decoded.targets, fn(target) {
+    #(target.unit_id, target.combat_result)
+  })
+}
+
+pub fn a_go_whose_heal_on_a_unit_is_critical_gives_that_units_target_info_a_result_of_1_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A guess, since no client reader of a go's target result is traced
+  // (`opcode.0x7f4.target_info`): the unit whose listed heal is a Critical (1)
+  // description is told Critical, as a unit struck by a critical hit is.
+  assert heal_goes_told(rolls: [0.01]) == [#(7, combat_result.Critical)]
+  assert heal_goes_told(rolls: [0.25]) == [#(7, combat_result.Hit)]
+    as "a plain heal leaves the unit's result a Hit (2)"
+  assert heal_goes_told(rolls: []) == [#(7, combat_result.Hit)]
 }
 
 /// The most units one go names: an area row's 200 (`no_area_row_selects_more_than_200_units_test`),

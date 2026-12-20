@@ -318,7 +318,11 @@ fn heals_started(
         step.1,
         cast_state.CasterChangeStarts(
           source: cast_support.source_of(cast_id:, effect_id:),
-          change: cast_state.Heal(vital: effect_kind.Health, amount:),
+          change: cast_state.Heal(
+            vital: effect_kind.Health,
+            amount:,
+            critical: False,
+          ),
         ),
       )
     {

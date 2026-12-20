@@ -318,9 +318,11 @@ pub fn the_combat_projector_moves_the_player_to_warfare_woods_at_the_casts_end_t
     == [
       connection_support.map_tell(
         connection_exchange.AskGame(
-          exchange.TellMap(told: map_message.Released(
-            unit_id: departures_support.terminal_unit,
-          )),
+          exchange.TellMap(
+            told: map_message.FromCharacter(map_message.Released(
+              unit_id: departures_support.terminal_unit,
+            )),
+          ),
         ),
       ),
       connection_support.map_tell(

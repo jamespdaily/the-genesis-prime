@@ -405,7 +405,7 @@ pub fn an_esper_pressing_mental_boon_is_healed_every_500_ms_by_the_tier_its_psi_
         cast_support.caster_change_starts(effects: step.1),
         fn(start) {
           case { start.0 }.effect_id.value, start.1 {
-            76_784, cast_state.Heal(vital: effect_kind.Health, amount:) ->
+            76_784, cast_state.Heal(vital: effect_kind.Health, amount:, ..) ->
               Ok(amount)
             _, cast_state.Heal(..)
             | _, cast_state.HeldChange(player_change.Property(..))

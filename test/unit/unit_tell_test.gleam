@@ -31,11 +31,11 @@ pub fn the_unit_tells_each_map_tell_as_one_out_the_converter_gives_back_test() -
       seq: 3,
     ),
     map_message.VisibilityChanged(unit:, hidden: set.new()),
-    map_message.Released(unit_id: 6),
-    map_message.Say(
+    map_message.FromCharacter(map_message.Released(unit_id: 6)),
+    map_message.FromCharacter(map_message.Say(
       from: unit,
       said: map_player_support.said_by(connection: 7, text: "hello"),
-    ),
+    )),
   ]
   list.each(tells, fn(told) {
     let assert out.TellMap(request:) = unit_tell.to_the_map(told:)

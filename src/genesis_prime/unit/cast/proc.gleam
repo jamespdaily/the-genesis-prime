@@ -228,12 +228,13 @@ import gleam/result
 /// The events of the heals an input's effects start on the caster: for each `Heal` change
 /// in order, a `LandsHeal` and then a `ReceivesHeal`, since the caster is the one who
 /// heals and the one healed (a heal aimed at another unit starts no change on the caster
-/// and raises neither). Two readings are guesses: a heal that moves nothing is one as well,
+/// and raises neither), and for a critical heal a `LandsCriticalHeal` and a
+/// `ReceivesCriticalHeal` after them. Three readings are guesses: a critical heal is a heal
+/// as well, so it raises the plain events too, a heal that moves nothing is one as well,
 /// and a heal of the shields or of any other vital counts as a heal as a health heal
 /// does (the client reads no Proc row to say what a heal is,
 /// `Spell4Effects.effectType.14.dataBits00`). The event's spell is the spell of the cast
 /// whose row healed, as `after` holds it or, for a cast the input ended, `before`.
-/// `LandsCriticalHeal` is never raised: no heal is rolled a critical.
 pub fn heals_landed(
   before before: State,
   after after: State,
@@ -241,7 +242,7 @@ pub fn heals_landed(
 ) -> List(proc_event.Event) {
   list.flat_map(effects, fn(effect) {
     case effect {
-      CasterChangeStarts(source:, change: Heal(..)) -> {
+      CasterChangeStarts(source:, change: Heal(critical:, ..)) -> {
         let spell =
           option.map(
             option.from_result(
@@ -267,6 +268,23 @@ pub fn heals_landed(
             spell:,
             holder: None,
           ),
+          ..case critical {
+            True -> [
+              proc_event.Event(
+                trigger: spell_plan.LandsCriticalHeal,
+                other_unit: None,
+                spell:,
+                holder: None,
+              ),
+              proc_event.Event(
+                trigger: spell_plan.ReceivesCriticalHeal,
+                other_unit: None,
+                spell:,
+                holder: None,
+              ),
+            ]
+            False -> []
+          }
         ]
       }
       CasterChangeStarts(change: HeldChange(..), ..)
@@ -1483,10 +1501,6 @@ pub fn standing_cleared(cast cast: State, cast_id cast_id: Int) -> State {
 /// What the procs of the casts never see.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Casting",
-      missing: "A heal is never a critical heal: the server rolls no critical for a heal, so a proc that waits for a critical heal never fires.",
-    ),
     gap.Entry(
       area: "Casting",
       missing: "Whether a spell a proc casts may fire a proc is a guess: no client code reads a Proc row, so the server fires none from what a proc's spell does (a hit, a kill, a critical, a heal, a landing, a stealth change or a class resource move of a fired cast and the casts below it). An event of a fired cast that no input of the cast raises, the stealth that the client's own cancel of a fired cast ends, is raised as any player's input raises it.",

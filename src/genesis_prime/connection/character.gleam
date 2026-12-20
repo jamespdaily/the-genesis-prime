@@ -802,10 +802,7 @@ fn to_unit(
         unit_message.Begin(..)
         | unit_message.Copy(..)
         | unit_message.ReportNow(..)
-        | unit_message.Release(..)
-        | unit_message.ClaimChair(..)
-        | unit_message.ReleaseChair(..)
-        | unit_message.Say(..)
+        | unit_message.TellMap(..)
         | unit_message.Probe(..)
         | unit_message.Place(..)
         | unit_message.DepartureHeld(..)
@@ -828,9 +825,8 @@ fn to_unit(
   }
 }
 
-/// A message of the character for a connection that holds no unit: a line said is logged as an
-/// error and not told, a bind saved is not told (the next unit starts with the bind point the
-/// character holds), and any other is the character's bug.
+/// A message of the character for a connection that holds no unit: a bind saved is not told (the
+/// next unit starts with the bind point the character holds), and any other is the character's bug.
 fn without_a_unit(
   session session: Session,
   original original: Session,
@@ -840,27 +836,11 @@ fn without_a_unit(
   written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
 ) -> connection_chat.Taken {
   case message {
-    unit_message.Say(..) ->
-      carried_out(
-        session:,
-        original:,
-        now:,
-        outs: rest,
-        written: list.append(written, [
-          connection_state.log(
-            session:,
-            level: step.LogError,
-            text: "a line was said with no player in the world, so it is not told to the map",
-          ),
-        ]),
-      )
     unit_message.BindHeld(..) ->
       carried_out(session:, original:, now:, outs: rest, written:)
     unit_message.Copy(..)
     | unit_message.ReportNow(..)
-    | unit_message.Release(..)
-    | unit_message.ClaimChair(..)
-    | unit_message.ReleaseChair(..)
+    | unit_message.TellMap(..)
     | unit_message.Leave(..)
     | unit_message.Begin(..)
     | unit_message.Probe(..)

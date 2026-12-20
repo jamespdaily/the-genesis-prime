@@ -225,6 +225,7 @@ fn mind_burst_held_behind_the_go(
       timer: go_timer,
       caster:,
       now: support.at(ms: 2250),
+      heal_rolls: [],
     )
   let assert [cast_state.Strike(asked:)] = fired as "the go is asked"
   let #(_, effects) =

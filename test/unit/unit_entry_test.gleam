@@ -177,7 +177,9 @@ pub fn the_unit_holds_its_own_writes_while_entering_and_writes_them_after_the_bu
   let tell =
     out.TellMap(
       request: connection_exchange.AskGame(
-        exchange.TellMap(told: map_message.Released(unit_id: 5)),
+        exchange.TellMap(
+          told: map_message.FromCharacter(map_message.Released(unit_id: 5)),
+        ),
       ),
     )
   let timer = out.StartTimer(timer: TimerId(40), after_ms: 250)

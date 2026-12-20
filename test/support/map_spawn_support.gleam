@@ -22,6 +22,7 @@ import genesis_prime/platform/store/store.{type Character, Character}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/player/map_answer
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -439,7 +440,9 @@ pub fn released(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Tells(map_message.Released(unit_id:))),
+      Told(message: map_message.Tells(
+        map_message.FromCharacter(map_message.Released(unit_id:)),
+      )),
     ),
   )
 }
@@ -457,10 +460,12 @@ pub fn claim_chair(
     at_ms:,
     event: OwnEvent(
       Told(
-        message: map_message.Tells(map_message.ClaimChair(
-          unit: map_support.unit(state:, connection:),
-          chair_unit_id:,
-        )),
+        message: map_message.Tells(
+          map_message.FromCharacter(map_message.ClaimChair(
+            unit: map_support.unit(state:, connection:),
+            chair_unit_id:,
+          )),
+        ),
       ),
     ),
   )
@@ -479,10 +484,12 @@ pub fn release_chair(
     at_ms:,
     event: OwnEvent(
       Told(
-        message: map_message.Tells(map_message.ReleaseChair(
-          unit: map_support.unit(state:, connection:),
-          chair_unit_id:,
-        )),
+        message: map_message.Tells(
+          map_message.FromCharacter(map_message.ReleaseChair(
+            unit: map_support.unit(state:, connection:),
+            chair_unit_id:,
+          )),
+        ),
       ),
     ),
   )
@@ -702,10 +709,13 @@ pub fn said(message: map_message.Outgoing) -> String {
       "Objects unseen " <> string.join(list.map(unit_ids, int.to_string), " ")
     map_message.Noticed(notice: map_message.UnseenBy(by:, ..)) ->
       "Unwatched by " <> int.to_string(unit_address.rank(address: by))
-    map_message.Noticed(notice: map_message.ChairClaimed(chair_unit_id:)) ->
-      "Chair claimed " <> int.to_string(chair_unit_id)
-    map_message.Noticed(notice: map_message.ChairRefused(chair_unit_id:)) ->
-      "Chair refused " <> int.to_string(chair_unit_id)
+    map_message.Noticed(notice: map_message.ForCharacter(answer:)) ->
+      case answer {
+        map_answer.ChairClaimed(chair_unit_id:) ->
+          "Chair claimed " <> int.to_string(chair_unit_id)
+        map_answer.ChairRefused(chair_unit_id:) ->
+          "Chair refused " <> int.to_string(chair_unit_id)
+      }
     map_message.Noticed(notice: map_message.ChairInUse(chair_unit_id:, in_use:)) ->
       "Chair "
       <> int.to_string(chair_unit_id)

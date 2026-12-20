@@ -452,6 +452,7 @@ pub fn a_go_asked_carries_the_pose_its_cast_started_at_not_where_the_caster_stan
       indexes: dict.new(),
       units: dict.new(),
       rolls: [],
+      heal_rolls: [],
       fired: False,
     )
   let assert [child_asked] = support.goes_asked(effects: started)
