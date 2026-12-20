@@ -15,13 +15,11 @@
 ////   (`attacker_support`), and a Support Rating of 1600.0 is a Support Power of 400.
 //// The ally is unit 40, in connection 2's stay 2; the caster is the default caster's unit 7.
 
-import connection/intent_support
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
 import genesis_prime/shared/combat/damage.{
   type ModifierFactor, Formula, ModifierFactor, Parameter,
 }
 import genesis_prime/shared/combat/player_change
-import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
@@ -29,21 +27,17 @@ import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_properties.{Change}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
-import genesis_prime/unit/sight/player_address.{
-  type PlayerAddress, PlayerAddress,
-}
 import gleam/dict
 import gleam/float
 import gleam/list
 import gleam/option.{None, Some}
-import map/map_support
+import support/ally_press_support as ally_press
 import support/attacker_support
-import support/player_state_support
 import support/properties_support
 import tools/owned_test
 import unit/cast/cast_support as support
 
-const ally = 40
+const ally = ally_press.ally
 
 const bag_of_base_3 = 11
 
@@ -103,11 +97,6 @@ fn factor_of(
   )
 }
 
-/// The Novice Esper (support power 13.921875, level 1) as the caster.
-fn novice() -> Caster {
-  cast_state.Caster(..support.caster(), stats: attacker_support.novice())
-}
-
 pub fn a_go_adds_the_factor_amount_to_the_casters_property_test() -> Nil {
   use <- owned_test.run(10_000)
   // Parameters 13 with 0.5 and 10 with 1.5: whole(0.5 x 13.921875) + 1.5 x 1 = 7 + 1.5.
@@ -123,7 +112,7 @@ pub fn a_go_adds_the_factor_amount_to_the_casters_property_test() -> Nil {
     support.press_as(
       plans:,
       state: cast_state.new(),
-      caster: novice(),
+      caster: support.novice_caster(),
       bag: bag_of_base_3,
       at: 1000,
     )
@@ -161,13 +150,18 @@ pub fn a_go_adds_the_factor_amount_to_the_casters_property_test() -> Nil {
     support.press_as(
       plans: plain,
       state: cast_state.new(),
-      caster: novice(),
+      caster: support.novice_caster(),
       bag: bag_of_base_3,
       at: 1000,
     )
   let assert [#(_, unchanged)] = support.property_starts(effects: plain_effects)
   assert flat_of(unchanged) == 0.0
     as "a row with no factor keeps its own flat amount"
+}
+
+/// The Esper who sees the ally, with these stats.
+fn esper_seeing_the_ally(stats stats: damage.Attacker) -> Caster {
+  cast_state.Caster(..ally_press.esper_seeing(players: [ally]), stats:)
 }
 
 /// A 0x9a at the ally of the spell in bag slot `bag_of_base_3`, taken by the rule.
@@ -177,41 +171,13 @@ fn pressed_at_ally(
   caster caster: Caster,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  let assert Ok(taken) =
-    cast.take(
-      cast: state,
-      asked: intent_support.pressed(body: support.press_body(
-        client_cast_id: 9,
-        bag_index: bag_of_base_3,
-        target: ally,
-        press: 1,
-      )),
-      caster:,
-      plans: support.with_spells(plans: support.plans(), spells: [spell]),
-      target_of: fn(unit_id) {
-        case unit_id == ally {
-          True -> activate.AnotherPlayer
-          False -> activate.Unseen
-        }
-      },
-      now: support.at(ms:),
-    )
-    as "the press in sight is taken"
-  taken
-}
-
-fn address() -> PlayerAddress {
-  PlayerAddress(address: map_support.address(number: 2), unit_id: ally)
-}
-
-/// The Esper who sees the ally, with these stats and 1000 Focus (Phantasmal Armor's cost).
-fn esper_seeing_the_ally(stats stats: damage.Attacker) -> Caster {
-  cast_state.Caster(
-    ..support.caster(),
-    resources: support.holding_focus(class_id: 3, focus: 1000.0),
-    stats:,
-    other_players: player_state_support.in_range_of_the_caster(units: [ally]),
-    players_in_sight: dict.from_list([#(ally, address())]),
+  ally_press.pressed_at_in(
+    plans: support.with_spells(plans: support.plans(), spells: [spell]),
+    bag: bag_of_base_3,
+    target: ally,
+    state:,
+    caster:,
+    at: ms,
   )
 }
 
@@ -320,13 +286,13 @@ pub fn an_item_spells_type_18_amount_uses_the_items_power_level_test() -> Nil {
     let #(state, started) =
       cast.standing_changed(
         cast: cast_state.new(),
-        caster: novice(),
+        caster: support.novice_caster(),
         wanted: [cast_state.Standing(spell:, from:)],
         now: support.at(ms: 1000),
       )
     let #(_, went) =
       support.answered_as(
-        caster: novice(),
+        caster: support.novice_caster(),
         state:,
         effects: started,
         at: 1000,

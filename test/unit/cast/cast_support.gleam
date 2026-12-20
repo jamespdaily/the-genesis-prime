@@ -604,6 +604,12 @@ pub fn attack_of(
   class_attack.chosen(attacks: attacks_of(class_id:), weapon:)
 }
 
+/// The player 7 of `caster` with the stats of a level-1 Novice: Assault Rating 203.0625 and
+/// Support Rating 55.6875.
+pub fn novice_caster() -> Caster {
+  cast_state.Caster(..caster(), stats: attacker_support.novice())
+}
+
 /// The player 7 with the abilities above and its weapon, standing at the live character's place, holding `full_slot_1`.
 pub fn caster() -> Caster {
   let place = place_support.live_character_place()

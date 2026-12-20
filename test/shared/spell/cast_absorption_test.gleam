@@ -37,7 +37,6 @@ import genesis_prime/unit/cast/state.{type Effect} as cast_state
 import gleam/list
 import gleam/option.{None, Some}
 import shared/quest/prerequisite_support as prerequisites
-import support/attacker_support
 import tools/owned_test
 import unit/cast/cast_support as support
 
@@ -45,11 +44,6 @@ import unit/cast/cast_support as support
 const bag_of_base_3 = 11
 
 const bag_of_base_1 = 8
-
-/// A level-1 Novice: Assault Rating 203.0625 and Support Rating 55.6875.
-fn novice() -> cast_state.Caster {
-  cast_state.Caster(..support.caster(), stats: attacker_support.novice())
-}
 
 /// Row 178144's formula as the client holds it.
 fn spectral_form_row_formula() -> damage.Formula {
@@ -114,7 +108,7 @@ pub fn spectral_forms_go_lists_its_absorb_on_the_caster_and_starts_it_for_five_s
     ])
   let #(state, effects) =
     support.press_as(
-      caster: novice(),
+      caster: support.novice_caster(),
       plans:,
       state: cast_state.new(),
       bag: bag_of_base_3,
@@ -165,7 +159,7 @@ pub fn a_delayed_absorb_starts_on_a_timer_test() -> Nil {
     ])
   let #(state, effects) =
     support.press_as(
-      caster: novice(),
+      caster: support.novice_caster(),
       plans:,
       state: cast_state.new(),
       bag: bag_of_base_3,
@@ -209,7 +203,7 @@ pub fn an_absorb_ends_at_once_when_its_node_is_taken_off_or_its_persistence_fail
     ])
   let #(state, first) =
     support.press_as(
-      caster: novice(),
+      caster: support.novice_caster(),
       plans:,
       state: cast_state.new(),
       bag: bag_of_base_3,
@@ -220,7 +214,7 @@ pub fn an_absorb_ends_at_once_when_its_node_is_taken_off_or_its_persistence_fail
     as "the absorb started in the press's go"
   let #(_, removal) =
     support.press_as(
-      caster: novice(),
+      caster: support.novice_caster(),
       plans:,
       state:,
       bag: bag_of_base_1,
@@ -250,7 +244,7 @@ pub fn an_absorb_ends_at_once_when_its_node_is_taken_off_or_its_persistence_fail
         caster_persistence: Some(in_combat),
       ),
     ])
-  let fighting = cast_state.Caster(..novice(), in_combat: True)
+  let fighting = cast_state.Caster(..support.novice_caster(), in_combat: True)
   let #(lingering, raw) =
     support.pressed_raw_in(
       plans: guarded,
@@ -273,7 +267,7 @@ pub fn an_absorb_ends_at_once_when_its_node_is_taken_off_or_its_persistence_fail
   let #(_, ended) =
     cast.persisted(
       cast: lingering,
-      caster: cast_state.Caster(..novice(), in_combat: False),
+      caster: cast_state.Caster(..support.novice_caster(), in_combat: False),
       now: support.at(ms: 2000),
     )
   assert support.caster_change_ends(effects: ended)
@@ -302,7 +296,7 @@ pub fn an_absorb_ends_at_once_when_its_node_is_taken_off_or_its_persistence_fail
     ])
   let #(state, one) =
     support.press_as(
-      caster: novice(),
+      caster: support.novice_caster(),
       plans: both,
       state: cast_state.new(),
       bag: bag_of_base_3,
@@ -310,7 +304,7 @@ pub fn an_absorb_ends_at_once_when_its_node_is_taken_off_or_its_persistence_fail
     )
   let #(state, two) =
     support.press_as(
-      caster: novice(),
+      caster: support.novice_caster(),
       plans: both,
       state:,
       bag: bag_of_base_1,
@@ -375,7 +369,7 @@ pub fn the_absorb_amount_reads_the_caster_before_the_gos_own_effects_test() -> N
     ])
   let #(state, effects) =
     support.press_as(
-      caster: novice(),
+      caster: support.novice_caster(),
       plans:,
       state: cast_state.new(),
       bag: bag_of_base_3,
