@@ -327,6 +327,7 @@ pub fn a_heal_pressed_at_another_player_does_not_heal_the_caster_test() -> Nil {
             health: 100,
             overheal: 21,
           ),
+          critical: False,
         ),
       ]),
       descriptions: [],
@@ -382,7 +383,12 @@ fn landed(
   vital vital: effect_kind.Vital,
   split split: heal_parts.Split,
 ) -> strike_tell.HealLanded {
-  strike_tell.HealLanded(effect_id: Spell4EffectsId(effect_id), vital:, split:)
+  strike_tell.HealLanded(
+    effect_id: Spell4EffectsId(effect_id),
+    vital:,
+    split:,
+    critical: False,
+  )
 }
 
 /// A round whose one unit is the ally, who answered these heals.

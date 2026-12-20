@@ -75,6 +75,7 @@ pub fn heal_strike(
         effect_id: Spell4EffectsId(62_019 + index),
         vital: heal.0,
         amount: heal.1,
+        critical: False,
       )
     }),
   )

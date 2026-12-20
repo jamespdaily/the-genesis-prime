@@ -1529,6 +1529,7 @@ fn first_heal() -> strike_tell.HealLanded {
     effect_id: Spell4EffectsId(62_019),
     vital: effect_kind.Health,
     split: Split(amount: 121, shield: 0, health: 100, overheal: 21),
+    critical: False,
   )
 }
 
@@ -1537,6 +1538,7 @@ fn second_heal() -> strike_tell.HealLanded {
     effect_id: Spell4EffectsId(62_020),
     vital: effect_kind.Shield,
     split: Split(amount: 50, shield: 50, health: 0, overheal: 0),
+    critical: False,
   )
 }
 
@@ -1873,6 +1875,7 @@ fn tick_strike_of(
         effect_id: Spell4EffectsId(effect_id),
         vital: effect_kind.Health,
         amount:,
+        critical: False,
       ),
     ],
   )
@@ -2018,6 +2021,7 @@ fn applied_heal() -> strike_tell.HealLanded {
     effect_id: Spell4EffectsId(80_077),
     vital: effect_kind.Health,
     split: Split(amount: 73, shield: 0, health: 60, overheal: 13),
+    critical: False,
   )
 }
 

@@ -692,6 +692,7 @@ pub fn heal_rows_told_by_another_player_are_applied_in_order_each_on_the_life_th
             effect_id: Spell4EffectsId(62_019 + index),
             vital: row.0,
             split:,
+            critical: False,
           )
         })
       assert outcome == strike_tell.HealsLanded(heals:) as case_.reason

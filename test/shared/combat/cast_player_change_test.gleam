@@ -2413,6 +2413,7 @@ fn ally_healed() -> cast_state.Struck {
         effect_id: Spell4EffectsId(123_122),
         vital: effect_kind.Health,
         split: heal_parts.Split(amount: 10, shield: 0, health: 10, overheal: 0),
+        critical: False,
       ),
     ]),
     descriptions: [],
