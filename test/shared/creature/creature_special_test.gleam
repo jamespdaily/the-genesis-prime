@@ -1466,6 +1466,20 @@ fn holds_the_cause(
   }
 }
 
+/// The cause a state refusal cites, as the name of its rule.
+fn cause_name(why: creature_attack.StateRefusal) -> String {
+  case why {
+    creature_attack.StateAimNotRead(..) -> "StateAimNotRead"
+    creature_attack.StateAimedElsewhere -> "StateAimedElsewhere"
+    creature_attack.MoveAimedAtCaster -> "MoveAimedAtCaster"
+    creature_attack.StateUntilRemoved -> "StateUntilRemoved"
+    creature_attack.StateBehindPrerequisite(..) -> "StateBehindPrerequisite"
+    creature_attack.StateDelayed(..) -> "StateDelayed"
+    creature_attack.StateWithoutDuration -> "StateWithoutDuration"
+    creature_attack.StateNotRead(..) -> "StateNotRead"
+  }
+}
+
 /// How many specials of the plain class these tables refuse for a state or move row, and the
 /// refusals whose row does not hold the cause the rule names: each as the spell, the row and the
 /// cause.
@@ -1499,7 +1513,7 @@ fn state_refusals_without_their_cause(
                 <> " row "
                 <> int.to_string(spell4_effects_id)
                 <> " is refused as "
-                <> string.inspect(why)
+                <> cause_name(why)
                 <> " and holds no such cause",
               )
           }
