@@ -1109,6 +1109,57 @@ pub fn the_caster_selects_the_foes_inside_kicks_cone_nearest_first_test() -> Nil
     as "Kick's one damage effect, aimed at the area"
 }
 
+/// A spell whose Spell4Base names an AoE TargetGroup (`targetGroupIdAoeGroup`) selects only
+/// the units of that group. Kick's area (58591) is given False Retreat's group 4324 (TargetGroup
+/// type 1, data0 Creature2 35444): of the creatures in its cone, only the one of Creature2
+/// 35444 is selected, and the group's test is the picture's (`shown.in_group`, the client's
+/// `0x1403b4a20`). A guess: the client copies the group to the area record and the Lua
+/// `GetAOETargetInfo` names it `idTarget` (`0x1405698c0`), but no client code that applies it was
+/// found, so keeping the members is the column's name read at its word.
+pub fn an_area_that_names_a_target_group_selects_only_the_units_in_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let both = Attackable(exile: True, dominion: True)
+  let assert shown.ShownCreature(..) as creature =
+    strike_support.creature_at(x: 0.0, z: -5.0, alive: True, attackable: both)
+    as "`creature_at` is a shown creature"
+  let decoy = shown.ShownCreature(..creature, creature_id: Creature2Id(35_444))
+  let picture = dict.insert(picture(), 22, decoy)
+  fixture_tables.added(
+    table: "Creature2",
+    copy_of: 73_464,
+    id: 35_444,
+    with: [],
+    body: fn(tables) {
+      let in_group = fn(group, unit_id) {
+        shown.in_group(tables:, picture:, group:, unit_id:)
+      }
+      let attacker = strike.Attacker(..strike_support.attacker(), in_group:)
+      let named =
+        kick_areas_changed(change: fn(kick) {
+          spell_area.SpellArea(..kick, aoe_group: Some(4324))
+        })
+      assert selected_units(selection: strike.select(
+          asked: asked(cast_id: 5, phase: 0),
+          attacker:,
+          picture:,
+          areas: named,
+          now_ms: 0,
+        ))
+        == [22]
+        as "the cone holds 21, 22, 23 and 25; only 22 is of Creature2 35444, which TargetGroup 4324 names"
+      assert selected_units(selection: strike.select(
+          asked: asked(cast_id: 5, phase: 0),
+          attacker:,
+          picture:,
+          areas: spell_tables.fixture_areas(),
+          now_ms: 0,
+        ))
+        == [21, 22, 23, 25]
+        as "Kick's own area names no group: all four are selected, the group test is never asked"
+    },
+  )
+}
+
 /// The fixture's areas with Kick's area (58591) changed by `change`.
 fn kick_areas_changed(
   change change: fn(spell_area.SpellArea) -> spell_area.SpellArea,

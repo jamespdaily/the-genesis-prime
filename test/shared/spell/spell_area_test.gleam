@@ -141,6 +141,39 @@ fn real_shapes(spell4_id spell4_id: Int) -> List(#(area.Shape, Float, Float)) {
   })
 }
 
+/// Of the 4478 spells the load plans, the ones whose Spell4Base names an AoE TargetGroup
+/// (`targetGroupIdAoeGroup` not 0) are False Retreat's Return 39252 and its tiers, all of
+/// Spell4Base 23592 and TargetGroup 4324. Their area keeps only that group's units; a spell
+/// outside this list gaining a group would change who its area finds.
+pub fn only_the_returns_of_false_retreat_name_an_aoe_group_in_their_area_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let named =
+    spell_area.areas(tables: client_tables.shared())
+    |> dict.to_list
+    |> list.filter_map(fn(entry) {
+      case { entry.1 }.aoe_group {
+        Some(group) -> Ok(#(entry.0, group))
+        None -> Error(Nil)
+      }
+    })
+    |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
+  assert named
+    == [
+      #(39_252, 4324),
+      #(60_288, 4324),
+      #(60_289, 4324),
+      #(60_290, 4324),
+      #(60_291, 4324),
+      #(60_292, 4324),
+      #(60_293, 4324),
+      #(60_295, 4324),
+      #(60_296, 4324),
+    ]
+    as "Spell4Base.targetGroupIdAoeGroup: the planned spells that name one are the Return of False Retreat (39252) and its tiers, all of Spell4Base 23592"
+}
+
 pub fn gamma_rays_centre_spell_strikes_through_its_own_row_and_each_side_spell_through_its_own_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
@@ -2973,6 +3006,7 @@ pub fn a_throw_only_spell_aimed_at_the_target_strikes_the_primary_target_test() 
       ticking: [],
       spell:,
       finds_allies: False,
+      aoe_group: None,
     )
   let assert Ok(phase) =
     spell_area.phase(spell: knockback, phase: 0, spent: None)
@@ -3945,4 +3979,79 @@ pub fn no_spell_in_no_stack_group_holds_a_row_that_would_be_a_stack_node_in_the_
     as "Spell4 stack group 0: no row of such a spell would be a node"
   assert list.any(grouped, with_nodes)
     as "the spells in a stack group do hold node rows, so the rows are read"
+}
+
+/// Spell4 39246 False Retreat has Spell4Telegraph rows 28357 and 30803, which name
+/// TelegraphDamage 10975 (targetTypeFlags 1, on the caster) and 9465 (targetTypeFlags 2, on the
+/// cast's target), alike in shape, flags and radius. Its target mechanic 18 is kind 7, cast at the
+/// caster, so a press names the caster as the primary target (`cast` `press_of`) and both rows are
+/// drawn on it (`0x140546e60.placement_branches`).
+pub fn a_row_on_the_caster_beside_one_on_the_target_is_one_centre_when_the_caster_is_the_primary_target_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "False Retreat plans as an ability"
+  let checked = spell_area.checker(tables:)
+  assert checked(spell, spell_plan.Pressed) == Ok(Nil)
+    as "a press at the caster names the caster, so rows on the caster and on the target are one place"
+  assert checked(spell, spell_plan.Proxied(target: spell_plan.OnCaster))
+    == Ok(Nil)
+    as "a Proxy on the caster has the caster as its primary target"
+  assert checked(spell, spell_plan.FromProc(aim: spell_plan.AtHolder))
+    == Ok(Nil)
+    as "a proc aimed at its holder casts at the holder"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    checked(spell, spell_plan.Proxied(target: spell_plan.OnEachStruck))
+    as "started on each struck unit the rows are placed apart"
+  assert string.contains(
+    reason,
+    "has a telegraph 10975 and another, 9465, placed on another unit",
+  )
+    as "the refusal names the row on the caster and the row on the target"
+}
+
+pub fn a_row_on_the_caster_beside_one_on_the_target_of_a_spell_cast_at_a_unit_is_not_built_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4TargetMechanics 18 (kind 7, cast at the caster) is changed to targetType 1,
+  // a target unit (`target_mechanic.kind_of`); no client ability pairs such rows with that kind.
+  use tables <- fixture_tables.changed(
+    table: "Spell4TargetMechanics",
+    id: 18,
+    with: [#("targetType", Integer(1))],
+  )
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "the plan builds whatever the spell is cast at"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    spell_area.checker(tables:)(spell, spell_plan.Pressed)
+    as "a press that may name another unit leaves the caster row and the target row apart"
+  assert string.contains(reason, "does not know whom the press names")
+    as "the refusal is TargetingNotBuilt, which says the build does not know whom the press names"
+}
+
+pub fn a_row_at_the_held_position_beside_one_on_the_target_is_placed_apart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: TelegraphDamage 10975 (on the caster) is changed to targetTypeFlags 8, the
+  // position the cast holds (`0x14053a210.held_position`), and both rows to telegraphDamageFlags
+  // 0x1220, fixed where the cast began (`0x14054b1b0.fixed_placement`): the rows then give
+  // anchors that follow no unit and differ only in the unit they are fixed at.
+  use tables <- fixture_tables.changes(edits: [
+    #("TelegraphDamage", 10_975, [
+      #("targetTypeFlags", Integer(8)),
+      #("telegraphDamageFlags", Integer(0x1220)),
+    ]),
+    #("TelegraphDamage", 9465, [#("telegraphDamageFlags", Integer(0x1220))]),
+  ])
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "the plan builds whatever the rows are placed on"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    spell_area.checker(tables:)(spell, spell_plan.Pressed)
+    as "the held position and the target are two places, though the flags are alike"
+  assert string.contains(
+    reason,
+    "has a telegraph 10975 and another, 9465, placed on another unit",
+  )
+    as "the refusal names both rows"
 }
