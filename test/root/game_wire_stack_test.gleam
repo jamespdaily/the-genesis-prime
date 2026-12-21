@@ -4,11 +4,14 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import bots/game_client
+import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/string
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
@@ -126,8 +129,62 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
     read_settled(time:, game: second, have: second_have)
   assert refusals(frames: first_read) == []
     as "opcode.0x7fc: the first player's Fissure is not refused"
-  let assert [one, two, three] =
+  let numbers = fn(items: List(Int)) {
+    string.join(list.map(items, int.to_string), "/")
+  }
+  let diagnose = fn(frames: List(Frame)) -> String {
+    let ids = list.map(frames, fn(frame) { int.to_base16(frame.message_id) })
+    let starts =
+      list.map(of_message(frames:, id: 0x07FF), fn(frame) {
+        let assert Ok(started) = spell_started.decode(frame.body)
+        numbers([
+          started.spell4_id,
+          started.caster_unit_id,
+          started.cast_id,
+          started.primary_target_unit_id,
+        ])
+      })
+    let gos =
+      list.map(of_message(frames:, id: 0x07F4), fn(frame) {
+        let assert Ok(go) = spell_go.decode(frame.body)
+        let targets =
+          list.map(go.targets, fn(target) {
+            int.to_string(target.unit_id)
+            <> "="
+            <> numbers(
+              list.map(target.effects, fn(effect) { effect.spell4_effects_id }),
+            )
+          })
+        numbers([go.cast_id, go.phase]) <> ":" <> string.join(targets, ",")
+      })
+    "ids "
+    <> string.join(ids, " ")
+    <> " starts "
+    <> string.join(starts, " ")
+    <> " gos "
+    <> string.join(gos, " ")
+    <> " refused "
+    <> numbers(refusals(frames:))
+  }
+  let assert [one, two, three] = case
     debuff_casts(frames: first_read, by: first_unit)
+  {
+    [_, _, _] as three_casts -> three_casts
+    _ -> {
+      driven_time.advance(time:, ms: 2000)
+      let #(later, _) = read_settled(time:, game: first, have: first_have)
+      panic as {
+        "DIAG first_unit "
+        <> int.to_string(first_unit)
+        <> " target "
+        <> int.to_string(target.unit_id)
+        <> " FIRST "
+        <> diagnose(first_read)
+        <> " LATER "
+        <> diagnose(later)
+      }
+    }
+  }
     as "opcode.0x7ff: the proxy's three gos start Spell4 41886 on the creature three times"
   assert removals(frames: first_read, of: [one, two, three])
     == [#(one, [target.unit_id]), #(two, [target.unit_id])]
