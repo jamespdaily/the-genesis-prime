@@ -59,6 +59,7 @@ import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -3920,8 +3921,8 @@ pub fn every_spell_a_tier_plan_starts_has_an_area_entry_test() -> Nil {
 /// nodes (the control that the rows are read at all).
 pub fn no_spell_in_no_stack_group_holds_a_row_that_would_be_a_stack_node_in_the_clients_tables_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let areas = dict.values(spell_area.areas(tables: client_tables.shared()))
   let with_nodes = fn(found: spell_area.SpellArea) {
     list.any(
