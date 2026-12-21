@@ -544,7 +544,7 @@ fn arms(module: glance.Module) -> List(String) {
           syntax.CalledByName(name:) -> Ok(name)
           syntax.CalledThroughVariable(variable:, label:) ->
             Ok(variable <> "." <> label)
-          syntax.CalledOtherwise -> Error(Nil)
+          syntax.CalledThroughField(..) | syntax.CalledOtherwise -> Error(Nil)
         }
       _ -> Error(Nil)
     }
