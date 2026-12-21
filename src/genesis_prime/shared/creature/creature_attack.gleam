@@ -198,12 +198,10 @@ pub fn derivation() -> table_store.Derivation {
       spell_plan.effects_by_spell(tables:)
       |> dict.map_values(fn(_, effects) {
         list.filter(effects, fn(effect) {
-          case effect_kind.kind_of(effect.effect_type) {
-            effect_kind.Damage
-            | effect_kind.CrowdControl
-            | effect_kind.ForcedMove -> True
-            _ -> False
-          }
+          let kind = effect_kind.kind_of(effect.effect_type)
+          kind == effect_kind.Damage
+          || kind == effect_kind.CrowdControl
+          || kind == effect_kind.ForcedMove
         })
       })
       |> dict.filter(fn(_, effects) { effects != [] }),
@@ -435,10 +433,8 @@ fn strike_gos_of(
   go_count go_count: Int,
 ) -> List(Int) {
   list.filter(effects, fn(effect) {
-    case effect_kind.kind_of(effect.effect_type) {
-      effect_kind.Damage | effect_kind.CrowdControl -> True
-      _ -> False
-    }
+    let kind = effect_kind.kind_of(effect.effect_type)
+    kind == effect_kind.Damage || kind == effect_kind.CrowdControl
   })
   |> list.flat_map(fn(effect) {
     gos_named(phase_flags: effect.phase_flags, go_count:)

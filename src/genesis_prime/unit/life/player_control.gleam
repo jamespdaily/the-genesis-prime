@@ -48,6 +48,8 @@
 ////   the coverage measure lists). The server sends no 0xC4, so the client shows no breakout
 ////   window and a stun lasts its full time; the breakout rule is not in the client
 ////   (`opcode.0xc4`), and the coverage measure lists it as a gap.
+//// - **A Snare** is held and shown like any state; the server applies no slow to the player's
+////   speed, a gap the coverage measure lists.
 //// - **What a held state refuses.** The states the player holds join the ones its own casts
 ////   hold (`unit/state` `own_control`); the cast press refuses by them (`Caster.held`,
 ////   `cast/cost` `restricted`) and the movement rule drops a held player's moves
@@ -247,7 +249,7 @@ pub fn hold(
 /// The creature closed its round without a go that names the instance ids `instance_ids`
 /// (the deadline passed before the player's answer, or the creature left, broke its charge
 /// or died): each control of those ids ends now, in the order held. An id no control has is
-/// ignored.
+/// ignored. The instance ids name the controls; the round's key is not read.
 pub fn unlisted(
   state state: State,
   instance_ids instance_ids: List(Int),
