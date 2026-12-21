@@ -301,6 +301,8 @@ pub type Message {
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the
   /// unit was in the map or not.
+  /// Not a re-wrap: `UnitNamed` of the link names the unit whose frames it holds, while this
+  /// ask takes the unit out of the map; the one address field is all they share.
   Leave(unit: UnitAddress)
   /// A development command of the connection's player: start `creature_id` as a
   /// run-only spawn at the place and facing the map holds for the player, and
@@ -471,6 +473,8 @@ pub type Notice {
   /// ending, so this connection sends `by` its 0x355 and no more moves. A notice of
   /// an earlier generation than the one this connection holds for `by` changes
   /// nothing.
+  /// Not a re-wrap: `Outgoing` sends what the unit tells a peer, while this notice is the
+  /// peer's own change of sight; the fields match, the sends differ.
   UnseenBy(by: UnitAddress, generation: Generation)
   /// The player no longer sees the creature `unit_id`, from the sight `generation`
   /// names: the connection writes the 0x355 of the unit if its client shows it, after

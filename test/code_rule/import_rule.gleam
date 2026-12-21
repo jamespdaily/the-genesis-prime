@@ -6,8 +6,9 @@
 //// (`MessageModule`), a `UnitRef`, a quest view built outside the log (`QuestViewBuilder`),
 //// a unit fact read that no routing row names (`UnitFacts`), a client message decoded in a
 //// rule module (`NoDecode`), a service that asks (`ServiceAskers`), a character id made
-//// outside its makers (`CharacterIdMakers`) and a message of the character with no sender
-//// (`SenderNamed`).
+//// outside its makers (`CharacterIdMakers`), a message of the character with no sender
+//// (`SenderNamed`) and a type of the message modules that copies another one for one
+//// (`Rewrap`).
 //// Each row's evidence is in its type's doc comment; `real_breaches` reads it over the tree.
 ////
 //// The levels rule: a module's level is its first folder under `genesis_prime/`, and a module of
@@ -65,9 +66,11 @@ import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
 import genesis_prime/link/routing
 import glance
+import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 import gleam/string
 
@@ -450,29 +453,51 @@ pub type Rule {
   /// `field` of the type `field_type`: a message of the character names its sender, so the unit
   /// takes it only from the character it is attached to (the Design, 4.2a).
   SenderNamed(type_name: String, field: String, field_type: String)
-  /// A stub.
+  /// No two types of the message modules (`scope`: the ten contract modules and the
+  /// connection's `tell_route`) have a variant each with the same labelled fields of the same
+  /// types, since a type that re-wraps another process's message type one for one is a copy
+  /// to carry instead. A variant with fewer than two fields and none of a non-primitive type is
+  /// skipped, a doc line `Not a re-wrap: <reason>` directly above a variant exempts it, and a
+  /// generated codec module is not read. `pairs` are the stated temporary exceptions: each
+  /// is removed by the step that cuts its relay, the list can only shrink, and a listed pair that
+  /// does not mirror is a breach. Missing: a variant that wraps another type's fields and adds
+  /// fields of its own (an address, a stamp) is a different shape, which this row does not read.
   Rewrap(scope: List(String), pairs: List(Mirrored))
 }
 
-/// A stub.
+/// A pair of types the list of mirrored types names, `module.Type` each, the first sorting
+/// before the second, and the line of its row (from 1).
 pub type Mirrored {
   Mirrored(first: String, second: String, line: Int)
 }
 
-/// A stub.
+/// The list of the pairs of message types that mirror each other, which can only shrink.
 pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
-/// A stub.
-pub const rewrap_pairs_length = 0
+/// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
+/// removes.
+pub const rewrap_pairs_length = 23
 
-/// A stub.
-pub fn parse_mirrored(text _text: String) -> List(Mirrored) {
-  panic as "the list of mirrored pairs is not read yet"
+const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
+
+/// The rows of the list of mirrored pairs as its file writes them: `module.Type module.Type`
+/// on each line, the first sorting before the second. Any other row panics.
+pub fn parse_mirrored(text text: String) -> List(Mirrored) {
+  list_file.pairs(text:, what: "is not two types, `module.Type module.Type`")
+  |> list.map(fn(entry) {
+    let #(first, second, line) = entry
+    assert string.compare(first, second) == order.Lt
+      as list_file.bad_row(line:, what: "names its types out of order or twice")
+    Mirrored(first:, second:, line:)
+  })
 }
 
-/// A stub.
+/// The row over the message modules and the list.
 pub fn rewrap_rule() -> Rule {
-  Rewrap(scope: [], pairs: parse_mirrored(text: source.read(rewrap_pairs_path)))
+  Rewrap(
+    scope: list.append(contract_paths(), [tell_route_path]),
+    pairs: parse_mirrored(text: source.read(rewrap_pairs_path)),
+  )
 }
 
 /// The name a row's breaches carry.
@@ -676,6 +701,7 @@ pub fn rules() -> List(Rule) {
         field_type: "CharacterAddress",
       ),
     ],
+    [rewrap_rule()],
     list.map(unit_fact_features, fn(feature) {
       UnitFacts(
         feature: feature.0,
@@ -735,7 +761,7 @@ pub fn breaches(
     LevelImports(enforced:, allowed:) ->
       import_breaches(files:, enforced:, allowed:)
     RootImports -> root_breaches(files:)
-    Rewrap(..) -> panic as "the mirrored pairs are not read yet"
+    Rewrap(scope:, pairs:) -> rewrap_breaches(files:, scope:, pairs:)
     MessageModule(..)
     | UnitRef
     | QuestLogImport(..)
@@ -913,13 +939,7 @@ fn sender_breaches(
 
 /// The line, counted from 1, that starts the constructor `name`, or 1.
 fn constructor_line(file file: SourceFile, name name: String) -> Int {
-  syntax.numbered_lines(file:)
-  |> list.find(fn(numbered) {
-    string.starts_with(string.trim_start(numbered.1), name <> "(")
-    || string.trim(numbered.1) == name
-  })
-  |> result.map(fn(numbered) { numbered.0 })
-  |> result.unwrap(1)
+  variant_line(lines: syntax.numbered_lines(file:), from: 1, name:)
 }
 
 // ── The quest view ──────────────────────────────────────────────────────────
@@ -1233,4 +1253,309 @@ fn asking_settings(file file: SourceFile) -> List(Int) {
       #(line + lines_in(text: call) - 1, found)
     })
   list.reverse(found)
+}
+
+// ── Types that re-wrap another type one for one ─────────────────────────────
+
+/// The types a variant's field may have and the variant still be a coincidence of one number.
+const primitive_types = ["Int", "String", "Bool", "Float", "BitArray", "Nil"]
+
+/// A generated codec module holds this text: its types are the codec's, not the server's.
+const generated_header = "Generated from `schema.toml`"
+
+/// The words a doc line starts with to state that a variant is no copy, and a reason follows.
+const no_rewrap_marker = "Not a re-wrap:"
+
+/// One variant of a type in the message modules, read for the row: the type as
+/// `module.Type`, the variant's line, and its fields as text with each type resolved to its
+/// module.
+type Shape {
+  Shape(
+    path: String,
+    type_name: String,
+    variant: String,
+    line: Int,
+    fields: String,
+  )
+}
+
+/// A breach, at the first mirrored variant of the type that sorts later, for each pair of types
+/// that `pairs` does not list, and one at its row of the list for each listed pair that does
+/// not mirror.
+fn rewrap_breaches(
+  files files: List(SourceFile),
+  scope scope: List(String),
+  pairs pairs: List(Mirrored),
+) -> List(Breach) {
+  let found = mirrors(files:, scope:)
+  let unlisted =
+    list.filter_map(found, fn(mirror) {
+      let #(earlier, later) = mirror
+      case
+        list.any(pairs, fn(each) {
+          each.first == earlier.type_name && each.second == later.type_name
+        })
+      {
+        True -> Error(Nil)
+        False ->
+          Ok(Breach(
+            path: later.path,
+            line: later.line,
+            rule: later.type_name
+              <> " copies "
+              <> earlier.type_name
+              <> " one for one ("
+              <> later.variant
+              <> " and "
+              <> earlier.variant
+              <> " hold the same fields): carry the one message type, state `/// "
+              <> no_rewrap_marker
+              <> " <reason>` above a variant, or list the pair in "
+              <> rewrap_pairs_path,
+          ))
+      }
+    })
+  let gone =
+    list.filter_map(pairs, fn(each) {
+      case
+        list.any(found, fn(mirror) {
+          mirror.0.type_name == each.first && mirror.1.type_name == each.second
+        })
+      {
+        True -> Error(Nil)
+        False ->
+          Ok(Breach(
+            path: rewrap_pairs_path,
+            line: each.line,
+            rule: each.first
+              <> " and "
+              <> each.second
+              <> " do not mirror each other, so their row is gone from the list",
+          ))
+      }
+    })
+  list.append(unlisted, gone)
+}
+
+/// For each pair of types of the files in scope with a variant each that hold the same
+/// fields, the variant of the type that sorts first and the first one of the type that sorts
+/// later, in the order of the later one's place.
+fn mirrors(
+  files files: List(SourceFile),
+  scope scope: List(String),
+) -> List(#(Shape, Shape)) {
+  files
+  |> list.filter(fn(file) {
+    list.contains(scope, file.path)
+    && !string.contains(file.text, generated_header)
+  })
+  |> list.flat_map(shapes_of)
+  |> list.group(fn(shape) { shape.fields })
+  |> dict.values
+  |> list.flat_map(fn(same) {
+    list.flat_map(same, fn(earlier) {
+      list.filter_map(same, fn(later) {
+        case string.compare(earlier.type_name, later.type_name) {
+          order.Lt -> Ok(#(earlier, later))
+          order.Eq | order.Gt -> Error(Nil)
+        }
+      })
+    })
+  })
+  |> list.sort(fn(first, second) {
+    string.compare(first.1.path, second.1.path)
+    |> order.lazy_break_tie(fn() { int.compare(first.1.line, second.1.line) })
+    |> order.lazy_break_tie(fn() { string.compare(first.0.path, second.0.path) })
+    |> order.lazy_break_tie(fn() { int.compare(first.0.line, second.0.line) })
+  })
+  |> list.fold([], fn(kept: List(#(Shape, Shape)), mirror) {
+    case
+      list.any(kept, fn(each) {
+        each.0.type_name == mirror.0.type_name
+        && each.1.type_name == mirror.1.type_name
+      })
+    {
+      True -> kept
+      False -> [mirror, ..kept]
+    }
+  })
+  |> list.reverse
+}
+
+/// What a file's types are resolved against: its own module name, its imports and the names
+/// of the types it defines.
+type Reading {
+  Reading(module: String, imports: List(glance.Import), local: List(String))
+}
+
+/// The variants of the file that the row reads: those with two fields or more, or a field of a
+/// type that is not a primitive, and no doc line that states a reason they are no copy.
+fn shapes_of(file: SourceFile) -> List(Shape) {
+  let module = syntax.parse(file)
+  let reading =
+    Reading(
+      module: syntax.module_name(file.path),
+      imports: list.map(module.imports, fn(each) { each.definition }),
+      local: list.map(module.custom_types, fn(each) { each.definition.name }),
+    )
+  let lines = syntax.numbered_lines(file:)
+  list.flat_map(module.custom_types, fn(definition) {
+    let custom = definition.definition
+    let from =
+      syntax.line_of(text: file.text, byte_offset: custom.location.start)
+    list.filter_map(custom.variants, fn(variant) {
+      let line = variant_line(lines:, from:, name: variant.name)
+      case
+        is_a_shape(variant.fields)
+        && !states_no_rewrap(lines:, variant_line: line)
+      {
+        False -> Error(Nil)
+        True ->
+          Ok(Shape(
+            path: file.path,
+            type_name: reading.module <> "." <> custom.name,
+            variant: variant.name,
+            line:,
+            fields: string.join(
+              list.map(variant.fields, field_text(_, reading:)),
+              ",",
+            ),
+          ))
+      }
+    })
+  })
+}
+
+/// The line, from 1, of the first line at or after `from` that starts the variant `name`; the
+/// line `from` when none does.
+fn variant_line(
+  lines lines: List(#(Int, String)),
+  from from: Int,
+  name name: String,
+) -> Int {
+  lines
+  |> list.drop(from - 1)
+  |> list.find(fn(numbered) {
+    string.starts_with(string.trim_start(numbered.1), name <> "(")
+    || string.trim(numbered.1) == name
+  })
+  |> result.map(fn(numbered) { numbered.0 })
+  |> result.unwrap(from)
+}
+
+/// Whether a doc line in the run of doc lines directly above the variant starts with the
+/// marker and gives a reason after it.
+fn states_no_rewrap(
+  lines lines: List(#(Int, String)),
+  variant_line variant_line: Int,
+) -> Bool {
+  lines
+  |> list.take(variant_line - 1)
+  |> list.reverse
+  |> list.take_while(fn(numbered) {
+    string.starts_with(string.trim_start(numbered.1), "///")
+  })
+  |> list.any(fn(numbered) {
+    let doc = string.trim(string.drop_start(string.trim_start(numbered.1), 3))
+    case string.starts_with(doc, no_rewrap_marker) {
+      True ->
+        string.trim(string.drop_start(doc, string.length(no_rewrap_marker)))
+        != ""
+      False -> False
+    }
+  })
+}
+
+fn is_a_shape(fields: List(glance.VariantField)) -> Bool {
+  list.length(fields) >= 2
+  || list.any(fields, fn(field) { !is_primitive(field_type(field)) })
+}
+
+fn field_type(field: glance.VariantField) -> glance.Type {
+  case field {
+    glance.LabelledVariantField(item:, ..)
+    | glance.UnlabelledVariantField(item:) -> item
+  }
+}
+
+fn is_primitive(type_: glance.Type) -> Bool {
+  case type_ {
+    glance.NamedType(name:, module: None, parameters: [], ..) ->
+      list.contains(primitive_types, name)
+    _ -> False
+  }
+}
+
+fn field_text(field: glance.VariantField, reading reading: Reading) -> String {
+  case field {
+    glance.LabelledVariantField(item:, label:) ->
+      label <> ":" <> type_text(item, reading:)
+    glance.UnlabelledVariantField(item:) -> type_text(item, reading:)
+  }
+}
+
+/// The type as text with each named type resolved to the module that defines it, so two
+/// types of one name in two modules read apart and one type read by an alias reads the same.
+fn type_text(type_: glance.Type, reading reading: Reading) -> String {
+  case type_ {
+    glance.NamedType(name:, module:, parameters:, ..) -> {
+      let #(from, name) = defined_in(name:, qualifier: module, reading:)
+      let arguments = case parameters {
+        [] -> ""
+        _ ->
+          "("
+          <> string.join(list.map(parameters, type_text(_, reading:)), ",")
+          <> ")"
+      }
+      from <> "." <> name <> arguments
+    }
+    glance.TupleType(elements:, ..) ->
+      "#("
+      <> string.join(list.map(elements, type_text(_, reading:)), ",")
+      <> ")"
+    glance.FunctionType(parameters:, return:, ..) ->
+      "fn("
+      <> string.join(list.map(parameters, type_text(_, reading:)), ",")
+      <> ")->"
+      <> type_text(return, reading:)
+    glance.VariableType(name:, ..) -> name
+    glance.HoleType(name:, ..) -> "_" <> name
+  }
+}
+
+/// The module that defines a named type and its name there: the import a qualifier names, the
+/// import that lists the type, the file's own module when it defines the type, or the
+/// prelude.
+fn defined_in(
+  name name: String,
+  qualifier qualifier: Option(String),
+  reading reading: Reading,
+) -> #(String, String) {
+  case qualifier {
+    Some(qualifier) ->
+      case
+        list.find(reading.imports, fn(each) {
+          syntax.import_name(each) == Some(qualifier)
+        })
+      {
+        Ok(each) -> #(each.module, name)
+        Error(Nil) -> #(qualifier, name)
+      }
+    None ->
+      case
+        list.find_map(reading.imports, fn(each) {
+          list.find(each.unqualified_types, fn(listed) {
+            option.unwrap(listed.alias, listed.name) == name
+          })
+          |> result.map(fn(listed) { #(each.module, listed.name) })
+        })
+      {
+        Ok(found) -> found
+        Error(Nil) ->
+          case list.contains(reading.local, name) {
+            True -> #(reading.module, name)
+            False -> #("gleam", name)
+          }
+      }
+  }
 }

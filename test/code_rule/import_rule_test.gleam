@@ -1600,25 +1600,28 @@ pub fn a_pair_not_in_the_list_is_a_breach_naming_both_types_test() -> Nil {
       rewrap_file(input_path, [
         "import planted/intent.{type Intent}",
         "import planted/move.{type Move}",
+        "import planted/seen.{type Seen}",
         "pub type Input {",
         "  Intended(intent: Intent)",
         "  Moved(move: Move)",
+        "  Saw(seen: Seen)",
         "}",
       ]),
       rewrap_file(message_path, [
         "import planted/intent.{type Intent}",
         "import planted/move.{type Move}",
+        "import planted/seen.{type Seen}",
         "pub type HostTold {",
         "  IntentTold(intent: Intent)",
         "  MoveTold(move: Move)",
         "}",
         "pub type Other {",
-        "  Cause(intent: Intent)",
+        "  Noticed(seen: Seen)",
         "}",
       ]),
     ])
   assert list.map(found, fn(breach) { #(breach.path, breach.line) })
-    == [#(message_path, 5)]
+    == [#(message_path, 6)]
     as "two mirrored variants of one pair are one breach, at the first of them"
   let assert [breach] = found
   assert string.contains(breach.rule, "planted/input.Input")
