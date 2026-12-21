@@ -2349,25 +2349,23 @@ pub fn round_closed(round round: Round) -> Effect {
           lodged:,
         ) -> {
           let unit_id = unit_of(hit)
-          #(
-            [hit, ..struck],
-            case passed {
-              [_, ..] -> [#(unit_id, passed), ..gates_passed]
-              [] -> gates_passed
-            },
-            case left_out {
-              Some(why) -> [#(unit_id, why), ..node_left_out]
-              None -> node_left_out
-            },
-            case lodged {
-              True ->
-                case cast_gate.creature_hit(struck: [hit], unit_id:) {
-                  Ok(life) -> [#(unit_id, life), ..stack_lodged]
-                  Error(Nil) -> stack_lodged
-                }
-              False -> stack_lodged
-            },
-          )
+          let gates_passed = case passed {
+            [_, ..] -> [#(unit_id, passed), ..gates_passed]
+            [] -> gates_passed
+          }
+          let node_left_out = case left_out {
+            Some(why) -> [#(unit_id, why), ..node_left_out]
+            None -> node_left_out
+          }
+          let life = case lodged {
+            True -> cast_gate.creature_hit(struck: [hit], unit_id:)
+            False -> Error(Nil)
+          }
+          let stack_lodged = case life {
+            Ok(life) -> [#(unit_id, life), ..stack_lodged]
+            Error(Nil) -> stack_lodged
+          }
+          #([hit, ..struck], gates_passed, node_left_out, stack_lodged)
         }
         LeftOut(unit_id:, lodging_life: Some(life)) -> #(
           struck,
