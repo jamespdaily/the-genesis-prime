@@ -275,7 +275,8 @@ fn raised_words(raised raised: Exception) -> String {
         term,
         decode.field(atom.create("message"), decode.string, decode.success),
       )
-    exception.Thrown(_) | exception.Exited(_) -> Error([])
+      |> result.replace_error(Nil)
+    exception.Thrown(_) | exception.Exited(_) -> Error(Nil)
   }
   case message {
     Ok(text) ->
@@ -283,7 +284,7 @@ fn raised_words(raised raised: Exception) -> String {
         Ok(#(head, _)) -> head
         Error(Nil) -> text
       })
-    Error(_) -> "it raised with no message"
+    Error(Nil) -> "it raised with no message"
   }
 }
 
