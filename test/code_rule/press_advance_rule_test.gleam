@@ -10,8 +10,8 @@ import code_rule/press_advance_rule
 import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type Breach, type SourceFile, Breach}
+import gleam/int
 import gleam/list
-import gleam/string
 import tools/owned_test
 import unitest
 
@@ -101,7 +101,7 @@ fn refused(
     rule: "`"
       <> variable
       <> "` was written to at line "
-      <> string.inspect(written)
+      <> int.to_string(written)
       <> " and the clock advances here with no read of it between: read it first with `game_wire_support.read_settled`",
   )
 }
