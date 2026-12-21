@@ -47,7 +47,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
@@ -165,10 +165,8 @@ fn qualified_key(
   imports imports: List(glance.Import),
 ) -> Result(Key, Nil) {
   use <- bool.guard(list.contains(hidden, qualifier), Error(Nil))
-  list.find(imports, fn(import_) {
-    syntax.import_name(import_) == Some(qualifier)
-  })
-  |> result.map(fn(import_) { #(import_.module, name) })
+  syntax.module_imported_as(imports:, qualifier:)
+  |> result.map(fn(imported) { #(imported, name) })
 }
 
 /// The function a bare `name` names: an unqualified import first, else a

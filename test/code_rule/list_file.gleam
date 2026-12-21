@@ -45,6 +45,25 @@ pub fn breach(
   Breach(path:, line:, rule: name <> " " <> what)
 }
 
+/// The breaches of a list read against what the code holds: `unlisted` makes one for each
+/// found item no row `matches`, and `gone` one for each row no found item matches. The
+/// caller words each and gives each its place.
+pub fn against_found(
+  found found: List(item),
+  rows rows: List(row),
+  matches matches: fn(row, item) -> Bool,
+  unlisted unlisted: fn(item) -> Breach,
+  gone gone: fn(row) -> Breach,
+) -> List(Breach) {
+  let unlisted_breaches =
+    list.filter(found, fn(item) { !list.any(rows, matches(_, item)) })
+    |> list.map(unlisted)
+  let gone_breaches =
+    list.filter(rows, fn(row) { !list.any(found, matches(row, _)) })
+    |> list.map(gone)
+  list.append(unlisted_breaches, gone_breaches)
+}
+
 /// A breach, at the row's line of the list file, for each row that is not
 /// after the row before it by `compare`: out of order or repeated. `name`
 /// writes the row for the breach's text, and `what` ends it.

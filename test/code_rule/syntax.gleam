@@ -220,6 +220,16 @@ pub fn import_name(import_: glance.Import) -> Option(String) {
   }
 }
 
+/// The module a qualifier of a reference names in the file that holds `imports`: the one that
+/// `import_name` gives that qualifier. No import goes by it when the qualifier is a local name.
+pub fn module_imported_as(
+  imports imports: List(glance.Import),
+  qualifier qualifier: String,
+) -> Result(String, Nil) {
+  list.find(imports, fn(import_) { import_name(import_) == Some(qualifier) })
+  |> result.map(fn(import_) { import_.module })
+}
+
 /// The names the module's qualified references to the module `from` go by
 /// (`import_name` of each import of it).
 pub fn qualifiers_of(
