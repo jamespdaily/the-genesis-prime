@@ -2796,6 +2796,7 @@ fn bars_saved(
         level:,
         house_item: state.house_item,
       ),
+      gates: ability_book.gates(loadout: rules.loadout, level:),
       dead: facts.life.dead,
       in_combat: facts.life.in_combat,
     )
@@ -2923,6 +2924,10 @@ fn gained(
             from_level:,
             to_level: progress.level,
             house_item: state.house_item,
+            held_amps: limited_action_set.held_amps(
+              saved: state.action_sets,
+              set: _,
+            ),
           ),
         )
       // A rise that first opens the essence pool tells the client the day's rotation, which the

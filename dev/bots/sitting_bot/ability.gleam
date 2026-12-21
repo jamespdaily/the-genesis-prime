@@ -246,7 +246,8 @@ pub fn class_choices(
 }
 
 /// The abilities of one class's loadout: the level-1 abilities and the innate at
-/// level 1, and each later ability at its unlock level.
+/// level 1, and each later ability at its unlock level, except those an AMP gates (a bar
+/// that holds one is refused while the set's AMP list lacks the AMP).
 fn held_choices(
   known known: Known,
   class_id class_id: ClassId,
@@ -257,7 +258,13 @@ fn held_choices(
     Some(innate) -> [#(1, innate.active_base)]
     None -> []
   }
-  let later = list.map(held.later, fn(unlock) { #(unlock.level, unlock.base) })
+  let later =
+    list.filter_map(held.later, fn(unlock) {
+      case unlock.gate {
+        None -> Ok(#(unlock.level, unlock.base))
+        Some(_) -> Error(Nil)
+      }
+    })
   list.map(list.flatten([level_one, innate, later]), fn(held_at) {
     let #(level, base) = held_at
     Choice(

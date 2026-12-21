@@ -30,6 +30,9 @@
 //// - A slot opens by its Prerequisite row (`ActionSlotPrereq.prerequisiteIdUnlock`).
 //// - The kept conditions are all type 177 (`Prerequisite.prerequisiteTypeId.177`).
 //// - The book holds the bag and the plans' alternates (genesis_prime/shared/spell/ability_book `book`).
+//// - An ability whose Prerequisite is a type 227 AMP condition is in the bag from its level and
+////   usable only while the set's AMP list holds that AMP (`ability_book.gates`); a save that
+////   places it or raises its tier without the AMP in the same list is 18 (`AbilityLocked`).
 //// - Slots 8 and 9 (gadget, path) hold none: an id there is 18, the client's 24 (`0x1404aacb0`).
 //// - The answer is the active set (0) and the held bar of twelve, an empty slot as type 0.
 //// - 0x00B2's bit (1 accepted, 0 refused) is a guess: the client only adds a combat log line.
@@ -56,6 +59,7 @@ import genesis_prime/platform/store/store.{
   AbilityTierRow, ActionSets, ActionSlotRow, AmpRow,
 }
 import genesis_prime/shared/quest/prerequisite.{type Relation}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_tier
@@ -141,7 +145,15 @@ pub fn held_amps(
   saved saved: Saved,
   set set: Int,
 ) -> List(EldanAugmentationId) {
-  dict.get(saved.amps, set) |> result.unwrap([])
+  amps_of(amps: saved.amps, set:)
+}
+
+/// The AMPs a set's list holds in a dict of the sets' lists: none for a set with no entry.
+fn amps_of(
+  amps amps: Dict(Int, List(EldanAugmentationId)),
+  set set: Int,
+) -> List(EldanAugmentationId) {
+  dict.get(amps, set) |> result.unwrap([])
 }
 
 /// What the unit reads of the saved bars: the tiers above 1, the AMPs and the bar of the active
@@ -184,6 +196,25 @@ pub fn book_tier_of(
     Ok(ability) -> tier_of(saved:, set:, base: ability)
     Error(Nil) -> tier_of(saved:, set:, base:)
   }
+}
+
+/// The tier the book's 0x01A0 shows for a base in a set: `book_tier_of`, except the abilities
+/// the bag holds locked while the set's AMP list leaves out the AMP that unlocks them, which
+/// show `ability_book_frame.locked_tier`.
+pub fn shown_tier_of(
+  tiers tiers: spell_tier.SpellTiers,
+  saved saved: Saved,
+  set set: Int,
+  book book: List(Spell4BaseId),
+  locked locked: Dict(Int, List(Spell4BaseId)),
+  base base: Spell4BaseId,
+) -> Int {
+  ability_book_frame.shown_tier(
+    locked:,
+    set:,
+    base:,
+    held: book_tier_of(tiers:, saved:, set:, book:, base:),
+  )
 }
 
 /// The ability of the book that names this base as its alternate, or `Error(Nil)` for a base
@@ -367,6 +398,7 @@ pub fn entering(
   points_total points_total: Int,
   level level: Int,
   book book: List(Spell4BaseId),
+  gates gates: List(ability_book.Gate),
   rows rows: ActionSets,
 ) -> Result(Judged, RowError) {
   use sets <- result.try(slot_sets_of(rows: rows.slots))
@@ -377,7 +409,8 @@ pub fn entering(
   let open = open_slots(unlocks:, level:)
   let saved =
     Saved(
-      bars: dict.map_values(sets, fn(_, slot_ids) {
+      bars: dict.map_values(sets, fn(set, slot_ids) {
+        let book = available_in(set:, book:, gates:, amps:)
         Bar(
           slots: list.repeat(Nil, prerequisite.slots_in_a_bar)
           |> list.index_map(fn(_, slot) {
@@ -395,13 +428,30 @@ pub fn entering(
           }),
         )
       }),
-      tiers: dict.map_values(stored, fn(_, held) {
-        tiers_kept(held:, tiers:, points_total:, level:, book:)
+      tiers: dict.map_values(stored, fn(set, held) {
+        tiers_kept(
+          held:,
+          tiers:,
+          points_total:,
+          level:,
+          book: available_in(set:, book:, gates:, amps:),
+        )
       })
         |> dict.filter(fn(_, held) { !dict.is_empty(held) }),
       amps:,
     )
   Judged(saved:, dropped_amps:)
+}
+
+/// The book as a set's own AMP list leaves it: the abilities its AMPs gate are in it only for
+/// the AMPs the set holds.
+fn available_in(
+  set set: Int,
+  book book: List(Spell4BaseId),
+  gates gates: List(ability_book.Gate),
+  amps amps: Dict(Int, List(EldanAugmentationId)),
+) -> List(Spell4BaseId) {
+  ability_book.available(book:, gates:, amps: amps_of(amps:, set:))
 }
 
 /// The AMP lists of the sets the client's check accepts, in id order, and the sets whose list
@@ -703,6 +753,9 @@ pub type Player {
     class_id: ClassId,
     points_total: Int,
     book: List(Spell4BaseId),
+    /// The bag's gated abilities at the level: each is in the book only while its AMP is in the
+    /// set's list.
+    gates: List(ability_book.Gate),
     dead: Bool,
     in_combat: Bool,
   )
@@ -723,9 +776,12 @@ type Fault {
   InCombat
   InvalidSpecIndex(set: Int)
   BadSpellInActionSet(slot: Int, id: Int)
+  /// An ability the bag holds that the save's own AMP list does not unlock.
+  AbilityLocked(slot: Int, id: Int, amp: EldanAugmentationId)
   SlotUnlockPrereqFalse(slot: Int, id: Int, level: Int)
   DuplicateSpell(id: Int)
   TierOfUnheldAbility(id: Int)
+  TierOfLockedAbility(id: Int, amp: EldanAugmentationId)
   TierChangedTwice(id: Int)
   InvalidSpellTier(id: Int, tier: Int, level: Int)
   InsufficientAbilityPoints(spent: Int, total: Int)
@@ -742,9 +798,11 @@ fn result_of(fault fault: Fault) -> Int {
     InCombat -> 30
     InvalidSpecIndex(..) -> 40
     BadSpellInActionSet(..) -> 18
+    AbilityLocked(..) -> 18
     SlotUnlockPrereqFalse(..) -> 2
     DuplicateSpell(..) -> 13
     TierOfUnheldAbility(..) -> 18
+    TierOfLockedAbility(..) -> 18
     TierChangedTwice(..) -> 13
     InvalidSpellTier(..) -> 41
     InsufficientAbilityPoints(..) -> 42
@@ -772,6 +830,14 @@ fn describe_fault(fault fault: Fault) -> String {
       <> " holds Spell4Base "
       <> int.to_string(id)
       <> ", which the player's book does not offer that slot (BadSpellInActionSet)"
+    AbilityLocked(slot:, id:, amp:) ->
+      "slot "
+      <> int.to_string(slot)
+      <> " holds Spell4Base "
+      <> int.to_string(id)
+      <> ", which is available only while AMP "
+      <> int.to_string(amp.value)
+      <> " is in the set's list, and the save's list leaves it out (BadSpellInActionSet)"
     SlotUnlockPrereqFalse(slot:, id:, level:) ->
       "slot "
       <> int.to_string(slot)
@@ -788,6 +854,12 @@ fn describe_fault(fault fault: Fault) -> String {
       "a tier change names Spell4Base "
       <> int.to_string(id)
       <> ", which the player's book does not hold (BadSpellInActionSet)"
+    TierOfLockedAbility(id:, amp:) ->
+      "a tier change names Spell4Base "
+      <> int.to_string(id)
+      <> ", which is available only while AMP "
+      <> int.to_string(amp.value)
+      <> " is in the set's list, and the save's list leaves it out (BadSpellInActionSet)"
     TierChangedTwice(id:) ->
       "Spell4Base "
       <> int.to_string(id)
@@ -831,9 +903,10 @@ pub fn take(
   class_bar class_bar: List(Spell4BaseId),
   save save: action_set_save.ActionSetSave,
 ) -> #(Saved, List(Effect)) {
+  let sent = list.map(save.amp_ids, EldanAugmentationId)
   case
-    fault_of(unlocks:, player:, save:)
-    |> result.try(fn(_) { tiers_after(tiers:, player:, saved:, save:) })
+    fault_of(unlocks:, player:, sent:, save:)
+    |> result.try(fn(_) { tiers_after(tiers:, player:, sent:, saved:, save:) })
     |> result.try(fn(held) {
       amps_after(amps:, player:, saved:, save:)
       |> result.map(fn(held_amps) { #(held, held_amps) })
@@ -878,6 +951,10 @@ fn accepted(
       },
     )
   let spent = points_spent(tiers:, saved:)
+  let locked =
+    ability_book_frame.locked_by_set(gates: player.gates, held_amps: fn(set) {
+      amps_of(amps: saved.amps, set:)
+    })
   #(saved, [
     Send(answer(bar:, result: ability_book_frame.action_set_ok)),
     Send(
@@ -885,7 +962,7 @@ fn accepted(
         abilities: player.book,
         sets: [set],
         tier_of: fn(set, base) {
-          book_tier_of(tiers:, saved:, set:, book: player.book, base:)
+          shown_tier_of(tiers:, saved:, set:, book: player.book, locked:, base:)
         },
       ),
     ),
@@ -936,6 +1013,7 @@ fn answer(bar bar: Bar, result result: Int) -> Frame {
 fn fault_of(
   unlocks unlocks: Unlocks,
   player player: Player,
+  sent sent: List(EldanAugmentationId),
   save save: action_set_save.ActionSetSave,
 ) -> Result(Nil, Fault) {
   let ids = save.spell4_base_ids
@@ -950,7 +1028,7 @@ fn fault_of(
     return: Error(InvalidSpecIndex(set: save.action_set_index)),
   )
   let open = open_slots(unlocks:, level: player.level)
-  use <- slot_fault(ids:, player:, open:)
+  use <- slot_fault(ids:, player:, sent:, open:)
   let held = list.filter(ids, fn(id) { id != 0 })
   case
     list.find(held, fn(id) { list.count(held, fn(other) { other == id }) > 1 })
@@ -973,6 +1051,7 @@ fn fault_of(
 fn tiers_after(
   tiers tiers: spell_tier.SpellTiers,
   player player: Player,
+  sent sent: List(EldanAugmentationId),
   saved saved: Saved,
   save save: action_set_save.ActionSetSave,
 ) -> Result(Dict(Spell4BaseId, Int), Fault) {
@@ -991,6 +1070,7 @@ fn tiers_after(
         when: result.is_ok(naming_ability(tiers:, book: player.book, base:)),
         return: Error(TierOfUnheldAbility(id: base.value)),
       )
+      use <- locked_tier_fault(player:, sent:, base:)
       use <- bool.guard(
         when: list.contains(seen, base),
         return: Error(TierChangedTwice(id: base.value)),
@@ -1067,6 +1147,32 @@ fn amps_after(
   }
 }
 
+/// The AMP that gates the ability when the save's own AMP list leaves it out: an AMP picked in
+/// the same save counts, as the client's builder counts the picks it holds while editing.
+fn locked_by(
+  player player: Player,
+  sent sent: List(EldanAugmentationId),
+  base base: Spell4BaseId,
+) -> Result(EldanAugmentationId, Nil) {
+  list.find(player.gates, fn(gate) {
+    gate.base == base && !list.contains(sent, gate.amp)
+  })
+  |> result.map(fn(gate) { gate.amp })
+}
+
+/// The check of a tier change on an ability the save's AMP list leaves locked, then the next.
+fn locked_tier_fault(
+  player player: Player,
+  sent sent: List(EldanAugmentationId),
+  base base: Spell4BaseId,
+  then then: fn() -> Result(a, Fault),
+) -> Result(a, Fault) {
+  case locked_by(player:, sent:, base:) {
+    Ok(amp) -> Error(TierOfLockedAbility(id: base.value, amp:))
+    Error(Nil) -> then()
+  }
+}
+
 /// The first slot that holds an id it may not: a gadget or path slot, a slot not open at the
 /// player's level, an id the book does not hold, or the Recall Ability item, which the book holds
 /// but which is no Class - Ability spell (Spell4SpellTypes 4), so the client's own check of an
@@ -1074,6 +1180,7 @@ fn amps_after(
 fn slot_fault(
   ids ids: List(Int),
   player player: Player,
+  sent sent: List(EldanAugmentationId),
   open open: List(Int),
   then then: fn() -> Result(Nil, Fault),
 ) -> Result(Nil, Fault) {
@@ -1094,7 +1201,11 @@ fn slot_fault(
                 && id != recall_spells.house_item_base
                 && list.contains(player.book, Spell4BaseId(id))
               {
-                True -> Error(Nil)
+                True ->
+                  case locked_by(player:, sent:, base: Spell4BaseId(id)) {
+                    Ok(amp) -> Ok(AbilityLocked(slot:, id:, amp:))
+                    Error(Nil) -> Error(Nil)
+                  }
                 False -> Ok(BadSpellInActionSet(slot:, id:))
               }
           }
@@ -1112,6 +1223,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Ability builder",
       missing: "A picked AMP's spell that the spell plans leave out does not stand: the pick is held and sent to the client and the cast rule warns once for the spell. The coverage measure lists each such AMP spell.",
+    ),
+    gap.Entry(
+      area: "Ability builder",
+      missing: "No recording holds an AMP unlocking an ability, so the tier a gated ability shows (1 with its AMP held, 0 without) and the place of the tier frame after the save's answer are the server's own guess. A gated ability whose spell the plans cannot build is listed with the abilities left out of the plans, and a press of it is refused as unknown.",
     ),
     gap.Entry(
       area: "Ability builder",

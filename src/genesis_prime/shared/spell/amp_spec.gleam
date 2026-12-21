@@ -42,16 +42,15 @@ import genesis_prime/data/table/id.{
   GameFormulaId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
-import genesis_prime/shared/quest/prerequisite
+import genesis_prime/data/table/spell_level.{type SpellLevel}
+import genesis_prime/shared/item/loadout
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
-import gleam/set
 
 /// The AMP rows, their categories and the power formula, read once at the tables' load.
 pub opaque type Specs {
@@ -132,6 +131,9 @@ type BuildError {
 pub type RootError {
   /// An AMP of a playable class names a Spell4 the table has no row for.
   AmpSpellNotRead(id: EldanAugmentationId, spell4_id: Spell4Id)
+  /// A SpellLevel row names a Prerequisite row the table lacks, so which AMP gates it is not
+  /// known.
+  GateNotRead(error: loadout.MissingPrerequisite)
 }
 
 /// The AMPs of a playable class split by what their spell does.
@@ -139,27 +141,27 @@ pub type Roots {
   Roots(
     /// The spells that stand while their AMP is held, each once, lowest Spell4 id first.
     spells: List(Int),
-    /// The AMPs a type 227 Prerequisite condition names, lowest id first: they unlock a class
-    /// ability, and their spell is not a root.
-    unlocking: List(Unlocking),
+    /// The AMPs whose spell is the class ability they unlock (a type 227 Prerequisite condition
+    /// names the AMP, and the SpellLevel row it gates holds the AMP's spell), lowest id first:
+    /// the ability is no lasting spell, so the spell is not a root.
+    abilities: List(AbilityAmp),
   )
 }
 
-/// An AMP that unlocks a class ability and the spell its row names (the ability's own spell).
-pub type Unlocking {
-  Unlocking(id: EldanAugmentationId, spell4_id: Spell4Id)
+/// An AMP whose spell is the class ability it unlocks.
+pub type AbilityAmp {
+  AbilityAmp(id: EldanAugmentationId, spell4_id: Spell4Id)
 }
 
 /// The spell of every AMP of a playable class (`EldanAugmentation.spell4IdAugment`), read from the
-/// tables directly so the plans can start from them before the specs are derived. An AMP whose
-/// id a type 227 Prerequisite condition names unlocks a class ability: it is left out of the
-/// roots, with its spell, as "unlocks a class ability, not built" (`describe_unlocking`). The
-/// AMP spell stands while the AMP is held only for the rest. The ability unlock is not built.
+/// tables directly so the plans can start from them before the specs are derived. The spell of an
+/// AMP that a type 227 Prerequisite condition names is no root when it is the spell of the
+/// SpellLevel row that condition gates: that spell is the ability the AMP unlocks (an active
+/// spell, with a recharge). Every other spell stands while its AMP is held.
 pub fn roots(tables tables: table_store.Tables) -> Result(Roots, RootError) {
-  let asked_for =
-    prerequisite_table.all(tables)
-    |> list.flat_map(fn(row) { prerequisite.amps_asked_for(row:) })
-    |> set.from_list
+  use gated <- result.try(
+    loadout.gated_rows(tables:) |> result.map_error(GateNotRead),
+  )
   use rows <- result.map(
     list.try_map(
       list.filter(eldan_augmentation.all(tables), is_playable(tables:, row: _)),
@@ -173,19 +175,37 @@ pub fn roots(tables tables: table_store.Tables) -> Result(Roots, RootError) {
       },
     ),
   )
-  let #(unlocking, standing) =
-    list.partition(rows, fn(entry) { set.contains(asked_for, { entry.0 }.id) })
+  let #(abilities, standing) =
+    list.partition(rows, fn(entry) {
+      is_its_ability(
+        gated:,
+        amp: EldanAugmentationId({ entry.0 }.id),
+        spell4_id: entry.1,
+      )
+    })
   Roots(
     spells: list.map(standing, fn(entry) { { entry.1 }.value })
       |> list.unique
       |> list.sort(int.compare),
-    unlocking: list.map(unlocking, fn(entry) {
-      Unlocking(id: EldanAugmentationId({ entry.0 }.id), spell4_id: entry.1)
+    abilities: list.map(abilities, fn(entry) {
+      AbilityAmp(id: EldanAugmentationId({ entry.0 }.id), spell4_id: entry.1)
     })
       |> list.sort(fn(first, second) {
         int.compare(first.id.value, second.id.value)
       }),
   )
+}
+
+/// Whether the spell is the one of a SpellLevel row this AMP gates (`gated`: each row an AMP
+/// gates, with the AMP, `loadout.gated_rows`).
+fn is_its_ability(
+  gated gated: List(#(SpellLevel, EldanAugmentationId)),
+  amp amp: EldanAugmentationId,
+  spell4_id spell4_id: Spell4Id,
+) -> Bool {
+  list.any(gated, fn(entry) {
+    entry.1 == amp && { entry.0 }.spell4_id == spell4_id.value
+  })
 }
 
 /// Whether the AMP's class is one a player can be: it has a Class row. The AMPs of the other
@@ -199,19 +219,15 @@ fn is_playable(
 
 /// A sentence for why an AMP's spell is no root.
 pub fn describe_root(error error: RootError) -> String {
-  let AmpSpellNotRead(id:, spell4_id:) = error
-  "EldanAugmentation "
-  <> int.to_string(id.value)
-  <> " names Spell4 "
-  <> int.to_string(spell4_id.value)
-  <> ", which Spell4 has no row for"
-}
-
-/// A sentence for why an AMP's spell is no root: the AMP unlocks a class ability.
-pub fn describe_unlocking(unlocking unlocking: Unlocking) -> String {
-  "EldanAugmentation "
-  <> int.to_string(unlocking.id.value)
-  <> " unlocks a class ability, not built"
+  case error {
+    AmpSpellNotRead(id:, spell4_id:) ->
+      "EldanAugmentation "
+      <> int.to_string(id.value)
+      <> " names Spell4 "
+      <> int.to_string(spell4_id.value)
+      <> ", which Spell4 has no row for"
+    GateNotRead(error:) -> loadout.describe_missing_prerequisite(error:)
+  }
 }
 
 /// The specs as a value the tables' load builds once, under the tables' key

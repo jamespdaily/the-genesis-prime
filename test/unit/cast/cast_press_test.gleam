@@ -152,6 +152,7 @@ pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test(
             achievements: None,
             materials: [],
             generic_unlocks: None,
+            amps: None,
           ),
         )
       let assert Ok(resolution) =
@@ -224,6 +225,7 @@ fn level_10_esper(
         achievements: None,
         materials: [],
         generic_unlocks: None,
+        amps: None,
       ),
     )
   let assert Ok(index) =
@@ -446,4 +448,33 @@ fn run_ticks(
       )
     }
   }
+}
+
+pub fn a_press_of_a_bag_ability_an_amp_gates_is_refused_as_unknown_only_while_it_is_locked_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A Spellslinger's gated ability whose spell the plans build, Spell4Base 23463 (SpellLevel row
+  // of Spell4 39116), is in its bag whether or not its AMP is held; the caster's locked list says
+  // whether the press reaches it. (The spell of Spell4Base 23274 is left out of the plans, so
+  // its press is refused as unknown whether or not it is locked.)
+  let tables = fixture_tables.shared()
+  let plans = spell_plan.plans_with_later(tables:)
+  let base = Spell4BaseId(23_463)
+  let pressed = fn(locked) {
+    let caster =
+      cast_state.Caster(..support.caster(), abilities: [base], locked:)
+    let #(_, effects) =
+      support.pressed_raw_in(
+        plans:,
+        state: cast_state.new(),
+        caster:,
+        bag_index: 0,
+        target: 0,
+        at: 1000,
+      )
+    list.map(support.refused_with(effects:), fn(refused) { refused.2 })
+  }
+  assert pressed([base]) == [4]
+    as "a press of a locked ability is refused with 4 (SpellUnknown), the server's choice: the client does not send it"
+  assert !list.contains(pressed([]), 4)
+    as "a press of the same ability with its AMP held is not refused as unknown: its spell is planned"
 }

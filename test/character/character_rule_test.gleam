@@ -87,6 +87,7 @@ import gleam/result
 import gleam/set
 import gleam/string
 import map/map_support
+import shared/spell/ability_book_support
 import support/character_intent_support
 import support/character_rule_driver_support.{type Player, Seen} as driver
 import support/character_tables
@@ -1138,6 +1139,70 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
     as "no copy: Settled at once, with the answer"
   assert cast_support.ids(frames: frames)
     == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+}
+
+/// The Spellslinger's gated ability (SpellLevel 1101, Spell4Base 23274, level 16) and the AMPs
+/// that make it available: 196 and the 11 power of category 3's tiers 0 and 1 it needs.
+const gated_ability = 23_274
+
+const gating_amps = [178, 182, 183, 184, 185, 196]
+
+/// The frames the answer to a save of the class's own bar and these AMPs carries before the
+/// copy, for a Spellslinger of level 50.
+fn answer_to_amps(amp_ids amp_ids: List(Int)) -> List(Frame) {
+  let #(entered, rules) = a_spellslinger_at(level: 50)
+  let #(_, outs) =
+    character_rule.step(
+      state: entered.character,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.ActionSetSaved(
+          save: character_intent_support.action_set_save(
+            body: limited.amps_body(class_id: limited.spellslinger, amp_ids:),
+          ),
+        ),
+        facts: facts_support.none(),
+      ),
+    )
+  case outs {
+    [ToUnit(unit_message.Copy(before:, ..))] -> before
+    [ToLink(link_message.Settled(frames:, ..))] -> frames
+    _ -> panic as "a save is answered by one copy or one settled intent"
+  }
+}
+
+pub fn an_accepted_save_that_makes_a_gated_ability_available_sends_its_tier_frame_after_the_answer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let answer = answer_to_amps(amp_ids: gating_amps)
+  assert cast_support.ids(frames: answer)
+    == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+    as "the tier frame follows the answer and the AMPs follow the tier frame"
+  let tiers =
+    ability_book_support.tiers_in(frames: answer)
+    |> list.filter(fn(tier) {
+      tier.spell4_base_id == gated_ability && tier.action_set_index == 0
+    })
+  assert list.map(tiers, fn(tier) { tier.tier }) == [1]
+    as "the gated ability is in the active set's tiers at tier 1, so the client's builder offers it (a guess: no recording holds the order of an AMP unlock)"
+}
+
+pub fn an_accepted_save_that_picks_no_amp_gating_an_ability_sends_the_tier_frame_with_that_ability_at_tier_0_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Every accepted save answers with the book's tiers (0x01A0): a save that picks none of the
+  // AMPs that gate abilities sends them with each gated ability at tier 0, which the client's
+  // builder draws locked.
+  let answer = answer_to_amps(amp_ids: [182, 183, 184])
+  assert cast_support.ids(frames: answer)
+    == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+  let tiers =
+    ability_book_support.tiers_in(frames: answer)
+    |> list.filter(fn(tier) {
+      tier.spell4_base_id == gated_ability && tier.action_set_index == 0
+    })
+  assert list.map(tiers, fn(tier) { tier.tier }) == [0]
+    as "the gated ability stays at tier 0 while 196 is not picked"
 }
 
 // ---- part 7a2: the save, the asks, the unattached senders, the events during an ask ----

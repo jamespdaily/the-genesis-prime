@@ -1177,6 +1177,7 @@ pub fn the_answer_is_the_set_then_0xb2_and_a_refusal_carries_the_result_and_the_
           points_total: 16,
           level: 25,
           book: book_25,
+          gates: [],
           rows: store.ActionSets(
             slots: [],
             tiers: list.map(stored, fn(held) {
@@ -1413,11 +1414,18 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
         == expected_points
         as "an accepted save answers with the points left and the points the level gives (0x0169), a refused one with none"
       // A save that brings every ability back to tier 1 is a fall, which is always allowed. The
-      // alternates are left out: the builder never offers one, so a change of one is refused.
-      let alternates =
-        list.filter_map(book, fn(base) {
-          spell_tier.alternate_of(tiers: spell_tier.tiers(tables:), base:)
-        })
+      // alternates are left out: the builder never offers one, so a change of one is refused;
+      // so are the abilities an AMP gates, which the save's empty AMP list leaves locked.
+      let not_offered =
+        list.append(
+          list.filter_map(book, fn(base) {
+            spell_tier.alternate_of(tiers: spell_tier.tiers(tables:), base:)
+          }),
+          ability_book.locked(
+            gates: support.player(tables:, level:).gates,
+            amps: [],
+          ),
+        )
       let #(fallen, fell) =
         support.taken(
           saved: after,
@@ -1426,7 +1434,7 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
             ids: support.class_bar,
             set: 0,
             tier_changes: list.filter_map(book, fn(base) {
-              case list.contains(alternates, base) {
+              case list.contains(not_offered, base) {
                 True -> Error(Nil)
                 False -> Ok(#(base.value, 1))
               }
@@ -1525,6 +1533,7 @@ pub fn every_classs_entry_bar_fits_the_slots_open_at_level_1_and_is_accepted_at_
             level:,
             house_item: False,
           ),
+          gates: ability_book.gates(loadout: held, level:),
           dead: False,
           in_combat: False,
         )
@@ -1683,6 +1692,7 @@ pub fn entering_keeps_a_saved_ability_the_player_still_holds_and_drops_one_the_p
       book: level_4.book,
       tiers: spell_tier.tiers(tables:),
       points_total: 0,
+      gates: [],
       rows: support.with_rows(slots: rows, tiers: [], amps: []),
     )
   }
@@ -1834,6 +1844,7 @@ pub fn entering_keeps_a_saved_ability_the_player_still_holds_and_drops_one_the_p
           book: level_4.book,
           tiers: spell_tier.tiers(tables:),
           points_total: 0,
+          gates: [],
           rows: support.with_rows(
             slots: [],
             tiers: [],
@@ -2304,6 +2315,7 @@ pub fn entering_keeps_a_saved_tier_the_player_still_holds_and_drops_one_the_book
         points_total: case_.points,
         level: case_.level,
         book:,
+        gates: [],
         rows: support.with_rows(slots: [], tiers: case_.saved, amps: []),
       )
     let held = case got {
@@ -2325,6 +2337,7 @@ pub fn entering_keeps_a_saved_tier_the_player_still_holds_and_drops_one_the_book
       points_total: 41,
       level: 50,
       book:,
+      gates: [],
       rows: support.with_rows(slots: [], tiers: [#(4, quick_draw, 2)], amps: []),
     )
     as "a tier row of set 4 ends the entry"
@@ -2713,6 +2726,7 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
           book:,
           tiers: spell_tier.tiers(tables:),
           points_total:,
+          gates: [],
           rows: held,
         )
         as "rows the table's checks hold are read"
@@ -2727,6 +2741,7 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
           points_total:,
           level:,
           book:,
+          gates: [],
           rows: limited_action_set.rows(saved:),
         )
       assert again == saved as "the rows of the sets read back as the same sets"

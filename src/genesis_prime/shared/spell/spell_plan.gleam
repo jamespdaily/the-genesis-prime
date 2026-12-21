@@ -3,7 +3,7 @@
 //// cast rule (genesis_prime/unit/cast/cast) reads the plans and decides nothing from the tables.
 ////
 //// ```
-//// SpellLevel (class, no prerequisite) ─▶ Spell4 ─▶ Spell4Base ─▶ the ability's tree
+//// SpellLevel (class, no prerequisite or an AMP's gate) ─▶ Spell4 ─▶ Spell4Base ─▶ the ability's tree
 //// Class (innate slot) ─▶ Spell4; Item2 ─▶ its equip Spell4; AMP ─▶ its Spell4
 ////      Spell4Effects of type Proxy (26) ─▶ the Spell4 it names, a child of its spell
 ////      Spell4Thresholds ─▶ the stage spells; SpellPhase ─▶ the phase delays
@@ -11,7 +11,7 @@
 //// ```
 ////
 //// - **Which abilities.** A level-1 ability and an innate must plan or the load fails; a later
-////   ability with no prerequisite (`SpellLevel.spell4Id.no_prerequisite`) and each tier 2 to 9
+////   ability (`loadout.later_rows`: no prerequisite, or one an AMP gates) and each tier 2 to 9
 ////   row of a planned ability (`tier_plans`, genesis_prime/shared/spell/spell_tier) are planned too.
 //// - **Left out or failed.** `refusal_of` says which error leaves a spell out, listed by
 ////   `unplanned`, `unplanned_tiers` or `unplanned_amps`, and which error fails the load.
@@ -2595,9 +2595,9 @@ pub type PlanError {
   EquipItemNotRead(error: item_property.ItemPropertyError)
   /// An AMP of a playable class names a spell the Spell4 table has no row for.
   AmpSpellNotRead(error: amp_spec.RootError)
-  /// An AMP that a type 227 Prerequisite condition names unlocks a class ability, and its spell
-  /// is that ability's own, so it is not a standing spell.
-  AmpUnlocksClassAbility(unlocking: amp_spec.Unlocking)
+  /// A SpellLevel row names a Prerequisite row the table lacks, so whether an AMP gates its
+  /// ability is not known. The load fails.
+  GateNotRead(error: loadout.MissingPrerequisite)
 }
 
 /// What an aim refusal says of the flag values `aim_of` reads: 1 to 7, and for a value with
@@ -2962,8 +2962,7 @@ pub fn describe(error error: PlanError) -> String {
     AreaNotBuilt(reason:, ..) | AreaDataFault(reason:, ..) -> reason
     EquipItemNotRead(error:) -> item_property.describe(error:)
     AmpSpellNotRead(error:) -> amp_spec.describe_root(error:)
-    AmpUnlocksClassAbility(unlocking:) ->
-      amp_spec.describe_unlocking(unlocking:)
+    GateNotRead(error:) -> loadout.describe_missing_prerequisite(error:)
     ProcKindNotRead(spell4_id:, effect_id:, kind:) ->
       effect_said(spell4_id:, kind: "Proc", effect_id:)
       <> " of kind "
@@ -3189,8 +3188,9 @@ pub fn amp_derivation(
   })
 }
 
-/// The plans of the AMP spells and the AMP spells left out, each in Spell4 id order. An AMP that
-/// unlocks a class ability (`amp_spec.roots`) is left out with its own error, not planned.
+/// The plans of the AMP spells and the AMP spells left out, each in Spell4 id order. The spell of
+/// an AMP that is the class ability it unlocks (`amp_spec.roots`) is neither: no AMP spell stands
+/// for it.
 fn amps_planned(
   tables tables: table_store.Tables,
   checker checker: Checker,
@@ -3204,21 +3204,7 @@ fn amps_planned(
     checker:,
     spell4_ids: roots.spells,
   ))
-  AmpPlanSet(
-    planned: by_spell4_id(spells: planned),
-    left_out: list.append(
-      left_out,
-      list.map(roots.unlocking, fn(unlocking) {
-        Unplanned(
-          spell4_id: unlocking.spell4_id.value,
-          error: AmpUnlocksClassAbility(unlocking:),
-        )
-      }),
-    )
-      |> list.sort(fn(first, second) {
-        int.compare(first.spell4_id, second.spell4_id)
-      }),
-  )
+  AmpPlanSet(planned: by_spell4_id(spells: planned), left_out:)
 }
 
 /// The plan of the spell of each AMP of a playable class, by Spell4 id, which the player's
@@ -3472,7 +3458,6 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | AbsorptionHasNoLifetime(..)
     | AbsorptionOnStruckUnit(..)
     | SummonedProcNotRead(..)
-    | AmpUnlocksClassAbility(..)
     | AreaNotBuilt(..) -> PlanRefusal(outcome: LeavesOut, basis: Unbuilt)
     NoRow(..)
     | NoDyeUnlockEntry(..)
@@ -3491,7 +3476,8 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | PrerequisiteCycle(..)
     | AreaDataFault(..)
     | EquipItemNotRead(..)
-    | AmpSpellNotRead(..) -> PlanRefusal(outcome: FailsLoad, basis: Structure)
+    | AmpSpellNotRead(..)
+    | GateNotRead(..) -> PlanRefusal(outcome: FailsLoad, basis: Structure)
   }
 }
 
@@ -3537,7 +3523,8 @@ fn left_out_unexplained(fact fact: String) -> PlanRefusal {
 }
 
 /// The plans of every level-1 ability and innate, which fail the load on any error, of
-/// every other class ability with no prerequisite, and of every worn item's equip spell
+/// every later class ability (`loadout.later_rows`: no prerequisite, or one an AMP gates), and
+/// of every worn item's equip spell
 /// (`equip_spell.roots`): each of those a row `refusal_of` says leaves out is left out of its plans
 /// and listed, the later abilities' list first and the equip spells' second. A worn item whose
 /// table row is missing fails the load (`EquipItemNotRead`).
@@ -3552,12 +3539,6 @@ fn plan_all(
     rows
     |> list.filter(loadout.is_level_one_ability)
     |> list.map(fn(row) { row.spell4_id })
-  let later =
-    rows
-    |> list.filter(fn(row) {
-      loadout.is_class_ability(row:) && !loadout.is_level_one_ability(row:)
-    })
-    |> list.map(fn(row) { row.spell4_id })
   let innates =
     dict.to_list(held)
     |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
@@ -3571,6 +3552,11 @@ fn plan_all(
         }
       ]
     })
+  use later <- result.try(
+    loadout.later_rows(tables:)
+    |> result.map(list.map(_, fn(later) { later.row.spell4_id }))
+    |> result.map_error(GateNotRead),
+  )
   use plans <- result.try(
     list.try_fold(
       list.append(abilities, innates),
@@ -9217,7 +9203,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
-      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by missing health (Closest, Furthest, Random, MissingMostHealth; the lowest health, order 4, finds none): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach nobody, since the spell takes party members only), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the two planned rows, Emergency Reserves' 117293 and Soothe's 192394), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
+      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by missing health (Closest, Furthest, Random, MissingMostHealth; the lowest health, order 4, finds none): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach nobody, since the spell takes party members only), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura (the Warrior's Power Link rows 210445 to 210447 of Spell4 79787) or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the rows of Emergency Reserves' 117293 and Soothe's 192394, and it keeps its state until removed in the row of the Warrior's Power Link, 210628 of Spell4 79790, which gives the state to nobody), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
     ),
     gap.Entry(
       area: "Spell areas",

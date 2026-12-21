@@ -173,6 +173,10 @@ pub fn player_of(
       level:,
       house_item: False,
     ),
+    gates: ability_book.gates(
+      loadout: ability_book_support.loadout_of(tables:, class_id:),
+      level:,
+    ),
     dead: False,
     in_combat: False,
   )
@@ -310,6 +314,7 @@ pub fn judged_with_rows(
       points_total: player.points_total,
       level:,
       book: player.book,
+      gates: player.gates,
       rows:,
     )
     as "rows of sets 0 to 3 and ids the table holds are rows the entry judges, not refuses"
