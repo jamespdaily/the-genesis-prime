@@ -7,7 +7,8 @@
 //// conditions are the fixture's, not the real world's: the planted world of
 //// `test/fixture/world_data_bot_measure` (the tutorial path's 65 spawn rows and every spawn
 //// row of the landing worlds 426 and 1387, the world database's own), no
-//// Sim-Turret deflect, no recharge of Paralytic Surge and none of the other five classes'
+//// deflect on any Creature2Difficulty 1 creature (443 spawn rows of 36 Creature2 ids in that
+//// world, among them the Virtual Battle Beasts and the Sim-Turrets), no recharge of Paralytic Surge and none of the other five classes'
 //// stuns: Kick (Spell4 58591), Zap (41438), Crush (32812), Stagger (38791) and Gate (34355)
 //// (`on_rows_with_turrets_that_never_deflect`). The turret fights of all six Exile rows rest
 //// on these planted recharges: with the client's 20 to 35 s, a second opening's interrupt is

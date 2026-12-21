@@ -1851,10 +1851,13 @@ pub fn entry_stat(entry entry: List(Frame), stat_id stat_id: Int) -> Int {
 
 /// Runs the body on the client's rows with Paralytic Surge's recharge taken off (as
 /// `on_rows_without_paralytic_surges_recharge`), the other classes' stuns' recharge taken off
-/// (`without_the_interrupters_recharge`) and the Sim-Turrets' deflect taken off: their
-/// base deflect chance is 0.016 (CreatureLevel row 101 0.05 times Creature2Difficulty 1's
-/// multiplier 101 of 0.32, as `Creature2.73464.crit_deflect_glance` has it), and the
-/// presses the opening holds are only enough to destroy a turret when none of them deflects.
+/// (`without_the_interrupters_recharge`) and the deflect of every Creature2Difficulty 1 creature
+/// taken off: their base deflect chance is 0.016 (CreatureLevel row 101 0.05 times
+/// Creature2Difficulty 1's multiplier 101 of 0.32, as `Creature2.73464.crit_deflect_glance` has
+/// it), and the presses the opening holds are only enough to destroy a creature of the quest's
+/// fights when none of them deflects. In `test/fixture/world_data_bot_measure` the edit reaches
+/// 443 spawn rows of 36 Creature2 ids (the Virtual Battle Beast 73464 27 times, the Sim-Turret
+/// 73494 twice, 182 Levian Longsnout critters 50812, 115 lightning hazards 38674, 40 Jabbits 27183).
 pub fn on_rows_with_turrets_that_never_deflect(
   body body: fn(table_store.Tables) -> a,
 ) -> a {
