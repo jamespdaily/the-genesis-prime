@@ -55,11 +55,12 @@ pub fn false_retreat_return_proxy_opens_no_stage_test() -> Nil {
 
 /// Checks every spell in the plans of `tables`: a spell whose thresholdTime is above 0 holds the
 /// stages its Spell4Thresholds rows name, in row order, and a spell of thresholdTime 0 holds none.
-/// Returns the Spell4Thresholds rows whose parent has thresholdTime 0, and the parents of those
-/// rows that plan alone.
+/// Also checks that the parents of thresholdTime 0 that plan alone, False Retreat's Return Proxy
+/// 39254 among them, hold no stage. Returns the Spell4Thresholds rows whose parent has
+/// thresholdTime 0.
 fn stages_follow_thresholds(
   tables tables: store.Tables,
-) -> #(List(spell4_thresholds.Spell4Thresholds), List(spell_plan.Spell)) {
+) -> List(spell4_thresholds.Spell4Thresholds) {
   let rows = spell4_thresholds.all(tables)
   let casts_of = fn(parent) {
     list.filter(rows, fn(row) { row.spell4_id_parent == parent })
@@ -112,44 +113,40 @@ fn stages_follow_thresholds(
         <> " has thresholdTime 0 and plans no stage"
       }
   })
-  #(idle_parents, planned)
-}
-
-/// The shared fixture holds the False Retreat rows: its Return Proxy 39254 is a parent of
-/// thresholdTime 0 that plans, with no stage.
-pub fn stages_of_a_spell_with_a_threshold_time_are_planned_in_the_fixture_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let #(idle_parents, planned) =
-    stages_follow_thresholds(tables: fixture_tables.shared())
   assert list.any(idle_parents, fn(row) { row.spell4_id_parent == 39_254 })
     as "Spell4Thresholds 300 has the parent 39254, thresholdTime 0"
   assert list.any(planned, fn(spell) { spell.spell4_id == Spell4Id(39_254) })
     as "39254 is one of the parents that plan"
+  idle_parents
+}
+
+/// The shared fixture holds the False Retreat rows.
+pub fn stages_of_a_spell_with_a_threshold_time_are_planned_in_the_fixture_test() -> Nil {
+  use <- owned_test.run(60_000)
+  stages_follow_thresholds(tables: fixture_tables.shared())
+  Nil
 }
 
 /// The same check over every plan the client's tables hold, and the 17 spells the table names
 /// as parents with thresholdTime 0. It reads whole tables, so the nightly whole-data run holds it.
-pub fn stages_of_a_spell_with_a_threshold_time_are_still_planned_test() -> Nil {
+pub fn stages_of_a_spell_with_a_threshold_time_are_planned_in_the_client_tables_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
-  let #(idle_parents, planned) =
-    stages_follow_thresholds(tables: client_tables.shared())
+  let idle_parents = stages_follow_thresholds(tables: client_tables.shared())
   assert list.length(idle_parents) == 25
     as "Spell4Thresholds: 25 rows have a parent with thresholdTime 0"
   let parents =
     list.map(idle_parents, fn(row) { row.spell4_id_parent }) |> list.unique
   assert list.length(parents) == 17 as "the 25 rows have 17 parents"
-  assert list.any(planned, fn(spell) { spell.spell4_id == Spell4Id(39_254) })
-    as "39254 is one of the parents that plan"
 }
 
-/// A stage that a spell opens still closes a loop: with 39254 given a thresholdTime, its
+/// A stage that a spell opens can close a loop: with 39254 given a thresholdTime, its
 /// Spell4Thresholds row 300 opens the stage 39252 again, and the plan of 39246 fails as a
 /// cycle naming the chain.
-pub fn a_cycle_through_a_stage_that_a_spell_opens_is_still_refused_test() -> Nil {
+pub fn a_cycle_through_a_stage_that_a_spell_opens_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Kept edit: no client row opens a threshold that loops, so Spell4 39254 (the Return
+  // Synthetic: no client row opens a threshold that loops, so Spell4 39254 (the Return
   // Proxy, thresholdTime 0) is given the thresholdTime of 39246.
   fixture_tables.changed(
     table: "Spell4",

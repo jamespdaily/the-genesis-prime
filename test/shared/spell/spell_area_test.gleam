@@ -3995,3 +3995,29 @@ pub fn a_row_on_the_caster_beside_one_on_the_target_of_a_spell_cast_at_a_unit_is
   assert string.contains(reason, "does not know whom the press names")
     as "the refusal is TargetingNotBuilt, which says the build does not know whom the press names"
 }
+
+pub fn a_row_at_the_held_position_beside_one_on_the_target_is_placed_apart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: TelegraphDamage 10975 (on the caster) is changed to targetTypeFlags 8, the
+  // position the cast holds (`0x14053a210.held_position`), and both rows to telegraphDamageFlags
+  // 0x1220, fixed where the cast began (`0x14054b1b0.fixed_placement`): the rows then give
+  // anchors that follow no unit and differ only in the unit they are fixed at.
+  use tables <- fixture_tables.changes(edits: [
+    #("TelegraphDamage", 10_975, [
+      #("targetTypeFlags", Integer(8)),
+      #("telegraphDamageFlags", Integer(0x1220)),
+    ]),
+    #("TelegraphDamage", 9465, [#("telegraphDamageFlags", Integer(0x1220))]),
+  ])
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "the plan builds whatever the rows are placed on"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    spell_area.checker(tables:)(spell, spell_plan.Pressed)
+    as "the held position and the target are two places, though the flags are alike"
+  assert string.contains(
+    reason,
+    "has a telegraph 10975 and another, 9465, placed on another unit",
+  )
+    as "the refusal names both rows"
+}

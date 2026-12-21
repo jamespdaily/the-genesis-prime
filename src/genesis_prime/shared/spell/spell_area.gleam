@@ -493,11 +493,7 @@ pub fn build(tables tables: table_store.Tables) -> Result(Areas, AreaError) {
       Ok(area) -> Ok(area)
       Error(Nil) -> area_of(tables:, effects:, links:, spell:)
     })
-    use Nil <- result.map(start_checked(
-      area:,
-      start:,
-      apart: caster_and_target_rows(tables:, links:, id:),
-    ))
+    use Nil <- result.map(start_checked(tables:, links:, area:, start:))
     dict.insert(areas, id, area)
   })
 }
@@ -513,12 +509,7 @@ pub fn checker(tables tables: table_store.Tables) -> spell_plan.Checker {
     let id = spell.spell4_id.value
     area_of(tables:, effects:, links:, spell:)
     |> result.try(fn(area) {
-      start_checked(
-        area:,
-        start:,
-        apart: caster_and_target_rows(tables:, links:, id:),
-      )
-      |> result.replace(area)
+      start_checked(tables:, links:, area:, start:) |> result.replace(area)
     })
     |> result.try(fn(_) {
       case until_removed_damage_row_of(tables:, effects:, id:) {
@@ -570,24 +561,21 @@ fn spells_of_tree(spell: Spell) -> List(#(Spell, Start)) {
 }
 
 /// The first hit row on the caster and the first on the cast's target of a player's spell
-/// that has both, `None` for any other. The two read one centre only when the cast's primary
-/// target is the caster (`caster_and_target_started`).
+/// that has both, `None` for any other.
 fn caster_and_target_rows(
   tables tables: table_store.Tables,
   links links: Dict(Int, List(spell4_telegraph.Spell4Telegraph)),
   id id: Int,
 ) -> Option(#(Int, Int)) {
-  let roles =
-    hit_rows_of(tables:, links:, id:)
-    |> list.filter_map(fn(row) {
+  let rows = hit_rows_of(tables:, links:, id:)
+  let on = fn(wanted) {
+    list.find(rows, fn(row) {
       role_of(target_type_flags: row.target_type_flags, reading: PlayerReading)
-      |> result.map(fn(role) { #(row.id, role) })
+      == Ok(wanted)
     })
-  case
-    list.find(roles, fn(found) { found.1 == OnTheCaster }),
-    list.find(roles, fn(found) { found.1 == OnTheTarget })
-  {
-    Ok(#(on_caster, _)), Ok(#(on_target, _)) -> Some(#(on_caster, on_target))
+  }
+  case on(OnTheCaster), on(OnTheTarget) {
+    Ok(on_caster), Ok(on_target) -> Some(#(on_caster.id, on_target.id))
     _, _ -> None
   }
 }
@@ -599,11 +587,12 @@ fn caster_and_target_rows(
 /// serves them (`PlacedApart`); a press of a spell that can name another unit is not settled
 /// (`TargetingNotBuilt`). A spell with rows on one of them only is not read here.
 fn caster_and_target_started(
+  tables tables: table_store.Tables,
+  links links: Dict(Int, List(spell4_telegraph.Spell4Telegraph)),
   area area: SpellArea,
   start start: Start,
-  apart apart: Option(#(Int, Int)),
 ) -> Result(Nil, AreaError) {
-  case apart {
+  case caster_and_target_rows(tables:, links:, id: area.spell4_id.value) {
     None -> Ok(Nil)
     Some(#(on_caster, on_target)) ->
       case start {
@@ -623,11 +612,17 @@ fn caster_and_target_started(
 /// Whether a spell with an area row, started as `start`, strikes where its hit is drawn
 /// (`start_placed`) and, pressed, is cast at what its hit row is placed on (`targeting_given`).
 fn start_checked(
+  tables tables: table_store.Tables,
+  links links: Dict(Int, List(spell4_telegraph.Spell4Telegraph)),
   area area: SpellArea,
   start start: Start,
-  apart apart: Option(#(Int, Int)),
 ) -> Result(Nil, AreaError) {
-  use Nil <- result.try(caster_and_target_started(area:, start:, apart:))
+  use Nil <- result.try(caster_and_target_started(
+    tables:,
+    links:,
+    area:,
+    start:,
+  ))
   case area.row {
     None -> Ok(Nil)
     Some(row) ->
@@ -1228,12 +1223,9 @@ fn anchor_of(
 }
 
 /// Whether a row's anchor centres the hit where the spell's anchor does. A player's row on the
-/// caster and one on the cast's target that are placed alike (both following their unit, or both
-/// fixed where the cast began) centre alike when the cast's primary target is the caster, which
-/// `caster_and_target_started` demands of every start of the spell. Only rows with the same
-/// `telegraphDamageFlags` are read so: the placing bits are the ones the build reads, and a
-/// difference in the others is a drawing the build has not read (a guess that they change no
-/// centre). A creature's rows must give the same anchor.
+/// caster and one on the cast's target that are placed alike centre alike, since
+/// `caster_and_target_started` demands the caster as the cast's primary target; rows with
+/// other `telegraphDamageFlags` are read so only as a guess that the other bits change no centre.
 fn same_centre(
   reading reading: Reading,
   first first: telegraph_damage.TelegraphDamage,
@@ -1241,21 +1233,25 @@ fn same_centre(
   other other: telegraph_damage.TelegraphDamage,
   found found: Anchor,
 ) -> Bool {
-  case reading {
-    CreatureReading -> anchor == found
-    PlayerReading ->
-      anchor == found
-      || {
-        first.telegraph_damage_flags == other.telegraph_damage_flags
-        && follows_its_unit(anchor) == follows_its_unit(found)
-      }
+  anchor == found
+  || {
+    reading == PlayerReading
+    && first.telegraph_damage_flags == other.telegraph_damage_flags
+    && on_the_caster_and_the_target(first:, other:)
   }
 }
 
-fn follows_its_unit(anchor: Anchor) -> Bool {
-  case anchor {
-    FollowsCaster | FollowsTarget -> True
-    FixedAtCaster | FixedAtTarget -> False
+/// Whether one of two player hit rows is on the caster and the other on the cast's target.
+fn on_the_caster_and_the_target(
+  first first: telegraph_damage.TelegraphDamage,
+  other other: telegraph_damage.TelegraphDamage,
+) -> Bool {
+  let role = fn(row: telegraph_damage.TelegraphDamage) {
+    role_of(target_type_flags: row.target_type_flags, reading: PlayerReading)
+  }
+  case role(first), role(other) {
+    Ok(OnTheCaster), Ok(OnTheTarget) | Ok(OnTheTarget), Ok(OnTheCaster) -> True
+    _, _ -> False
   }
 }
 

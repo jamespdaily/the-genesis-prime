@@ -331,8 +331,7 @@ pub fn targeted_ability_without_target_refused_test() -> Nil {
 }
 
 /// The abilities the plans leave out are exactly 10 of the 168 at level 50, and a press of
-/// each is refused SpellUnknown (4). Class 5 False Retreat (Spell4 39246) is planned: the Return
-/// Proxy it reaches opens no threshold, and its two hit rows centre alike on a press at the caster.
+/// each is refused SpellUnknown (4).
 pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")

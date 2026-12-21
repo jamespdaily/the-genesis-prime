@@ -3763,12 +3763,9 @@ pub fn server_proxy(child child: Spell, phase_flags phase_flags: Int) -> Proxy {
   )
 }
 
-/// The Spell4Thresholds rows whose stages the plan holds under a spell: the spell's own rows
-/// when its thresholdTime is above 0, and none otherwise. The client opens a threshold for a
-/// pressed ability with a thresholdTime, and a spell with none opens none for the stages that
-/// follow it (`0x1403bfd60`, fairly sure: only the press of a RapidTap or ChargeRelease
-/// spell was read), so a follow-up spell, such as the Proxy child a stage starts, holds no
-/// stages: its rows are never opened, and planning them would run a cycle that no press runs.
+/// The Spell4Thresholds rows of a spell whose thresholdTime is above 0, and none otherwise: a
+/// follow-up spell such as a stage's Proxy child opens no threshold, so its rows are never run
+/// (`0x1403bfd60`, fairly sure: only the press of a RapidTap or ChargeRelease spell was read).
 fn thresholds_opened(
   sources sources: Sources,
   spell4_id spell4_id: Int,
