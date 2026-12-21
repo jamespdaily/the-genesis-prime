@@ -4,27 +4,23 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import bots/game_client
-import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/int
-import gleam/io
+import gleam/function
 import gleam/list
 import gleam/option.{None}
-import gleam/string
+import support/character_tables
+import support/content_support
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
   a_numbered_player_at_the_marker_ring, read_settled, refusals, ring_slot,
-  the_target_at_slot_0, world_with_the_markers_creatures,
+  the_target_at_slot_0, world_over_content,
 }
 import support/login_support
 import support/planted_table.{Integer}
 import tools/owned_test
-
-@external(erlang, "diag_ffi", "notes")
-fn diag_notes() -> List(Int)
 
 /// The frames of the message, in order.
 fn of_message(frames frames: List(Frame), id id: Int) -> List(Frame) {
@@ -72,83 +68,6 @@ fn removals(
 /// the cast's own 8000 ms would end.
 pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> Nil {
   use <- owned_test.run(60_000)
-  scenario()
-}
-
-pub fn diag_copy_a_test() -> Nil {
-  use <- owned_test.run(60_000)
-  scenario()
-}
-
-pub fn diag_copy_b_test() -> Nil {
-  use <- owned_test.run(60_000)
-  scenario()
-}
-
-pub fn diag_copy_c_test() -> Nil {
-  use <- owned_test.run(60_000)
-  scenario()
-}
-
-pub fn diag_copy_d_test() -> Nil {
-  use <- owned_test.run(60_000)
-  scenario()
-}
-
-pub fn diag_copy_e_test() -> Nil {
-  use <- owned_test.run(60_000)
-  scenario()
-}
-
-pub fn diag_copy_f_test() -> Nil {
-  use <- owned_test.run(60_000)
-  scenario()
-}
-
-pub fn diag_copy_g_test() -> Nil {
-  use <- owned_test.run(60_000)
-  scenario()
-}
-
-pub fn diag_copy_h_test() -> Nil {
-  use <- owned_test.run(60_000)
-  scenario()
-}
-
-fn diag(frames frames: List(Frame), casts casts: List(Int)) -> a {
-  let all = diag_notes()
-  let deflects =
-    list.sized_chunk(all, 2)
-    |> list.filter(fn(pair) {
-      case pair {
-        [roll, chance] -> roll < chance
-        _ -> True
-      }
-    })
-  let gos =
-    list.flat_map(of_message(frames:, id: 0x07F4), fn(frame) {
-      let assert Ok(go) = spell_go.decode(frame.body)
-      [go.cast_id % 1000, go.phase, list.length(go.targets)]
-    })
-  let starts =
-    list.flat_map(of_message(frames:, id: 0x07FF), fn(frame) {
-      let assert Ok(started) = spell_started.decode(frame.body)
-      [started.cast_id % 1000, started.spell4_id, started.caster_unit_id % 1000]
-    })
-  io.println("DIAGLINE strikes=" <> int.to_string(list.length(all) / 2))
-  io.println("DIAGLINE deflects=" <> string.inspect(deflects))
-  list.sized_chunk(gos, 24)
-  |> list.each(fn(chunk) {
-    io.println("DIAGLINE gos=" <> string.inspect(chunk))
-  })
-  list.sized_chunk(starts, 24)
-  |> list.each(fn(chunk) {
-    io.println("DIAGLINE starts=" <> string.inspect(chunk))
-  })
-  panic as { "DIAG casts=" <> string.inspect(casts) }
-}
-
-fn scenario() -> Nil {
   // The proxy's three damage rows (Spell4Effects 94216, 94283 and 94284, each 1.0 of the
   // caster's power, dataBits00 1065353216) are cut to 0.01 (1008981770), so the six gos of the
   // two Medics do not kill the creature: a dead creature refuses every strike. The creature at
@@ -162,9 +81,20 @@ fn scenario() -> Nil {
     #("Spell4Effects", 94_216, little),
     #("Spell4Effects", 94_283, little),
     #("Spell4Effects", 94_284, little),
+    #("Creature2Difficulty", 2, [
+      #("unitPropertyMultiplier101", planted_table.Float(0.0)),
+    ]),
   ])
   let time = driven_time.new()
-  let started = world_with_the_markers_creatures(tables:, time:)
+  let started =
+    world_over_content(
+      folder: content_support.fixture_folder,
+      content: character_tables.content_over(tables:),
+      tables:,
+      time:,
+      tutorial: False,
+      numbers: function.identity,
+    )
   let #(first, first_frames, first_have, _) =
     a_numbered_player_at_the_marker_ring(
       started:,
@@ -208,6 +138,9 @@ fn scenario() -> Nil {
     bag_index: 5,
     target: target.unit_id,
   )
+  // The press is read back before the clock moves: it is still in the socket until the
+  // connection has taken it, and the clock's barrier cannot see it, so a loaded machine took it
+  // after the clock had moved and the proxy's later phases never fell due.
   let #(first_pressed, first_have) =
     read_settled(time:, game: first, have: first_have)
   driven_time.advance(time:, ms: 2000)
@@ -218,11 +151,8 @@ fn scenario() -> Nil {
     read_settled(time:, game: second, have: second_have)
   assert refusals(frames: first_read) == []
     as "opcode.0x7fc: the first player's Fissure is not refused"
-  let casts = debuff_casts(frames: first_read, by: first_unit)
-  let assert [one, two, three] = case casts {
-    [_, _, _] -> casts
-    _ -> diag(frames: first_read, casts:)
-  }
+  let assert [one, two, three] =
+    debuff_casts(frames: first_read, by: first_unit)
     as "opcode.0x7ff: the proxy's three gos start Spell4 41886 on the creature three times"
   assert removals(frames: first_read, of: [one, two, three])
     == [#(one, [target.unit_id]), #(two, [target.unit_id])]
@@ -246,11 +176,8 @@ fn scenario() -> Nil {
     read_settled(time:, game: first, have: first_have)
   assert refusals(frames: second_read) == []
     as "opcode.0x7fc: the creature's verdict for the second player's equal-priority casts is a refresh, not a refusal"
-  let second_casts = debuff_casts(frames: second_read, by: second_unit)
-  let assert [b_one, b_two, b_three] = case second_casts {
-    [_, _, _] -> second_casts
-    _ -> diag(frames: second_read, casts: second_casts)
-  }
+  let assert [b_one, b_two, b_three] =
+    debuff_casts(frames: second_read, by: second_unit)
     as "opcode.0x7ff: the second player's three gos start Spell4 41886 three times"
   assert removals(frames: first_after, of: [one, two, three])
     == [#(three, [target.unit_id])]

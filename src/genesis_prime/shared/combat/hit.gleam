@@ -366,9 +366,6 @@ pub fn heal_roll_taken(
   }
 }
 
-@external(erlang, "diag_ffi", "note")
-fn diag_note(n: Int) -> Nil
-
 /// The hit rule: what `offence` does to a unit with `target` vitals, `absorbs` and
 /// `defence`, on `rolls`. A health of 0 is a dead unit, which no strike reaches
 /// (genesis_prime/unit/creature/creature_life and genesis_prime/unit/life/player_life refuse
@@ -382,8 +379,6 @@ pub fn apply(
 ) -> Outcome {
   let deflect_chance =
     float.max(0.0, defence.deflect_chance -. offence.strikethrough)
-  diag_note(float.round(rolls.deflect *. 1_000_000.0))
-  diag_note(float.round(deflect_chance *. 1_000_000.0))
   case rolls.deflect <. deflect_chance {
     True -> Deflected
     False -> {
