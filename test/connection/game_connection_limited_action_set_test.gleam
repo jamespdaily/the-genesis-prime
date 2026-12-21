@@ -138,8 +138,9 @@ pub fn a_gated_ability_picked_by_a_save_can_be_placed_after_the_answer_over_the_
       ),
     )
   assert list.map(frames, fn(frame) { frame.message_id })
+    |> list.take(5)
     == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
-    as "the answer, then the tiers, then the points, the AMPs and 0xB2"
+    as "the answer, then the tiers, then the points, the AMPs and 0xB2, before the frames of the spells the picked AMPs start"
   let answer = limited.the_action_set(frames:)
   assert answer.result == 1
   assert list.map(answer.shortcuts, fn(shortcut) { shortcut.object_id })

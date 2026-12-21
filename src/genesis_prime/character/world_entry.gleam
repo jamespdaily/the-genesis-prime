@@ -2618,7 +2618,7 @@ fn amp_lists_sent(
 
 /// The loadout's messages, in order: each ability and the innate, the tiers of the
 /// ability book (the bag and the alternates a surged press casts, `ability_book.book`, each
-/// alternate at the tier of the ability that names it, `limited_action_set.book_tier_of`),
+/// alternate at the tier of the ability that names it, `limited_action_set.shown_tier_of`, 0 for a gated ability whose AMP the set lacks),
 /// action set 0 with the bar the player has (the class's, or the one saved in the builder)
 /// and the innate's index.
 fn loadout_sent(
@@ -2653,11 +2653,12 @@ fn loadout_sent(
           abilities: book,
           sets: ability_book_frame.every_set(),
           tier_of: fn(set, base) {
-            limited_action_set.book_tier_of(
+            limited_action_set.shown_tier_of(
               tiers:,
               saved: action_sets,
               set:,
               book:,
+              gates: ability_book.gates(loadout:, level:),
               base:,
             )
           },

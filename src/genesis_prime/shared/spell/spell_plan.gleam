@@ -2595,9 +2595,6 @@ pub type PlanError {
   EquipItemNotRead(error: item_property.ItemPropertyError)
   /// An AMP of a playable class names a spell the Spell4 table has no row for.
   AmpSpellNotRead(error: amp_spec.RootError)
-  /// An AMP that a type 227 Prerequisite condition names unlocks a class ability, and its spell
-  /// is that ability's own, so it is not a standing spell.
-  AmpUnlocksClassAbility(unlocking: amp_spec.Unlocking)
 }
 
 /// What an aim refusal says of the flag values `aim_of` reads: 1 to 7, and for a value with
@@ -2962,8 +2959,6 @@ pub fn describe(error error: PlanError) -> String {
     AreaNotBuilt(reason:, ..) | AreaDataFault(reason:, ..) -> reason
     EquipItemNotRead(error:) -> item_property.describe(error:)
     AmpSpellNotRead(error:) -> amp_spec.describe_root(error:)
-    AmpUnlocksClassAbility(unlocking:) ->
-      amp_spec.describe_unlocking(unlocking:)
     ProcKindNotRead(spell4_id:, effect_id:, kind:) ->
       effect_said(spell4_id:, kind: "Proc", effect_id:)
       <> " of kind "
@@ -3189,8 +3184,9 @@ pub fn amp_derivation(
   })
 }
 
-/// The plans of the AMP spells and the AMP spells left out, each in Spell4 id order. An AMP that
-/// unlocks a class ability (`amp_spec.roots`) is left out with its own error, not planned.
+/// The plans of the AMP spells and the AMP spells left out, each in Spell4 id order. The spell of
+/// an AMP that is the class ability it unlocks (`amp_spec.roots`) is neither: no AMP spell stands
+/// for it.
 fn amps_planned(
   tables tables: table_store.Tables,
   checker checker: Checker,
@@ -3204,21 +3200,7 @@ fn amps_planned(
     checker:,
     spell4_ids: roots.spells,
   ))
-  AmpPlanSet(
-    planned: by_spell4_id(spells: planned),
-    left_out: list.append(
-      left_out,
-      list.map(roots.unlocking, fn(unlocking) {
-        Unplanned(
-          spell4_id: unlocking.spell4_id.value,
-          error: AmpUnlocksClassAbility(unlocking:),
-        )
-      }),
-    )
-      |> list.sort(fn(first, second) {
-        int.compare(first.spell4_id, second.spell4_id)
-      }),
-  )
+  AmpPlanSet(planned: by_spell4_id(spells: planned), left_out:)
 }
 
 /// The plan of the spell of each AMP of a playable class, by Spell4 id, which the player's
@@ -3472,7 +3454,6 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | AbsorptionHasNoLifetime(..)
     | AbsorptionOnStruckUnit(..)
     | SummonedProcNotRead(..)
-    | AmpUnlocksClassAbility(..)
     | AreaNotBuilt(..) -> PlanRefusal(outcome: LeavesOut, basis: Unbuilt)
     NoRow(..)
     | NoDyeUnlockEntry(..)

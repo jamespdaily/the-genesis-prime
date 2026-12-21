@@ -56,8 +56,8 @@ import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/id.{
   type ClassId, type EldanAugmentationId, type PrerequisiteId, type RaceId,
-  type Spell4BaseId, type Spell4Id, Creature2Id, Faction2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
-  UnitRaceId, WorldZoneId,
+  type Spell4BaseId, type Spell4Id, Creature2Id, EldanAugmentationId, Faction2Id,
+  PrerequisiteId, Spell4BaseId, Spell4Id, UnitRaceId, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -336,6 +336,10 @@ type Condition {
   /// Spell4Base (`Prerequisite.prerequisiteTypeId.221`, `0x1404a2100` case 0xdd). The
   /// class attacks' Proxy rows are gated by it.
   BarHolds(comparison: Comparison, spell4_base_id: Int)
+  /// Type 227: whether the AMP of the EldanAugmentation row is in the active action set's AMP
+  /// list (`Prerequisite.prerequisiteTypeId.227`, `0x1404a2100` case 0xe3). The first unit must
+  /// be the player; the value is not read. A class ability's SpellLevel row is gated by it.
+  AmpHeld(comparison: Comparison, eldan_augmentation_id: EldanAugmentationId)
   /// Types 13, 14 and 246: whether the checker holds the Item2 in the inventory locations
   /// of the mask, bit n for the client's location n (`Prerequisite.prerequisiteTypeId.13`,
   /// `.14`, `.246`, `0x1403ac590`, `0x1403faa60`). The store saves items only in
@@ -1426,6 +1430,7 @@ pub fn live_cast_of(
     | InTargetGroup(..)
     | SpellKnown(..)
     | BarHolds(..)
+    | AmpHeld(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | WorldPrimeLevel(..)
@@ -1449,9 +1454,7 @@ pub fn live_cast_of(
 }
 
 /// The EldanAugmentation ids the row's kept conditions of type 227 name: type 227 asks whether
-/// the player holds the AMP in the active set (`Prerequisite.prerequisiteTypeId.227`). The
-/// server does not evaluate the condition (`is_read` is false for it); this only reads which
-/// AMPs the rows ask for.
+/// the player holds the AMP in the active set (`Prerequisite.prerequisiteTypeId.227`).
 pub fn amps_asked_for(row row: prerequisite_table.Prerequisite) -> List(Int) {
   list.filter_map(kept_conditions(row:), fn(condition) {
     let #(type_id, _comparison, object_id, _value) = condition
@@ -1460,6 +1463,18 @@ pub fn amps_asked_for(row row: prerequisite_table.Prerequisite) -> List(Int) {
       _ -> Error(Nil)
     }
   })
+}
+
+/// The AMP a row gates on, when its one kept condition is type 227 with comparison 1: the row is
+/// met exactly while the player holds the AMP (`Prerequisite.prerequisiteTypeId.227`). A row
+/// with another condition, or more than one, names no such AMP.
+pub fn gating_amp(
+  row row: prerequisite_table.Prerequisite,
+) -> Option(EldanAugmentationId) {
+  case kept_conditions(row:) {
+    [#(227, 1, object_id, _)] -> Some(EldanAugmentationId(object_id))
+    _ -> None
+  }
 }
 
 /// The conditions the client keeps, each as (type, comparison, objectId, value).
@@ -1782,6 +1797,11 @@ fn condition_of(
       )
     221 ->
       BarHolds(comparison: comparison_of(comparison), spell4_base_id: object_id)
+    227 ->
+      AmpHeld(
+        comparison: comparison_of(comparison),
+        eldan_augmentation_id: EldanAugmentationId(object_id),
+      )
     13 -> item_held(type_id:, comparison:, value:, locations: 0x1)
     14 -> item_held(type_id:, comparison:, value:, locations: 0x303)
     246 -> item_held(type_id:, comparison:, value:, locations: 0x707)
@@ -1905,6 +1925,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | InTargetGroup(..)
     | SpellKnown(..)
     | BarHolds(..)
+    | AmpHeld(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | WorldPrimeLevel(..)
@@ -1991,6 +2012,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | InTargetGroup(..)
       | SpellKnown(..)
       | BarHolds(..)
+      | AmpHeld(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | WorldPrimeLevel(..)
@@ -2071,6 +2093,7 @@ pub fn objective_links(
       | InTargetGroup(..)
       | SpellKnown(..)
       | BarHolds(..)
+      | AmpHeld(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | WorldPrimeLevel(..)
@@ -2162,6 +2185,7 @@ pub fn press_unread_types(
       | InTargetGroup(..)
       | SpellKnown(..)
       | BarHolds(..)
+      | AmpHeld(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | WorldPrimeLevel(..)
@@ -2280,6 +2304,7 @@ fn unread_by(
       | InTargetGroup(..)
       | SpellKnown(..)
       | BarHolds(..)
+      | AmpHeld(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | WorldPrimeLevel(..)
@@ -2371,7 +2396,6 @@ pub fn prerequisite_type_reading(
         "That slots 0x70 and 0x78 return the shield and its largest value in each unit class",
       )
     216 -> open("That slot 0x70 returns the shield in each unit class")
-    227 -> open("What the player sees of such an AMP's own spell4IdAugment")
     235 -> open("which message stores 0x6de4 alone")
     239 -> open("What used 28560 to 28564, 36727 and 36728 in retail")
     237 -> open("the level term of 0x1403cdbf0's total is not read")
@@ -2489,6 +2513,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | ServerGated(..)
     | SpellKnown(..)
     | BarHolds(..)
+    | AmpHeld(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | WorldPrimeLevel(..)
@@ -2684,6 +2709,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | InTargetGroup(..)
     | SpellKnown(..)
     | BarHolds(..)
+    | AmpHeld(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | WorldPrimeLevel(..)
@@ -3111,6 +3137,21 @@ fn condition_decided(
             equal: bar_holds(bar:, base: Spell4BaseId(spell4_base_id)),
           )
         TheChecker, _ -> NotRead(prerequisite_type: 221)
+      },
+    )
+    AmpHeld(comparison:, eldan_augmentation_id:) -> #(
+      rolls,
+      case subject.first_unit, subject.checker {
+        // The client returns 0 (the condition fails) for a missing first unit; the server reads
+        // it as not read, as for type 221, which is its own choice.
+        UnknownUnit, _ -> NotRead(prerequisite_type: 227)
+        OtherPlayer, _ | NonPlayer(..), _ -> Fails
+        TheChecker, Some(Checker(amps: Some(amps), ..)) ->
+          equality_verdict(
+            comparison:,
+            equal: list.contains(amps, eldan_augmentation_id),
+          )
+        TheChecker, _ -> NotRead(prerequisite_type: 227)
       },
     )
     ItemHeld(prerequisite_type:, comparison:, item2_id:, locations:) -> #(

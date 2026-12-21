@@ -27,7 +27,11 @@
 //// - **A rise grants** the later abilities above the old level and at or below the new one,
 ////   in the bag's order, so the bag at a level is the bag at a lower level followed by what
 ////   the rise between them grants.
-//// - **A row with a prerequisite** is not a level's grant: the load keeps none of them
+//// - **A row with a prerequisite** is a level's grant only when its one condition asks for an
+////   AMP (type 227): the ability is in the bag from its level as a gate, and available only
+////   while the active set's AMP list holds the AMP. The client draws a bag ability that is
+////   not active locked (tier 0, `opcode.0x1a0`), so the bag's indexes do not change when the
+////   AMP is picked. A row with any other prerequisite is not a level's grant
 ////   (`SpellLevel.spell4Id.no_prerequisite`).
 //// - **An ability the server cannot plan** is in the bag and in the book like any
 ////   other, and a press of it is refused unknown (`cast_press.ability_at`);
@@ -109,24 +113,35 @@ pub type Gate {
 }
 
 /// The gated abilities of the bag at a level, in bag order.
-pub fn gates(loadout _loadout: Loadout, level _level: Int) -> List(Gate) {
-  []
+pub fn gates(loadout loadout: Loadout, level level: Int) -> List(Gate) {
+  list.filter_map(loadout.later, fn(unlock) {
+    case unlock.gate {
+      Some(amp) if unlock.level <= level -> Ok(Gate(base: unlock.base, amp:))
+      _ -> Error(Nil)
+    }
+  })
 }
 
 /// The bases among the gates whose AMP is not in the list: the abilities the bag holds
 /// that the client shows locked.
 pub fn locked(
-  gates _gates: List(Gate),
-  amps _amps: List(EldanAugmentationId),
+  gates gates: List(Gate),
+  amps amps: List(EldanAugmentationId),
 ) -> List(Spell4BaseId) {
-  []
+  list.filter_map(gates, fn(gate) {
+    case list.contains(amps, gate.amp) {
+      True -> Error(Nil)
+      False -> Ok(gate.base)
+    }
+  })
 }
 
 /// The book without the abilities its gates lock for these AMPs.
 pub fn available(
   book book: List(Spell4BaseId),
-  gates _gates: List(Gate),
-  amps _amps: List(EldanAugmentationId),
+  gates gates: List(Gate),
+  amps amps: List(EldanAugmentationId),
 ) -> List(Spell4BaseId) {
-  book
+  let locked = locked(gates:, amps:)
+  list.filter(book, fn(base) { !list.contains(locked, base) })
 }

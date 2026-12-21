@@ -51,9 +51,10 @@ import genesis_prime/data/table/character_creation.{type CharacterCreation}
 import genesis_prime/data/table/creature_level
 import genesis_prime/data/table/id.{
   type ClassId, type EldanAugmentationId, type Item2Id, type Spell4BaseId,
-  ClassId, CreatureLevelId, Item2Id, Spell4BaseId, Spell4Id,
+  ClassId, CreatureLevelId, Item2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level.{type SpellLevel}
 import genesis_prime/shared/item/item_property.{
@@ -63,6 +64,7 @@ import genesis_prime/shared/item/worn_visual.{
   type WornVisual, type WornVisualError,
 }
 import genesis_prime/shared/player/level
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/innate.{type Innate}
 import genesis_prime/shared/unit/unit_properties
 import gleam/bool
@@ -459,7 +461,8 @@ fn abilities_of(
   list.try_map(rows, base_of(tables:, row: _))
 }
 
-/// The class's abilities above level 1 with no prerequisite, by level then SpellLevel id.
+/// The class's abilities above level 1 with no prerequisite, or with one whose only condition
+/// asks for an AMP (type 227, the ability's gate), by level then SpellLevel id.
 fn later_of(
   tables tables: table_store.Tables,
   class_id class_id: Int,
@@ -468,9 +471,9 @@ fn later_of(
   spell_level.all(tables)
   |> list.filter(fn(row) {
     row.class_id == class_id
-    && is_class_ability(row:)
     && row.character_level > 1
     && !set.contains(left_out, row.spell4_id)
+    && { is_class_ability(row:) || gate_of(tables:, row:) != None }
   })
   |> list.sort(fn(first, second) {
     int.compare(first.character_level, second.character_level)
@@ -478,8 +481,27 @@ fn later_of(
   })
   |> list.try_map(fn(row) {
     base_of(tables:, row:)
-    |> result.map(Unlock(level: row.character_level, base: _, gate: None))
+    |> result.map(Unlock(
+      level: row.character_level,
+      base: _,
+      gate: gate_of(tables:, row:),
+    ))
   })
+}
+
+/// The AMP whose pick makes the SpellLevel row's ability available: the one the row's
+/// prerequisite asks for when its only condition is type 227 (`prerequisite.gating_amp`).
+fn gate_of(
+  tables tables: table_store.Tables,
+  row row: SpellLevel,
+) -> Option(EldanAugmentationId) {
+  case row.prerequisite_id {
+    0 -> None
+    prerequisite_id ->
+      prerequisite_table.get(tables:, id: PrerequisiteId(prerequisite_id))
+      |> result.map(fn(found) { prerequisite.gating_amp(row: found) })
+      |> result.unwrap(None)
+  }
 }
 
 fn base_of(

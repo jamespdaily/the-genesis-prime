@@ -1414,11 +1414,18 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
         == expected_points
         as "an accepted save answers with the points left and the points the level gives (0x0169), a refused one with none"
       // A save that brings every ability back to tier 1 is a fall, which is always allowed. The
-      // alternates are left out: the builder never offers one, so a change of one is refused.
-      let alternates =
-        list.filter_map(book, fn(base) {
-          spell_tier.alternate_of(tiers: spell_tier.tiers(tables:), base:)
-        })
+      // alternates are left out: the builder never offers one, so a change of one is refused;
+      // so are the abilities an AMP gates, which the save's empty AMP list leaves locked.
+      let not_offered =
+        list.append(
+          list.filter_map(book, fn(base) {
+            spell_tier.alternate_of(tiers: spell_tier.tiers(tables:), base:)
+          }),
+          ability_book.locked(
+            gates: support.player(tables:, level:).gates,
+            amps: [],
+          ),
+        )
       let #(fallen, fell) =
         support.taken(
           saved: after,
@@ -1427,7 +1434,7 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
             ids: support.class_bar,
             set: 0,
             tier_changes: list.filter_map(book, fn(base) {
-              case list.contains(alternates, base) {
+              case list.contains(not_offered, base) {
                 True -> Error(Nil)
                 False -> Ok(#(base.value, 1))
               }

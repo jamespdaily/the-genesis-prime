@@ -44,6 +44,11 @@ const action_sets = [0, 1, 2, 3]
 /// The tier every ability starts at (`opcode.0x1a0`: tier 0 counts as 1).
 const first_tier = 1
 
+/// The tier the book shows for an ability that is in the bag and not active: the client draws
+/// it locked (`opcode.0x1a0`, tier 0). What retail sent at an AMP's unlock is in no recording,
+/// so the frame after a save that unlocks one is a guess.
+pub const locked_tier = 0
+
 /// The result of an action set the client takes as ok (`opcode.0x19d`).
 pub const action_set_ok = 1
 
@@ -223,7 +228,8 @@ pub fn first_tier_of(_set: Int, _ability: Spell4BaseId) -> Int {
 
 /// The frames of a level rise: 0x0111 of each ability it grants, at the bag indexes after
 /// the bag the old level held, then one 0x01A0 of the granted abilities and the alternates
-/// the plans give them; none for a rise that grants nothing.
+/// the plans give them, an ability gated by an AMP at `locked_tier` in each set whose list
+/// (`held_amps`, by set) lacks that AMP; none for a rise that grants nothing.
 pub fn granted(
   character_number character_number: Int,
   loadout loadout: Loadout,
@@ -231,6 +237,7 @@ pub fn granted(
   from_level from_level: Int,
   to_level to_level: Int,
   house_item house_item: Bool,
+  held_amps held_amps: fn(Int) -> List(EldanAugmentationId),
 ) -> List(Frame) {
   let abilities = ability_book.granted(loadout:, from_level:, to_level:)
   case abilities {
@@ -250,7 +257,17 @@ pub fn granted(
           tiers(
             abilities: spell_plan.book(plans:, bag: abilities),
             sets: action_sets,
-            tier_of: first_tier_of,
+            tier_of: fn(set, base) {
+              let locked =
+                ability_book.locked(
+                  gates: ability_book.gates(loadout:, level: to_level),
+                  amps: held_amps(set),
+                )
+              case list.contains(locked, base) {
+                True -> locked_tier
+                False -> first_tier_of(set, base)
+              }
+            },
           ),
         ],
       )

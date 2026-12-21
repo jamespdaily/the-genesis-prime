@@ -451,7 +451,7 @@ fn edited(
   let amp_spells =
     list.append(
       amps.spells,
-      list.map(amps.unlocking, fn(unlocking) { unlocking.spell4_id.value }),
+      list.map(amps.abilities, fn(ability) { ability.spell4_id.value }),
     )
     |> list.map(fn(spell4_id) { #(spell4.schema.table, spell4_id) })
   let kept =
