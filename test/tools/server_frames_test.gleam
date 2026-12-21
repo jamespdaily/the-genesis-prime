@@ -183,7 +183,7 @@ fn judged(folder folder: String, lines lines: List(String)) -> #(Int, String) {
       path: oracle_python(),
       arguments: ["-I", sweep_script, path],
       environment: [],
-      deadline_ms: 300_000,
+      deadline_ms: 50_000,
     )
     as "the sweep ran"
   let assert Ok(text) = bit_array.to_string(output) as "the sweep printed text"
@@ -207,7 +207,7 @@ fn frames_counted(text: String) -> Int {
 
 // Whole client: the real oracle on the committed session's frames
 pub fn every_server_frame_of_the_committed_session_is_accepted_whole_by_the_clients_reader_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
@@ -283,7 +283,7 @@ fn with_a_cut_frame(folder: String) -> Int {
 
 // Whole client: the real oracle on a copy of the committed session with one frame cut
 pub fn a_copy_of_the_committed_session_with_one_server_frame_cut_short_is_reported_refused_at_that_line_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("client_rows")
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
