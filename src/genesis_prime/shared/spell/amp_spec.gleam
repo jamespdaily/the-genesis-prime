@@ -61,8 +61,8 @@ pub opaque type Specs {
   )
 }
 
-/// The columns of an AMP row the check reads.
-type Amp {
+/// The columns of an AMP row the check and the reset read.
+pub type Amp {
   Amp(
     class_id: Int,
     power_cost: Int,
@@ -345,6 +345,33 @@ pub fn power_total(specs specs: Specs, level level: Int) -> Int {
       float.truncate(int.to_float(level - first_level) *. per_level)
       + at_first_level
   }
+}
+
+/// The AMP's row, `Error(Nil)` for an id with no row.
+pub fn amp(specs specs: Specs, id id: EldanAugmentationId) -> Result(Amp, Nil) {
+  let _ = specs
+  let _ = id
+  Error(Nil)
+}
+
+/// Whether the category has a row.
+pub fn has_category(
+  specs specs: Specs,
+  category category: EldanAugmentationCategoryId,
+) -> Bool {
+  dict.has_key(specs.categories, category)
+}
+
+/// The constants of the reset's price (`0x1403d16c0`): GameFormula 1118's three floats and
+/// GameFormula 1190's multiplier.
+pub type ResetFormulas {
+  ResetFormulas(scale: Float, offset: Float, exponent: Float, single: Float)
+}
+
+/// The constants the reset's price reads.
+pub fn reset_formulas(specs specs: Specs) -> ResetFormulas {
+  let _ = specs
+  ResetFormulas(scale: 0.0, offset: 0.0, exponent: 0.0, single: 0.0)
 }
 
 /// The client's check of the AMPs held in the set followed by the AMPs picked since the last

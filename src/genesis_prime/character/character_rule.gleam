@@ -183,6 +183,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
@@ -2494,10 +2495,7 @@ fn chat_decided_now(
           }
         }
         chat.TellSay(said:) -> #(barrier, [
-          tells_map(
-            state:,
-            told: map_message.Say(from: state.unit, said:),
-          ),
+          tells_map(state:, told: map_message.Say(from: state.unit, said:)),
           ..outs
         ])
         chat.RunCommand(command:) -> #(barrier, [RunCommand(command:), ..outs])
@@ -2648,6 +2646,8 @@ fn forwarded(
       panic as "the random roll request is the character's own and is not forwarded by the unit"
     intent_character.Emote(..) ->
       panic as "the emote message is the character's own and is not forwarded by the unit"
+    intent_character.AmpReset(request:) ->
+      amp_reset_asked(state:, seq:, request:)
     intent_character.ChairSit(request:) ->
       chair_sit_asked(state:, rules:, seq:, facts:, request:)
     intent_character.PathUnlock(request:) ->
@@ -2655,6 +2655,17 @@ fn forwarded(
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
   }
+}
+
+/// The client's 0x0151: a stub that settles the request with nothing sent.
+fn amp_reset_asked(
+  state state: State,
+  seq seq: Int,
+  request _request: AmpResetRequest,
+) -> #(State, List(Out)) {
+  let #(barrier, release) =
+    barrier.intent_decided(barrier: state.barrier, seq:, waits: [], frames: [])
+  #(State(..state, barrier:), released(release:))
 }
 
 /// The client's 0x014E for the chair `request` names, judged by `seat.take_sit` against the
@@ -2736,10 +2747,7 @@ fn release_chair(state state: State, chair_unit_id chair_unit_id: Int) -> Out {
 }
 
 /// A tell of the character for its map, which its unit passes on as it is.
-fn tells_map(
-  state state: State,
-  told told: map_message.CharacterTold,
-) -> Out {
+fn tells_map(state state: State, told told: map_message.CharacterTold) -> Out {
   ToUnit(unit_message.TellMap(from: state.address, told:))
 }
 

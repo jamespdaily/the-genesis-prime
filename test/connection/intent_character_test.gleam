@@ -27,6 +27,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
+import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
@@ -221,6 +222,7 @@ fn rows() -> List(Row) {
     RandomRollRequest(realm: 0, character_id: 0, min: 1, max: 100, result: 0)
   let flight = FlightPurchaseRequest(route_ids: [3, 4])
   let sit = ChairSitRequest(chair_unit_id: 7, always_zero: 0)
+  let reset = AmpResetRequest(action_set_index: 0, reset_type: 2, id: 220)
   let stand =
     EmoteRequest(
       emote_id: 0,
@@ -691,6 +693,13 @@ fn rows() -> List(Row) {
       "0x014E, the request to sit in the chair of unit 7",
     ),
     Row(
+      0x0151,
+      bit_stream.must(reset, amp_reset_request.encode),
+      character.AmpReset(request: reset),
+      Refused,
+      "0x0151, the Single reset of AMP 220 in set 0 as the client's writer packs it",
+    ),
+    Row(
       0x037E,
       bit_stream.must(stand, emote_request.encode),
       character.Emote(request: stand),
@@ -932,6 +941,37 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
     as "the message decodes"
   assert intent.owner_of(message: character_message) == reader.Character
     as "the take is the character's"
+}
+
+pub fn a_0x0151_reaches_the_character_as_a_reset_request_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The body the client's writer packs for a Single reset (type 2) of AMP 220 in set 0
+  // (`opcode.0x151`: set 3 bits, type 3 bits, id 32 bits; packed by hand, no recording holds it).
+  let body = message_support.hex("10 37 00 00 00")
+  assert routing.route(routing.AtWorld, routing.InsideWorldMessage, 0x0151)
+    == Ok(routing.AmpReset)
+    as "0x0151 is the AMP reset row in the world (opcode.0x151: sent through SendWorldMessage, so inside 0x038C)"
+  assert intent.for_character(message_id: 0x0151, body:)
+    == Ok(
+      character.AmpReset(request: AmpResetRequest(
+        action_set_index: 0,
+        reset_type: 2,
+        id: 220,
+      )),
+    )
+    as "the body decodes to the character's reset request"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(
+      message_id: 0x0151,
+      body: intent_support.cut_short(body),
+    ),
+    message_id: 0x0151,
+  )
+    as "0x0151 cut one byte short ends inside a field, so it is refused under its own id"
+  let assert Ok(message) = client_message.decode(message_id: 0x0151, body:)
+    as "the client message decodes"
+  assert intent.owner_of(message:) == reader.Character
+    as "the reset is the character's"
 }
 
 pub fn flight_purchase_malformed_request_ends_connection_test() -> Nil {

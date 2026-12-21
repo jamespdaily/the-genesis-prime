@@ -225,6 +225,25 @@ pub fn the_action_set_save_is_a_row_taken_inside_0x038c_with_the_player_in_the_w
     as "it is not taken outside 0x038C"
 }
 
+pub fn the_amp_reset_is_a_row_the_character_takes_after_the_unit_reads_the_life_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert routing.route(AtWorld, InsideWorldMessage, 0x0151)
+    == Ok(routing.AmpReset)
+    as "0x0151 is the AMP reset row in the world (opcode.0x151: sent through SendWorldMessage, so inside 0x038C)"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x0151)
+    as "0x0151 has a row inside the carrier"
+  assert routed.owner == CharacterAfterUnit
+    as "it is the character's after the unit, like the save"
+  assert routed.reads == [LifeFact]
+    as "it reads the life: the rule refuses a dead player and one in combat"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x0151)
+    == Error(Nil)
+    as "it is not taken in character select"
+  assert routing.route(AtWorld, OnItsOwn, 0x0151) == Error(Nil)
+    as "it is not taken outside 0x038C"
+}
+
 pub fn the_innate_choice_is_a_row_taken_inside_0x038c_with_the_player_in_the_world_test() -> Nil {
   use <- owned_test.run(5000)
   assert routing.route(AtWorld, InsideWorldMessage, 0x016F)
