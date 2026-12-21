@@ -2379,6 +2379,12 @@ fn settle(state state: State, now now: Now) -> #(State, List(Effect)) {
   )
 }
 
+/// What a closed round tells the connection: the go's `Went` or the tick's `Ticked`, from the
+/// places in one walk.
+pub fn round_closed(round _round: Round) -> Effect {
+  panic as "stub: the round's news is not built from one walk yet"
+}
+
 fn close_ready(
   rounds rounds: List(Round),
   open open: List(Round),

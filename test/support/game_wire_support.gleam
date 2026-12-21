@@ -976,6 +976,18 @@ pub fn world_on(
   )
 }
 
+/// The world of `world_on` whose content load reads the edited `tables` and not the shared
+/// content tables, so an edit of a row the load reads (a creature's difficulty, as
+/// `on_rows_with_turrets_that_never_deflect` makes) reaches the world's spawns.
+pub fn world_on_edited(
+  folder folder: String,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  tutorial tutorial: Bool,
+) -> login_support.Started {
+  world_on(folder:, tables:, time:, tutorial:)
+}
+
 /// The world of `world_on` whose game connections take the game numbers `numbers` makes
 /// of the tests' own.
 pub fn world_with_numbers(

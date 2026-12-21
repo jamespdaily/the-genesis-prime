@@ -1514,6 +1514,7 @@ pub fn stack_nodes(
   spell spell: SpellArea,
   phase phase: Int,
   spent spent: Option(Int),
+  controls _controls: List(spell_plan.CrowdControl),
 ) -> List(StackNode) {
   let controls =
     spell_plan.controls_in_phase(spell: spell.spell, phase:, spent:)
@@ -1685,7 +1686,7 @@ fn phase_of(
   // stack node (`stack_nodes` finds none of them in the client's tables).
   let nodes = case spell.spell.stack.group_id {
     0 -> []
-    _ -> stack_nodes(spell:, phase:, spent:)
+    _ -> stack_nodes(spell:, phase:, spent:, controls:)
   }
   let strikes_without_changes_or_nodes = fn(reaches: fn(Aim) -> Bool) {
     list.any(firing, fn(effect) { reaches(effect.aim) })
