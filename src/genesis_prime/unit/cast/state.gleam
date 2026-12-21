@@ -87,6 +87,9 @@ pub type Caster {
     /// alternate each bag ability names (`spell_plan.book`). A swap under Spell Surge needs
     /// the alternate's base in it (`GetAbilityBookSpell`, `0x1403bad30`).
     book: List(Spell4BaseId),
+    /// The bag abilities an AMP gates whose AMP the active set does not hold
+    /// (`ability_book.locked`): a press of one is refused as an unknown spell.
+    locked: List(Spell4BaseId),
     /// Spell Surge's spell, GameFormula 913's dataint0 (`spell_surge.spell`): a node of it on
     /// the player's unit is the surge (`IsSpellSurgeActive`, `0x1405e7d10`).
     surge_spell: Spell4Id,

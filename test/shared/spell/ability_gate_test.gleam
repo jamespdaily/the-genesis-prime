@@ -20,17 +20,24 @@ import genesis_prime/data/table/id.{
   type EldanAugmentationId, type Spell4BaseId, EldanAugmentationId, Spell4BaseId,
   Spell4Id,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book.{Gate}
+import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
+import gleam/string
 import shared/spell/ability_book_support
 import support/fixture_tables
+import support/planted_table.{Integer}
 import tools/owned_test
 
 /// One gated ability: its class, its AMP and its Spell4Base.
@@ -235,4 +242,104 @@ fn list_class(gated gated: Gated) -> String {
     5 -> "Stalker"
     _ -> "Spellslinger"
   }
+}
+
+/// The SpellLevel rows an AMP gates, read straight from the Prerequisite rows whose one
+/// condition is type 227 with comparison 1: each with the AMP it asks.
+fn gated_rows(tables tables: table_store.Tables) -> List(#(Int, Int)) {
+  let gating =
+    list.filter_map(prerequisite_table.all(tables), fn(row) {
+      case prerequisite.gating_amp(row:) {
+        Some(amp) -> Ok(#(row.id, amp.value))
+        _ -> Error(Nil)
+      }
+    })
+  list.filter_map(spell_level.all(tables), fn(row) {
+    list.key_find(gating, row.prerequisite_id)
+    |> result.map(fn(amp) { #(row.spell4_id, amp) })
+  })
+}
+
+pub fn every_gated_ability_is_planned_or_listed_unplanned_with_its_error_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let gated = gated_rows(tables:)
+  assert list.length(gated) == 18
+    as "18 SpellLevel rows are gated by an AMP, 3 for each of the 6 classes"
+  let assert Ok(left_out) =
+    spell_plan.unplanned(tables:, area_checked: spell_area.checker)
+    as "the plans load"
+  let plans = spell_plan.plans_with_later(tables:)
+  list.each(gated, fn(entry) {
+    let #(spell4_id, amp) = entry
+    let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
+      as "the gated row's spell is a row of the table"
+    let planned =
+      result.is_ok(spell_plan.in_plans(
+        plans:,
+        base: Spell4BaseId(spell.spell4_base_id_base_spell),
+      ))
+    let listed = list.filter(left_out, fn(one) { one.spell4_id == spell4_id })
+    let named =
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " gated by AMP "
+      <> int.to_string(amp)
+    assert planned != { listed != [] }
+      as {
+        named <> " is planned or listed unplanned, never both and never neither"
+      }
+    list.each(listed, fn(one) {
+      assert spell_plan.describe(error: one.error) != ""
+        as { named <> " is listed with the sentence that says why" }
+    })
+  })
+}
+
+pub fn a_spell_level_row_that_names_a_missing_prerequisite_fails_the_load_naming_both_ids_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(missing) = fixture_tables.next_id(table: "Prerequisite")
+    as "the Prerequisite table has rows"
+  let assert Ok(rows) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table: "SpellLevel",
+      id: 1101,
+      with: [#("prerequisiteId", Integer(missing))],
+    )
+    as "the committed rows hold SpellLevel 1101"
+  let assert Error(error) = fixture_tables.load(rows:)
+    as "a SpellLevel row whose Prerequisite row is missing is a load that fails, not an ability that is not gated"
+  let reason = table_store.describe(error)
+  assert string.contains(reason, "SpellLevel")
+    && string.contains(reason, "1101")
+    && string.contains(reason, "Prerequisite")
+    && string.contains(reason, int.to_string(missing))
+    as {
+      "the failure names the SpellLevel id and the missing Prerequisite id: "
+      <> reason
+    }
+}
+
+pub fn a_gate_that_is_not_one_condition_of_type_227_with_comparison_1_is_in_neither_the_roots_nor_the_bag_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shared = fixture_tables.shared()
+  let assert Ok(row) =
+    list.find(prerequisite_table.all(shared), fn(row) {
+      prerequisite.gating_amp(row:) == Some(EldanAugmentationId(937))
+    })
+    as "AMP 937 gates a SpellLevel row, and its augment spell is that ability"
+  use tables <- fixture_tables.changed(table: "Prerequisite", id: row.id, with: [
+    #("prerequisiteComparisonId0", Integer(2)),
+  ])
+  let assert Ok(roots) = amp_spec.roots(tables:)
+  assert !list.any(roots.abilities, fn(one) {
+    one.id == EldanAugmentationId(937)
+  })
+    as "a type 227 condition with comparison 2 does not make AMP 937 the unlock of an ability"
+  let held = ability_book_support.loadout_of(tables:, class_id: 5)
+  assert !list.any(ability_book.gates(loadout: held, level: 50), fn(gate) {
+    gate.amp == EldanAugmentationId(937)
+  })
+    as "and the class's bag does not gate on it"
 }

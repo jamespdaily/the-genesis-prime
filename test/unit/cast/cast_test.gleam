@@ -23,18 +23,23 @@ import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started.{type SpellStarted}
-import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/id.{
+  EldanAugmentationId, Spell4BaseId, Spell4EffectsId,
+}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/shared/spell/class_resource.{Gain}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spend
+import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_news.{CastFinished, CastStarted, CastWent}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/dict
 import gleam/int
@@ -1256,4 +1261,29 @@ pub fn a_delay_row_in_a_players_spell_is_ignored_test() -> Nil {
   assert effects_of_a_press_and_its_go(spell: held)
     == effects_of_a_press_and_its_go(spell: plain)
     as "the press and the go are those of the spell without the row"
+}
+
+pub fn the_caster_of_a_level_50_spellslinger_locks_its_gated_ability_until_its_amp_is_held_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let tables = character_tables.shared()
+  let character =
+    world_entry_support.character(class: 7, faction: 166, level: 50)
+  let #(_, entered) =
+    world_entry_support.entry_holding(tables:, character:, items: [])
+  let base = Spell4BaseId(23_274)
+  let without = casting.caster_of(tables:, entered:)
+  assert list.contains(without.abilities, base)
+    as "the level 50 Spellslinger's bag holds its AMP-gated ability (Spell4Base 23274, AMP 196)"
+  assert without.locked == [base] as "with no AMP held the ability is locked"
+  let bars = entered.copies.bars
+  let holding =
+    unit_state.State(
+      ..entered,
+      copies: copies.Copies(
+        ..entered.copies,
+        bars: copy.Bars(..bars, held_amps: [EldanAugmentationId(196)]),
+      ),
+    )
+  assert casting.caster_of(tables:, entered: holding).locked == []
+    as "with AMP 196 held the ability is not locked"
 }

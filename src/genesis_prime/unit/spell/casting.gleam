@@ -1088,6 +1088,7 @@ pub fn caster_of(
       level:,
       house_item: entered.house_item,
     ),
+    locked: [],
     surge_spell: spell_surge.spell(tables:),
     weapon: entered.copies.gear.weapon,
     attack: attack_of(tables:, entered:),

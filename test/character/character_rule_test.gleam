@@ -1188,7 +1188,7 @@ pub fn an_accepted_save_that_makes_a_gated_ability_available_sends_its_tier_fram
     as "the gated ability is in the active set's tiers at tier 1, so the client's builder offers it (a guess: no recording holds the order of an AMP unlock)"
 }
 
-pub fn an_accepted_save_that_changes_no_gated_ability_sends_no_tier_frame_test() -> Nil {
+pub fn an_accepted_save_that_picks_no_amp_gating_an_ability_sends_the_tier_frame_with_that_ability_at_tier_0_test() -> Nil {
   use <- owned_test.run(10_000)
   // Every accepted save answers with the book's tiers (0x01A0): a save that picks none of the
   // AMPs that gate abilities sends them with each gated ability at tier 0, which the client's

@@ -624,6 +624,7 @@ pub fn caster() -> Caster {
     place:,
     abilities: abilities(),
     book: list.append(abilities(), [Spell4BaseId(52_215), Spell4BaseId(20_685)]),
+    locked: [],
     surge_spell: Spell4Id(47_439),
     weapon: Some(Item2Id(81_351)),
     attack: Some(attack_of(class_id: 1, weapon: Some(Item2Id(81_351)))),
