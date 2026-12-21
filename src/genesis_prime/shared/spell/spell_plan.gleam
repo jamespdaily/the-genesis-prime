@@ -3762,14 +3762,21 @@ pub fn server_proxy(child child: Spell, phase_flags phase_flags: Int) -> Proxy {
   )
 }
 
-/// The Spell4Thresholds rows of a spell whose stages the plan holds.
+/// The Spell4Thresholds rows whose stages the plan holds under a spell: the spell's own rows
+/// when its thresholdTime is above 0, and none otherwise. The client opens a threshold for a
+/// pressed ability with a thresholdTime, and a spell with none opens none for the stages that
+/// follow it (`0x1403bfd60`, fairly sure: only the press of a RapidTap or ChargeRelease
+/// spell was read), so a follow-up spell, such as the Proxy child a stage starts, holds no
+/// stages: its rows are never opened, and planning them would run a cycle that no press runs.
 fn thresholds_opened(
   sources sources: Sources,
   spell4_id spell4_id: Int,
   threshold_ms threshold_ms: Int,
 ) -> List(spell4_thresholds.Spell4Thresholds) {
-  let _ = #(sources, spell4_id, threshold_ms)
-  []
+  case threshold_ms > 0 {
+    True -> dict.get(sources.thresholds, spell4_id) |> result.unwrap([])
+    False -> []
+  }
 }
 
 /// A RapidTap or ChargeRelease ability opens a threshold of its thresholdTime, so

@@ -744,8 +744,8 @@ pub fn false_retreat_second_press_casts_return_test() -> Nil {
       at: 3000,
     )
   assert started_by_viewer(effects: second)
-    == [#(39_252, 39_246, 39_246), #(39_254, 39_246, 39_252)]
-    as "the second press casts the stage 39252 (Spell4Thresholds 299, text 317268), whose Proxy row 85598 starts the Return Proxy 39254 (cast.stage_root_parent: root 39246, parent 39252)"
+    == [#(39_252, 39_246, 39_246)]
+    as "the second press casts the stage 39252 (Spell4Thresholds 299, text 317268; cast.stage_root_parent: root 39246, parent 39246); its Proxy row 85598 aims at the area (targetFlags 4), so the Return Proxy 39254 starts for each unit the area strikes and none starts with no unit in the picture"
   assert list.last(lines(trace: trace(steps: [#(3000, second)])))
     == Ok("814 39246 1")
     as "Spell4Thresholds 299 is the only stage, so the second press closes the threshold with the cooldown bit (opcode.0x814)"
