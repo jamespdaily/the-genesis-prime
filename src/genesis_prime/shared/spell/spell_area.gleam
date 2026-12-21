@@ -1509,14 +1509,14 @@ pub fn damage_row_of(
 
 /// The rows of the spell's phase that give a unit past the caster a node, whatever the
 /// spell's stack group: a lasting row, a change of the struck units or a crowd-control state
-/// with a life, aimed past the caster.
+/// with a life, aimed past the caster. `controls` are the phase's crowd-control rows
+/// (`spell_plan.controls_in_phase`), which the caller has read already.
 pub fn stack_nodes(
   spell spell: SpellArea,
   phase phase: Int,
   spent spent: Option(Int),
+  controls controls: List(spell_plan.CrowdControl),
 ) -> List(StackNode) {
-  let controls =
-    spell_plan.controls_in_phase(spell: spell.spell, phase:, spent:)
   list.flatten([
     list.filter_map(
       spell_plan.in_phase(
@@ -1685,7 +1685,7 @@ fn phase_of(
   // stack node (`stack_nodes` finds none of them in the client's tables).
   let nodes = case spell.spell.stack.group_id {
     0 -> []
-    _ -> stack_nodes(spell:, phase:, spent:)
+    _ -> stack_nodes(spell:, phase:, spent:, controls:)
   }
   let strikes_without_changes_or_nodes = fn(reaches: fn(Aim) -> Bool) {
     list.any(firing, fn(effect) { reaches(effect.aim) })

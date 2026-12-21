@@ -3967,3 +3967,134 @@ fn numbers(from from: Int, to to: Int) -> List(Int) {
     }),
   )
 }
+
+/// What a closed round told before it was built from one walk of its places: the units each
+/// kind of place names, taken by four walks.
+fn round_closed_in_four_walks(round round: strike.Round) -> strike.Effect {
+  let unit_of = fn(struck) {
+    case struck {
+      cast_state.Hit(unit_id:, ..)
+      | cast_state.Immune(unit_id:, ..)
+      | cast_state.Deflected(unit_id:) -> unit_id
+    }
+  }
+  let struck =
+    list.filter_map(round.places, fn(place) {
+      case place {
+        strike.Answered(struck:, ..) -> Ok(struck)
+        strike.Waiting(..) | strike.LeftOut(..) -> Error(Nil)
+      }
+    })
+  let gates_passed =
+    list.filter_map(round.places, fn(place) {
+      case place {
+        strike.Answered(struck:, gates_passed: [_, ..] as passed, ..) ->
+          Ok(#(unit_of(struck), passed))
+        strike.Answered(gates_passed: [], ..)
+        | strike.Waiting(..)
+        | strike.LeftOut(..) -> Error(Nil)
+      }
+    })
+    |> dict.from_list
+  let node_left_out =
+    list.filter_map(round.places, fn(place) {
+      case place {
+        strike.Answered(struck:, node_left_out: Some(why), ..) ->
+          Ok(#(unit_of(struck), why))
+        strike.Answered(node_left_out: None, ..)
+        | strike.Waiting(..)
+        | strike.LeftOut(..) -> Error(Nil)
+      }
+    })
+    |> dict.from_list
+  let stack_lodged =
+    list.filter_map(round.places, fn(place) {
+      case place {
+        strike.Answered(struck:, lodged: True, ..) ->
+          case struck {
+            cast_state.Hit(unit_id:, unit: cast_state.HitCreature(life:), ..)
+            | cast_state.Immune(
+                unit_id:,
+                unit: cast_state.HitCreature(life:),
+                ..,
+              ) -> Ok(#(unit_id, life))
+            cast_state.Hit(..)
+            | cast_state.Immune(..)
+            | cast_state.Deflected(..) -> Error(Nil)
+          }
+        strike.LeftOut(unit_id:, lodging_life: Some(life)) ->
+          Ok(#(unit_id, life))
+        strike.Answered(lodged: False, ..)
+        | strike.Waiting(..)
+        | strike.LeftOut(..) -> Error(Nil)
+      }
+    })
+  case round.asked {
+    strike.ForGo(asked:) ->
+      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:)
+    strike.ForTick(asked:) ->
+      strike.Ticked(asked:, struck: list.first(struck) |> option.from_result)
+  }
+}
+
+/// A round of every kind of place: an answered creature that passed gates and lodged, one
+/// whose node was left out, a deflect, an answered hit that did not lodge, a guarded creature
+/// that lodged, a unit left out that may hold an entry, one that holds none, and a unit
+/// still waiting. The closed round's news is what the four-walk version made of it, for the
+/// go and for the tick.
+pub fn settle_folds_the_places_in_one_walk_test() -> Nil {
+  use <- owned_test.run(5000)
+  let go = asked(cast_id: 5, phase: 0)
+  let answered = fn(struck, gates_passed, node_left_out, lodged) {
+    strike.Answered(struck:, gates_passed:, node_left_out:, lodged:)
+  }
+  let places = [
+    answered(unstruck_hit(unit_id: 10), [4, 7], None, True),
+    answered(
+      unstruck_hit(unit_id: 11),
+      [],
+      Some(strike_tell.StackRefused(
+        result: cast_result.StackingTargetHasMorePowerfulSpells,
+      )),
+      False,
+    ),
+    answered(cast_state.Deflected(unit_id: 12), [], None, False),
+    answered(unstruck_hit(unit_id: 13), [9], None, False),
+    answered(
+      cast_state.Immune(
+        unit_id: 14,
+        unit: cast_state.HitCreature(life: 6),
+        controls: [],
+        armor_removed: 0,
+        ticking: [],
+      ),
+      [],
+      Some(strike_tell.PushedBeforeClose),
+      True,
+    ),
+    strike.LeftOut(unit_id: 15, lodging_life: Some(2)),
+    strike.LeftOut(unit_id: 16, lodging_life: None),
+    strike.Waiting(
+      unit_id: 17,
+      awaits: strike.AwaitedCreature(
+        life: 3,
+        ticking: [],
+        stack: strike.NoStack,
+      ),
+    ),
+  ]
+  let go_round =
+    strike.Round(asked: strike.ForGo(asked: go), places:, deadline_ms: 2000)
+  assert strike.round_closed(round: go_round)
+    == round_closed_in_four_walks(round: go_round)
+    as "a go's round tells what the four walks told"
+  let tick_round =
+    strike.Round(
+      asked: strike.ForTick(asked: tick_asked(go: 0, tick: 1)),
+      places:,
+      deadline_ms: 2000,
+    )
+  assert strike.round_closed(round: tick_round)
+    == round_closed_in_four_walks(round: tick_round)
+    as "a tick's round tells what the four walks told"
+}
