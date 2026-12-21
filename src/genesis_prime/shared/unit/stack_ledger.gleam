@@ -136,13 +136,7 @@ pub fn lodge(
         Refreshes(pushed_off:) -> {
           let pushed_ids =
             list.map(pushed_off, fn(held) { #(held.caster, held.cast.cast_id) })
-          let kept =
-            list.filter(entries, fn(entry) {
-              !list.contains(pushed_ids, #(
-                unit_address.number(entry.0),
-                { entry.1 }.cast.cast_id,
-              ))
-            })
+          let kept = without(entries, pushed_ids)
           Lodging(
             ledger: Ledger(entries: list.append(kept, [#(caster, tell)])),
             answer: Lodged,
@@ -189,11 +183,24 @@ pub fn caster_gone(
   )
 }
 
+/// The entries whose (caster number, cast id) is not one of `pushed_ids`.
+fn without(
+  entries: List(#(UnitAddress, StackTell)),
+  pushed_ids: List(#(Int, Int)),
+) -> List(#(UnitAddress, StackTell)) {
+  list.filter(entries, fn(entry) {
+    !list.contains(pushed_ids, #(
+      unit_address.number(entry.0),
+      { entry.1 }.cast.cast_id,
+    ))
+  })
+}
+
 fn is_cast(
   entry: #(UnitAddress, StackTell),
   caster: UnitAddress,
   cast_id: Int,
-) {
+) -> Bool {
   entry.0 == caster && { entry.1 }.cast.cast_id == cast_id
 }
 
@@ -209,10 +216,16 @@ fn counted_at(ledger: Ledger, now_ms: Int) -> Ledger {
   )
 }
 
-fn later(first: unit_casts.EffectEnd, second: unit_casts.EffectEnd) {
+fn later(
+  first: unit_casts.EffectEnd,
+  second: unit_casts.EffectEnd,
+) -> unit_casts.EffectEnd {
   case first, second {
     EndsAt(a), EndsAt(b) -> EndsAt(int.max(a, b))
-    _, _ -> UntilRemoved
+    UntilRemoved, EndsAt(_)
+    | EndsAt(_), UntilRemoved
+    | UntilRemoved, UntilRemoved
+    -> UntilRemoved
   }
 }
 
