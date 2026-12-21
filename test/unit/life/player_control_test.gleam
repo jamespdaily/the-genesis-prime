@@ -173,6 +173,13 @@ pub fn a_states_length_is_scaled_by_the_players_level_resilience_and_duration_mo
     #(1, 0.0, 3.0, 4500, 9000),
     #(1, 0.0, 0.0, 4500, 0),
     #(50, 0.0, 1.0, 4500, 4500),
+    // Level 50 tells the readings of the client's branch apart: with the rating itself compared
+    // with 25 (the decompile's reading, a guess in `player_control.length_factor`), k = 0.005 and
+    // p = 0.12 at rating 24, 11.2491 at 25 and 7.6759 at 100; with k x R compared with 25 the
+    // same ratings give 0.12, 0.125 and 0.5, so the lengths 4495, 4494 and 4478.
+    #(50, 24.0, 1.0, 4500, 4495),
+    #(50, 25.0, 1.0, 4500, 3994),
+    #(50, 100.0, 1.0, 4500, 4155),
   ]
   list.each(table, fn(row) {
     let #(level, resilience, modifier, duration_ms, length_ms) = row

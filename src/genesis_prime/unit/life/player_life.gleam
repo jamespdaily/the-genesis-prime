@@ -142,7 +142,7 @@
 ////   while the player is alive after the blows, so a refusal for a dead player and a killing
 ////   blow answer with none. A deflect answers with none too: a guess (no retail record or
 ////   client rule says whether a deflected strike's state lands), chosen to match the creature
-////   side, whose states land only for a strike answered `Landed` or `Immune`
+////   side (`player_control.gaps` lists the question), whose states land only for a strike answered `Landed` or `Immune`
 ////   (genesis_prime/unit/creature/creature `controls_after`). A strike with states and no blows runs no hit rule:
 ////   it draws no rolls, writes no health, shield or absorption, starts no shield reboot,
 ////   raises no `BlowTaken` and so puts no creature on the player's fight list and changes no
@@ -223,7 +223,7 @@
 //// | P camps and enters again while a move of its first stay is in flight | the move sequence number counts for the connection's life, so the old move is lower and the creature drops it | `the_move_sequence_number_counts_through_a_camp_and_the_next_entry_test` |
 //// | C's round for a strike that carried states passes its deadline before P's answer | C tells P `Unlisted` for the ids it sent; P ends the states of those ids with 0x880 | `an_answer_after_the_deadline_leaves_the_state_out_of_the_go_and_tells_the_player_test`, `a_state_the_creature_never_listed_ends_at_once_on_unlisted_test` |
 //// | a state's timer fires after P died, left the stay or the state ended | nothing: the state is gone, the timer finds no control of its number | `a_state_ends_with_the_connection_and_leaves_no_timer_test` |
-//// | C dies or leashes while P holds its state | no tell; P's own timer ends the state with its 0x880 | `a_creature_that_dies_before_its_answer_leaves_the_state_to_the_players_timer_test` |
+//// | C dies or leashes before its go names the state | C tells `Unlisted` for each id it sent; P ends the state with its 0x880 | `a_creature_that_dies_before_its_answer_tells_unlisted_for_every_state_test` |
 //// | P dies holding a state | the states drop with their timers cancelled; no 0x880 (the client clears them at death) | `a_player_that_dies_holding_a_state_clears_it_with_no_0x880_test` |
 //// | C's strike reaches P after P died | refused `Dead`; C's go leaves P out | `a_strike_on_a_dead_player_is_refused_dead_and_writes_nothing_test` |
 //// | 0x15a comes twice | the second finds P alive (also when it was sent while the Holocrypt's leave and join ran) and is refused unchanged | `a_second_choice_is_refused_unchanged_test`, `what_the_dead_client_sends_during_the_holocrypts_leave_and_join_is_taken_as_from_the_dead_test` |

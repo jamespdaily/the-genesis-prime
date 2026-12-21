@@ -300,7 +300,10 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
 
 /// What controls the player's own unit: whether the client moves it (the readiness holds
 /// `ClientReady`) and each crowd control state it is held in, by its own casts and by
-/// creatures' strikes.
+/// creatures' strikes. A creature's state holds the player like one of its own casts, also for
+/// a sit: the client refuses a sit while the unit has any crowd control state with CCStates
+/// flag 2, whoever put it there (the sit request 0x1403a0f80 asks `UnitHasCCStateFlag02`,
+/// 0x14045e630).
 pub fn own_control(entered entered: State) -> unit_facts.OwnControl {
   unit_facts.OwnControl(
     client_moves: entered.readiness == readiness.ClientReady,

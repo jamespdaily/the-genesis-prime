@@ -47,36 +47,34 @@
 ////   carries that flag (`keeps_full_length`) and the length is not scaled. The server sends no
 ////   0xC4, so the client shows no breakout
 ////   window and a stun lasts its full time; the breakout rule is not in the client
-////   (`opcode.0xc4`), and the coverage measure lists it as a gap.
+////   (`opcode.0xc4`), and `gaps` lists it.
 //// - **A Snare** is held and shown like any state; the server applies no slow to the player's
-////   speed, a gap the coverage measure lists.
+////   speed, and `gaps` lists it.
 //// - **What a held state refuses.** The states the player holds join the ones its own casts
 ////   hold (`unit/state` `own_control`); the cast press refuses by them (`Caster.held`,
 ////   `cast/cost` `restricted`) and the movement rule drops a held player's moves
-////   (`unit/movement/movement` `held`). Both are tested by test 20.
+////   (`unit/movement/movement` `held`). Both are tested by the two `a_held_stun_knockdown_or_root_` tests listed below.
 //// - **A forced move on a player carries no throw**: the client moves its own unit.
 ////
 //// What happens at each deadline and process death (the test that shows each row is named):
 ////
 //// | Event | What happens | Test |
 //// |-------|--------------|------|
-//// | A control's timer fires after its control ended (by `Unlisted`, a death or a leave) | `fired` finds no control of that number and changes nothing | 15 |
-//// | The creature's round passes its deadline before the player's answer | The creature sends `Unlisted` for the ids it sent; the player ends the controls of those ids | 18 |
-//// | `Unlisted` names an id the player holds no control for (the state ended, or the answer was a refusal) | Ignored | 18 |
-//// | The creature dies, leashes or breaks its charge before the go that names an id is written | The creature sends `Unlisted` for each such id, answered or not; the player ends it at once | 23 |
-//// | The creature's go named the id, then the creature dies or leashes | The player's timer ends the control with its 0x880 | 15 |
-//// | Two creatures' states of one kind are held | Each ends by its own instance id | 19 |
+//// | A control's timer fires after its control ended (by `Unlisted`, a death or a leave) | `fired` finds no control of that number and changes nothing | `a_held_state_ends_by_its_timer_with_a_0x880_and_a_crowd_control_ended_news_test` |
+//// | The creature's round passes its deadline before the player's answer | The creature sends `Unlisted` for the ids it sent; the player ends the controls of those ids | `a_state_the_creature_never_listed_ends_at_once_on_unlisted_test` |
+//// | `Unlisted` names an id the player holds no control for (the state ended, or the answer was a refusal) | Ignored | `a_state_the_creature_never_listed_ends_at_once_on_unlisted_test` |
+//// | The creature dies, leashes or breaks its charge before the go that names an id is written | The creature sends `Unlisted` for each such id, answered or not; the player ends it at once | `a_creature_that_dies_before_its_answer_tells_unlisted_for_every_state_test` |
+//// | The creature's go named the id, then the creature dies or leashes | The player's timer ends the control with its 0x880 | `a_held_state_ends_by_its_timer_with_a_0x880_and_a_crowd_control_ended_news_test` |
+//// | Two creatures' states of one kind are held | Each ends by its own instance id | `two_states_of_the_same_kind_from_two_creatures_each_end_by_their_own_instance_test` |
 //// | The creature's process crashes | The player's timer ends the control; nothing is told | none (a crash is not run) |
-//// | The player is dead when the strike arrives | The answer lists no state; none is held | 24 |
-//// | The player dies | `died` drops every control and cancels every timer; no 0x880 (the client clears its states at death) | 17 |
-//// | The player leaves the map or the stay ends | `left` cancels every timer; the viewers' clients clear the states when the unit is removed | 22 |
-//// | The player's connection dies | Its timers die with it; nothing is stored | 22 |
-//// | A held stun, knockdown or root meets a cast press or a move | The press refuses with the client's result; the move is dropped | 20 |
-//// | A state lands on a player that is casting | Guess: the cast runs on and the state refuses only the next press. The client ends no cast when a state takes hold (`cast.cc_state_lands`); ending it with 0x7f9 or 0x7fa and 0x7fe is the server's and is not chosen (`cast.cc_interrupt_result`) | none |
-////
-//// The whole path (creature, map relay, player's connection, client bytes) is the one
-//// whole-server test of the step.
+//// | The player is dead when the strike arrives | The answer lists no state; none is held | `a_dead_player_takes_no_state_test` |
+//// | The player dies | `died` drops every control and cancels every timer; no 0x880 (the client clears its states at death) | `a_player_that_dies_holding_a_state_clears_it_with_no_0x880_test` |
+//// | The player leaves the map or the stay ends | `left` cancels every timer; the viewers' clients clear the states when the unit is removed | `a_state_ends_with_the_connection_and_leaves_no_timer_test` |
+//// | The player's connection dies | Its timers die with it; nothing is stored | `a_state_ends_with_the_connection_and_leaves_no_timer_test` |
+//// | A held stun, knockdown or root meets a cast press or a move | The press refuses with the client's result; the move is dropped | `a_held_stun_knockdown_or_root_refuses_the_players_cast_with_the_clients_result_test`, `a_held_stun_knockdown_or_root_drops_the_players_move_and_another_state_lets_it_through_test` |
+//// | A state lands on a player that is casting | Guess: the cast runs on and the state refuses only the next press. The client ends no cast when a state takes hold (`cast.cc_state_lands`); ending it with 0x7f9 or 0x7fa and 0x7fe is the server's and is not chosen (`cast.cc_interrupt_result`) | `a_cast_in_progress_runs_on_when_a_state_lands_test` |
 
+import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
@@ -184,6 +182,12 @@ pub fn proposed(
 /// unit's CC Resilience (property 64) takes a percentage off, at most 40, from its
 /// level-scaled rating; the CC Duration Modifier (property 165) is the base the percentage
 /// comes off; the result stays between 0 and 2.
+///
+/// Guess: the branch compares the raw rating with 25, as the decompile reads. Above level 1
+/// that makes the share jump from 0.12 percent at rating 24 to 11.2 at rating 25 (level 50) and
+/// fall again, so a higher rating can lengthen a state; the client record calls the reading odd
+/// and no run of the client's code has settled it (open question: whether the client compares
+/// the rating times k with 25 instead). At level 1 both readings give the same lengths.
 fn length_factor(
   properties properties: unit_properties.Properties,
   level level: Int,
@@ -321,4 +325,26 @@ pub fn left(state state: State) -> List(TimerId) {
   held_controls.controls(state.held)
   |> list.filter(held_controls.has_timer)
   |> list.map(fn(control) { timer_of(number: control.number) })
+}
+
+/// What a player's held crowd-control states do not do that the client's rows ask for.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "the breakout window of a held state (0xC4): the server sends none, so the client shows no breakout and a stun lasts its full time; the breakout rule is not in the client",
+    ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "the slow of a held Snare: the state is held and shown, and the player's speed is not changed",
+    ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "the states of a strike the player deflected: none lands, matching the creature side; question: whether a deflected strike's state lands, which no client rule or retail record settles",
+    ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "the length scaled by the resilience rating: the branch compares the raw rating with 25 as the decompile reads, so a higher rating can lengthen a state above level 1; question: whether the client compares the rating times a factor with 25",
+    ),
+  ]
 }
