@@ -296,11 +296,25 @@ pub fn kill_factory(runtimes runtimes: Runtimes(argument, message)) -> Nil {
   kill(runtimes)
 }
 
-/// Waits until no page runtime is alive, of any page.
+/// Waits until no page runtime is alive, of any page. Ending one page factory
+/// makes the tree end and rebuild the factories after it too, and a factory that
+/// is being rebuilt has no process to count (the count ends with `noproc`). The
+/// tree ends the factories after the one that ended before it starts any, and
+/// starts them in order, so once all six run the rebuild is over and none is
+/// ended again; the count is made then.
 pub fn runtimes_ended(running running: dashboard.Running) -> Nil {
   event_wait.until("the page runtimes to end", fn() {
-    dashboard.runtime_count(running) == 0
+    factories_run(running) && dashboard.runtime_count(running) == 0
   })
+}
+
+fn factories_run(running: dashboard.Running) -> Bool {
+  is_running(running.runtimes)
+  && is_running(running.developer_runtimes)
+  && is_running(running.controls_runtimes)
+  && is_running(running.log_runtimes)
+  && is_running(running.map_runtimes)
+  && is_running(running.coverage_runtimes)
 }
 
 /// A websocket handshake as a browser makes it, with a `Sec-WebSocket-Key`,

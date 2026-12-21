@@ -95,17 +95,18 @@ pub fn a_handshake_with_no_key_is_answered_400_when_its_first_ask_is_answered_50
 
 pub fn a_handshake_asked_while_the_factory_restarts_is_answered_not_crashed_test() -> Nil {
   use <- owned_test.run(60_000)
-  use home <- dashboard_support.with_home
-  let settings = dashboard_support.settings(home)
-  let running = started(settings)
-  let key = dashboard_support.written_key(home:)
-  let answers = process.new_subject()
-
-  // Each round ends the factory in the instant a handshake is asked, and asks
-  // for the runtimes' count at once, while the tree rebuilds the factory and
-  // the factories that follow it: the count is answered, never ended with
-  // `noproc`, and the handshake is answered 400.
+  // Each round is a dashboard of its own: a tree that has a factory ended three
+  // times within its restart period ends itself, so one tree takes one kill.
   list.each(list.repeat(Nil, times: 20), fn(_round) {
+    use home <- dashboard_support.with_home
+    let settings = dashboard_support.settings(home)
+    let running = started(settings)
+    let key = dashboard_support.written_key(home:)
+    let answers = process.new_subject()
+    // The factory ends in the instant a handshake is asked, and the runtimes'
+    // count is asked at once, while the tree rebuilds the factory and the
+    // factories that follow it: the count is answered, never ended with
+    // `noproc`, and the handshake is answered 400.
     let _asking =
       process.spawn(fn() {
         let #(connection, reply) =
