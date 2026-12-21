@@ -33,7 +33,7 @@ import genesis_prime/unit/spell/effect_row_read
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -471,28 +471,22 @@ pub fn every_planned_spell_holds_exactly_the_rows_read_row_keeps_test() -> Nil {
         spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
       },
       read: fn(effect, planned) {
-        let place = place_of(effect.spell_id)
-        spell_plan.read_row(
-          tables:,
-          sources:,
-          place: case effect.spell_id == planned {
-            True -> spell_plan.RowPlace(..place, struck_by: None)
-            // A child is planned as the tree of the spell planned starts it: on each struck
-            // unit only when a Proxy of that tree does, not when a Proxy of another tree does.
-            False ->
-              spell_plan.RowPlace(
-                ..place,
-                struck_by: option.from_result(dict.get(
-                  spell_plan.struck_unit_children(
-                    tables:,
-                    effects: tree_rows(root: planned, children:, by_spell:),
-                  ),
-                  effect.spell_id,
-                )),
-              )
-          },
-          effect:,
-        )
+        // A child is planned as the tree of the spell planned starts it, so its place is the
+        // strike of that tree's Proxy, not the first Proxy of the table (`places_in_tree`).
+        // The table's first Proxy that names Spell4 75843 is 72105's, which strikes the units
+        // of a spell that hits foes (196030); the Proxies of 72310 to 72313 (195992, 196034,
+        // 196035, 196036) name it from a spell that hits no foes and finds allies, so it starts
+        // on a player. Its row 198286, aimed at the primary target behind a type 15 target
+        // apply prerequisite (Spell4Effects.prerequisiteIdTargetApply), reaches no unit a strike
+        // names there, so the plan refuses it; read on the table's first Proxy it is Applied.
+        let place =
+          effect_row_read.places_in_tree(
+            tables:,
+            place_of:,
+            root: planned,
+            rows: tree_rows(root: planned, children:, by_spell:),
+          )(effect.spell_id)
+        spell_plan.read_row(tables:, sources:, place:, effect:)
       },
     )
   assert compared.disagreements == []
