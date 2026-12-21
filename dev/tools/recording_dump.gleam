@@ -262,9 +262,9 @@ pub fn read_folders(
   let read =
     list.map(folders, fn(folder) {
       let #(connections, unread) = load(path: folder)
-      let #(opened, stopped) = read_connections(connections, decode_server:)
+      let #(named, stopped) = read_connections(connections, decode_server:)
       #(
-        #(folder, summary(opened)),
+        #(folder, summary(list.map(named, fn(connection) { connection.1 }))),
         list.append(list.map(unread, describe_unread), stopped),
         connections != [],
       )
@@ -284,21 +284,13 @@ pub fn read_folders(
   )
 }
 
-/// The messages of each game or auth connection, both ways and in the order of
-/// its lines (the platform login's bytes are ciphered, so its connections are
-/// left out), a server message decoded only when `decode_server` says so of its
-/// number, and a sentence for each connection whose bytes stopped reading,
-/// then one for each connection that has no closing line yet.
+/// The messages of each game or auth connection after its file's name, both
+/// ways and in the order of its lines (the platform login's bytes are ciphered,
+/// so its connections are left out), a server message decoded only when
+/// `decode_server` says so of its number, and a sentence for each connection
+/// whose bytes stopped reading, then one for each connection that has no closing
+/// line yet.
 pub fn read_connections(
-  connections: List(#(String, Recording)),
-  decode_server decode_server: fn(Int) -> Bool,
-) -> #(List(List(Opened)), List(String)) {
-  let #(named, problems) = read_named_connections(connections, decode_server:)
-  #(list.map(named, fn(connection) { connection.1 }), problems)
-}
-
-/// `read_connections` with each connection's messages after its file's name.
-pub fn read_named_connections(
   connections: List(#(String, Recording)),
   decode_server decode_server: fn(Int) -> Bool,
 ) -> #(List(#(String, List(Opened))), List(String)) {
@@ -315,8 +307,9 @@ pub fn read_named_connections(
       }
     })
   let stopped =
-    list.filter_map(exchanges, fn(exchange) {
-      case { exchange.1 }.stopped {
+    list.filter_map(exchanges, fn(named) {
+      let #(_, exchange) = named
+      case exchange.stopped {
         Some(recorded_message.NotRead(connection:, line:, problem:)) ->
           Ok(
             connection
@@ -337,7 +330,10 @@ pub fn read_named_connections(
       }
     })
   #(
-    list.map(exchanges, fn(exchange) { #(exchange.0, { exchange.1 }.opened) }),
+    list.map(exchanges, fn(named) {
+      let #(name, exchange) = named
+      #(name, exchange.opened)
+    }),
     list.append(stopped, unfinished),
   )
 }

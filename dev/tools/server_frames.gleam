@@ -17,7 +17,7 @@
 //// its own, the message inside it is. A frame the client sent is not listed.
 ////
 //// ```
-//// folders ─▶ recording_dump.load ─▶ refused_build ─▶ read_named_connections ─▶ lines
+//// folders ─▶ recording_dump.load ─▶ refused_build ─▶ read_connections ─▶ lines
 //// ```
 ////
 //// - **The client build.** A folder whose recordings were made for another
@@ -108,12 +108,13 @@ pub fn swept(folder: String) -> Swept {
       )
     _, Ok(Nil) -> {
       let #(named, problems) =
-        recording_dump.read_named_connections(connections, decode_server: fn(_) {
+        recording_dump.read_connections(connections, decode_server: fn(_) {
           False
         })
       Swept(
         lines: list.flat_map(named, fn(connection) {
-          lines(folder:, file: connection.0, opened: connection.1)
+          let #(file, opened) = connection
+          lines(folder:, file:, opened:)
         }),
         messages: list.append(unread, problems),
         status: 0,
@@ -129,15 +130,12 @@ fn refused_build(
   client_build: Int,
 ) -> Result(Nil, Refusal) {
   list.try_each(connections, fn(connection) {
-    let recorded = { connection.1 }.header.client_build
+    let #(file, recording) = connection
+    let recorded = recording.header.client_build
     case recorded == client_build {
       True -> Ok(Nil)
       False ->
-        Error(ClientBuildDiffers(
-          file: connection.0,
-          recorded:,
-          current: client_build,
-        ))
+        Error(ClientBuildDiffers(file:, recorded:, current: client_build))
     }
   })
 }

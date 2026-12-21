@@ -32,6 +32,7 @@ try:
 except ImportError:
     unicorn = None
 
+NETWORK_IDS = (0, 1, 2)  # RegisterMessage 0x1403309a0: "Besides the network layer's own ids 0, 1 and 2"
 INSTRUCTION_CAP = 2_000_000  # this project's guess: no check of the 462 readers x 6 bodies reaches it
 STACK, HEAP, DATA, SENTINEL, STUB, TEB = 0x10000000, 0x20000000, 0x30000000, 0x40000000, 0x50000000, 0x60000000
 REGIONS = ((STACK, 0x200000), (HEAP, 0x400000), (DATA, 0x400000), (SENTINEL, 0x1000), (STUB, 0x10000), (TEB, 0x1000))
@@ -202,7 +203,7 @@ class Oracle:
     def check(self, message_id, data, cap=INSTRUCTION_CAP):
         row = self.table.get(message_id)
         if row is None:
-            why = ("ids 0, 1 and 2 are the network layer's own: the dispatcher handles them (0x140331990)" if 0 <= message_id < 3
+            why = ("ids 0, 1 and 2 are the network layer's own: the dispatcher handles them (0x140331990)" if message_id in NETWORK_IDS
                    else "the id is not in the table the client's initialisers register")
             return {"result": "not_registered", "id": message_id, "why": why}
         if not row.reader:

@@ -36,12 +36,16 @@ def refused(bits_read: int = 40, total_bits: int = 64) -> dict:
     return {**oracle.classify(0x80070026, bits_read, total_bits), "client_text": [CLIENT_TEXT]}
 
 
-def unread(bits_read: int = 40, total_bits: int = 64) -> dict:
+def accepted(bits_read: int, total_bits: int) -> dict:
     return {**oracle.classify(0, bits_read, total_bits), "client_text": []}
 
 
+def unread(bits_read: int = 40, total_bits: int = 64) -> dict:
+    return accepted(bits_read, total_bits)
+
+
 def whole(total_bits: int = 64) -> dict:
-    return {**oracle.classify(0, total_bits - 3, total_bits), "client_text": []}
+    return accepted(total_bits - 3, total_bits)
 
 
 NO_READER = {"result": "no_reader", "id": 7, "why": "the client registers a writer only: it never receives this id"}
@@ -77,7 +81,7 @@ class FrameSweepTest(unittest.TestCase):
 
     def a_body_with_8_or_more_unread_bits_is_listed_with_both_bit_counts_test(self):
         # 8 unread bits is the least that is not padding (client_oracle.classify); 7 is padding and so accepted whole
-        answers = {(0x244, "aa" * 8): unread(56, 64), (0x245, "bb" * 8): {**oracle.classify(0, 57, 64), "client_text": []}}
+        answers = {(0x244, "aa" * 8): unread(56, 64), (0x245, "bb" * 8): accepted(57, 64)}
         lines = sweep_lines([tsv("0x0244", "aa" * 8), tsv("0x0245", "bb" * 8)], answers)
         by_id = {line.split()[0]: line for line in lines}
         self.assertIn("ACCEPTED with unread bits", by_id["0x0244"])

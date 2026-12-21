@@ -38,13 +38,14 @@ from typing import Callable, Iterable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import client_oracle  # noqa: E402
+
 REFUSED = "REFUSED"
 UNREAD = "ACCEPTED with unread bits"
 WHOLE = "ACCEPTED whole"
 NO_READER = "no reader"
 NOT_JUDGED = "not judged"
 NETWORK_LAYER = "network layer"
-NETWORK_IDS = (0, 1, 2)  # RegisterMessage 0x1403309a0: "Besides the network layer's own ids 0, 1 and 2"
 CLEAN = (WHOLE, NETWORK_LAYER)  # the verdicts that leave the exit code 0
 ORDER = (REFUSED, UNREAD, NO_READER, NOT_JUDGED, WHOLE, NETWORK_LAYER)
 
@@ -64,7 +65,6 @@ class Seen:
     """A distinct (id, body): how many frames hold it, and the first of them."""
 
     first: Frame
-    position: int
     count: int
 
 
@@ -77,7 +77,6 @@ class Row:
     detail: str
     count: int
     first: Frame
-    position: int
 
 
 class NotAFrame(ValueError):
@@ -100,10 +99,10 @@ def collect(frames: Iterable[Frame]) -> dict[tuple[int, bytes], Seen]:
     """Each distinct (id, body) once, with how many frames hold it and the first of them; one pass, so what is kept grows
     with the distinct bodies, not with the frames."""
     seen: dict[tuple[int, bytes], Seen] = {}
-    for position, each in enumerate(frames):
+    for each in frames:
         found = seen.get((each.message_id, each.body))
         if found is None:
-            seen[(each.message_id, each.body)] = Seen(each, position, 1)
+            seen[(each.message_id, each.body)] = Seen(each, 1)
         else:
             found.count += 1
     return seen
@@ -120,7 +119,7 @@ def verdict_of(result: dict) -> tuple[str, str]:
     if kind == "ACCEPTED whole":
         return WHOLE, "%d of %d bits read" % (result["bits_read"], result["total_bits"])
     if kind == "not_registered":
-        return (NETWORK_LAYER if result["id"] in NETWORK_IDS else NO_READER), result["why"]
+        return (NETWORK_LAYER if result["id"] in client_oracle.NETWORK_IDS else NO_READER), result["why"]
     if kind == "no_reader":
         return NO_READER, result["why"]
     if kind == "fault":
@@ -129,17 +128,16 @@ def verdict_of(result: dict) -> tuple[str, str]:
 
 
 def rows(seen: dict[tuple[int, bytes], Seen], check: Callable[[int, bytes], dict]) -> list[Row]:
-    """One judgement per distinct (id, body); one row per (id, verdict), refused first, then by id."""
+    """One judgement per distinct (id, body); one row per (id, verdict), refused first, then by id. `seen` is in the order of
+    each body's first frame, so the first body of a row holds the row's first frame."""
     grouped: dict[tuple[int, str], Row] = {}
     for (message_id, body), each in seen.items():
         verdict, detail = verdict_of(check(message_id, body))
         row = grouped.get((message_id, verdict))
         if row is None:
-            grouped[(message_id, verdict)] = Row(message_id, verdict, detail, each.count, each.first, each.position)
+            grouped[(message_id, verdict)] = Row(message_id, verdict, detail, each.count, each.first)
         else:
             row.count += each.count
-            if each.position < row.position:
-                row.detail, row.first, row.position = detail, each.first, each.position
     return sorted(grouped.values(), key=lambda row: (ORDER.index(row.verdict), row.message_id))
 
 
@@ -176,7 +174,6 @@ def main(argv: list[str]) -> int:
     started = time.monotonic()
     exe = os.environ.get("WILDSTAR_CLIENT_EXE")
     try:
-        import client_oracle
         from client_pe import ClientPE
     except ImportError as error:
         print("frame_sweep: %s" % error, file=sys.stderr)
