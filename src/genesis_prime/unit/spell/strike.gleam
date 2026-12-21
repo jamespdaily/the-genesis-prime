@@ -611,6 +611,7 @@ fn stacks_of(
             outlives_caster: spell.outlives_caster,
             ends:,
             effect_id:,
+            groups: spell.groups,
           ),
         ))
       }

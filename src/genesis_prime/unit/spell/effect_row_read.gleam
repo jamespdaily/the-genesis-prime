@@ -79,6 +79,31 @@ pub fn places(
   }
 }
 
+/// `place_of` for the spells of one tree planned as `root`: the spell planned is struck by no
+/// Proxy, and each spell below it is struck by the Proxy among the tree's `rows` that starts it
+/// on each struck unit (`struck_unit_children`), not by one of another tree. The place a spell
+/// has in `places` is the first Proxy of the whole table, so a spell that one tree starts on
+/// the caster or on the allies of its area and another starts on struck units has the second
+/// tree's strike in every tree (59631 is struck by 57412's Proxy and started on the caster by
+/// 57410's).
+pub fn places_in_tree(
+  tables tables: store.Tables,
+  place_of place_of: fn(Int) -> spell_plan.RowPlace,
+  root root: Int,
+  rows rows: List(Spell4Effects),
+) -> fn(Int) -> spell_plan.RowPlace {
+  let struck = spell_plan.struck_unit_children(tables:, effects: rows)
+  fn(spell4_id) {
+    spell_plan.RowPlace(
+      ..place_of(spell4_id),
+      struck_by: case spell4_id == root {
+        True -> None
+        False -> option.from_result(dict.get(struck, spell4_id))
+      },
+    )
+  }
+}
+
 /// Whether the plan reads this row in this place: its list holds it and a go applies it,
 /// or the area load builds it.
 pub fn is_read(
@@ -106,7 +131,7 @@ pub fn is_read(
 
 /// The reason an item's cast of `spell` does not play the first row of its tree that it
 /// cannot, naming the row and its type, or `None` when it plays every row of it. `place_of`
-/// is `places` of every row of the tables.
+/// is `places` of every row of the tables, read in the tree of `spell` (`places_in_tree`).
 pub fn first_unplayed(
   tables tables: store.Tables,
   sources sources: spell_plan.Sources,
@@ -131,10 +156,14 @@ pub fn first_unplayed_leaving_out(
   spell spell: spell_plan.Spell,
   taught taught: Set(Int),
 ) -> Option(String) {
-  spell_plan.tree(spell:, started: fn(_) { True })
-  |> list.flat_map(fn(below) {
-    spell_plan.effects_of(sources:, spell4_id: below.spell4_id.value)
-  })
+  let rows =
+    spell_plan.tree(spell:, started: fn(_) { True })
+    |> list.flat_map(fn(below) {
+      spell_plan.effects_of(sources:, spell4_id: below.spell4_id.value)
+    })
+  let place_of =
+    places_in_tree(tables:, place_of:, root: spell.spell4_id.value, rows:)
+  rows
   |> list.filter(fn(effect) { !set.contains(taught, effect.id) })
   |> list.find_map(fn(effect) {
     case unplayed_why(tables:, sources:, place_of:, effect:) {
