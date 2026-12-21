@@ -3540,18 +3540,36 @@ pub fn a_strike_of(
   offence offence: Offence,
   unit_id unit_id: Int,
 ) -> Event(ConnectionEvent(Message, Answer)) {
+  a_strike_with(
+    striker:,
+    offence:,
+    unit_id:,
+    cast_id: 2_147_500_000,
+    controls: [],
+  )
+}
+
+/// A creature's strike of the cast `cast_id` on `unit_id` by this striker, with this offence
+/// and these states.
+pub fn a_strike_with(
+  striker striker: strike_tell.Striker,
+  offence offence: Offence,
+  unit_id unit_id: Int,
+  cast_id cast_id: Int,
+  controls controls: List(strike_tell.ControlTell),
+) -> Event(ConnectionEvent(Message, Answer)) {
   foe(
     strike_tell.Attacks(
       tell: strike_tell.Strike(
         key: strike_tell.Key(
-          cast_id: 2_147_500_000,
+          cast_id:,
           occasion: strike_tell.AtGo(phase: 0),
           unit_id:,
         ),
         from: fighter(),
         striker:,
         offence:,
-        controls: [],
+        controls:,
         gates: [],
       ),
     ),

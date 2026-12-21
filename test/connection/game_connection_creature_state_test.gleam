@@ -17,7 +17,7 @@ import genesis_prime/data/message/crowd_control_state.{Stun}
 import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
 import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/platform/step/step.{
-  type ConnectionEvent, type ConnectionStep, type Event, CancelTimer, OwnEffect,
+  type ConnectionEvent, type ConnectionStep, type Event,
 }
 import genesis_prime/shared/combat/strike_tell.{ControlLanded, ControlTell}
 import genesis_prime/shared/spell/crowd_control.{Row}
@@ -60,21 +60,12 @@ const the_stun =
 
 /// The creature's strike that carries the Stun and no blow.
 fn stun_strike() -> Event(ConnectionEvent(Message, Answer)) {
-  game_connection_support.foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id:,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id: game_connection_support.own_unit_id,
-        ),
-        from: game_connection_support.fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: player_life_support.without_blows(),
-        controls: [the_stun],
-        gates: [],
-      ),
-    ),
+  game_connection_support.a_strike_with(
+    striker: spawn_support.beast_striker(),
+    offence: player_life_support.without_blows(),
+    unit_id: game_connection_support.own_unit_id,
+    cast_id:,
+    controls: [the_stun],
   )
 }
 
@@ -87,16 +78,6 @@ fn stunned() -> #(game_connection.State, ConnectionStep(Request)) {
       viewers: [2],
     )
   game_connection_support.at(state:, ms: 1000, event: stun_strike())
-}
-
-/// The timers a step cancels.
-fn cancelled(taken: ConnectionStep(Request)) -> List(step.TimerId) {
-  list.filter_map(support.effects_of(taken), fn(effect) {
-    case effect {
-      OwnEffect(CancelTimer(timer:)) -> Ok(timer)
-      _ -> Error(Nil)
-    }
-  })
 }
 
 pub fn a_state_landing_writes_0x87f_to_the_players_own_client_and_news_to_its_viewers_test() -> Nil {
@@ -176,7 +157,7 @@ pub fn a_state_ends_with_the_connection_and_leaves_no_timer_test() -> Nil {
       state:,
       bytes: game_connection_support.camp_finished_message(),
     )
-  assert list.filter(cancelled(finished), fn(timer) {
+  assert list.filter(support.timers_cancelled(finished), fn(timer) {
       player_control.owns(timer:)
     })
     == [player_control.timer_of(number: 1)]
