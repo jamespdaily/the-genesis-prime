@@ -17,17 +17,15 @@
 ////   connection with nothing written to the client.
 
 import bots/login_client
-import bots/socket_read
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/socket/frame
 import gleam/bit_array
-import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
-import root/ask_support
-import support/already_there
+import root/socket_watch_support as watch
+import support/bad_bytes_support as bytes
 import support/connection_rule_support as support
 import support/driven_time
 import support/login_settings_support
@@ -59,11 +57,12 @@ pub fn a_client_past_the_rate_gets_pongs_for_at_most_its_burst_and_is_closed_wit
     as "the bucket holds the burst, which is all answered, and one more is refused: the clock stands still, so no token is added however the pings arrive"
   assert flooded.heard == pongs_of(count: pongs)
     as "each pong answers its ping in order, and nothing else was written"
-  let assert [#(_, text)] = of_level(flooded.lines, "warning")
+  let assert [#(_, text)] =
+    log_capture.of_level(lines: flooded.lines, level: "warning")
     as "one warning line"
   assert string.contains(text, "faster")
     as "the line says the client sent faster than the rate allows"
-  assert of_level(flooded.lines, "error") == []
+  assert log_capture.of_level(lines: flooded.lines, level: "error") == []
 }
 
 // Whole server: the recording of the rate flood replays through a listener to the same pongs and the same stop
@@ -86,8 +85,9 @@ pub fn a_frame_header_over_the_size_limit_is_closed_with_an_error_and_nothing_wr
   let flooded = flood(sending: header_over_the_limit())
   assert flooded.heard == <<>>
     as "nothing is written to a client that is no client"
-  let assert [_] = of_level(flooded.lines, "error") as "one error line"
-  assert of_level(flooded.lines, "warning") == []
+  let assert [_] = log_capture.of_level(lines: flooded.lines, level: "error")
+    as "one error line"
+  assert log_capture.of_level(lines: flooded.lines, level: "warning") == []
 }
 
 // Whole server: the recording of the size-limit close replays through a listener to the same stop and the same error
@@ -102,10 +102,10 @@ pub fn the_size_floods_recording_replays_to_the_same_stop_test() -> Nil {
   Nil
 }
 
-/// A frame header with a length one over the size limit, and message 0 as its
-/// id: all the client's own reader needs to refuse it.
+/// A frame header with a length one over the size limit: all the client's own reader needs to
+/// refuse it.
 fn header_over_the_limit() -> BitArray {
-  <<{ frame.size_limit + 1 }:size(32)-little, 0:size(16)-little>>
+  bytes.header(length: frame.size_limit + 1)
 }
 
 /// The pongs for `count` pings numbered from 0, as one run of bytes.
@@ -130,31 +130,15 @@ fn flood(sending bytes: BitArray) -> Flooded {
       recorder: recording_support.wire_recorder(folder),
       time: driven_time.new(),
     )
-  let client = login_client.connect(login_support.ports(started).auth_port)
-  let assert [_hello] =
-    login_client.read_frames(
-      client:,
-      have: <<>>,
-      count: 1,
-      limit: socket_read.Open,
+  let #(client, watched) =
+    watch.connected(
+      port: login_support.ports(started).auth_port,
+      listener: started.settings.login.auth.listener,
+      besides: [],
     )
-    as "the auth server greets the client first"
-  let assert [connection] =
-    ask_support.connections_of(started.settings.login.auth.listener)
-    as "one connection process"
-  let ended = process.monitor(connection)
-  let lines = process.new_subject()
-  let capture = log_capture.start(from: connection, into: lines)
   login_client.send(client:, bytes:)
   let heard = login_client.read_until_closed(client:)
-  let _reason =
-    ask_support.ended(watched: ended, what: "the flooded connection to end")
-  log_capture.stop(capture)
-  let lines =
-    already_there.drained(
-      lines,
-      because: "the connection's own DOWN, taken above, follows every log line it wrote",
-    )
+  let lines = watch.lines_of_the_end(watched:)
   login_support.stop(started)
   wire_replay_support.empty_fixture(folder)
   let rate = login_support.servers_auth_rate()
@@ -167,14 +151,6 @@ fn flood(sending bytes: BitArray) -> Flooded {
     lines:,
     replayed: wire_replay_support.run_logged(folder:, rule:),
   )
-}
-
-/// The lines of one level, as `log_capture` names it.
-fn of_level(
-  lines: List(#(String, String)),
-  level: String,
-) -> List(#(String, String)) {
-  list.filter(lines, fn(line) { line.0 == level })
 }
 
 /// The texts of the replay's lines of one level.
