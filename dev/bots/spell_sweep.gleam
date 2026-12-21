@@ -232,8 +232,9 @@ fn pressed_in_order(
 /// The bot after it camped and played the same character again (`game_client.camp_and_play`), as
 /// the client does: the server refuses the ability builder's save while the player is in combat,
 /// and the creature the earlier presses fought leaves the fight only when its target goes out of
-/// sight, as a camped player does. The entry's frames are the bot's new seat, and the bot turns to the
-/// creature again.
+/// sight, as a camped player does. The entry's frames are the bot's new seat. The world entry
+/// ends before the map shows the creature, so the bot waits for it to be created (a creature the
+/// earlier presses killed is created when it returns), then turns to it again.
 fn relogged(bot bot: Bot) -> Bot {
   let #(entry, have) =
     game_client.camp_and_play(
@@ -247,42 +248,18 @@ fn relogged(bot bot: Bot) -> Bot {
       seat: Seat(..bot.seat, entry:),
       have:,
       player: game_client.unit_create_player_in(frames: entry).unit_id,
-      creature_alive: True,
+      creature_alive: game_client.alive_after(
+        alive: False,
+        unit_id: bot.seat.creature,
+        frames: entry,
+      ),
       creature_fighting: False,
       others: list.fold(entry, dict.new(), fn(others, frame) {
         game_client.observe(others:, frame:)
       }),
       book: effects.new_book(),
     )
-  faced_the_creature(bot: seen_the_creature(bot:, waited_ms: 0))
-}
-
-/// The bot once its frames create the creature the sweep presses at: the world entry ends before
-/// the map shows the creature, so the bot lets time pass, reading, until the frames of the entry
-/// hold it, and keeps those frames as part of the entry. A creature the earlier presses killed is
-/// created again when it returns, so the wait is the one for its return.
-fn seen_the_creature(bot bot: Bot, waited_ms waited_ms: Int) -> Bot {
-  case
-    list.any(
-      game_client.creatures_created_in(frames: bot.seat.entry),
-      fn(created) { created.unit_id == bot.seat.creature },
-    )
-  {
-    True -> bot
-    False -> {
-      assert waited_ms < creature_return_ms
-        as "the new entry shows the creature the sweep presses at within its respawn wait"
-      let #(bot, frames, _) =
-        read_frames(bot: ticked(bot:, ms: creature_check_ms))
-      seen_the_creature(
-        bot: Bot(
-          ..bot,
-          seat: Seat(..bot.seat, entry: list.append(bot.seat.entry, frames)),
-        ),
-        waited_ms: waited_ms + creature_check_ms,
-      )
-    }
-  }
+  faced_the_creature(bot: awaited_the_creature(bot:))
 }
 
 /// The bot after the ability builder's save that holds the items' tiers, and no tier of the
@@ -567,12 +544,9 @@ fn faced_the_creature(bot bot: Bot) -> Bot {
     game_client.placed_at(game_client.unit_create_player_in(
       frames: bot.seat.entry,
     ))
-  let there = case
-    game_client.creatures_created_in(frames: bot.seat.entry)
-    |> list.find(fn(created) { created.unit_id == bot.seat.creature })
-  {
-    Ok(creature) -> game_client.placed_by_tail(tail: creature.tail)
-    Error(Nil) -> panic as "the entry creates the creature the sweep presses at"
+  let there = case dict.get(bot.others, bot.seat.creature) {
+    Ok(there) -> there
+    Error(Nil) -> panic as "the frames create the creature the sweep presses at"
   }
   let bot = ticked(bot:, ms: step_ms)
   game_client.face(
@@ -799,7 +773,7 @@ pub fn flags(
         answer: row.answer,
       ),
     ]
-    |> list.filter_map(option.to_result(_, Nil))
+    |> option.values
     |> list.map(fn(found) { #(row, found) })
   })
 }

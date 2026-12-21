@@ -510,8 +510,7 @@ pub fn bar_in(frames frames: List(Frame)) -> List(Int) {
     |> result.map(fn(set) { set.shortcuts })
     |> result.unwrap([])
     |> list.filter(fn(shortcut) { shortcut.shortcut_type == 4 })
-  int.range(from: 0, to: 12, with: [], run: fn(slots, slot) { [slot, ..slots] })
-  |> list.reverse
+  int.range(from: 11, to: -1, with: [], run: list.prepend)
   |> list.map(fn(slot) {
     list.find(shortcuts, fn(shortcut) { shortcut.bag_index == slot })
     |> result.map(fn(shortcut) { shortcut.object_id })
