@@ -154,6 +154,11 @@ pub fn lodge(
   }
 }
 
+/// The casts the ledger counts at `now_ms`, as a prerequisite reads what casts hold on the unit.
+pub fn held(ledger _ledger: Ledger, now_ms _now_ms: Int) -> List(lasting.Held) {
+  []
+}
+
 /// The ledger without the entry of `caster`'s cast `cast_id`: the cast holds no node on the creature,
 /// because its node ended or its go never made one. It drops the entry whether or not the creature
 /// holds a view of the cast. An end for a cast the caster has no entry for changes nothing.

@@ -46,6 +46,7 @@ fn tell(
     outlives_caster: False,
     ends:,
     effect_id: 1,
+    groups: [],
   )
 }
 

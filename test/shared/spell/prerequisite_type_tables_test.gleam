@@ -22,13 +22,14 @@
 import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/table/id.{
   type PrerequisiteId, Creature2Id, Faction2Id, PrerequisiteId,
-  PrerequisiteTypeId, Spell4EffectsId, TargetGroupId, UnitRaceId,
+  PrerequisiteTypeId, Spell4EffectsId, Spell4Id, TargetGroupId, UnitRaceId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/prerequisite_type
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/table/spell4_group_list
 import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/world/target_group.{Unit}
 import genesis_prime/shared/column_reading
@@ -1116,4 +1117,234 @@ fn describe(basis basis: spell_plan.Basis) -> String {
     spell_plan.Unbuilt -> "unbuilt"
     spell_plan.OpenQuestion(question:) -> "question " <> question.fact
   }
+}
+
+// ---- the types the creature answers from its ledger of casts ----
+//
+// Types 15, 59 and 129 read the casts held on the unit a gate is tested on
+// (`Prerequisite.prerequisiteTypeId.15`, `.59` and `.129`, `0x1404a4ec0`, `0x1404a4f60`,
+// `0x140561d80`). A creature the strike names answers them from its ledger of the casts of
+// players; a row refused for them is one whose unit holds no such ledger (the primary target of
+// a press or a player a heal reaches: targetFlags 2, 3, 6 and 7 name the primary target) or
+// whose gate also reads something the creature does not hold (`prerequisite.checked_by_creature`).
+
+/// The types of the casts held on a unit that the creature answers from its ledger.
+const ledger_types = [15, 59, 129]
+
+/// The Spell4Effects rows the plan refuses for a gate that reads the casts held on the struck
+/// unit, with the type the refusal names, in table order.
+fn ledger_refusals() -> List(#(spell4_effects.Spell4Effects, Int)) {
+  let tables = client_tables.shared()
+  list.filter_map(prerequisite_refusals(), fn(error) {
+    case error {
+      spell_plan.TargetPrerequisiteReadsStruckUnit(
+        effect_id:,
+        prerequisite_type:,
+        ..,
+      ) ->
+        case list.contains(ledger_types, prerequisite_type) {
+          True -> {
+            let assert Ok(row) =
+              spell4_effects.get(tables:, id: Spell4EffectsId(effect_id))
+              as "the refusal names a Spell4Effects row"
+            Ok(#(row, prerequisite_type))
+          }
+          False -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The target apply gate of an effect row, as the client keeps it.
+fn target_gate_of(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> prerequisite.Prerequisite {
+  let assert Ok(gate) =
+    prerequisite.load(
+      id: PrerequisiteId(effect.prerequisite_id_target_apply),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as {
+      "Spell4Effects "
+      <> int.to_string(effect.id)
+      <> " holds a target apply gate the tables load"
+    }
+  gate
+}
+
+/// Whether the row names the primary target (targetFlags 2, 3, 6 and 7, the aim codes the
+/// client reads) as a unit it reaches.
+fn reaches_the_primary_target(
+  effect effect: spell4_effects.Spell4Effects,
+) -> Bool {
+  list.contains([2, 3, 6, 7], effect.target_flags)
+}
+
+pub fn the_refused_rows_of_types_15_59_129_are_the_rows_the_ledger_cannot_settle_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let refused = ledger_refusals()
+  assert list.length(refused) == 293
+    as "of the 474 rows the plan refused for these types, 293 stay refused (a count of rows of the client's tables)"
+  let by_cause =
+    list.partition(refused, fn(found) { reaches_the_primary_target(found.0) })
+  let #(primary, other) = by_cause
+  assert list.length(primary) == 91
+    as "91 reach the primary target of a press, which no strike names"
+  assert list.all(other, fn(found) {
+    !prerequisite.checked_by_creature(prerequisite: target_gate_of(
+      tables:,
+      effect: found.0,
+    ))
+  })
+    as "the rest are gates that also read what the creature does not hold, so the caster is the only one left to check them"
+}
+
+pub fn every_remaining_refusal_names_a_gap_in_the_gap_list_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.tag("gaps")
+  use <- unitest.guard(client_tables.present())
+  let refused = ledger_refusals()
+  assert refused != []
+    as "the client's rows hold gates the ledger cannot settle"
+  list.each(refused, fn(found) {
+    let #(effect, prerequisite_type) = found
+    let label = "Spell4Effects " <> int.to_string(effect.id)
+    let error =
+      spell_plan.TargetPrerequisiteReadsStruckUnit(
+        spell4_id: effect.spell_id,
+        effect_id: effect.id,
+        prerequisite_type:,
+      )
+    assert string.contains(
+      spell_plan.describe(error:),
+      "a unit no strike names or its gate reads more",
+    )
+      as {
+        label
+        <> ": the refusal says which unit it cannot reach or what else the gate reads"
+      }
+    let refusal = spell_plan.refusal_of(error:)
+    assert refusal.outcome == LeavesOut
+      as { label <> ": the gate leaves the ability out" }
+  })
+  assert list.any(prerequisite.gaps(), fn(entry) {
+    entry.area == "Prerequisites"
+    && string.contains(entry.missing, "types 15, 59 and 129")
+    && string.contains(entry.missing, "primary target of a press")
+    && string.contains(entry.missing, "ledger")
+  })
+    as "the gap list names the rows the ledger cannot settle, with the ledger"
+}
+
+pub fn no_row_with_a_settled_type_is_refused_for_that_type_alone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // Each refused row is either one aimed at the primary target or one whose gate the creature
+  // cannot check whole, so a row that holds only these types and reaches only struck units is
+  // never among them; and a row of that shape the client holds is not refused.
+  let refused_ids =
+    list.map(ledger_refusals(), fn(found) { found.0.id }) |> set.from_list
+  let alone =
+    list.filter(spell4_effects.all(tables), fn(effect) {
+      effect.prerequisite_id_target_apply != 0
+      && !reaches_the_primary_target(effect:)
+      && {
+        let kinds =
+          prerequisite.condition_types(row: target_row(tables:, effect:))
+        kinds != [] && list.all(kinds, list.contains(ledger_types, _))
+      }
+    })
+  assert alone != []
+    as "the client's rows hold a gate of these types alone on a row aimed at struck units"
+  list.each(alone, fn(effect) {
+    assert !set.contains(refused_ids, effect.id)
+      as {
+        "Spell4Effects "
+        <> int.to_string(effect.id)
+        <> ": its gate holds only types the creature answers and it reaches only struck units, so the plan does not refuse it for them"
+      }
+  })
+}
+
+/// The Prerequisite row behind an effect row's target apply gate.
+fn target_row(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> prerequisite_table.Prerequisite {
+  let assert Ok(row) =
+    prerequisite_table.get(
+      tables:,
+      id: PrerequisiteId(effect.prerequisite_id_target_apply),
+    )
+    as "the effect row's target apply gate is a Prerequisite row"
+  row
+}
+
+pub fn every_type_15_59_129_gate_that_names_a_spell_names_a_row_of_spell4_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let groups =
+    spell4_group_list.all(tables)
+    |> list.flat_map(spell_plan.group_ids_of)
+    |> set.from_list
+  // The gates the creature answers: a row aimed at struck units whose gate holds these types
+  // alone. The client's tables name some spells and groups no row holds (Prerequisite 18672's
+  // second condition names Spell4 44746, which Spell4 lacks): no cast of such a spell is ever
+  // in a ledger, so its gate is the same for every unit. Those names are counted, not hidden.
+  let settled =
+    list.filter(spell4_effects.all(tables), fn(effect) {
+      effect.prerequisite_id_target_apply != 0
+      && !reaches_the_primary_target(effect:)
+      && {
+        let kinds =
+          prerequisite.condition_types(row: target_row(tables:, effect:))
+        kinds != [] && list.all(kinds, list.contains(ledger_types, _))
+      }
+    })
+  assert settled != []
+    as "the client's rows hold gates of these types alone on rows aimed at struck units"
+  list.each(settled, fn(effect) {
+    assert prerequisite.checked_by_creature(prerequisite: target_gate_of(
+      tables:,
+      effect:,
+    ))
+      as {
+        "Spell4Effects "
+        <> int.to_string(effect.id)
+        <> ": the creature answers a gate of these types alone from its ledger"
+      }
+  })
+  let absent =
+    list.flat_map(settled, fn(effect) {
+      list.filter_map(
+        prerequisite.kept_conditions(row: target_row(tables:, effect:)),
+        fn(condition) {
+          case condition {
+            #(15, _, _, spell4_id) | #(59, _, spell4_id, _) ->
+              case spell4.get(tables:, id: Spell4Id(spell4_id)) {
+                Ok(_) -> Error(Nil)
+                Error(Nil) -> Ok(#(effect.id, spell4_id))
+              }
+            #(129, _, group_id, _) ->
+              case group_id == 0 || set.contains(groups, group_id) {
+                True -> Error(Nil)
+                False -> Ok(#(effect.id, group_id))
+              }
+            _ -> Error(Nil)
+          }
+        },
+      )
+    })
+  assert list.length(absent) == 1
+    as "the rows the creature answers name spells and groups no table row holds in this many conditions"
 }
