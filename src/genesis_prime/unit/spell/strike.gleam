@@ -1552,7 +1552,6 @@ fn controls_told(
           #(
             State(..strike, controls_told: count),
             strike_tell.ControlTell(
-              keeps_full_length: False,
               effect_id: row.effect_id.value,
               instance_id: crowd_control.instance_id(
                 caster_unit_id: attacker.unit_id,

@@ -168,6 +168,10 @@ pub type StateRefusal {
   /// The row's flags have bit 2: the state lasts until its cast's effects end, and a
   /// creature's strike has no node for it on the player.
   StateUntilRemoved
+  /// The row's dataBits02 has flag 2: the client gives the state its full durationTime
+  /// (`CCStateSetEffectLifetime`), and the strike's control carries no such flag, so the
+  /// player's length rule would scale it.
+  StateKeepsFullLength
   /// The row is behind a prerequisite the strike's gates do not carry for a player.
   StateBehindPrerequisite(prerequisite_id: Int)
   /// The row's delayTime is above 0: the client never applies a state whose go effect has a
@@ -563,6 +567,10 @@ fn state_carried(
   )
   use <- bool.guard(when: is_move, return: Ok(None))
   use <- bool.guard(
+    when: spell_effect.has_flag(flags: effect.data_bits02, bit: 2),
+    return: refused(StateKeepsFullLength),
+  )
+  use <- bool.guard(
     when: effect.duration_time == 0,
     return: refused(StateWithoutDuration),
   )
@@ -573,10 +581,6 @@ fn state_carried(
       Ok(
         Some(creature_combat.GoState(
           effect_id: effect.id,
-          keeps_full_length: spell_effect.has_flag(
-            flags: effect.data_bits02,
-            bit: 2,
-          ),
           row: crowd_control.Row(
             state: crowd_control_state.from_value(state),
             delay_ms: 0,
@@ -1073,6 +1077,8 @@ fn state_refusal_sentence(why why: StateRefusal) -> String {
       "its targetFlags has bit 1, so it is aimed at another unit"
     StateUntilRemoved ->
       "its flags have bit 2, so it lasts until its cast's effects end"
+    StateKeepsFullLength ->
+      "its dataBits02 has flag 2, so the client keeps its full durationTime (CCStateSetEffectLifetime), which a strike's control does not carry"
     StateBehindPrerequisite(prerequisite_id:) ->
       "it is behind prerequisite " <> int.to_string(prerequisite_id)
     StateDelayed(delay_ms:) ->

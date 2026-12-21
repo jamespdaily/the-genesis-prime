@@ -2021,7 +2021,6 @@ pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_c
         controls: [
           strike_tell.ControlLanded(
             tell: strike_tell.ControlTell(
-              keeps_full_length: False,
               effect_id: snare.effect_id.value,
               instance_id: asked.cast_id,
               row: snare.row,

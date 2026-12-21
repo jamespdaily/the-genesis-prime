@@ -120,10 +120,9 @@ pub type GoStrike {
 /// One state row a go puts on each unit it strikes: the row's Spell4Effects id and the row as
 /// the load read it (genesis_prime/shared/spell/crowd_control `Row`). The creature makes a
 /// `ControlTell` of it for each struck unit, with an instance id of its own
-/// (genesis_prime/unit/creature/creature_fight `controls_of`). `keeps_full_length` is the
-/// row's dataBits02 flag 2, which `ControlTell` carries to the struck player.
+/// (genesis_prime/unit/creature/creature_fight `controls_of`).
 pub type GoState {
-  GoState(effect_id: Int, row: crowd_control.Row, keeps_full_length: Bool)
+  GoState(effect_id: Int, row: crowd_control.Row)
 }
 
 /// A spell a creature casts besides its attack, chosen by its kind's list
