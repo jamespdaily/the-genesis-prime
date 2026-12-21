@@ -28,15 +28,12 @@ import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_position_command
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry.{type MapProcess}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell.{Answered, Landed}
-import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
-import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
@@ -66,6 +63,7 @@ import support/event_wait
 import support/mailbox_support
 import support/place_support
 import support/planted_table.{Integer}
+import support/shown_creature_support
 import support/spell_tables
 import support/world_support.{type Message, type World, ForUnit, Marker}
 import support/world_watch_support
@@ -567,33 +565,26 @@ fn used_unit_removal_told(
   delay_ms delay_ms: Int,
 ) -> Int {
   let went_at_ms = world_watch_support.clock_ms(time: watched.time)
+  let assert shown.ShownCreature(..) as creature =
+    shown_creature_support.a_creature(
+      at: place_support.at(
+        world_id: 3460,
+        world_zone_id: 6009,
+        x: 5.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+      face: None,
+      faced_yaw: None,
+    )
   let picture =
     dict.from_list([
       #(
         unit_id,
         shown.ShownCreature(
-          spawn_id: SpawnId(1),
+          ..creature,
           creature_id: Creature2Id(watched.beast.creature_id),
-          faction_id: 0,
-          checklist_index: 0,
-          path: creature_path.Standing(at: place_support.at(
-            world_id: 3460,
-            world_zone_id: 6009,
-            x: 5.0,
-            y: 0.0,
-            z: 0.0,
-          )),
           life:,
-          alive: True,
-          hit_radius: 3.0,
-          attackable: Attackable(exile: True, dominion: True),
-          hostile_to: Hostile(exile: False, dominion: False),
-          in_combat: False,
-          held: [],
-          unit_states: [],
-          face: None,
-          faced_yaw: None,
-          area_pickable: True,
         ),
       ),
     ])

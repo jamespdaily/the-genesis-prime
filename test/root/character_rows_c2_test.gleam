@@ -112,6 +112,7 @@ import support/fixture_tables
 import support/game_connection_support
 import support/place_support
 import support/planted_table
+import support/player_state_support
 import support/quest_support
 import support/unit_support
 import support/vendor_support
@@ -2510,6 +2511,26 @@ pub fn objective_rows_1_test() -> Nil {
   })
 }
 
+/// A static object of the creature of quest 3480's objective 4470, standing where the survivor
+/// stands.
+fn a_static_object() -> shown.Shown {
+  shown.ShownObject(
+    spawn_id: SpawnId(2),
+    creature_id: Creature2Id(11_070),
+    faction_id: 0,
+    checklist_index: 0,
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x: 5.0,
+      y: 0.0,
+      z: 0.0,
+    ),
+    hit_radius: 3.0,
+    hostile_to: Hostile(exile: False, dominion: False),
+  )
+}
+
 /// What the unit tells the map of the removal of unit 40 at the go of its activation, when the
 /// player's picture holds `picture`.
 fn told_of_the_used_units_removal(
@@ -2560,6 +2581,22 @@ pub fn an_activation_of_a_unit_that_left_the_picture_or_died_at_the_press_tells_
     #(
       "a creature that left the picture is told nothing",
       told_of_the_used_units_removal(picture: dict.new()),
+      0,
+    ),
+    #(
+      "a static object is told nothing, since the map holds no pending state for it",
+      told_of_the_used_units_removal(
+        picture: dict.from_list([#(40, a_static_object())]),
+      ),
+      0,
+    ),
+    #(
+      "another player is told nothing",
+      told_of_the_used_units_removal(
+        picture: dict.from_list([
+          #(40, shown.ShownPlayer(state: player_state_support.a_player())),
+        ]),
+      ),
       0,
     ),
   ]

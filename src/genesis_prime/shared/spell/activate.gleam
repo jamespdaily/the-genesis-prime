@@ -455,6 +455,7 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
   )
   let sources = spell_plan.sources_of(tables:)
   let spell_ids = set.to_list(activated_spell_ids(tables:, sources:))
+  let of_a_use = spells_a_use_casts(tables:)
   Ok(Activations(
     prerequisites: list.filter_map(prerequisites, fn(entry) {
       option.to_result(entry.1, Nil)
@@ -463,7 +464,15 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
       |> list.append(anim_prerequisites)
       |> dict.from_list,
     spells: list.map(spell_ids, fn(spell4_id) {
-      #(spell4_id, planned(tables:, sources:, spell4_id:))
+      #(
+        spell4_id,
+        planned(
+          tables:,
+          sources:,
+          spell4_id:,
+          item_only: !set.contains(of_a_use, spell4_id),
+        ),
+      )
     })
       |> dict.from_list,
     default_spell:,
@@ -485,14 +494,26 @@ fn bind_points_of(tables tables: table_store.Tables) -> Dict(Int, BindPoint) {
   |> dict.from_list
 }
 
-/// The spells an activate cast can name: the default spell, the bind spell and the craft spell (when
-/// the tables hold their GameFormula rows), the two rapid transport spells (`rapid_transport`), the recall spells (`recall_spells.spell_ids`), the spells in a creature's activate columns and the spells an item
-/// casts when used that hold an Activate or a QuestAdvanceObjective row. These are the spells `planned_rows` reads
+/// The spells an activate cast can name: the spells a creature's use casts
+/// (`spells_a_use_casts`) and the spells an item casts when used that hold an Activate or a
+/// QuestAdvanceObjective row (`item_spell_ids`). These are the spells `planned_rows` reads
 /// and whose despawn rows past the caster the activate cast reads (`despawn_reading`).
 pub fn activated_spell_ids(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
 ) -> Set(Int) {
+  set.union(
+    spells_a_use_casts(tables:),
+    set.from_list(item_spell_ids(tables:, sources:)),
+  )
+}
+
+/// The spells the use of a creature casts: the default spell, the bind spell and the craft
+/// spell (when the tables hold their GameFormula rows), the two rapid transport spells
+/// (`rapid_transport`), the recall spells (`recall_spells.spell_ids`) and the spells in a
+/// creature's activate columns. A creature's use is a use whatever its spell holds, which an
+/// item's cast is only when the spell holds an Activate row (`planned_rows`).
+fn spells_a_use_casts(tables tables: table_store.Tables) -> Set(Int) {
   let default_spell =
     game_formula.get(tables:, id: GameFormulaId(default_spell_formula))
     |> result.map(fn(row) { row.dataint0 })
@@ -519,7 +540,6 @@ pub fn activated_spell_ids(
       list.flat_map(creature2.all(tables), fn(row) {
         list.map(creature_of(row:).columns, fn(column) { column.spell4_id })
       }),
-      item_spell_ids(tables:, sources:),
     ])
   ]
   |> list.filter(fn(spell4_id) { spell4_id != 0 })
@@ -565,6 +585,7 @@ fn planned(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
+  item_only item_only: Bool,
 ) -> Planned {
   case spell4.get(tables:, id: Spell4Id(spell4_id)) {
     Error(Nil) -> NoSpell4Row
@@ -590,7 +611,15 @@ fn planned(
                 <> int.to_string(mask)
                 <> "), which the activate cast does not read",
               )
-            None -> planned_rows(tables:, spell:, sources:, spell4_id:, row:)
+            None ->
+              planned_rows(
+                tables:,
+                spell:,
+                sources:,
+                spell4_id:,
+                row:,
+                item_only:,
+              )
           }
       }
   }
@@ -602,7 +631,7 @@ pub fn gaps() -> List(gap.Entry) {
     "An activate cast does not test the target's crowd-control state, fight state or creature word 0x1e4 against the Spell4Conditions mask of its spell, and passes bit 5 of the mask without testing it, because the meaning of the unit word 0xc4 that bit reads is not decoded.",
     "An activate cast strikes no unit: it carries out the effects of its spell that reach the caster and its Activate effects, and a spell with any other effect the strike would apply to the target or an area is refused.",
     "An activate cast drops a Heal, RavelSignal or UnitStateSet effect aimed at the target or an area, the last two with one log line for the spell, so a spell with such an effect stays usable without it.",
-    "An activate cast reads a DespawnUnit row aimed past the caster with no dataBits and no apply prerequisite as the removal of the unit the player used, after the row's delay counted from the go, a guess since no reader of the client settles it; the unit returns at its creature kind's respawn time, also a guess. It leaves out a row with a dataBits00 or dataBits01 or an apply prerequisite, with one log line for the spell, and removes no static object, because the map holds no pending state for an object that returns.",
+    "An activate cast reads a DespawnUnit row aimed past the caster with no dataBits and no apply prerequisite as the removal of the unit the player used, after the row's delay counted from the go, a guess since no reader of the client settles it; the unit returns at its creature kind's respawn time, also a guess. It leaves out a row with a dataBits00 or dataBits01 or an apply prerequisite, and a row of a spell only an item casts that holds no Activate row, since an item's cast of it is no use of a creature, with one log line for the spell; it reads no row of a spell whose plan is refused; and it removes no static object, because the map holds no pending state for an object that returns.",
     "An activate cast of a QuestAdvanceObjective effect aimed at the primary target alone advances nothing, because the unit the cast names is not the caster.",
     "The client's per-unit vertical offset of an activate cast is not modelled.",
     "The creature words 0x6c and 0x148, which make the client pick no spell for a creature, are not read.",
@@ -646,6 +675,7 @@ fn planned_rows(
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
   row row: spell4.Spell4,
+  item_only item_only: Bool,
 ) -> Planned {
   case activate_rows_of(sources:, spell4_id:) {
     Error(AimedAtTarget(effect_id:)) ->
@@ -656,7 +686,27 @@ fn planned_rows(
         <> int.to_string(spell4_id)
         <> " aims at the target or an area, and the activate cast strikes no one",
       )
-    Ok(ActivateRows(effects:, despawns:, dropped:)) ->
+    Ok(ActivateRows(effects:, despawns:, dropped:)) -> {
+      // A spell only an item casts is no use of a creature without an Activate row
+      // (`cast.makes_a_use`), so the cast tells no removal of the unit it names.
+      let #(despawns, dropped) = case item_only && effects == [] {
+        True -> #(
+          [],
+          Dropped(
+            ..dropped,
+            despawns: list.append(
+              dropped.despawns,
+              list.map(despawns, fn(read) {
+                LeftOut(
+                  effect_id: read.effect_id,
+                  why: "an item's cast of a spell with no Activate row is no use of a creature, so the unit it names is not removed",
+                )
+              }),
+            ),
+          ),
+        )
+        False -> #(despawns, dropped)
+      }
       Planned(
         spell: spell_plan.Spell(
           ..spell,
@@ -675,6 +725,7 @@ fn planned_rows(
           Error(Nil) -> 0
         },
       )
+    }
   }
 }
 
@@ -801,7 +852,7 @@ fn activate_rows_of(
       && effect_kind.kind_of(effect_type: effect.effect_type)
       == effect_kind.RavelSignal
     })
-  let #(despawns, others) = list.partition(others, drops_despawn)
+  let #(despawns, others) = list.partition(others, despawns_past_caster)
   let #(unit_states, others) = list.partition(others, drops_unit_state)
   let #(read_despawns, despawns_left_out) =
     list.map(despawns, fn(effect) { despawn_reading(effect:) })
@@ -897,9 +948,24 @@ pub fn despawn_reading(
 
 /// Whether this effect is a DespawnUnit row that reaches a unit past the caster, which the
 /// activate cast reads (`despawn_reading`) in whatever spell a creature's activate column names.
-pub fn drops_despawn(effect effect: Spell4Effects) -> Bool {
+pub fn despawns_past_caster(effect effect: Spell4Effects) -> Bool {
   effect_kind.kind_of(effect_type: effect.effect_type) == effect_kind.Despawn
   && reaches_past_caster(effect:)
+}
+
+/// Whether the activate cast reads this DespawnUnit row as the removal of the used unit: the
+/// plan of its spell holds the row among its removals. A row of a spell the plan refuses, a row
+/// `despawn_reading` leaves out and a row of a spell only an item casts with no Activate row
+/// (`planned_rows`) are not read, since no cast of them tells a removal.
+pub fn reads_despawn(
+  activations activations: Activations,
+  effect effect: Spell4Effects,
+) -> Bool {
+  case planned_of(activations:, spell4_id: effect.spell_id) {
+    Ok(Planned(despawns:, ..)) ->
+      list.any(despawns, fn(read) { read.effect_id.value == effect.id })
+    Ok(NoSpell4Row) | Ok(CannotBePlanned(..)) | Error(Nil) -> False
+  }
 }
 
 /// Whether the activate cast drops this effect of its spell: a UnitStateSet row that reaches a

@@ -160,7 +160,7 @@ pub fn every_despawn_row_past_the_caster_in_an_activate_set_is_read_or_left_out_
   let rows =
     list.filter(spell4_effects.all(tables), fn(row) {
       row.effect_type == 97
-      && activate.drops_despawn(effect: row)
+      && activate.despawns_past_caster(effect: row)
       && !spell_plan.is_child(sources:, spell4_id: row.spell_id)
       && set.contains(activated, row.spell_id)
     })
@@ -192,7 +192,9 @@ pub fn no_caster_only_despawn_row_sits_in_an_activate_set_test() -> Nil {
       row.effect_type == 97 && set.contains(activated, row.spell_id)
     })
   let #(caster_only, past) =
-    list.partition(in_sets, fn(row) { !activate.drops_despawn(effect: row) })
+    list.partition(in_sets, fn(row) {
+      !activate.despawns_past_caster(effect: row)
+    })
   assert caster_only == []
     as "table_rows -- Spell4Effects effectType=97 targetFlags=1: no caster-only row sits in a spell the activate cast names, so the cast has no caster-only row to read"
   let #(read, left_out) =
@@ -281,18 +283,14 @@ pub fn a_despawn_row_in_a_spell_the_activate_cast_cannot_plan_is_counted_unread_
   let in_sets =
     list.filter(spell4_effects.all(tables), fn(row) {
       row.effect_type == 97
-      && activate.drops_despawn(effect: row)
+      && activate.despawns_past_caster(effect: row)
       && result.is_ok(activate.despawn_reading(effect: row))
       && !spell_plan.is_child(sources:, spell4_id: row.spell_id)
       && set.contains(activated, row.spell_id)
     })
   let #(plannable, refused) =
     list.partition(in_sets, fn(row) {
-      case activate.planned_of(activations:, spell4_id: row.spell_id) {
-        Ok(Planned(despawns:, ..)) ->
-          list.any(despawns, fn(read) { read.effect_id.value == row.id })
-        _ -> False
-      }
+      activate.reads_despawn(activations:, effect: row)
     })
   assert list.length(refused) == 22
     as "table_rows -- Spell4Effects effectType=97: 22 of the 214 rows that despawn_reading accepts, in a spell the activate cast names and no Proxy or Proc names as its child, sit in a spell the plan refuses (21) or reads no removal from (1, Spell4Effects 89875)"
