@@ -12286,6 +12286,40 @@ fn told_id(n: Int) -> Int {
   crowd_control.instance_id(caster_unit_id: unit, count: n)
 }
 
+/// The only id of a list of one.
+fn first_of(ids: List(Int)) -> Int {
+  let assert [id] = ids as "one state a player"
+  id
+}
+
+/// The ids the creature told player `player` in the strikes of `taken`, each strike carrying
+/// `per_player` states, when it had told `before` states in earlier rounds: its counter numbers
+/// the states in the order the strikes are sent, which the round's seed sets, so a player's ids
+/// follow from its place in the sends.
+fn told_ids_of(
+  taken taken: QuietServiceStep(creature.Outgoing),
+  player player: Int,
+  per_player per_player: Int,
+  before before: Int,
+) -> List(Int) {
+  let sent =
+    list.filter_map(fights_told(taken), fn(told) {
+      case told.1 {
+        Attacks(tell: Strike(..)) -> Ok(told.0)
+        _ -> Error(Nil)
+      }
+    })
+  let assert Ok(position) =
+    list.index_map(sent, fn(number, index) { #(number, index) })
+    |> list.key_find(player)
+    as "the player was sent a strike"
+  int.range(from: 1, to: per_player + 1, with: [], run: fn(all, n) {
+    [n, ..all]
+  })
+  |> list.reverse
+  |> list.map(fn(n) { told_id(before + position * per_player + n) })
+}
+
 /// Earthen Roar whose strike go puts `states` on each unit it strikes, ready again at once
 /// after a cast (the cooldown is a server choice, so a test may set it).
 fn roar_with_states(
@@ -12368,11 +12402,17 @@ pub fn a_special_strike_carries_one_control_tell_per_state_row_with_a_fresh_inst
   let assert [#(2, key_2, told_2), #(3, key_3, told_3)] = controls_told(struck)
     as "both players inside the cone are struck"
   assert list.map(told_2, fn(tell) { #(tell.effect_id, tell.instance_id) })
-    == [#(138_106, told_id(1)), #(164_624, told_id(2))]
+    == list.zip(
+      [138_106, 164_624],
+      told_ids_of(taken: struck, player: 2, per_player: 2, before: 0),
+    )
     as "player 2: a tell per row, the ids the creature's counter gives in turn"
   assert list.map(told_3, fn(tell) { #(tell.effect_id, tell.instance_id) })
-    == [#(138_106, told_id(3)), #(164_624, told_id(4))]
-    as "player 3: the next two numbers, so no two states of the creature share an id"
+    == list.zip(
+      [138_106, 164_624],
+      told_ids_of(taken: struck, player: 3, per_player: 2, before: 0),
+    )
+    as "player 3: its own two numbers, so no two states of the creature share an id"
   // The round closes and the special is cast again: the counter runs on.
   let #(state, _) =
     tell(
@@ -12394,9 +12434,9 @@ pub fn a_special_strike_carries_one_control_tell_per_state_row_with_a_fresh_inst
   let assert [#(2, _, again_2), #(3, _, again_3)] = controls_told(second)
     as "the second cast strikes both again"
   assert list.map(again_2, fn(tell) { tell.instance_id })
-    == [told_id(5), told_id(6)]
+    == told_ids_of(taken: second, player: 2, per_player: 2, before: 4)
     && list.map(again_3, fn(tell) { tell.instance_id })
-    == [told_id(7), told_id(8)]
+    == told_ids_of(taken: second, player: 3, per_player: 2, before: 4)
     as "the counter ran on across the rounds"
 }
 
@@ -12404,11 +12444,13 @@ pub fn a_control_tell_carries_the_row_state_flags_duration_and_armor_removed_tes
   use <- owned_test.run(5000)
   let #(_, struck) = states_struck(states: [stun_row(), knockdown_row()])
   let assert [#(2, _, told), ..] = controls_told(struck)
+  let assert [first_id, second_id] =
+    told_ids_of(taken: struck, player: 2, per_player: 2, before: 0)
   assert told
     == [
       strike_tell.ControlTell(
         effect_id: 138_106,
-        instance_id: told_id(1),
+        instance_id: first_id,
         row: crowd_control.Row(
           state: crowd_control_state.Stun,
           delay_ms: 0,
@@ -12419,7 +12461,7 @@ pub fn a_control_tell_carries_the_row_state_flags_duration_and_armor_removed_tes
       ),
       strike_tell.ControlTell(
         effect_id: 164_624,
-        instance_id: told_id(2),
+        instance_id: second_id,
         row: crowd_control.Row(
           state: crowd_control_state.Knockdown,
           delay_ms: 0,
@@ -12459,7 +12501,30 @@ pub fn a_landed_state_is_listed_in_the_go_for_the_player_with_its_instance_id_te
         }),
       )
     })
-    == [#(20, [#(138_106, told_id(1))]), #(30, [#(138_106, told_id(2))])]
+    == [
+      #(20, [
+        #(
+          138_106,
+          first_of(told_ids_of(
+            taken: struck,
+            player: 2,
+            per_player: 1,
+            before: 0,
+          )),
+        ),
+      ]),
+      #(30, [
+        #(
+          138_106,
+          first_of(told_ids_of(
+            taken: struck,
+            player: 3,
+            per_player: 1,
+            before: 0,
+          )),
+        ),
+      ]),
+    ]
     as "the go lists the effect for each player with the id its tell carried (client: a state shows when the go lists its id, `opcode.0x87f`)"
 }
 
@@ -12478,7 +12543,20 @@ pub fn an_answer_after_the_deadline_leaves_the_state_out_of_the_go_and_tells_the
   let #(state, deadline) =
     fire(state:, at_ms: 5500, timer: timer_for(struck, 1000))
   assert fights_told(deadline)
-    == [#(3, Unlisted(key: key_3, instance_ids: [told_id(2)]))]
+    == [
+      #(
+        3,
+        Unlisted(
+          key: key_3,
+          instance_ids: told_ids_of(
+            taken: struck,
+            player: 3,
+            per_player: 1,
+            before: 0,
+          ),
+        ),
+      ),
+    ]
     as "player 3's strike was not answered: only its states are told as ended; player 2's answered, and the go lists it"
   let assert [CastWent(went), ..] = news_to(deadline, 2)
   assert list.map(went.targets, fn(target) { target.unit_id }) == [20]
@@ -12525,7 +12603,7 @@ pub fn a_state_the_player_refused_dead_is_not_listed_test() -> Nil {
   assert list.map(went.targets, fn(target) {
       list.map(target.effects, fn(effect) { effect.instance_id })
     })
-    == [[told_id(1)]]
+    == [told_ids_of(taken: struck, player: 2, per_player: 1, before: 0)]
     as "the go lists player 2's state and nothing for the dead player"
 }
 
@@ -12553,9 +12631,32 @@ pub fn a_creature_that_dies_before_its_answer_tells_unlisted_for_every_state_tes
         _ -> False
       }
     })
+    |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
     == [
-      #(2, Unlisted(key: key_2, instance_ids: [told_id(1)])),
-      #(3, Unlisted(key: key_3, instance_ids: [told_id(2)])),
+      #(
+        2,
+        Unlisted(
+          key: key_2,
+          instance_ids: told_ids_of(
+            taken: struck,
+            player: 2,
+            per_player: 1,
+            before: 0,
+          ),
+        ),
+      ),
+      #(
+        3,
+        Unlisted(
+          key: key_3,
+          instance_ids: told_ids_of(
+            taken: struck,
+            player: 3,
+            per_player: 1,
+            before: 0,
+          ),
+        ),
+      ),
     ]
     as "the death writes no go: the answered state and the unanswered one are both told as ended"
   assert !list.contains(said(killed), "0x7f4 to 2")
@@ -12592,7 +12693,20 @@ pub fn a_leash_unlists_the_states_of_the_entries_it_awaited_test() -> Nil {
         _ -> False
       }
     })
-    == [#(3, Unlisted(key: key_3, instance_ids: [told_id(2)]))]
+    == [
+      #(
+        3,
+        Unlisted(
+          key: key_3,
+          instance_ids: told_ids_of(
+            taken: struck,
+            player: 3,
+            per_player: 1,
+            before: 0,
+          ),
+        ),
+      ),
+    ]
     as "the leash writes the go with player 2's answered state; only the strike still awaited is told as ended"
 }
 

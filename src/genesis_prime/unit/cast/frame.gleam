@@ -576,14 +576,27 @@ pub fn creature_started(
 }
 
 /// 0x7f4 for the go of a creature's cast with the phase `phase`, with the units its round
-/// struck (none for a go that strikes no one), as a player's go is written (`go_message`).
+/// struck (none for a go that strikes no one), as a player's go is written (`go_message`), each unit's states listed with the instance ids their tells gave.
 pub fn creature_went(
   cast_id cast_id: Int,
   phase phase: Int,
   place place: Place,
   struck struck: List(Struck),
 ) -> SpellGo {
-  go_message(cast_id:, phase:, place:, struck:, listed: [])
+  let listed =
+    list.filter_map(struck, fn(one) {
+      case one {
+        Hit(unit_id:, controls:, ..) | Immune(unit_id:, controls:, ..) ->
+          Ok(#(
+            unit_id,
+            list.map(controls, fn(control) {
+              cast_state.listed_by_control(tell: control.tell)
+            }),
+          ))
+        Deflected(..) -> Error(Nil)
+      }
+    })
+  go_message(cast_id:, phase:, place:, struck:, listed:)
 }
 
 /// 0x7f4 for the one go, phase 0, of a creature's cast that applies effects to one unit, as the

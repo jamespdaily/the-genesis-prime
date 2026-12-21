@@ -467,6 +467,7 @@ import genesis_prime/shared/creature/creature_path.{
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_turn.{type Face, Fixed}
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/sight
 import genesis_prime/shared/unit/unit_news.{type News}
@@ -2879,13 +2880,29 @@ fn strikes_sent(
 /// rows, its instance id `crowd_control.instance_id(creature unit id, count)` of the
 /// creature's own counter (`State.controls_told`), which runs on across rounds so no two
 /// states of the creature share an id. The tell carries the row as it was loaded; the struck
-/// unit decides the length. Not decided: it tells none.
+/// unit decides the length. A forced-move row is not carried, so `throw` is `None`.
 fn controls_of(
   state state: State,
-  fighter _fighter: Fighter,
-  states _states: List(creature_combat.GoState),
+  fighter fighter: Fighter,
+  states states: List(creature_combat.GoState),
 ) -> #(State, List(strike_tell.ControlTell)) {
-  #(state, [])
+  let #(controls_told, controls) =
+    list.map_fold(over: states, from: state.controls_told, with: fn(told, go) {
+      let told = told + 1
+      #(
+        told,
+        strike_tell.ControlTell(
+          effect_id: go.effect_id,
+          instance_id: crowd_control.instance_id(
+            caster_unit_id: fighter.unit_id,
+            count: told,
+          ),
+          row: go.row,
+          throw: None,
+        ),
+      )
+    })
+  #(State(..state, controls_told:), controls)
 }
 
 /// A go that struck nobody: nothing is awaited and no state was told.
@@ -2909,13 +2926,31 @@ type Closing {
 /// waiting for a go that lists the id (`opcode.0x87f`). With `GoWritten` the go names the
 /// states of the strikes answered, so only the strikes of `entries` still awaited are told;
 /// with `NoGoWritten` none is named, so every strike of `entries` is told, answered or not.
-/// A creature whose process crashes tells none: the unit's timer ends the state. Not
-/// decided: it tells none.
+/// A creature whose process crashes tells none: the unit's timer ends the state.
 fn unlisted_of(
-  entries _entries: List(GoRound),
-  closing _closing: Closing,
+  entries entries: List(GoRound),
+  closing closing: Closing,
 ) -> List(Effect) {
-  []
+  list.flat_map(entries, fn(entry) {
+    list.filter_map(entry.states, fn(told) {
+      let named_by_no_go = case closing, entry.awaiting {
+        NoGoWritten, _ -> True
+        GoWritten, Pending(keys:, ..) -> dict.has_key(keys, told.key)
+        GoWritten, Complete -> False
+      }
+      case named_by_no_go {
+        True ->
+          Ok(ToPlayer(
+            to: told.to,
+            told: strike_tell.Unlisted(
+              key: told.key,
+              instance_ids: told.instance_ids,
+            ),
+          ))
+        False -> Error(Nil)
+      }
+    })
+  })
 }
 
 /// Where the creature points now: the creature that cannot move is a turret, which turns

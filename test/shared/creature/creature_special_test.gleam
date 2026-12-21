@@ -937,9 +937,9 @@ pub fn the_multi_hit_lift_loads_the_named_specials_and_leaves_the_rest_refused_b
     )
     as "34054's delay row names a go before the last"
   assert string.contains(crowd_control, "54675")
-    && string.contains(crowd_control, "129708")
-    && string.contains(crowd_control, "type 4")
-    as "54675's crowd-control row, not its gos"
+    && string.contains(crowd_control, "has no area row")
+    && !string.contains(crowd_control, "last go")
+    as "54675's crowd-control row (1,500 ms, carried onto the player) is taken, so the load refuses it for its missing telegraph area, not for its gos"
 }
 
 pub fn the_cast_time_0_lift_loads_the_named_specials_on_the_real_tables_test() -> Nil {
@@ -1304,7 +1304,7 @@ pub fn the_316_plain_specials_load_or_are_refused_for_a_named_reason_test() -> N
     #("has no area row", 45),
     #("reads parameter type", 39),
     #("durationTime is 0", 33),
-    #("is an NpcExecutionDelay row that names go", 32),
+    #("NpcExecutionDelay row that names", 32),
     #("has tickTime", 23),
     #("has an area the load cannot read", 13),
     #("has target conditions row", 12),
