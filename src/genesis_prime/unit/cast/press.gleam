@@ -1134,7 +1134,7 @@ pub fn verdict(
       Some(_) | None -> Refuse(result: cast_result.SpellAlreadyCasting)
     },
   )
-  use <- cast_cost.refuse_when(cast_cost.restricted(cast:, spell:))
+  use <- cast_cost.refuse_when(cast_cost.restricted(cast:, held: caster.held, spell:))
   let left = cast_cost.cooldowns_left(cast:, spell:, now_ms:)
   use <- cast_cost.refuse_when(cast_cost.cooldown_refusal(
     left:,

@@ -2315,17 +2315,23 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
       creature_combat.Go(at_ms: 2600, strike: None),
       creature_combat.Go(
         at_ms: 3000,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [132_757],
-          inside: area.InsideShapes([ice_breath_cone(turn: 10.0)]),
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [132_757],
+            inside: area.InsideShapes([ice_breath_cone(turn: 10.0)]),
+            states: [],
+          ),
+        ),
       ),
       creature_combat.Go(
         at_ms: 3500,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [132_757],
-          inside: area.InsideShapes([ice_breath_cone(turn: -10.0)]),
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [132_757],
+            inside: area.InsideShapes([ice_breath_cone(turn: -10.0)]),
+            states: [],
+          ),
+        ),
       ),
       creature_combat.Go(at_ms: 3800, strike: None),
     ]
@@ -2345,32 +2351,38 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
       creature_combat.Go(at_ms: 200, strike: None),
       creature_combat.Go(
         at_ms: 1000,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [107_436],
-          inside: area.InsideShapes([
-            area.Placement(
-              shape: area.Box(width: 2.0, length: 4.0),
-              ahead: 4.0,
-              aside: 0.0,
-              turn_degrees: 0.0,
-            ),
-          ]),
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [107_436],
+            inside: area.InsideShapes([
+              area.Placement(
+                shape: area.Box(width: 2.0, length: 4.0),
+                ahead: 4.0,
+                aside: 0.0,
+                turn_degrees: 0.0,
+              ),
+            ]),
+            states: [],
+          ),
+        ),
       ),
       creature_combat.Go(at_ms: 1200, strike: None),
       creature_combat.Go(
         at_ms: 1800,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [107_454],
-          inside: area.InsideShapes([
-            area.Placement(
-              shape: area.Circle(radius: 4.0),
-              ahead: 0.0,
-              aside: 0.0,
-              turn_degrees: 0.0,
-            ),
-          ]),
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [107_454],
+            inside: area.InsideShapes([
+              area.Placement(
+                shape: area.Circle(radius: 4.0),
+                ahead: 0.0,
+                aside: 0.0,
+                turn_degrees: 0.0,
+              ),
+            ]),
+            states: [],
+          ),
+        ),
       ),
     ]
     as "Spell4Effects 107436 (phaseFlags 2) strikes go 1 inside row 4664's box and 107454 (phaseFlags 8) go 3 inside row 4665's circle"
@@ -2393,13 +2405,75 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     == [
       creature_combat.Go(
         at_ms: cast_ms,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [224_644],
-          inside: turret_inside,
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [224_644],
+            inside: turret_inside,
+            states: [],
+          ),
+        ),
       ),
     ]
     as "one go at the cast time, with the attack's blow and the charge's own shape"
+}
+
+/// The Sim-Turret's Spell4 85469 with a state row added beside its damage row 224644: a copy of
+/// that row made a Knockdown (effectType 4, state 8, aimed at a foe, 2,000 ms) with the given
+/// `delayTime`. Synthetic: no retail auto-attack spell with a cast time holds a state row
+/// (`table_rows -- Spell4Effects spellId=85469`, 86978 and 5649: types 8 and 17 only).
+fn turret_with_a_state_row(
+  delay_ms delay_ms: Int,
+  body body: fn(creature_spawn.Spawn) -> a,
+) -> a {
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: 224_644,
+    id: 224_699,
+    with: [
+      #("effectType", Integer(4)),
+      #("targetFlags", Integer(4)),
+      #("dataBits00", Integer(8)),
+      #("durationTime", Integer(2000)),
+      #("delayTime", Integer(delay_ms)),
+    ],
+  )
+  body(spawn_support.sim_turret_over(
+    tables: character_tables.content_over(tables),
+    number: 1,
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+    ),
+  ))
+}
+
+pub fn an_auto_attack_with_a_cast_time_carries_no_state_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The creature's states are a special's (`creature_attack.special_checked` reads them at
+  // load); an auto-attack's strike carries its damage rows alone.
+  use turret <- turret_with_a_state_row(delay_ms: 0)
+  let assert Charged(gos:, ..) = turret.combat.attack.cast
+    as "the turret's attack is a charge"
+  assert list.flat_map(gos, fn(go) {
+      case go.strike {
+        Some(strike) -> strike.states
+        None -> []
+      }
+    })
+    == []
+    as "a state row of an auto-attack's spell is not told"
+}
+
+pub fn an_auto_attack_whose_spell_holds_a_refused_state_row_still_spawns_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A state row with a delay is one the load refuses on a special (`StateDelayed`); on an
+  // auto-attack it is not read, so the spawn does not fail on it.
+  use turret <- turret_with_a_state_row(delay_ms: 1000)
+  assert turret.combat.attack.spell4_id == Spell4Id(85_469)
+    as "the turret spawns with its attack"
 }
 
 pub fn a_go_whose_damage_rows_all_fail_the_creatures_difficulty_strikes_no_one_test() -> Nil {
@@ -2913,6 +2987,7 @@ pub fn the_eldan_security_construct_loads_laser_bolt_with_its_circle_on_the_targ
           at_ms: 3000,
           strike: Some(creature_combat.GoStrike(
             spell4_effects_ids: [133_289],
+            states: [],
             inside: circle_of_4,
           )),
         ),

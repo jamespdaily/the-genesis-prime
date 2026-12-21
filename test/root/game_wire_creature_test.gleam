@@ -5,17 +5,33 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import bots/game_client
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/spell_go
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_cc_state_applied
+import genesis_prime/data/message/unit_cc_state_ended
 import genesis_prime/data/message/unit_create_creature
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/root/server
+import genesis_prime/shared/creature/creature_combat.{Combat}
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_fields
 import gleam/int
 import gleam/list
 import pog
+import shared/creature/spawn_support
 import support/character_support
 import support/character_tables
 import support/driven_time
-import support/game_wire_support.{new_player, send_play, start_with_creatures}
+import support/fixture_tables
+import support/game_connection_support
+import support/game_wire_support.{
+  beast_place, new_player, new_player_at_level, read_settled, send_play,
+  start_with_creatures,
+}
 import support/login_support
+import support/planted_table
 import tools/owned_test
 
 // Whole server: the 0x262 of each planted spawn and the unit ids a second bot sees need the map, the creatures and two connections under a listener
@@ -105,6 +121,7 @@ fn planted_creatures_in(
     creature.creature_id == 73_464 || creature.creature_id == 73_465
   })
 }
+
 // ------------------------------------------- a creature fights back, on the whole server
 //
 // Expected values come from the design of step F (the Design artifact of issue
@@ -148,3 +165,174 @@ fn planted_creatures_in(
 // before it are done (0x140553790, as `a_medic_at_the_marker_ring` holds). Paralytic
 // Surge reaches 15 (Spell4 42352 targetMaxRange) and a creature's aggro range is 10
 // (migration 0010).
+
+// ------------------------------------------- a creature's state on a player, on the whole server
+
+/// The cells of Spell4Effects 123152, the damage row of Spell4 52150 (Suppressing Fire), that make it
+/// a Stun row aimed at a foe, as the client reads one (`Spell4Effects.effectType.4`: dataBits00 is
+/// the state, 0 the Stun; durationTime 4,500 ms as the Stun row of Spell4 57627 holds), in the first
+/// go alone (phaseFlags 1). They stand for no client row: the fixture holds no loadable special
+/// with a state row, and the spell 57627 has no telegraph area, which a special's load requires.
+fn the_damage_row_made_a_stun() -> List(
+  #(String, Int, List(#(String, planted_table.Cell))),
+) {
+  [
+    #("Spell4Effects", 123_152, [
+      #("effectType", planted_table.Integer(4)),
+      #("targetFlags", planted_table.Integer(4)),
+      #("dataBits00", planted_table.Integer(0)),
+      #("durationTime", planted_table.Integer(4500)),
+      #("delayTime", planted_table.Integer(0)),
+      #("flags", planted_table.Integer(0)),
+      #("dataBits02", planted_table.Integer(0)),
+      #("dataBits03", planted_table.Integer(0)),
+      #("phaseFlags", planted_table.Integer(1)),
+    ]),
+  ]
+}
+
+// Whole server: the creature's go, the map's relay of its strike, the player's own timer and the three frames the client reads in their order need the creature, the map and the connection under a listener and the driven clock
+pub fn a_creature_special_stuns_a_player_and_the_player_sees_it_listed_held_and_ended_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.changes(edits: the_damage_row_made_a_stun())
+  // The Dagun (hostile to the tests' Dominion characters, `spawn_support.dagun`) casts the
+  // special of Spell4 52150 as the load of a creature of the client's rows builds it, standing
+  // 4 units in front of the player's start, inside its aggro range 10 and reach 7.
+  let assert Ok(special) =
+    spawn_support.special_creature_over(
+      tables: character_tables.content_over(tables),
+      number: 1,
+      creature_id: 17_079,
+      spell4_id: 52_150,
+    )
+    as "the creature takes the Stun special"
+  let dagun = spawn_support.dagun(number: 1, x: 0.0)
+  let spawn =
+    creature_spawn.Spawn(
+      ..dagun,
+      place: beast_place(x: -44.5, z: -96.5),
+      combat: Combat(..dagun.combat, specials: special.combat.specials),
+    )
+  let time = driven_time.new()
+  let started =
+    login_support.start_with(time:, change: fn(settings) {
+      server.Settings(
+        ..settings,
+        game: server.Served(
+          ..settings.game,
+          settings: connection_state.Settings(..settings.game.settings, tables:),
+        ),
+        world: server.World(
+          ..settings.world,
+          spawns: spawn_support.key_in(
+            world_id: 1387,
+            spawns: [spawn],
+            respawn_ms: 1000,
+          ),
+        ),
+      )
+    })
+  let #(player, character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 1,
+    )
+  send_play(game: player, character_id: character)
+  let #(_, have) = game_client.read_entry_kept(game: player, have: <<>>)
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
+  game_client.send_world(
+    game: player,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  let #(_, have) = read_settled(time:, game: player, have:)
+  // The player steps to 4 units behind the Dagun: the map's ring notices it, and the Dagun
+  // starts its attack at its interval.
+  game_client.move_to(game: player, clock: 100, x: -48.5, y: 2.5, z: -96.5)
+  let #(frames, have) = read_settled(time:, game: player, have:)
+  let #(told, have) =
+    advance_to_the_stun(
+      time:,
+      game: player,
+      have:,
+      seen: frames,
+      steps_left: 80,
+    )
+  let assert [go] =
+    game_connection_support.decoded(told, 0x07F4, spell_go.decode)
+    as "the creature's go reaches the player's client"
+  assert list.map(go.targets, fn(target) {
+      list.map(target.effects, fn(effect) { effect.spell4_effects_id })
+    })
+    == [[123_152]]
+    as "the go lists the state row: the client shows a state its go lists (opcode.0x87f.effect_delay)"
+  // The client counts the state once the go's apply and the 0x87f have both arrived, whichever comes
+  // second (`opcode.0x87f.effect_delay`), so the order of the two is not asserted.
+  let applied =
+    game_connection_support.decoded(told, 0x087F, unit_cc_state_applied.decode)
+  let assert [
+    unit_cc_state_applied.UnitCcStateApplied(
+      state: crowd_control_state.Stun,
+      ..,
+    ) as applied,
+  ] = applied
+    as "the player's client takes one Stun"
+  assert game_connection_support.decoded(
+      told,
+      0x0880,
+      unit_cc_state_ended.decode,
+    )
+    == []
+    as "the state is not ended with the go"
+  driven_time.advance(time:, ms: 4500)
+  let #(ended, _have) = read_settled(time:, game: player, have:)
+  assert game_connection_support.decoded(
+      ended,
+      0x0880,
+      unit_cc_state_ended.decode,
+    )
+    == [
+      unit_cc_state_ended.UnitCcStateEnded(
+        unit_id: applied.unit_id,
+        state: crowd_control_state.Stun,
+        cast_id: go.cast_id,
+        instance_id: applied.instance_id,
+        keeps_flag_4_entries: 0,
+      ),
+    ]
+    as "the player's own timer ends it, 4,500 ms after it was told, with a 0x880 naming the instance the go listed"
+  game_client.close(game: player)
+  login_support.stop(started)
+}
+
+/// Moves the driven clock on in steps of 250 ms, up to 20 s, until the player's client has been
+/// sent the state a creature's strike put on it (a 0x87f), and gives the frames read, which end
+/// at that step, and the bytes beyond.
+fn advance_to_the_stun(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  seen seen: List(Frame),
+  steps_left steps_left: Int,
+) -> #(List(Frame), BitArray) {
+  case list.any(seen, fn(frame) { frame.message_id == 0x087F }), steps_left {
+    True, _ -> #(seen, have)
+    False, 0 ->
+      panic as "the creature's strike put no state on the player's client within 20 s of the clock"
+    False, _ -> {
+      driven_time.advance(time:, ms: 250)
+      let #(frames, have) = read_settled(time:, game:, have:)
+      advance_to_the_stun(
+        time:,
+        game:,
+        have:,
+        seen: list.append(seen, frames),
+        steps_left: steps_left - 1,
+      )
+    }
+  }
+}

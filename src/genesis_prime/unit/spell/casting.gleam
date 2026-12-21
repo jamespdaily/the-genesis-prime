@@ -110,6 +110,7 @@ import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/healing as connection_healing
 import genesis_prime/unit/life/landing as connection_landing
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/player/objective as connection_objective
@@ -1108,6 +1109,7 @@ pub fn caster_of(
     pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
     group_id: entered.unit.group_id,
     dead: player_life.state(life:) == player_life.Dead,
+    held: player_control.states(state: entered.controls),
     resources: entered.resources,
     in_combat: player_life.in_combat(life:),
     life_vitals: dict.from_list([

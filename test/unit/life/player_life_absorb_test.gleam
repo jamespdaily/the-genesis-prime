@@ -93,6 +93,7 @@ fn written(effects effects: List(Effect)) -> List(Effect) {
       | player_life.CancelTimer(..)
       | player_life.Answer(..)
       | player_life.StreamTo(..)
+      | player_life.StatesLanded(..)
       | player_life.BlowTaken(..)
       | player_life.CombatLeft
       | player_life.EndCasts
@@ -203,6 +204,7 @@ pub fn a_blow_taken_wholly_by_the_absorb_counts_as_damage_taken_but_does_not_res
         | player_life.CancelTimer(..)
         | player_life.Answer(..)
         | player_life.StreamTo(..)
+        | player_life.StatesLanded(..)
         | player_life.BlowTaken(..)
         | player_life.CombatLeft
         | player_life.EndCasts
@@ -224,6 +226,7 @@ pub fn a_blow_taken_wholly_by_the_absorb_counts_as_damage_taken_but_does_not_res
       | player_life.CancelTimer(..)
       | player_life.Answer(..)
       | player_life.StreamTo(..)
+      | player_life.StatesLanded(..)
       | player_life.BlowTaken(..)
       | player_life.CombatLeft
       | player_life.EndCasts
@@ -389,6 +392,7 @@ pub fn a_deflected_strike_leaves_the_absorbs_and_writes_no_stat_22_test() -> Nil
         gates: [],
         stack: None,
       ),
+      states: [],
       rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
       place: player_life_support.place(),
     )

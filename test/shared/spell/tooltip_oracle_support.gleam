@@ -502,6 +502,7 @@ pub fn landing_of(
       offence: hit_offence(),
       controls: list.index_map(rows, fn(row, index) {
         strike_tell.ControlTell(
+          keeps_full_length: False,
           effect_id: row.effect_id.value,
           instance_id: index + 1,
           row: row.row,
