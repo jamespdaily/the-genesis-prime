@@ -115,7 +115,7 @@ fn render_engine(measurement: Measurement) -> String {
 fn unreachable_line(unreachable: Option(Unreachable)) -> List(String) {
   case unreachable {
     None -> []
-    Some(Unreachable(reason:, fact_key:, by_type:, owner_ids:)) -> {
+    Some(Unreachable(reason:, fact_key:, by_type:, owner_ids:, owner_noun:)) -> {
       let count = list.fold(by_type, 0, fn(total, entry) { total + entry.1 })
       [
         "unreachable: "
@@ -129,7 +129,9 @@ fn unreachable_line(unreachable: Option(Unreachable)) -> List(String) {
           }),
           ", ",
         )
-        <> ") under the quest ids "
+        <> ") under the "
+        <> owner_noun
+        <> " "
         <> string.join(list.map(owner_ids, int.to_string), ", ")
         <> ", left out of the counts above ("
         <> fact_key

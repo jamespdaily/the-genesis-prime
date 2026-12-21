@@ -232,10 +232,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Reward rotation",
-      missing: "entries of list kind 3 (a multiplier on the essence rewards of one content): the server sends none, so every essence line the client shows is at its multiplier of 1.0, the amount the grant pays",
-    ),
-    gap.Entry(
-      area: "Reward rotation",
       missing: "an answer to a request of content type 0, 1 or 3 to 6, or of type 2 below the level that opens the essence pool: the server sends no frame, so the MatchMaker window lists no rotation",
     ),
     gap.Entry(
