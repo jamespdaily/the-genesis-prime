@@ -9,6 +9,7 @@
 import genesis_prime/data/message/ability_hold.{AbilityHold}
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
+import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/camp_finished.{CampFinished}
@@ -529,6 +530,14 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         min: 1,
         max: 100,
         result: 0,
+      )),
+    ),
+    #(
+      0x0151,
+      client_message.AmpResetRequest(message: AmpResetRequest(
+        action_set_index: 0,
+        reset_type: 2,
+        id: 220,
       )),
     ),
     #(

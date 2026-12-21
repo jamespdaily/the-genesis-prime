@@ -17,6 +17,7 @@ import genesis_prime/data/message/action_set
 import genesis_prime/data/message/action_set_amps.{ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{ActionSetSaved}
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
+import genesis_prime/data/message/amp_reset_result.{AmpResetResult}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/spell_update.{SpellUpdate}
 import genesis_prime/data/table/id.{type EldanAugmentationId, type Spell4BaseId}
@@ -298,4 +299,15 @@ pub fn granted(
       )
     }
   }
+}
+
+/// 0x0152 naming one action set: the client empties the set's AMP list and reads the result as an
+/// action set result (`opcode.0x152`), here 1, ok. The 0x01A3 that follows refills the list.
+pub fn amp_reset_result(set set: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      AmpResetResult(set_indices: [set], results: [action_set_ok]),
+      amp_reset_result.encode,
+    )
+  Frame(message_id: amp_reset_result.message_id, body:)
 }
