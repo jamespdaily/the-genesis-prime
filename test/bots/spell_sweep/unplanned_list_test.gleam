@@ -6,7 +6,7 @@ import bots/spell_sweep/unplanned
 import gleam/int
 import gleam/list
 import gleam/string
-import support/fixture_tables
+import support/spell_tables
 import tools/coverage
 import tools/owned_test
 
@@ -21,7 +21,11 @@ fn listed(lines lines: List(String)) -> List(String) {
 /// `- class` lines under it, read from the report and not set here.
 pub fn the_part_prints_the_unplanned_list_with_the_coverage_runs_functions_test() -> Nil {
   use <- owned_test.run(60_000)
-  let tables = fixture_tables.shared()
+  use tables <- spell_tables.with_loaded_deriving(
+    rows: spell_tables.fixture_rows(),
+    reaching: [#("SpellLevel", 647)],
+    derivations: spell_tables.plan_derivations(),
+  )
   let later = coverage.later_abilities_report(tables:)
   let tiers = coverage.tier_abilities_report(tables:)
   let lines = unplanned.lines(tables)
