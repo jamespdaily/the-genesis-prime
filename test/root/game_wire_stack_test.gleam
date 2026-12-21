@@ -85,6 +85,36 @@ pub fn diag_copy_b_test() -> Nil {
   scenario()
 }
 
+pub fn diag_copy_c_test() -> Nil {
+  use <- owned_test.run(60_000)
+  scenario()
+}
+
+pub fn diag_copy_d_test() -> Nil {
+  use <- owned_test.run(60_000)
+  scenario()
+}
+
+pub fn diag_copy_e_test() -> Nil {
+  use <- owned_test.run(60_000)
+  scenario()
+}
+
+pub fn diag_copy_f_test() -> Nil {
+  use <- owned_test.run(60_000)
+  scenario()
+}
+
+pub fn diag_copy_g_test() -> Nil {
+  use <- owned_test.run(60_000)
+  scenario()
+}
+
+pub fn diag_copy_h_test() -> Nil {
+  use <- owned_test.run(60_000)
+  scenario()
+}
+
 fn diag(frames frames: List(Frame), casts casts: List(Int)) -> a {
   let all = diag_notes()
   let deflects =
