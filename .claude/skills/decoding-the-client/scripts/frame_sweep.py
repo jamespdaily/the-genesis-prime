@@ -163,6 +163,15 @@ def lines_of(paths: list[str]) -> Iterable[str]:
             yield from handle
 
 
+def frames_of(paths: list[str]) -> Iterable[Frame]:
+    for number, text in enumerate(lines_of(paths), 1):
+        if text.strip():
+            try:
+                yield parse_frame(text)
+            except NotAFrame as error:
+                raise NotAFrame("input line %d: %s" % (number, error)) from error
+
+
 def main(argv: list[str]) -> int:
     started = time.monotonic()
     exe = os.environ.get("WILDSTAR_CLIENT_EXE")
@@ -176,20 +185,7 @@ def main(argv: list[str]) -> int:
         print("frame_sweep: run under $GENESIS_ORACLE_PYTHON (scripts/setup/oracle_venv.sh) with WILDSTAR_CLIENT_EXE set", file=sys.stderr)
         return 2
     try:
-        total = 0
-
-        def frames():
-            nonlocal total
-            for number, text in enumerate(lines_of(argv[1:]), 1):
-                if text.strip():
-                    try:
-                        each = parse_frame(text)
-                    except NotAFrame as error:
-                        raise NotAFrame("input line %d: %s" % (number, error)) from error
-                    total += 1
-                    yield each
-
-        seen = collect(frames())
+        seen = collect(frames_of(argv[1:]))
         oracle = client_oracle.Oracle(ClientPE(Path(exe)))
     except (NotAFrame, OSError, ValueError, client_oracle.Fault) as error:
         print("frame_sweep: %s" % error, file=sys.stderr)
@@ -197,7 +193,8 @@ def main(argv: list[str]) -> int:
     found = rows(seen, oracle.check)
     for row in found:
         print(line_of(row))
-    print("frame_sweep: %d frames, %d distinct judged, %.1f seconds" % (total, len(seen), time.monotonic() - started), file=sys.stderr)
+    frames = sum(each.count for each in seen.values())
+    print("frame_sweep: %d frames, %d distinct judged, %.1f seconds" % (frames, len(seen), time.monotonic() - started), file=sys.stderr)
     return exit_code(found)
 
 

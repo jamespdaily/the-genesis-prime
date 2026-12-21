@@ -17,7 +17,7 @@
 //// its own, the message inside it is. A frame the client sent is not listed.
 ////
 //// ```
-//// folders ─▶ recording_dump.load ─▶ refused_build ─▶ read_named_connections ─▶ listed ─▶ lines
+//// folders ─▶ recording_dump.load ─▶ refused_build ─▶ read_named_connections ─▶ lines
 //// ```
 ////
 //// - **The client build.** A folder whose recordings were made for another
@@ -45,18 +45,6 @@ import gleam/string
 import tools/dev_exit
 import tools/recorded_message.{type Opened, ServerToClient}
 import tools/recording_dump
-
-/// One frame the server wrote, with where it is in the recording.
-pub type Listed {
-  Listed(
-    folder: String,
-    file: String,
-    line: Int,
-    depth: Int,
-    message_id: Int,
-    body: BitArray,
-  )
-}
 
 /// A recording made for another client build than the one the server is
 /// written for.
@@ -125,8 +113,7 @@ pub fn swept(folder: String) -> Swept {
         })
       Swept(
         lines: list.flat_map(named, fn(connection) {
-          listed(folder:, file: connection.0, opened: connection.1)
-          |> list.map(text)
+          lines(folder:, file: connection.0, opened: connection.1)
         }),
         messages: list.append(unread, problems),
         status: 0,
@@ -155,40 +142,28 @@ fn refused_build(
   })
 }
 
-/// The frames the server wrote among the messages of a connection, each once,
-/// in the order of the recording.
-fn listed(
+/// The printed lines of the frames the server wrote among the messages of a
+/// connection, each once, in the order of the recording.
+fn lines(
   folder folder: String,
   file file: String,
   opened opened: List(Opened),
-) -> List(Listed) {
+) -> List(String) {
   list.filter_map(opened, fn(opened) {
     case opened.direction {
       ServerToClient ->
-        Ok(Listed(
-          folder:,
-          file:,
-          line: opened.line,
-          depth: opened.depth,
-          message_id: opened.message_id,
-          body: opened.body,
+        Ok(string.join(
+          [
+            folder,
+            file,
+            int.to_string(opened.line),
+            int.to_string(opened.depth),
+            frame.message_text(message_id: opened.message_id),
+            string.lowercase(bit_array.base16_encode(opened.body)),
+          ],
+          "\t",
         ))
       recorded_message.ClientToServer -> Error(Nil)
     }
   })
-}
-
-/// The printed line of a frame.
-fn text(listed: Listed) -> String {
-  string.join(
-    [
-      listed.folder,
-      listed.file,
-      int.to_string(listed.line),
-      int.to_string(listed.depth),
-      frame.message_text(message_id: listed.message_id),
-      string.lowercase(bit_array.base16_encode(listed.body)),
-    ],
-    "\t",
-  )
 }
