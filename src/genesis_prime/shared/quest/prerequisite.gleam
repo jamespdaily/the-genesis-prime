@@ -2369,6 +2369,7 @@ pub fn prerequisite_type_reading(
     216 -> open("That slot 0x70 returns the shield in each unit class")
     227 -> open("What the player sees of such an AMP's own spell4IdAugment")
     235 -> open("which message stores 0x6de4 alone")
+    239 -> open("What used 28560 to 28564, 36727 and 36728 in retail")
     237 -> open("the level term of 0x1403cdbf0's total is not read")
     268 -> open("What the setting is and what sets it")
     270 -> open("The message that sets the loyalty value")
