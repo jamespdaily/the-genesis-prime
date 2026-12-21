@@ -1984,7 +1984,11 @@ pub fn a_stun_with_no_damage_is_told_to_each_unit_with_the_next_instance_ids_of_
       units: [10, 11],
       aim: AimsAtArea,
     )
-  assert strike.entropy_needed(selection: chosen) == 24
+  assert strike.entropy_needed(
+      selection: chosen,
+      caster: strike_support.caster_unit_id,
+    )
+    == 24
     as "a strike takes its rolls: 12 seed bytes for each unit, though it has no damage"
   let #(state, effects) =
     begun(state: strike.new(), selection: chosen, now_ms: 1000)
@@ -2107,7 +2111,11 @@ pub fn a_knockback_control_is_told_with_its_drawn_move_and_the_strikers_place_te
       ),
       controls: [control],
     )
-  assert strike.entropy_needed(selection: chosen) == 24 + 2 * 8
+  assert strike.entropy_needed(
+      selection: chosen,
+      caster: strike_support.caster_unit_id,
+    )
+    == 24 + 2 * 8
     as "12 seed bytes for each of the 2 units, then 8 draw bytes for the one throwing row and each unit"
   // The striker stands somewhere that is neither the origin nor a number the draws share.
   let place =
@@ -2199,7 +2207,11 @@ pub fn each_throwing_row_and_unit_takes_its_own_draw_bytes_test() -> Nil {
       ),
       controls: [first_row, second_row],
     )
-  assert strike.entropy_needed(selection: chosen) == 24 + 4 * 8
+  assert strike.entropy_needed(
+      selection: chosen,
+      caster: strike_support.caster_unit_id,
+    )
+    == 24 + 4 * 8
     as "12 seed bytes for each of the 2 units, then 8 draw bytes for each of the 2 rows and each of the 2 units"
   // The draws are 32-bit words, each a fraction of 2^32: the slots are the row's and the
   // unit's, in row order and then selection order. Every word differs, so a slot read for
@@ -3035,7 +3047,7 @@ pub fn a_tick_while_the_last_is_open_closes_in_order_test() -> Nil {
         players_in_sight: dict.from_list([#(9, ally)]),
       ),
       formulas: rating_support.formulas(),
-      entropy: <<>>,
+      entropy: <<strike_support.missing_word:size(32)>>,
       now: at(ms: 1500),
     )
   let #(state, healed) =

@@ -32,8 +32,11 @@
 ////   not name, and a heal on a unit that has no answer, lands nothing and a debug line says
 ////   so. The caster's own heal takes one critical roll at its go (`heal_rolls_needed`), drawn
 ////   by the connection: it is critical when the roll is below the caster's crit chance, and
-////   its amount is made the severity times as much (`critical_rolled`). A heal that is not
-////   rolled is a plain Hit.
+////   its amount is made the severity times as much (`hit.heal_rolled`). A heal told to
+////   another player is rolled the same way by the caster's connection when it tells the
+////   row (genesis_prime/unit/spell/strike `heal_tell`), and the player's answer carries the
+////   critical, which `applied` lists as the description's result. A heal that is not rolled
+////   is a plain Hit.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/combat_result
@@ -63,7 +66,7 @@ import genesis_prime/unit/life/heal_split
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import gleam/result
 
 /// The periodic damage rows of the go on each creature the round hit or found immune,
@@ -174,9 +177,9 @@ pub fn healed_on(
   case row, unit_id == caster.unit_id {
     spell_plan.Heal(effect_id:, vital:, formula:, delay_ms:, ..), True -> {
       let rolled =
-        critical_rolled(
+        hit.heal_rolled(
           roll: heal_roll,
-          caster:,
+          critical: caster.critical,
           amount: damage.amount_on_caster(
             formula:,
             caster: on_caster_of(caster:, passed_in:),
@@ -208,29 +211,6 @@ pub fn healed_on(
   }
 }
 
-/// A heal of the formula's `amount` after the caster's critical roll: critical when the
-/// roll is below the caster's crit chance, at its severity, taken before the heal
-/// multipliers and the split of the vitals (a server's choice: the client's heal path is
-/// not traced, so where in it the severity comes is a guess). A shield heal rolls a critical
-/// like any other heal: a guess, since no client code is traced for it. No target takes a
-/// critical deflect off the chance of a heal (text 449462). A heal that took no roll is plain.
-pub fn critical_rolled(
-  roll roll: Option(Float),
-  caster caster: Caster,
-  amount amount: Int,
-) -> hit.HealRoll {
-  case roll {
-    Some(roll) ->
-      hit.heal_rolled(
-        roll:,
-        chance: caster.critical.chance,
-        severity: caster.critical.severity,
-        amount:,
-      )
-    None -> hit.HealRoll(critical: False, amount:)
-  }
-}
-
 /// The heal a player applied, as its answer's split gives it: the amount it took and the
 /// overheal its vitals had no room for.
 pub fn applied(landed landed: strike_tell.HealLanded) -> Healed {
@@ -240,7 +220,7 @@ pub fn applied(landed landed: strike_tell.HealLanded) -> Healed {
     delay_ms: 0,
     amount: landed.split.amount,
     split: landed.split,
-    critical: False,
+    critical: landed.critical,
   )
 }
 
@@ -337,6 +317,10 @@ pub fn heal_description(healed healed: Healed) -> SpellDamageDescription {
 /// each heal row of the phase, an upper bound as `cast_gate.rolls_needed` is. One roll for
 /// each heal row, not one for the whole cast, is the server's guess: no client code is
 /// traced for it.
+///
+/// A shield heal on the caster rolls a critical like any other heal row, while a shield heal
+/// told to another player takes no roll: the two differ as a marked guess, since no client
+/// code is traced for either and only bezgelor's shield heal (no critical) is a lead.
 pub fn heal_rolls_needed(
   cast cast: State,
   cast_id cast_id: Int,
@@ -413,7 +397,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A heal takes a critical roll only as the caster's own heal of a go or of a tick: a heal the server tells another player to apply is never rolled a critical and is shown as a plain Hit, and a heal of an activate cast takes none, so it is a plain heal.",
+      missing: "A heal of an activate cast takes no critical roll, so it is a plain heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced. The caster's own shield heal does roll a critical, so a shield heal differs between the caster and another player: a guess for each.",
     ),
     gap.Entry(
       area: "Casting",

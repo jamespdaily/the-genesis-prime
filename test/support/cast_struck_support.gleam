@@ -122,7 +122,7 @@ pub fn begun(
     selection:,
     attacker: strike_support.attacker(),
     formulas: rating_support.formulas(),
-    entropy: <<0:size({ strike.entropy_needed(selection:) * 8 })>>,
+    entropy: strike_support.seed_for(selection:),
     gate: cast_tick.strike_gate(
       cast: cast_state.new(),
       caster: support.caster(),
