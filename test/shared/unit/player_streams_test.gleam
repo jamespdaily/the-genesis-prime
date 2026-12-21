@@ -565,23 +565,22 @@ pub fn a_caster_that_dies_between_its_go_and_the_allys_start_writes_its_own_clie
       scene: gone,
       connection: 1,
       event: connection_support.foe(
-        strike_tell.Attacks(
-          tell: strike_tell.Strike(
-            key: strike_tell.Key(
-              cast_id: 2_147_500_001,
-              occasion: strike_tell.AtGo(phase: 0),
-              unit_id: unit_of(connection: 1),
-            ),
-            from: connection_support.fighter(),
-            striker: spawn_support.beast_striker(),
-            offence: spawn_support.dealing(
-              offence: spawn_support.beast_attack().offence,
-              damage: 100_000,
-            ),
-            controls: [],
-            gates: [],
+        strike_tell.Attacks(tell: strike_tell.Strike(
+          key: strike_tell.Key(
+            cast_id: 2_147_500_001,
+            occasion: strike_tell.AtGo(phase: 0),
+            unit_id: unit_of(connection: 1),
           ),
-        ),
+          from: connection_support.fighter(),
+          striker: spawn_support.beast_striker(),
+          offence: spawn_support.dealing(
+            offence: spawn_support.beast_attack().offence,
+            damage: 100_000,
+          ),
+          controls: [],
+          gates: [],
+          stack: None,
+        )),
       ),
       name: "a killing strike on C",
     )

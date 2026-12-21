@@ -947,6 +947,7 @@ fn hit_answer(
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   ))
 }

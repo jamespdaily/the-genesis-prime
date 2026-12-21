@@ -549,7 +549,7 @@ pub type OnCreature {
 /// or property modifier on another player. A change on a player keeps the address the go
 /// told it by, which its end is told by whether or not the caster still sees the player,
 /// and the spell, stack and time of the go, which a later cast of the same stack that finds
-/// no node of this one to push off ends it by (`lasting.stack_pushed_off`).
+/// no node of this one to push off ends it by (`lasting.own_pushed_off`).
 pub type OnUnit {
   HeldOnCreature(creature: OnCreature)
   HeldOnPlayer(

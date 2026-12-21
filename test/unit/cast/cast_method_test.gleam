@@ -478,6 +478,7 @@ pub fn a_strike_round_that_never_closes_does_not_hold_the_channel_open_test() ->
       players: [],
       acts_on_each_unit: False,
       heals: [],
+      stacks: [],
     )
   let #(round, begun) =
     strike.begin(

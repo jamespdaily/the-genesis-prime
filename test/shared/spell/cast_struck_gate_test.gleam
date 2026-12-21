@@ -71,7 +71,13 @@ fn answer(
 }
 
 fn passed(ids ids: List(Int)) -> strike_tell.Outcome {
-  Landed(descriptions: [], controls: [], armor_removed: 0, gates_passed: ids)
+  Landed(
+    descriptions: [],
+    controls: [],
+    armor_removed: 0,
+    gates_passed: ids,
+    stack: None,
+  )
 }
 
 /// The units each strike told, with the effect ids of the gates it carries.
@@ -116,6 +122,8 @@ fn went_effects(
       rolls: [],
       fired: False,
       heal_rolls: [],
+      node_left_out: dict.new(),
+      stack_lodged: [],
     )
   effects
 }
@@ -519,6 +527,8 @@ fn primary_target_go(
       rolls: [],
       fired: False,
       heal_rolls: [],
+      node_left_out: dict.new(),
+      stack_lodged: [],
     )
   let assert [asked] = support.goes_asked(effects: started)
     as "the parent's go starts the child, which asks for its own go"

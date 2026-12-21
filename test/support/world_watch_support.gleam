@@ -456,42 +456,41 @@ pub fn strike_message_of(
   cast_id cast_id: Int,
   occasion occasion: strike_tell.Occasion,
 ) -> creature.Message {
-  creature.Strike(
-    tell: Strike(
-      key: Key(cast_id:, occasion:, unit_id:),
-      from: step.Unit(from),
-      offence: Offence(
-        blows: [
-          Blow(
-            spell4_effects_id: 1,
-            damage_type:,
-            damage: amount,
-            delay_ms: 0,
-            threat_multiplier: 1.0,
-          ),
-        ],
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
-      striker: strike_tell.PlayerStriker(
-        unit_id: 1,
-        place: place_support.at(
-          world_id: 3460,
-          world_zone_id: 5967,
-          x: 0.0,
-          y: 0.0,
-          z: 0.0,
+  creature.Strike(tell: Strike(
+    key: Key(cast_id:, occasion:, unit_id:),
+    from: step.Unit(from),
+    offence: Offence(
+      blows: [
+        Blow(
+          spell4_effects_id: 1,
+          damage_type:,
+          damage: amount,
+          delay_ms: 0,
+          threat_multiplier: 1.0,
         ),
-        seq: 1,
-        hit_radius: place_support.player_hit_radius,
-        dead: False,
-        rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
-      ),
-      controls: [],
-      gates: [],
+      ],
+      crit_chance: 0.0,
+      crit_severity: 1.5,
+      strikethrough: 0.0,
     ),
-  )
+    striker: strike_tell.PlayerStriker(
+      unit_id: 1,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+      seq: 1,
+      hit_radius: place_support.player_hit_radius,
+      dead: False,
+      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+    ),
+    controls: [],
+    gates: [],
+    stack: None,
+  ))
 }
 
 /// The driven clock's reading.

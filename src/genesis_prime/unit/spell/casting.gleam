@@ -148,7 +148,7 @@ import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell.{
-  type Answered, type PlayerAnswered, type PlayerEvent,
+  type Answered, type PlayerAnswered, type PlayerEvent, type Pushed,
 }
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/quest/objective_event
@@ -893,6 +893,30 @@ pub fn player_taken(
   let #(updated, effects) =
     strike.player_answered(strike: entered.strike, answer: answered, now:)
   round_carried(entered:, unit_settings:, now:, updated:, effects:)
+}
+
+/// The casts of this player that a creature's ledger replaced (`SentByPushOff`): the strike
+/// rule files the push in its open rounds first (a node not yet made is never made), then the
+/// cast rule ends the nodes already made on the creature, and the effects it asks for are
+/// carried out. A tell for a stay this unit has left is dropped by the stay fence
+/// (`connection.stay_sent`).
+pub fn pushed_off_taken(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  pushed pushed: Pushed,
+) -> #(unit_state.State, List(Out)) {
+  let entered =
+    with_strike(
+      entered:,
+      strike: strike.pushed_off(strike: entered.strike, pushed:),
+    )
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.pushed_off(cast: entered.cast, now:, pushed:),
+  )
 }
 
 /// The events of a blow on the ally `event.unit_id` that its connection told this caster
@@ -2316,7 +2340,7 @@ fn strike_carried_out(
         out.StartTimer(timer:, after_ms:),
       ])
       strike.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
-      strike.Went(asked:, struck:, gates_passed:) -> {
+      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:) -> {
         let needed =
           cast_gate.rolls_needed(
             cast: entered.cast,
@@ -2356,6 +2380,8 @@ fn strike_carried_out(
             ),
             struck:,
             gates_passed:,
+            node_left_out:,
+            stack_lodged:,
             poses: shown.poses_of(
               picture: entered.shown,
               unit_ids:,

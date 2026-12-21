@@ -96,6 +96,7 @@ fn strike_of(
     ),
     controls: [],
     gates: [],
+    stack: None,
   )
 }
 
@@ -121,6 +122,7 @@ pub fn a_hit_that_leaves_health_sends_the_new_health_and_no_death_test() -> Nil 
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   ) = reaction.answer
   assert description.damage.killed == 0
@@ -189,6 +191,7 @@ pub fn a_hit_that_kills_sends_health_with_the_dead_bit_then_the_death_and_starts
     controls: [],
     armor_removed: 0,
     gates_passed: [],
+    stack: None,
   ) = reaction.answer.outcome
   assert description.damage.killed == 1 && description.damage.overkill == 8
     as "killed exactly at 0; the overkill is the damage beyond the health before: 60 - 52"

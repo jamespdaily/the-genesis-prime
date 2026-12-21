@@ -390,6 +390,7 @@ pub fn a_deflected_strike_leaves_the_absorbs_and_writes_no_stat_22_test() -> Nil
         ),
         controls: [],
         gates: [],
+        stack: None,
       ),
       states: [],
       rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
