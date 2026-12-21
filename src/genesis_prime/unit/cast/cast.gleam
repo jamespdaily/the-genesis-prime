@@ -401,7 +401,7 @@ fn rapid_transport_begun(
     )
   {
     Error(answer) -> answer
-    Ok(#(spell, _effects, _dropped, _limits)) ->
+    Ok(#(spell, _effects, _despawns, _dropped, _limits)) ->
       accepted_press(
         cast:,
         caster:,
@@ -483,7 +483,7 @@ fn craft_pressed(
           result.map(answer, fn(refused) {
             #(refused.0, list.append(refused.1, failed))
           })
-        Ok(#(spell, _effects, _dropped, _limits)) ->
+        Ok(#(spell, _effects, _despawns, _dropped, _limits)) ->
           accepted_press(
             cast:,
             caster:,
@@ -597,12 +597,14 @@ fn bind_pressed(
       unit_id:,
       creature_id:,
     ))
-    use #(spell, effects, dropped, limits) <- result.try(activation_plan(
-      cast:,
-      client_cast_id:,
-      activations:,
-      spell4_id: activations.bind_spell,
-    ))
+    use #(spell, effects, despawns, dropped, limits) <- result.try(
+      activation_plan(
+        cast:,
+        client_cast_id:,
+        activations:,
+        spell4_id: activations.bind_spell,
+      ),
+    )
     Ok(
       activation_decided(
         cast:,
@@ -625,6 +627,7 @@ fn bind_pressed(
           spell4_id: spell.spell4_id.value,
         ),
         effects:,
+        despawns:,
         dropped:,
         limits:,
       )
@@ -668,7 +671,7 @@ fn recall_pressed(
   use <- recall_built(cast:, action: press.action, client_cast_id:, spell4_id:)
   case activation_plan(cast:, client_cast_id:, activations:, spell4_id:) {
     Error(answer) -> answer
-    Ok(#(spell, _effects, _dropped, _limits)) ->
+    Ok(#(spell, _effects, _despawns, _dropped, _limits)) ->
       accepted_press(
         cast:,
         caster:,
@@ -786,7 +789,13 @@ fn activation_plan(
   activations activations: activate.Activations,
   spell4_id spell4_id: Int,
 ) -> Result(
-  #(Spell, List(activate.ActivateEffect), activate.Dropped, spell_plan.Limits),
+  #(
+    Spell,
+    List(activate.ActivateEffect),
+    List(activate.UsedUnitDespawn),
+    activate.Dropped,
+    spell_plan.Limits,
+  ),
   Answer,
 ) {
   case activate.planned_of(activations:, spell4_id:) {
@@ -811,8 +820,8 @@ fn activation_plan(
         result: cast_result.IllegalSpellCast,
         why: "cannot be planned: " <> why,
       ))
-    Ok(activate.Planned(spell:, effects:, dropped:, limits:, ..)) ->
-      Ok(#(spell, effects, dropped, limits))
+    Ok(activate.Planned(spell:, effects:, despawns:, dropped:, limits:, ..)) ->
+      Ok(#(spell, effects, despawns, dropped, limits))
   }
 }
 
@@ -1286,7 +1295,14 @@ fn item_on_a_unit(
         result: cast_result.IllegalSpellCast,
         why: "cannot be planned: " <> why,
       ))
-    Ok(activate.Planned(spell:, effects:, dropped:, limits:, cast_group_id:)) ->
+    Ok(activate.Planned(
+      spell:,
+      effects:,
+      despawns:,
+      dropped:,
+      limits:,
+      cast_group_id:,
+    )) ->
       // A creature's `withheld` and `ClosedLink` are what the client's interact menu does
       // not offer; an item's use never goes through that menu, and a closed link only
       // gates the objectives `by_item` leaves uncounted.
@@ -1345,6 +1361,7 @@ fn item_on_a_unit(
                     spell:,
                     cast_time_ms: spell.cast_time_ms,
                     effects:,
+                    despawns:,
                     dropped:,
                     limits:,
                     level_refusal:,
@@ -1931,7 +1948,7 @@ fn activation_pressed(
             activation_plan(cast:, client_cast_id:, activations:, spell4_id:)
           {
             Error(answered) -> answered
-            Ok(#(spell, effects, dropped, limits)) ->
+            Ok(#(spell, effects, despawns, dropped, limits)) ->
               activation_in_range(
                 cast:,
                 caster:,
@@ -1953,6 +1970,7 @@ fn activation_pressed(
                   spell4_id: spell.spell4_id.value,
                 ),
                 effects:,
+                despawns:,
                 dropped:,
                 limits:,
               )
@@ -2114,6 +2132,7 @@ fn activation_in_range(
   spell spell: Spell,
   cast_time_ms cast_time_ms: Int,
   effects effects: List(activate.ActivateEffect),
+  despawns despawns: List(activate.UsedUnitDespawn),
   dropped dropped: activate.Dropped,
   limits limits: spell_plan.Limits,
 ) -> Result(#(State, List(Effect)), Refusal) {
@@ -2135,6 +2154,7 @@ fn activation_in_range(
     spell:,
     cast_time_ms:,
     effects:,
+    despawns:,
     dropped:,
     limits:,
   )
@@ -2167,6 +2187,7 @@ fn activation_decided(
   spell spell: Spell,
   cast_time_ms cast_time_ms: Int,
   effects effects: List(activate.ActivateEffect),
+  despawns despawns: List(activate.UsedUnitDespawn),
   dropped dropped: activate.Dropped,
   limits limits: spell_plan.Limits,
 ) -> Result(ActivationChecked, Refusal) {
@@ -2201,6 +2222,7 @@ fn activation_decided(
         spell:,
         cast_time_ms:,
         effects:,
+        despawns:,
         dropped:,
         limits:,
         level_refusal: None,
@@ -2228,6 +2250,7 @@ fn activation_reached(
   spell spell: Spell,
   cast_time_ms cast_time_ms: Int,
   effects effects: List(activate.ActivateEffect),
+  despawns despawns: List(activate.UsedUnitDespawn),
   dropped dropped: activate.Dropped,
   limits limits: spell_plan.Limits,
   level_refusal level_refusal: Option(cast_result.CastResult),
@@ -2267,6 +2290,7 @@ fn activation_reached(
         spell: cast_press.activation_spell(spell:, cast_time_ms:),
         interaction: cast_press.interaction_of(spell:),
         effects:,
+        despawns:,
         dropped:,
         level_refusal:,
       )
@@ -2291,6 +2315,7 @@ fn activation_checked(
   spell spell: Spell,
   interaction interaction: Interaction,
   effects effects: List(activate.ActivateEffect),
+  despawns despawns: List(activate.UsedUnitDespawn),
   dropped dropped: activate.Dropped,
   level_refusal level_refusal: Option(cast_result.CastResult),
 ) -> Result(ActivationChecked, Refusal) {
@@ -2303,6 +2328,7 @@ fn activation_checked(
       alive_at_press:,
       by_item:,
       effects:,
+      despawns:,
       bind_point_id: None,
     )
   case

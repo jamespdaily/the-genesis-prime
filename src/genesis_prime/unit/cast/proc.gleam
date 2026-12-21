@@ -214,7 +214,7 @@ import genesis_prime/unit/cast/state.{
   ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
   SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
   StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
-  TargetModifierStart, Tick, TickStrike, WindowEnd,
+  TargetModifierStart, Tick, TickStrike, UsedUnitDespawns, WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/proc
@@ -309,6 +309,7 @@ pub fn heals_landed(
       | CreatureControlsEnd(..)
       | ForcedMoveStarts(..)
       | CreatureDespawns(..)
+      | UsedUnitDespawns(..)
       | CreatureHoldsUnitStates(..)
       | Activated(..)
       | Bound(..)
@@ -356,6 +357,7 @@ pub fn resources_spent(
       | CreatureControlsEnd(..)
       | ForcedMoveStarts(..)
       | CreatureDespawns(..)
+      | UsedUnitDespawns(..)
       | CreatureHoldsUnitStates(..)
       | Activated(..)
       | Bound(..)

@@ -159,13 +159,13 @@ pub fn an_activate_spell_with_a_despawn_row_still_plans_and_drops_the_row_test()
   // ("Instant Activate + Despawn"); the fixture's one row in an activate spell, 163634 of
   // Spell4 29217, sits beside a CCStateSet row that refuses the spell for another reason,
   // so the row is added as a copy.
-  // The activate cast strikes no unit, so a plan that read the row would refuse the spell
-  // (result 285) and stop the activation that works today.
+  // The row carries dataBits00 247248, as Spell4Effects 97774 does, which no code of the
+  // client reads, so the activate cast leaves the row out and the spell still plans.
   fixture_tables.added(
     table: "Spell4Effects",
     copy_of: 2821,
     id: 99_097,
-    with: [#("effectType", Integer(97))],
+    with: [#("effectType", Integer(97)), #("dataBits00", Integer(247_248))],
     body: fn(tables) {
       let activations = activate.activations(tables:)
       let assert Ok(Planned(effects:, dropped:, ..)) =
@@ -173,7 +173,7 @@ pub fn an_activate_spell_with_a_despawn_row_still_plans_and_drops_the_row_test()
         as "Spell4 1817 is still planned"
       assert list.map(effects, fn(effect) { effect.effect_id.value }) == [2821]
         as "its Activate row stays, so it still activates"
-      assert list.map(dropped.despawns, fn(effect_id) { effect_id.value })
+      assert list.map(dropped.despawns, fn(row) { row.effect_id.value })
         == [99_097]
         as "the despawn row is the one the activate cast drops"
       assert dropped.signals == []
@@ -192,19 +192,20 @@ pub fn a_despawn_row_in_a_spell_a_creature_names_with_no_activate_row_is_dropped
   // column names. Its type becomes DespawnUnit (97, aimed at the target by targetFlags 2),
   // so the spell holds a despawn row and no Activate row, the shape of the spells a
   // creature's activate column names with no Activate row of their own.
-  // The activate cast still plans the spell and drops the row, so the measure must not
-  // count it read.
+  // The row carries dataBits00 247248, which no code of the client reads, so the activate
+  // cast still plans the spell and leaves the row out, and the measure must not count it
+  // read.
   fixture_tables.changed(
     table: "Spell4Effects",
     id: 2821,
-    with: [#("effectType", Integer(97))],
+    with: [#("effectType", Integer(97)), #("dataBits00", Integer(247_248))],
     body: fn(tables) {
       let activations = activate.activations(tables:)
       let assert Ok(Planned(effects:, dropped:, ..)) =
         activate.planned_of(activations:, spell4_id: 1817)
         as "Spell4 1817 is still planned"
       assert effects == [] as "the spell holds no Activate row"
-      assert list.map(dropped.despawns, fn(effect_id) { effect_id.value })
+      assert list.map(dropped.despawns, fn(row) { row.effect_id.value })
         == [2821]
         as "the despawn row is the one the activate cast drops"
       let assert Ok(row) =

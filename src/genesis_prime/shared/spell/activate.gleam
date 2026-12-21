@@ -248,6 +248,12 @@ pub type ActivateEffect {
   ActivateEffect(effect_id: Spell4EffectsId, delay_ms: Int, phase_flags: Int)
 }
 
+/// A DespawnUnit row of an activate spell that removes the unit the player used: its row and
+/// the delay, in milliseconds from the go, after which the unit leaves.
+pub type UsedUnitDespawn {
+  UsedUnitDespawn(effect_id: Spell4EffectsId, delay_ms: Int)
+}
+
 /// What the plans hold of an activate spell.
 pub type Planned {
   /// The spell's plan, its Activate effects in row order, the RavelSignal and DespawnUnit
@@ -258,6 +264,7 @@ pub type Planned {
   Planned(
     spell: Spell,
     effects: List(ActivateEffect),
+    despawns: List(UsedUnitDespawn),
     dropped: Dropped,
     limits: Limits,
     cast_group_id: Int,
@@ -646,7 +653,7 @@ fn planned_rows(
         <> int.to_string(spell4_id)
         <> " aims at the target or an area, and the activate cast strikes no one",
       )
-    Ok(ActivateRows(effects:, dropped:)) ->
+    Ok(ActivateRows(effects:, despawns:, dropped:)) ->
       Planned(
         spell: spell_plan.Spell(
           ..spell,
@@ -655,6 +662,7 @@ fn planned_rows(
           }),
         ),
         effects:,
+        despawns:,
         dropped:,
         limits: spell_plan.limits_of(row:),
         cast_group_id: case
@@ -675,7 +683,11 @@ type AimedAtTarget {
 
 /// What an activate spell's rows leave for the activate cast.
 type ActivateRows {
-  ActivateRows(effects: List(ActivateEffect), dropped: Dropped)
+  ActivateRows(
+    effects: List(ActivateEffect),
+    despawns: List(UsedUnitDespawn),
+    dropped: Dropped,
+  )
 }
 
 /// The rows of an activate spell that the activate cast drops, aimed at the target or an
@@ -686,7 +698,7 @@ type ActivateRows {
 pub type Dropped {
   Dropped(
     signals: List(Spell4EffectsId),
-    despawns: List(Spell4EffectsId),
+    despawns: List(LeftOut),
     unit_states: List(Spell4EffectsId),
     left_out: List(LeftOut),
   )
@@ -809,9 +821,15 @@ fn activate_rows_of(
             phase_flags: effect.phase_flags,
           )
         }),
+        despawns: [],
         dropped: Dropped(
           signals: list.map(signals, fn(effect) { Spell4EffectsId(effect.id) }),
-          despawns: list.map(despawns, fn(effect) { Spell4EffectsId(effect.id) }),
+          despawns: list.filter_map(despawns, fn(effect) {
+            case despawn_reading(effect:) {
+              Ok(_) -> Error(Nil)
+              Error(left_out) -> Ok(left_out)
+            }
+          }),
           unit_states: list.map(unit_states, fn(effect) {
             Spell4EffectsId(effect.id)
           }),
@@ -821,6 +839,17 @@ fn activate_rows_of(
         ),
       ))
   }
+}
+
+/// The use of a DespawnUnit row of an activate spell that reaches a unit past the caster:
+/// the unit's removal, or the row left out with its reason.
+pub fn despawn_reading(
+  effect effect: Spell4Effects,
+) -> Result(UsedUnitDespawn, LeftOut) {
+  Error(LeftOut(
+    effect_id: Spell4EffectsId(effect.id),
+    why: "the activate cast strikes no unit for the row to remove",
+  ))
 }
 
 /// Whether the activate cast drops this effect of its spell: a DespawnUnit row that reaches a

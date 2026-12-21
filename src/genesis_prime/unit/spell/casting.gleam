@@ -1884,6 +1884,7 @@ fn effect_carried(
       entered,
       [creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:)],
     )
+    cast_state.UsedUnitDespawns(..) -> #(entered, [])
     cast_state.CreatureHoldsUnitStates(unit_id:, life:, went_at_ms:, rows:) -> #(
       entered,
       [

@@ -20,6 +20,7 @@
 //// The idle stop and the sweep are shortened for these tests, so no test waits
 //// 60 s. Every wait is for an event, with a deadline a passing test never reaches.
 
+import character/world_entry_support
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/spell_go
@@ -27,12 +28,15 @@ import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_position_command
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry.{type MapProcess}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell.{Answered, Landed}
+import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
@@ -41,12 +45,19 @@ import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/exchange.{SentByMap, SentByPeer}
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
+import gleam/dict
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/string
 import root/ask_support
+import root/unit_take_support
 import shared/creature/spawn_support
 import support/already_there
 import support/creature_news_support
@@ -543,6 +554,131 @@ fn quest_go_on(
   // time plus the delay.
   driven_time.settled(watched.pid)
   done
+}
+
+/// What the player's connection tells the map at the go of an activation that used the
+/// creature `unit_id` of `life`, which its picture holds, when the spell's despawn row waits
+/// `delay_ms`: the connection's own handling of the effect (`casting.cast_effects`), its tells
+/// to the map sent as connection 1 sends them. Returns how many tells the map took.
+fn used_unit_removal_told(
+  watched watched: world_watch_support.Watched,
+  unit_id unit_id: Int,
+  life life: Int,
+  delay_ms delay_ms: Int,
+) -> Int {
+  let went_at_ms = world_watch_support.clock_ms(time: watched.time)
+  let picture =
+    dict.from_list([
+      #(
+        unit_id,
+        shown.ShownCreature(
+          spawn_id: SpawnId(1),
+          creature_id: Creature2Id(watched.beast.creature_id),
+          faction_id: 0,
+          checklist_index: 0,
+          path: creature_path.Standing(at: place_support.at(
+            world_id: 3460,
+            world_zone_id: 6009,
+            x: 5.0,
+            y: 0.0,
+            z: 0.0,
+          )),
+          life:,
+          alive: True,
+          hit_radius: 3.0,
+          attackable: Attackable(exile: True, dominion: True),
+          hostile_to: Hostile(exile: False, dominion: False),
+          in_combat: False,
+          held: [],
+          unit_states: [],
+          face: None,
+          faced_yaw: None,
+          area_pickable: True,
+        ),
+      ),
+    ])
+  let #(_, outs) =
+    casting.cast_effects(
+      entered: unit_state.State(
+        ..unit_take_support.entered(),
+        address: world_watch_support.address_of(run: watched.run, connection: 1),
+        shown: picture,
+      ),
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      effects: [cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:)],
+    )
+  let told =
+    list.filter_map(outs, fn(out) {
+      case out {
+        unit_out.TellMap(request:) -> unit_tell.told_to_the_map(request:)
+        _ -> Error(Nil)
+      }
+    })
+  list.each(told, fn(told) {
+    let _sent =
+      service.tell_subject(watched.run.subject, map_message.Tells(told))
+    Nil
+  })
+  list.length(told)
+}
+
+pub fn a_despawn_told_for_a_live_creature_reaches_its_process_as_despawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The removal of a unit a player's activation used is told as the removal a strike's go
+  // tells: the map passes `Despawn` with the delay (900 ms, the despawn row of Spell4 49908)
+  // and the go's time to the creature, which leaves its viewers once the delay has passed.
+  let watched = world_watch_support.watched_by_two(respawn_ms: 60_000)
+  assert used_unit_removal_told(
+      watched:,
+      unit_id: watched.beast.unit_id,
+      life: 2,
+      delay_ms: 900,
+    )
+    == 1
+    as "the connection tells the map the removal of a creature its picture holds, once"
+  driven_time.settled(watched.pid)
+  assert world_watch_support.removals_waiting(received: watched.viewer) == 0
+    as "nothing leaves before the delay has passed"
+  driven_time.advance(time: watched.time, ms: 900)
+  world_watch_support.left_sight(
+    received: watched.viewer,
+    what: "the removal of the used creature",
+  )
+  world_watch_support.left_sight(
+    received: watched.caster,
+    what: "the removal of the used creature",
+  )
+  world_support.stop(world: watched.world)
+}
+
+pub fn a_despawn_told_for_a_unit_the_map_no_longer_holds_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A unit the map holds no creature for (a unit id it never issued, and the life of a
+  // creature that has ended) is told a removal: the map drops the tell, and the creature it
+  // does hold is not removed by it.
+  let watched = world_watch_support.watched_by_two(respawn_ms: 60_000)
+  assert used_unit_removal_told(
+      watched:,
+      unit_id: watched.beast.unit_id + 1000,
+      life: 2,
+      delay_ms: 0,
+    )
+    == 1
+    as "the connection tells the removal of a creature its picture still holds"
+  assert used_unit_removal_told(
+      watched:,
+      unit_id: watched.beast.unit_id,
+      life: 99,
+      delay_ms: 0,
+    )
+    == 1
+    as "and the removal of a life the map's creature is not"
+  driven_time.settled(watched.pid)
+  driven_time.advance(time: watched.time, ms: 900)
+  assert world_watch_support.removals_waiting(received: watched.viewer) == 0
+    as "no viewer saw a removal: the tells named a unit and a life the map does not hold"
+  world_support.stop(world: watched.world)
 }
 
 pub fn a_creature_that_crashes_with_a_despawn_pending_is_gone_and_returns_new_test() -> Nil {
