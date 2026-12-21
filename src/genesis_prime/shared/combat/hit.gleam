@@ -27,6 +27,7 @@
 ////
 ////   ```
 ////   go ─▶ damage.partial(formula, caster's stats and vitals at the go)
+////         (a creature caster: damage.creature_partial(formula, creature, scaling, multiplier))
 ////      ─▶ Tell(Blow(damage: ByTarget(partial))) to the struck unit's owner
 ////      ─▶ the owner's apply, on the target's vitals now
 ////      ─▶ damage.finish(partial, the vitals as the fold holds them when this blow lands)

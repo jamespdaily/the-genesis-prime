@@ -1,8 +1,9 @@
 //// The shared check of a creature's spell (`genesis_prime/shared/creature/creature_attack`
 //// `loadable`), on the client's committed rows. Expected values come from these places.
-//// - The creature formula reads parameter types 0 to 5, 10 to 13 (`damage.creature_unread`):
-////   `0x140566d40` sums parameter x stat for types 1 to 5, 11, 12 and 13 of a creature as of a
-////   player, and `0x140565600`'s creature path calls it.
+//// - The creature formula reads parameter types 0 to 5, 10 to 13, and the struck unit's 7 and 15
+////   (`damage.creature_unread`): `0x140566d40` sums parameter x stat for types 1 to 5, 11, 12 and
+////   13 of a creature as of a player, and `0x140565600`'s creature path calls it; `0x140566ad0`
+////   reads types 7 and 15 from the struck unit.
 //// - Spell4 34361 (an Asura auto-attack) has damage rows 185278 (parameter types 1 and 12,
 ////   caster prerequisite 30526: difficulty at most 6) and 185298 (parameter types 2 and 12,
 ////   30527: difficulty at least 7) (`table_rows -- Spell4Effects spellId=34361` and
@@ -73,16 +74,16 @@ pub fn a_creatures_formula_reads_every_stat_the_client_reads_test() -> Nil {
         "a row reading parameter type " <> int.to_string(kind) <> " is read"
       }
   })
-  // Synthetic: type 7 is the target's maximum health, a vital the creature's formula does
+  // Synthetic: type 8 is the caster's maximum health, a vital the creature's formula does
   // not read (0x140566ad0 reads a vital from the unit's state).
   use tables <- fixture_tables.changed(
     table: "Spell4Effects",
     id: 185_022,
-    with: [#("parameterType00", Integer(7))],
+    with: [#("parameterType00", Integer(8))],
   )
   assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 4)
-    == Error(FormulaNotRead(spell4_effects_id: 185_022, parameter_kind: 7))
-    as "a vital kind is still refused, with its row"
+    == Error(FormulaNotRead(spell4_effects_id: 185_022, parameter_kind: 8))
+    as "a vital kind of the caster is refused, with its row"
 }
 
 pub fn a_caster_vital_weapon_or_passed_in_parameter_is_still_refused_naming_its_type_test() -> Nil {
@@ -125,19 +126,19 @@ pub fn a_caster_vital_weapon_or_passed_in_parameter_is_still_refused_naming_its_
 pub fn loadable_names_an_unread_formula_for_the_creatures_difficulty_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 34361's rows read types 1 and 12 (difficulty at most 6) and 2 and 12 (at least 7):
-  // both are read now, so the refusal is a planted vital kind in one row, and the other
+  // both are read, so the refusal is a planted caster vital kind (8) in one row, and the other
   // difficulty's row is unchanged.
   use tables <- fixture_tables.changed(
     table: "Spell4Effects",
     id: 185_298,
-    with: [#("parameterType00", Integer(7))],
+    with: [#("parameterType00", Integer(8))],
   )
   assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 4)
     == Ok(Nil)
     as "difficulty 4 takes row 185278, which is unchanged"
   assert creature_attack.loadable(tables:, spell4_id: 34_361, difficulty: 7)
-    == Error(FormulaNotRead(spell4_effects_id: 185_298, parameter_kind: 7))
-    as "difficulty 7 takes row 185298, which now reads a vital kind: the same spell, another difficulty"
+    == Error(FormulaNotRead(spell4_effects_id: 185_298, parameter_kind: 8))
+    as "difficulty 7 takes row 185298, which reads a vital kind of the caster: the same spell, another difficulty"
 }
 
 pub fn loadable_names_a_multiplier_that_is_not_finite_test() -> Nil {
@@ -371,11 +372,11 @@ pub fn a_spell_with_no_applying_damage_effect_or_an_unreadable_one_is_not_worth_
     difficulty: 12,
   )
     as "a spell with no applying damage effect is not worth nothing"
-  // Synthetic: row 185030's first parameter (value 0.8) a vital kind (7) the creature formula
+  // Synthetic: row 185030's first parameter (value 0.8) a caster vital kind (8) the creature formula
   // does not read: the row is unreadable and stays `loadable`'s refusal. A parameter with value
   // 0 is not read, so the value stays.
   use tables <- fixture_tables.changes(edits: [
-    #("Spell4Effects", 185_030, [#("parameterType00", Integer(7))]),
+    #("Spell4Effects", 185_030, [#("parameterType00", Integer(8))]),
   ])
   assert !creature_attack.worth_nothing(
     tables:,
@@ -384,6 +385,6 @@ pub fn a_spell_with_no_applying_damage_effect_or_an_unreadable_one_is_not_worth_
   )
     as "an unreadable formula is not worth nothing"
   assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 12)
-    == Error(FormulaNotRead(spell4_effects_id: 185_030, parameter_kind: 7))
+    == Error(FormulaNotRead(spell4_effects_id: 185_030, parameter_kind: 8))
     as "the load still refuses the unreadable row"
 }

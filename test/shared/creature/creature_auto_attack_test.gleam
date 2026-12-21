@@ -274,13 +274,13 @@ pub fn an_auto_attack_reading_dexterity_technology_or_magic_is_taken_at_the_kind
     as "the rifleman strikes with Plasma Shot"
   assert lead_and_alternates(24_176) == #(Spell4Id(2605), [Spell4Id(2607)])
     as "the Reaper strikes with Slice then Dice, in the order of the rows' places"
-  // Synthetic: type 7 is the target's maximum health, a vital the creature's formula does
+  // Synthetic: type 8 is the caster's maximum health, a vital the creature's formula does
   // not read (0x140566d40 and 0x140566ad0).
   let refused_rule = {
     use tables <- fixture_tables.changed(
       table: "Spell4Effects",
       id: 185_020,
-      with: [#("parameterType01", Integer(7))],
+      with: [#("parameterType01", Integer(8))],
     )
     let assert Error([Refusal(table: "creature_auto_attack", rule:, ..)]) =
       creature_kind.select(
@@ -296,7 +296,7 @@ pub fn an_auto_attack_reading_dexterity_technology_or_magic_is_taken_at_the_kind
     rule
   }
   assert string.contains(refused_rule, "185020")
-    && string.contains(refused_rule, "parameter type 7")
+    && string.contains(refused_rule, "parameter type 8")
     as "the refusal names the effect and the kind"
 }
 
@@ -304,14 +304,14 @@ pub fn an_auto_attack_with_an_unread_damage_formula_is_refused_at_the_kind_load_
   use <- owned_test.run(60_000)
   // Venombite Hatchling (Creature2 24051, difficulty 2) strikes with Pinch (6651) on the
   // retail page; its damage row 185104, for difficulties up to 6, reads parameter types 2 and
-  // 12, both summed for a creature, so the refusal is a planted vital kind (7, the target's
+  // 12, both summed for a creature, so the refusal is a planted vital kind (8, the caster's
   // maximum health), which the creature formula does not read.
   let hatchling = Row(creature_id: 24_051, spell4_id: 6651, order_index: 0)
   let rule = {
     use tables <- fixture_tables.changed(
       table: "Spell4Effects",
       id: 185_104,
-      with: [#("parameterType00", Integer(7))],
+      with: [#("parameterType00", Integer(8))],
     )
     let assert Error([Refusal(table: "creature_auto_attack", rule:, ..)]) =
       creature_kind.select(
@@ -326,7 +326,7 @@ pub fn an_auto_attack_with_an_unread_damage_formula_is_refused_at_the_kind_load_
   }
   assert string.contains(rule, "6651")
     && string.contains(rule, "185104")
-    && string.contains(rule, "parameter type 7")
+    && string.contains(rule, "parameter type 8")
     && string.contains(rule, "difficulty 2")
     as "the refusal names the spell, the effect, the parameter the creature formula does not read and the difficulty"
   let assert Ok(kinds) =

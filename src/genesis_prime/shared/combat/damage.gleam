@@ -56,7 +56,9 @@
 ////   reads the same stats as a player's (`0x140566d40`) and is held under a cap that grows with the
 ////   level by GameFormula 712, and the stat part and the row part (the same R as a
 ////   player's) are each divided by its fourth value, added and multiplied, every step a
-////   32-bit float (`0x140565600`, `0x1405659f5`).
+////   32-bit float (`0x140565600`, `0x1405659f5`). Its flat part reads the creature's level and
+////   the struck unit's maximum health (7) and shield (15), which `creature_partial` leaves to
+////   `finish`; the other vitals of either unit are refused by their type, a gap of the server's.
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/spell4_effects
@@ -614,12 +616,23 @@ fn vital_of(vitals vitals: Vitals, vital vital: UnitVital) -> Float {
   }
 }
 
-/// A formula after the caster's part is worked out and the target's is not: the stat
-/// part as the client cuts it to a whole number, the row's base and multiplier, and the
-/// flat terms in parameter order. `finish` adds the target's vitals to it
-/// (`0x140565600`, `0x140566ad0`).
+/// A formula after the caster's part is worked out and the target's is not, `finish` adding
+/// the target's vitals to it (`0x140565600`, `0x140566ad0`). A player caster's (`Partial`)
+/// holds the stat part as the client cuts it to a whole number, the row's base and
+/// multiplier, and the flat terms in parameter order. A creature caster's (`CreaturePartial`)
+/// holds the stat part already held under the creature's cap and divided by GameFormula 712's
+/// fourth value, the same base, multiplier and terms, that divisor for the row part, and the
+/// creature's DamageDealtMultiplier of the damage type.
 pub type Partial {
   Partial(stat_part: Int, base: Float, multiplier: Float, terms: List(Term))
+  CreaturePartial(
+    stat_part: Float,
+    base: Float,
+    multiplier: Float,
+    terms: List(Term),
+    divisor: Float,
+    damage_multiplier: Float,
+  )
 }
 
 /// One parameter's flat term, in the order the client sums them (`0x140566ad0`): the
@@ -658,29 +671,60 @@ pub fn partial(formula formula: Formula, caster caster: OnCaster) -> Partial {
 }
 
 /// The value of the formula once the target's vitals are known, built as `value_on_caster`
-/// builds it (`0x140565600`, `0x140566ad0`).
+/// builds it for a player caster and as `creature_value` builds it for a creature caster
+/// (`0x140565600`, `0x140566ad0`).
 pub fn finish(partial partial: Partial, target target: Vitals) -> Float {
-  value_of_parts(
-    stat_part: partial.stat_part,
-    base: partial.base,
-    multiplier: partial.multiplier,
-    flat_terms: list.map(partial.terms, fn(term) {
-      case term {
-        Known(known) -> known
-        OfTarget(kind:, factor:) ->
-          float32.product(left: factor, right: case parameter_kind(kind) {
-            Vital(vital:, ..) -> vital_of(vitals: target, vital:)
-            NoParameter
-            | Stat(_)
-            | Weapon
-            | WeaponDps
-            | CasterLevel
-            | PassedIn
-            | Other(_) -> 0.0
-          })
-      }
-    }),
-  )
+  case partial {
+    Partial(stat_part:, base:, multiplier:, terms:) ->
+      value_of_parts(
+        stat_part:,
+        base:,
+        multiplier:,
+        flat_terms: flat_terms_on(terms:, target:),
+      )
+    CreaturePartial(
+      stat_part:,
+      base:,
+      multiplier:,
+      terms:,
+      divisor:,
+      damage_multiplier:,
+    ) ->
+      creature_total(
+        capped: stat_part,
+        row_part: row_part_of(
+          base:,
+          multiplier:,
+          flat_terms: flat_terms_on(terms:, target:),
+        ),
+        divisor:,
+        damage_multiplier:,
+      )
+  }
+}
+
+/// The flat terms with each target kind read from the struck unit's vitals
+/// (`0x140566ad0`).
+fn flat_terms_on(
+  terms terms: List(Term),
+  target target: Vitals,
+) -> List(Float) {
+  list.map(terms, fn(term) {
+    case term {
+      Known(known) -> known
+      OfTarget(kind:, factor:) ->
+        float32.product(left: factor, right: case parameter_kind(kind) {
+          Vital(vital:, ..) -> vital_of(vitals: target, vital:)
+          NoParameter
+          | Stat(_)
+          | Weapon
+          | WeaponDps
+          | CasterLevel
+          | PassedIn
+          | Other(_) -> 0.0
+        })
+    }
+  })
 }
 
 /// The whole number an effect on its caster gives: `value_on_caster` rounded half away
@@ -749,17 +793,23 @@ pub type CreatureScaling {
 }
 
 /// The first parameter type the creature formula does not read, or `None`: it reads the
-/// stats (types 1 to 5, 11, 12 and 13) and the level (10), as the player's formula does,
-/// and no vital or weapon kind: a gap of the server's, as the client also reads vitals for a
-/// creature caster (0x140566ad0), so a creature flat part here holds the level only.
+/// stats (types 1 to 5, 11, 12 and 13) and the level (10), as the player's formula does, and
+/// the struck unit's maximum health (7) and shield (15). The client reads the struck unit's
+/// other vitals (17, 19, 21, 22) and the creature's own (8, 14, 16, 23, 25, 26) too
+/// (`0x140566ad0`): a gap of the server's, so a formula naming one is refused by its type.
 pub fn creature_unread(formula formula: Formula) -> Option(Unread) {
   first_unread(parameters: formula.parameters, is_read: is_read_for_a_creature)
 }
 
 /// Whether the creature formula reads the parameter type: none, a stat (the client's stat
-/// part `0x140566d40` sums the same kinds for a creature caster as for a player) and the level.
+/// part `0x140566d40` sums the same kinds for a creature caster as for a player), the level
+/// and the struck unit's maximum health and shield (`0x140566ad0`: 7 and 15).
 pub fn is_read_for_a_creature(kind: ParameterKind) -> Bool {
-  kind == NoParameter || is_stat(kind) || kind == CasterLevel
+  kind == NoParameter
+  || is_stat(kind)
+  || kind == CasterLevel
+  || kind == Vital(unit: TheTarget, vital: MaximumHealth)
+  || kind == Vital(unit: TheTarget, vital: Shield)
 }
 
 /// The effect's value for a creature caster, before any rounding to a whole number
@@ -767,7 +817,8 @@ pub fn is_read_for_a_creature(kind: ParameterKind) -> Bool {
 /// player's is (`0x140566d40`), held under the creature's cap, and the row part
 /// (`row_part_of`, as a player's), each divided by GameFormula 712's fourth value, added,
 /// and multiplied by `multiplier`, the creature's DamageDealtMultiplier of the effect's
-/// damage type (UnitProperty2 140 + damage type, 1.0 for a type with none).
+/// damage type (UnitProperty2 140 + damage type, 1.0 for a type with none). The flat part
+/// reads the creature's level and no vital (`creature_partial` waits for the struck unit's).
 /// Effect 184741 of a level-1 Virtual Battle Beast (Strength and Assault Power
 /// 10.47, multiplier 1.0) is 12.
 pub fn creature_value(
@@ -775,6 +826,59 @@ pub fn creature_value(
   creature creature: Creature,
   scaling scaling: CreatureScaling,
   multiplier multiplier: Float,
+) -> Float {
+  creature_total(
+    capped: creature_stat_part(formula:, creature:, scaling:),
+    row_part: row_part_of(
+      base: formula.base,
+      multiplier: formula.multiplier,
+      flat_terms: flat_terms_of(
+        parameters: formula.parameters,
+        flat_of: fn(kind) { level_value(level: creature.level, kind:) },
+      ),
+    ),
+    divisor: scaling.divisor,
+    damage_multiplier: multiplier,
+  )
+}
+
+/// A creature's effect worked out as far as its side goes, for a formula that reads the
+/// struck unit's vitals: the stat part held under the cap and divided
+/// (`creature_stat_part`), and each flat term from the creature's level, while the target's
+/// kinds stay `OfTarget`. `finish` then gives `creature_value`'s number with the struck
+/// unit's vitals read (`0x140565600`, `0x140566ad0`).
+pub fn creature_partial(
+  formula formula: Formula,
+  creature creature: Creature,
+  scaling scaling: CreatureScaling,
+  multiplier multiplier: Float,
+) -> Partial {
+  CreaturePartial(
+    stat_part: creature_stat_part(formula:, creature:, scaling:),
+    base: formula.base,
+    multiplier: formula.multiplier,
+    terms: list.map(formula.parameters, fn(parameter) {
+      case is_target_kind(parameter_kind(parameter.kind)) {
+        True -> OfTarget(kind: parameter.kind, factor: parameter.value)
+        False ->
+          Known(float32.product(
+            left: parameter.value,
+            right: level_value(level: creature.level, kind: parameter.kind),
+          ))
+      }
+    }),
+    divisor: scaling.divisor,
+    damage_multiplier: multiplier,
+  )
+}
+
+/// A creature's stat part as `0x140565600` holds it: cut to a whole number as a player's is
+/// (`0x140566d40`), then, at most the cap, divided by GameFormula 712's fourth value, or, above
+/// the cap, grown by `beyond_the_cap`.
+fn creature_stat_part(
+  formula formula: Formula,
+  creature creature: Creature,
+  scaling scaling: CreatureScaling,
 ) -> Float {
   let stat_part =
     stat_part_of(parameters: formula.parameters, stat_of: fn(kind) {
@@ -793,37 +897,28 @@ pub fn creature_value(
     |> whole_stat_part
     |> int.to_float
   let cap = cap_of(formula:, level: creature.level, scaling:)
-  let capped = case stat_part <=. cap {
+  case stat_part <=. cap {
     True -> quotient(left: stat_part, right: scaling.divisor)
     False -> beyond_the_cap(stat_part:, cap:, scaling:)
   }
-  let row_part =
-    row_part_of(
-      base: formula.base,
-      multiplier: formula.multiplier,
-      flat_terms: flat_terms_of(
-        parameters: formula.parameters,
-        flat_of: fn(kind) { level_value(level: creature.level, kind:) },
-      ),
-    )
-  float32.product(
-    left: multiplier,
-    right: float32.sum(
-      left: capped,
-      right: quotient(left: row_part, right: scaling.divisor),
-    ),
-  )
 }
 
-/// A stand-in that gives a creature's formula no amount until it is built: it holds nothing
-/// of the formula, so `finish` of it is 0.0.
-pub fn creature_partial(
-  formula _formula: Formula,
-  creature _creature: Creature,
-  scaling _scaling: CreatureScaling,
-  multiplier _multiplier: Float,
-) -> Partial {
-  Partial(stat_part: 0, base: 0.0, multiplier: 0.0, terms: [])
+/// The creature's value from its two parts (`0x140565600`): the capped stat part and the row
+/// part divided by GameFormula 712's fourth value, added, and multiplied by the creature's
+/// DamageDealtMultiplier.
+fn creature_total(
+  capped capped: Float,
+  row_part row_part: Float,
+  divisor divisor: Float,
+  damage_multiplier damage_multiplier: Float,
+) -> Float {
+  float32.product(
+    left: damage_multiplier,
+    right: float32.sum(
+      left: capped,
+      right: quotient(left: row_part, right: divisor),
+    ),
+  )
 }
 
 /// The creature's cap c on the stat part, in 32-bit floats (`0x140565600`, `0x1405659f5`):

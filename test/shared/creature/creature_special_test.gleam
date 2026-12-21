@@ -594,7 +594,7 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
   // Synthetic: Earthen Roar's damage row 131967 reads Strength (1) and Assault Power (12).
   // `0x140566d40` sums parameter x stat for the types 2 (Dexterity), 3 (Technology), 4 (Magic),
   // 5 (Wisdom) and 11 (Stamina) too, for a creature as for a player, so the special is
-  // taken with its first parameter moved to each; type 7, the target's maximum health, is a
+  // taken with its first parameter moved to each; type 8, the caster's maximum health, is a
   // vital the creature's formula does not read, and the load refuses it with the row.
   list.each([2, 3, 4, 5, 11], fn(kind) {
     use tables <- fixture_tables.changed(
@@ -621,11 +621,11 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
   })
   let rule =
     roar_refused_when(table: "Spell4Effects", id: 131_967, cells: [
-      #("parameterType00", Integer(7)),
+      #("parameterType00", Integer(8)),
     ])
   assert string.contains(rule, "131967")
-    && string.contains(rule, "parameter type 7")
-    as "a vital kind is refused with its row and the parameter"
+    && string.contains(rule, "parameter type 8")
+    as "a vital kind of the caster is refused with its row and the parameter"
 }
 
 pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() -> Nil {
