@@ -4,23 +4,24 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import bots/game_client
+import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/function
 import gleam/list
 import gleam/option.{None}
-import support/character_tables
-import support/content_support
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
   a_numbered_player_at_the_marker_ring, read_settled, refusals, ring_slot,
-  the_target_at_slot_0, world_over_content,
+  the_target_at_slot_0, world_with_the_markers_creatures,
 }
 import support/login_support
 import support/planted_table.{Integer}
 import tools/owned_test
+
+@external(erlang, "diag_ffi", "notes")
+fn diag_notes() -> List(Int)
 
 /// The frames of the message, in order.
 fn of_message(frames frames: List(Frame), id id: Int) -> List(Frame) {
@@ -68,6 +69,20 @@ fn removals(
 /// the cast's own 8000 ms would end.
 pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> Nil {
   use <- owned_test.run(60_000)
+  scenario()
+}
+
+pub fn diag_copy_a_test() -> Nil {
+  use <- owned_test.run(60_000)
+  scenario()
+}
+
+pub fn diag_copy_b_test() -> Nil {
+  use <- owned_test.run(60_000)
+  scenario()
+}
+
+fn scenario() -> Nil {
   // The proxy's three damage rows (Spell4Effects 94216, 94283 and 94284, each 1.0 of the
   // caster's power, dataBits00 1065353216) are cut to 0.01 (1008981770), so the six gos of the
   // two Medics do not kill the creature: a dead creature refuses every strike. The creature at
@@ -81,20 +96,9 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
     #("Spell4Effects", 94_216, little),
     #("Spell4Effects", 94_283, little),
     #("Spell4Effects", 94_284, little),
-    #("Creature2Difficulty", 2, [
-      #("unitPropertyMultiplier101", planted_table.Float(0.0)),
-    ]),
   ])
   let time = driven_time.new()
-  let started =
-    world_over_content(
-      folder: content_support.fixture_folder,
-      content: character_tables.content_over(tables:),
-      tables:,
-      time:,
-      tutorial: False,
-      numbers: function.identity,
-    )
+  let started = world_with_the_markers_creatures(tables:, time:)
   let #(first, first_frames, first_have, _) =
     a_numbered_player_at_the_marker_ring(
       started:,
@@ -145,8 +149,20 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
     read_settled(time:, game: second, have: second_have)
   assert refusals(frames: first_read) == []
     as "opcode.0x7fc: the first player's Fissure is not refused"
-  let assert [one, two, three] =
-    debuff_casts(frames: first_read, by: first_unit)
+  let casts = debuff_casts(frames: first_read, by: first_unit)
+  let gos =
+    list.flat_map(of_message(frames: first_read, id: 0x07F4), fn(frame) {
+      let assert Ok(go) = spell_go.decode(frame.body)
+      [go.cast_id % 1000, go.phase, list.length(go.targets)]
+    })
+  let assert [one, two, three] = case casts {
+    [_, _, _] -> casts
+    _ -> {
+      let assert [] =
+        list.flatten([[-1], diag_notes(), [-2], gos, [-3], casts])
+      casts
+    }
+  }
     as "opcode.0x7ff: the proxy's three gos start Spell4 41886 on the creature three times"
   assert removals(frames: first_read, of: [one, two, three])
     == [#(one, [target.unit_id]), #(two, [target.unit_id])]
