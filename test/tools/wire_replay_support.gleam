@@ -803,3 +803,45 @@ pub fn committed_hello_line() -> Int {
     as "the game connection's client sends a 0x058F"
   received.line
 }
+
+/// The recording at `path` with its lines changed by `change`.
+pub fn changed(
+  path: String,
+  change: fn(List(wire_recording.Line)) -> List(wire_recording.Line),
+) -> Nil {
+  rewritten(path, fn(header) { header }, change)
+}
+
+/// The recording at `path` with its header changed by `change`.
+pub fn with_header(
+  path: String,
+  change: fn(wire_recording.Header) -> wire_recording.Header,
+) -> Nil {
+  rewritten(path, change, fn(lines) { lines })
+}
+
+fn rewritten(
+  path: String,
+  change_header: fn(wire_recording.Header) -> wire_recording.Header,
+  change_lines: fn(List(wire_recording.Line)) -> List(wire_recording.Line),
+) -> Nil {
+  let assert Ok(text) = simplifile.read(path) as "the recording reads"
+  let assert Ok(wire_recording.Recording(
+    header:,
+    lines:,
+    closing: Some(closing),
+  )) = wire_recording.read(text)
+    as "the recording is whole"
+  let assert Ok(Nil) =
+    simplifile.write(
+      path,
+      wire_recording.encode_header(change_header(header))
+        <> string.concat(list.map(
+        change_lines(lines),
+        wire_recording.encode_line,
+      ))
+        <> wire_recording.encode_closing(closing),
+    )
+    as "the changed recording was written"
+  Nil
+}

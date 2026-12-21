@@ -52,6 +52,7 @@ import support/planted_table
 import support/player_state_support
 import support/properties_support
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support
 import unit/spell/strike_support
@@ -2840,4 +2841,34 @@ pub fn a_players_answer_to_a_heal_tick_closes_the_tick_round_and_a_player_gone_d
     })
     == [step.LogDebug]
     as "with one debug line"
+}
+
+/// Spell4 39252, the Return of False Retreat, finds the caster's allies in 100 m (Spell4AoeTargetConstraints
+/// 269: 360 degrees, 25 targets, nearest), and its Spell4Base 23592 names TargetGroup 4324, which
+/// holds Creature2 35444, the hologram that 39246's SummonPet row 85571 would create. A Friendly player
+/// in sight is no member, so the area finds nobody and Proxy row 85598 (targetFlags 4) starts
+/// 39254 on no unit. The hologram is not built (SummonPet is left out), which is the gap.
+pub fn the_return_of_false_retreat_finds_no_friendly_player_for_its_area_names_the_decoy_group_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let return = 39_252
+  let areas = spell_area.areas(tables: client_tables.shared())
+  let assert Ok(area) = spell_area.of_spell(areas:, spell4_id: Spell4Id(return))
+    as "the Return is in the areas"
+  assert area.finds_allies
+    as "the Return finds allies, as a beneficial spell with no foe row"
+  assert area.aoe_group == Some(4324)
+    as "Spell4Base 23592 names TargetGroup 4324 in targetGroupIdAoeGroup, so the area keeps only its units"
+  let selection =
+    strike.select(
+      asked: go(primary_target: 7, spell4_id: return),
+      attacker: healer(sight: [ally(unit_id: 9)]),
+      picture: dict.from_list([#(9, player_at(x: 0.0, z: -20.0))]),
+      areas:,
+      now_ms: 1000,
+    )
+  assert selection.players == []
+    as "the player 9 is Friendly, in sight and 20 m away, inside the 100 m area, but in no TargetGroup 4324"
+  assert selection.area == [] as "and the area holds no unit"
 }

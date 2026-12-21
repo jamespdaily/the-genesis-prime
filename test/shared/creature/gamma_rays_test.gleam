@@ -62,6 +62,7 @@ fn gamma_caster(x x: Float, z z: Float, yaw yaw: Float) -> Attacker {
     vitals: attacker_support.novice_vitals(),
     properties: properties_support.fresh(level: 1),
     players_in_sight: dict.new(),
+    in_group: fn(_, _) { False },
   )
 }
 

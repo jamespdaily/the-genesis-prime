@@ -4,6 +4,7 @@
 
 import gleam/erlang/atom.{type Atom}
 import gleam/erlang/process.{type Pid, type Subject}
+import gleam/list
 
 /// A running capture; `stop` removes it.
 pub type Capture
@@ -62,6 +63,14 @@ pub fn stop(capture: Capture) -> Nil
 /// The logger's primary level: the lowest level it lets through.
 @external(erlang, "log_capture_ffi", "primary_level")
 pub fn primary_level() -> Atom
+
+/// The lines of one level, as the capture names it ("error", "warning").
+pub fn of_level(
+  lines lines: List(#(String, String)),
+  level level: String,
+) -> List(#(String, String)) {
+  list.filter(lines, fn(line) { line.0 == level })
+}
 
 /// Sets the logger's primary level, for a test that restores what it found.
 @external(erlang, "log_capture_ffi", "set_primary_level")

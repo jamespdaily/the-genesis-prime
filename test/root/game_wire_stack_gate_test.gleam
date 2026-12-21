@@ -5,8 +5,11 @@
 
 import bots/game_client
 import genesis_prime/data/message/unit_health
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/function
+import genesis_prime/root/content/spawn as content_spawn
+import gleam/dict
+import gleam/float
 import gleam/list
 import gleam/option.{None}
 import support/character_tables
@@ -15,7 +18,7 @@ import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
   a_numbered_player_at_the_marker_ring, read_settled, refusals, ring_slot,
-  the_target_at_slot_0, world_over_content,
+  the_target_at_slot_0, world_on_edited,
 }
 import support/login_support
 import support/planted_table.{Integer}
@@ -67,13 +70,11 @@ fn blows_of_two_presses(condition: #(Int, Int, Int, Int)) -> #(Int, Int) {
   ])
   let time = driven_time.new()
   let started =
-    world_over_content(
+    world_on_edited(
       folder: content_support.fixture_folder,
-      content: character_tables.content_over(tables:),
       tables:,
       time:,
       tutorial: False,
-      numbers: function.identity,
     )
   let #(first, first_frames, first_have, _) =
     a_numbered_player_at_the_marker_ring(
@@ -168,4 +169,68 @@ pub fn a_player_cast_whose_gate_reads_another_players_cast_on_the_creature_test(
   use <- owned_test.run(60_000)
   assert blows_of_two_presses(#(15, 2, 0, 41_886)) == #(3, 2)
     as "the second player's first blow is lost because of a cast of the first player's"
+}
+
+/// The deflect chance of each Virtual Battle Beast (Creature2 73464) that stands in the started world's
+/// World 3460, one for each spawn.
+fn beast_deflects(started started: login_support.Started) -> List(Float) {
+  content_spawn.world(key: started.settings.world.spawns, world_id: 3460).by_id
+  |> dict.values
+  |> list.filter(fn(spawn) { spawn.creature_id == Creature2Id(73_464) })
+  |> list.map(fn(spawn) { spawn.combat.defence.deflect_chance })
+}
+
+/// Creature2 73464's base deflect chance is 0.016 (`Creature2.73464.crit_deflect_glance`):
+/// CreatureLevel row 101 0.05 times Creature2Difficulty 1's multiplier 101 of 0.32; the spawn
+/// holds it as a 32-bit float, so it is compared within 0.0001.
+const beast_deflect_in_the_client_rows = 0.016
+
+// Whole server: the spawns a started server holds come from the content load over the tables the test edited, which no layer below runs together with the server's start
+pub fn a_started_worlds_battle_beast_takes_the_edited_deflect_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let started_on = fn(tables) {
+    world_on_edited(
+      folder: content_support.fixture_folder,
+      tables:,
+      time: driven_time.new(),
+      tutorial: False,
+    )
+  }
+  let unedited = started_on(character_tables.shared())
+  let edited = {
+    use tables <- game_wire_support.on_rows_with_turrets_that_never_deflect()
+    beast_deflects(started: started_on(tables))
+  }
+  let kept = beast_deflects(started: unedited)
+  assert kept != [] as "the started world stands Virtual Battle Beasts"
+  assert list.all(kept, fn(deflect) {
+    float.absolute_value(deflect -. beast_deflect_in_the_client_rows) <. 0.0001
+  })
+    as "without the edit a beast deflects at the client rows' 0.016"
+  assert edited != [] as "the edited world stands Virtual Battle Beasts"
+  assert list.all(edited, fn(deflect) { deflect == 0.0 })
+    as "under the edit every beast's deflect is 0, as the content load read the edited rows"
+}
+
+// Whole server: the world the soak-bot and quest runs start is the whole server's start over the edited tables, which no layer below holds
+/// The soak-bot and quest runs start their worlds on the bot-measure world data, with the tutorial,
+/// on the rows of `on_rows_with_turrets_that_never_deflect`: that world's Virtual Battle Beasts
+/// must not deflect (the opening's presses are only enough to destroy a turret when none does),
+/// so the runs
+/// start their worlds with `world_on_edited`.
+pub fn the_bot_measure_worlds_battle_beasts_take_the_edited_deflect_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- game_wire_support.on_rows_with_turrets_that_never_deflect()
+  let started =
+    world_on_edited(
+      folder: "test/fixture/world_data_bot_measure",
+      tables:,
+      time: driven_time.new(),
+      tutorial: True,
+    )
+  let deflects = beast_deflects(started:)
+  assert list.length(deflects) >= 5
+    as "the bot-measure world stands the 5 Virtual Battle Beasts of objective 21286 (quest 10518)"
+  assert list.all(deflects, fn(deflect) { deflect == 0.0 })
+    as "the runs' world holds no Virtual Battle Beast that deflects"
 }

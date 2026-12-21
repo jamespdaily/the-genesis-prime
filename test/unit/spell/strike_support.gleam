@@ -51,6 +51,7 @@ pub fn attacker() -> Attacker {
     vitals: attacker_support.novice_vitals(),
     properties: properties_support.fresh(level: 1),
     players_in_sight: dict.new(),
+    in_group: fn(_, _) { False },
   )
 }
 
