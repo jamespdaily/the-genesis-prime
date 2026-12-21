@@ -449,8 +449,11 @@ pub fn rows_dropped(
       unit_id:,
       creature_id:,
       kind: "DespawnUnit",
-      effect_ids: dropped.despawns,
-      why: "the activate cast strikes no unit for them to remove",
+      effect_ids: list.map(dropped.despawns, fn(row) { row.effect_id }),
+      why: string.join(
+        list.unique(list.map(dropped.despawns, fn(row) { row.why })),
+        "; ",
+      ),
     )
   let #(cast, unit_states) =
     dropped_once(
@@ -1134,7 +1137,11 @@ pub fn verdict(
       Some(_) | None -> Refuse(result: cast_result.SpellAlreadyCasting)
     },
   )
-  use <- cast_cost.refuse_when(cast_cost.restricted(cast:, held: caster.held, spell:))
+  use <- cast_cost.refuse_when(cast_cost.restricted(
+    cast:,
+    held: caster.held,
+    spell:,
+  ))
   let left = cast_cost.cooldowns_left(cast:, spell:, now_ms:)
   use <- cast_cost.refuse_when(cast_cost.cooldown_refusal(
     left:,

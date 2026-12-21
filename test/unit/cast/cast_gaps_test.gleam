@@ -114,8 +114,17 @@ fn limits() -> List(Limit) {
     Limit(
       activate.gaps(),
       "Casting",
-      ["Heal", "RavelSignal", "DespawnUnit", "UnitStateSet", "drops"],
+      ["Heal", "RavelSignal", "UnitStateSet", "drops"],
       "an activate cast drops the target and area effects it cannot apply",
+    ),
+    Limit(
+      activate.gaps(),
+      "Casting",
+      [
+        "DespawnUnit", "removal", "static object", "leaves out",
+        "no use of a creature", "plan is refused",
+      ],
+      "an activate cast reads a despawn row as the used unit's removal and leaves out a row with a dataBits column or a prerequisite and a row of an item's spell with no Activate row, reads none of a spell whose plan is refused, and removes no static object",
     ),
     Limit(
       activate.gaps(),
