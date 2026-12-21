@@ -9,7 +9,9 @@ import bots/sitting_bot/cast_checks
 import bots/sitting_bot/effects
 import bots/spell_sweep/answer.{type Answer, type Timed, Timed}
 import bots/spell_sweep/expect.{type Expected}
+import bots/spell_sweep/flag.{type Flag}
 import bots/spell_sweep/gate
+import bots/spell_sweep/tier_pass
 import genesis_prime/data/gap
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
@@ -22,10 +24,14 @@ import gleam/string
 
 /// One ability's result: the answer to its first press, how long its cast took from start to
 /// finish when it started one, the answer to a second press made inside its cooldown, and for
-/// a Targeted ability the answer to a press with no target.
+/// a Targeted ability the answer to a press with no target. `tier` is 1 for the ability's own
+/// row and 2 to 9 for a tier row, whose `expected` is the tier's Spell4 row; `crash` holds the
+/// error-level log lines written from the press before to the end of its wait.
 pub type Row {
   Row(
     expected: Expected,
+    tier: Int,
+    crash: List(String),
     answer: Answer,
     cast_span_ms: Option(Int),
     second_press: Option(Answer),
@@ -55,7 +61,7 @@ pub const wait_margin_ms = 1000
 
 /// The player the sweep presses for: its connection, the frames of its entry, the unit id of
 /// the creature the Targeted abilities are pressed at, how it reads what the server wrote, and
-/// how it lets time pass.
+/// how it lets time pass and the error-level log lines written since it was last asked.
 pub type Seat {
   Seat(
     game: game_client.Game,
@@ -63,6 +69,7 @@ pub type Seat {
     creature: Int,
     read: fn(BitArray) -> #(List(Frame), BitArray),
     advance: fn(Int) -> Nil,
+    crashes: fn() -> List(String),
   )
 }
 
@@ -127,6 +134,7 @@ pub fn sweep(
   seat seat: Seat,
   have have: BitArray,
   abilities abilities: List(Expected),
+  passes _passes: List(List(#(tier_pass.Item, Expected))),
 ) -> Sweep {
   let bot =
     Bot(
@@ -179,6 +187,8 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
       bot,
       Row(
         expected: row,
+        tier: 1,
+        crash: [],
         answer: answer.NotPressable,
         cast_span_ms: None,
         second_press: None,
@@ -202,6 +212,8 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
         bot,
         Row(
           expected: row,
+          tier: 1,
+          crash: [],
           answer: first,
           cast_span_ms: answer.span_ms(
             seen:,
@@ -235,6 +247,8 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
         bot,
         Row(
           expected: row,
+          tier: 1,
+          crash: [],
           answer: first,
           cast_span_ms: answer.span_ms(
             seen:,
@@ -582,7 +596,10 @@ fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
 
 /// The rows as the gate reads them. The real client checks, in each class, the first ability
 /// that cast, the first with a cast time and the first the server refused.
-pub fn lines(rows rows: List(Row)) -> List(gate.Line) {
+pub fn lines(
+  rows rows: List(Row),
+  planned _planned: fn(Row) -> Bool,
+) -> List(gate.Line) {
   list.map(rows, fn(row) {
     gate.Line(
       class_id: row.expected.class_id,
@@ -590,6 +607,28 @@ pub fn lines(rows rows: List(Row)) -> List(gate.Line) {
       result: answer.word(answer: row.answer),
       sample: is_sample(rows:, row:),
     )
+  })
+}
+
+/// The flags of the rows, each with its row: a crash in the press's window, a refusal of a
+/// planned ability that its raw rows do not explain, and an answer of an ability the plans leave
+/// out that is not the refusal as an unknown spell. `planned` says whether the plans hold the row.
+pub fn flags(
+  rows rows: List(Row),
+  planned planned: fn(Row) -> Bool,
+) -> List(#(Row, Flag)) {
+  list.flat_map(rows, fn(row) {
+    [
+      flag.of_crash(row.crash),
+      flag.of_answer(
+        row: row.expected,
+        tier: row.tier,
+        planned: planned(row),
+        answer: row.answer,
+      ),
+    ]
+    |> list.filter_map(option.to_result(_, Nil))
+    |> list.map(fn(found) { #(row, found) })
   })
 }
 

@@ -86,3 +86,41 @@ pub fn gate_part_wall_time_is_measured_test() -> Nil {
     text: int.to_string(took_ms) <> " ms",
   )
 }
+
+// Whole server: the gate part runs the spell sweep of the six classes' bots on a fresh database and a real connection, which no layer below holds
+/// The part fails on a crash flag: a run whose first row has an error line in its window (planted
+/// here, as the crash watch would take it) fails with that row named, and the same run with no
+/// planted line fails on no crash.
+pub fn the_gate_part_fails_on_a_planted_crash_flag_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("spell_sweep")
+  use <- unitest.guard(client_tables.present())
+  let assert Ok(text) = simplifile.read(baseline_file)
+    as "the baseline file is committed"
+  let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
+  let runs =
+    spell_sweep_support.run_of(faction_id: spell_sweep_support.gate_faction)
+  let crashes = fn(failures: List(String)) {
+    list.filter(failures, string.contains(_, "planted crash line"))
+  }
+  assert crashes(spell_sweep_support.part_failures(baseline:, runs:)) == []
+    as "the run as it is has no crash"
+  let planted =
+    list.map(runs, fn(run) {
+      let assert [first, ..rest] = run.sweep.rows
+        as "the class swept at least one ability"
+      let rows = [
+        spell_sweep.Row(..first, crash: ["planted crash line"]),
+        ..rest
+      ]
+      spell_sweep_support.ClassRun(
+        ..run,
+        sweep: spell_sweep.Sweep(..run.sweep, rows:),
+      )
+    })
+  assert list.length(
+      crashes(spell_sweep_support.part_failures(baseline:, runs: planted)),
+    )
+    == list.length(planted)
+    as "each class's planted crash fails the part, naming its row"
+}

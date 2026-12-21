@@ -6,8 +6,11 @@
 import bots/game_client
 import bots/sitting_bot/ability.{Known}
 import bots/spell_sweep
+import bots/spell_sweep/crash
 import bots/spell_sweep/expect.{type Expected}
+import bots/spell_sweep/flag
 import bots/spell_sweep/gate
+import bots/spell_sweep/plan
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{
@@ -73,6 +76,7 @@ pub fn run_class(
   faction_id faction_id: Int,
 ) -> ClassRun {
   let tables = client_tables.shared()
+  let watch = crash.start()
   let time = driven_time.new()
   let started =
     game_wire_support.world_with_the_markers_creatures(tables:, time:)
@@ -95,10 +99,13 @@ pub fn run_class(
         creature:,
         read: fn(have) { game_wire_support.read_settled(time:, game:, have:) },
         advance: fn(ms) { driven_time.advance(time:, ms:) },
+        crashes: fn() { crash.lines(watch:) },
       ),
       have:,
       abilities: expected,
+      passes: [],
     )
+  crash.stop(watch:)
   game_client.close(game:)
   login_support.stop(started)
   ClassRun(
@@ -124,12 +131,53 @@ pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
 
 /// The run as the gate reads it: the classes it seated and a line for each ability.
 pub fn gate_run(runs runs: List(ClassRun)) -> gate.Run {
+  let plan = plan.of_tables(client_tables.shared())
   gate.Run(
     seated: list.map(runs, fn(run) { run.class_id }),
     lines: list.flat_map(runs, fn(run) {
-      spell_sweep.lines(rows: run.sweep.rows)
+      spell_sweep.lines(rows: run.sweep.rows, planned: planned_in(plan:))
     }),
   )
+}
+
+fn planned_in(plan plan: plan.Plan) -> fn(spell_sweep.Row) -> Bool {
+  fn(row: spell_sweep.Row) {
+    plan.is_planned(plan:, row: row.expected, tier: row.tier)
+  }
+}
+
+/// What fails the part: the gate's failures against the baseline, each flagged row (a crash, a
+/// refusal of a planned ability its raw rows do not explain, an answer of an ability the plans
+/// leave out that is not the refusal as an unknown spell) and each row the plans neither hold nor
+/// list.
+pub fn part_failures(
+  baseline baseline: List(gate.Line),
+  runs runs: List(ClassRun),
+) -> List(String) {
+  let plan = plan.of_tables(client_tables.shared())
+  let rows = list.flat_map(runs, fn(run) { run.sweep.rows })
+  let named = fn(row: spell_sweep.Row) {
+    "class "
+    <> int.to_string(row.expected.class_id)
+    <> " spell "
+    <> int.to_string(row.expected.spell4_id)
+    <> " tier "
+    <> int.to_string(row.tier)
+    <> ": "
+  }
+  list.flatten([
+    gate.compare(baseline:, run: gate_run(runs:)).failures,
+    list.map(spell_sweep.flags(rows:, planned: planned_in(plan:)), fn(flagged) {
+      named(flagged.0) <> flag.describe(flag: flagged.1)
+    }),
+    list.filter_map(rows, fn(row) {
+      case plan.status(plan:, row: row.expected, tier: row.tier) {
+        plan.Unlisted ->
+          Ok(named(row) <> "the plans neither hold it nor list it unplanned")
+        _ -> Error(Nil)
+      }
+    }),
+  ])
 }
 
 /// The creature of the ring the sweep presses at: the creature Creature2 73492 that stands at

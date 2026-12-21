@@ -53,6 +53,16 @@ const sweep_module = "support/whole_data"
 pub fn named_data_checks() -> List(NamedCheck) {
   [
     NamedCheck(
+      path: "test/bots/spell_sweep/plan_test.gleam",
+      test_name: "every_swept_ability_is_planned_or_listed_unplanned_with_its_sentence_test",
+      reason: "reads the plan of every ability of the six classes and the list of what the plans leave out (checks the plans)",
+    ),
+    NamedCheck(
+      path: "test/bots/spell_sweep/plan_test.gleam",
+      test_name: "every_tier_two_to_nine_row_of_a_swept_ability_is_planned_or_listed_unplanned_test",
+      reason: "reads every tier 2 to 9 row of every ability of the six classes against the tier plans (checks the plans)",
+    ),
+    NamedCheck(
       path: "test/character/ability/limited_action_set_test.gleam",
       test_name: "every_ability_the_book_offers_has_tier_data_for_every_class_and_faction_at_level_50_test",
       reason: "reads the tier data of every ability the book offers to each class and faction at level 50 (checks the tables)",

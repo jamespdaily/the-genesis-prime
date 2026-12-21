@@ -128,9 +128,11 @@ fn swept(abilities abilities: List(Expected)) -> #(List(Frame), Int) {
         creature: creature_unit,
         read: confirming(peer:),
         advance: fn(_) { Nil },
+        crashes: fn() { [] },
       ),
       have: <<>>,
       abilities:,
+      passes: [],
     )
   #(
     tutorial_bot_support.all_sent(peer:),

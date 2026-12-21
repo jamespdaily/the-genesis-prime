@@ -297,3 +297,34 @@ pub fn a_caster_line_falling_from_effect_or_cast_to_no_target_fails_the_gate_tes
     }
   })
 }
+
+/// A line the baseline holds as `unplanned` that the run now answers is a note and no failure,
+/// because the plan now holds the spell or the server answers it; a line that was answered and is
+/// now `unplanned` fails, because a spell a player had is gone from the plans. Each is judged on
+/// one spell.
+pub fn a_baseline_unplanned_line_that_becomes_planned_is_a_note_and_the_reverse_fails_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let planned_now = one_spell_changes(was: "unplanned", now: "refused 51")
+  assert planned_now.failures == []
+    as "an unplanned spell that is now planned and refused 51 does not fail"
+  let assert [note] = planned_now.notes
+    as "it is one note that says to re-baseline"
+  assert string_has(note, "3000") && string_has(note, "refused 51")
+    as "the note names the spell and the new word"
+  let cast_now = one_spell_changes(was: "unplanned", now: "cast")
+  assert cast_now.failures == [] && list.length(cast_now.notes) == 1
+    as "an unplanned spell that now casts is a note"
+  let lost = one_spell_changes(was: "cast", now: "unplanned")
+  let assert [failure] = lost.failures
+    as "a spell that cast and is now unplanned is one failure"
+  assert string_has(failure, "3000")
+    && string_has(failure, "cast")
+    && string_has(failure, "unplanned")
+    as "the message names the spell and both words"
+  let refused_lost = one_spell_changes(was: "refused 51", now: "unplanned")
+  assert list.length(refused_lost.failures) == 1
+    as "a refused spell that is now unplanned fails too, because the baseline's refusal was a planned one"
+  let same = one_spell_changes(was: "unplanned", now: "unplanned")
+  assert same == sweep_gate.Verdict(failures: [], notes: [])
+    as "an unplanned spell that stays unplanned is nothing to say"
+}

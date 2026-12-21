@@ -68,6 +68,11 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
   })
 }
 
+/// The word of a row the plans leave out whose press the server refuses as an unknown spell
+/// (4), or that a held tier plays another tier for: the baseline holds the row and the plans'
+/// choice not to build it.
+pub const unplanned_word = "unplanned"
+
 /// How far a result word goes: a refusal, no answer or a spell not pressed is 0, a press that
 /// found no target 1, a cast or an effect 2.
 pub fn rank(result result: String) -> Int {
