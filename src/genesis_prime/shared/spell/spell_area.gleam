@@ -32,7 +32,10 @@
 ////   (Spell4ValidTargets.targetBitmask, `FillSpellAoeConstraints` 0x1405698c0).
 //// - One anchor for the spell (`anchor_of`): the caster (`targetTypeFlags` 1), the cast's
 ////   target (0 or 2, `0x140546e60.placement_branches`) or the held position (8,
-////   `0x14053a210.held_position`); rows placed apart are refused (`PlacedApart`).
+////   `0x14053a210.held_position`); rows placed apart are refused (`PlacedApart`). A row on the
+////   caster beside one on the cast's target, placed alike, is one centre only when the caster is
+////   the cast's primary target (`caster_and_target_started`); started on another unit, it is
+////   refused (`PlacedApart`).
 //// - The primary target follows from how the spell is started (`spell_plan.Start`).
 //// - A creature's go strikes with the hit rows the client is drawing at the go's time
 ////   (`hit_shapes_by_go`, genesis_prime/shared/spell/telegraph_window).
@@ -490,7 +493,11 @@ pub fn build(tables tables: table_store.Tables) -> Result(Areas, AreaError) {
       Ok(area) -> Ok(area)
       Error(Nil) -> area_of(tables:, effects:, links:, spell:)
     })
-    use Nil <- result.map(start_checked(area:, start:))
+    use Nil <- result.map(start_checked(
+      area:,
+      start:,
+      apart: caster_and_target_rows(tables:, links:, id:),
+    ))
     dict.insert(areas, id, area)
   })
 }
@@ -506,7 +513,12 @@ pub fn checker(tables tables: table_store.Tables) -> spell_plan.Checker {
     let id = spell.spell4_id.value
     area_of(tables:, effects:, links:, spell:)
     |> result.try(fn(area) {
-      start_checked(area:, start:) |> result.replace(area)
+      start_checked(
+        area:,
+        start:,
+        apart: caster_and_target_rows(tables:, links:, id:),
+      )
+      |> result.replace(area)
     })
     |> result.try(fn(_) {
       case until_removed_damage_row_of(tables:, effects:, id:) {
@@ -557,12 +569,72 @@ fn spells_of_tree(spell: Spell) -> List(#(Spell, Start)) {
   spell_plan.tree_started(spell:, started: fn(_) { True })
 }
 
+/// The first hit row on the caster and the first on the cast's target of a player's spell
+/// that has both, `None` for any other. The two read one centre only when the cast's primary
+/// target is the caster (`caster_and_target_started`).
+fn caster_and_target_rows(
+  tables tables: table_store.Tables,
+  links links: Dict(Int, List(spell4_telegraph.Spell4Telegraph)),
+  id id: Int,
+) -> Option(#(Int, Int)) {
+  let roles =
+    hit_rows_of(tables:, links:, id:)
+    |> list.filter_map(fn(row) {
+      role_of(target_type_flags: row.target_type_flags, reading: PlayerReading)
+      |> result.map(fn(role) { #(row.id, role) })
+    })
+  case
+    list.find(roles, fn(found) { found.1 == OnTheCaster }),
+    list.find(roles, fn(found) { found.1 == OnTheTarget })
+  {
+    Ok(#(on_caster, _)), Ok(#(on_target, _)) -> Some(#(on_caster, on_target))
+    _, _ -> None
+  }
+}
+
+/// Whether a spell whose hit rows are on both the caster and the cast's target is started
+/// with the caster as its primary target, where the two are one place: a press of a spell that
+/// is cast at the caster (`target_mechanic.takes_caster`), a Proxy on the caster, or a proc
+/// aimed at its holder. Started on another unit, the rows are placed apart and no one centre
+/// serves them (`PlacedApart`); a press of a spell that can name another unit is not settled
+/// (`TargetingNotBuilt`). A spell with rows on one of them only is not read here.
+fn caster_and_target_started(
+  area area: SpellArea,
+  start start: Start,
+  apart apart: Option(#(Int, Int)),
+) -> Result(Nil, AreaError) {
+  case apart {
+    None -> Ok(Nil)
+    Some(#(on_caster, on_target)) ->
+      case start {
+        spell_plan.Pressed -> {
+          let kind = area.spell.targeting.kind
+          case target_mechanic.takes_caster(kind) {
+            True -> Ok(Nil)
+            False ->
+              Error(TargetingNotBuilt(spell4_id: area.spell4_id.value, kind:))
+          }
+        }
+        spell_plan.Proxied(target: spell_plan.OnCaster)
+        | spell_plan.FromProc(aim: spell_plan.AtHolder) -> Ok(Nil)
+        spell_plan.Proxied(..) | spell_plan.FromProc(..) ->
+          Error(PlacedApart(
+            spell4_id: area.spell4_id.value,
+            telegraph_id: on_caster,
+            other_telegraph_id: on_target,
+          ))
+      }
+  }
+}
+
 /// Whether a spell with an area row, started as `start`, strikes where its hit is drawn
 /// (`start_placed`) and, pressed, is cast at what its hit row is placed on (`targeting_given`).
 fn start_checked(
   area area: SpellArea,
   start start: Start,
+  apart apart: Option(#(Int, Int)),
 ) -> Result(Nil, AreaError) {
+  use Nil <- result.try(caster_and_target_started(area:, start:, apart:))
   case area.row {
     None -> Ok(Nil)
     Some(row) ->
@@ -1137,7 +1209,17 @@ fn anchor_of(
           #(row, found)
         }),
       )
-      case list.find(others, fn(other) { other.1 != anchor }) {
+      case
+        list.find(others, fn(other) {
+          !same_centre(
+            reading:,
+            first:,
+            anchor:,
+            other: other.0,
+            found: other.1,
+          )
+        })
+      {
         Ok(#(other, _)) ->
           Error(PlacedApart(
             spell4_id: id,
@@ -1147,6 +1229,30 @@ fn anchor_of(
         Error(Nil) -> Ok(anchor)
       }
     }
+  }
+}
+
+/// Whether a row's anchor centres the hit where the spell's anchor does. A player's row on the
+/// caster and one on the cast's target that are placed alike (both following their unit, or both
+/// fixed where the cast began) centre alike when the cast's primary target is the caster, which
+/// `caster_and_target_started` demands of every start of the spell. Only rows with the same
+/// `telegraphDamageFlags` are read so: the placing bits are the ones the build reads, and a
+/// difference in the others is a drawing the build has not read (a guess that they change no
+/// centre). A creature's rows must give the same anchor.
+fn same_centre(
+  reading reading: Reading,
+  first first: telegraph_damage.TelegraphDamage,
+  anchor anchor: Anchor,
+  other other: telegraph_damage.TelegraphDamage,
+  found found: Anchor,
+) -> Bool {
+  case reading, anchor, found {
+    PlayerReading, FollowsCaster, FollowsTarget
+    | PlayerReading, FollowsTarget, FollowsCaster
+    | PlayerReading, FixedAtCaster, FixedAtTarget
+    | PlayerReading, FixedAtTarget, FixedAtCaster
+    -> first.telegraph_damage_flags == other.telegraph_damage_flags
+    _, _, _ -> anchor == found
   }
 }
 
