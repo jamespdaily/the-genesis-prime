@@ -1388,6 +1388,88 @@ pub fn damage_row_of(
   }
 }
 
+/// The rows of the spell's phase that give a unit past the caster a node, whatever the
+/// spell's stack group: a lasting row, a change of the struck units or a crowd-control state
+/// with a life, aimed past the caster.
+pub fn stack_nodes(
+  spell spell: SpellArea,
+  phase phase: Int,
+  spent spent: Option(Int),
+) -> List(StackNode) {
+  let controls =
+    spell_plan.controls_in_phase(spell: spell.spell, phase:, spent:)
+  list.flatten([
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent:,
+        as_kind: spell_plan.as_lasting,
+      ),
+      fn(row) {
+        case
+          lasting.has_life(row: row.row)
+          && spell_plan.reaches_past_caster(aim: row.aim)
+        {
+          True ->
+            Ok(StackNode(
+              effect_id: row.effect_id.value,
+              aim: row.aim,
+              row: row.row,
+            ))
+          False -> Error(Nil)
+        }
+      },
+    ),
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent:,
+        as_kind: spell_plan.as_modifier,
+      ),
+      fn(modifier) {
+        // Only a change of the units the strike hit (`StruckChange`) names creatures; an
+        // absorb, a look or a change of the caster's own properties is read by the cast.
+        case modifier.change {
+          spell_plan.StruckChange(aim:, ..) ->
+            case
+              lasting.has_life(row: modifier.row)
+              && spell_plan.reaches_past_caster(aim:)
+            {
+              True ->
+                Ok(StackNode(
+                  effect_id: modifier.effect_id.value,
+                  aim:,
+                  row: modifier.row,
+                ))
+              False -> Error(Nil)
+            }
+          spell_plan.PropertyChange(..)
+          | spell_plan.LookChange(..)
+          | spell_plan.AbsorbChange(..) -> Error(Nil)
+        }
+      },
+    ),
+    list.filter_map(controls, fn(control) {
+      let row =
+        lasting.LastingRow(
+          delay_ms: control.row.delay_ms,
+          lasts: control.row.lasts,
+        )
+      case lasting.has_life(row:) {
+        True ->
+          Ok(StackNode(
+            effect_id: control.effect_id.value,
+            aim: control.aim,
+            row:,
+          ))
+        False -> Error(Nil)
+      }
+    }),
+  ])
+}
+
 /// What the spell's phase strikes with the effects a cast that spent `spent` points
 /// chooses (genesis_prime/shared/spell/spend `applies`); the flags are worked out from the
 /// effects, crowd-control states, property changes, throws, despawns and unit states of
@@ -1481,80 +1563,10 @@ fn phase_of(
       as_kind: spell_plan.as_proxy,
     )
   // A cast of a spell in no stack group is never counted by a creature, so its rows are no
-  // stack node.
+  // stack node (`stack_nodes` finds none of them in the client's tables).
   let nodes = case spell.spell.stack.group_id {
     0 -> []
-    _ ->
-      list.flatten([
-        list.filter_map(
-          spell_plan.in_phase(
-            spell: spell.spell,
-            phase:,
-            spent:,
-            as_kind: spell_plan.as_lasting,
-          ),
-          fn(row) {
-            case
-              lasting.has_life(row: row.row)
-              && spell_plan.reaches_past_caster(aim: row.aim)
-            {
-              True ->
-                Ok(StackNode(
-                  effect_id: row.effect_id.value,
-                  aim: row.aim,
-                  row: row.row,
-                ))
-              False -> Error(Nil)
-            }
-          },
-        ),
-        list.filter_map(
-          spell_plan.in_phase(
-            spell: spell.spell,
-            phase:,
-            spent:,
-            as_kind: spell_plan.as_modifier,
-          ),
-          fn(modifier) {
-            // Only a change of the units the strike hit (`StruckChange`) names creatures; an
-            // absorb, a look or a change of the caster's own properties is read by the cast.
-            case modifier.change {
-              spell_plan.StruckChange(aim:, ..) ->
-                case
-                  lasting.has_life(row: modifier.row)
-                  && spell_plan.reaches_past_caster(aim:)
-                {
-                  True ->
-                    Ok(StackNode(
-                      effect_id: modifier.effect_id.value,
-                      aim:,
-                      row: modifier.row,
-                    ))
-                  False -> Error(Nil)
-                }
-              spell_plan.PropertyChange(..)
-              | spell_plan.LookChange(..)
-              | spell_plan.AbsorbChange(..) -> Error(Nil)
-            }
-          },
-        ),
-        list.filter_map(controls, fn(control) {
-          let row =
-            lasting.LastingRow(
-              delay_ms: control.row.delay_ms,
-              lasts: control.row.lasts,
-            )
-          case lasting.has_life(row:) {
-            True ->
-              Ok(StackNode(
-                effect_id: control.effect_id.value,
-                aim: control.aim,
-                row:,
-              ))
-            False -> Error(Nil)
-          }
-        }),
-      ])
+    _ -> stack_nodes(spell:, phase:, spent:)
   }
   let strikes_without_changes_or_nodes = fn(reaches: fn(Aim) -> Bool) {
     list.any(firing, fn(effect) { reaches(effect.aim) })

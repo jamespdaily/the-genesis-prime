@@ -3910,3 +3910,34 @@ pub fn every_spell_a_tier_plan_starts_has_an_area_entry_test() -> Nil {
     })
   })
 }
+
+/// A cast of a spell in no stack group is never counted by a creature, so `phase` gives it no
+/// node (`spell_area` `phase_of`) and nothing keeps a creature to one cast of it per caster.
+/// That costs nothing while no spell of the client's tables that is in no group (Spell4
+/// stack group 0) holds a row that would be a node in a group: a lasting row, a change of the
+/// struck units or a crowd-control state with a life, aimed past the caster. A change in the
+/// client's data that gives one such a row fails here. The spells that are in a group give
+/// nodes (the control that the rows are read at all).
+pub fn no_spell_in_no_stack_group_holds_a_row_that_would_be_a_stack_node_in_the_clients_tables_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let areas = dict.values(spell_area.areas(tables: client_tables.shared()))
+  let with_nodes = fn(found: spell_area.SpellArea) {
+    list.any(
+      spell_plan.go_numbers(go_count: spell_area.phase_count(spell: found)),
+      fn(phase) {
+        spell_area.stack_nodes(spell: found, phase:, spent: None) != []
+      },
+    )
+  }
+  let #(grouped, ungrouped) =
+    list.partition(areas, fn(found) { found.spell.stack.group_id != 0 })
+  assert ungrouped != [] as "the client's tables hold spells in no stack group"
+  assert list.filter(ungrouped, with_nodes)
+    |> list.map(fn(found) { found.spell4_id.value })
+    == []
+    as "Spell4 stack group 0: no row of such a spell would be a node"
+  assert list.any(grouped, with_nodes)
+    as "the spells in a stack group do hold node rows, so the rows are read"
+}
