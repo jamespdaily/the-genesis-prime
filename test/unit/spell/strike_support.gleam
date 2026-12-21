@@ -19,6 +19,7 @@ import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown.{ShownCreature}
 import genesis_prime/unit/spell/strike.{type Attacker, Attacker}
+import gleam/bit_array
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option}
@@ -27,10 +28,13 @@ import support/attacker_support
 import support/place_support
 import support/properties_support
 
+/// The unit id of the caster of `attacker`.
+pub const caster_unit_id = 7
+
 /// Player 7 on connection 2, a level 1 Exile at the origin of world 3460.
 pub fn attacker() -> Attacker {
   Attacker(
-    unit_id: 7,
+    unit_id: caster_unit_id,
     address: map_support.address(number: 2),
     pose: Pose(at: Point(x: 0.0, z: 0.0), yaw: 0.0),
     place: place_support.at(
@@ -62,6 +66,30 @@ pub fn heal_strike(
   outgoing outgoing: Float,
   heals heals: List(#(effect_kind.Vital, Int)),
 ) -> strike_tell.PlayerStrike {
+  heal_strike_of_rows(
+    from:,
+    cast_id:,
+    unit_id:,
+    outgoing:,
+    heals: list.index_map(heals, fn(heal, index) {
+      strike_tell.HealTell(
+        effect_id: Spell4EffectsId(62_019 + index),
+        vital: heal.0,
+        amount: heal.1,
+        critical: False,
+      )
+    }),
+  )
+}
+
+/// The same strike with the heal rows `heals` as they are, each its own id and critical.
+pub fn heal_strike_of_rows(
+  from from: UnitAddress,
+  cast_id cast_id: Int,
+  unit_id unit_id: Int,
+  outgoing outgoing: Float,
+  heals heals: List(strike_tell.HealTell),
+) -> strike_tell.PlayerStrike {
   strike_tell.PlayerStrike(
     key: strike_tell.Key(
       cast_id:,
@@ -70,13 +98,34 @@ pub fn heal_strike(
     ),
     from:,
     outgoing:,
-    heals: list.index_map(heals, fn(heal, index) {
-      strike_tell.HealTell(
-        effect_id: Spell4EffectsId(62_019 + index),
-        vital: heal.0,
-        amount: heal.1,
-      )
-    }),
+    heals:,
+  )
+}
+
+/// The word of a roll that is below no chance: 2^32 - 1, a roll of 0.9999999998.
+pub const missing_word = 0xFFFFFFFF
+
+/// The seed a go of `selection` by the caster `attacker` takes (`strike.entropy_needed`):
+/// zeros for the strike rolls, the gates' and the throws' bytes, and `missing_word` for each
+/// word of the heal rows told to players, so no told heal is critical.
+pub fn seed_for(selection selection: strike.Selection) -> BitArray {
+  with_heal_words(seed: <<>>, selection:)
+}
+
+/// `seed`, the bytes before the heal words, padded with zeros up to the first heal word and
+/// followed by `missing_word` for each word of the heal rows told to players, so no told
+/// heal is critical.
+pub fn with_heal_words(
+  seed seed: BitArray,
+  selection selection: strike.Selection,
+) -> BitArray {
+  let total = strike.entropy_needed(selection:, caster: caster_unit_id)
+  let heals = strike.heal_roll_bytes_needed(selection:, caster: caster_unit_id)
+  let padding = { total - heals } * 8 - bit_array.bit_size(seed)
+  list.fold(
+    list.repeat(Nil, heals / 4),
+    <<seed:bits, 0:size(padding)>>,
+    fn(seed, _) { <<seed:bits, missing_word:size(32)>> },
   )
 }
 

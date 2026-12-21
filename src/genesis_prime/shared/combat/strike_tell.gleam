@@ -273,16 +273,32 @@ pub type Answered {
 }
 
 /// One heal row a caster tells another player: the row's Spell4Effects id, the vital it
-/// heals and the formula's amount from the caster's stats, before any multiplier.
+/// heals, whether the caster's critical roll made it a critical heal, and the amount: the
+/// formula's amount from the caster's stats, times the caster's critical severity when
+/// `critical`, before the outgoing and incoming multipliers and the split of the vitals
+/// (a marked guess shared with the caster's own heals, `hit.heal_rolled`).
 pub type HealTell {
-  HealTell(effect_id: Spell4EffectsId, vital: effect_kind.Vital, amount: Int)
+  HealTell(
+    effect_id: Spell4EffectsId,
+    vital: effect_kind.Vital,
+    amount: Int,
+    critical: Bool,
+  )
 }
 
 /// What a caster's connection tells the connection of another player its cast heals:
 /// the strike's key and the caster's unit, which the answer is
 /// told to, the caster's HealingMultiplierOutgoing (162) and the heal rows that passed
-/// the caster's gates, in the plan's rank order. It carries heals only, so no blow, state
-/// or gate can reach a player.
+/// the caster's gates, in the plan's rank order, each already rolled for a critical. It
+/// carries heals only, so no blow, state or gate can reach a player.
+///
+/// The sequence of a told heal is drawn in the module diagram of `unit/spell/strike`.
+///
+/// No deadline is added: the caster's round closes 1000 ms after the strike
+/// (`deadline_ms`) and drops a late answer. A player that is dead answers `PlayerDead`,
+/// and its place is left out of the go. A player that never answers is left out when the
+/// round closes. A `PlayerStrike` that arrives after the round closed is still applied by
+/// T; its answer is dropped, and the caster's roll is already spent.
 pub type PlayerStrike {
   PlayerStrike(
     key: Key,
@@ -301,13 +317,15 @@ pub type PlayerEvent {
   PlayerEvent(unit_id: Int, events: List(proc_event.Event))
 }
 
-/// One heal row as the healed player applied it: the row, the vital and the split of the
-/// amount the player's own multipliers and room gave.
+/// One heal row as the healed player applied it: the row, the vital, the split of the
+/// amount the player's own multipliers and room gave, and whether the row told was
+/// critical (copied from the `HealTell`, never rolled by the player).
 pub type HealLanded {
   HealLanded(
     effect_id: Spell4EffectsId,
     vital: effect_kind.Vital,
     split: heal_parts.Split,
+    critical: Bool,
   )
 }
 

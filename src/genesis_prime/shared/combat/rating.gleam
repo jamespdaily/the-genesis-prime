@@ -214,7 +214,10 @@ pub type Critical {
   Critical(chance: Float, severity: Float)
 }
 
-/// The chance and the severity of a unit of `level` that holds `properties`.
+/// The chance and the severity of a unit of `level` that holds `properties`: the chance
+/// from the crit chance rating (text 449461, GameFormula 1231, UnitProperty2 102 base and 34
+/// rating) and the severity from the severity rating (text 449466, GameFormula 1232,
+/// UnitProperty2 127 base and 47 rating).
 pub fn critical_of(
   formulas formulas: Formulas,
   level level: Int,
