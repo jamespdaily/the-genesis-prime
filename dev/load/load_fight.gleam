@@ -820,6 +820,7 @@ fn strike_fighters(
     let next = made + 1
     let stun =
       strike_tell.ControlTell(
+        keeps_full_length: False,
         effect_id: 83_827,
         instance_id: crowd_control.instance_id(caster_unit_id: id, count: next),
         row: crowd_control.Row(

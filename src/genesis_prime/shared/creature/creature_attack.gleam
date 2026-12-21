@@ -573,6 +573,10 @@ fn state_carried(
       Ok(
         Some(creature_combat.GoState(
           effect_id: effect.id,
+          keeps_full_length: spell_effect.has_flag(
+            flags: effect.data_bits02,
+            bit: 2,
+          ),
           row: crowd_control.Row(
             state: crowd_control_state.from_value(state),
             delay_ms: 0,

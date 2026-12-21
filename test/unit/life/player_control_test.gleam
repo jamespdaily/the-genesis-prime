@@ -41,6 +41,7 @@ const cast_id = 2_147_500_100
 
 fn stun_tell(duration_ms: Int) -> ControlTell {
   ControlTell(
+    keeps_full_length: False,
     effect_id: 138_106,
     instance_id: stun_id,
     row: Row(
@@ -55,6 +56,7 @@ fn stun_tell(duration_ms: Int) -> ControlTell {
 
 fn knockdown_tell() -> ControlTell {
   ControlTell(
+    keeps_full_length: False,
     effect_id: 164_624,
     instance_id: knockdown_id,
     row: Row(
@@ -190,6 +192,20 @@ pub fn a_states_length_is_scaled_by_the_players_level_resilience_and_duration_mo
       == [lasts.EndsAtMs(ms: 10_000 + length_ms)]
       as "level, resilience, modifier and durationTime give this length"
   })
+  // A row whose dataBits02 has flag 2 keeps its full 4,500 ms under 1,000 CC Resilience, which
+  // scales the same row without the flag to 2,700 ms.
+  let resilient =
+    properties_support.listing(level: 1, listed: [#(64, 1000.0), #(165, 1.0)])
+  let landed =
+    player_control.proposed(
+      told: [ControlTell(..stun_tell(4500), keeps_full_length: True)],
+      properties: resilient,
+      level: 1,
+      now_ms: 10_000,
+    )
+  assert list.map(landed, fn(one: ControlLanded) { one.ends_at_ms })
+    == [lasts.EndsAtMs(ms: 14_500)]
+    as "flag 2 of dataBits02 keeps the full durationTime whatever the resilience"
 }
 
 pub fn a_player_that_dies_holding_a_state_clears_it_with_no_0x880_test() -> Nil {

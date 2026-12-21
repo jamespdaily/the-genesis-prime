@@ -5737,6 +5737,7 @@ fn thrown_chasing(
 /// flags 1, height 2.0. The reference unit is 5 behind the creature along x.
 fn knockback_state(instance_id instance_id: Int) -> strike_tell.ControlTell {
   strike_tell.ControlTell(
+    keeps_full_length: False,
     effect_id: 56_250,
     instance_id:,
     row: crowd_control.Row(
@@ -12259,6 +12260,7 @@ pub fn the_create_the_home_and_the_respawn_of_a_grounded_row_share_one_height_te
 
 fn stun_row() -> creature_combat.GoState {
   creature_combat.GoState(
+    keeps_full_length: False,
     effect_id: 138_106,
     row: crowd_control.Row(
       state: crowd_control_state.Stun,
@@ -12271,6 +12273,7 @@ fn stun_row() -> creature_combat.GoState {
 
 fn knockdown_row() -> creature_combat.GoState {
   creature_combat.GoState(
+    keeps_full_length: False,
     effect_id: 164_624,
     row: crowd_control.Row(
       state: crowd_control_state.Knockdown,
@@ -12449,6 +12452,7 @@ pub fn a_control_tell_carries_the_row_state_flags_duration_and_armor_removed_tes
   assert told
     == [
       strike_tell.ControlTell(
+        keeps_full_length: False,
         effect_id: 138_106,
         instance_id: first_id,
         row: crowd_control.Row(
@@ -12460,6 +12464,7 @@ pub fn a_control_tell_carries_the_row_state_flags_duration_and_armor_removed_tes
         throw: None,
       ),
       strike_tell.ControlTell(
+        keeps_full_length: False,
         effect_id: 164_624,
         instance_id: second_id,
         row: crowd_control.Row(

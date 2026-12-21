@@ -43,9 +43,9 @@
 ////   death and a leave, writes the 0x880 of the one control.
 //// - **The length** is the row's durationTime scaled by the player's level, its CC Resilience
 ////   (property 64) and its CC Duration Modifier (property 165) (`CCStateSetEffectLifetime`).
-////   The client gives a row whose dataBits02 has flag 2 its full length; the tell carries no
-////   such flag and no loaded special has one, so a row with it would be scaled here (a gap
-////   the coverage measure lists). The server sends no 0xC4, so the client shows no breakout
+////   A row whose dataBits02 has flag 2 keeps its full durationTime on the client, so the tell
+////   carries that flag (`keeps_full_length`) and the length is not scaled. The server sends no
+////   0xC4, so the client shows no breakout
 ////   window and a stun lasts its full time; the breakout rule is not in the client
 ////   (`opcode.0xc4`), and the coverage measure lists it as a gap.
 //// - **A Snare** is held and shown like any state; the server applies no slow to the player's
@@ -161,8 +161,13 @@ pub fn proposed(
   level level: Int,
   now_ms now_ms: Int,
 ) -> List(ControlLanded) {
-  let factor = length_factor(properties:, level:)
+  let scaled = length_factor(properties:, level:)
   list.map(told, fn(control) {
+    // A row whose dataBits02 has flag 2 keeps its full durationTime on the client.
+    let factor = case control.keeps_full_length {
+      True -> 1.0
+      False -> scaled
+    }
     let ends_at_ms = case control.row.lasts {
       lasts.UntilRemoved -> lasts.EndsUntilRemoved
       lasts.For(duration_ms:) ->

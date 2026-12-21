@@ -1111,6 +1111,7 @@ pub fn a_special_with_a_timed_state_row_aimed_at_a_foe_loads_with_its_state_on_t
   assert strike.states
     == [
       creature_combat.GoState(
+        keeps_full_length: False,
         effect_id: 183_539,
         row: crowd_control.Row(
           state: crowd_control_state.Stun,
@@ -1154,6 +1155,30 @@ pub fn a_special_whose_only_strike_row_is_a_state_still_has_a_strike_go_test() -
     )
     == []
     as "the load takes a special whose only strike row is a state: the damage-and-delay-only check does not refuse it"
+}
+
+pub fn a_state_row_whose_data_bits_02_has_flag_2_is_told_as_keeping_its_full_length_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let edits =
+    list.map(damage_row_made_a_knockdown(), fn(edit) {
+      let #(table, id, cells) = edit
+      #(table, id, [
+        #("dataBits02", Integer(2)),
+        ..list.filter(cells, fn(cell) { cell.0 != "dataBits02" })
+      ])
+    })
+  use tables <- fixture_tables.changes(edits:)
+  let flags =
+    strikes_of(
+      tables: character_tables.content_over(tables),
+      creature_id: 17_079,
+      spell4_id: 52_150,
+    )
+    |> list.filter_map(fn(strike) { option.to_result(strike, Nil) })
+    |> list.flat_map(fn(strike) { strike.states })
+    |> list.map(fn(state) { state.keeps_full_length })
+  assert flags != [] && list.all(flags, fn(flag) { flag })
+    as "each state row of the changed spell names the flag, which the client reads as the full durationTime (CCStateSetEffectLifetime)"
 }
 
 pub fn a_go_with_states_and_no_damage_row_still_strikes_test() -> Nil {
