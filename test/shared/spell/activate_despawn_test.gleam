@@ -3,12 +3,14 @@
 //// a row with a column no code of the client reads is left out with that column named.
 //// Expected values come from the client's Spell4Effects table.
 
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/activate.{
   type Planned, type UsedUnitDespawn, Planned, UsedUnitDespawn,
 }
 import genesis_prime/shared/spell/spell_plan
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/result
@@ -17,6 +19,7 @@ import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
+import tools/coverage/effect_row
 import tools/owned_test
 import unitest
 
@@ -198,4 +201,103 @@ pub fn no_caster_only_despawn_row_sits_in_an_activate_set_test() -> Nil {
     })
   assert list.length(read) == 218 && list.length(left_out) == 3
     as "and the 221 rows past the caster are 218 read and 3 left out for a dataBits column"
+}
+
+pub fn a_despawn_row_of_a_spell_only_an_item_casts_with_no_activate_row_is_left_out_with_its_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 24501 is an item's spell (ItemSpecial.spell4IdOnActivate) that holds Spell4Effects
+  // 89875, a DespawnUnit row of targetFlags 2 and delayTime 6000, and a QuestAdvanceObjective
+  // row, with no Activate row; no Creature2 activate column names it. An item's cast of a
+  // spell with no Activate row is no use of its target (`cast.makes_a_use`), so the cast
+  // tells no removal of it, and the plan leaves the row out with that reason.
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let named_by_a_creature =
+    list.any(creature2.all(tables), fn(row) {
+      list.any(activate.creature_of(row:).columns, fn(column) {
+        column.spell4_id == 24_501
+      })
+    })
+  assert !named_by_a_creature
+    as "no Creature2 activate column names Spell4 24501"
+  let assert Ok(Planned(effects:, despawns:, dropped:, ..)) =
+    activate.planned_of(
+      activations: activate.activations(tables:),
+      spell4_id: 24_501,
+    )
+    as "Spell4 24501 is planned"
+  assert effects == [] as "the spell holds no Activate row"
+  assert despawns == [] as "no removal is read from it"
+  let assert [left_out] = dropped.despawns
+    as "its despawn row is left out, once"
+  assert left_out.effect_id == Spell4EffectsId(89_875)
+  assert string.contains(left_out.why, "item")
+    && string.contains(left_out.why, "no use")
+    as "the reason says an item's cast of the spell is no use of a creature"
+}
+
+pub fn every_despawn_row_the_activate_cast_reads_sits_in_a_spell_with_an_activate_row_or_one_a_creature_names_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let activations = activate.activations(tables:)
+  let named =
+    list.flat_map(creature2.all(tables), fn(row) {
+      list.map(activate.creature_of(row:).columns, fn(column) {
+        column.spell4_id
+      })
+    })
+    |> set.from_list
+  let strays =
+    list.filter_map(
+      set.to_list(activate.activated_spell_ids(
+        tables:,
+        sources: spell_plan.sources_of(tables:),
+      )),
+      fn(spell4_id) {
+        case activate.planned_of(activations:, spell4_id:) {
+          Ok(Planned(effects: [], despawns: [_, ..], ..)) ->
+            case set.contains(named, spell4_id) {
+              True -> Error(Nil)
+              False -> Ok(spell4_id)
+            }
+          _ -> Error(Nil)
+        }
+      },
+    )
+  assert strays == []
+    as "a spell only an item casts, with no Activate row, reads no removal: the item's cast is no use of a unit"
+}
+
+pub fn a_despawn_row_in_a_spell_the_activate_cast_cannot_plan_is_counted_unread_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  let activated = activate.activated_spell_ids(tables:, sources:)
+  let activations = activate.activations(tables:)
+  let in_sets =
+    list.filter(spell4_effects.all(tables), fn(row) {
+      row.effect_type == 97
+      && activate.drops_despawn(effect: row)
+      && result.is_ok(activate.despawn_reading(effect: row))
+      && !spell_plan.is_child(sources:, spell4_id: row.spell_id)
+      && set.contains(activated, row.spell_id)
+    })
+  let #(plannable, refused) =
+    list.partition(in_sets, fn(row) {
+      case activate.planned_of(activations:, spell4_id: row.spell_id) {
+        Ok(Planned(despawns:, ..)) ->
+          list.any(despawns, fn(read) { read.effect_id.value == row.id })
+        _ -> False
+      }
+    })
+  assert list.length(refused) == 22
+    as "table_rows -- Spell4Effects effectType=97: 22 of the 214 rows that despawn_reading accepts, in a spell the activate cast names and no Proxy or Proc names as its child, sit in a spell the plan refuses (21) or reads no removal from (1, Spell4Effects 89875)"
+  assert list.length(plannable) == 192 as "the 192 left can reach a go"
+  assert effect_row.unread_by_type(tables:, effects: refused)
+    == dict.from_list([#(97, 22)])
+    as "none of the 22 is counted read"
 }
