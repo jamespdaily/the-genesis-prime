@@ -293,18 +293,30 @@ pub fn read_connections(
   connections: List(#(String, Recording)),
   decode_server decode_server: fn(Int) -> Bool,
 ) -> #(List(List(Opened)), List(String)) {
+  let #(named, problems) = read_named_connections(connections, decode_server:)
+  #(list.map(named, fn(connection) { connection.1 }), problems)
+}
+
+/// `read_connections` with each connection's messages after its file's name.
+pub fn read_named_connections(
+  connections: List(#(String, Recording)),
+  decode_server decode_server: fn(Int) -> Bool,
+) -> #(List(#(String, List(Opened))), List(String)) {
   let exchanges =
     list.filter_map(connections, fn(connection) {
       let #(name, recording) = connection
       case recording.header.rule == sts_connection.rule_name {
         True -> Error(Nil)
         False ->
-          Ok(recorded_message.exchange(name:, recording:, decode_server:))
+          Ok(#(
+            name,
+            recorded_message.exchange(name:, recording:, decode_server:),
+          ))
       }
     })
   let stopped =
     list.filter_map(exchanges, fn(exchange) {
-      case exchange.stopped {
+      case { exchange.1 }.stopped {
         Some(recorded_message.NotRead(connection:, line:, problem:)) ->
           Ok(
             connection
@@ -325,7 +337,7 @@ pub fn read_connections(
       }
     })
   #(
-    list.map(exchanges, fn(exchange) { exchange.opened }),
+    list.map(exchanges, fn(exchange) { #(exchange.0, { exchange.1 }.opened) }),
     list.append(stopped, unfinished),
   )
 }

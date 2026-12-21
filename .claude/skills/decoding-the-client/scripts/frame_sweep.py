@@ -85,31 +85,120 @@ class NotAFrame(ValueError):
 
 
 def parse_frame(text: str) -> Frame:
-    raise NotImplementedError("the stub: parse_frame")
+    columns = text.rstrip("\r\n").split("\t")
+    if len(columns) != 6:
+        raise NotAFrame("expected 6 tab-separated columns (folder, file, line, depth, id, body hex), got %d" % len(columns))
+    folder, file, line, depth, message_id, body = columns
+    try:
+        number = int(message_id, 16) if message_id.lower().startswith("0x") else int(message_id)
+        return Frame(folder, file, int(line), int(depth), number, bytes.fromhex(body))
+    except ValueError as error:
+        raise NotAFrame("%s: %s" % (text[:80], error)) from error
 
 
 def collect(frames: Iterable[Frame]) -> dict[tuple[int, bytes], Seen]:
-    raise NotImplementedError("the stub: collect")
+    """Each distinct (id, body) once, with how many frames hold it and the first of them; one pass, so what is kept grows
+    with the distinct bodies, not with the frames."""
+    seen: dict[tuple[int, bytes], Seen] = {}
+    for position, each in enumerate(frames):
+        found = seen.get((each.message_id, each.body))
+        if found is None:
+            seen[(each.message_id, each.body)] = Seen(each, position, 1)
+        else:
+            found.count += 1
+    return seen
 
 
 def verdict_of(result: dict) -> tuple[str, str]:
-    raise NotImplementedError("the stub: verdict_of")
+    """The verdict and its detail for what Oracle.check answered."""
+    kind = result["result"]
+    if kind == "REFUSED":
+        text = "; ".join(result.get("client_text") or []) or "no text"
+        return REFUSED, "%d of %d bits read; client: %s" % (result["bits_read"], result["total_bits"], text)
+    if kind == "ACCEPTED with unread bits":
+        return UNREAD, "%d of %d bits read, %d bits unread" % (result["bits_read"], result["total_bits"], result["unread_bits"])
+    if kind == "ACCEPTED whole":
+        return WHOLE, "%d of %d bits read" % (result["bits_read"], result["total_bits"])
+    if kind == "not_registered":
+        return (NETWORK_LAYER if result["id"] in NETWORK_IDS else NO_READER), result["why"]
+    if kind == "no_reader":
+        return NO_READER, result["why"]
+    if kind == "fault":
+        return NOT_JUDGED, result["why"]
+    raise ValueError("the oracle answered %r" % (kind,))
 
 
 def rows(seen: dict[tuple[int, bytes], Seen], check: Callable[[int, bytes], dict]) -> list[Row]:
-    raise NotImplementedError("the stub: rows")
+    """One judgement per distinct (id, body); one row per (id, verdict), refused first, then by id."""
+    grouped: dict[tuple[int, str], Row] = {}
+    for (message_id, body), each in seen.items():
+        verdict, detail = verdict_of(check(message_id, body))
+        row = grouped.get((message_id, verdict))
+        if row is None:
+            grouped[(message_id, verdict)] = Row(message_id, verdict, detail, each.count, each.first, each.position)
+        else:
+            row.count += each.count
+            if each.position < row.position:
+                row.detail, row.first, row.position = detail, each.first, each.position
+    return sorted(grouped.values(), key=lambda row: (ORDER.index(row.verdict), row.message_id))
 
 
 def line_of(row: Row) -> str:
-    raise NotImplementedError("the stub: line_of")
+    first = row.first
+    return "0x%04X  %s  %d frame%s  first %s %s line %d depth %d  %s" % (
+        row.message_id, row.verdict, row.count, "" if row.count == 1 else "s",
+        first.folder, first.file, first.line, first.depth, row.detail,
+    )
 
 
 def exit_code(found: list[Row]) -> int:
-    raise NotImplementedError("the stub: exit_code")
+    return 0 if all(row.verdict in CLEAN for row in found) else 1
+
+
+def lines_of(paths: list[str]) -> Iterable[str]:
+    if not paths:
+        yield from sys.stdin
+    for path in paths:
+        with open(path, encoding="utf-8") as handle:
+            yield from handle
 
 
 def main(argv: list[str]) -> int:
-    raise NotImplementedError("the stub: main")
+    started = time.monotonic()
+    exe = os.environ.get("WILDSTAR_CLIENT_EXE")
+    try:
+        import client_oracle
+        from client_pe import ClientPE
+    except ImportError as error:
+        print("frame_sweep: %s" % error, file=sys.stderr)
+        return 2
+    if client_oracle.unicorn is None or not exe:
+        print("frame_sweep: run under $GENESIS_ORACLE_PYTHON (scripts/setup/oracle_venv.sh) with WILDSTAR_CLIENT_EXE set", file=sys.stderr)
+        return 2
+    try:
+        total = 0
+
+        def frames():
+            nonlocal total
+            for number, text in enumerate(lines_of(argv[1:]), 1):
+                if text.strip():
+                    try:
+                        each = parse_frame(text)
+                    except NotAFrame as error:
+                        raise NotAFrame("input line %d: %s" % (number, error)) from error
+                    total += 1
+                    yield each
+
+        seen = collect(frames())
+        oracle = client_oracle.Oracle(ClientPE(Path(exe)))
+    except (NotAFrame, OSError, ValueError, client_oracle.Fault) as error:
+        print("frame_sweep: %s" % error, file=sys.stderr)
+        return 2
+    found = rows(seen, oracle.check)
+    for row in found:
+        print(line_of(row))
+    print("frame_sweep: %d frames, %d distinct judged, %.1f seconds" % (total, len(seen), time.monotonic() - started), file=sys.stderr)
+    return exit_code(found)
 
 
 if __name__ == "__main__":
