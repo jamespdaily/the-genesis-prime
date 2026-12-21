@@ -543,7 +543,7 @@ pub fn select(
 /// selected, one aimed at the primary target reaches it). A cast counts from the go's
 /// time: the go does not carry the cast's start, so `started_ms` is a guess that orders
 /// two casts of one go's time as the ledger orders any two. A row gated on the caster is
-/// counted here as it is not read yet. A unit no node reaches, or whose rows have no life,
+/// counted whatever the caster holds, a guess the Stacking gap of the plan lists. A unit no node reaches, or whose rows have no life,
 /// is told nothing.
 fn stacks_of(
   spell spell: spell_plan.Spell,
