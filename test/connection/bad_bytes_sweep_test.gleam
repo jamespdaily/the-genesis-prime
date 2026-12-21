@@ -201,6 +201,7 @@ pub fn a_message_before_the_hello_ends_the_login_test() -> Nil {
 
 pub fn a_frame_over_131070_bytes_is_refused_before_its_body_arrives_test() -> Nil {
   use <- owned_test.run(60_000)
+  let stages = bytes.after_the_hello()
   qcheck.run(
     config(),
     qcheck.from_generators(qcheck.bounded_int(from: 131_071, to: 0xFFFFFFFF), [
@@ -214,7 +215,7 @@ pub fn a_frame_over_131070_bytes_is_refused_before_its_body_arrives_test() -> Ni
       assert frame.take(<<length:size(32)-little, 0x0244:size(16)-little>>)
         == Error(frame.LengthOverLimit(length))
         as "and with the header read, though no body has arrived"
-      list.each(bytes.after_the_hello(), fn(placed) {
+      list.each(stages, fn(placed) {
         let #(_, step) =
           bytes.read(placed:, bytes: <<
             length:size(32)-little,
