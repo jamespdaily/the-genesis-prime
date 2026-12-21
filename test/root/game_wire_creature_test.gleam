@@ -6,12 +6,16 @@
 
 import bots/game_client
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_cc_state_applied
 import genesis_prime/data/message/unit_cc_state_ended
 import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_combat.{Combat}
@@ -28,7 +32,7 @@ import support/fixture_tables
 import support/game_connection_support
 import support/game_wire_support.{
   beast_place, new_player, new_player_at_level, read_settled, send_play,
-  start_with_creatures,
+  start_with_creatures, world_with_spawns_respawning,
 }
 import support/login_support
 import support/planted_table
@@ -335,4 +339,117 @@ fn advance_to_the_stun(
       )
     }
   }
+}
+
+// ------------------------------------------- a creature that removes itself, on the whole server
+
+/// The tables with the activate spell of the Seaspine Mollusk (Creature2 26462, Spell4 1817)
+/// holding a DespawnUnit row beside its Activate row 2821: aimed at the primary target
+/// (targetFlags 2) with delayTime 900 and no dataBits, the shape of Spell4Effects of Spell4
+/// 49908; and the creature's prerequisite of its activate spell (9358) removed, which asks
+/// for a quest's state the test does not hold. The edits stand for no client row.
+fn with_a_despawning_activate_spell(
+  body body: fn(table_store.Tables) -> Nil,
+) -> Nil {
+  let assert Ok(edited) =
+    fixture_tables.change(
+      rows: fixture_tables.rows(),
+      table: "Creature2",
+      id: 26_462,
+      with: [#("prerequisiteIdActivateSpell00", planted_table.Integer(0))],
+    )
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows: edited,
+      table: "Spell4Effects",
+      copy_of: 2821,
+      id: 99_097,
+      with: [
+        #("effectType", planted_table.Integer(97)),
+        #("delayTime", planted_table.Integer(900)),
+      ],
+    )
+  fixture_tables.on_rows(rows:, reaching: [], body:)
+}
+
+// Whole server: the press at the unit, the cast's go, the map's relay to the creature, the creature's own timer and the 0x355 the viewer's client reads need the connection, the map, the creature and the driven clock under a listener
+pub fn a_player_who_uses_a_quest_creature_whose_spell_despawns_it_sees_it_removed_after_the_delay_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- with_a_despawning_activate_spell
+  // The Mollusk stands 4 units from the player's start; its activate cast takes 2000 ms
+  // (Creature2 26462: activateSpellCastTime 2000), and the despawn row removes it 900 ms
+  // after the go (the delay counted from the go is this server's guess).
+  let mollusk =
+    creature_spawn.Spawn(
+      ..spawn_support.loaded(creature_id: 26_462, level: 1),
+      id: spawn_id.SpawnId(1),
+      place: beast_place(x: -44.5, z: -96.5),
+    )
+  let time = driven_time.new()
+  let started =
+    world_with_spawns_respawning(
+      spawns: [mollusk],
+      respawn_ms: 60_000,
+      tables:,
+      time:,
+    )
+  let #(player, character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 1,
+    )
+  send_play(game: player, character_id: character)
+  let #(entry, have) = game_client.read_entry_kept(game: player, have: <<>>)
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
+  game_client.send_world(
+    game: player,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  let #(entered, have) = read_settled(time:, game: player, have:)
+  game_client.move_to(game: player, clock: 100, x: -46.5, y: 2.5, z: -96.5)
+  let #(frames, have) = read_settled(time:, game: player, have:)
+  let assert [seen] =
+    list.filter(
+      game_client.creatures_created_in(
+        frames: list.flatten([entry, entered, frames]),
+      ),
+      fn(creature) { creature.creature_id == 26_462 },
+    )
+    as "the player's client is shown the Mollusk once"
+  let assert Ok(press) =
+    cast_activate.encode(CastActivate(
+      client_cast_id: 1,
+      target_unit_id: seen.unit_id,
+    ))
+  game_client.send_world(
+    game: player,
+    message_id: cast_activate.message_id,
+    body: press,
+  )
+  let #(started_frames, have) = read_settled(time:, game: player, have:)
+  assert game_connection_support.decoded(
+      started_frames,
+      0x0355,
+      unit_destroyed.decode,
+    )
+    == []
+    as "the press removes nothing"
+  driven_time.advance(time:, ms: 2000)
+  let #(went, have) = read_settled(time:, game: player, have:)
+  assert game_connection_support.decoded(went, 0x0355, unit_destroyed.decode)
+    == []
+    as "the go removes nothing before the row's delay"
+  driven_time.advance(time:, ms: 900)
+  let #(left, _have) = read_settled(time:, game: player, have:)
+  let assert [removed] =
+    game_connection_support.decoded(left, 0x0355, unit_destroyed.decode)
+    as "the Mollusk is removed from the player's client 900 ms after the go"
+  assert removed.unit_id == seen.unit_id
+  game_client.close(game: player)
+  login_support.stop(started)
 }
