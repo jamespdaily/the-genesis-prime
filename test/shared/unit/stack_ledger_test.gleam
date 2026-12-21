@@ -17,8 +17,8 @@ import genesis_prime/shared/spell/lasting.{
 }
 import genesis_prime/shared/unit/stack_ledger.{PushedCast}
 import genesis_prime/shared/unit/unit_casts.{EndsAt, UntilRemoved}
-import gleam/list
 import map/map_support
+import support/ledger_support
 import tools/owned_test
 
 fn first_caster() -> UnitAddress {
@@ -46,6 +46,7 @@ fn tell(
     outlives_caster: False,
     ends:,
     effect_id: 1,
+    groups: [],
   )
 }
 
@@ -400,14 +401,18 @@ pub fn stack_ledger_table_test() -> Nil {
       ends: EndsAt(9000),
     )
   let crowded =
-    lodge_all([
+    ledger_support.lodge_all(now_ms: 0, casts: [
       #(first, ordinary),
       #(first, outliving),
       #(first, outliving_until_removed),
       #(second, others),
     ])
   let left = stack_ledger.caster_gone(ledger: crowded, caster: first)
-  assert left == lodge_all([#(first, outliving), #(second, others)])
+  assert left
+    == ledger_support.lodge_all(now_ms: 0, casts: [
+      #(first, outliving),
+      #(second, others),
+    ])
     as "a leave keeps the spell that outlives its caster to its end time and the other casters' casts, and drops the rest"
 
   // An until-removed entry stays until the caster's leave.
@@ -437,11 +442,4 @@ pub fn stack_ledger_table_test() -> Nil {
     ).pushed
     == []
     as "an until-removed entry is dropped at its caster's leave"
-}
-
-/// A ledger holding these casts, lodged in order at the time 0.
-fn lodge_all(casts: List(#(UnitAddress, StackTell))) -> stack_ledger.Ledger {
-  list.fold(casts, stack_ledger.new(), fn(ledger, cast) {
-    stack_ledger.lodge(ledger:, caster: cast.0, stack: cast.1, now_ms: 0).ledger
-  })
 }

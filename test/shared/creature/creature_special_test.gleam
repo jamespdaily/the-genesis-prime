@@ -26,16 +26,19 @@ import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special.{type Row, Ref, Row}
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_properties
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -316,6 +319,55 @@ pub fn a_cast_with_two_damage_gos_loads_and_holds_after_its_last_go_test() -> Ni
     as "the damage row strikes at gos 1 and 2, and the creature holds 500 ms after go 3"
 }
 
+/// The blows of the one special of Rootbrute Grimspore (Creature2 12212) with the Spell4, as the
+/// load builds it and `values_of` works them out.
+fn blows_of_special(spell4_id spell4_id: Int) -> List(hit.Blow) {
+  let spawn =
+    spawn_support.special_creature(number: 1, creature_id: 12_212, spell4_id:)
+  let assert [special] =
+    spawn.values_of(
+      spawn:,
+      properties: unit_properties.of_creature(
+        bases: spawn.bases,
+        level: spawn.level,
+      ),
+    ).combat.specials
+    as "the kind lists the one special and the spawn carries it"
+  special.attack.offence.blows
+}
+
+pub fn a_special_reading_a_target_vital_loads_and_its_blow_waits_for_the_struck_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 41004: damage row 91684 (damage type 3, type 7 x 0.4: the target's maximum health) and a
+  // state row 138608 (`table_rows -- Spell4Effects spellId=41004`). The kind load takes it, and its
+  // blow holds the amount the struck unit's vitals complete (`hit.ByTarget`), not a whole number.
+  // Spell4 55632 (Claw Slam) has no parameter of the target's, so its blow is worked at load.
+  assert refused_over(
+      tables: fixture_tables.shared(),
+      creature_id: 12_212,
+      spell4_ids: [41_004],
+    )
+    == []
+    as "the kind load takes Spell4 41004, whose damage row reads the target's maximum health"
+  assert list.map(blows_of_special(spell4_id: 41_004), fn(blow) {
+      #(blow.spell4_effects_id, blow.damage_type, is_by_target(blow.damage))
+    })
+    == [#(91_684, 3, True)]
+    as "the blow of row 91684 waits for the struck unit's vitals"
+  assert list.map(blows_of_special(spell4_id: 55_632), fn(blow) {
+      #(blow.spell4_effects_id, is_by_target(blow.damage))
+    })
+    == [#(132_749, False)]
+    as "a row with no target vital keeps the amount worked at load"
+}
+
+fn is_by_target(amount amount: hit.Amount) -> Bool {
+  case amount {
+    hit.ByTarget(..) -> True
+    hit.Worked(..) -> False
+  }
+}
+
 pub fn a_cast_that_strikes_before_its_last_go_loads_test() -> Nil {
   use <- owned_test.run(60_000)
   // Claw Slam 55632: Spell4Effects 132749 (damage, phaseFlags 1) names go 0 of two; the delay
@@ -542,7 +594,7 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
   // Synthetic: Earthen Roar's damage row 131967 reads Strength (1) and Assault Power (12).
   // `0x140566d40` sums parameter x stat for the types 2 (Dexterity), 3 (Technology), 4 (Magic),
   // 5 (Wisdom) and 11 (Stamina) too, for a creature as for a player, so the special is
-  // taken with its first parameter moved to each; type 7, the target's maximum health, is a
+  // taken with its first parameter moved to each; type 8, the caster's maximum health, is a
   // vital the creature's formula does not read, and the load refuses it with the row.
   list.each([2, 3, 4, 5, 11], fn(kind) {
     use tables <- fixture_tables.changed(
@@ -569,11 +621,11 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
   })
   let rule =
     roar_refused_when(table: "Spell4Effects", id: 131_967, cells: [
-      #("parameterType00", Integer(7)),
+      #("parameterType00", Integer(8)),
     ])
   assert string.contains(rule, "131967")
-    && string.contains(rule, "parameter type 7")
-    as "a vital kind is refused with its row and the parameter"
+    && string.contains(rule, "parameter type 8")
+    as "a vital kind of the caster is refused with its row and the parameter"
 }
 
 pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() -> Nil {
@@ -1369,9 +1421,130 @@ fn plain_specials(tables tables: table_store.Tables) -> List(Int) {
   |> list.sort(int.compare)
 }
 
-/// The listed name keeps the issue's count of the retail-listed ones; this test reads the whole class
-/// from the client's rows, which holds every spell of that shape, the retail-listed ones among them.
-pub fn the_316_plain_specials_load_or_are_refused_for_a_named_reason_test() -> Nil {
+/// Whether the row holds the cause `why` names, read from the row's own columns and the plan's
+/// aims (`Spell4Effects.effectType.4`, `Spell4Effects.targetFlags`): the aim a targetFlags does
+/// not read, an aim at the caster (a state: aimed at a unit the strike does not name; a move: the
+/// creature moves itself), flag 2 of the effect's `flags` on a state, a prerequisite in one of
+/// the five columns, a delay, a duration of 0 on a state, or a state the rules do not read.
+fn holds_the_cause(
+  effect effect: spell4_effects.Spell4Effects,
+  why why: creature_attack.StateRefusal,
+) -> Bool {
+  let is_move = effect.effect_type == 3
+  let reaches_caster =
+    result.map(spell_plan.aim_of(target_flags: effect.target_flags), fn(aim) {
+      spell_plan.reaches_caster(aim:)
+    })
+  case why {
+    creature_attack.StateAimNotRead(target_flags:) ->
+      target_flags == effect.target_flags && result.is_error(reaches_caster)
+    creature_attack.StateAimedElsewhere ->
+      !is_move && reaches_caster == Ok(True)
+    creature_attack.MoveAimedAtCaster -> is_move && reaches_caster == Ok(True)
+    creature_attack.StateUntilRemoved ->
+      !is_move && spell_effect.has_flag(flags: effect.flags, bit: 2)
+    creature_attack.StateBehindPrerequisite(prerequisite_id:) ->
+      prerequisite_id != 0
+      && list.contains(
+        [
+          effect.prerequisite_id_caster_apply,
+          effect.prerequisite_id_target_apply,
+          effect.prerequisite_id_caster_persistence,
+          effect.prerequisite_id_target_persistence,
+          effect.prerequisite_id_target_suspend,
+        ],
+        prerequisite_id,
+      )
+    creature_attack.StateDelayed(delay_ms:) ->
+      delay_ms > 0 && delay_ms == effect.delay_time
+    creature_attack.StateWithoutDuration ->
+      !is_move && effect.duration_time == 0
+    creature_attack.StateNotRead(state:) ->
+      !is_move
+      && state == effect.data_bits00
+      && { state < 0 || state > 27 || state == 19 || state == 20 }
+  }
+}
+
+/// The cause a state refusal cites, as the name of its rule.
+fn cause_name(why: creature_attack.StateRefusal) -> String {
+  case why {
+    creature_attack.StateAimNotRead(..) -> "StateAimNotRead"
+    creature_attack.StateAimedElsewhere -> "StateAimedElsewhere"
+    creature_attack.MoveAimedAtCaster -> "MoveAimedAtCaster"
+    creature_attack.StateUntilRemoved -> "StateUntilRemoved"
+    creature_attack.StateBehindPrerequisite(..) -> "StateBehindPrerequisite"
+    creature_attack.StateDelayed(..) -> "StateDelayed"
+    creature_attack.StateWithoutDuration -> "StateWithoutDuration"
+    creature_attack.StateNotRead(..) -> "StateNotRead"
+  }
+}
+
+/// How many specials of the plain class these tables refuse for a state or move row, and the
+/// refusals whose row does not hold the cause the rule names: each as the spell, the row and the
+/// cause.
+fn state_refusals_without_their_cause(
+  tables tables: table_store.Tables,
+) -> #(Int, List(String)) {
+  let sources = spell_plan.sources_of(tables:)
+  let refused =
+    list.filter_map(plain_specials(tables:), fn(spell4_id) {
+      case creature_attack.special_checked(tables:, sources:, spell4_id:) {
+        Error(creature_attack.StateRowRefused(spell4_effects_id:, why:)) ->
+          Ok(#(spell4_id, spell4_effects_id, why))
+        Ok(Nil) | Error(_) -> Error(Nil)
+      }
+    })
+  #(
+    list.length(refused),
+    list.filter_map(refused, fn(found) {
+      let #(spell4_id, spell4_effects_id, why) = found
+      let rows =
+        spell_plan.effects_of(sources:, spell4_id:)
+        |> list.filter(fn(effect) { effect.id == spell4_effects_id })
+      case rows {
+        [effect] ->
+          case holds_the_cause(effect:, why:) {
+            True -> Error(Nil)
+            False ->
+              Ok(
+                "Spell4 "
+                <> int.to_string(spell4_id)
+                <> " row "
+                <> int.to_string(spell4_effects_id)
+                <> " is refused as "
+                <> cause_name(why)
+                <> " and holds no such cause",
+              )
+          }
+        _ ->
+          Ok(
+            "Spell4 "
+            <> int.to_string(spell4_id)
+            <> " has no one row "
+            <> int.to_string(spell4_effects_id),
+          )
+      }
+    }),
+  )
+}
+
+pub fn a_state_row_is_refused_only_when_it_holds_the_cited_cause_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let #(refused, uncaused) =
+    state_refusals_without_their_cause(
+      tables: client_tables.with_content_tables(),
+    )
+  assert refused > 0
+    as "the load refuses some of the plain class for a state row"
+  assert uncaused == [] as "every refusal's cause is held by the row it names"
+}
+
+/// The test reads the whole class from the client's rows, which holds every spell of that shape,
+/// the retail-listed ones among them; the count of those that open is the coverage run's.
+pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
@@ -1389,6 +1562,20 @@ pub fn the_316_plain_specials_load_or_are_refused_for_a_named_reason_test() -> N
       )
     })
   assert outcomes != [] as "the client's tables hold spells of the plain class"
+  // A blow that reads the target's maximum health (type 7) or its shield (type 15) waits for the
+  // struck unit, so no special is refused for reading one of them.
+  list.each(outcomes, fn(outcome) {
+    let #(spell4_id, refusal) = outcome
+    let rule = result.unwrap(refusal, or: "")
+    assert !string.contains(rule, "reads parameter type 7,")
+      && !string.contains(rule, "reads parameter type 15,")
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " is refused for a target vital: "
+        <> rule
+      }
+  })
   list.each(outcomes, fn(outcome) {
     let #(spell4_id, refusal) = outcome
     let state_rows =

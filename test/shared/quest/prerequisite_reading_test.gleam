@@ -269,3 +269,55 @@ pub fn every_type_the_classifier_asks_about_or_reads_without_decoding_has_its_re
     }
   })
 }
+
+pub fn the_records_for_types_15_59_129_keep_their_gaps_and_stay_decoded_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The creature now answers these three from its ledger, but the client's own check is
+  // unchanged: 15 and 129 leave open when a target node leaves the unit's cast list, 59 is read
+  // in full, and all three are decoded and read.
+  [15, 59, 129]
+  |> list.each(fn(type_id) {
+    let label = "prerequisite type " <> int.to_string(type_id)
+    assert prerequisite.is_read(type_id:) as { label <> " is decoded" }
+    assert prerequisite.prerequisite_type_reading(prerequisite_type: type_id)
+      == Reads
+      as { label <> " reads" }
+    let assert Ok(gap) = fact_file.gap_of(record: key_of(type_id:))
+      as { label <> " has a record" }
+    case type_id {
+      59 -> {
+        assert gap == option.None
+          as "type 59 is read in full, so no gap is open"
+        Nil
+      }
+      _ -> {
+        let assert Some(question) = gap as { label <> " keeps its open gap" }
+        assert string.contains(question, "0x15c8")
+          as { label <> ": the gap is the unit's cast list" }
+        Nil
+      }
+    }
+  })
+  // What the stored gap says holds only while the creature takes the three types from its
+  // ledger: a gate of them alone is checked there.
+  let gate = fn(condition) {
+    prerequisite_support.loaded_with_arcs(
+      id: 1,
+      rows: [
+        prerequisite_support.row(id: 1, flags: 0, conditions: [condition]),
+      ],
+      arcs: [prerequisite_support.behind_arc()],
+    )
+  }
+  assert prerequisite.checked_by_creature(
+    prerequisite: gate(#(15, 1, 0, 41_886)),
+  )
+    as "type 15 is answered from the ledger"
+  assert prerequisite.checked_by_creature(
+    prerequisite: gate(#(59, 5, 41_886, 2)),
+  )
+    as "type 59 is answered from the ledger"
+  assert prerequisite.checked_by_creature(prerequisite: gate(#(129, 2, 313, 0)))
+    as "type 129 is answered from the ledger"
+  Nil
+}

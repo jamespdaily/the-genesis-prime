@@ -165,8 +165,8 @@ pub fn until_removed_periodic_damage_row_behind_an_unread_gate_is_left_out_test(
 
 /// A damage row aimed at the area (targetFlags 4) behind a target gate that reads what the
 /// creature it strikes holds is refused at load: no creature holds a player's picture of it
-/// for the caster's check, and none checks it itself. Type 15 reads the state of the creature
-/// it is tested on; type 40 (a unit's health percentage, `0x1404a4d90`) reads a health the
+/// for the caster's check, and none checks it itself. Type 102 reads the effects listed on the
+/// creature it is tested on, which its ledger of casts does not hold; type 40 (a unit's health percentage, `0x1404a4d90`) reads a health the
 /// caster's picture holds of a player only, where a heal row of a friendly area behind it is
 /// read (`a_friendly_area_heal_behind_a_gate_the_strike_cannot_check_for_an_ally_keeps_the_casters_own_heal_test`).
 pub fn damage_row_past_the_caster_behind_a_gate_reading_the_struck_unit_is_refused_at_load_test() -> Nil {
@@ -176,11 +176,11 @@ pub fn damage_row_past_the_caster_behind_a_gate_reading_the_struck_unit_is_refus
   list.each(
     [
       #(
-        "type 15 (comparison 1) reads the state of the creature it is tested on",
-        15,
+        "type 102 (comparison 1) reads the effects listed on the creature it is tested on",
+        102,
         1,
         None,
-        "which reads what the casts held on the creature it strikes hold",
+        "which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself",
       ),
       #(
         "type 40 (comparison 6, value 30) reads a health no creature holds for the caster's check",
@@ -267,14 +267,15 @@ pub fn ccstateset_row_behind_an_apply_prerequisite_is_read_with_its_gates_test()
       prerequisite_type: unread,
     ))
     as "a state behind a target gate the server cannot read fails the plan, naming the type"
-  // Kept edit: the same prerequisite made a condition of type 15, which reads the state of
-  // the creature it is tested on; the row is aimed at the area, past the caster.
+  // Kept edit: the same prerequisite made a condition of type 102, which reads the effects
+  // listed on the creature it is tested on and no creature's ledger holds them; the row is
+  // aimed at the area, past the caster.
   let struck_state =
     fixture_tables.changed(
       table: "Prerequisite",
       id: 24_214,
       with: [
-        #("prerequisiteTypeId0", planted_table.Integer(15)),
+        #("prerequisiteTypeId0", planted_table.Integer(102)),
         #("prerequisiteComparisonId0", planted_table.Integer(1)),
       ],
       body: fn(tables) {
@@ -285,9 +286,9 @@ pub fn ccstateset_row_behind_an_apply_prerequisite_is_read_with_its_gates_test()
     == Error(spell_plan.TargetPrerequisiteReadsStruckUnit(
       spell4_id: 51_989,
       effect_id: 122_821,
-      prerequisite_type: 15,
+      prerequisite_type: 102,
     ))
-    as "a state behind a type 15 gate past the caster fails the plan"
+    as "a state behind a type 102 gate past the caster fails the plan"
   // Kept edit: Prerequisite 3286, the caster gate of CCStateSet row 99347, made a condition
   // of an unread type.
   let unread_caster =

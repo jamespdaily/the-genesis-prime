@@ -172,6 +172,8 @@ pub type Tell {
 /// (`from`), which a push-off is told to. `effect_id` is the Spell4Effects id of the node-giving
 /// row, which names that row's gate among the strike's `gates`: the creature lodges only when the
 /// row has no gate or its gate is passed, since a row whose gate failed gives no node.
+/// `groups` are the spell groups of the cast's spell (Spell4GroupList), which a type 129
+/// prerequisite on the creature reads.
 ///
 /// A strike that carries only a stack (no blows, no states, no gates: the 417 spells whose
 /// node-giving lasting row has no strike row) is only lodged, a guess of this server: the
@@ -185,6 +187,7 @@ pub type StackTell {
     outlives_caster: Bool,
     ends: unit_casts.EffectEnd,
     effect_id: Int,
+    groups: List(Int),
   )
 }
 

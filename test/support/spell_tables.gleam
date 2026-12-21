@@ -1236,6 +1236,20 @@ pub fn planned_alone(
   )
 }
 
+/// The condition of the remove row of this effect id in the spell.
+pub fn remove_condition(
+  spell spell: spell_plan.Spell,
+  effect_id effect_id: Int,
+) -> spell_plan.Condition {
+  let assert Ok(row) =
+    list.find(
+      spell_plan.payloads(spell:, as_kind: spell_plan.as_remove),
+      fn(row) { row.effect_id == id.Spell4EffectsId(effect_id) },
+    )
+    as "the plan lists the row among the spell's removes"
+  row.condition
+}
+
 /// The CCStateSet row `effect_id` of the spell `spell4_id` in these tables, planned alone.
 pub fn control_in(
   tables tables: table_store.Tables,

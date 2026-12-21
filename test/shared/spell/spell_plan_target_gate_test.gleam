@@ -126,9 +126,9 @@ pub fn target_gate_reading_struck_state_is_refused_past_the_caster_test() -> Nil
   assert string.contains(text, "15")
     && string.ends_with(
       text,
-      "which reads what the casts held on the creature it strikes hold",
+      "this row reaches a unit no strike names or its gate reads more",
     )
-    as "the refusal names the type and says its casts are not read, with no issue"
+    as "the refusal names the type and says which unit the ledger cannot reach, with no issue"
   let assert Ok(on_the_caster) = plan_of(spell4_id: 30_458)
     as "a row aimed only at the caster reads the caster's own state, so the same type plans"
   let assert GatedOnTarget(prerequisite:) =
@@ -296,17 +296,6 @@ const in_combat_gate = [
   #("value0", planted_table.Integer(0)),
 ]
 
-/// The condition of the remove row of this id in the spell.
-fn remove_condition(spell spell: Spell, effect_id effect_id: Int) -> Condition {
-  let assert Ok(row) =
-    list.find(
-      spell_plan.payloads(spell:, as_kind: spell_plan.as_remove),
-      fn(row) { row.effect_id == Spell4EffectsId(effect_id) },
-    )
-    as "the plan lists the row among the spell's removes"
-  row.condition
-}
-
 pub fn remove_past_the_caster_behind_a_creature_state_gate_is_left_to_the_creature_test() -> Nil {
   use <- owned_test.run(60_000)
   // Kept edit: Prerequisite 13148, the gate of Ruin's remove 144869 (aimed at the area, so
@@ -318,7 +307,8 @@ pub fn remove_past_the_caster_behind_a_creature_state_gate_is_left_to_the_creatu
   )
   let assert Ok(spell) = spell_tables.planned_alone(tables:, spell4_id: 38_841)
     as "a remove past the caster behind a gate that reads the unit's own state plans"
-  assert remove_condition(spell:, effect_id: 144_869) == spell_plan.Always
+  assert spell_tables.remove_condition(spell:, effect_id: 144_869)
+    == spell_plan.Always
     as "the cast rule checks no gate of the row: the creature the strike names does"
   let assert Ok(row) = spell4_effects.get(tables:, id: Spell4EffectsId(144_869))
     as "the client's rows hold Ruin's remove"
@@ -336,14 +326,15 @@ pub fn remove_past_the_caster_behind_a_creature_state_gate_is_left_to_the_creatu
 pub fn gate_mixing_creature_state_with_cast_state_stays_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   // Kept edit: Prerequisite 13148 made two conditions, type 15 (comparison 1), which reads
-  // the casts held on the unit, and type 28 (comparison 1). The creature checks no row that
-  // reads the casts held on it, since a creature holds none of them.
+  // the casts held on the unit, and type 143 (comparison 1), which reads the world's
+  // difficulty. A creature holds the casts in its ledger but not the world's difficulty, so
+  // it does not check the whole gate.
   use tables <- fixture_tables.changed(table: "Prerequisite", id: 13_148, with: [
     #("prerequisiteTypeId0", planted_table.Integer(15)),
     #("prerequisiteComparisonId0", planted_table.Integer(1)),
     #("objectId0", planted_table.Integer(0)),
     #("value0", planted_table.Integer(0)),
-    #("prerequisiteTypeId1", planted_table.Integer(28)),
+    #("prerequisiteTypeId1", planted_table.Integer(143)),
     #("prerequisiteComparisonId1", planted_table.Integer(1)),
     #("objectId1", planted_table.Integer(0)),
     #("value1", planted_table.Integer(0)),

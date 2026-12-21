@@ -903,7 +903,8 @@ pub type CreatureFacts {
     difficulty: Int,
     /// Its Creature2 row, type 38.
     creature_id: Int,
-    /// What the strike's caster's casts hold on it.
+    /// What the casts of every caster hold on it: the entries of its ledger of casts
+    /// (`stack_ledger.held`).
     under: List(lasting.Held),
     /// The strike's caster, the check's second unit.
     caster_unit: Int,
@@ -2196,8 +2197,10 @@ pub fn press_unread_types(
 /// The PrerequisiteTypes, in the prerequisite and the rows it nests, that a unit the
 /// caster struck cannot be checked against, each once: 15, 59 and 129, which read every
 /// caster's casts on the unit, and 102, which reads the effects listed on it, so only the
-/// unit's owner can hold them (the creature holds none, since the casts are not moved into it). Every other type is one of the
-/// creature's own facts (`of_creature`) or the caster's, and is read.
+/// unit's owner can hold them. A creature the strike names holds the casts of 15, 59 and 129 in
+/// its ledger and checks a gate of them with its own state (`checked_by_creature`); the caster
+/// reads none of them of a unit it struck. Every other type is one of the creature's own facts
+/// (`of_creature`) or the caster's, and is read.
 pub fn struck_unread_types(
   prerequisite prerequisite: Prerequisite,
 ) -> List(Int) {
@@ -2528,12 +2531,12 @@ fn reading_of(condition condition: Condition) -> Reading {
   }
 }
 
-/// Whether the creature a gate is tested on can check all of it from the state it holds
-/// itself: every condition, and every condition of a row it nests, reads only that state or
-/// who the creature is (38 and 39), and at least one reads the state; a gate of who the unit
-/// is alone stays with the caster, which knows that from its place. A condition that reads the
-/// casts held on the unit (15, 59, 129), draws a roll (37) or reads anything else is left to
-/// the caster's check.
+/// Whether the creature a gate is tested on can check all of it from what it holds itself:
+/// every condition, and every condition of a row it nests, reads only that state, the casts its
+/// ledger holds (15, 59 and 129, `stack_ledger.held`) or who the creature is (38 and 39), and at
+/// least one reads the state; a gate of who the unit is alone stays with the caster, which knows
+/// that from its place. A condition that reads the effects listed on the unit (102), draws a
+/// roll (37) or reads anything else is left to the caster's check, and with it the whole gate.
 pub fn checked_by_creature(prerequisite prerequisite: Prerequisite) -> Bool {
   let readings =
     list.map(prerequisite.conditions, fn(condition) { reading_of(condition:) })
@@ -2545,9 +2548,15 @@ fn held_by_the_unit(reading reading: Reading) -> Bool {
   case reading {
     OwnState(..) | UnitDeath | UnitHeldState | WhoItIs -> True
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
-    PlayerHealth(..) | CastsHeld(..) | ReadElsewhere -> False
+    CastsHeld(prerequisite_type:) ->
+      list.contains(ledger_types, prerequisite_type)
+    PlayerHealth(..) | ReadElsewhere -> False
   }
 }
+
+/// The types of the casts held on a unit that a creature answers from its ledger: the effects
+/// listed on it (102) are not in the ledger.
+const ledger_types = [15, 59, 129]
 
 /// The bytes of one roll: 4, a draw r of a multiple of 2^-32 in [0, 1).
 pub const roll_bytes = 4
@@ -3912,7 +3921,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the casts of every other caster on a creature or on a player a bag press named (types 15, 59 and 129): the check of a creature a player struck, and of the player a press named, leaves them unread",
+      missing: "the casts held on a unit by a ledger that does not hold them (types 15, 59 and 129): a creature a strike names answers these from its ledger of the casts of players, but a row aimed at the primary target of a press, or at a player a heal reaches, has no ledger to read, so the gate is refused; the ledger lists no cast of a creature caster, of a spell with no stack-bearing lasting row, or of an instant or no-life node, which the client keeps for a time not read; it lists one node of count 1 for each cast, where the client sums the instance counts of the go's nodes; and the gate runs before the strike's own cast is lodged, so the cast's own node does not count at its own gate, where the client's order is not read",
     ),
     gap.Entry(
       area: "Prerequisites",
