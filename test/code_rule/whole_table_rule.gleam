@@ -298,6 +298,26 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
     ),
     NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "the_refused_rows_of_types_15_59_129_are_the_rows_the_ledger_cannot_settle_test",
+      reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "every_remaining_refusal_names_a_gap_in_the_gap_list_test",
+      reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "no_row_with_a_settled_type_is_refused_for_that_type_alone_test",
+      reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
+    ),
+    NamedCheck(
+      path: "test/shared/spell/prerequisite_type_tables_test.gleam",
+      test_name: "every_type_15_59_129_gate_that_names_a_spell_names_a_row_of_spell4_test",
+      reason: "reads every Prerequisite and Spell4Effects row for the gate types the plan refuses (checks the tables)",
+    ),
+    NamedCheck(
       path: "test/shared/spell/spell_area_test.gleam",
       test_name: "every_spell_a_tier_plan_starts_has_an_area_entry_test",
       reason: "takes the area of its named spell from `spell_area.areas`, which plans every ability's tree from the whole tables, so the rows it needs are not a few",

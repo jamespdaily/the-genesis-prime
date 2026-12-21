@@ -3554,6 +3554,7 @@ fn kick_with_node(
           effects: [],
           stack:,
           outlives_caster:,
+          groups: [],
         ),
         kinds: [node_row(aim:)],
       ),
@@ -3584,6 +3585,7 @@ fn fissure_tell() -> strike_tell.StackTell {
     outlives_caster: False,
     ends: unit_casts.EndsAt(ms: 20_500),
     effect_id: 901,
+    groups: [],
   )
 }
 
@@ -3667,6 +3669,41 @@ pub fn a_strike_is_told_to_a_creature_only_a_stack_bearing_node_reaches_test() -
     )
     == [True, True, True, True]
     as "propertyFlags 0x100 rides the tell"
+}
+
+pub fn a_ledger_entry_carries_the_spell_groups_of_its_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The spell lists its groups as the plan reads them (Spell4GroupList, `spell_plan.groups_of`):
+  // the tell each creature gets lists them, which is what a type 129 prerequisite on the
+  // creature reads.
+  let areas =
+    kick_with_node(
+      stack: fissure_stack(),
+      aim: spell_plan.AimsAtArea,
+      blows: False,
+      outlives_caster: False,
+    )
+  let assert Ok(kick) = dict.get(areas, 58_591)
+    as "Kick is in the fixture's areas"
+  let grouped =
+    dict.insert(
+      areas,
+      58_591,
+      spell_area.SpellArea(
+        ..kick,
+        spell: spell_plan.Spell(..kick.spell, groups: [143, 313]),
+      ),
+    )
+  assert list.map(select_with(areas: grouped).stacks, fn(stacked) {
+      { stacked.1 }.groups
+    })
+    == [[143, 313], [143, 313], [143, 313], [143, 313]]
+    as "each creature in the cone is told the spell's groups"
+  assert list.map(select_with(areas:).stacks, fn(stacked) {
+      { stacked.1 }.groups
+    })
+    == [[], [], [], []]
+    as "a spell in no group tells none"
 }
 
 /// A stack tell of cast 5, whose node row is the Spell4Effects id 901.

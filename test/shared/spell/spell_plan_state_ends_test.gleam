@@ -11,10 +11,10 @@
 ////   spell whose cast has an end, and drops the rest; a kept row behind a prerequisite the plan
 ////   cannot read is left out as well, where the plan refuses a row that ends by a duration.
 //// - The whole table, in the nightly sweep: 205 type 4 rows have flags bit 2 and aim past the
-////   caster (Spell4Effects at the commit this was written, 7185 type 4 rows); 62 of them, in 58
-////   spells, are in an aura that ends and are planned; 2 more are in an aura that ends and are
-////   left out behind an apply prerequisite the plan cannot read (193886 in Spell4 75218, type 15;
-////   194303 in Spell4 75299, type 128); 141 are dropped: 126 in 114 spells that
+////   caster (Spell4Effects at the commit this was written, 7185 type 4 rows); 63 of them, in 59
+////   spells, are in an aura that ends and are planned; 1 more is in an aura that ends and is
+////   left out behind an apply prerequisite the plan cannot read (194303 in Spell4 75299,
+////   type 128); 141 are dropped: 126 in 114 spells that
 ////   never end (castMethod 0 with spellDuration 0: 82, castMethod 10 with spellDuration 0 or
 ////   below: 39, castMethod 5 or 8: 5) and 15 behind a persistence or suspend prerequisite, in
 ////   spells that never end (the plan drops them before it reads the prerequisite).
@@ -294,12 +294,11 @@ pub fn every_until_removed_state_row_past_the_caster_is_planned_refused_or_dropp
     of_class(fn(read) {
       read == Ok(spell_plan.LeftOut(why: spell_plan.StateGateNotRead))
     })
-  assert list.length(planned) == 62 as "62 rows are planned"
+  assert list.length(planned) == 63 as "63 rows are planned"
   assert refused == []
     as "no row is refused: a row behind a persistence prerequisite is in a spell that never ends and is dropped first"
-  assert list.map(gate_left_out, fn(found) { { found.0 }.id })
-    == [193_886, 194_303]
-    as "two rows, in aura spells that end, are left out behind a prerequisite the plan cannot read (type 15 in Spell4 75218, type 128 in Spell4 75299)"
+  assert list.map(gate_left_out, fn(found) { { found.0 }.id }) == [194_303]
+    as "one row, in an aura spell that ends, is left out behind a prerequisite the plan cannot read (type 128 in Spell4 75299); the type 15 gate of 193886 in Spell4 75218 is the creature's to check from its ledger"
   assert list.length(dropped) == 141 as "141 rows are dropped"
   let spells = fn(found: List(#(spell4_effects.Spell4Effects, a))) {
     list.map(found, fn(one) { { one.0 }.spell_id }) |> list.unique
@@ -310,8 +309,8 @@ pub fn every_until_removed_state_row_past_the_caster_is_planned_refused_or_dropp
       as "a spell of a row has its Spell4 and Spell4Base"
     columns
   }
-  assert list.length(spells(planned)) == 58
-    as "the planned rows are in 58 spells"
+  assert list.length(spells(planned)) == 59
+    as "the planned rows are in 59 spells"
   assert list.all(planned, fn(found) {
     spell_tables.ends_as_aura(columns: columns_of(found))
   })

@@ -2188,7 +2188,9 @@ fn strike_of_go(
 /// Support Rating (36), times its DamageDealtMultiplier of the effect's damage type
 /// (140 + type) for the types physical, tech and magic. Any other type has no multiplier,
 /// which is a choice: the client's tooltip takes the larger of the property and a floor of 1
-/// or 0 (`UnitProperty2.damage_heal_multipliers`).
+/// or 0 (`UnitProperty2.damage_heal_multipliers`). A formula that reads the struck unit's
+/// maximum health or shield is left to that unit's owner to finish with its vitals when the
+/// blow lands (`ByTarget`).
 fn blow_damage(
   formula formula: damage.Formula,
   damage_type damage_type: Int,
@@ -2205,30 +2207,42 @@ fn blow_damage(
     | damage_type.Suffocate
     | damage_type.Other(..) -> 1.0
   }
-  hit.Worked(
-    float.round(damage.creature_value(
-      formula:,
-      creature: damage.Creature(
-        level:,
-        attributes: damage.Attributes(
-          strength: value(unit_properties.strength.value),
-          dexterity: value(unit_properties.dexterity.value),
-          technology: value(unit_properties.technology.value),
-          magic: value(unit_properties.magic.value),
-          wisdom: value(unit_properties.wisdom.value),
-          stamina: value(unit_properties.stamina.value),
-        ),
-        assault_power: damage.power_of(rating: value(
-          unit_properties.assault_rating.value,
-        )),
-        support_power: damage.power_of(rating: value(
-          unit_properties.support_rating.value,
-        )),
+  let creature =
+    damage.Creature(
+      level:,
+      attributes: damage.Attributes(
+        strength: value(unit_properties.strength.value),
+        dexterity: value(unit_properties.dexterity.value),
+        technology: value(unit_properties.technology.value),
+        magic: value(unit_properties.magic.value),
+        wisdom: value(unit_properties.wisdom.value),
+        stamina: value(unit_properties.stamina.value),
       ),
-      scaling:,
-      multiplier:,
-    )),
-  )
+      assault_power: damage.power_of(rating: value(
+        unit_properties.assault_rating.value,
+      )),
+      support_power: damage.power_of(rating: value(
+        unit_properties.support_rating.value,
+      )),
+    )
+  case damage.names_target_kind(formula:) {
+    True ->
+      hit.ByTarget(damage.creature_partial(
+        formula:,
+        creature:,
+        scaling:,
+        multiplier:,
+      ))
+    False ->
+      hit.Worked(
+        float.round(damage.creature_value(
+          formula:,
+          creature:,
+          scaling:,
+          multiplier:,
+        )),
+      )
+  }
 }
 
 /// The creature's offence: `blows`, and its critical hit chance, severity and

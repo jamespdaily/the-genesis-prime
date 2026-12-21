@@ -154,6 +154,24 @@ pub fn lodge(
   }
 }
 
+/// The casts the ledger counts at `now_ms`, oldest first, as a prerequisite reads what casts hold
+/// on the unit (types 15, 59 and 129, `Prerequisite.prerequisiteTypeId.15`): one node of count 1
+/// for each entry, with the spell groups its tell carries. An entry whose end time has passed
+/// is not listed. One node of count 1 for each entry is a guess: the client sums the instance
+/// counts of the go's nodes (`opcode.0x7f4.instance_count`), and the ledger keeps no count above
+/// one for a cast.
+pub fn held(ledger ledger: Ledger, now_ms now_ms: Int) -> List(lasting.Held) {
+  list.map(counted_at(ledger, now_ms).entries, fn(entry) {
+    let #(caster, tell) = entry
+    lasting.Held(
+      spell4_id: tell.cast.spell4_id,
+      caster: unit_address.number(caster),
+      count: 1,
+      groups: tell.groups,
+    )
+  })
+}
+
 /// The ledger without the entry of `caster`'s cast `cast_id`: the cast holds no node on the creature,
 /// because its node ended or its go never made one. It drops the entry whether or not the creature
 /// holds a view of the cast. An end for a cast the caster has no entry for changes nothing.

@@ -4438,6 +4438,7 @@ fn node(cast_id cast_id: Int, stack stack: lasting.Stack) -> StackTell {
     outlives_caster: False,
     ends: EndsAt(ms: 26_000),
     effect_id: 83_827,
+    groups: [],
   )
 }
 
@@ -4990,4 +4991,311 @@ pub fn a_replaced_cast_has_its_states_ended_by_the_creature_whether_or_not_the_c
     )
   assert ended_states(late) == [] && timers_cancelled(late) == []
     as "the caster's own ControlsEnd of that cast then finds nothing"
+}
+
+// ---- the creature's gates that read its ledger ----
+//
+// Expected values come from the client's prerequisite types 15 (`0x1404a4ec0`: comparison 1 passes
+// under a live cast of the spell the value names, 2 under none), 59 (`0x1404a4f60`: the sum of the
+// instance counts of the spell's casts, the go's count 1 each) and 129 (`0x140561d80`: a cast of a
+// spell in the group the objectId names); each reads the casts of every caster. The ledger holds
+// the casts of players only, and a strike's gate is read before its own node is lodged: both are
+// gaps stated on `prerequisite.gaps()`, and the order is a marked guess of this server.
+
+/// The gate of the blow's row 1 on the casts of Fissure (Spell4 41886), as (type, comparison,
+/// objectId, value): type 15 names the spell in its value, type 59 and 129 in their objectId.
+fn fissure_type_15(comparison comparison: Int) -> #(Int, Int, Int, Int) {
+  #(15, comparison, 0, 41_886)
+}
+
+/// The Fissure node of the cast `cast_id`, whose spell is in the spell group 313, in a group
+/// of its own with room for ten casts, so no cast pushes another off.
+fn grouped_node(cast_id cast_id: Int) -> StackTell {
+  StackTell(
+    ..node(
+      cast_id:,
+      stack: lasting.Stack(
+        group_id: 143,
+        cap: 10,
+        kind: lasting.SharedByCasters,
+        priority: 100,
+      ),
+    ),
+    groups: [313],
+  )
+}
+
+/// A strike of the connection 2 whose blow of row 1 is gated by this condition.
+fn probe_of(
+  cast_id cast_id: Int,
+  condition condition: #(Int, Int, Int, Int),
+) -> creature.Message {
+  gated(strike: strike_of(damage: 10, cast_id:), gates: [
+    gate(effect_id: 1, condition:),
+  ])
+}
+
+/// The answer to a probe of the Beast in this state, and whether its blow landed.
+fn probed(
+  state state: State,
+  at_ms at_ms: Int,
+  condition condition: #(Int, Int, Int, Int),
+) -> #(List(Int), Bool) {
+  let #(_, taken) =
+    told(state:, at_ms:, message: probe_of(cast_id: 50, condition:))
+  let outcome = answer_of(taken)
+  let landed = case outcome {
+    Landed(descriptions:, ..) -> descriptions != []
+    _ -> False
+  }
+  #(passed(outcome), landed)
+}
+
+/// The Beast after the player of connection 9 cast Fissure on it at 6000.
+fn under_a_players_fissure() -> State {
+  told(
+    state: watched_by_two(),
+    at_ms: 6000,
+    message: stack_only(from: caster(), stack: grouped_node(cast_id: 10)),
+  ).0
+}
+
+pub fn a_creature_the_strike_hit_after_a_players_cast_of_the_spell_passes_its_type_15_gate_test() -> Nil {
+  use <- owned_test.run(5000)
+  let held = under_a_players_fissure()
+  assert probed(
+      state: held,
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([1], True)
+    as "the creature is under the player's cast: the gate passes and its blow is dealt"
+  assert probed(
+      state: held,
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 2),
+    )
+    == #([], False)
+    as "the gate that wants no cast fails"
+  assert probed(
+      state: watched_by_two(),
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([], False)
+    as "the contrast: a creature no cast was told to fails the same gate"
+  assert probed(state: held, at_ms: 6100, condition: #(59, 1, 41_886, 1))
+    == #([1], True)
+    as "type 59 sums the one node, count 1"
+  assert probed(state: held, at_ms: 6100, condition: #(129, 1, 313, 0))
+    == #([1], True)
+    as "type 129 finds the cast's spell in its group 313"
+  assert probed(state: held, at_ms: 6100, condition: #(129, 1, 314, 0))
+    == #([], False)
+    as "and finds none in a group the spell is not in"
+}
+
+pub fn a_creature_under_no_cast_fails_a_type_15_equal_gate_and_the_row_is_not_applied_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, taken) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: probe_of(cast_id: 1, condition: fissure_type_15(comparison: 1)),
+    )
+  assert answer_of(taken)
+    == Landed(
+      descriptions: [],
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    )
+    as "the row's blow is dealt nothing and no gate passed"
+  assert list.all(health_news(taken), fn(news) { news.1 == 52 })
+    as "the Beast keeps its 52 health"
+  let #(_, with_cast) =
+    told(
+      state: under_a_players_fissure(),
+      at_ms: 6100,
+      message: probe_of(cast_id: 2, condition: fissure_type_15(comparison: 1)),
+    )
+  assert passed(answer_of(with_cast)) == [1]
+    as "the contrast: under a player's cast the same row passes and is applied"
+  assert list.any(health_news(with_cast), fn(news) { news.1 < 52 })
+    as "so its blow is dealt"
+}
+
+pub fn a_creature_under_one_cast_passes_the_not_equal_gate_once_and_the_second_cast_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The shape of a debuff row that applies only while the target is not under the spell's own
+  // cast: the row's gate is type 15, comparison 2, and its node is the row's own.
+  let casting = fn(cast_id) {
+    carrying(
+      strike: probe_of(cast_id:, condition: fissure_type_15(comparison: 2)),
+      from: caster(),
+      stack: StackTell(..grouped_node(cast_id:), effect_id: 1),
+    )
+  }
+  let #(held, first) =
+    told(state: watched_by_two(), at_ms: 6000, message: casting(10))
+  assert passed(answer_to(first, rank: 9)) == [1]
+    as "no cast is held: the not-equal gate passes"
+  assert stack_answer(first, rank: 9) == Some(Lodged)
+    as "and the row's node lodges"
+  let #(held, second) = told(state: held, at_ms: 6100, message: casting(20))
+  assert passed(answer_to(second, rank: 9)) == []
+    as "the creature is now under the first cast: the same gate fails"
+  assert stack_answer(second, rank: 9) == None
+    as "so the second cast's node is not lodged"
+  assert held_in(state: held) == [#(9, [10])]
+    as "the ledger holds the first cast alone"
+}
+
+pub fn a_creature_cast_by_a_creature_is_not_in_the_ledger_and_reads_as_under_no_cast_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The ledger lodges the casts of players only (`strike_tell.player_sender`).
+  let a_creatures = fn(cast_id) {
+    let assert creature.Strike(tell:) =
+      stack_only(from: second_caster(), stack: grouped_node(cast_id:))
+    creature.Strike(
+      tell: Strike(
+        ..tell,
+        striker: strike_tell.CreatureStriker(
+          unit_id: 20,
+          spell4_id: Spell4Id(41_886),
+        ),
+      ),
+    )
+  }
+  let #(by_creature, _) =
+    told(state: watched_by_two(), at_ms: 6000, message: a_creatures(10))
+  assert probed(
+      state: by_creature,
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([], False)
+    as "a creature's cast is not held: the gate that wants a cast fails (a gap of this server)"
+  assert probed(
+      state: by_creature,
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 2),
+    )
+    == #([1], True)
+    as "and the gate that wants none passes"
+  assert probed(
+      state: under_a_players_fissure(),
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([1], True)
+    as "the contrast: a player's cast of the same node is held"
+}
+
+pub fn the_gate_is_checked_before_the_casts_own_node_is_lodged_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A marked guess of this server: the client's order of the node and the gate is not read, and
+  // the creature reads its gates before the hit rule and the lodging.
+  let casting = fn(cast_id, at_ms, held) {
+    told(
+      state: held,
+      at_ms:,
+      message: carrying(
+        strike: probe_of(cast_id:, condition: fissure_type_15(comparison: 1)),
+        from: caster(),
+        stack: grouped_node(cast_id:),
+      ),
+    )
+  }
+  let #(held, first) = casting(10, 6000, watched_by_two())
+  assert passed(answer_to(first, rank: 9)) == []
+    as "the cast's own node is not held at its own gate: the gate that wants a cast fails"
+  assert stack_answer(first, rank: 9) == Some(Lodged)
+    as "the node lodges after the gate was read"
+  let #(_, again) = casting(10, 6100, held)
+  assert passed(answer_to(again, rank: 9)) == [1]
+    as "an earlier go of the same cast is held by the next one's gate"
+}
+
+pub fn a_respawned_creature_reads_an_empty_ledger_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A respawn is a new process with an empty ledger (the doc of `State`): the next life is
+  // started from nothing, whatever the killed one held.
+  let #(killed, _) =
+    told(
+      state: under_a_players_fissure(),
+      at_ms: 6100,
+      message: strike_of(damage: 60, cast_id: 3),
+    )
+  assert probed(
+      state: under_a_players_fissure(),
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([1], True)
+    as "the life that held the cast reads it"
+  let #(next_life, _) =
+    feed(
+      state: creature_for(viewers: [ConnectionId(2), ConnectionId(5)]),
+      at_ms: 66_000,
+      event: OwnEvent(Started),
+    )
+  assert probed(
+      state: next_life,
+      at_ms: 66_100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([], False)
+    as "the next life holds no cast"
+  assert probed(
+      state: next_life,
+      at_ms: 66_100,
+      condition: fissure_type_15(comparison: 2),
+    )
+    == #([1], True)
+    as "and passes the gate that wants none"
+  let #(_, corpse) =
+    told(
+      state: killed,
+      at_ms: 6200,
+      message: probe_of(cast_id: 51, condition: fissure_type_15(comparison: 1)),
+    )
+  assert answer_of(corpse) == Refused(strike_tell.Dead)
+    as "the killed life refuses a strike and reads no gate"
+}
+
+pub fn a_dead_creature_keeps_its_ledger_for_the_gate_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A death keeps the ledger (the doc of `State`). A corpse refuses every strike before its gates
+  // are read, so what the ledger holds shows in the strike that kills: its gate reads the cast
+  // held from before, and the blow that passes it kills.
+  let killing = fn(state, condition) {
+    told(
+      state:,
+      at_ms: 6100,
+      message: gated(strike: strike_of(damage: 60, cast_id: 3), gates: [
+        gate(effect_id: 1, condition:),
+      ]),
+    )
+  }
+  let #(dead, killed) =
+    killing(under_a_players_fissure(), fissure_type_15(comparison: 1))
+  assert passed(answer_of(killed)) == [1]
+    as "the killing strike's gate reads the cast held"
+  assert list.any(health_news(killed), fn(news) { news.1 == 0 })
+    as "its blow passed the gate and kills the Beast"
+  let #(_, after) =
+    told(
+      state: dead,
+      at_ms: 6200,
+      message: probe_of(cast_id: 4, condition: fissure_type_15(comparison: 1)),
+    )
+  assert answer_of(after) == Refused(strike_tell.Dead)
+    as "the corpse refuses the next strike and reads no gate"
+  let #(_, survived) = killing(watched_by_two(), fissure_type_15(comparison: 1))
+  assert passed(answer_of(survived)) == []
+    as "the contrast: with no cast held the gate fails"
+  assert list.all(health_news(survived), fn(news) { news.1 == 52 })
+    as "and the same blow is not dealt: the Beast lives"
 }
