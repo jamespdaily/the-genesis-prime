@@ -2917,10 +2917,10 @@ pub fn an_exile_in_the_ring_of_a_creature_that_fights_on_sight_is_shown_it_as_fr
 
 /// The special's go, the strike's tell, the player's answer and the state on the player's own client, run over
 /// the creature's rule and the connection's rule, the map's relay between them as
-/// `server.relayed_message` and `creature.told_by_map` give it. Not the whole server: no
-/// listener, map process or timer runs, because the three rules are pure and the relay is one
-/// function each way.
-pub fn a_creature_special_stuns_a_player_and_the_player_sees_it_listed_held_and_ended_test() -> Nil {
+/// `server.relayed_message` and `creature.told_by_map` give it, on the client's own rows of the
+/// spell 71531 (which the fixture does not hold). The same path over a socket, with the map's
+/// process and the timers, is `game_wire_creature_test`'s whole-server test of the same story.
+pub fn a_creature_special_stuns_a_player_over_the_relay_between_the_rules_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   // Spell4 71531 on a creature of the client's rows: its go's damage row 183538 and Stun row
