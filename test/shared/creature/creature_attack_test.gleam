@@ -85,6 +85,43 @@ pub fn a_creatures_formula_reads_every_stat_the_client_reads_test() -> Nil {
     as "a vital kind is still refused, with its row"
 }
 
+pub fn a_caster_vital_weapon_or_passed_in_parameter_is_still_refused_naming_its_type_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4Effects 185022's first parameter (value 0.3) moved to each type the creature
+  // formula leaves unread. The client's reader (0x140566ad0) reads 8, 14 and 16 of the caster for
+  // any caster, and 6, 9 and 18 by rules the server has not read for a creature, so each refusal
+  // is the server's stated gap, and names the row and the type.
+  list.each([6, 9, 8, 14, 16, 18], fn(kind) {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 185_022,
+      with: [#("parameterType00", Integer(kind))],
+    )
+    assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 4)
+      == Error(FormulaNotRead(spell4_effects_id: 185_022, parameter_kind: kind))
+      as {
+        "a row reading parameter type "
+        <> int.to_string(kind)
+        <> " is refused naming its row and its type"
+      }
+  })
+  // The two target vitals the blow waits for are the boundary: read, not refused.
+  list.each([7, 15], fn(kind) {
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: 185_022,
+      with: [#("parameterType00", Integer(kind))],
+    )
+    assert creature_attack.loadable(tables:, spell4_id: 2764, difficulty: 4)
+      == Ok(Nil)
+      as {
+        "a row reading parameter type "
+        <> int.to_string(kind)
+        <> " (a vital of the target) is read"
+      }
+  })
+}
+
 pub fn loadable_names_an_unread_formula_for_the_creatures_difficulty_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 34361's rows read types 1 and 12 (difficulty at most 6) and 2 and 12 (at least 7):

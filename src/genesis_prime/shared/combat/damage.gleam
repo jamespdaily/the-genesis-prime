@@ -815,6 +815,17 @@ pub fn creature_value(
   )
 }
 
+/// A stand-in that gives a creature's formula no amount until it is built: it holds nothing
+/// of the formula, so `finish` of it is 0.0.
+pub fn creature_partial(
+  formula _formula: Formula,
+  creature _creature: Creature,
+  scaling _scaling: CreatureScaling,
+  multiplier _multiplier: Float,
+) -> Partial {
+  Partial(stat_part: 0, base: 0.0, multiplier: 0.0, terms: [])
+}
+
 /// The creature's cap c on the stat part, in 32-bit floats (`0x140565600`, `0x1405659f5`):
 /// (level x `per_level` + `base`) x |mean|, the level read as an unsigned 32-bit integer.
 /// The mean is taken over every parameter whose type is a stat type (1 to 5, 11, 12 or
