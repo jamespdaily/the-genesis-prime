@@ -84,6 +84,40 @@ pub fn diag_copy_b_test() -> Nil {
   scenario()
 }
 
+fn diag(frames frames: List(Frame), casts casts: List(Int)) -> a {
+  let all = diag_notes()
+  let deflects =
+    list.sized_chunk(all, 2)
+    |> list.filter(fn(pair) {
+      case pair {
+        [roll, chance] -> roll < chance
+        _ -> True
+      }
+    })
+  let gos =
+    list.flat_map(of_message(frames:, id: 0x07F4), fn(frame) {
+      let assert Ok(go) = spell_go.decode(frame.body)
+      [go.cast_id % 1000, go.phase, list.length(go.targets)]
+    })
+  let starts =
+    list.flat_map(of_message(frames:, id: 0x07FF), fn(frame) {
+      let assert Ok(started) = spell_started.decode(frame.body)
+      [started.cast_id % 1000, started.spell4_id, started.caster_unit_id % 1000]
+    })
+  panic as {
+    "DIAG strikes="
+    <> int.to_string(list.length(all) / 2)
+    <> " deflects="
+    <> string.inspect(deflects)
+    <> " gos="
+    <> string.inspect(gos)
+    <> " starts="
+    <> string.inspect(starts)
+    <> " casts="
+    <> string.inspect(casts)
+  }
+}
+
 fn scenario() -> Nil {
   // The proxy's three damage rows (Spell4Effects 94216, 94283 and 94284, each 1.0 of the
   // caster's power, dataBits00 1065353216) are cut to 0.01 (1008981770), so the six gos of the
@@ -155,34 +189,9 @@ fn scenario() -> Nil {
   assert refusals(frames: first_read) == []
     as "opcode.0x7fc: the first player's Fissure is not refused"
   let casts = debuff_casts(frames: first_read, by: first_unit)
-  let gos =
-    list.flat_map(of_message(frames: first_read, id: 0x07F4), fn(frame) {
-      let assert Ok(go) = spell_go.decode(frame.body)
-      [go.cast_id % 1000, go.phase, list.length(go.targets)]
-    })
   let assert [one, two, three] = case casts {
     [_, _, _] -> casts
-    _ -> {
-      let all = diag_notes()
-      let deflects =
-        list.sized_chunk(all, 2)
-        |> list.filter(fn(pair) {
-          case pair {
-            [roll, chance] -> roll < chance
-            _ -> True
-          }
-        })
-      panic as {
-        "DIAG strikes="
-        <> int.to_string(list.length(all) / 2)
-        <> " deflects="
-        <> string.inspect(deflects)
-        <> " gos="
-        <> string.inspect(gos)
-        <> " casts="
-        <> string.inspect(casts)
-      }
-    }
+    _ -> diag(frames: first_read, casts:)
   }
     as "opcode.0x7ff: the proxy's three gos start Spell4 41886 on the creature three times"
   assert removals(frames: first_read, of: [one, two, three])
@@ -207,8 +216,11 @@ fn scenario() -> Nil {
     read_settled(time:, game: first, have: first_have)
   assert refusals(frames: second_read) == []
     as "opcode.0x7fc: the creature's verdict for the second player's equal-priority casts is a refresh, not a refusal"
-  let assert [b_one, b_two, b_three] =
-    debuff_casts(frames: second_read, by: second_unit)
+  let second_casts = debuff_casts(frames: second_read, by: second_unit)
+  let assert [b_one, b_two, b_three] = case second_casts {
+    [_, _, _] -> second_casts
+    _ -> diag(frames: second_read, casts: second_casts)
+  }
     as "opcode.0x7ff: the second player's three gos start Spell4 41886 three times"
   assert removals(frames: first_after, of: [one, two, three])
     == [#(three, [target.unit_id])]
