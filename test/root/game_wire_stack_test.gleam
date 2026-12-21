@@ -4,19 +4,19 @@
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
 import bots/game_client
-import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/int
+import gleam/function
 import gleam/list
 import gleam/option.{None}
-import gleam/string
+import support/character_tables
+import support/content_support
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
   a_numbered_player_at_the_marker_ring, read_settled, refusals, ring_slot,
-  the_target_at_slot_0, world_with_the_markers_creatures,
+  the_target_at_slot_0, world_over_content,
 }
 import support/login_support
 import support/planted_table.{Integer}
@@ -70,15 +70,31 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
   use <- owned_test.run(60_000)
   // The proxy's three damage rows (Spell4Effects 94216, 94283 and 94284, each 1.0 of the
   // caster's power, dataBits00 1065353216) are cut to 0.01 (1008981770), so the six gos of the
-  // two Medics do not kill the creature: a dead creature refuses every strike.
+  // two Medics do not kill the creature: a dead creature refuses every strike. The creature at
+  // slot 0 (Creature2 73492, Creature2Difficulty 2) has its avoid multiplier (unit property 101)
+  // set to 0.0 in the rows the content load works the creature's defence out from too (the
+  // world is built over them), so none of the six strikes is deflected by a seeded roll: a
+  // deflected strike is left out of its go and starts no Debuff, and the verdict would then
+  // follow the seed, not the stack.
   let little = [#("dataBits00", Integer(1_008_981_770))]
   use tables <- fixture_tables.changes(edits: [
     #("Spell4Effects", 94_216, little),
     #("Spell4Effects", 94_283, little),
     #("Spell4Effects", 94_284, little),
+    #("Creature2Difficulty", 2, [
+      #("unitPropertyMultiplier101", planted_table.Float(0.0)),
+    ]),
   ])
   let time = driven_time.new()
-  let started = world_with_the_markers_creatures(tables:, time:)
+  let started =
+    world_over_content(
+      folder: content_support.fixture_folder,
+      content: character_tables.content_over(tables:),
+      tables:,
+      time:,
+      tutorial: False,
+      numbers: function.identity,
+    )
   let #(first, first_frames, first_have, _) =
     a_numbered_player_at_the_marker_ring(
       started:,
@@ -129,62 +145,8 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
     read_settled(time:, game: second, have: second_have)
   assert refusals(frames: first_read) == []
     as "opcode.0x7fc: the first player's Fissure is not refused"
-  let numbers = fn(items: List(Int)) {
-    string.join(list.map(items, int.to_string), "/")
-  }
-  let diagnose = fn(frames: List(Frame)) -> String {
-    let ids = list.map(frames, fn(frame) { int.to_base16(frame.message_id) })
-    let starts =
-      list.map(of_message(frames:, id: 0x07FF), fn(frame) {
-        let assert Ok(started) = spell_started.decode(frame.body)
-        numbers([
-          started.spell4_id,
-          started.caster_unit_id,
-          started.cast_id,
-          started.primary_target_unit_id,
-        ])
-      })
-    let gos =
-      list.map(of_message(frames:, id: 0x07F4), fn(frame) {
-        let assert Ok(go) = spell_go.decode(frame.body)
-        let targets =
-          list.map(go.targets, fn(target) {
-            int.to_string(target.unit_id)
-            <> "="
-            <> numbers(
-              list.map(target.effects, fn(effect) { effect.spell4_effects_id }),
-            )
-          })
-        numbers([go.cast_id, go.phase]) <> ":" <> string.join(targets, ",")
-      })
-    "ids "
-    <> string.join(ids, " ")
-    <> " starts "
-    <> string.join(starts, " ")
-    <> " gos "
-    <> string.join(gos, " ")
-    <> " refused "
-    <> numbers(refusals(frames:))
-  }
-  let assert [one, two, three] = case
+  let assert [one, two, three] =
     debuff_casts(frames: first_read, by: first_unit)
-  {
-    [_, _, _] as three_casts -> three_casts
-    _ -> {
-      driven_time.advance(time:, ms: 2000)
-      let #(later, _) = read_settled(time:, game: first, have: first_have)
-      panic as {
-        "DIAG first_unit "
-        <> int.to_string(first_unit)
-        <> " target "
-        <> int.to_string(target.unit_id)
-        <> " FIRST "
-        <> diagnose(first_read)
-        <> " LATER "
-        <> diagnose(later)
-      }
-    }
-  }
     as "opcode.0x7ff: the proxy's three gos start Spell4 41886 on the creature three times"
   assert removals(frames: first_read, of: [one, two, three])
     == [#(one, [target.unit_id]), #(two, [target.unit_id])]

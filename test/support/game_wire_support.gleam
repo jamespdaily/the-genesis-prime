@@ -750,7 +750,33 @@ pub fn start_with_world_data_on(
   time time: driven_time.Time,
   adjusted adjusted: fn(server.Settings) -> server.Settings,
 ) -> login_support.Started {
-  login_support.start_with(time:, change: with_world_data(folder:, adjusted:))
+  start_with_world_data_over(
+    folder:,
+    content: character_tables.content_tables(),
+    time:,
+    adjusted:,
+  )
+}
+
+/// As `start_with_world_data_on`, the content load reading `content` in place of the shared
+/// content tables: a test that changes a row the content load works a spawn out from (a
+/// creature's difficulty) passes the content tables over its own rows
+/// (`character_tables.content_over`).
+pub fn start_with_world_data_over(
+  folder folder: String,
+  content content: table_store.Tables,
+  time time: driven_time.Time,
+  adjusted adjusted: fn(server.Settings) -> server.Settings,
+) -> login_support.Started {
+  login_support.start_with(
+    time:,
+    change: with_world_data_over(
+      folder:,
+      content:,
+      terrain: terrain_support.flat_reader(),
+      adjusted:,
+    ),
+  )
 }
 
 /// The change of the server's settings that imports the planted world-database file
@@ -773,6 +799,22 @@ pub fn with_world_data_on_ground(
   terrain terrain: content_terrain.Reader,
   adjusted adjusted: fn(server.Settings) -> server.Settings,
 ) -> fn(server.Settings) -> server.Settings {
+  with_world_data_over(
+    folder:,
+    content: character_tables.content_tables(),
+    terrain:,
+    adjusted:,
+  )
+}
+
+/// As `with_world_data_on_ground`, the content load reading `content` in place of the shared
+/// content tables.
+pub fn with_world_data_over(
+  folder folder: String,
+  content content: table_store.Tables,
+  terrain terrain: content_terrain.Reader,
+  adjusted adjusted: fn(server.Settings) -> server.Settings,
+) -> fn(server.Settings) -> server.Settings {
   fn(settings: server.Settings) {
     let pool =
       pog.Config(
@@ -790,7 +832,7 @@ pub fn with_world_data_on_ground(
     let assert Ok(Nil) =
       language_file_support.with_no_texts(fn(file) {
         content.load(
-          tables: character_tables.content_tables(),
+          tables: content,
           migrations: genesis_prime.load_migrations(),
           pool: pog.Config(..pool, pool_name: process.new_name("load_pool")),
           ask: readiness.Settings(
@@ -943,7 +985,27 @@ pub fn world_with_numbers(
   tutorial tutorial: Bool,
   numbers numbers: fn(GameNumbers) -> GameNumbers,
 ) -> login_support.Started {
-  start_with_world_data_on(folder:, time:, adjusted: fn(settings) {
+  world_over_content(
+    folder:,
+    content: character_tables.content_tables(),
+    tables:,
+    time:,
+    tutorial:,
+    numbers:,
+  )
+}
+
+/// The world of `world_with_numbers` whose content load reads `content` (see
+/// `start_with_world_data_over`).
+pub fn world_over_content(
+  folder folder: String,
+  content content: table_store.Tables,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  tutorial tutorial: Bool,
+  numbers numbers: fn(GameNumbers) -> GameNumbers,
+) -> login_support.Started {
+  start_with_world_data_over(folder:, content:, time:, adjusted: fn(settings) {
     let held =
       connection_state.Settings(
         ..settings.game.settings,
