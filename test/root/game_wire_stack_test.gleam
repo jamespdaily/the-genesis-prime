@@ -8,8 +8,10 @@ import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/string
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
@@ -158,9 +160,25 @@ fn scenario() -> Nil {
   let assert [one, two, three] = case casts {
     [_, _, _] -> casts
     _ -> {
-      let assert [] =
-        list.flatten([[-1], diag_notes(), [-2], gos, [-3], casts])
-      casts
+      let all = diag_notes()
+      let deflects =
+        list.sized_chunk(all, 2)
+        |> list.filter(fn(pair) {
+          case pair {
+            [roll, chance] -> roll < chance
+            _ -> True
+          }
+        })
+      panic as {
+        "DIAG strikes="
+        <> int.to_string(list.length(all) / 2)
+        <> " deflects="
+        <> string.inspect(deflects)
+        <> " gos="
+        <> string.inspect(gos)
+        <> " casts="
+        <> string.inspect(casts)
+      }
     }
   }
     as "opcode.0x7ff: the proxy's three gos start Spell4 41886 on the creature three times"
