@@ -319,7 +319,7 @@ fn bought(
         "the server accepted the tier save of "
         <> int.to_string(list.length(changes))
         <> " edits, answered "
-        <> string.inspect(results)
+        <> string.join(list.map(results, int.to_string), ",")
       }
   }
 }

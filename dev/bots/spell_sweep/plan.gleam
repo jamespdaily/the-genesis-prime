@@ -36,9 +36,16 @@ pub opaque type Plan {
 /// The plan of the tables. A table set whose plans cannot be built has no sweep: the load of the
 /// tables already fails for such a set, so it is a crash here.
 pub fn of_tables(tables tables: table_store.Tables) -> Plan {
-  let assert Ok(left_out) =
+  let left_out = case
     spell_plan.unplanned(tables:, area_checked: spell_area.checker)
-    as "the plans of the client's tables build"
+  {
+    Ok(left_out) -> left_out
+    Error(error) ->
+      panic as {
+        "the plans of the client's tables build: "
+        <> spell_plan.describe(error:)
+      }
+  }
   Plan(
     tiers: spell_tier.tiers(tables:),
     plans: spell_plan.plans_with_later(tables:),
