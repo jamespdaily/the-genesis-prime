@@ -450,6 +450,29 @@ pub type Rule {
   /// `field` of the type `field_type`: a message of the character names its sender, so the unit
   /// takes it only from the character it is attached to (the Design, 4.2a).
   SenderNamed(type_name: String, field: String, field_type: String)
+  /// A stub.
+  Rewrap(scope: List(String), pairs: List(Mirrored))
+}
+
+/// A stub.
+pub type Mirrored {
+  Mirrored(first: String, second: String, line: Int)
+}
+
+/// A stub.
+pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
+
+/// A stub.
+pub const rewrap_pairs_length = 0
+
+/// A stub.
+pub fn parse_mirrored(text _text: String) -> List(Mirrored) {
+  panic as "the list of mirrored pairs is not read yet"
+}
+
+/// A stub.
+pub fn rewrap_rule() -> Rule {
+  Rewrap(scope: [], pairs: parse_mirrored(text: source.read(rewrap_pairs_path)))
 }
 
 /// The name a row's breaches carry.
@@ -467,6 +490,7 @@ pub fn rule_name(rule rule: Rule) -> String {
     ServiceAskers -> "service askers"
     CharacterIdMakers -> "character id makers"
     SenderNamed(..) -> "sender named"
+    Rewrap(..) -> "rewrap"
   }
 }
 
@@ -677,6 +701,7 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
     QuestViewBuilder -> repository.sources(under: ["src", "dev", "test"])
     CharacterIdMakers -> repository.sources(under: ["src", "dev"])
     SenderNamed(..) -> [read_file(unit_message_path)]
+    Rewrap(scope:, ..) -> list.map(scope, read_file)
     UnitFacts(feature:, ..) -> [read_file(source_path <> feature <> ".gleam")]
     NoDecode(owner:, ..) -> list.map(no_decode_modules(owner:), read_file)
   }
@@ -710,6 +735,7 @@ pub fn breaches(
     LevelImports(enforced:, allowed:) ->
       import_breaches(files:, enforced:, allowed:)
     RootImports -> root_breaches(files:)
+    Rewrap(..) -> panic as "the mirrored pairs are not read yet"
     MessageModule(..)
     | UnitRef
     | QuestLogImport(..)
@@ -726,7 +752,7 @@ pub fn breaches(
 /// Every place the file breaks a row of one file, in line order.
 fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
   case rule {
-    LevelFolder | LevelImports(..) | RootImports ->
+    LevelFolder | LevelImports(..) | RootImports | Rewrap(..) ->
       breaches(rule:, files: [file])
     MessageModule(types:, ..) -> message_module_breaches(file:, types:)
     SenderNamed(type_name:, field:, field_type:) ->
