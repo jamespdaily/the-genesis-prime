@@ -110,6 +110,7 @@ type Bot {
     next_cast_id: Int,
     pressed: List(Int),
     wait_ms: Int,
+    crash: List(String),
   )
 }
 
@@ -151,8 +152,11 @@ pub fn sweep(
       next_cast_id: 1,
       pressed: [],
       wait_ms: wait_ms(abilities:),
+      crash: [],
     )
-  let bot = faced_the_creature(bot:)
+  // Lines the node wrote before the first press belong to no row: the read that turns the
+  // bot to the creature takes them, and they are dropped.
+  let bot = Bot(..faced_the_creature(bot:), crash: [])
   let numbered = list.index_map(abilities, fn(row, index) { #(index, row) })
   let #(surging, numbered) =
     list.partition(numbered, fn(entry) { { entry.1 }.surges })
@@ -169,7 +173,12 @@ pub fn sweep(
       fn(state, entry) {
         let #(bot, done) = state
         let #(bot, row) = row_of(bot: awaited_the_creature(bot:), row: entry.1)
-        #(bot, [#(entry.0, row), ..done])
+        // A line written while the bot waits for the creature to return belongs to the row
+        // pressed next, which is this one: the wait comes just before its press.
+        #(Bot(..bot, crash: []), [
+          #(entry.0, Row(..row, crash: bot.crash)),
+          ..done
+        ])
       },
     )
   Sweep(
@@ -556,6 +565,7 @@ fn settled(pressed pressed: Pressed, spell4_id spell4_id: Int) -> Pressed {
 /// What the server has written to the bot now, each message stamped with the bot's clock.
 fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
   let #(frames, have) = bot.seat.read(bot.have)
+  let crash = list.append(bot.crash, bot.seat.crashes())
   let #(book, told) =
     list.fold(frames, #(bot.book, []), fn(state, frame) {
       let #(book, told) = effects.read(book: state.0, frame:)
@@ -571,6 +581,7 @@ fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
     Bot(
       ..bot,
       have:,
+      crash:,
       book:,
       creature_alive: alive,
       creature_fighting: alive
@@ -595,16 +606,35 @@ fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
 }
 
 /// The rows as the gate reads them. The real client checks, in each class, the first ability
-/// that cast, the first with a cast time and the first the server refused.
+/// that cast, the first with a cast time and the first the server refused. A row the plans leave
+/// out, answered as the plans say (flagged by no one: a refusal as an unknown spell, or at a tier
+/// above 1 no cast of its own spell), reads `gate.unplanned_word`, so the baseline holds the
+/// plans' choice and a row that becomes planned or unplanned is a change the gate names.
 pub fn lines(
   rows rows: List(Row),
-  planned _planned: fn(Row) -> Bool,
+  planned planned: fn(Row) -> Bool,
 ) -> List(gate.Line) {
   list.map(rows, fn(row) {
     gate.Line(
       class_id: row.expected.class_id,
       spell4_id: row.expected.spell4_id,
-      result: answer.word(answer: row.answer),
+      result: case row.answer {
+        answer.NotPressable -> answer.word(answer: row.answer)
+        _ ->
+          case
+            !planned(row)
+            && flag.of_answer(
+              row: row.expected,
+              tier: row.tier,
+              planned: False,
+              answer: row.answer,
+            )
+            == None
+          {
+            True -> gate.unplanned_word
+            False -> answer.word(answer: row.answer)
+          }
+      },
       sample: is_sample(rows:, row:),
     )
   })
