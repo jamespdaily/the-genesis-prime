@@ -499,7 +499,7 @@ pub fn the_tool_enters_the_world_as_the_row_through_a_real_login_and_refuses_an_
   use tables <- game_wire_support.on_rows_with_turrets_that_never_deflect()
   let time = driven_time.new()
   let started =
-    game_wire_support.world_on(
+    game_wire_support.world_on_edited(
       folder: world_folder,
       tables:,
       time:,
