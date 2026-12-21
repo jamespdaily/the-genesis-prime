@@ -127,7 +127,7 @@ pub fn whole_server_tests(files files: List(SourceFile)) -> List(Found) {
 
 /// The Gleam module a file holds: its path less the source folder (`src`,
 /// `test` or `dev`) and the extension.
-fn module_of(path: String) -> String {
+pub fn module_of(path: String) -> String {
   syntax.module_name(string.remove_prefix(path, "dev/"))
 }
 
@@ -158,7 +158,7 @@ fn referred(
 
 /// The function `qualifier.name` names, unless a local binding hides the
 /// qualifier.
-fn qualified_key(
+pub fn qualified_key(
   qualifier qualifier: String,
   name name: String,
   hidden hidden: List(String),
@@ -171,7 +171,7 @@ fn qualified_key(
 
 /// The function a bare `name` names: an unqualified import first, else a
 /// function of the module itself, unless a local binding hides the name.
-fn unqualified_key(
+pub fn unqualified_key(
   name name: String,
   hidden hidden: List(String),
   imports imports: List(glance.Import),
