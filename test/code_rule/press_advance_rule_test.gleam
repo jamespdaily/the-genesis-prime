@@ -1,9 +1,11 @@
 //// The press-advance rule. A game connection is written to by a function that ends with
 //// an unread send (`mug.send` of the connection's socket, or a function that calls one),
-//// and read by one that ends with a read (`mug.receive`, `socket_read.receive`); a test
-//// that advances the driven clock while a connection it wrote to is unread lets the
-//// server's answer race the clock. Every case but the last two is planted source, never
-//// the real tree; the last two read the repository's `test` and `dev` files.
+//// and read by one that ends with a read (the seeds `mug.receive`, `mug.receive_exact` and
+//// the bots' `env.reading`, and every function that ends with a call of one); a function
+//// that advances the driven clock (`driven_time.advance`, the bots' `env.advance`) while a
+//// connection it wrote to is unread lets the server's answer race the clock. Every case but
+//// the last two is planted source, never the real tree; the last two read the repository's
+//// `test` and `dev` files.
 
 import code_rule/planted
 import code_rule/press_advance_rule
@@ -92,8 +94,8 @@ fn wrappers() -> SourceFile {
 
 /// A bot module `bots/a_bot` as the tutorial bot is written: its connection is the field
 /// `game` of the `bot` it is given, its clock moves through the field `env.advance`, and its
-/// reads go through `env.reading`. Its one public function runs the body lines, the first of
-/// which is line 13.
+/// reads go through `env.reading` or a parameter typed `Reading`. Its one public function runs
+/// the body lines, the first of which is line 28.
 fn bot_scene(body: List(String)) -> SourceFile {
   planted.file(
     "dev/bots/a_bot.gleam",
@@ -108,6 +110,21 @@ fn bot_scene(body: List(String)) -> SourceFile {
         "fn settle(bot bot: Bot) -> Bot {",
         "  let #(frames, have) = bot.env.reading(bot.game, bot.have)",
         "  Bot(..bot, have:)",
+        "}",
+        "",
+        "fn acted(game game: Game, read read: Reading) -> Nil {",
+        "  game_client.send(game:, body: <<>>)",
+        "  read(game, <<>>)",
+        "}",
+        "",
+        "fn moved(bot bot: Bot) -> Bot {",
+        "  game_client.send(game: bot.game, body: <<>>)",
+        "  settle(Bot(..bot, at: 1))",
+        "}",
+        "",
+        "fn pushed(game game: Game, push push: Pusher) -> Nil {",
+        "  game_client.send(game:, body: <<>>)",
+        "  push(game, <<>>)",
         "}",
         "",
         "pub fn run(bot bot: Bot) -> Bot {",
@@ -152,7 +169,7 @@ fn refused_in(
       <> variable
       <> "` was written to at line "
       <> int.to_string(written)
-      <> " and the clock advances here with no read of it between: read it first with `game_wire_support.read_settled`",
+      <> " and the clock advances here with no read of it between: read it first (for example with `game_wire_support.read_settled`)",
   )
 }
 
@@ -430,7 +447,7 @@ pub fn a_bot_that_advances_through_its_env_is_judged_test() -> Nil {
       #(
         "a helper that sends through the bot's game, then the advance",
         ["face(bot:)", "bot.env.advance(100)"],
-        [in_bot("bot.game", 13, 14)],
+        [in_bot("bot.game", 28, 29)],
       ),
       #(
         "a send of the bot's game, then the advance",
@@ -438,7 +455,7 @@ pub fn a_bot_that_advances_through_its_env_is_judged_test() -> Nil {
           "game_client.send(game: bot.game, body: <<>>)",
           "bot.env.advance(5)",
         ],
-        [in_bot("bot.game", 13, 14)],
+        [in_bot("bot.game", 28, 29)],
       ),
       #(
         "a helper that reads through the bot's game clears it",
@@ -457,7 +474,7 @@ pub fn a_bot_that_advances_through_its_env_is_judged_test() -> Nil {
       #(
         "a wait for a creature is no read of the connection",
         ["face(bot:)", "bot.env.settled(3)", "bot.env.advance(1)"],
-        [in_bot("bot.game", 13, 15)],
+        [in_bot("bot.game", 28, 30)],
       ),
       #(
         "a read of the bot's game does not clear another value's",
@@ -466,7 +483,22 @@ pub fn a_bot_that_advances_through_its_env_is_judged_test() -> Nil {
           "settle(bot)",
           "bot.env.advance(1)",
         ],
-        [in_bot("other.game", 13, 15)],
+        [in_bot("other.game", 28, 30)],
+      ),
+      #(
+        "a helper that sends and then calls its parameter typed Reading reads the game",
+        ["acted(game: bot.game, read: bot.env.reading)", "bot.env.advance(1)"],
+        [],
+      ),
+      #(
+        "a helper that calls a parameter of another type has not read",
+        ["pushed(game: bot.game, push: bot.env.reading)", "bot.env.advance(1)"],
+        [in_bot("bot.game", 28, 29)],
+      ),
+      #(
+        "a helper that sends and then reads the bot with a field changed reads the game",
+        ["moved(bot:)", "bot.env.advance(1)"],
+        [],
       ),
       #("a send after the advance", ["bot.env.advance(1)", "face(bot:)"], []),
     ],

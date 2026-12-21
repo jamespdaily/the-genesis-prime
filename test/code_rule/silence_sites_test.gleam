@@ -130,7 +130,7 @@ fn named(call: syntax.Call) -> String {
   case call.called {
     syntax.CalledByName(name:) -> name
     syntax.CalledThroughVariable(variable:, label:) -> variable <> "." <> label
-    syntax.CalledOtherwise -> ""
+    syntax.CalledThroughField(..) | syntax.CalledOtherwise -> ""
   }
 }
 

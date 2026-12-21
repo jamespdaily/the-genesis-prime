@@ -9,8 +9,8 @@
 ////        │
 ////        ▼ summaries, each made after those of the functions it calls
 //// seeds ──► `mug.send` of a connection's socket: writes it
-////           `mug.receive`, `mug.receive_exact`: read it
-////           `driven_time.advance`: advances the clock
+////           `mug.receive`, `mug.receive_exact`, `v.env.reading(game, ..)`: read it
+////           `driven_time.advance`, `v.env.advance(..)`: advance the clock
 //// a function's summary: its last effect on each parameter (a write, a read, or none),
 ////                       and whether it advances the clock
 ////        │
@@ -18,29 +18,37 @@
 //// state: the connections written and not read since ──► at an advance, each is a breach
 //// ```
 ////
-//// - A connection is a variable (`first`), or a field of one (`pair.first`); the socket of a
-////   connection stands for the connection, so `mug.send(game.socket, ..)` writes `game`.
-////   A shorthand label `game:` names the variable `game`.
+//// - A connection is a variable (`first`), or a field of one (`pair.first`, `bot.game`); the
+////   socket of a connection stands for the connection, so `mug.send(game.socket, ..)` writes
+////   `game`. A shorthand label `game:` names the variable `game`.
 //// - A call writes or reads the variables it is given for the parameters its function's
-////   summary writes or reads; the call and the function are matched by label, or by place
-////   for an argument without one. A function that writes and then reads a parameter reads
-////   it; one that reads and then writes ends unread, so it is a writer.
+////   summary writes or reads, and the fields of them (`bot.game` for a `bot` given); the call
+////   and the function are matched by label, or by place for an argument without one. A
+////   function that writes and then reads a parameter reads it; one that reads and then writes
+////   ends unread, so it is a writer.
+//// - The bots' `Env` holds the clock and the read as functions: a call of the field `advance`
+////   or `reading` of the field `env` of a variable is the seed of that name, and a call of a
+////   parameter typed `Reading` is a read of the connection it is given first.
 //// - A call of a function that advances the clock is an advance, except for the
-////   connections it is given: its own body is judged on them.
+////   connections it is given and their fields: its own body is judged on them.
 //// - A connection written and not read since is a breach at each advance that follows,
 ////   whichever of the two is in a helper.
 ////
 //// What the rule does not catch: steps are read in source order, so a branch and a closure
-//// run later are read where they are written; a variable bound again to another connection
-//// keeps its name's state; a function given as a value is no call; a connection written
-//// through a record the rule cannot name (a list of connections); a call back into a function
-//// being summarised (a recursion) is read as no effect; and a helper that advances before it
-//// reads a connection it was given.
+//// run later are read where they are written, and a capture `f(x, _)` is read where it is
+//// written; a variable bound again to another connection keeps its name's state; a function
+//// given as a value (`advance: bot.env.advance`) is no call, and nor is a read or an advance
+//// inside a closure passed as an argument; a connection held in a list, or in a field of a
+//// field (`bot.seat.game`, a tuple's element); a connection given by pipe (`game |> send`);
+//// a call back into a function being summarised (a recursion) is read as no effect, and a
+//// summary made inside a cycle is kept as made, so it can depend on the order the functions
+//// are visited; and a helper that advances before it reads a connection it was given.
 
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
 import code_rule/whole_server_rule
 import glance
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -67,10 +75,17 @@ const seeds = [
   #(#("mug", "send"), Writes),
   #(#("mug", "receive"), Reads),
   #(#("mug", "receive_exact"), Reads),
+  #(env_reading, Reads),
 ]
 
 /// The function that moves the driven clock.
 const advance = #("support/driven_time", "advance")
+
+/// The bot's `env.advance`, which the caller of the bot gives: the driven clock's `advance`.
+const env_advance = #("env", "advance")
+
+/// The bot's `env.reading`, which reads the connection it is given first.
+const env_reading = #("env", "reading")
 
 /// An argument of a call: the label it is given by and the connection it names.
 type Argument {
@@ -93,12 +108,13 @@ type Prepared {
 }
 
 /// What a function does: its parameters as label and name, its last effect on each name it
-/// touches, and whether it advances the clock.
+/// touches, whether it advances the clock, and the sites in its own body.
 type Summary {
   Summary(
     parameters: List(#(Option(String), String)),
     effects: Dict(String, Effect),
     advances: Bool,
+    sites: List(Site),
   )
 }
 
@@ -119,19 +135,18 @@ type Scan {
   )
 }
 
-/// Every place a test advances the clock while a connection it wrote to is unread, in file
-/// and line order. The files are the repository's `test` and `dev`; only the functions of the
-/// files under `test/` are judged.
+/// Every place a function advances the clock while a connection it wrote to is unread, in
+/// file and line order. The files are the repository's `test` and `dev`, and every function
+/// of them is judged: the bots' functions run in the tests' driven time.
 pub fn breaches(files files: List(SourceFile)) -> List(Breach) {
   let functions = list.flat_map(files, prepare)
   let summaries = summarise(functions:)
   functions
-  |> list.filter(fn(function) {
-    string.starts_with(function.file.path, "test/")
-  })
   |> list.flat_map(fn(function) {
-    scan(function:, summaries:).sites
-    |> list.map(breach(function.file, _))
+    case dict.get(summaries, function.key) {
+      Ok(summary) -> list.map(summary.sites, breach(function.file, _))
+      Error(Nil) -> []
+    }
   })
   |> list.sort(fn(a, b) {
     string.compare(a.path, b.path)
@@ -147,7 +162,7 @@ fn breach(file: SourceFile, site: Site) -> Breach {
       <> site.connection
       <> "` was written to at line "
       <> int.to_string(syntax.line_of(file.text, site.written))
-      <> " and the clock advances here with no read of it between: read it first with `game_wire_support.read_settled`",
+      <> " and the clock advances here with no read of it between: read it first (for example with `game_wire_support.read_settled`)",
   )
 }
 
@@ -156,25 +171,15 @@ fn breach(file: SourceFile, site: Site) -> Breach {
 fn prepare(file: SourceFile) -> List(Prepared) {
   let name = whole_server_rule.module_of(file.path)
   let module = syntax.parse(file)
-  let imports =
-    list.map(module.imports, fn(definition) { definition.definition })
-  let own =
-    list.map(module.functions, fn(definition) { definition.definition.name })
   list.map(module.functions, fn(definition) {
     let function = definition.definition
-    let hidden = syntax.bound_names(function)
-    let alone =
-      glance.Module(..module, functions: [glance.Definition([], function)])
+    let scope =
+      whole_server_rule.scope_of(module_name: name, module:, function:)
+    let readers = reading_parameters(function)
     let steps =
-      syntax.calls(alone)
+      syntax.calls(scope.alone)
       |> list.filter_map(fn(call) {
-        use callee <- result.try(callee_of(
-          call:,
-          name:,
-          hidden:,
-          imports:,
-          own:,
-        ))
+        use callee <- result.try(callee_of(call:, scope:, readers:))
         Ok(Step(
           offset: call.function.start,
           callee:,
@@ -196,30 +201,36 @@ fn prepare(file: SourceFile) -> List(Prepared) {
   })
 }
 
+/// The names of the parameters typed `Reading` (the bots' `quest_bot.Reading`): a function
+/// the caller gives to read the connection.
+fn reading_parameters(function: glance.Function) -> List(String) {
+  list.filter_map(function.parameters, fn(parameter) {
+    case parameter.name, parameter.type_ {
+      glance.Named(name), Some(glance.NamedType(name: "Reading", ..)) ->
+        Ok(name)
+      _, _ -> Error(Nil)
+    }
+  })
+}
+
+/// The function a call names: the module's own, an imported one, the bot's `env.advance` and
+/// `env.reading`, or a parameter typed `Reading`, which reads as `env.reading` does.
 fn callee_of(
   call call: syntax.Call,
-  name name: String,
-  hidden hidden: List(String),
-  imports imports: List(glance.Import),
-  own own: List(String),
+  scope scope: whole_server_rule.Scope,
+  readers readers: List(String),
 ) -> Result(Key, Nil) {
   case call.called {
-    syntax.CalledThroughVariable(variable:, label:) ->
-      whole_server_rule.qualified_key(
-        qualifier: variable,
-        name: label,
-        hidden:,
-        imports:,
-      )
-    syntax.CalledByName(name: called) ->
-      whole_server_rule.unqualified_key(
-        name: called,
-        hidden:,
-        imports:,
-        own:,
-        module_name: name,
-      )
-    syntax.CalledOtherwise -> Error(Nil)
+    syntax.CalledThroughField(field: "env", label: "advance", ..) ->
+      Ok(env_advance)
+    syntax.CalledThroughField(field: "env", label: "reading", ..) ->
+      Ok(env_reading)
+    syntax.CalledByName(name:) ->
+      case list.contains(readers, name) {
+        True -> Ok(env_reading)
+        False -> whole_server_rule.called_key(called: call.called, scope:)
+      }
+    called -> whole_server_rule.called_key(called:, scope:)
   }
 }
 
@@ -236,10 +247,12 @@ fn argument(field: glance.Field(glance.Expression)) -> Argument {
   }
 }
 
-/// The connection an expression names: a variable, its socket (the connection itself), or a
-/// field of a variable written `variable.field`.
+/// The connection an expression names: a variable, its socket (the connection itself), a
+/// field of a variable written `variable.field`, or a record update of one (`Bot(..bot, at:)`
+/// names the connection of `bot`: an update of the connection's own field is not seen).
 fn connection_of(expression: glance.Expression) -> Option(String) {
   case expression {
+    glance.RecordUpdate(record:, ..) -> connection_of(record)
     glance.Variable(name:, ..) -> Some(name)
     glance.FieldAccess(
       container: glance.Variable(name:, ..),
@@ -270,33 +283,34 @@ fn summary_of(
   visiting visiting: List(Key),
   key key: Key,
 ) -> Dict(Key, Summary) {
-  case dict.has_key(summaries, key) || list.contains(visiting, key) {
-    True -> summaries
-    False ->
-      case dict.get(by_key, key) {
-        Error(Nil) -> summaries
-        Ok(function) -> {
-          let summaries =
-            list.fold(function.steps, summaries, fn(summaries, step) {
-              summary_of(
-                by_key:,
-                summaries:,
-                visiting: [key, ..visiting],
-                key: step.callee,
-              )
-            })
-          let found = scan(function:, summaries:)
-          dict.insert(
-            summaries,
-            key,
-            Summary(
-              parameters: function.parameters,
-              effects: found.last,
-              advances: found.advances,
-            ),
+  use <- bool.guard(
+    dict.has_key(summaries, key) || list.contains(visiting, key),
+    summaries,
+  )
+  case dict.get(by_key, key) {
+    Error(Nil) -> summaries
+    Ok(function) -> {
+      let summaries =
+        list.fold(function.steps, summaries, fn(summaries, step) {
+          summary_of(
+            by_key:,
+            summaries:,
+            visiting: [key, ..visiting],
+            key: step.callee,
           )
-        }
-      }
+        })
+      let found = scan(function:, summaries:)
+      dict.insert(
+        summaries,
+        key,
+        Summary(
+          parameters: function.parameters,
+          effects: found.last,
+          advances: found.advances,
+          sites: found.sites,
+        ),
+      )
+    }
   }
 }
 
@@ -311,6 +325,7 @@ fn scan(
     fn(scan, step) {
       let advancing =
         step.callee == advance
+        || step.callee == env_advance
         || case dict.get(summaries, step.callee) {
           Ok(summary) -> summary.advances
           Error(Nil) -> False
@@ -340,7 +355,8 @@ fn scan(
   )
 }
 
-/// The scan at an advance: each connection unread that the call was not given is a site.
+/// The scan at an advance: each connection unread that the call was not given, itself or as a
+/// field of a given one, is a site.
 fn advanced(scan scan: Scan, step step: Step) -> Scan {
   let given =
     list.filter_map(step.arguments, fn(argument) {
@@ -348,7 +364,9 @@ fn advanced(scan scan: Scan, step step: Step) -> Scan {
     })
   let found =
     dict.to_list(scan.unread)
-    |> list.filter(fn(entry) { !list.contains(given, entry.0) })
+    |> list.filter(fn(entry) {
+      !list.any(given, fn(connection) { is_part_of(entry.0, connection) })
+    })
     |> list.sort(fn(a, b) { int.compare(a.1, b.1) })
     |> list.map(fn(entry) {
       Site(advance: step.offset, connection: entry.0, written: entry.1)
@@ -375,9 +393,9 @@ fn effects_of(
   })
 }
 
-/// The effects a summary has on the connections a call gives for its parameters: each
-/// argument with a label goes to the parameter of that label, and the others go in order to
-/// the parameters no label was given for.
+/// The effects a summary has on the connections a call gives for its parameters, and on their
+/// fields: each argument with a label goes to the parameter of that label, and the others go
+/// in order to the parameters no label was given for.
 fn through_parameters(
   step step: Step,
   summary summary: Summary,
@@ -404,10 +422,24 @@ fn through_parameters(
     |> list.map(fn(argument) { argument.connection })
     |> list.zip(list.map(open, fn(parameter) { parameter.1 }))
   list.append(by_label, by_place)
-  |> list.filter_map(fn(pair) {
-    case pair.0, dict.get(summary.effects, pair.1) {
-      Some(connection), Ok(effect) -> Ok(#(connection, effect))
-      _, _ -> Error(Nil)
+  |> list.flat_map(fn(pair) {
+    let #(given, parameter) = pair
+    case given {
+      Some(connection) ->
+        dict.to_list(summary.effects)
+        |> list.filter(fn(effect) { is_part_of(effect.0, parameter) })
+        |> list.map(fn(effect) {
+          #(
+            connection <> string.drop_start(effect.0, string.length(parameter)),
+            effect.1,
+          )
+        })
+      None -> []
     }
   })
+}
+
+/// Whether a connection is the whole or a field of it: `bot.game` is part of `bot`.
+fn is_part_of(connection: String, whole: String) -> Bool {
+  connection == whole || string.starts_with(connection, whole <> ".")
 }
