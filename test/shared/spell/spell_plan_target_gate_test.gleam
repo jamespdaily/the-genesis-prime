@@ -296,17 +296,6 @@ const in_combat_gate = [
   #("value0", planted_table.Integer(0)),
 ]
 
-/// The condition of the remove row of this id in the spell.
-fn remove_condition(spell spell: Spell, effect_id effect_id: Int) -> Condition {
-  let assert Ok(row) =
-    list.find(
-      spell_plan.payloads(spell:, as_kind: spell_plan.as_remove),
-      fn(row) { row.effect_id == Spell4EffectsId(effect_id) },
-    )
-    as "the plan lists the row among the spell's removes"
-  row.condition
-}
-
 pub fn remove_past_the_caster_behind_a_creature_state_gate_is_left_to_the_creature_test() -> Nil {
   use <- owned_test.run(60_000)
   // Kept edit: Prerequisite 13148, the gate of Ruin's remove 144869 (aimed at the area, so
@@ -318,7 +307,8 @@ pub fn remove_past_the_caster_behind_a_creature_state_gate_is_left_to_the_creatu
   )
   let assert Ok(spell) = spell_tables.planned_alone(tables:, spell4_id: 38_841)
     as "a remove past the caster behind a gate that reads the unit's own state plans"
-  assert remove_condition(spell:, effect_id: 144_869) == spell_plan.Always
+  assert spell_tables.remove_condition(spell:, effect_id: 144_869)
+    == spell_plan.Always
     as "the cast rule checks no gate of the row: the creature the strike names does"
   let assert Ok(row) = spell4_effects.get(tables:, id: Spell4EffectsId(144_869))
     as "the client's rows hold Ruin's remove"

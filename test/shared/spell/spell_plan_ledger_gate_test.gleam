@@ -13,7 +13,7 @@
 import genesis_prime/data/table/id.{PrerequisiteId, Spell4EffectsId}
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/shared/spell/spell_plan.{type Condition, type Spell}
+import genesis_prime/shared/spell/spell_plan
 import gleam/list
 import gleam/string
 import shared/quest/prerequisite_support as support
@@ -44,16 +44,6 @@ fn the_three_gates() -> List(#(Int, Int, Int, Int)) {
   [#(15, 1, 0, 41_886), #(59, 4, 41_886, 2), #(129, 1, 313, 0)]
 }
 
-fn remove_condition(spell spell: Spell, effect_id effect_id: Int) -> Condition {
-  let assert Ok(row) =
-    list.find(
-      spell_plan.payloads(spell:, as_kind: spell_plan.as_remove),
-      fn(row) { row.effect_id == Spell4EffectsId(effect_id) },
-    )
-    as "the plan lists the row among the spell's removes"
-  row.condition
-}
-
 pub fn a_row_aimed_at_struck_units_with_a_type_15_gate_plans_a_struck_gate_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(the_three_gates(), fn(gate) {
@@ -66,7 +56,8 @@ pub fn a_row_aimed_at_struck_units_with_a_type_15_gate_plans_a_struck_gate_test(
     let assert Ok(spell) =
       spell_tables.planned_alone(tables:, spell4_id: 38_841)
       as "a remove aimed at the area behind a gate on the casts held on the unit plans"
-    assert remove_condition(spell:, effect_id: 144_869) == spell_plan.Always
+    assert spell_tables.remove_condition(spell:, effect_id: 144_869)
+      == spell_plan.Always
       as "the cast rule checks no gate of the row: the creature the strike names does"
     let assert [struck] = spell.struck_gates
       as "the spell tells its one gated row's gate to the creatures its strike reaches"

@@ -27,6 +27,7 @@ import genesis_prime/shared/unit/unit_casts.{EndsAt, UntilRemoved}
 import gleam/list
 import map/map_support
 import shared/quest/prerequisite_support as support
+import support/ledger_support
 import tools/owned_test
 
 const fissure_spell = 41_886
@@ -68,13 +69,6 @@ fn node(
   )
 }
 
-/// The ledger after each caster's cast was told at 1000 ms, in order.
-fn lodged(casts casts: List(#(UnitAddress, StackTell))) -> Ledger {
-  list.fold(casts, stack_ledger.new(), fn(ledger, cast) {
-    stack_ledger.lodge(ledger:, caster: cast.0, stack: cast.1, now_ms: 1000).ledger
-  })
-}
-
 /// The verdict of one condition on the creature whose ledger this is at `now_ms`.
 fn verdict(
   condition condition: #(Int, Int, Int, Int),
@@ -99,7 +93,7 @@ fn subject_of(
 pub fn a_creature_under_a_cast_of_the_spell_passes_type_15_equal_test() -> Nil {
   use <- owned_test.run(5000)
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: fissure_spell, groups: [], ends: EndsAt(9000)),
@@ -116,7 +110,7 @@ pub fn a_creature_under_a_cast_of_the_spell_passes_type_15_equal_test() -> Nil {
 pub fn a_creature_under_no_cast_of_the_spell_passes_type_15_not_equal_and_fails_equal_test() -> Nil {
   use <- owned_test.run(5000)
   let other_only =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: other_spell, groups: [], ends: EndsAt(9000)),
@@ -136,7 +130,7 @@ pub fn a_creature_under_no_cast_of_the_spell_passes_type_15_not_equal_and_fails_
     )
     == Fails
   let both =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: other_spell, groups: [], ends: EndsAt(9000)),
@@ -177,7 +171,7 @@ pub fn a_creature_under_no_cast_of_the_spell_passes_type_15_not_equal_and_fails_
 pub fn type_15_counts_a_cast_by_any_caster_test() -> Nil {
   use <- owned_test.run(5000)
   let by_the_second =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         second_caster(),
         node(cast_id: 1, spell: fissure_spell, groups: [], ends: EndsAt(9000)),
@@ -202,7 +196,7 @@ pub fn type_15_counts_a_cast_by_any_caster_test() -> Nil {
 pub fn type_59_sums_the_nodes_of_every_casters_casts_of_the_spell_test() -> Nil {
   use <- owned_test.run(5000)
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: fissure_spell, groups: [], ends: EndsAt(9000)),
@@ -229,7 +223,7 @@ pub fn type_59_sums_the_nodes_of_every_casters_casts_of_the_spell_test() -> Nil 
 pub fn type_59_compares_unsigned_for_each_of_comparisons_1_to_6_test() -> Nil {
   use <- owned_test.run(5000)
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: fissure_spell, groups: [], ends: EndsAt(9000)),
@@ -285,7 +279,7 @@ pub fn type_59_with_no_cast_reads_0_test() -> Nil {
     == Passes
     as "0 is less than 1"
   let one =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: fissure_spell, groups: [], ends: EndsAt(9000)),
@@ -303,7 +297,7 @@ pub fn type_59_with_no_cast_reads_0_test() -> Nil {
 pub fn type_129_matches_a_cast_whose_spell_is_in_the_group_test() -> Nil {
   use <- owned_test.run(5000)
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(
@@ -324,7 +318,7 @@ pub fn type_129_matches_a_cast_whose_spell_is_in_the_group_test() -> Nil {
 pub fn type_129_group_0_matches_no_cast_test() -> Nil {
   use <- owned_test.run(5000)
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(
@@ -345,7 +339,7 @@ pub fn type_129_group_0_matches_no_cast_test() -> Nil {
 pub fn type_129_not_equal_passes_when_no_held_spell_is_in_the_group_test() -> Nil {
   use <- owned_test.run(5000)
   let outside =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: other_spell, groups: [5, 6], ends: EndsAt(9000)),
@@ -357,7 +351,7 @@ pub fn type_129_not_equal_passes_when_no_held_spell_is_in_the_group_test() -> Ni
   assert verdict(condition: #(129, 1, 313, 0), ledger: outside, now_ms: 2000)
     == Fails
   let inside =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(
@@ -376,7 +370,7 @@ pub fn type_129_not_equal_passes_when_no_held_spell_is_in_the_group_test() -> Ni
 pub fn a_ledger_entry_lists_the_groups_its_tell_carries_test() -> Nil {
   use <- owned_test.run(5000)
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(
@@ -402,7 +396,7 @@ pub fn a_ledger_entry_lists_the_groups_its_tell_carries_test() -> Nil {
 pub fn a_ledger_entry_lists_as_one_node_with_count_1_test() -> Nil {
   use <- owned_test.run(5000)
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: fissure_spell, groups: [], ends: EndsAt(9000)),
@@ -424,7 +418,7 @@ pub fn a_ledger_entry_lists_as_one_node_with_count_1_test() -> Nil {
 pub fn a_lapsed_entry_no_longer_counts_test() -> Nil {
   use <- owned_test.run(5000)
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(
         first_caster(),
         node(cast_id: 1, spell: fissure_spell, groups: [], ends: EndsAt(9000)),
@@ -507,7 +501,7 @@ pub fn an_entry_of_a_gone_caster_counts_only_when_it_outlives_its_caster_test() 
       outlives_caster: True,
     )
   let ledger =
-    lodged(casts: [
+    ledger_support.lodge_all(now_ms: 1000, casts: [
       #(first_caster(), ordinary),
       #(first_caster(), outliving),
       #(first_caster(), outliving_until_removed),
