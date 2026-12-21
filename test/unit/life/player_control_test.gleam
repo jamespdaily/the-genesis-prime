@@ -134,6 +134,7 @@ pub fn a_landed_state_is_held_with_its_end_time_and_answered_with_a_control_land
             controls: landed,
             armor_removed: 0,
             gates_passed: [],
+            stack: None,
           ),
         ),
       ),

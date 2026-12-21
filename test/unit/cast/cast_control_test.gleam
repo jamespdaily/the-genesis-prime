@@ -61,10 +61,12 @@ import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/control as cast_control
+import genesis_prime/unit/cast/creature_view
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -365,120 +367,124 @@ fn fluff_of_base_3() -> Spell {
   ])
 }
 
-/// The cast id of the first press, and the effects of the second, when `plans` are pressed
-/// at the bags and each press's round gives unit 20 the states of `took`, the first at 1000
-/// and the second at 2000.
-fn pressed_twice(
+/// The state and cast id of one press of the plans at the bag, whose round gave unit 20 the
+/// states of `took` at 1000.
+fn pressed_once(
   plans plans: spell_plan.Plans,
-  bags bags: #(Int, Int),
-  took took: #(List(strike_tell.ControlLanded), List(strike_tell.ControlLanded)),
-) -> #(Int, List(Effect)) {
-  let press = fn(state, bag_index, ms) {
+  bag bag: Int,
+  took took: List(strike_tell.ControlLanded),
+) -> #(State, Int) {
+  let #(state, pressed) =
     support.pressed_raw_in(
       plans:,
-      state:,
+      state: cast_state.new(),
       caster: support.caster(),
-      bag_index:,
+      bag_index: bag,
       target: 0,
-      at: ms,
+      at: 1000,
     )
-  }
-  let #(state, pressed) = press(cast_state.new(), bags.0, 1000)
-  let first_id = support.pressed_id(effects: pressed)
   let #(state, _) =
     support.answered_by(
       state:,
       effects: pressed,
       at: 1000,
-      struck: creature_20_took(controls: took.0),
+      struck: creature_20_took(controls: took),
     )
-  let #(state, pressed) = press(state, bags.1, 2000)
-  let #(_, second) =
-    support.answered_by(
-      state:,
-      effects: pressed,
-      at: 2000,
-      struck: creature_20_took(controls: took.1),
-    )
-  #(first_id, second)
+  #(state, support.pressed_id(effects: pressed))
 }
 
-pub fn a_push_off_of_a_node_that_holds_a_state_tells_the_creature_to_end_that_casts_states_test() -> Nil {
+pub fn a_pushed_off_cast_ends_its_node_with_0x811_and_its_creature_controls_test() -> Nil {
   use <- owned_test.run(5000)
   // The client ends a state only with a 0x880 (`cc_state.end`), and a 0x811 that destroys
-  // the node leaves it, so the cast rule tells the creature, which holds the state, when a
-  // later cast of the stack takes the node off. Kick's Knockdown row 140382 stands for any
-  // state; the stack rule is the server's (`lasting.pushed_off`; the group's cap is
-  // `Spell4StackGroup.stackCap`, row 1771 of Restrictor's snare is 1).
+  // the node leaves it, so the cast rule tells the creature, which holds the state, when its
+  // ledger told the caster the cast was replaced (`cast.pushed_off`, `opcode.0x811`). Kick's
+  // Knockdown row 140382 stands for any state.
   let kicked = [crowd_control_support.kick_landed(ends_at_ms: 4166)]
-  let stacking =
-    lasting.Stack(group_id: 5, cap: 1, kind: lasting.PerCaster, priority: 100)
-  let other_group =
-    lasting.Stack(group_id: 6, cap: 1, kind: lasting.PerCaster, priority: 100)
-  let stacked = fn(spell4_id, base, stack) {
-    spell_plan.Spell(..support.child(spell4_id:, base:), stack:)
-  }
   list.each(
     [
       #(
-        "the same spell pressed again takes its first cast's node off, a cap of 0 keeping one cast per spell",
+        "a node that holds a state: the state ends with it",
         kick_plans(),
-        #(bag_of_base_3, bag_of_base_3),
-        #(kicked, kicked),
-        #(True, True),
-      ),
-      #(
-        "a second spell of a stack group with a cap of 1 takes the first spell's node off",
-        support.with_spells(plans: support.plans(), spells: [
-          stacked(58_591, 3, stacking),
-          stacked(58_592, 2, stacking),
-        ]),
-        #(bag_of_base_3, bag_of_base_2),
-        #(kicked, kicked),
-        #(True, True),
-      ),
-      #(
-        "a spell of another stack group takes nothing off",
-        support.with_spells(plans: support.plans(), spells: [
-          stacked(58_591, 3, stacking),
-          stacked(58_592, 2, other_group),
-        ]),
-        #(bag_of_base_3, bag_of_base_2),
-        #(kicked, kicked),
-        #(False, False),
+        kicked,
+        [
+          True,
+        ],
       ),
       #(
         "a node that holds a Fluff effect and no state leaves nothing to end",
         support.with_spells(plans: support.plans(), spells: [fluff_of_base_3()]),
-        #(bag_of_base_3, bag_of_base_3),
-        #([], kicked),
-        #(True, False),
+        [],
+        [],
       ),
     ],
     fn(row) {
-      let #(why, plans, bags, took, outcome) = row
-      let #(pushed, ends) = outcome
-      let #(first_id, second) = pressed_twice(plans:, bags:, took:)
-      assert list.contains(
-          support.removed_targets(support.writes(effects: second)),
-          #(first_id, [20]),
+      let #(why, plans, took, ends) = row
+      let #(state, first_id) = pressed_once(plans:, bag: bag_of_base_3, took:)
+      let #(_, effects) =
+        cast.pushed_off(
+          cast: state,
+          now: support.at(ms: 2000),
+          pushed: strike_tell.Pushed(unit_id: 20, life: 1, cast_ids: [first_id]),
         )
-        == pushed
-        as { "the first cast's node is taken off with a 0x811 or not: " <> why }
-      assert support.controls_ended(effects: second)
-        == case ends {
-          True -> [
-            cast_state.CreatureControlsEnd(
-              unit_id: 20,
-              life: 1,
-              cast_id: first_id,
-            ),
-          ]
-          False -> []
-        }
+      assert support.removed_targets(support.writes(effects:))
+        == [#(first_id, [20])]
+        as { "the node is taken off with a 0x811: " <> why }
+      assert support.controls_ended(effects:)
+        == list.map(ends, fn(_) {
+          cast_state.CreatureControlsEnd(
+            unit_id: 20,
+            life: 1,
+            cast_id: first_id,
+          )
+        })
         as why
     },
   )
+}
+
+pub fn a_push_before_the_round_closes_leaves_no_state_on_the_creature_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The strike applied the caster's states and the creature's ledger then replaced the cast
+  // before the round closed: the creature ended the states at the replace (the creature
+  // test `a_replaced_cast_has_its_states_ended_by_the_creature_...`), the strike rule filed the
+  // push (`PushedBeforeClose`), so the go lists the creature with the states it took and makes
+  // no node. No node holds the states, so no `ControlsEnd` is told for them, and the push
+  // that reaches the cast rule finds no node.
+  let kicked = [crowd_control_support.kick_landed(ends_at_ms: 4166)]
+  let plans = kick_plans()
+  let #(state, pressed) =
+    support.pressed_raw_in(
+      plans:,
+      state: cast_state.new(),
+      caster: support.caster(),
+      bag_index: bag_of_base_3,
+      target: 0,
+      at: 1000,
+    )
+  let id = support.pressed_id(effects: pressed)
+  let #(state, went) =
+    support.went_stacked(
+      cast: state,
+      cast_id: id,
+      phase: 0,
+      fired: False,
+      spell: Error(Nil),
+      struck: creature_20_took(controls: kicked),
+      node_left_out: dict.from_list([#(20, strike_tell.PushedBeforeClose)]),
+      stack_lodged: [],
+      at: 1000,
+    )
+  assert support.controls_ended(effects: went) == []
+    as "no node holds the states: no ControlsEnd"
+  assert creature_view.compared(cast: state, caster_unit_id: 7).1 == []
+    as "no view is told for the creature"
+  assert cast.pushed_off(
+      cast: state,
+      now: support.at(ms: 1500),
+      pushed: strike_tell.Pushed(unit_id: 20, life: 1, cast_ids: [id]),
+    )
+    == #(state, [])
+    as "the push finds no node and changes nothing"
 }
 
 // ---- Ability Restriction on the caster ----

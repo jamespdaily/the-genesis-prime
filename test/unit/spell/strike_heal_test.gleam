@@ -1266,6 +1266,7 @@ fn selection_of(
     players: [ally(unit_id: 9)],
     acts_on_each_unit: False,
     heals:,
+    stacks: [],
   )
 }
 
@@ -1455,6 +1456,7 @@ pub fn a_go_at_a_player_tells_its_connection_each_row_once_with_the_casters_outg
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       ),
       now: at(ms: 1050),
@@ -1501,6 +1503,7 @@ pub fn a_go_at_a_player_tells_its_connection_each_row_once_with_the_casters_outg
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       ),
       now: at(ms: 1050),
@@ -2119,6 +2122,8 @@ fn closed_with(struck struck: List(cast_state.Struck)) -> List(Effect) {
       asked: go(primary_target: 9, spell4_id: mind_over_body),
       struck:,
       gates_passed: dict.new(),
+      node_left_out: dict.new(),
+      stack_lodged: [],
     ),
   ]
 }
@@ -2178,6 +2183,7 @@ fn run(row row: AnswerRow) -> List(List(Effect)) {
                 controls: [],
                 armor_removed: 0,
                 gates_passed: [],
+                stack: None,
               ),
             ),
             now: at(ms: at_ms),
@@ -2278,6 +2284,8 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [creature_hit()],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
         ],
@@ -2296,6 +2304,8 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
         ],
@@ -2319,6 +2329,8 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
           [],
@@ -2684,6 +2696,8 @@ pub fn a_late_answer_to_a_critical_heal_is_dropped_test() -> Nil {
         asked: go(primary_target: 9, spell4_id: mind_over_body),
         struck: [],
         gates_passed: dict.new(),
+        node_left_out: dict.new(),
+        stack_lodged: [],
       ),
     ]
     as "the 1000 ms deadline closes the round with the player left out"

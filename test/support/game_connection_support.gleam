@@ -3427,6 +3427,7 @@ pub fn landed(
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   )
 }
@@ -3461,6 +3462,7 @@ pub fn landed_with_damage(
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   )
 }
@@ -3559,20 +3561,19 @@ pub fn a_strike_with(
   controls controls: List(strike_tell.ControlTell),
 ) -> Event(ConnectionEvent(Message, Answer)) {
   foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id:,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id:,
-        ),
-        from: fighter(),
-        striker:,
-        offence:,
-        controls:,
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id:,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id:,
       ),
-    ),
+      from: fighter(),
+      striker:,
+      offence:,
+      controls:,
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -3685,33 +3686,32 @@ pub fn a_creatures_blow(
   damage damage: Int,
 ) -> Event(ConnectionEvent(Message, Answer)) {
   foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_000,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id:,
-        ),
-        from: fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: Offence(
-          blows: [
-            Blow(
-              spell4_effects_id: 62_159,
-              damage_type:,
-              damage: Worked(damage),
-              delay_ms: 0,
-              threat_multiplier: 1.0,
-            ),
-          ],
-          crit_chance: 0.0,
-          crit_severity: 1.5,
-          strikethrough: 0.0,
-        ),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_000,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id:,
       ),
-    ),
+      from: fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: Offence(
+        blows: [
+          Blow(
+            spell4_effects_id: 62_159,
+            damage_type:,
+            damage: Worked(damage),
+            delay_ms: 0,
+            threat_multiplier: 1.0,
+          ),
+        ],
+        crit_chance: 0.0,
+        crit_severity: 1.5,
+        strikethrough: 0.0,
+      ),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -3773,20 +3773,19 @@ pub fn property_values(
 pub fn a_killing_strike() -> Event(ConnectionEvent(Message, Answer)) {
   let offence = spawn_support.beast_attack().offence
   foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_001,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id: own_unit_id,
-        ),
-        from: fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: spawn_support.dealing(offence:, damage: 100_000),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_001,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: own_unit_id,
       ),
-    ),
+      from: fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: spawn_support.dealing(offence:, damage: 100_000),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -4225,6 +4224,7 @@ pub fn landing_with_its_blows(
             controls: [],
             armor_removed: 0,
             gates_passed: [],
+            stack: None,
           ),
         ),
       )
