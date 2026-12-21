@@ -79,20 +79,16 @@ class Row:
     first: Frame
 
 
-class NotAFrame(ValueError):
-    pass
-
-
 def parse_frame(text: str) -> Frame:
     columns = text.rstrip("\r\n").split("\t")
     if len(columns) != 6:
-        raise NotAFrame("expected 6 tab-separated columns (folder, file, line, depth, id, body hex), got %d" % len(columns))
+        raise ValueError("expected 6 tab-separated columns (folder, file, line, depth, id, body hex), got %d" % len(columns))
     folder, file, line, depth, message_id, body = columns
     try:
         number = int(message_id, 16) if message_id.lower().startswith("0x") else int(message_id)
         return Frame(folder, file, int(line), int(depth), number, bytes.fromhex(body))
     except ValueError as error:
-        raise NotAFrame("%s: %s" % (text[:80], error)) from error
+        raise ValueError("%s: %s" % (text[:80], error)) from error
 
 
 def collect(frames: Iterable[Frame]) -> dict[tuple[int, bytes], Seen]:
@@ -166,8 +162,8 @@ def frames_of(paths: list[str]) -> Iterable[Frame]:
         if text.strip():
             try:
                 yield parse_frame(text)
-            except NotAFrame as error:
-                raise NotAFrame("input line %d: %s" % (number, error)) from error
+            except ValueError as error:
+                raise ValueError("input line %d: %s" % (number, error)) from error
 
 
 def main(argv: list[str]) -> int:
@@ -184,7 +180,7 @@ def main(argv: list[str]) -> int:
     try:
         seen = collect(frames_of(argv[1:]))
         oracle = client_oracle.Oracle(ClientPE(Path(exe)))
-    except (NotAFrame, OSError, ValueError, client_oracle.Fault) as error:
+    except (OSError, ValueError, client_oracle.Fault) as error:
         print("frame_sweep: %s" % error, file=sys.stderr)
         return 2
     found = rows(seen, oracle.check)

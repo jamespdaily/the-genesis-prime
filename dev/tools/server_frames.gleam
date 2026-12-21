@@ -60,14 +60,14 @@ pub fn main() -> Nil {
       dev_exit.halt(2)
     }
     folders -> {
-      let statuses =
+      let sweeps =
         list.map(folders, fn(folder) {
           let swept = swept(folder)
           list.each(swept.messages, io.println_error)
           list.each(swept.lines, io.println)
-          swept.status
+          swept.ok
         })
-      case list.all(statuses, fn(status) { status == 0 }) {
+      case list.all(sweeps, fn(ok) { ok }) {
         True -> Nil
         False -> dev_exit.halt(1)
       }
@@ -76,9 +76,9 @@ pub fn main() -> Nil {
 }
 
 /// What a folder gave: the printed line of each frame, the sentences for
-/// standard error, and the status: 0 when the folder read and was not refused.
+/// standard error, and whether the folder read and was not refused.
 pub type Swept {
-  Swept(lines: List(String), messages: List(String), status: Int)
+  Swept(lines: List(String), messages: List(String), ok: Bool)
 }
 
 /// Reads one folder; a folder refused for its client build lists no frame.
@@ -86,26 +86,8 @@ pub fn swept(folder: String) -> Swept {
   let #(connections, unread) = recording_dump.load(path: folder)
   let unread = list.map(unread, recording_dump.describe_unread)
   case connections, refused_build(connections, client_archive.target_build) {
-    [], _ ->
-      Swept(
-        lines: [],
-        messages: list.append(unread, ["no recording read from " <> folder]),
-        status: 1,
-      )
-    _, Error(ClientBuildDiffers(file:, recorded:, current:)) ->
-      Swept(
-        lines: [],
-        messages: list.append(unread, [
-          folder
-          <> " is refused: "
-          <> file
-          <> " was recorded for client build "
-          <> int.to_string(recorded)
-          <> ", the exe is build "
-          <> int.to_string(current),
-        ]),
-        status: 1,
-      )
+    [], _ -> refused(unread, "no recording read from " <> folder)
+    _, Error(refusal) -> refused(unread, sentence(folder, refusal))
     _, Ok(Nil) -> {
       let #(named, problems) =
         recording_dump.read_connections(connections, decode_server: fn(_) {
@@ -117,10 +99,27 @@ pub fn swept(folder: String) -> Swept {
           lines(folder:, file:, opened:)
         }),
         messages: list.append(unread, problems),
-        status: 0,
+        ok: True,
       )
     }
   }
+}
+
+/// A folder that lists no frame: its unread files and the reason.
+fn refused(unread: List(String), message: String) -> Swept {
+  Swept(lines: [], messages: list.append(unread, [message]), ok: False)
+}
+
+/// The sentence naming a refusal of `folder`.
+fn sentence(folder: String, refusal: Refusal) -> String {
+  let ClientBuildDiffers(file:, recorded:, current:) = refusal
+  folder
+  <> " is refused: "
+  <> file
+  <> " was recorded for client build "
+  <> int.to_string(recorded)
+  <> ", the exe is build "
+  <> int.to_string(current)
 }
 
 /// The first recording, in the order given, that was made for a client build

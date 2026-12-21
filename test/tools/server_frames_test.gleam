@@ -17,14 +17,13 @@ import envoy
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/platform/recording/recorder
 import genesis_prime/platform/recording/wire_recording.{
-  type Line, Accepted, Client, Read, Recording, Wrote,
+  Accepted, Client, Header, Read, Wrote,
 }
 import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/frame
 import gleam/bit_array
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
 import gleam/string
 import simplifile
 import support/client_tables
@@ -93,7 +92,7 @@ pub fn a_server_frame_is_listed_once_with_its_id_depth_and_body_and_a_client_fra
     support.Closed(0, Client),
   ])
   let swept = server_frames.swept(folder)
-  assert swept.status == 0 && swept.messages == [] as "the folder reads whole"
+  assert swept.ok && swept.messages == [] as "the folder reads whole"
   assert swept.lines
     == [
       printed(folder:, line: 2, depth: 1, id: "0x0111", body: "010203"),
@@ -113,18 +112,11 @@ pub fn a_recording_made_for_another_client_build_than_the_exe_is_refused_test() 
     ),
     support.Closed(0, Client),
   ])
-  let path = folder <> "/" <> game_file()
-  let assert Ok(text) = simplifile.read(path) as "the recording reads"
-  let assert True = string.contains(text, "\"client_build\":16042")
-    as "the planted header names the exe's build"
-  let assert Ok(Nil) =
-    simplifile.write(
-      path,
-      string.replace(text, "\"client_build\":16042", "\"client_build\":16043"),
-    )
-    as "the recording was changed"
+  support.with_header(folder <> "/" <> game_file(), fn(header) {
+    Header(..header, client_build: header.client_build + 1)
+  })
   let swept = server_frames.swept(folder)
-  assert swept.status == 1
+  assert !swept.ok
   assert swept.lines == []
     as "no frame of a recording made for another build is listed"
   let assert [message] = swept.messages as "one sentence names the refusal"
@@ -155,7 +147,7 @@ pub fn the_tool_reads_a_folder_still_being_written_up_to_its_last_whole_line_tes
     simplifile.write(path, text <> "{\"w\":{\"sequence\":4,\"by")
     as "the recording was cut"
   let swept = server_frames.swept(folder)
-  assert swept.status == 0
+  assert swept.ok
     as "a folder in the middle of being written is read, not refused"
   assert swept.lines
     == [
@@ -212,8 +204,7 @@ pub fn every_server_frame_of_the_committed_session_is_accepted_whole_by_the_clie
   use <- unitest.guard(client_tables.present())
   use folder <- recording_support.in_folder
   let swept = server_frames.swept(support.committed_session)
-  assert swept.status == 0 && swept.messages == []
-    as "the committed session reads whole"
+  assert swept.ok && swept.messages == [] as "the committed session reads whole"
   let #(status, text) = judged(folder:, lines: swept.lines)
   assert status == 0 as text
   assert frames_counted(text) == list.length(swept.lines)
@@ -258,26 +249,14 @@ fn with_a_cut_frame(folder: String) -> Int {
   let assert Ok(names) = simplifile.read_directory(folder) as "the copy reads"
   let assert Ok(file) = list.find(names, string.contains(_, ".game."))
     as "the copy holds the game recording"
-  let path = folder <> "/" <> file
-  let assert Ok(text) = simplifile.read(path) as "the recording reads"
-  let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
-    wire_recording.read(text)
-    as "the recording is whole"
-  let changed: List(Line) =
+  support.changed(folder <> "/" <> file, fn(lines) {
     list.index_map(lines, fn(line, index) {
       case index + 1 == number, line {
         True, Wrote(sequence:, ..) -> Wrote(sequence:, bytes: cut)
         _, _ -> line
       }
     })
-  let assert Ok(Nil) =
-    simplifile.write(
-      path,
-      wire_recording.encode_header(header)
-        <> string.concat(list.map(changed, wire_recording.encode_line))
-        <> wire_recording.encode_closing(closing),
-    )
-    as "the changed recording was written"
+  })
   number
 }
 
@@ -290,7 +269,7 @@ pub fn a_copy_of_the_committed_session_with_one_server_frame_cut_short_is_report
   let copy = folder <> "/session"
   let number = with_a_cut_frame(copy)
   let swept = server_frames.swept(copy)
-  assert swept.status == 0 as "the copy reads"
+  assert swept.ok as "the copy reads"
   let #(status, text) = judged(folder:, lines: swept.lines)
   assert status == 1 as text
   let assert [refused] =
