@@ -28,15 +28,19 @@
 ////   in the bag's order, so the bag at a level is the bag at a lower level followed by what
 ////   the rise between them grants.
 //// - **A row with a prerequisite** is a level's grant only when its one condition asks for an
-////   AMP (type 227): the ability is in the bag from its level as a gate, and available only
-////   while the active set's AMP list holds the AMP. The client draws a bag ability that is
-////   not active locked (tier 0, `opcode.0x1a0`), so the bag's indexes do not change when the
-////   AMP is picked. A row with any other prerequisite is not a level's grant
-////   (`SpellLevel.spell4Id.no_prerequisite`).
+////   AMP (type 227, `loadout.later_rows`): the ability is in the bag from its level as a gate,
+////   and available only while the active set's AMP list holds the AMP. The bag's indexes do
+////   not change when the AMP is picked: the server shows the ability at tier 0 until then
+////   (a guess that the client draws a bag ability at tier 0 locked: no recording holds the
+////   order of an AMP unlock). A row with any other prerequisite is not a level's
+////   grant (`SpellLevel.spell4Id.no_prerequisite`). The spell of a gated ability is planned
+////   with every other later ability, and a press of it while its AMP is not held is refused
+////   unknown (`cast_press.ability_at`, `Caster.locked`).
 //// - **An ability the server cannot plan** is in the bag and in the book like any
 ////   other, and a press of it is refused unknown (`cast_press.ability_at`);
-////   `spell_plan.unplanned` lists them, and `give_unplanned_abilities` in
-////   genesis_prime/root/table_loader/derivation holds the one switch that leaves them out.
+////   `spell_plan.unplanned` lists the ones among the later abilities, gated or not, and
+////   `give_unplanned_abilities` in genesis_prime/root/table_loader/derivation holds the one
+////   switch that leaves them out.
 
 import genesis_prime/data/table/id.{
   type EldanAugmentationId, type Spell4BaseId, Spell4BaseId,

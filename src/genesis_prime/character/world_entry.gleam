@@ -2645,6 +2645,13 @@ fn loadout_sent(
     Some(_) -> [innate_index_frame()]
     None -> []
   }
+  let locked =
+    ability_book_frame.locked_by_set(
+      gates: ability_book.gates(loadout:, level:),
+      held_amps: fn(set) {
+        limited_action_set.held_amps(saved: action_sets, set:)
+      },
+    )
   list.flatten([
     abilities,
     [
@@ -2658,7 +2665,7 @@ fn loadout_sent(
               saved: action_sets,
               set:,
               book:,
-              gates: ability_book.gates(loadout:, level:),
+              locked:,
               base:,
             )
           },

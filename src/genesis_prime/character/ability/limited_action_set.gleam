@@ -145,7 +145,15 @@ pub fn held_amps(
   saved saved: Saved,
   set set: Int,
 ) -> List(EldanAugmentationId) {
-  dict.get(saved.amps, set) |> result.unwrap([])
+  amps_of(amps: saved.amps, set:)
+}
+
+/// The AMPs a set's list holds in a dict of the sets' lists: none for a set with no entry.
+fn amps_of(
+  amps amps: Dict(Int, List(EldanAugmentationId)),
+  set set: Int,
+) -> List(EldanAugmentationId) {
+  dict.get(amps, set) |> result.unwrap([])
 }
 
 /// What the unit reads of the saved bars: the tiers above 1, the AMPs and the bar of the active
@@ -198,18 +206,15 @@ pub fn shown_tier_of(
   saved saved: Saved,
   set set: Int,
   book book: List(Spell4BaseId),
-  gates gates: List(ability_book.Gate),
+  locked locked: Dict(Int, List(Spell4BaseId)),
   base base: Spell4BaseId,
 ) -> Int {
-  case
-    list.contains(
-      ability_book.locked(gates:, amps: held_amps(saved:, set:)),
-      base,
-    )
-  {
-    True -> ability_book_frame.locked_tier
-    False -> book_tier_of(tiers:, saved:, set:, book:, base:)
-  }
+  ability_book_frame.shown_tier(
+    locked:,
+    set:,
+    base:,
+    held: book_tier_of(tiers:, saved:, set:, book:, base:),
+  )
 }
 
 /// The ability of the book that names this base as its alternate, or `Error(Nil)` for a base
@@ -446,11 +451,7 @@ fn available_in(
   gates gates: List(ability_book.Gate),
   amps amps: Dict(Int, List(EldanAugmentationId)),
 ) -> List(Spell4BaseId) {
-  ability_book.available(
-    book:,
-    gates:,
-    amps: dict.get(amps, set) |> result.unwrap([]),
-  )
+  ability_book.available(book:, gates:, amps: amps_of(amps:, set:))
 }
 
 /// The AMP lists of the sets the client's check accepts, in id order, and the sets whose list
@@ -950,6 +951,10 @@ fn accepted(
       },
     )
   let spent = points_spent(tiers:, saved:)
+  let locked =
+    ability_book_frame.locked_by_set(gates: player.gates, held_amps: fn(set) {
+      amps_of(amps: saved.amps, set:)
+    })
   #(saved, [
     Send(answer(bar:, result: ability_book_frame.action_set_ok)),
     Send(
@@ -957,14 +962,7 @@ fn accepted(
         abilities: player.book,
         sets: [set],
         tier_of: fn(set, base) {
-          shown_tier_of(
-            tiers:,
-            saved:,
-            set:,
-            book: player.book,
-            gates: player.gates,
-            base:,
-          )
+          shown_tier_of(tiers:, saved:, set:, book: player.book, locked:, base:)
         },
       ),
     ),
@@ -1228,7 +1226,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ability builder",
-      missing: "The spell of an ability an AMP unlocks is not planned (the plans take the abilities with no Prerequisite), so a press of it finds no plan and is refused as unknown even while the AMP is held; the book shows the ability unlocked, and the frame that unlocks it at a save is a guess.",
+      missing: "No recording holds an AMP unlocking an ability, so the tier a gated ability shows (1 with its AMP held, 0 without) and the place of the tier frame after the save's answer are the server's own guess. A gated ability whose spell the plans cannot build is listed with the abilities left out of the plans, and a press of it is refused as unknown.",
     ),
     gap.Entry(
       area: "Ability builder",
