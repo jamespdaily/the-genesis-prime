@@ -103,17 +103,26 @@ const area_marker = 99_913
 
 pub fn a_creature_gate_on_an_area_row_lists_the_effect_only_on_the_named_creature_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Kept edit: Fluff row 66766 copied into Impale's child 39427, which has the telegraph the root lacks (Spell4 38779 holds no area), behind gate 20210; both creatures stand behind the Stalker, so each gets 39427.
-  use tables <- fixture_tables.added(
-    table: "Spell4Effects",
-    copy_of: 66_766,
-    id: area_marker,
-    with: [
-      #("spellId", planted_table.Integer(39_427)),
-      #("prerequisiteIdTargetApply", planted_table.Integer(20_210)),
-      #("orderIndex", planted_table.Integer(6)),
-    ],
-  )
+  // Kept edit: Fluff row 66766 copied into Impale's child 39427, which has the telegraph the root lacks (Spell4 38779 holds no area), behind gate 20210; both creatures stand behind the Stalker, so each gets 39427. The row is aimed at the area and lasts until removed, so in a Spell4 with a stack group it is a node the creature's ledger would hold and the phase would select from an area the child lacks: the child's stack group is set to 0, so the test keeps the gate and not the ledger.
+  let assert Ok(rows) =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "Spell4Effects",
+      copy_of: 66_766,
+      id: area_marker,
+      with: [
+        #("spellId", planted_table.Integer(39_427)),
+        #("prerequisiteIdTargetApply", planted_table.Integer(20_210)),
+        #("orderIndex", planted_table.Integer(6)),
+      ],
+    )
+    as "the Fluff row 66766 is in the fixture"
+  let assert Ok(rows) =
+    fixture_tables.change_all(rows:, edits: [
+      #("Spell4", 39_427, [#("spell4StackGroupId", planted_table.Integer(0))]),
+    ])
+    as "Spell4 39427 is in the fixture"
+  use tables <- fixture_tables.on_rows(rows:, reaching: [])
   let #(state, _) =
     support.entered_with(
       settings: Settings(..support.settings(), tables:),
