@@ -6,115 +6,25 @@
 import bots/socket_read
 import bots/spell_sweep
 import bots/spell_sweep/crash
-import bots/spell_sweep/expect.{type Expected, Expected}
-import genesis_prime/data/message/cast_ability
-import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/spell_position.{SpellPosition}
-import genesis_prime/data/message/spell_started.{SpellStarted}
-import genesis_prime/platform/socket/frame.{type Frame}
+import bots/spell_sweep/expect.{type Expected}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
 import genesis_prime/shared/spell/target_mechanic
-import genesis_prime/unit/cast/frame as cast_frame
-import gleam/int
 import gleam/list
-import gleam/option.{Some}
-import gleam/result
 import gleam/string
-import support/tutorial_bot_support.{type Peer}
+import support/scripted_sweep_support
+import support/tutorial_bot_support
 import tools/owned_test
 import unitest
 
-const creature_unit = 77
-
-const creature_row = 73_492
-
-/// A Caster-kind ability in bag slot `slot`.
-fn ability(slot slot: Int) -> Expected {
-  Expected(
-    class_id: 1,
-    level: 50,
-    spell4_base_id: 5000 + slot,
-    spell4_id: 6000 + slot,
-    name: "scripted " <> int.to_string(slot),
-    cast_time_ms: 0,
-    cooldown_ms: 20_000,
-    channel_ms: 0,
-    threshold_ms: 0,
-    kind: target_mechanic.Caster,
-    effect_types: [],
-    caster_prerequisite_id: 0,
-    target_prerequisite_id: 0,
-    resource_gated: False,
-    surges: False,
-    cast_method: 0,
-    second_press: Some(cast_result.SpellCooldown),
-  )
-}
-
 fn abilities() -> List(Expected) {
-  [ability(slot: 0), ability(slot: 1), ability(slot: 2)]
-}
-
-fn entry_of() -> List(Frame) {
-  list.append(
-    tutorial_bot_support.entry_with(
-      quest_id: 1,
-      bag: list.index_map(abilities(), fn(row, index) {
-        #(index, row.spell4_base_id)
-      }),
-    ),
-    [
-      tutorial_bot_support.created_creature(
-        unit_id: creature_unit,
-        creature_id: creature_row,
-      ),
-    ],
-  )
-}
-
-/// The server's read: it confirms each press, and when the press is for the bag slot 1 it first
-/// writes the lines `planted` give to the log, as a server that crashes while it answers.
-fn answering(
-  peer peer: Peer,
-  planted planted: fn() -> Nil,
-) -> fn(BitArray) -> #(List(Frame), BitArray) {
-  fn(have) {
-    let answers =
-      list.filter_map(tutorial_bot_support.take_sent(peer:), fn(sent) {
-        case sent.message_id {
-          0x009A ->
-            cast_ability.decode(sent.body)
-            |> result.replace_error(Nil)
-            |> result.map(fn(press) {
-              case press.bag_index == 1 {
-                True -> planted()
-                False -> Nil
-              }
-              cast_frame.confirmed_frame(
-                client_cast_id: press.client_cast_id,
-                start: SpellStarted(
-                  cast_id: 900 + press.client_cast_id,
-                  spell4_id: 6000,
-                  root_spell4_id: 6000,
-                  parent_spell4_id: 0,
-                  caster_unit_id: 1,
-                  caster_item_level: 0,
-                  primary_target_unit_id: 0,
-                  position: SpellPosition(x: 0, y: 0, z: 0),
-                  yaw: 0,
-                  initial_positions: [],
-                  telegraph_positions: [],
-                  own_cast: 1,
-                  creature_activate: 0,
-                ),
-              )
-            })
-          _ -> Error(Nil)
-        }
-      })
-    #(answers, have)
-  }
+  list.map([0, 1, 2], fn(slot) {
+    scripted_sweep_support.ability(
+      slot:,
+      kind: target_mechanic.Caster,
+      held: False,
+    )
+  })
 }
 
 /// The sweep of three abilities on a scripted server whose answer to a press of slot 1 writes
@@ -130,11 +40,18 @@ fn swept(
     spell_sweep.sweep(
       seat: spell_sweep.Seat(
         game: peer.game,
-        entry: entry_of(),
-        creature: creature_unit,
+        entry: scripted_sweep_support.entry_of(abilities: abilities()),
+        creature: scripted_sweep_support.creature_unit,
         // The scripted sweep has no tier pass, so the character is never played again.
         character_id: 0,
-        read: answering(peer:, planted:),
+        // The press of the bag slot 1 writes the lines `planted` gives, as a server that crashes
+        // while it answers.
+        read: scripted_sweep_support.confirming(peer:, answering: fn(slot) {
+          case slot == 1 {
+            True -> planted()
+            False -> Nil
+          }
+        }),
         advance: fn(_) { Nil },
         crashes: fn() { crash.lines(watch:) },
       ),
