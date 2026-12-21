@@ -2339,16 +2339,15 @@ fn strikes(
       ),
       ToPlayer(
         to: target,
-        told: Attacks(
-          tell: strike_tell.Strike(
-            key:,
-            from: fighter.address,
-            striker: CreatureStriker(unit_id: fighter.unit_id, spell4_id:),
-            offence: attack.offence,
-            controls: [],
-            gates: [],
-          ),
-        ),
+        told: Attacks(tell: strike_tell.Strike(
+          key:,
+          from: fighter.address,
+          striker: CreatureStriker(unit_id: fighter.unit_id, spell4_id:),
+          offence: attack.offence,
+          controls: [],
+          gates: [],
+          stack: None,
+        )),
       ),
       StartTimer(
         timer: StrikeDeadline(deadline),
@@ -2849,19 +2848,18 @@ fn strikes_sent(
     list.map(keyed, fn(found) {
       ToPlayer(
         to: found.0,
-        told: Attacks(
-          tell: strike_tell.Strike(
-            key: found.2,
-            from: fighter.address,
-            striker: CreatureStriker(
-              unit_id: fighter.unit_id,
-              spell4_id: attack.spell4_id,
-            ),
-            offence:,
-            controls: found.3,
-            gates: [],
+        told: Attacks(tell: strike_tell.Strike(
+          key: found.2,
+          from: fighter.address,
+          striker: CreatureStriker(
+            unit_id: fighter.unit_id,
+            spell4_id: attack.spell4_id,
           ),
-        ),
+          offence:,
+          controls: found.3,
+          gates: [],
+          stack: None,
+        )),
       )
     })
   #(

@@ -59,6 +59,7 @@ import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -2794,8 +2795,29 @@ pub fn a_modifier_only_spell_aimed_at_the_area_selects_the_areas_units_test() ->
     as "the three type 11 rows aimed at the area are the aura's property rows"
   assert phase.selects_area
     as "targetFlags 4 aims at the area, so the phase selects the area's units"
-  assert !phase.strikes_primary_target
+  assert list.map(
+      spell_plan.in_phase(
+        spell: aura.spell,
+        phase: 0,
+        spent: None,
+        as_kind: spell_plan.as_modifier,
+      ),
+      spell_plan.modifier_aim,
+    )
+    == [spell_plan.AimsAtArea, spell_plan.AimsAtArea, spell_plan.AimsAtArea]
     as "targetFlags 4 does not aim at the cast's target"
+  // The aura is of Spell4StackGroup 1523 and holds a Fluff row 175201 aimed at the cast's target
+  // (`table_rows -- Spell4Effects 175201`), a node a creature's ledger counts: that row alone
+  // makes the phase strike the primary target, and no modifier row does.
+  assert phase.strikes_primary_target
+    && list.filter_map(phase.nodes, fn(node) {
+      case spell_plan.reaches_primary_target(aim: node.aim) {
+        True -> Ok(node.effect_id)
+        False -> Error(Nil)
+      }
+    })
+    == [175_201]
+    as "the Fluff row 175201 is the one row that reaches the cast's target"
   // Where the area finds the caster's allies (the texts say "allies inside the field", 483333)
   // the same rows change the allies the area selects and strike no foe: the phase acts on
   // each unit of the area, selects it and does not count as striking it. In a foe's spell the
@@ -3888,4 +3910,35 @@ pub fn every_spell_a_tier_plan_starts_has_an_area_entry_test() -> Nil {
         }
     })
   })
+}
+
+/// A cast of a spell in no stack group is never counted by a creature, so `phase` gives it no
+/// node (`spell_area` `phase_of`) and nothing keeps a creature to one cast of it per caster.
+/// That costs nothing while no spell of the client's tables that is in no group (Spell4
+/// stack group 0) holds a row that would be a node in a group: a lasting row, a change of the
+/// struck units or a crowd-control state with a life, aimed past the caster. A change in the
+/// client's data that gives one such a row fails here. The spells that are in a group give
+/// nodes (the control that the rows are read at all).
+pub fn no_spell_in_no_stack_group_holds_a_row_that_would_be_a_stack_node_in_the_clients_tables_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let areas = dict.values(spell_area.areas(tables: client_tables.shared()))
+  let with_nodes = fn(found: spell_area.SpellArea) {
+    list.any(
+      spell_plan.go_numbers(go_count: spell_area.phase_count(spell: found)),
+      fn(phase) {
+        spell_area.stack_nodes(spell: found, phase:, spent: None) != []
+      },
+    )
+  }
+  let #(grouped, ungrouped) =
+    list.partition(areas, fn(found) { found.spell.stack.group_id != 0 })
+  assert ungrouped != [] as "the client's tables hold spells in no stack group"
+  assert list.filter(ungrouped, with_nodes)
+    |> list.map(fn(found) { found.spell4_id.value })
+    == []
+    as "Spell4 stack group 0: no row of such a spell would be a node"
+  assert list.any(grouped, with_nodes)
+    as "the spells in a stack group do hold node rows, so the rows are read"
 }

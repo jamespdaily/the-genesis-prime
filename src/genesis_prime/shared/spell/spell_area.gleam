@@ -59,6 +59,7 @@ import genesis_prime/shared/combat/area.{
 }
 import genesis_prime/shared/combat/damage.{type Formula}
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Aim, type Spell, type Start}
 import genesis_prime/shared/spell/spend
@@ -154,7 +155,8 @@ pub type PhaseStrike {
     /// Whether a damage effect, a crowd-control state or a property change of struck units
     /// aims at the area, and the area does not find the caster's allies: what strikes the units
     /// it selects, which an area ordered by health cannot serve. A property change of the
-    /// allies an area finds is no strike, so it is not counted.
+    /// allies an area finds is no strike, so it is not counted, and a node row of an area that
+    /// finds them is not either.
     strikes_area: Bool,
     /// Whether the phase acts on each unit the area selects though no row names a foe: a Proxy
     /// with no tickTime aimed at the area starts a child on each (`OnEachStruck`, `OnEachAlly`),
@@ -174,7 +176,19 @@ pub type PhaseStrike {
     /// Whether the phase arms a periodic Proxy aimed at the area, which finds the units
     /// inside the area at each of its ticks and strikes nobody at the go.
     ticks_on_area: Bool,
+    /// The rows of the phase that give a unit past the caster a node, for a spell in a stack
+    /// group: a lasting row or a crowd-control state with a life. A phase with one selects
+    /// the units its aim names, whatever else it strikes, so a buff with no blow still
+    /// reaches the creature's ledger.
+    nodes: List(StackNode),
   )
+}
+
+/// A row (a lasting effect, a change of the struck units or a crowd-control state) that gives the units
+/// it reaches a node, which a stack group counts: its Spell4Effects id, its aim and the columns
+/// that give it a life.
+pub type StackNode {
+  StackNode(effect_id: Int, aim: Aim, row: lasting.LastingRow)
 }
 
 /// A spell's area: its row, the hit shapes of its telegraphs and the effects its
@@ -1374,6 +1388,88 @@ pub fn damage_row_of(
   }
 }
 
+/// The rows of the spell's phase that give a unit past the caster a node, whatever the
+/// spell's stack group: a lasting row, a change of the struck units or a crowd-control state
+/// with a life, aimed past the caster.
+pub fn stack_nodes(
+  spell spell: SpellArea,
+  phase phase: Int,
+  spent spent: Option(Int),
+) -> List(StackNode) {
+  let controls =
+    spell_plan.controls_in_phase(spell: spell.spell, phase:, spent:)
+  list.flatten([
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent:,
+        as_kind: spell_plan.as_lasting,
+      ),
+      fn(row) {
+        case
+          lasting.has_life(row: row.row)
+          && spell_plan.reaches_past_caster(aim: row.aim)
+        {
+          True ->
+            Ok(StackNode(
+              effect_id: row.effect_id.value,
+              aim: row.aim,
+              row: row.row,
+            ))
+          False -> Error(Nil)
+        }
+      },
+    ),
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent:,
+        as_kind: spell_plan.as_modifier,
+      ),
+      fn(modifier) {
+        // Only a change of the units the strike hit (`StruckChange`) names creatures; an
+        // absorb, a look or a change of the caster's own properties is read by the cast.
+        case modifier.change {
+          spell_plan.StruckChange(aim:, ..) ->
+            case
+              lasting.has_life(row: modifier.row)
+              && spell_plan.reaches_past_caster(aim:)
+            {
+              True ->
+                Ok(StackNode(
+                  effect_id: modifier.effect_id.value,
+                  aim:,
+                  row: modifier.row,
+                ))
+              False -> Error(Nil)
+            }
+          spell_plan.PropertyChange(..)
+          | spell_plan.LookChange(..)
+          | spell_plan.AbsorbChange(..) -> Error(Nil)
+        }
+      },
+    ),
+    list.filter_map(controls, fn(control) {
+      let row =
+        lasting.LastingRow(
+          delay_ms: control.row.delay_ms,
+          lasts: control.row.lasts,
+        )
+      case lasting.has_life(row:) {
+        True ->
+          Ok(StackNode(
+            effect_id: control.effect_id.value,
+            aim: control.aim,
+            row:,
+          ))
+        False -> Error(Nil)
+      }
+    }),
+  ])
+}
+
 /// What the spell's phase strikes with the effects a cast that spent `spent` points
 /// chooses (genesis_prime/shared/spell/spend `applies`); the flags are worked out from the
 /// effects, crowd-control states, property changes, throws, despawns and unit states of
@@ -1466,7 +1562,13 @@ fn phase_of(
       spent:,
       as_kind: spell_plan.as_proxy,
     )
-  let strikes_without_changes = fn(reaches: fn(Aim) -> Bool) {
+  // A cast of a spell in no stack group is never counted by a creature, so its rows are no
+  // stack node (`stack_nodes` finds none of them in the client's tables).
+  let nodes = case spell.spell.stack.group_id {
+    0 -> []
+    _ -> stack_nodes(spell:, phase:, spent:)
+  }
+  let strikes_without_changes_or_nodes = fn(reaches: fn(Aim) -> Bool) {
     list.any(firing, fn(effect) { reaches(effect.aim) })
     || list.any(gates, fn(gate) { reaches(gate.aim) })
     || list.any(throws, reaches)
@@ -1476,7 +1578,9 @@ fn phase_of(
     || list.any(controls, fn(control) { reaches(control.aim) })
   }
   let strikes = fn(reaches: fn(Aim) -> Bool) {
-    strikes_without_changes(reaches) || list.any(changes, reaches)
+    strikes_without_changes_or_nodes(reaches)
+    || list.any(nodes, fn(node) { reaches(node.aim) })
+    || list.any(changes, reaches)
   }
   let changes_allies =
     spell.finds_allies
@@ -1530,12 +1634,15 @@ fn phase_of(
       spell.finds_allies
       && list.any(heals, fn(heal) { spell_plan.reaches_area(aim: heal.aim) })
     },
-    strikes_area: strikes_without_changes(fn(aim) {
+    strikes_area: strikes_without_changes_or_nodes(fn(aim) {
       spell_plan.reaches_area(aim:)
     })
       || {
       !spell.finds_allies
-      && list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
+      && {
+        list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
+        || list.any(nodes, fn(node) { spell_plan.reaches_area(aim: node.aim) })
+      }
     },
     acts_on_each_unit: starts_children || changes_allies,
     strikes_primary_target: strikes(fn(aim) {
@@ -1544,6 +1651,7 @@ fn phase_of(
     ticks_on_area: list.any(proxies, fn(proxy) {
       starts_on_each_unit(proxy:) && option.is_some(proxy.period)
     }),
+    nodes:,
   )
 }
 

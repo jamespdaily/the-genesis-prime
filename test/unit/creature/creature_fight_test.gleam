@@ -336,36 +336,35 @@ fn strike_of(
   cast_id cast_id: Int,
   blows blows: List(#(Int, Int, Float)),
 ) -> creature.Message {
-  creature.Strike(
-    tell: Strike(
-      key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: unit),
-      from: step.Unit(map_support.address(number: number)),
-      striker: PlayerStriker(
-        unit_id: unit_of(number),
-        place: map_spawn_support.at(2.0),
-        seq: 1,
-        hit_radius: place_support.player_hit_radius,
-        dead: False,
-        rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
-      ),
-      offence: Offence(
-        blows: list.map(blows, fn(blow) {
-          Blow(
-            spell4_effects_id: blow.0,
-            damage_type: 3,
-            damage: Worked(blow.1),
-            delay_ms: 0,
-            threat_multiplier: blow.2,
-          )
-        }),
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
-      controls: [],
-      gates: [],
+  creature.Strike(tell: Strike(
+    key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: unit),
+    from: step.Unit(map_support.address(number: number)),
+    striker: PlayerStriker(
+      unit_id: unit_of(number),
+      place: map_spawn_support.at(2.0),
+      seq: 1,
+      hit_radius: place_support.player_hit_radius,
+      dead: False,
+      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
     ),
-  )
+    offence: Offence(
+      blows: list.map(blows, fn(blow) {
+        Blow(
+          spell4_effects_id: blow.0,
+          damage_type: 3,
+          damage: Worked(blow.1),
+          delay_ms: 0,
+          threat_multiplier: blow.2,
+        )
+      }),
+      crit_chance: 0.0,
+      crit_severity: 1.5,
+      strikethrough: 0.0,
+    ),
+    controls: [],
+    gates: [],
+    stack: None,
+  ))
 }
 
 /// The tells of the step to players in the fight, by connection.
@@ -378,6 +377,7 @@ fn fights_told(
         Ok(#(sent.0, told))
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Broadcast(..) -> Error(Nil)
@@ -433,6 +433,8 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
       creature.Relay(payload: map_message.Struck(..), ..) -> "Deflected" <> to
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
         "KillCredit" <> to
+      creature.Relay(payload: map_message.PushedOff(..), ..) ->
+        "PushedOff" <> to
       creature.Snapshot(..) -> "Snapshot" <> to
       creature.Expired(..) -> "Expired" <> to
     }
@@ -797,6 +799,7 @@ pub fn a_target_in_reach_is_struck_with_5649_every_1500_ms_and_the_answer_is_wri
         offence:,
         controls: [],
         gates: [],
+        stack: None,
       )),
     ),
   ] = fights_told(ticked)
@@ -841,6 +844,7 @@ pub fn a_target_in_reach_is_struck_with_5649_every_1500_ms_and_the_answer_is_wri
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       )),
     )
@@ -928,6 +932,7 @@ pub fn an_answer_after_the_deadline_is_left_out_of_the_go_test() -> Nil {
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       )),
     )
@@ -990,6 +995,7 @@ pub fn a_deadline_timer_already_fired_for_a_closed_round_does_nothing_test() -> 
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       )),
     )
@@ -2628,6 +2634,7 @@ fn killing_answer(key key: strike_tell.Key) -> creature.Message {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   ))
 }
@@ -3094,6 +3101,7 @@ fn landed_in(
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Broadcast(..) -> []
@@ -3470,6 +3478,7 @@ fn armor_taken(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Broadcast(..) -> []
@@ -4441,6 +4450,7 @@ fn landed(key key: Key) -> creature.Message {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   ))
 }
@@ -4494,6 +4504,7 @@ pub fn at_its_end_the_charge_strikes_each_fighter_inside_its_rectangle_test() ->
         offence:,
         controls: [],
         gates: [],
+        stack: None,
       )),
     ),
   ] = fights_told(went)
@@ -4947,6 +4958,7 @@ fn answers_of(
       ) -> Ok(outcome)
       creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Broadcast(..) -> Error(Nil)
@@ -5053,15 +5065,16 @@ pub fn a_damaging_strike_on_a_guarded_turret_takes_no_health_test() -> Nil {
   // effect, so the striker's connection writes the 0x247 of type 18 (`opcode.0x247.immunity`).
   let #(state, _) = guarded_fought(viewers: [2])
   let #(state, struck) = tell(state:, at_ms: 100, message: damaging(damage: 10))
-  let assert [Immune(controls: [], armor_removed: 0, gates_passed: [])] =
-    answers_of(struck)
+  let assert [
+    Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None),
+  ] = answers_of(struck)
     as "the answer lists no effect"
   assert !list.any(said(struck), fn(line) { string.starts_with(line, "0x937") })
     as "no health news"
   let #(_, lethal) =
     tell(state:, at_ms: 200, message: damaging(damage: 1_000_000))
   assert answers_of(lethal)
-    == [Immune(controls: [], armor_removed: 0, gates_passed: [])]
+    == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "damage past its health takes nothing too"
   assert !list.contains(said(lethal), "KillCredit to 2")
     && !list.contains(said(lethal), "0x88c to 2")
@@ -5080,7 +5093,7 @@ pub fn a_state_on_a_guarded_turret_outside_a_charge_lands_and_opens_nothing_test
     as "no opening's end is set"
   let #(_, struck) = tell(state:, at_ms: 1100, message: damaging(damage: 10))
   assert answers_of(struck)
-    == [Immune(controls: [], armor_removed: 0, gates_passed: [])]
+    == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "the turret still takes no damage"
 }
 
@@ -5219,7 +5232,7 @@ pub fn the_opening_ends_after_15_seconds_and_the_guard_returns_test() -> Nil {
   let assert [#(224_666, _, 0)] = effects_listed(go:)
   let #(_, struck) = tell(state:, at_ms: 19_100, message: damaging(damage: 10))
   assert answers_of(struck)
-    == [Immune(controls: [], armor_removed: 0, gates_passed: [])]
+    == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "the turret takes no damage again"
 }
 
@@ -5365,7 +5378,7 @@ pub fn a_respawned_turret_stands_guarded_test() -> Nil {
   let assert [#(224_666, _, 0)] = effects_listed(go:)
   let #(_, struck) = tell(state:, at_ms: 65_100, message: damaging(damage: 10))
   assert answers_of(struck)
-    == [Immune(controls: [], armor_removed: 0, gates_passed: [])]
+    == [Immune(controls: [], armor_removed: 0, gates_passed: [], stack: None)]
     as "it takes no damage"
 }
 
@@ -12395,6 +12408,7 @@ fn landed_states(
       }),
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     ),
   ))
 }
