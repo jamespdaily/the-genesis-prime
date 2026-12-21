@@ -126,9 +126,9 @@ pub fn target_gate_reading_struck_state_is_refused_past_the_caster_test() -> Nil
   assert string.contains(text, "15")
     && string.ends_with(
       text,
-      "which reads what the casts held on the creature it strikes hold",
+      "this row reaches a unit no strike names or its gate reads more",
     )
-    as "the refusal names the type and says its casts are not read, with no issue"
+    as "the refusal names the type and says which unit the ledger cannot reach, with no issue"
   let assert Ok(on_the_caster) = plan_of(spell4_id: 30_458)
     as "a row aimed only at the caster reads the caster's own state, so the same type plans"
   let assert GatedOnTarget(prerequisite:) =
@@ -336,14 +336,15 @@ pub fn remove_past_the_caster_behind_a_creature_state_gate_is_left_to_the_creatu
 pub fn gate_mixing_creature_state_with_cast_state_stays_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   // Kept edit: Prerequisite 13148 made two conditions, type 15 (comparison 1), which reads
-  // the casts held on the unit, and type 28 (comparison 1). The creature checks no row that
-  // reads the casts held on it, since a creature holds none of them.
+  // the casts held on the unit, and type 143 (comparison 1), which reads the world's
+  // difficulty. A creature holds the casts in its ledger but not the world's difficulty, so
+  // it does not check the whole gate.
   use tables <- fixture_tables.changed(table: "Prerequisite", id: 13_148, with: [
     #("prerequisiteTypeId0", planted_table.Integer(15)),
     #("prerequisiteComparisonId0", planted_table.Integer(1)),
     #("objectId0", planted_table.Integer(0)),
     #("value0", planted_table.Integer(0)),
-    #("prerequisiteTypeId1", planted_table.Integer(28)),
+    #("prerequisiteTypeId1", planted_table.Integer(143)),
     #("prerequisiteComparisonId1", planted_table.Integer(1)),
     #("objectId1", planted_table.Integer(0)),
     #("value1", planted_table.Integer(0)),

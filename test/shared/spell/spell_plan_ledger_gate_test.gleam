@@ -149,7 +149,7 @@ pub fn a_heal_row_reaching_players_with_a_type_15_gate_stays_refused_test() -> N
     let heal_row =
       spell4_effects.Spell4Effects(
         ..row,
-        effect_type: 1,
+        effect_type: 10,
         target_flags: 5,
         delay_time: 0,
         tick_time: 0,

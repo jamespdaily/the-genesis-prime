@@ -2150,7 +2150,8 @@ fn gates_checked(
 
 /// What the creature holds that its gates read, for `prerequisite.of_creature`: its level and
 /// class, factions, combat state, vitals, difficulty and Creature2 row, and the two poses.
-/// What the strike's caster's casts hold on it is not held (`under` is empty), and the zones it stands in are its place's own zone, without the zones above it.
+/// What the casts of every caster hold on it is its ledger's (`under`, `stack_ledger.held`; the
+/// strike's own cast is lodged after its gates, so it is not in it), and the zones it stands in are its place's own zone, without the zones above it.
 fn creature_facts(
   state state: State,
   tell tell: StrikeTell,
@@ -2205,7 +2206,7 @@ fn creature_facts(
     armor: prerequisite.Vital(current: armor_current, maximum: armor_maximum),
     difficulty: spawn.context.difficulty_id,
     creature_id: spawn.creature_id.value,
-    under: [],
+    under: stack_ledger.held(ledger: state.ledger, now_ms:),
     caster_unit:,
     creature: area.pose_of(place: creature_fight.place_at(
       state: state.fight,

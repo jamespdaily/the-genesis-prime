@@ -460,11 +460,13 @@ pub fn every_planned_spell_holds_exactly_the_rows_read_row_keeps_test() -> Nil {
   let place_of = effect_row_read.places(tables:, effects:)
   let sources = spell_plan.sources_of(tables:)
   let spell4_ids = list.map(spell4.all(tables), fn(row) { row.id })
+  let children = children_of(tables:, effects:)
+  let by_spell = list.group(effects, fn(effect) { effect.spell_id })
   let compared =
     compare(
       spell4_ids:,
       effects:,
-      children: children_of(tables:, effects:),
+      children:,
       plan: fn(spell4_id) {
         spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
       },
@@ -475,7 +477,19 @@ pub fn every_planned_spell_holds_exactly_the_rows_read_row_keeps_test() -> Nil {
           sources:,
           place: case effect.spell_id == planned {
             True -> spell_plan.RowPlace(..place, struck_by: None)
-            False -> place
+            // A child is planned as the tree of the spell planned starts it: on each struck
+            // unit only when a Proxy of that tree does, not when a Proxy of another tree does.
+            False ->
+              spell_plan.RowPlace(
+                ..place,
+                struck_by: option.from_result(dict.get(
+                  spell_plan.struck_unit_children(
+                    tables:,
+                    effects: tree_rows(root: planned, children:, by_spell:),
+                  ),
+                  effect.spell_id,
+                )),
+              )
           },
           effect:,
         )

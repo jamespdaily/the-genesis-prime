@@ -93,6 +93,21 @@ pub fn samples() -> List(Sample) {
       Unbuilt,
     ),
     Sample(spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 3), True, Unbuilt),
+    Sample(
+      spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 15),
+      True,
+      Unbuilt,
+    ),
+    Sample(
+      spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 59),
+      True,
+      Unbuilt,
+    ),
+    Sample(
+      spell_plan.TargetPrerequisiteReadsStruckUnit(1, 2, 129),
+      True,
+      Unbuilt,
+    ),
     Sample(spell_plan.ControlHelperNotRead(1, 2, 3), True, Unbuilt),
     Sample(
       spell_plan.SpendComparisonNotRead(1, 2, 3),

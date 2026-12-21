@@ -1132,13 +1132,13 @@ pub fn a_plan_error_says_what_is_not_read_without_an_issue_test() -> Nil {
       "the Spell4 row 1 has an effect 2 behind an apply prerequisite with a condition of type 12, which is not decoded",
     ),
     #(
-      "a target prerequisite that reads the casts a struck creature holds",
+      "a target prerequisite that reads the casts a unit holds, of a row the ledger cannot settle",
       spell_plan.TargetPrerequisiteReadsStruckUnit(
         spell4_id: 1,
         effect_id: 2,
         prerequisite_type: 15,
       ),
-      "the Spell4 row 1 has an effect 2 aimed past the caster behind a target apply prerequisite with a condition of type 15, which reads what the casts held on the creature it strikes hold",
+      "the Spell4 row 1 has an effect 2 aimed past the caster behind a target apply prerequisite with a condition of type 15, which reads what the casts held on the unit it reaches hold; a creature the strike names holds them and checks a gate that reads only them and its own state, and this row reaches a unit no strike names or its gate reads more",
     ),
     #(
       "a target prerequisite that reads a struck creature's own state",

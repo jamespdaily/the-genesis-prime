@@ -3554,6 +3554,7 @@ fn kick_with_node(
           effects: [],
           stack:,
           outlives_caster:,
+          groups: [],
         ),
         kinds: [node_row(aim:)],
       ),

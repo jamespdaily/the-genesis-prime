@@ -564,8 +564,8 @@ pub type Spell {
     /// The rest of the spell plans without them, and the cast logs each.
     dropped_controls: List(Spell4EffectsId),
     /// The target apply prerequisites of rows aimed only at units past the caster whose
-    /// conditions all read the struck creature's own state, which the creature checks when
-    /// the strike reaches it (`StruckGate`, `prerequisite.checked_by_creature`). Every
+    /// conditions all read the struck creature's own state and the casts its ledger holds,
+    /// which the creature checks when the strike reaches it (`StruckGate`, `prerequisite.checked_by_creature`). Every
     /// such row is here, whatever it does (damage, a crowd-control state or a go row),
     /// and its `condition` holds none of the gate.
     struck_gates: List(StruckGate),
@@ -2396,8 +2396,9 @@ pub type PlanError {
   )
   /// An effect of a tree aimed past the caster is behind a target apply prerequisite with a
   /// condition that reads what a struck creature holds, and nobody can check it: either the
-  /// casts held on it, which the creature does not hold (`prerequisite.struck_unread_types`),
-  /// or the creature's own state, on a row that does not reach struck units alone
+  /// casts held on it, which only a creature the strike names holds, in its ledger, and a row
+  /// aimed at the primary target of a press or at a player a heal reaches names none
+  /// (`prerequisite.struck_unread_types`), or the creature's own state, on a row that does not reach struck units alone
   /// or that the strike does not carry, so the caster's check is the only one and it holds none
   /// of that state (`prerequisite.unread_on_a_struck_unit`).
   TargetPrerequisiteReadsStruckUnit(
@@ -2719,7 +2720,7 @@ pub fn describe(error error: PlanError) -> String {
       <> int.to_string(prerequisite_type)
       <> case prerequisite_type {
         15 | 59 | 129 ->
-          ", which reads what the casts held on the creature it strikes hold"
+          ", which reads what the casts held on the unit it reaches hold; a creature the strike names holds them and checks a gate that reads only them and its own state, and this row reaches a unit no strike names or its gate reads more"
         _ ->
           ", which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself"
       }
@@ -8102,9 +8103,11 @@ pub fn row_condition_of(
 /// Whether the cast rule can check a target apply prerequisite for the units a row
 /// reaches: a condition type a target gate cannot decide is refused (`prerequisite.target_unread_types`,
 /// which holds type 16: the client tests no target apply gate), and so is one that
-/// reads what the casts held on the creature it strikes hold or the state it holds itself,
-/// for a row that lands past the caster and that the creature does not check: the caster's
-/// check knows the unit by its place alone (`prerequisite.struck_unread_types`, `prerequisite.unread_on_a_struck_unit`).
+/// reads what the casts held on the unit it reaches hold or the state it holds itself,
+/// for a row that lands past the caster and that the creature does not check (a row aimed at
+/// the primary target of a press, a player a heal reaches, or a gate that also reads what the
+/// creature does not hold): the caster's check knows the unit by its place alone
+/// (`prerequisite.struck_unread_types`, `prerequisite.unread_on_a_struck_unit`).
 fn target_gate_read(
   target target: Prerequisite,
   effect effect: spell4_effects.Spell4Effects,
@@ -9229,7 +9232,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crowd-control states",
-      missing: "a CCStateSet row aimed past the caster that holds its state until removed (flags bit 2) is left out of its spell's plan in two cases, and the rest of the spell plans: the spell never ends (the cast logs it), so nothing ends the state, and the spell ends as an aura but the row sits behind an apply prerequisite the plan cannot read (Spell4Effects 193886 of Spell4 75218, a target apply prerequisite of type 15, which reads the casts held on the creature it strikes, and 194303 of Spell4 75299, a prerequisite of type 128), which fails the load of a row with a duration; the plan leaves those two out so that two creature specials keep loading, a server choice and a guess, and the state of either is never put on a creature",
+      missing: "a CCStateSet row aimed past the caster that holds its state until removed (flags bit 2) is left out of its spell's plan in two cases, and the rest of the spell plans: the spell never ends (the cast logs it), so nothing ends the state, and the spell ends as an aura but the row sits behind an apply prerequisite the plan cannot read (Spell4Effects 194303 of Spell4 75299, a prerequisite of type 128), which fails the load of a row with a duration; the plan leaves that one out so that a creature special keeps loading, a server choice and a guess, and its state is never put on a creature",
     ),
     gap.Entry(
       area: "Auras",
