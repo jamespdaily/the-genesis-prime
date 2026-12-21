@@ -1,12 +1,43 @@
-//// A stub of the AMP reset's rule that compiles, prices nothing, refuses nothing, removes nothing
-//// and answers with no frame.
+//// The client's AMP reset (0x0151) as a rule: what the reset costs, which requests the client
+//// would refuse, and which AMPs a reset removes and what answers it.
+////
+//// The price is the client's (`0x1403d16c0`): the cost of a power point at a level, from
+//// GameFormula 1118, times the power of the AMPs the reset removes (`0x1403cde70`), and for a
+//// Single reset 1.1 (GameFormula 1190) times the cost of a power point times the power of the AMP
+//// and the held AMPs that depend on it. The client sends 0x0151 only for a reset that costs
+//// credits (`opcode.0x151`), so a request that costs nothing is one it never sends.
+////
+//// The answer is the client's (`opcode.0x152`): a 0x0152 naming the set, which empties the set's
+//// AMP list on the client, then the 0x01A3 of the AMPs that remain.
+////
+//// Marked guesses, the server's own: a set other than 0 is refused (the server keeps one list),
+//// a dead player and one in combat are refused (the client's own checks of both are not read
+//// closely enough to hold the line), and a Single reset that leaves a tier without the power it
+//// needs is refused as the client's Lua tier rule (`AbilityAMPs.lua`) refuses it; a Full and a
+//// Section reset are never refused for a tier.
 
+import genesis_prime/character/ability/ability_book_frame
+import genesis_prime/data/gap
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{
   type ClassId, type EldanAugmentationCategoryId, type EldanAugmentationId,
+  EldanAugmentationCategoryId, EldanAugmentationId,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/amp_spec
+import gleam/bool
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/result
+
+/// The reset types the client sends: the first three values of its type field.
+const full = 0
+
+const section = 1
+
+const single = 2
 
 /// What the rule knows of the player.
 pub type Player {
@@ -19,7 +50,8 @@ pub type Player {
   )
 }
 
-/// A reset the rule accepts.
+/// A reset the rule accepts: the credits it costs, the AMPs it removes and the AMPs that
+/// remain, each in the order the list was held.
 pub type Reset {
   Reset(
     cost: Int,
@@ -30,31 +62,220 @@ pub type Reset {
 
 /// Why a request is refused.
 pub type Refusal {
+  /// The reset costs nothing: the client changes its own picks and sends no request.
   FreeReset
+  /// The type is above 2, which the client never sends.
   UnknownType(reset_type: Int)
+  /// A Section reset of a category with no row.
   NoCategoryRow(category: EldanAugmentationCategoryId)
+  /// A Single reset of an AMP with no row.
   NoAmpRow(id: EldanAugmentationId)
+  /// A Single reset of an AMP the player does not hold.
   NotHeld(id: EldanAugmentationId)
+  /// A set other than 0.
   OtherSet(set: Int)
   Dead
   InCombat
+  /// The reset costs more credits than the player holds.
   NotEnoughCredits(cost: Int, credits: Int)
+  /// A Single reset after which the list that remains is one the client's check refuses.
   LeavesListRefused(refusal: amp_spec.Refusal)
 }
 
-pub fn base_cost(specs _specs: amp_spec.Specs, level _level: Int) -> Int {
-  0
+/// A sentence for why a request is refused.
+pub fn describe(refusal refusal: Refusal) -> String {
+  case refusal {
+    FreeReset -> "it costs no credit, and the client sends no such request"
+    UnknownType(reset_type:) ->
+      "the type "
+      <> int.to_string(reset_type)
+      <> " is none of the client's three"
+    NoCategoryRow(category:) ->
+      "category "
+      <> int.to_string(category.value)
+      <> " has no EldanAugmentationCategory row"
+    NoAmpRow(id:) ->
+      "AMP " <> int.to_string(id.value) <> " has no EldanAugmentation row"
+    NotHeld(id:) -> "AMP " <> int.to_string(id.value) <> " is not held"
+    OtherSet(set:) ->
+      "set " <> int.to_string(set) <> " is not the set the server keeps"
+    Dead -> "the player is dead"
+    InCombat -> "the player is in combat"
+    NotEnoughCredits(cost:, credits:) ->
+      "it costs "
+      <> int.to_string(cost)
+      <> " credits and the player holds "
+      <> int.to_string(credits)
+    LeavesListRefused(refusal:) ->
+      "the AMPs that remain are refused: " <> amp_spec.describe(refusal)
+  }
 }
 
+/// The credits one power point costs to reset at a level (`0x1403d16c0`), in single
+/// precision as the client computes it: `max(1, trunc(powf(level + offset, exponent) * scale /
+/// (level - 5)))`. At level 5 the client divides by 0 and at lower levels the quotient wraps to
+/// 0 as an unsigned number, so the base is 1 at level 5 and below.
+pub fn base_cost(specs specs: amp_spec.Specs, level level: Int) -> Int {
+  let amp_spec.ResetFormulas(scale:, offset:, exponent:, ..) =
+    amp_spec.reset_formulas(specs:)
+  case level <= 5 {
+    True -> 1
+    False ->
+      case
+        float.power(
+          float32.sum(left: int.to_float(level), right: offset),
+          exponent,
+        )
+      {
+        Ok(raised) -> {
+          let scaled =
+            float32.product(left: float32.rounded(value: raised), right: scale)
+          let per_level =
+            float32.quotient(left: scaled, right: int.to_float(level - 5))
+          int.max(1, float.truncate(per_level))
+        }
+        // Guess: a level above 5 with the table's offset of -4.6 keeps the base positive, so
+        // this has no row to reach; the base the client takes from a NaN power is not read.
+        Error(Nil) -> 1
+      }
+  }
+}
+
+/// The power of the AMPs among `ids` that have a row, summed (`0x1403cde70`). A held list is
+/// bounded by the power a level gives, so the client's 16-bit sum cannot wrap.
+fn power_of(
+  specs specs: amp_spec.Specs,
+  ids ids: List(EldanAugmentationId),
+) -> Int {
+  list.filter_map(ids, fn(id) { amp_spec.amp(specs:, id:) })
+  |> list.fold(0, fn(total, row) { total + row.power_cost })
+}
+
+/// Whether the AMP `id` is `target` or depends on it through the chain of the AMPs each
+/// requires (the walk of the client's dependants, which goes through an AMP that is not held).
+fn depends_on(
+  specs specs: amp_spec.Specs,
+  id id: EldanAugmentationId,
+  target target: EldanAugmentationId,
+  seen seen: List(Int),
+) -> Bool {
+  use <- bool.guard(when: id == target, return: True)
+  case amp_spec.amp(specs:, id:) {
+    Error(Nil) -> False
+    Ok(row) ->
+      case row.required.value == 0 || list.contains(seen, id.value) {
+        True -> False
+        False ->
+          depends_on(specs:, id: row.required, target:, seen: [id.value, ..seen])
+      }
+  }
+}
+
+/// The AMPs a reset removes among the held ones, in the order held, and its price before the
+/// checks of the player: `Error` for a request the client would refuse before it sends.
+fn priced(
+  specs specs: amp_spec.Specs,
+  level level: Int,
+  request request: AmpResetRequest,
+  held held: List(EldanAugmentationId),
+) -> Result(#(Int, List(EldanAugmentationId)), Refusal) {
+  let base = base_cost(specs:, level:)
+  case request.reset_type {
+    reset_type if reset_type == full ->
+      Ok(#(base * power_of(specs:, ids: held), held))
+    reset_type if reset_type == section -> {
+      let category = EldanAugmentationCategoryId(request.id)
+      use <- bool.guard(
+        when: !amp_spec.has_category(specs:, category:),
+        return: Error(NoCategoryRow(category:)),
+      )
+      let removed =
+        list.filter(held, fn(id) {
+          case amp_spec.amp(specs:, id:) {
+            Ok(row) -> row.category == category
+            Error(Nil) -> False
+          }
+        })
+      Ok(#(base * power_of(specs:, ids: removed), removed))
+    }
+    reset_type if reset_type == single -> {
+      let id = EldanAugmentationId(request.id)
+      use _ <- result.try(
+        amp_spec.amp(specs:, id:) |> result.replace_error(NoAmpRow(id:)),
+      )
+      use <- bool.guard(
+        when: !list.contains(held, id),
+        return: Error(NotHeld(id:)),
+      )
+      let removed =
+        list.filter(held, fn(other) {
+          depends_on(specs:, id: other, target: id, seen: [])
+        })
+      let sum = power_of(specs:, ids: removed)
+      let multiplier = amp_spec.reset_formulas(specs:).single
+      let cost =
+        float32.product(
+          left: float32.product(left: int.to_float(base), right: multiplier),
+          right: int.to_float(sum),
+        )
+        |> float.truncate
+      Ok(#(cost, removed))
+    }
+    reset_type -> Error(UnknownType(reset_type:))
+  }
+}
+
+/// The reset a request asks of the AMPs the player holds in set 0, or why it is refused. The
+/// checks come in this order: the type, the set, the player's life and fight, the request's rows
+/// and what it removes, the list a Single reset leaves, the price and the credits.
 pub fn take(
-  specs _specs: amp_spec.Specs,
-  player _player: Player,
-  request _request: AmpResetRequest,
+  specs specs: amp_spec.Specs,
+  player player: Player,
+  request request: AmpResetRequest,
   held held: List(EldanAugmentationId),
 ) -> Result(Reset, Refusal) {
-  Ok(Reset(cost: 0, removed: [], remaining: held))
+  let Player(level:, class_id:, credits:, dead:, in_combat:) = player
+  use <- bool.guard(
+    when: request.reset_type > single,
+    return: Error(UnknownType(reset_type: request.reset_type)),
+  )
+  use <- bool.guard(
+    when: request.action_set_index != 0,
+    return: Error(OtherSet(set: request.action_set_index)),
+  )
+  use <- bool.guard(when: dead, return: Error(Dead))
+  use <- bool.guard(when: in_combat, return: Error(InCombat))
+  use #(cost, removed) <- result.try(priced(specs:, level:, request:, held:))
+  let remaining = list.filter(held, fn(id) { !list.contains(removed, id) })
+  use _ <- result.try(case request.reset_type == single {
+    True ->
+      amp_spec.check(specs:, class_id:, level:, held: [], picks: remaining)
+      |> result.map_error(fn(refusal) { LeavesListRefused(refusal:) })
+    False -> Ok(Nil)
+  })
+  use <- bool.guard(when: cost == 0, return: Error(FreeReset))
+  use <- bool.guard(
+    when: cost > credits,
+    return: Error(NotEnoughCredits(cost:, credits:)),
+  )
+  Ok(Reset(cost:, removed:, remaining:))
 }
 
-pub fn answer(reset _reset: Reset) -> List(Frame) {
-  []
+/// The frames that answer an accepted reset: the 0x0152 naming set 0, which empties its list on
+/// the client, then the 0x01A3 of the AMPs that remain.
+pub fn answer(reset reset: Reset) -> List(Frame) {
+  [
+    ability_book_frame.amp_reset_result(set: 0),
+    ability_book_frame.amp_list(set: 0, ids: reset.remaining),
+  ]
+}
+
+/// What the reset leaves unbuilt, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Ability builder",
+      missing: "The AMP reset (0x0151) is read, priced and judged, and the character logs the outcome; the credits are not charged, the list is not saved and the client gets no 0x0152 or 0x01A3, so a reset has no effect. Only action set 0 is judged.",
+    ),
+  ]
 }

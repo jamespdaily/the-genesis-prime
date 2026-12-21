@@ -670,6 +670,8 @@ const owners = [
   // The request for a random roll reads no unit fact: the character draws the number and writes
   // the answer under its own identity.
   #(InsideWorldMessage, 0x071B, Character, []),
+  // The AMP reset request reads the life: the character judges it against the dead and the fight.
+  #(InsideWorldMessage, 0x0151, CharacterAfterUnit, [LifeFact]),
   // The request to sit reads the picture, the place, the life and what controls the player;
   // the emote message reads no unit fact: the character's seat answers it.
   #(InsideWorldMessage, 0x014E, CharacterAfterUnit, [

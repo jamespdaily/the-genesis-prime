@@ -36,6 +36,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/action_set_save
+import genesis_prime/data/message/amp_reset_request
 import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
 import genesis_prime/data/message/camp_request
@@ -898,6 +899,14 @@ const table = [
     Roll,
     Character,
     [],
+    [AtWorld],
+  ),
+  Row(
+    amp_reset_request.message_id,
+    InsideWorldMessage,
+    AmpReset,
+    CharacterAfterUnit,
+    [LifeFact],
     [AtWorld],
   ),
   Row(

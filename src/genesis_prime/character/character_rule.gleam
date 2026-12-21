@@ -116,6 +116,7 @@
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
+import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
@@ -2647,7 +2648,7 @@ fn forwarded(
     intent_character.Emote(..) ->
       panic as "the emote message is the character's own and is not forwarded by the unit"
     intent_character.AmpReset(request:) ->
-      amp_reset_asked(state:, seq:, request:)
+      amp_reset_asked(state:, rules:, seq:, facts:, request:)
     intent_character.ChairSit(request:) ->
       chair_sit_asked(state:, rules:, seq:, facts:, request:)
     intent_character.PathUnlock(request:) ->
@@ -2657,15 +2658,51 @@ fn forwarded(
   }
 }
 
-/// The client's 0x0151: a stub that settles the request with nothing sent.
+/// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and
+/// the fight and the AMPs set 0 holds. A refusal is logged and answered with nothing; an
+/// accepted request is logged and settles with nothing sent and nothing saved, because the
+/// store's request, the credits spent and the answer's frames are not built.
 fn amp_reset_asked(
   state state: State,
+  rules rules: Rules,
   seq seq: Int,
-  request _request: AmpResetRequest,
+  facts facts: unit_facts.Facts,
+  request request: AmpResetRequest,
 ) -> #(State, List(Out)) {
+  let player =
+    amp_reset.Player(
+      level: state.loaded.level,
+      class_id: state.loaded.class_id,
+      credits: currency.credits(currencies: state.currencies),
+      dead: facts.life.dead,
+      in_combat: facts.life.in_combat,
+    )
+  let text = case
+    amp_reset.take(
+      specs: amp_spec.specs(tables: rules.tables),
+      player:,
+      request:,
+      held: limited_action_set.held_amps(
+        saved: state.action_sets,
+        set: limited_action_set.set_number(set: limited_action_set.first_set()),
+      ),
+    )
+  {
+    Ok(reset) ->
+      "an AMP reset of "
+      <> int.to_string(reset.cost)
+      <> " credits removing "
+      <> int.to_string(list.length(reset.removed))
+      <> " AMPs is accepted and not carried out"
+    Error(refusal) ->
+      "an AMP reset is refused: " <> amp_reset.describe(refusal:)
+  }
   let #(barrier, release) =
     barrier.intent_decided(barrier: state.barrier, seq:, waits: [], frames: [])
-  #(State(..state, barrier:), released(release:))
+  #(State(..state, barrier:), [
+    Log(level: LogWarning, text:),
+    ..released(release:)
+  ])
 }
 
 /// The client's 0x014E for the chair `request` names, judged by `seat.take_sit` against the

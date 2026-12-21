@@ -20,6 +20,7 @@ import bots/sitting_bot/seat_rule
 import bots/spell_sweep
 import bots/tutorial_bot
 import bots/vendor_sweep
+import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
@@ -233,6 +234,7 @@ pub fn registry() -> List(Entry) {
     cast_press.gaps(),
     activate.gaps(),
     limited_action_set.gaps(),
+    amp_reset.gaps(),
     cast.gaps(),
     cast_control.gaps(),
     cast_cost.gaps(),

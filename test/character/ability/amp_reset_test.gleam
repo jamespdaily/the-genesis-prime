@@ -30,7 +30,6 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/amp_spec
 import gleam/int
 import gleam/list
-import gleam/result
 import gleam/string
 import support/fixture_tables
 import support/planted_table.{Float}
