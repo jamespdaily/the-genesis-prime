@@ -13,6 +13,7 @@
 //// Prerequisite row (the walker reads no prerequisite type), a contract, a periodic quest, or
 //// a quest whose giver or receiver stands in no world of the data.
 
+import bots/bot_measure
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -33,12 +34,6 @@ const completes_untaken_flag = 1
 
 /// The Quest2 flag of a quest the client refuses until it was mentioned (check 11).
 const mention_flag = 0x400
-
-/// The Exile faction (Faction2 167) and the Dominion's (166): `questPlayerFactionEnum` 0 is
-/// the Exile only, 1 the Dominion only, 2 both (check 14).
-const exile = 167
-
-const dominion = 166
 
 /// The class a quest that names none is walked as: the Warrior.
 const default_class = 1
@@ -187,8 +182,7 @@ fn first_reason(checks: List(#(Bool, Reason))) -> Option(Reason) {
 fn reputation_of(row: Quest2) -> Int {
   [row.faction_id_preq0, row.faction_id_preq01, row.faction_id_preq02]
   |> list.find(fn(faction) { faction != 0 })
-  |> option.from_result
-  |> option.unwrap(0)
+  |> result.unwrap(or: 0)
 }
 
 /// The lowest world where the creatures the quest needs stand, or why there is none.
@@ -243,9 +237,10 @@ fn planned(
   let any_one = int.bitwise_and(row.preq_flags, 2) != 0
   Plan(
     quest_id: row.id,
+    // `questPlayerFactionEnum` 0 is the Exile only, 1 the Dominion only, 2 both (check 14).
     faction_id: case row.quest_player_faction_enum {
-      1 -> dominion
-      _ -> exile
+      1 -> bot_measure.dominion_faction
+      _ -> bot_measure.exile_faction
     },
     race_id: row.preq_race,
     class_id: case row.preq_class {

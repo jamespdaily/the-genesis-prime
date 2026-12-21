@@ -81,17 +81,20 @@ fn kinds_of(line line: Line) -> List(Int) {
 fn completed_by_kind(
   lines lines: List(Line),
 ) -> List(#(Int, Result(Int, Nil))) {
-  let walked = list.filter(lines, fn(line) { line.word != "unwalkable" })
+  let walked =
+    lines
+    |> list.filter(fn(line) { line.word != "unwalkable" })
+    |> list.map(fn(line) { #(line, kinds_of(line:)) })
   let kinds =
-    list.flat_map(walked, kinds_of)
+    list.flat_map(walked, fn(held) { held.1 })
     |> list.unique
     |> list.sort(int.compare)
   list.map(kinds, fn(kind) {
     #(
       kind,
-      list.find_map(walked, fn(line) {
-        case line.word == "completed" && list.contains(kinds_of(line:), kind) {
-          True -> Ok(line.quest_id)
+      list.find_map(walked, fn(held) {
+        case held.0.word == "completed" && list.contains(held.1, kind) {
+          True -> Ok({ held.0 }.quest_id)
           False -> Error(Nil)
         }
       }),

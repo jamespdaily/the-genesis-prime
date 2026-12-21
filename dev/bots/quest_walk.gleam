@@ -191,26 +191,20 @@ pub fn walk(
   plan plan: Plan,
   prepare prepare: Prepare,
 ) -> Line {
+  let quest_id = plan.quest_id
+  let stopped = fn(detail) { Line(quest_id:, word: "stopped", detail:) }
   case
     exception.rescue(fn() { seat.play(plan, fn(game) { prepare(game, plan) }) })
   {
     Error(raised) ->
-      Line(
-        quest_id: plan.quest_id,
-        word: "stopped",
-        detail: "the bot's own check failed: " <> raised_words(raised:),
-      )
+      stopped("the bot's own check failed: " <> raised_words(raised:))
     Ok(Error(stuck)) ->
-      Line(
-        quest_id: plan.quest_id,
-        word: "stopped",
-        detail: "stuck at " <> stuck.step <> ": " <> one_line(stuck.reason),
-      )
+      stopped("stuck at " <> stuck.step <> ": " <> one_line(stuck.reason))
     Ok(Ok(played)) -> {
       let log = quest_plan.hear(log: quest_plan.new(), frames: played.frames)
       let aside =
-        list.find(played.aside, fn(aside) { aside.quest_id == plan.quest_id })
-      let stopped = case aside {
+        list.find(played.aside, fn(aside) { aside.quest_id == quest_id })
+      let why = case aside {
         Ok(aside) ->
           "set aside"
           <> case aside.slot {
@@ -225,42 +219,32 @@ pub fn walk(
             None -> "the plan ended"
           }
       }
-      case quest_plan.state_of(log:, quest_id: plan.quest_id), plan.start {
+      case quest_plan.state_of(log:, quest_id:), plan.start {
         Some(quest_plan.Completed), _ ->
-          Line(quest_id: plan.quest_id, word: "completed", detail: "-")
+          Line(quest_id:, word: "completed", detail: "-")
         Some(quest_plan.Achieved), _ ->
-          Line(quest_id: plan.quest_id, word: "achieved", detail: stopped)
+          Line(quest_id:, word: "achieved", detail: why)
         Some(quest_plan.Accepted), _ ->
-          Line(quest_id: plan.quest_id, word: "accepted", detail: stopped)
+          Line(quest_id:, word: "accepted", detail: why)
         Some(quest_plan.OtherState(state:)), _ ->
-          Line(
-            quest_id: plan.quest_id,
-            word: "stopped",
-            detail: "the quest stands in state "
-              <> int.to_string(state)
-              <> "; "
-              <> stopped,
+          stopped(
+            "the quest stands in state " <> int.to_string(state) <> "; " <> why,
           )
         None, expect.Accepts ->
           case
-            string.contains(
-              stopped,
-              tutorial_bot.gave_no_quest_state(quest_id: plan.quest_id),
-            )
+            string.contains(why, tutorial_bot.gave_no_quest_state(quest_id:))
           {
             True ->
               Line(
-                quest_id: plan.quest_id,
+                quest_id:,
                 word: "refused",
                 detail: "the server gave no quest state for an accept the client's checks pass ("
                   <> checks(plan:)
                   <> ")",
               )
-            False ->
-              Line(quest_id: plan.quest_id, word: "stopped", detail: stopped)
+            False -> stopped(why)
           }
-        None, expect.TurnsInUntaken ->
-          Line(quest_id: plan.quest_id, word: "stopped", detail: stopped)
+        None, expect.TurnsInUntaken -> stopped(why)
       }
     }
   }
@@ -308,14 +292,4 @@ pub fn walk_all(
   prepare prepare: Prepare,
 ) -> List(Line) {
   list.map(expectations, line_of(seat:, expectation: _, prepare:))
-}
-
-/// The plans of the walkable expectations.
-pub fn walkable(expectations expectations: List(Expectation)) -> List(Plan) {
-  list.filter_map(expectations, fn(held) {
-    case held {
-      Walkable(plan:) -> Ok(plan)
-      Unwalkable(..) -> Error(Nil)
-    }
-  })
 }

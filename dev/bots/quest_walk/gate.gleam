@@ -3,7 +3,8 @@
 //// a word that rises is a note to re-baseline; a run that is not whole (a missing line, a new
 //// one) fails. The words and their ranks: `completed` 4, `achieved` 3, `accepted` 2,
 //// `stopped` 1 (the walker's plan has no step for a slot or the server's step did not go on),
-//// and `refused` 0 (the server declined an accept the client's checks pass).
+//// and `refused` 0 (the server declined an accept the client's checks pass); `unwalkable` (no
+//// walk was made) also ranks 0.
 ////
 //// The baseline records this server's own answers at the commit that wrote it. Nothing traces
 //// a line of it to the client: it holds the server to what it answered then, so a change of

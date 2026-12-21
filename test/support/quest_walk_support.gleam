@@ -4,6 +4,8 @@
 //// quest. One server serves every quest of a run; each quest has an account and a character of
 //// its own, so no quest starts from what an earlier one left.
 
+import bots/bot_measure
+import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/quest_walk
@@ -37,9 +39,6 @@ import support/login_support
 /// The planted world the committed baseline is walked on: the tutorial path's spawn rows and
 /// every spawn row of the two landing worlds, 426 and 1387, the world database's own.
 pub const fixture_folder = "test/fixture/world_data_bot_measure"
-
-/// The faction the walker's character holds when a quest names none (both): the Exile's.
-const exile = 167
 
 /// A server and its clock, with the creatures each world of the tables stands.
 pub type World {
@@ -93,9 +92,16 @@ pub fn expectations(world world: World) -> List(Expectation) {
 
 /// The way to one character of the world for each plan.
 pub fn seat(world world: World) -> quest_walk.Seat {
-  let landing = veteran_landing(tables: world.tables)
+  let settings = world.started.settings
+  let rows = row_data.rows(tables: world.tables, settings:)
+  let sources =
+    row_data.sources(
+      tables: world.tables,
+      settings:,
+      veteran_landing: veteran_landing(tables: world.tables),
+    )
   quest_walk.Seat(play: fn(plan, prepare) {
-    play(world:, landing:, plan:, prepare:)
+    play(world:, rows:, sources:, plan:, prepare:)
   })
 }
 
@@ -107,7 +113,7 @@ fn veteran_landing(tables tables: table_store.Tables) -> start_place.Place {
   let assert Ok(place) =
     start_place.of(
       tables:,
-      faction_id: exile,
+      faction_id: bot_measure.exile_faction,
       race_id: race,
       start: start_place.Veteran,
     )
@@ -117,7 +123,8 @@ fn veteran_landing(tables tables: table_store.Tables) -> start_place.Place {
 
 fn play(
   world world: World,
-  landing landing: start_place.Place,
+  rows rows: fight_plan.Rows,
+  sources sources: quest_plan.Sources,
   plan plan: Plan,
   prepare prepare: fn(game_client.Game) -> Nil,
 ) -> Result(tutorial_bot.Played, tutorial_bot.Stuck) {
@@ -147,6 +154,8 @@ fn play(
     |> pog.execute(pool)
     as "the character is of the faction and race the quest asks"
   let places = row_data.places_in(settings:, world_id: plan.world_id)
+  let assert Ok(spawns) = dict.get(world.spawned, plan.world_id)
+    as "the plan's world is one the world stands creatures in"
   let #(x, y, z) = beside(places:, plan:)
   character_support.move_to(
     pool:,
@@ -166,7 +175,7 @@ fn play(
       entry:,
       env: tutorial_bot.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
-        rows: row_data.rows(tables: world.tables, settings:),
+        rows:,
         settled: fn(unit_id) {
           character_support.creature_settled(
             settings:,
@@ -177,16 +186,9 @@ fn play(
         reading: fn(game, have) {
           game_wire_support.read_settled(time:, game:, have:)
         },
-        spawns: option.Some(row_data.creatures_in(
-          settings:,
-          world_id: plan.world_id,
-        )),
+        spawns: option.Some(spawns),
         places:,
-        sources: row_data.sources(
-          tables: world.tables,
-          settings:,
-          veteran_landing: landing,
-        ),
+        sources:,
         silence: silence.Final,
         heard: fn(_, _) { Nil },
       ),
@@ -212,9 +214,11 @@ fn letters(of number: Int) -> String {
   }
 }
 
-/// The race the character is: the one the quest asks, else a race of its faction.
+/// The race the character is: the one the quest asks, else Granok (3, an Exile race) or Draken
+/// (5, a Dominion race), the first race of its faction besides the one both factions share
+/// (`start_place`'s race lists).
 fn race_of(plan plan: Plan) -> Int {
-  case plan.race_id, plan.faction_id == exile {
+  case plan.race_id, plan.faction_id == bot_measure.exile_faction {
     0, True -> 3
     0, False -> 5
     race, _ -> race
