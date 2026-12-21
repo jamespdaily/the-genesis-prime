@@ -3765,7 +3765,8 @@ pub fn server_proxy(child child: Spell, phase_flags phase_flags: Int) -> Proxy {
 
 /// The Spell4Thresholds rows of a spell whose thresholdTime is above 0, and none otherwise: a
 /// follow-up spell such as a stage's Proxy child opens no threshold, so its rows are never run
-/// (`0x1403bfd60`, fairly sure: only the press of a RapidTap or ChargeRelease spell was read).
+/// (`0x1403bfd60`, fairly sure: only the press of a PressHold, RapidTap or ChargeRelease spell
+/// was read).
 fn thresholds_opened(
   sources sources: Sources,
   spell4_id spell4_id: Int,

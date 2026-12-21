@@ -795,6 +795,22 @@ fn area_selection(
         False -> []
       }
   }
+  // A spell whose Spell4Base names an AoE TargetGroup finds only that group's units (a guess,
+  // marked on `spell_area.SpellArea.aoe_group`): the caster counts like any other candidate.
+  let in_group = fn(candidate: area.Candidate) {
+    case area.aoe_group {
+      Some(group) -> attacker.in_group(group, candidate.unit_id)
+      None -> True
+    }
+  }
+  let candidates = list.filter(candidates, in_group)
+  let caster_candidate =
+    option.then(caster_candidate, fn(caster) {
+      case in_group(caster) {
+        True -> Some(caster)
+        False -> None
+      }
+    })
   case spell_area.inside(spell: area, phase:), caster_candidate {
     None, _ -> []
     Some(inside), None ->

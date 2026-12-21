@@ -224,7 +224,13 @@ pub type SpellArea {
     /// (`spell_plan.spell_finds_allies`).
     finds_allies: Bool,
     /// The TargetGroup the area keeps its units in: the spell's Spell4Base
-    /// `targetGroupIdAoeGroup` when it is not 0.
+    /// `targetGroupIdAoeGroup` when it is not 0. The client copies the column into the area
+    /// record (`0x1405698c0`) and shows it to its scripts as `idTarget` (`0x1405ecf20`); no
+    /// client code that applies it to the units found was read, so keeping only the group's
+    /// units is the column's name read at its word: a guess. The Return of False Retreat
+    /// (Spell4 39252) names TargetGroup 4324, which holds only Creature2 35444, the decoy that
+    /// 39246's SummonPet makes; the server does not build it, so that area finds nobody. A
+    /// creature's spell (`area_of_spell`) does not read the column.
     aoe_group: Option(Int),
   )
 }
@@ -827,7 +833,10 @@ fn area_of(
         row:,
         effects: result.unwrap(dict.get(effects, id), []),
       ),
-      aoe_group: None,
+      aoe_group: case spell4_base.target_group_id_aoe_group(base).value {
+        0 -> None
+        group -> Some(group)
+      },
     )
   // A phase that selects units at some n, every effect chosen being the widest, or ticks on
   // the units of the area, must have an area row, and one that selects units in an order the
@@ -1228,8 +1237,9 @@ fn anchor_of(
 
 /// Whether a row's anchor centres the hit where the spell's anchor does. A player's row on the
 /// caster and one on the cast's target that are placed alike centre alike, since
-/// `caster_and_target_started` demands the caster as the cast's primary target; rows with
-/// other `telegraphDamageFlags` are read so only as a guess that the other bits change no centre.
+/// `caster_and_target_started` demands the caster as the cast's primary target. That the other
+/// bits of `telegraphDamageFlags` change no centre is a guess, so only two rows of equal flags
+/// share a centre; rows with other flags are given none.
 fn same_centre(
   reading reading: Reading,
   first first: telegraph_damage.TelegraphDamage,
@@ -2021,6 +2031,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Spell valid targets",
       missing: "a spell with an area row whose valid targets (Spell4ValidTargets targetBitmask) hold bit 8 (strike the dead), 32 (a creature cluster only) or 64 (units in combat only) is refused with its ability, since a strike picks the alive and the server holds no creature cluster; bit 128, which the client copies and no code reads, is read as clear, a guess; an area whose valid targets hold bit 4 (players only) or 16 (party members only) selects no creature, so a row aimed at that area alone lands on nobody, since the units a strike chooses from are creatures; an area whose valid targets hold bit 16 finds no ally either, since no player has a group (Defense Grid's 54475, Volatile Injection's 41756, Emergency Reserves' 32358 and Empowering Probes' 41533 are read and reach nobody); bit 256 (not a pet) excludes no unit, since the server stands no unit as a pet",
+    ),
+    gap.Entry(
+      area: "Player area target group",
+      missing: "a player's area keeps only the units in the TargetGroup its Spell4Base names in targetGroupIdAoeGroup (1730 of the 45046 Spell4Base rows name one, 9 planned spells: the Return of False Retreat 39252 and its tiers 60288 to 60293, 60295 and 60296, all of Spell4Base 23592 and TargetGroup 4324); the client copies the column and shows it to its scripts as idTarget and no code that applies it to the units found was read, so keeping only the group's units is a guess; TargetGroup 4324 holds only Creature2 35444, the decoy that 39246's SummonPet row 85571 makes, and SummonPet is not built, so the Return's area finds nobody and starts Proxy row 85598's child on nobody until the decoy is built; a creature's spell (`area_of_spell`) does not read the column",
     ),
     gap.Entry(
       area: "Creature area orders and shapes",

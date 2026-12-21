@@ -2289,7 +2289,14 @@ fn attacker_of(
       viewers: entered.viewers,
       picture: entered.shown,
     ),
-    in_group: fn(_, _) { False },
+    in_group: fn(group, unit_id) {
+      shown.in_group(
+        tables: unit_settings.tables,
+        picture: entered.shown,
+        group:,
+        unit_id:,
+      )
+    },
   )
 }
 
