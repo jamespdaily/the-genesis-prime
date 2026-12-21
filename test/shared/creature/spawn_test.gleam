@@ -2417,6 +2417,65 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     as "one go at the cast time, with the attack's blow and the charge's own shape"
 }
 
+/// The Sim-Turret's Spell4 85469 with a state row added beside its damage row 224644: a copy of
+/// that row made a Knockdown (effectType 4, state 8, aimed at a foe, 2,000 ms) with the given
+/// `delayTime`. Synthetic: no retail auto-attack spell with a cast time holds a state row
+/// (`table_rows -- Spell4Effects spellId=85469`, 86978 and 5649: types 8 and 17 only).
+fn turret_with_a_state_row(
+  delay_ms delay_ms: Int,
+  body body: fn(creature_spawn.Spawn) -> a,
+) -> a {
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: 224_644,
+    id: 224_699,
+    with: [
+      #("effectType", Integer(4)),
+      #("targetFlags", Integer(4)),
+      #("dataBits00", Integer(8)),
+      #("durationTime", Integer(2000)),
+      #("delayTime", Integer(delay_ms)),
+    ],
+  )
+  body(spawn_support.sim_turret_over(
+    tables: character_tables.content_over(tables),
+    number: 1,
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+    ),
+  ))
+}
+
+pub fn an_auto_attack_with_a_cast_time_carries_no_state_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The creature's states are a special's (`creature_attack.special_checked` reads them at
+  // load); an auto-attack's strike carries its damage rows alone.
+  use turret <- turret_with_a_state_row(delay_ms: 0)
+  let assert Charged(gos:, ..) = turret.combat.attack.cast
+    as "the turret's attack is a charge"
+  assert list.flat_map(gos, fn(go) {
+      case go.strike {
+        Some(strike) -> strike.states
+        None -> []
+      }
+    })
+    == []
+    as "a state row of an auto-attack's spell is not told"
+}
+
+pub fn an_auto_attack_whose_spell_holds_a_refused_state_row_still_spawns_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A state row with a delay is one the load refuses on a special (`StateDelayed`); on an
+  // auto-attack it is not read, so the spawn does not fail on it.
+  use turret <- turret_with_a_state_row(delay_ms: 1000)
+  assert turret.combat.attack.spell4_id == Spell4Id(85_469)
+    as "the turret spawns with its attack"
+}
+
 pub fn a_go_whose_damage_rows_all_fail_the_creatures_difficulty_strikes_no_one_test() -> Nil {
   use <- owned_test.run(60_000)
   // Synthetic: Spell4Effects 132757 (Ice Breath's damage row) is given the caster prerequisite
