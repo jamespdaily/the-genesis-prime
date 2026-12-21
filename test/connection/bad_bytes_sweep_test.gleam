@@ -220,9 +220,7 @@ pub fn a_send_kind_other_than_3_11_or_19_ends_the_connection_test() -> Nil {
           cipher: placed.cipher,
         )
       let #(_, step) = connection_support.read(state: placed.state, bytes: sent)
-      assert bytes.problem(step) == Ok(Nil)
-        && list.length(rule.logs_of(step:, level: step.LogError)) == 1
-        && bytes.ended_or_asked(step)
+      assert bytes.ends_with_an_error(step)
         as {
           "0x38C with kind "
           <> int.to_string(kind)
@@ -230,6 +228,13 @@ pub fn a_send_kind_other_than_3_11_or_19_ends_the_connection_test() -> Nil {
           <> bytes.name(placed.stage)
           <> " ends the connection: the client's senders write 3, 11 and 19 only"
         }
+      assert bytes.error_text(step)
+        == "0x038C holds the kind "
+        <> int.to_string(kind)
+        <> " (0x"
+        <> int.to_base16(kind)
+        <> "), which the client never writes"
+        as "the line names the kind that came"
     })
   })
 }
@@ -244,12 +249,16 @@ pub fn a_field_outside_the_clients_range_is_refused_not_clamped_test() -> Nil {
           as "a message is the one its id names"
         let assert Ok(again) = client_message.encode(message)
           as "a message read from the client's bytes writes again"
-        assert bit_array.byte_size(again) == bit_array.byte_size(body)
+        // The padding bits of the last byte are written as zero and bytes past the message are
+        // not read, so every byte before the last one written must be the one read.
+        let whole = bit_array.byte_size(again) - 1
+        assert bit_array.slice(again, 0, whole)
+          == bit_array.slice(body, 0, whole)
           as {
             client_message.name(message)
             <> " read from "
             <> int.to_string(bit_array.byte_size(body))
-            <> " bytes writes again as another length: a value it read was changed, not refused"
+            <> " bytes writes again as other bytes: a value it read was changed, not refused"
           }
       }
       Error(client_message.UnknownMessage(message_id:)) -> {

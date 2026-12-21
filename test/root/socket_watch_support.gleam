@@ -54,13 +54,36 @@ pub fn watch(
   )
 }
 
-/// Waits for the watched connection to end, and gives the lines it logged as level and text.
-pub fn lines_of_the_end(watched watched: Watched) -> List(#(String, String)) {
-  let _reason =
+/// A raw client of the listener, connected past the hello, and the connection that is new since
+/// `besides` was taken, watched. The order is the point: `besides` is taken first, then the
+/// client connects, then the new connection is found.
+pub fn connected(
+  port port: Int,
+  listener listener: process.Name(Nil),
+  besides besides: List(process.Pid),
+) -> #(mug.Socket, Watched) {
+  let client = connect(port:)
+  #(client, watch(listener:, besides:))
+}
+
+/// Waits for the watched connection to end, and gives how it ended and the lines it logged as
+/// level and text.
+pub fn the_end(
+  watched watched: Watched,
+) -> #(process.ExitReason, List(#(String, String))) {
+  let reason =
     ask_support.ended(watched: watched.ended, what: "the connection to end")
   log_capture.stop(watched.capture)
-  already_there.drained(
-    watched.lines,
-    because: "the connection's own DOWN, taken above, follows every log line it wrote",
+  #(
+    reason,
+    already_there.drained(
+      watched.lines,
+      because: "the connection's own DOWN, taken above, follows every log line it wrote",
+    ),
   )
+}
+
+/// Waits for the watched connection to end, and gives the lines it logged as level and text.
+pub fn lines_of_the_end(watched watched: Watched) -> List(#(String, String)) {
+  the_end(watched:).1
 }

@@ -16,6 +16,7 @@ import bots/socket_read
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/link/routing.{type Arrival, InsideWorldMessage, OnItsOwn}
 import genesis_prime/platform/socket/cipher.{type Cipher}
+import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}
@@ -80,12 +81,17 @@ pub type Problem {
   Problem(what: String)
 }
 
-/// Whether a step is one a connection may take on any bytes: nothing, or one error line that
-/// ends the connection (a stop, or the ask the player's place is saved by before it stops) and
-/// writes nothing to a client that is no client. `Error` says what it did instead.
+/// Whether a step is one a connection may take on any bytes: go on or ask with no error line, or
+/// end the connection with one error line (a stop, or the ask the player's place is saved by
+/// before it stops) and write nothing to a client that is no client. `Error` says what it did
+/// instead.
 pub fn problem(step: ConnectionStep(Request)) -> Result(Nil, Problem) {
   case rule.logs_of(step:, level: step.LogError) {
-    [] -> Ok(Nil)
+    [] ->
+      case rule.stops(step) {
+        True -> Error(Problem("the connection ends with no error line"))
+        False -> Ok(Nil)
+      }
     [line] ->
       case ended_or_asked(step) {
         False ->
@@ -148,9 +154,12 @@ pub fn repeated(byte byte: Int, count count: Int) -> BitArray {
   bit_array.concat(list.repeat(<<byte>>, count))
 }
 
-/// A frame's length and the id 0x0244 of the client's wrapper: the six bytes a reader takes first.
+/// A frame's length and the id of the client's wrapper: the six bytes a reader takes first.
 pub fn header(length length: Int) -> BitArray {
-  <<length:size(32)-little, 0x0244:size(16)-little>>
+  <<
+    length:size(32)-little,
+    encrypted_frame.message_id(ClientWrapper):size(16)-little,
+  >>
 }
 
 /// What a body is sent as: the client's wrapper under the stage's cipher, or inside the
@@ -197,11 +206,20 @@ fn one_of(items: List(a)) -> Generator(a) {
   })
 }
 
-/// An id of a message with no row in the table for how it arrives, and no network message
-/// (opcode.0x0, 0x1 and 0x2, which are taken before the wrapper is opened).
+/// An id of a message with no row in the table for how it arrives. Every id is drawn, 0, 1 and
+/// 2 too: every arrival is wrapped (in 0x0244, or inside 0x038C), and only an outer frame's id
+/// is a network id (opcode.0x0, 0x1 and 0x2).
 pub fn an_unknown_id(arrival arrival: Arrival) -> Generator(Int) {
-  let taken = set.from_list([0, 1, 2, ..routing.message_ids(arrival:)])
-  qcheck.bounded_int(from: 0, to: 0xFFFF)
+  let taken = set.from_list(routing.message_ids(arrival:))
+  // 0, 1 and 2 are drawn on their own now and then, so the run meets them.
+  qcheck.from_weighted_generators(
+    #(30, qcheck.bounded_int(from: 0, to: 0xFFFF)),
+    [
+      #(1, qcheck.constant(0)),
+      #(1, qcheck.constant(1)),
+      #(1, qcheck.constant(2)),
+    ],
+  )
   |> qcheck.map(fn(start) { next_unknown(taken:, id: start) })
 }
 
@@ -252,7 +270,8 @@ pub fn bytes_of(shape shape: Shape, cipher cipher: Cipher) -> BitArray {
     Plain(message_id:, body:) -> must_frame(message_id:, body:)
     Wrapped(arrival:, message_id:, body:) ->
       arriving(arrival:, message_id:, body:, cipher:)
-    WrapperOfBytes(body:) -> must_frame(message_id: 0x0244, body:)
+    WrapperOfBytes(body:) ->
+      must_frame(message_id: encrypted_frame.message_id(ClientWrapper), body:)
   }
 }
 

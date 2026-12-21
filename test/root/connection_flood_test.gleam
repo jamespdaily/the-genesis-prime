@@ -25,6 +25,7 @@ import gleam/int
 import gleam/list
 import gleam/string
 import root/socket_watch_support as watch
+import support/bad_bytes_support as bytes
 import support/connection_rule_support as support
 import support/driven_time
 import support/login_settings_support
@@ -101,10 +102,10 @@ pub fn the_size_floods_recording_replays_to_the_same_stop_test() -> Nil {
   Nil
 }
 
-/// A frame header with a length one over the size limit, and message 0 as its
-/// id: all the client's own reader needs to refuse it.
+/// A frame header with a length one over the size limit: all the client's own reader needs to
+/// refuse it.
 fn header_over_the_limit() -> BitArray {
-  <<{ frame.size_limit + 1 }:size(32)-little, 0:size(16)-little>>
+  bytes.header(length: frame.size_limit + 1)
 }
 
 /// The pongs for `count` pings numbered from 0, as one run of bytes.
@@ -129,9 +130,12 @@ fn flood(sending bytes: BitArray) -> Flooded {
       recorder: recording_support.wire_recorder(folder),
       time: driven_time.new(),
     )
-  let client = watch.connect(port: login_support.ports(started).auth_port)
-  let watched =
-    watch.watch(listener: started.settings.login.auth.listener, besides: [])
+  let #(client, watched) =
+    watch.connected(
+      port: login_support.ports(started).auth_port,
+      listener: started.settings.login.auth.listener,
+      besides: [],
+    )
   login_client.send(client:, bytes:)
   let heard = login_client.read_until_closed(client:)
   let lines = watch.lines_of_the_end(watched:)

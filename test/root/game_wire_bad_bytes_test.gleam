@@ -15,6 +15,7 @@ import bots/login_client
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/store/store.{AccountId}
 import gleam/bit_array
+import gleam/erlang/process
 import gleam/list
 import gleam/result
 import mug
@@ -35,9 +36,8 @@ pub fn a_length_under_the_header_or_over_the_limit_ends_the_game_connection_test
   let port = login_support.ports(started).game_port
   list.each([5, 131_071], fn(length) {
     let besides = ask_support.connections_of(started.settings.game.listener)
-    let client = watch.connect(port:)
-    let watched =
-      watch.watch(listener: started.settings.game.listener, besides:)
+    let #(client, watched) =
+      watch.connected(port:, listener: started.settings.game.listener, besides:)
     login_client.send(client:, bytes: bytes.header(length:))
     let heard = login_client.read_until_closed(client:)
     let lines = watch.lines_of_the_end(watched:)
@@ -94,14 +94,15 @@ pub fn a_close_in_the_middle_of_a_frame_ends_the_connection_quietly_test() -> Ni
   let whole = bit_array.append(bytes.header(length: 40), <<0:size(272)>>)
   list.each([3, 6, 20], fn(sent) {
     let besides = ask_support.connections_of(started.settings.game.listener)
-    let client = watch.connect(port:)
-    let watched =
-      watch.watch(listener: started.settings.game.listener, besides:)
+    let #(client, watched) =
+      watch.connected(port:, listener: started.settings.game.listener, besides:)
     let assert Ok(part) = bit_array.slice(whole, 0, sent)
       as "the part is within the frame"
     login_client.send(client:, bytes: part)
     mug.shutdown(client) |> result.unwrap(Nil)
-    let lines = watch.lines_of_the_end(watched:)
+    let #(reason, lines) = watch.the_end(watched:)
+    assert reason == process.Normal
+      as "a client that leaves ends its connection normally, not by a crash"
     assert log_capture.of_level(lines:, level: "error") == []
       && log_capture.of_level(lines:, level: "warning") == []
       as "a guess: the server ends the connection as it does for a close between frames, with no error or warning"
