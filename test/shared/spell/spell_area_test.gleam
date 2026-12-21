@@ -3946,3 +3946,52 @@ pub fn no_spell_in_no_stack_group_holds_a_row_that_would_be_a_stack_node_in_the_
   assert list.any(grouped, with_nodes)
     as "the spells in a stack group do hold node rows, so the rows are read"
 }
+
+/// Spell4 39246 False Retreat has Spell4Telegraph rows 28357 and 30803, which name
+/// TelegraphDamage 10975 (targetTypeFlags 1, on the caster) and 9465 (targetTypeFlags 2, on the
+/// cast's target), alike in shape, flags and radius. Its target mechanic 18 is kind 7, cast at the
+/// caster, so a press names the caster as the primary target (`cast` `press_of`) and both rows are
+/// drawn on it (`0x140546e60.placement_branches`).
+pub fn a_row_on_the_caster_beside_one_on_the_target_is_one_centre_when_the_caster_is_the_primary_target_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "False Retreat plans as an ability"
+  let checked = spell_area.checker(tables:)
+  assert checked(spell, spell_plan.Pressed) == Ok(Nil)
+    as "a press at the caster names the caster, so rows on the caster and on the target are one place"
+  assert checked(spell, spell_plan.Proxied(target: spell_plan.OnCaster))
+    == Ok(Nil)
+    as "a Proxy on the caster has the caster as its primary target"
+  assert checked(spell, spell_plan.FromProc(aim: spell_plan.AtHolder))
+    == Ok(Nil)
+    as "a proc aimed at its holder casts at the holder"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    checked(spell, spell_plan.Proxied(target: spell_plan.OnEachStruck))
+    as "started on each struck unit the rows are placed apart"
+  assert string.contains(
+    reason,
+    "has a telegraph 10975 and another, 9465, placed on another unit",
+  )
+    as "the refusal names the row on the caster and the row on the target"
+}
+
+pub fn a_row_on_the_caster_beside_one_on_the_target_of_a_spell_cast_at_a_unit_is_not_built_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4TargetMechanics 18 (kind 7, cast at the caster) is changed to targetType 1,
+  // a target unit (`target_mechanic.kind_of`); no client ability pairs such rows with that kind.
+  use tables <- fixture_tables.changed(
+    table: "Spell4TargetMechanics",
+    id: 18,
+    with: [#("targetType", Integer(1))],
+  )
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "the plan builds whatever the spell is cast at"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    spell_area.checker(tables:)(spell, spell_plan.Pressed)
+    as "a press that may name another unit leaves the caster row and the target row apart"
+  assert string.contains(reason, "does not know whom the press names")
+    as "the refusal is TargetingNotBuilt, which says the build does not know whom the press names"
+}
