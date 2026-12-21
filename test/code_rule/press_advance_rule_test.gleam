@@ -52,7 +52,8 @@ fn scene(body: List(String)) -> SourceFile {
   )
 }
 
-/// A support module `support/wrappers` of helpers the scenes call.
+/// A support module `support/wrappers` of helpers the scenes call; `press_and_read` is given a
+/// connection, reads it and then advances the clock.
 fn wrappers() -> SourceFile {
   planted.file("test/support/wrappers.gleam", [
     "import bots/game_client",
@@ -80,12 +81,51 @@ fn wrappers() -> SourceFile {
     "pub fn pass_time(time time: Time) -> Nil {",
     "  driven_time.advance(time:, ms: 1000)",
     "}",
+    "",
+    "pub fn press_and_read(game game: Game, time time: Time) -> Nil {",
+    "  game_client.send(game:, body: <<>>)",
+    "  game_client.read(game:)",
+    "  driven_time.advance(time:, ms: 1000)",
+    "}",
   ])
+}
+
+/// A bot module `bots/a_bot` as the tutorial bot is written: its connection is the field
+/// `game` of the `bot` it is given, its clock moves through the field `env.advance`, and its
+/// reads go through `env.reading`. Its one public function runs the body lines, the first of
+/// which is line 13.
+fn bot_scene(body: List(String)) -> SourceFile {
+  planted.file(
+    "dev/bots/a_bot.gleam",
+    list.flatten([
+      [
+        "import bots/game_client",
+        "",
+        "fn face(bot bot: Bot) -> Nil {",
+        "  game_client.send(game: bot.game, body: <<>>)",
+        "}",
+        "",
+        "fn settle(bot bot: Bot) -> Bot {",
+        "  let #(frames, have) = bot.env.reading(bot.game, bot.have)",
+        "  Bot(..bot, have:)",
+        "}",
+        "",
+        "pub fn run(bot bot: Bot) -> Bot {",
+      ],
+      list.map(body, fn(line) { "  " <> line }),
+      ["  bot", "}"],
+    ]),
+  )
 }
 
 /// What the rule finds in the scene's body and the files it calls.
 fn found(body: List(String)) -> List(Breach) {
   press_advance_rule.breaches(files: [client(), wrappers(), scene(body)])
+}
+
+/// What the rule finds in the bot module's body and the client it calls.
+fn found_in_bot(body: List(String)) -> List(Breach) {
+  press_advance_rule.breaches(files: [client(), bot_scene(body)])
 }
 
 /// The breach for a clock advanced at `line` of the scene with the connection written at
@@ -95,8 +135,18 @@ fn refused(
   written written: Int,
   line line: Int,
 ) -> Breach {
+  refused_in(path: "test/a_test.gleam", variable:, written:, line:)
+}
+
+/// The breach for a clock advanced at `line` of the file at `path`.
+fn refused_in(
+  path path: String,
+  variable variable: String,
+  written written: Int,
+  line line: Int,
+) -> Breach {
   Breach(
-    path: "test/a_test.gleam",
+    path:,
     line:,
     rule: "`"
       <> variable
@@ -342,6 +392,89 @@ pub fn a_shorthand_label_names_its_variable_test() -> Nil {
     ])
     == [refused(variable: "game", written: 7, line: 9)]
     as "and the shorthand send is not read by a read of `first`"
+}
+
+pub fn a_helper_given_the_connection_is_judged_on_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  assert press_advance_rule.breaches(files: [
+      client(),
+      wrappers(),
+      scene([
+        "game_client.send(game: first, body: <<>>)",
+        "wrappers.press_and_read(game: first, time:)",
+      ]),
+    ])
+    == []
+    as "a helper that advances after its own read of the connection it was given is the one judged, so the caller's send is no site"
+  assert press_advance_rule.breaches(files: [
+      client(),
+      wrappers(),
+      scene([
+        "game_client.send(game: first, body: <<>>)",
+        "wrappers.press_and_read(game: second, time:)",
+      ]),
+    ])
+    == [refused(variable: "first", written: 7, line: 8)]
+    as "a helper given another connection leaves the caller's send unread at its advance"
+}
+
+pub fn a_bot_that_advances_through_its_env_is_judged_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let in_bot = fn(variable, written, line) {
+    refused_in(path: "dev/bots/a_bot.gleam", variable:, written:, line:)
+  }
+  list.each(
+    [
+      #(
+        "a helper that sends through the bot's game, then the advance",
+        ["face(bot:)", "bot.env.advance(100)"],
+        [in_bot("bot.game", 13, 14)],
+      ),
+      #(
+        "a send of the bot's game, then the advance",
+        [
+          "game_client.send(game: bot.game, body: <<>>)",
+          "bot.env.advance(5)",
+        ],
+        [in_bot("bot.game", 13, 14)],
+      ),
+      #(
+        "a helper that reads through the bot's game clears it",
+        ["face(bot:)", "settle(bot)", "bot.env.advance(100)"],
+        [],
+      ),
+      #(
+        "a read through env.reading clears it",
+        [
+          "face(bot:)",
+          "bot.env.reading(bot.game, bot.have)",
+          "bot.env.advance(100)",
+        ],
+        [],
+      ),
+      #(
+        "a wait for a creature is no read of the connection",
+        ["face(bot:)", "bot.env.settled(3)", "bot.env.advance(1)"],
+        [in_bot("bot.game", 13, 15)],
+      ),
+      #(
+        "a read of the bot's game does not clear another value's",
+        [
+          "game_client.send(game: other.game, body: <<>>)",
+          "settle(bot)",
+          "bot.env.advance(1)",
+        ],
+        [in_bot("other.game", 13, 15)],
+      ),
+      #("a send after the advance", ["bot.env.advance(1)", "face(bot:)"], []),
+    ],
+    fn(row) {
+      let #(reason, body, expected) = row
+      assert found_in_bot(body) == expected as reason
+    },
+  )
 }
 
 pub fn the_real_test_tree_has_no_unread_send_before_an_advance_test() -> Nil {
