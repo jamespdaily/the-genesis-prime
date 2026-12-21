@@ -19,14 +19,14 @@ A verdict is one of
     no reader                  the id is not registered, or registered with a writer only: the client cannot read it
     not judged                 the oracle faulted (an import with no stand-in, the instruction cap, a CPU error); a
                                fault says nothing about the bytes and is never counted accepted
-    network layer              ids 0, 1 and 2: the client's own dispatcher handles them before any reader
-                               (ReadMessageFrame 0x140331990; client_oracle.py's not_registered for them), so no
-                               reader judges the body
 The count and the summary line on standard error (frames, distinct bodies judged, seconds) are of frames, not of lines.
 
-Exit 0 when every frame is ACCEPTED whole or of the network layer; 1 when any is REFUSED, accepted with unread bits, has no
-reader or is not judged (this project's guess: a frame no one judged is not a clean sweep); 2 for a missing exe or venv or an
-input line that is no frame. The verdict names, the line layout and the exit codes are this project's own guesses.
+Ids 0, 1 and 2 (the network layer's ping, pong and close notice) have readers like every other id (RegisterNetworkMessages
+0x140333850), so they get a verdict too.
+
+Exit 0 when there is at least one frame and every frame is ACCEPTED whole; 1 when any is REFUSED, accepted with unread bits, has
+no reader or is not judged (this project's guess: a frame no one judged is not a clean sweep), or when the input holds no frame
+(a lister that refused every folder must not read as a clean sweep); 2 for a missing exe or venv or an input line that is no frame. The verdict names, the line layout and the exit codes are this project's own guesses.
 """
 
 import dataclasses
@@ -45,9 +45,7 @@ UNREAD = "ACCEPTED with unread bits"
 WHOLE = "ACCEPTED whole"
 NO_READER = "no reader"
 NOT_JUDGED = "not judged"
-NETWORK_LAYER = "network layer"
-CLEAN = (WHOLE, NETWORK_LAYER)  # the verdicts that leave the exit code 0
-ORDER = (REFUSED, UNREAD, NO_READER, NOT_JUDGED, WHOLE, NETWORK_LAYER)
+ORDER = (REFUSED, UNREAD, NO_READER, NOT_JUDGED, WHOLE)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -115,7 +113,7 @@ def verdict_of(result: dict) -> tuple[str, str]:
     if kind == "ACCEPTED whole":
         return WHOLE, "%d of %d bits read" % (result["bits_read"], result["total_bits"])
     if kind == "not_registered":
-        return (NETWORK_LAYER if result["id"] in client_oracle.NETWORK_IDS else NO_READER), result["why"]
+        return NO_READER, result["why"]
     if kind == "no_reader":
         return NO_READER, result["why"]
     if kind == "fault":
@@ -146,7 +144,7 @@ def line_of(row: Row) -> str:
 
 
 def exit_code(found: list[Row]) -> int:
-    return 0 if all(row.verdict in CLEAN for row in found) else 1
+    return 0 if found and all(row.verdict == WHOLE for row in found) else 1
 
 
 def lines_of(paths: list[str]) -> Iterable[str]:

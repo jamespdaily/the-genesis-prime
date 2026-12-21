@@ -22,16 +22,20 @@
 ////
 //// - **The client build.** A folder whose recordings were made for another
 ////   client build than the one the server is written for
-////   (`client_archive.target_build`, the build of the exe the oracle runs) is
-////   named on standard error and not listed: its bytes are not the bytes that
-////   exe reads (the client checks the same number, 0x140037b70).
-//// - A file that does not read, a connection whose bytes stop reading and a
-////   recording with no closing line yet are named on standard error as
-////   `recording_dump` names them, and the frames before them are listed.
+////   (`client_archive.target_build`) is named on standard error and not listed: its
+////   bytes are not the bytes of that build's client (the client checks the same
+////   number, 0x140037b70). The exe the oracle runs is not checked against it.
+//// - A file that does not read, a connection whose bytes stop reading (a frame
+////   the frame reader or its wrapper refuses, or bytes left over in a recording
+////   that is closed) and a recording with no closing line yet are named on
+////   standard error as `recording_dump` names them, and the frames before them
+////   are listed. The first two fail the folder, for the frames after them are
+////   not listed; a recording with no closing line yet does not, for a sitting
+////   in progress is read up to its last whole line.
 ////
 //// Each folder is read and printed before the next loads. It exits with 2 when
-//// no folder is given, and with 1 when a folder was refused for its build or no
-//// recording read.
+//// no folder is given, and with 1 when a folder failed: it was refused for its
+//// build, no recording read, a file did not read or a connection stopped.
 
 import argv
 import genesis_prime/platform/client_archive
@@ -41,6 +45,7 @@ import gleam/bit_array
 import gleam/int
 import gleam/io
 import gleam/list
+import gleam/pair
 import gleam/string
 import tools/dev_exit
 import tools/recorded_message.{type Opened, ServerToClient}
@@ -84,22 +89,25 @@ pub type Swept {
 /// Reads one folder; a folder refused for its client build lists no frame.
 pub fn swept(folder: String) -> Swept {
   let #(connections, unread) = recording_dump.load(path: folder)
-  let unread = list.map(unread, recording_dump.describe_unread)
+  let sentences = list.map(unread, recording_dump.describe_unread)
   case connections, refused_build(connections, client_archive.target_build) {
-    [], _ -> refused(unread, "no recording read from " <> folder)
-    _, Error(refusal) -> refused(unread, sentence(folder, refusal))
+    [], _ -> refused(sentences, "no recording read from " <> folder)
+    _, Error(refusal) -> refused(sentences, sentence(folder, refusal))
     _, Ok(Nil) -> {
-      let #(named, problems) =
+      let read =
         recording_dump.read_connections(connections, decode_server: fn(_) {
           False
         })
       Swept(
-        lines: list.flat_map(named, fn(connection) {
-          let #(file, opened) = connection
-          lines(folder:, file:, opened:)
+        lines: list.flat_map(read.messages, fn(connection) {
+          lines(
+            folder:,
+            file: pair.first(connection),
+            opened: pair.second(connection),
+          )
         }),
-        messages: list.append(unread, problems),
-        ok: True,
+        messages: list.append(sentences, recording_dump.describe_problems(read)),
+        ok: unread == [] && read.stopped == [],
       )
     }
   }
@@ -118,7 +126,7 @@ fn sentence(folder: String, refusal: Refusal) -> String {
   <> file
   <> " was recorded for client build "
   <> int.to_string(recorded)
-  <> ", the exe is build "
+  <> ", the server is written for build "
   <> int.to_string(current)
 }
 

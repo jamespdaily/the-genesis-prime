@@ -5,7 +5,7 @@
 //// - The routing: the server's wrapper 0x03DC holds the frame the client reads
 ////   (depth 1), a frame outside it is bare (depth 0), and the client's carrier
 ////   0x038C holds frames the client sent (`tools/recorded_message`).
-//// - The client build: 16042, the build of the exe the oracle runs
+//// - The client build: 16042, the build the server is written for
 ////   (`client_archive.target_build`).
 //// - The committed session's frames and the verdicts come from the real
 ////   oracle, run on the client's exe (`client_oracle.py`); the 0x00F1 body cut
@@ -67,7 +67,7 @@ fn printed(
 pub fn a_server_frame_is_listed_once_with_its_id_depth_and_body_and_a_client_frame_is_not_listed_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  let assert Ok(pong) = frame.encode(message_id: 0x0001, body: <<7, 8>>)
+  let assert Ok(pong) = frame.encode(message_id: 0x0001, body: <<5>>)
     as "a bare pong is within the size limit"
   support.write(folder:, connections: [planted_game()], steps: [
     support.In(0, support.now_at(1), Accepted),
@@ -96,7 +96,7 @@ pub fn a_server_frame_is_listed_once_with_its_id_depth_and_body_and_a_client_fra
   assert swept.lines
     == [
       printed(folder:, line: 2, depth: 1, id: "0x0111", body: "010203"),
-      printed(folder:, line: 5, depth: 0, id: "0x0001", body: "0708"),
+      printed(folder:, line: 5, depth: 0, id: "0x0001", body: "05"),
     ]
     as "the frame in the wrapper at depth 1, the bare pong at depth 0, each once; the client's carrier, its inner frame and the client's bare frame are not the server's"
 }
@@ -123,7 +123,8 @@ pub fn a_recording_made_for_another_client_build_than_the_exe_is_refused_test() 
   assert string.contains(message, game_file())
   assert string.contains(message, "client build 16043")
     as "it names the build the recording was made for"
-  assert string.contains(message, "build 16042") as "and the build of the exe"
+  assert string.contains(message, "build 16042")
+    as "and the build the server is written for"
 }
 
 pub fn the_tool_reads_a_folder_still_being_written_up_to_its_last_whole_line_test() -> Nil {
@@ -155,6 +156,69 @@ pub fn the_tool_reads_a_folder_still_being_written_up_to_its_last_whole_line_tes
       printed(folder:, line: 3, depth: 1, id: "0x0112", body: "02"),
     ]
     as "the frames of the whole lines before the cut are listed"
+}
+
+/// A folder of one closed game recording: a good frame at line 2, then the
+/// server's `written` bytes, then the closing line.
+fn closed_after(folder folder: String, written written: BitArray) -> Nil {
+  support.write(folder:, connections: [planted_game()], steps: [
+    support.In(0, support.now_at(1), Accepted),
+    support.Out(
+      0,
+      support.server_frame(id: 0x0111, body: <<1>>, cipher: cipher.base()),
+    ),
+    support.Out(0, written),
+    support.Closed(0, Client),
+  ])
+}
+
+pub fn a_closed_recording_cut_inside_a_frame_a_wrapper_that_does_not_unwrap_or_a_file_that_does_not_read_makes_the_folder_not_ok_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use folder <- recording_support.in_folder
+  let good =
+    support.server_frame(id: 0x0112, body: <<2, 3>>, cipher: cipher.base())
+  let assert Ok(cut) = bit_array.slice(good, 0, bit_array.byte_size(good) - 1)
+    as "a frame is longer than a byte"
+  let assert Ok(bare_wrapper) = frame.encode(message_id: 0x03DC, body: <<1>>)
+    as "a bare wrapper with a one-byte body is within the size limit"
+  let cut_folder = folder <> "/cut"
+  closed_after(folder: cut_folder, written: cut)
+  let swept = server_frames.swept(cut_folder)
+  assert !swept.ok as "the recording is closed, so the cut frame is a refusal"
+  assert swept.lines
+    == [
+      printed(folder: cut_folder, line: 2, depth: 1, id: "0x0111", body: "01"),
+    ]
+    as "the frame before the cut is listed"
+  let assert [message] = swept.messages as "one sentence names the stop"
+  assert string.contains(message, game_file())
+  assert string.contains(message, "stopped reading at line 3") as message
+
+  let wrapper_folder = folder <> "/wrapper"
+  closed_after(folder: wrapper_folder, written: bare_wrapper)
+  let swept = server_frames.swept(wrapper_folder)
+  assert !swept.ok as "a wrapper that does not unwrap is a refusal"
+  assert swept.lines
+    == [
+      printed(
+        folder: wrapper_folder,
+        line: 2,
+        depth: 1,
+        id: "0x0111",
+        body: "01",
+      ),
+    ]
+  let assert [message] = swept.messages as "one sentence names the stop"
+  assert string.contains(message, "stopped reading at line 3") as message
+
+  let unread_folder = folder <> "/unread"
+  closed_after(folder: unread_folder, written: good)
+  let assert Ok(Nil) =
+    simplifile.write(unread_folder <> "/other.game.1.jsonl", "not a recording")
+    as "a file that is no recording was written"
+  let swept = server_frames.swept(unread_folder)
+  assert !swept.ok as "a file that does not read fails the folder"
+  assert list.length(swept.lines) == 2 as "the recording that reads is listed"
 }
 
 /// The path of the python of the oracle venv, which the sweep runs under.
@@ -232,7 +296,8 @@ fn with_a_cut_frame(folder: String) -> Int {
   let number = opened.line
   let assert [#(_, written)] =
     list.filter(support.committed_written(rule), fn(written) {
-      written.0 == number
+      let #(line, _) = written
+      line == number
     })
     as "the line holds one frame"
   let cut =

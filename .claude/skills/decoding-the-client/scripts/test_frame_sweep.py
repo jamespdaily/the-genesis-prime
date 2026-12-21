@@ -50,7 +50,6 @@ def whole(total_bits: int = 64) -> dict:
 
 NO_READER = {"result": "no_reader", "id": 7, "why": "the client registers a writer only: it never receives this id"}
 NOT_REGISTERED = {"result": "not_registered", "id": 9, "why": "the id is not in the table the client's initialisers register"}
-NETWORK = {"result": "not_registered", "id": 1, "why": "ids 0, 1 and 2 are the network layer's own: the dispatcher handles them (0x140331990)"}
 FAULT = {"result": "fault", "id": 7, "why": "reader reached an unstubbed import kernel32.dll!Sleep"}
 
 
@@ -91,16 +90,13 @@ class FrameSweepTest(unittest.TestCase):
         self.assertNotIn("unread", by_id["0x0245"])
 
     def an_id_with_no_reader_or_not_registered_is_listed_as_a_message_the_client_cannot_read_test(self):
-        answers = {(7, "01"): NO_READER, (9, "02"): NOT_REGISTERED, (1, "03"): NETWORK}
-        lines = sweep_lines([tsv("7", "01"), tsv("9", "02"), tsv("1", "03")], answers)
+        answers = {(7, "01"): NO_READER, (9, "02"): NOT_REGISTERED}
+        lines = sweep_lines([tsv("7", "01"), tsv("9", "02")], answers)
         by_id = {line.split()[0]: line for line in lines}
         self.assertIn("no reader", by_id["0x0007"])
         self.assertIn("the client registers a writer only", by_id["0x0007"])
         self.assertIn("no reader", by_id["0x0009"])
         self.assertIn("not in the table", by_id["0x0009"])
-        # ids 0, 1 and 2 belong to the network layer, which no reader judges: not the same row as a missing reader
-        self.assertIn("network layer", by_id["0x0001"])
-        self.assertNotIn("no reader", by_id["0x0001"])
 
     def a_fault_is_listed_as_not_judged_and_is_never_counted_accepted_test(self):
         lines = sweep_lines([tsv("7", "01")], {(7, "01"): FAULT})
@@ -114,9 +110,8 @@ class FrameSweepTest(unittest.TestCase):
 
     def the_exit_code_is_1_for_any_refused_unread_or_no_reader_frame_and_0_for_none_test(self):
         cases = [
-            ("no frames", [], 0),
+            ("no frames: a lister that refused every folder is not a clean sweep", [], 1),
             ("all accepted whole", [(0x10, "aa", whole())], 0),
-            ("accepted whole and network layer", [(0x10, "aa", whole()), (1, "bb", NETWORK)], 0),
             ("one refused", [(0x10, "aa", whole()), (0x11, "bb", refused())], 1),
             ("one unread", [(0x10, "aa", whole()), (0x11, "bb", unread())], 1),
             ("one with no reader", [(0x10, "aa", whole()), (7, "bb", NO_READER)], 1),

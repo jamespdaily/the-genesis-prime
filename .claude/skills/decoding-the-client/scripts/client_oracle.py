@@ -10,7 +10,7 @@ bits unread), "ACCEPTED with unread bits" (8 or more), or not_registered, no_rea
 finish: an import with no stand-in, the instruction cap, a CPU error; a fault says nothing about the bytes).
 Exit 2: the exe is missing or not a PE, or one of the client's own initialisers faults.
 One machine is built per start (image, five stand-ins: a TEB, three imports that return a fixed value, and the end of
-the stream's chain; the table the client's two initialisers register) and restored for each check. The names and the
+the stream's chain; the table the client's two initialisers and the network object's own registration register) and restored for each check. The names and the
 JSON shape are this project's own guesses.
 """
 
@@ -32,7 +32,6 @@ try:
 except ImportError:
     unicorn = None
 
-NETWORK_IDS = (0, 1, 2)  # RegisterMessage 0x1403309a0: "Besides the network layer's own ids 0, 1 and 2"
 INSTRUCTION_CAP = 2_000_000  # this project's guess: no check of the 462 readers x 6 bodies reaches it
 STACK, HEAP, DATA, SENTINEL, STUB, TEB = 0x10000000, 0x20000000, 0x30000000, 0x40000000, 0x50000000, 0x60000000
 REGIONS = ((STACK, 0x200000), (HEAP, 0x400000), (DATA, 0x400000), (SENTINEL, 0x1000), (STUB, 0x10000), (TEB, 0x1000))
@@ -42,7 +41,8 @@ IMPORT_STUBS = STUB + 0x1000  # 16 bytes of stub address per import slot
 # second TlsSetValue, never reads TlsSetValue's, and only keeps the scope chain that ReportError (record 0x1401971e0)
 # reads, so 0 for "no report in progress" changes no verdict.
 STAND_IN_IMPORTS = {"kernel32.dll!OutputDebugStringA": 0, "kernel32.dll!TlsGetValue": 0, "kernel32.dll!TlsSetValue": 1}
-INITIALISERS = (0x14006C290, 0x1400A8190)  # the only callers of Register: 1,104 + 28 ids (fact record 0x1403309a0)
+INITIALISERS = (0x14006C290, 0x1400A8190)  # the only callers of Register besides the network object's own: 1,104 + 28 ids (fact record 0x1403309a0)
+NETWORK_INITIALISER = 0x140333850  # RegisterNetworkMessages(unused, network object): ids 0, 1 and 2 (fact record 0x140333850)
 NETWORK_GLOBAL, REGISTER = 0x140C65808, STUB + 0x100  # the initialisers read the network object here and call its slot 0
 OBJECT, VTABLE = DATA + 0x1000, DATA + 0x2000
 SIZE_LIMIT, ALLOCATE, REPORT_ERROR = 0x140335EC0, 0x1403374E0, 0x1401971E0  # fact records of the same addresses
@@ -185,6 +185,8 @@ class Oracle:
         self.machine.hook(REGISTER, self._register)
         for self.initialiser in INITIALISERS:
             self.machine.call(self.initialiser, cap=5 * INSTRUCTION_CAP)
+        self.initialiser = NETWORK_INITIALISER
+        self.machine.call(NETWORK_INITIALISER, 0, OBJECT)  # the network object's constructor passes the object in rdx
         self.machine.hook(REPORT_ERROR, self._report)
         self.machine.snapshot()
 
@@ -203,9 +205,7 @@ class Oracle:
     def check(self, message_id, data, cap=INSTRUCTION_CAP):
         row = self.table.get(message_id)
         if row is None:
-            why = ("ids 0, 1 and 2 are the network layer's own: the dispatcher handles them (0x140331990)" if message_id in NETWORK_IDS
-                   else "the id is not in the table the client's initialisers register")
-            return {"result": "not_registered", "id": message_id, "why": why}
+            return {"result": "not_registered", "id": message_id, "why": "the id is not in the table the client's initialisers register"}
         if not row.reader:
             return {"result": "no_reader", "id": message_id, "why": "the client registers a writer only: it never receives this id"}
         m = self.machine
