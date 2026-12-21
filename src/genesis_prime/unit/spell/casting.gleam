@@ -2289,6 +2289,7 @@ fn attacker_of(
       viewers: entered.viewers,
       picture: entered.shown,
     ),
+    in_group: fn(_, _) { False },
   )
 }
 

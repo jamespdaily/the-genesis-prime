@@ -141,6 +141,39 @@ fn real_shapes(spell4_id spell4_id: Int) -> List(#(area.Shape, Float, Float)) {
   })
 }
 
+/// Of the 4478 spells the load plans, the ones whose Spell4Base names an AoE TargetGroup
+/// (`targetGroupIdAoeGroup` not 0) are False Retreat's Return 39252 and its tiers, all of
+/// Spell4Base 23592 and TargetGroup 4324. Their area keeps only that group's units; a spell
+/// outside this list gaining a group would change who its area finds.
+pub fn only_the_returns_of_false_retreat_name_an_aoe_group_in_their_area_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let named =
+    spell_area.areas(tables: client_tables.shared())
+    |> dict.to_list
+    |> list.filter_map(fn(entry) {
+      case { entry.1 }.aoe_group {
+        Some(group) -> Ok(#(entry.0, group))
+        None -> Error(Nil)
+      }
+    })
+    |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
+  assert named
+    == [
+      #(39_252, 4324),
+      #(60_288, 4324),
+      #(60_289, 4324),
+      #(60_290, 4324),
+      #(60_291, 4324),
+      #(60_292, 4324),
+      #(60_293, 4324),
+      #(60_295, 4324),
+      #(60_296, 4324),
+    ]
+    as "Spell4Base.targetGroupIdAoeGroup: the planned spells that name one are the Return of False Retreat (39252) and its tiers, all of Spell4Base 23592"
+}
+
 pub fn gamma_rays_centre_spell_strikes_through_its_own_row_and_each_side_spell_through_its_own_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
@@ -2973,6 +3006,7 @@ pub fn a_throw_only_spell_aimed_at_the_target_strikes_the_primary_target_test() 
       ticking: [],
       spell:,
       finds_allies: False,
+      aoe_group: None,
     )
   let assert Ok(phase) =
     spell_area.phase(spell: knockback, phase: 0, spent: None)

@@ -223,6 +223,9 @@ pub type SpellArea {
     /// Whether the area finds the caster's allies rather than foes
     /// (`spell_plan.spell_finds_allies`).
     finds_allies: Bool,
+    /// The TargetGroup the area keeps its units in: the spell's Spell4Base
+    /// `targetGroupIdAoeGroup` when it is not 0.
+    aoe_group: Option(Int),
   )
 }
 
@@ -824,6 +827,7 @@ fn area_of(
         row:,
         effects: result.unwrap(dict.get(effects, id), []),
       ),
+      aoe_group: None,
     )
   // A phase that selects units at some n, every effect chosen being the widest, or ticks on
   // the units of the area, must have an area row, and one that selects units in an order the

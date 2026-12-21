@@ -253,6 +253,9 @@ pub type Attacker {
     vitals: damage.Vitals,
     properties: Properties,
     players_in_sight: Dict(Int, PlayerAddress),
+    /// Whether the unit is in the TargetGroup row of the id given (`shown.in_group` over the
+    /// picture the strike selects from).
+    in_group: fn(Int, Int) -> Bool,
   )
 }
 
