@@ -731,8 +731,8 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
       ),
       #(
         38_860,
-        "placed on another unit or drawn another way",
-        "Tether Mine: the rows 1962 (flags 2) and 10894 (flags 1) are placed apart",
+        "has a hit telegraph placed on the cast's target and is cast at a place on the ground",
+        "Tether Mine: the rows 1962 (flags 2) and 10894 (flags 1) are placed alike, so they are one centre when the caster is the primary target, but the spell is cast at a place on the ground and whom its press names is not settled",
       ),
       #(41_543, "of shape 1", "Mortar Strike: row 2867 is of shape 1"),
       #(

@@ -947,6 +947,7 @@ fn only_effect_area(
       }),
     ),
     finds_allies: False,
+    aoe_group: None,
   )
 }
 
@@ -1447,6 +1448,7 @@ pub fn area_alone_on(
     ticking: [],
     spell:,
     finds_allies: False,
+    aoe_group: None,
   )
 }
 
